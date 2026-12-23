@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self';img-src data:; style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none'">
+<link rel="icon" href="data:,"><title>十人排班看板 · Rakazo</title>
+<style>
+:root{font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#19243a;background:#f5f7fb;--ink:#19243a;--line:#dfe5ee;--blue:#2654ce;--soft:#edf3ff;--muted:#647088;--green:#127253}
+*{box-sizing:border-box}body,h1,h2,h3,p{margin:0}header{background:white;border-bottom:1px solid var(--line)}main,header>div{width:min(1580px,94%);margin:auto}header>div{height:60px}main{padding:26px 0 50px}
+.row,nav,.tools,.spread{display:flex;align-items:center;gap:10px}.spread{justify-content:space-between}.wrap,.spread{flex-wrap:wrap}
+button,select,input,textarea{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:0}button,select,summary{cursor:pointer}button:hover:not(:disabled),a:hover{color:var(--blue);background:var(--soft)}button:disabled{opacity:.42;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid #98b6ff}
+.primary,.logo{background:var(--blue);color:white;border-color:var(--blue)}.logo{border-radius:9px;padding:5px;display:grid;place-items:center}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+a{text-decoration:none;color:var(--blue)}small,.sub{font-size:12px;color:var(--muted)}.sep{color:#b6bfd0}h1{font-size:27px;letter-spacing:-.7px}h2{font-size:18px}h3{font-size:14px;margin:15px 0 6px}.badge,.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:550;white-space:nowrap}.badge{background:var(--soft);color:var(--blue);padding:3px 9px;border-radius:20px}.status:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}.ready{color:var(--green)}.locked{color:var(--muted)}.active{color:#b4581b}.blocked{color:#b22c28}.done{color:var(--blue)}
+.card,#stats{background:white;border-radius:13px;border:1px solid var(--line);min-width:0;overflow:hidden}#stats{display:grid;grid-template-columns:repeat(5,1fr) 1.6fr;margin:21px 0 14px;padding:17px 0}#stats>div{padding:0 22px;border-right:1px solid var(--line)}#stats>div:last-child{border:none}strong{display:block;font-size:23px;font-weight:620;font-variant-numeric:tabular-nums}strong small{margin-left:6px;font-weight:400}
+progress{width:100%;accent-color:var(--blue);height:10px;margin:12px 0 5px;border:0;border-radius:8px;overflow:hidden;background:#e7edf7}progress::-webkit-progress-bar{background:#e7edf7}progress::-webkit-progress-value{background:var(--blue)}
+nav{gap:24px;overflow:auto}nav button,#export{white-space:nowrap;background:none;border:none;padding:13px 0}nav button{border-radius:0;color:var(--muted);border-bottom:3px solid transparent}nav .on{color:var(--blue);border-color:var(--blue);font-weight:600}
+#export{color:var(--blue)}.tools{border-top:1px solid var(--line);padding:15px 0;flex-wrap:wrap}.tools input{flex:1;min-width:180px}.tools select{max-width:190px}
+#grid{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(345px,1fr);gap:16px;align-items:start}
+.top,.pad{padding:16px 18px}.top{border-bottom:1px solid var(--line)}.top select,.top button{padding:5px 9px}
+.scroll{overflow:auto;max-height:68vh}table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:13px}th,td{padding:13px 14px;border-bottom:1px solid #ebeff4}th{position:sticky;top:0;background:#f8fafd;color:var(--muted);font-weight:500;z-index:1;white-space:nowrap}td:first-child{white-space:nowrap}td b{font-weight:550}td small{display:block;margin-top:3px}td button{background:none;border:none;text-align:left;padding:0}tr[data-id]{cursor:pointer}tr[data-id]:hover{background:#f6f9ff}tr.selected,.selected{background:var(--soft)}tr.selected td:first-child{box-shadow:inset 3px 0 var(--blue)}
+code,.mono{font:12px/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}.mono{color:var(--blue)}.path{display:block;padding:9px 11px;border-radius:7px;background:#f3f6fa;white-space:pre-wrap}
+aside{position:sticky;top:10px;max-height:68vh;overflow:auto!important;overflow-wrap:anywhere}aside h2{margin:10px 0 5px}aside .actions{position:sticky;bottom:0;background:white;border-top:1px solid var(--line);padding:13px 18px}aside .actions button{flex:1}aside p{font-size:13px;white-space:pre-line}summary{margin-top:15px}.chip{padding:4px 7px;font-size:12px;margin:3px 4px 2px 0}.lane td{min-width:155px;padding:7px;vertical-align:top}.lane td:first-child,.lane th:first-child{position:sticky;left:0;background:#f8fafd;min-width:60px}.lane th:first-child{z-index:2}.lane button{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px}.lane button.selected{border-color:var(--blue)}.lane small{margin:6px 0}.bar{display:grid;grid-template-columns:150px 1fr 116px;width:100%;align-items:center;gap:16px;padding:15px;border:0;text-align:left}.bar span:last-child{text-align:right}.bar progress{margin:0}.empty{text-align:center;padding:55px 10px;color:var(--muted)}
+dialog{width:min(620px,94vw);border:0;border-radius:14px;padding:22px;color:inherit}dialog::backdrop{background:#18264166}textarea{width:100%;height:50vh;margin:14px 0;resize:vertical}.close{display:none}#legend{margin:12px 0}.muted{color:var(--muted)}#notice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;border-radius:8px;padding:10px 16px;z-index:10}#notice:empty{display:none}
+@media(max-width:1000px){#grid{grid-template-columns:1fr}aside{display:none;position:fixed;top:auto;bottom:0;left:0;right:0;z-index:5;max-height:85dvh;box-shadow:0 0 0 100vmax #19243a55}aside.open,.close{display:block}aside .pad>.spread:first-child{position:sticky;top:0;background:white;padding:8px 0;z-index:1}body:has(aside.open){overflow:hidden}#stats{grid-template-columns:repeat(3,1fr);row-gap:12px}.top{padding:12px}nav{gap:16px}}
+@media(max-width:650px){main{padding-top:15px}header .sep,header small,.hide{display:none}header>div{height:52px}h1{font-size:23px}#stats>div{padding:0 10px}strong{font-size:19px}.tools>*{flex:1 1 42%;max-width:none!important}.tools input{flex-basis:100%}nav{width:100%;justify-content:space-between;gap:8px;font-size:13px}#export{padding:0}.bar{grid-template-columns:1fr 65px 95px;gap:5px;font-size:12px}td,th{padding:10px 7px}td:nth-child(2){min-width:120px}.scroll{max-height:74vh}.row{gap:7px}.top h2{font-size:16px}.top select{max-width:160px}}
+#rolePicker:not([hidden]){display:flex;align-items:center;gap:12px;margin-top:18px}
+#rolePicker select{flex:1}
+#modal textarea{line-height:1.7;font-size:14px;height:min(45dvh,450px)}
+#modal .spread:last-child{flex-wrap:wrap}
+#hint{flex:1;min-width:140px}
+#modal h2{font-size:17px}
+#modal button{white-space:nowrap}
+@media(max-width:480px){#modal{padding:16px}#modal .spread:last-child button{width:100%}#modal .spread:last-child{gap:8px}aside .actions button{padding-inline:6px}}
+.worklist{list-style:none;margin:0;padding:0;counter-reset:work}
+.worklist li{display:grid;grid-template-columns:48px 1fr;gap:10px;border-bottom:1px solid var(--line);padding:10px 0;font-size:13px;counter-increment:work}
+.worklist b{font-weight:500;font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.worklist span:before{content:counter(work) ". ";font-weight:650}
+.worklist small{display:block;margin-top:3px}
+aside details>summary{font-size:13px;font-weight:550;padding:7px 0;margin-top:6px}
+aside details>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+aside .path{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+aside .book{font-size:13px;padding-block:6px}
+aside .steps-label{margin-bottom:0}
+</style></head>
+<body><header><div class="spread"><div class="row"><span class="logo"><svg viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg></span><b>Rakazo</b><span class="sep">/</span><small>Super Agent · 开发计划</small></div><div class="row"><a href="planning/README.md" class="hide">排期说明</a><a href="planning/project-plan.xlsx" download>下载 Excel ↗</a></div></div></header>
+<main><div id="session" class="row wrap" style="margin-bottom:14px"><small>离线演练</small><a href="http://127.0.0.1:41872/">进入本机团队版 ↗</a></div><div class="spread"><div><div class="row"><h1>十人排班看板</h1><span class="badge">每时段 1 小时</span></div><p class="muted" id="scope"></p></div>
+<div class="row"><button id="now">当前排班</button><button id="dispatchPrompt" class="primary">复制 Agent 提示词</button></div></div>
+<section id="stats"></section>
+<div class="spread"><nav aria-label="视图" id="nav"></nav><button id="export">↓ 导出筛选清单</button></div>
+<div class="tools"><input type="search" placeholder="搜索卡号、操作名、文件或步骤…" aria-label="搜索任务" id="q"><select id="module" aria-label="模块"></select><select id="owner" aria-label="开发者"></select><select id="stage" aria-label="阶段"></select><select id="state" aria-label="状态"></select><button id="clear">清除筛选</button></div>
+<div id="grid"><section class="card" id="master"></section><aside class="card" id="detail" aria-label="任务详情"></aside></div>
+<div class="spread" id="legend"><small id="save">进度仅保存在本浏览器，不会同步给其他成员。</small><div class="row"><button id="backup">导出进度</button><button id="restore">导入进度</button><input type="file" accept=".json" hidden id="file"></div></div></main>
+<dialog id="modal" aria-labelledby="promptTitle"><div class="spread"><h2 id="promptTitle">连续开发提示词</h2><button id="dismiss">关闭</button></div>
+<label id="rolePicker" hidden>开发者<select id="agentRole"></select></label><textarea id="text" readonly aria-label="任务提示词"></textarea><div class="spread"><small id="hint"></small><button class="primary" id="copy">复制提示词</button></div></dialog><div id="notice" role="status"></div>
+<script id="data" type="application/json">__PAYLOAD__</script>
+<script>
+const live=location.protocol!=="file:" && !!sessionStorage.getItem("board-code")
+const $=id=>document.getElementById(id), {rows,scenarios,details:guides,prompts}=JSON.parse($('data').textContent)
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const all=k=>[...new Set(rows.map(r=>r[k]))].sort(), dates=all('date'), people=all('owner'), byId=new Map(rows.map(r=>[r.id,r]))
+const ids=s=>s?s.split(','):[],sum=a=>a.reduce((n,r)=>n+r.minutes,0),hours=a=>+(sum(a)/60).toFixed(1)
+const states={ready:'可开工',active:'进行中',blocked:'已阻塞',locked:'待前置',done:'已完成'},tabs=['任务卡','十人泳道','关键路径','联动验收','工作量']
+const stages=['开工准备','基础能力','委派与交付','审批与接管','三端接入','联动验收','发布验证']
+const chain=new Set()
+for(let r=rows.reduce((a,b)=>a.end>=b.end?a:b);r;r=byId.get(r.after))chain.add(r.id)
+const key='rakazo-board-v1-'+dates[0]+'-'+rows.length
+let marks={},tab=0,date='',picked='',shown=[],timer
+function validate(m){
+ if(!m||Array.isArray(m)||typeof m!=='object')throw Error()
+ for(const [id,s] of Object.entries(m))if(!byId.has(id)||!(live?['active','blocked','done']:['active','done']).includes(s)||ids(byId.get(id).depends).some(x=>m[x]!=='done'))throw Error()
+ return m
+}
+if(!live)try{marks=validate(JSON.parse(localStorage.getItem(key)||'{}'))}catch{$('save').textContent='本地进度不可用，请使用导入和导出。'}
+const status=r=>marks[r.id]||(ids(r.depends).every(x=>marks[x]==='done')?'ready':'locked')
+const tag=r=>'<span class="status '+status(r)+'">'+states[status(r)]+'</span>'
+const opt=(value,text,sel)=>'<option value="'+esc(value)+'" '+(value===sel?'selected':'')+'>'+esc(text)+'</option>'
+const filters=['module','owner','stage','state']
+for(const [i,k] of filters.entries()){
+ $(''+k).innerHTML=opt('',['全部模块','全部开发者','全部阶段','全部状态'][i])+(k==='state'?Object.keys(states):all(k)).map(x=>opt(x,k==='state'?states[x]:k==='stage'?x+' · '+stages[+x.slice(1)]:x)).join('')
+ $(k).onchange=filter
+}
+$('q').oninput=filter
+function filter(){date=tab===1?date:'';picked='';render()}
+function reset(){for(const k of [...filters,'q'])$(k).value='';picked='';date=''}
+function current(){
+ const today=new Date().toLocaleDateString('sv-SE')
+ return dates.find(d=>d>=today)||dates.at(-1)
+}
+$('now').onclick=()=>{reset();tab=0;date=current();render()}
+$('clear').onclick=()=>{reset();render()}
+function say(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',2600)}
+function matches(r){
+ const q=$('q').value.trim().toLowerCase()
+ return filters.every(k=>!$(k).value||$(k).value===(k==='state'?status(r):r[k]))&&(!q||[r.id,r.title,r.file,r.module,r.scenario,r.expected,guides[r.id].anchor,guides[r.id].fields,guides[r.id].unit,'PR-'+guides[r.id].group,guides[r.id].chunks.map(c=>[c.id,c.action,c.result].join(' ')).join(' ')].join(' ').toLowerCase().includes(q))
+}
+function render(){
+ const done=rows.filter(r=>status(r)==='done').length
+ $('scope').textContent=dates[0]+' 至 '+dates.at(-1)+'　·　每天 5 个时段，周末休息'
+ $('stats').innerHTML=[['任务总数',rows.length,'张'],['开发人员',people.length,'人'],['计划工时',hours(rows),'h'],['排班基线',dates.length,'工作日'],['可开工',rows.filter(r=>status(r)==='ready').length,'张']].map(([l,n,u])=>'<div><small>'+l+'</small><strong>'+n+'<small>'+u+'</small></strong></div>').join('')+'<div><small>'+(live?'团队进度':'本地进度')+'　'+done+' / '+rows.length+'</small><progress aria-label="本地进度" value="'+done+'" max="'+rows.length+'"></progress></div>'
+ $('nav').innerHTML=tabs.map((t,i)=>'<button data-tab="'+i+'" class="'+(tab===i?'on':'')+'" aria-pressed="'+(tab===i)+'">'+t+'</button>').join('')
+ const a=rows.filter(r=>matches(r)&&(tab!==2||chain.has(r.id))&&(tab!==3||r.stage==='M5')).sort((a,b)=>a.start-b.start||a.owner.localeCompare(b.owner))
+ if(tab===1&&!date)date=a[0]?.date||current()
+ shown=a.filter(r=>!date||r.date===date)
+ if(!shown.some(r=>r.id===picked))picked=shown[0]?.id||''
+ const i=dates.indexOf(date)
+ const picker='<div class="row"><button data-shift="-1" aria-label="上一工作日" '+(i<=0?'disabled':'')+'>‹</button><select id="day" aria-label="工作日">'+(tab===1?'':opt('','全部工作日',date))+dates.map((d,j)=>opt(d,'D'+(j+1)+' · '+d,date)).join('')+'</select><button data-shift="1" aria-label="下一工作日" '+(i>=dates.length-1?'disabled':'')+'>›</button></div>'
+ const title=['开发排班','十人泳道','关键路径','联动验收','人员工作量'][tab]
+ let html='<div class="top spread"><div class="row"><h2>'+title+'</h2><small>'+shown.length+' 张 · '+hours(shown)+' h</small></div>'+picker+'</div>'
+ if(tab===3||tab===2)html+='<div class="pad sub">'+(tab===3?'<a href="planning/acceptance.md">15 个验收场景 ↗</a>　准备、实测、复核':'<a href="planning/load.md">资源约束下的一条最长路径 ↗</a>')+'</div>'
+ if(!shown.length)html+='<div class="empty">没有匹配的排班，请切换日期或清除筛选。</div>'
+ else if(tab===1)html+=lanes()
+ else if(tab===4)html+=bars()
+ else html+='<div class="scroll"><table><thead><tr><th>排班</th><th>任务 / 模块</th><th class="hide">开发者</th><th class="hide">预计</th><th>状态</th></tr></thead><tbody>'+shown.map(r=>'<tr data-id="'+r.id+'" class="'+(r.id===picked?'selected':'')+'"><td>'+r.date.slice(5)+'<small>S'+r.slot+' · '+r.stage+'</small></td><td><button data-id="'+r.id+'"><b>'+esc(r.title)+'</b></button><small><span class="mono">'+r.id+'</span>　'+esc(r.module)+' · '+r.kind+(r.scenario?' · '+r.scenario:'')+'</small></td><td class="hide">'+r.owner+'</td><td class="hide">'+r.minutes+' 分</td><td>'+tag(r)+'</td></tr>').join('')+'</tbody></table></div>'
+ $('master').innerHTML=html
+ $('day').onchange=e=>{date=e.target.value;picked='';render()}
+ detail()
+}
+function lanes(){
+ const p=people.filter(o=>shown.some(r=>r.owner===o)||(!filters.some(k=>$(k).value)&&!$('q').value))
+ return '<div class="scroll"><table class="lane"><thead><tr><th>时段</th>'+p.map(o=>'<th>'+o+' · '+rows.find(r=>r.owner===o).module+'</th>').join('')+'</tr></thead><tbody>'+[1,2,3,4,5].map(s=>'<tr><td>S'+s+'</td>'+p.map(o=>{
+ const r=shown.find(x=>x.slot===s&&x.owner===o)
+ return '<td>'+(r?'<button data-id="'+r.id+'" class="'+(picked===r.id?'selected':'')+'"><span class="mono">'+r.id+'</span><small>'+esc(r.title)+'</small>'+tag(r)+' · '+r.minutes+'分</button>':'<small>—</small>')+'</td>'
+ }).join('')+'</tr>').join('')+'</tbody></table></div>'
+}
+function bars(){
+ const groups=people.map(o=>shown.filter(r=>r.owner===o)).filter(a=>a.length)
+ return groups.map(a=>'<button class="bar" data-person="'+a[0].owner+'"><span>'+a[0].owner+' · '+a[0].module+'</span><progress value="'+sum(a)+'" max="'+Math.max(...groups.map(sum))+'"></progress><span>'+a.length+' 张 · '+hours(a)+' h</span></button>').join('')
+}
+function chips(s){return ids(s).map(id=>'<button class="chip '+status(byId.get(id))+'" data-jump="'+id+'" title="'+esc(byId.get(id).title)+'">'+id+' · '+states[status(byId.get(id))]+'</button>').join('')||'<small>无</small>'}
+function taskInfo(r,g){
+ const info=(label,value,code=false)=>'<h3>'+esc(label)+'</h3>'+(code?'<code class="path">'+esc(value)+'</code>':'<p>'+esc(value)+'</p>')
+ const panel=(id,title,body)=>'<details data-panel="'+id+'"><summary>'+title+'</summary>'+body+'</details>'
+ const samples=g.fixture?panel('samples','输入与预期 · 正例和反例',
+   '<p>先核对正例。在新副本上仅替换反例列出的顶层字段，数组整体替换。</p>'+
+   [['input','正常输入'],['expect','预期结果'],['change','反例替换字段'],['reject','反例预期结果']].map(([key,title])=>info(title,JSON.stringify(g.fixture[key],null,2),true)).join('')):info('任务输入',r.input)
+ const steps=g.chunks.map(c=>'<li><b>'+c.minutes+' 分钟</b><span>'+esc(c.action)+'<small>'+esc(c.result)+'</small></span></li>').join('')
+ return info('交付目标 · '+g.priority,g.output)+
+   '<div class="spread"><small>PR-'+esc(g.group)+'</small><a class="book" target="_blank" rel="noopener" href="'+esc(g.cardPath)+'">'+(live?'下载任务书':'打开任务书 ↗')+'</a></div>'+
+   panel('files','源码、写入范围与预检',info('业务背景',g.context)+info('源码入口',g.anchor,true)+info('先读',r.read,true)+info(g.mode,r.file,true)+info('观察字段',g.fields,true)+info('预检','node docs/super-agent/planning/check-card.mjs '+r.id,true))+
+   samples+'<h3 class="steps-label">操作步骤 · '+g.chunks.length+' 步</h3><ol class="worklist">'+steps+'</ol>'+
+   info('完成标准',r.expected)+info('边界与反例',g.negative)+info('验收门槛',g.budget)+
+   panel('verify','验证与交接证据',info(g.manual?'本卡操作':'后续联调场景',g.exercise)+info('应留证据',g.evidence)+info('机器检查',g.check,true)+info('本地复验','node docs/super-agent/planning/check-card.mjs '+r.id+' --implementation',true))
+}
+function detail(){
+ const r=byId.get(picked),el=$('detail')
+ if(!r){el.classList.remove('open');el.innerHTML='<p class="empty">暂无选中任务</p>';return}
+ const keep=el.dataset.card===r.id
+ const open=keep?[...el.querySelectorAll('details[open]')].map(d=>d.dataset.panel):[]
+ const pos=keep?el.scrollTop:0
+ el.dataset.card=r.id
+ const s=status(r),locked=s==='locked',finished=s==='done'
+ const scenario=scenarios[r.scenario],guide=guides[r.id]
+ el.innerHTML='<div class="pad"><div class="spread"><span class="mono">'+r.id+'</span>'+tag(r)+'<button class="close" data-close="1">关闭</button></div><h2>'+esc(r.title)+'</h2><small>'+r.date+' · S'+r.slot+'　'+r.module+'　'+r.minutes+' 分钟</small><p>'+r.owner+' 开发　→　'+r.review+' 评审　·　'+r.stage+' '+stages[+r.stage.slice(1)]+'</p>'+
+ (live?receiptDetails(r):'')+taskInfo(r,guide)+
+ '<details data-panel="parallel"><summary>同一时段 · '+guide.parallel.length+' 张</summary>'+chips(guide.parallel.join(','))+'</details>'+(guide.previous?'<h3>同文件上次写入</h3>'+chips(guide.previous):'')+'<h3>前置任务</h3>'+chips(r.depends)+'<details data-panel="after"><summary>后续任务 · '+ids(r.blocks).length+' 张</summary>'+chips(r.blocks)+'</details>'+
+ (scenario?'<h3>'+r.scenario+' · '+esc(scenario[0])+'</h3><p>'+esc(scenario[2])+'</p><small>失败条件　'+esc(scenario[3])+'</small>':'')+
+ '<h3>开发边界</h3><p>'+esc(r.limit)+'</p></div><div class="row actions"><button id="prompt" data-copy="1">单卡提示词</button>'+(live?liveButtons(r,s):'<button data-action="'+(s==='active'||finished?'undo':'start')+'" '+(locked?'disabled':'')+'>'+(finished?'撤销完成':s==='active'?'撤回开工':'开始任务')+'</button>'+(finished?'':'<button class="primary" data-action="finish" '+(locked?'disabled':'')+'>'+(locked?'等待前置':'标记完成')+'</button>'))+ '</div>'
+ for(const section of el.querySelectorAll('details[data-panel]'))section.open=open.includes(section.dataset.panel)
+ el.scrollTop=pos
+}
+function select(id,jump){
+ if(jump){reset();tab=0;date=byId.get(id).date}
+ picked=id
+ const sc=$('master').querySelector('.scroll'),pos=[sc?.scrollLeft||0,sc?.scrollTop||0]
+ if(jump){render();$('master').querySelector('.selected')?.scrollIntoView({block:'nearest'})}
+ else{document.querySelectorAll('#master .selected').forEach(e=>e.classList.remove('selected'));$('master').querySelector('[data-id="'+id+'"]')?.classList.add('selected');detail();sc?.scrollTo(...pos)}
+ $('detail').scrollTop=0;$('detail').classList.add('open')
+}
+function save(m){
+ marks=validate(m)
+ try{localStorage.setItem(key,JSON.stringify(m))}catch{$('save').textContent='保存失败，请导出进度。'}
+ const sc=$('master').querySelector('.scroll'),x=sc?.scrollLeft,y=sc?.scrollTop
+ render();$('master').querySelector('.scroll')?.scrollTo(x||0,y||0)
+}
+function change(action){
+ if(live)return submit(action)
+ const r=byId.get(picked)
+ if(!r||status(r)==='locked')return
+ const m={...marks}
+ if(action==='undo'){
+ if(ids(r.blocks).some(id=>m[id]))return say('已有后续任务开工，请先撤销后续任务。')
+ delete m[r.id]
+ }else m[r.id]=action==='start'?'active':'done'
+ save(m);say(r.id+' · '+states[status(r)])
+}
+function promptCard(){
+ const r=byId.get(picked)
+ if(!r)return say('请先选择任务')
+ $('rolePicker').hidden=true
+ $('promptTitle').textContent=r.id+' · 单卡提示词'
+ const g=guides[r.id]
+ $('text').value=[
+  '请在 Rakazo 仓库遵循 AGENTS.md，完成以下一张任务卡。先核实任务归属和前置，未满足时报告阻塞。',
+  '任务 '+r.id+'　'+r.title+'　PR-'+g.group,'负责人 '+r.owner+'，评审 '+r.review,
+  '排班 '+r.date+' S'+r.slot+'，预计 '+r.minutes+' 分钟','前置 '+(r.depends||'无')+'，同文件上次交付 '+(g.previous||'无'),
+  '任务书 docs/super-agent/'+g.cardPath,'预检 node docs/super-agent/planning/check-card.mjs '+r.id,
+  '背景 '+g.context,'交付物 '+g.output,'源码入口 '+g.anchor,'相关字段 '+g.fields,'先读 '+r.read,
+  '允许修改 '+r.file,r.limit,
+  g.fixture?'首轮对照 input 和 expect。反例只用 change 覆盖副本的顶层字段，比对 reject。\n'+JSON.stringify(g.fixture,null,2):'输入 '+r.input,
+  ...g.chunks.map(c=>c.id+' '+c.minutes+' 分钟　'+c.action+'。'+c.result+'。'),
+  '反例 '+g.negative,'验收 '+r.expected,(g.manual?'本卡操作 ':'后续联调 ')+g.exercise,'检查门槛 '+g.budget,
+  '验证 '+r.verify,'应留证据 '+g.evidence,'完成后说明变更、验证结果、未解决问题及后续交接。'
+ ].join('\n')
+ $('hint').textContent='请核实前置任务和实际工作区状态。';$('modal').showModal()
+}
+$('agentRole').innerHTML=people.map(o=>opt(o,o+' · '+rows.find(r=>r.owner===o).module)).join('')
+function rolePrompt(){
+ const owner=$('agentRole').value
+ $('text').value=prompts[owner]
+ $('text').scrollTop=0
+ $('hint').textContent='交给 '+owner+' 的独立会话。复制不会领取任务。'
+}
+$('agentRole').onchange=rolePrompt
+$('dispatchPrompt').onclick=()=>{
+ $('promptTitle').textContent='连续开发提示词'
+ $('rolePicker').hidden=false
+ $('agentRole').value=$('owner').value||actor||byId.get(picked)?.owner||people[0]
+ rolePrompt()
+ $('modal').showModal()
+}
+$('dismiss').onclick=()=>$('modal').close()
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').value);$('hint').textContent='已复制'}catch{$('text').select();$('hint').textContent='已选中文本，请按 ⌘C 或 Ctrl+C'}}
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button,tr[data-id]');if(!t)return
+ const d=t.dataset
+ if(d.tab!==undefined){tab=+d.tab;date=tab===1?(date||byId.get(picked)?.date||current()):'';render()}
+ if(d.shift){date=dates[dates.indexOf(date)+Number(d.shift)];render()}
+ if(d.id)select(d.id,false)
+ if(d.jump)select(d.jump,true)
+ if(d.person){$('owner').value=d.person;tab=0;render()}
+ if(d.action)change(d.action)
+ if(d.close)$('detail').classList.remove('open')
+ if(d.copy)promptCard()
+})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)$('detail').classList.remove('open')})
+function download(name,contents,type){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([contents],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+$('export').onclick=()=>{
+ const values=[['编号','日期','时段','开发者','模块','任务','状态','分钟','前置','评审','文件','验收','验证','交付单元','操作步骤','验收门槛','证据','任务书'],...shown.map(r=>[r.id,r.date,r.slot,r.owner,r.module,r.title,states[status(r)],r.minutes,r.depends,r.review,r.file,r.expected,r.verify,guides[r.id].group,r.steps,guides[r.id].budget,guides[r.id].evidence,guides[r.id].cardPath])]
+ download('rakazo-schedule.csv','\ufeff'+values.map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv')
+}
+$('backup').onclick=()=>download('rakazo-progress.json',JSON.stringify({key,marks},null,2),'application/json')
+$('restore').onclick=()=>$('file').click()
+$('file').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(data.key!==key)throw Error();validate(data.marks);if(confirm('用导入的进度替换当前浏览器的记录？'))save(data.marks)}catch{say('无法导入，请检查计划版本和前置任务。')}finally{e.target.value=''}}
+__CLIENT__
+if(live)connect();else{date=current();render()}
+</script></body></html>

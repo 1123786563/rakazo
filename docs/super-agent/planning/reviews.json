@@ -1,0 +1,4025 @@
+{
+  "D01.prep": {
+    "cards": ["D01-001", "D01-002", "D01-003", "D01-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D01-1.md",
+      "docs/super-agent/implementation/D01-2.md",
+      "docs/super-agent/implementation/D01-3.md",
+      "docs/super-agent/implementation/D01-4.md"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D02.prep": {
+    "cards": ["D02-001", "D02-002", "D02-003", "D02-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D02-1.md",
+      "docs/super-agent/implementation/D02-2.md",
+      "docs/super-agent/implementation/D02-3.md",
+      "docs/super-agent/implementation/D02-4.md"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D03.prep": {
+    "cards": ["D03-001", "D03-002", "D03-003", "D03-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D03-1.md",
+      "docs/super-agent/implementation/D03-2.md",
+      "docs/super-agent/implementation/D03-3.md",
+      "docs/super-agent/implementation/D03-4.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D04.prep": {
+    "cards": ["D04-001", "D04-002", "D04-003", "D04-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D04-1.md",
+      "docs/super-agent/implementation/D04-2.md",
+      "docs/super-agent/implementation/D04-3.md",
+      "docs/super-agent/implementation/D04-4.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D05.prep": {
+    "cards": ["D05-001", "D05-002", "D05-003", "D05-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D05-1.md",
+      "docs/super-agent/implementation/D05-2.md",
+      "docs/super-agent/implementation/D05-3.md",
+      "docs/super-agent/implementation/D05-4.md"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D06.prep": {
+    "cards": ["D06-001", "D06-002", "D06-003", "D06-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D06-1.md",
+      "docs/super-agent/implementation/D06-2.md",
+      "docs/super-agent/implementation/D06-3.md",
+      "docs/super-agent/implementation/D06-4.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D07.prep": {
+    "cards": ["D07-001", "D07-002", "D07-003", "D07-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D07-1.md",
+      "docs/super-agent/implementation/D07-2.md",
+      "docs/super-agent/implementation/D07-3.md",
+      "docs/super-agent/implementation/D07-4.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D08.prep": {
+    "cards": ["D08-001", "D08-002", "D08-003", "D08-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D08-1.md",
+      "docs/super-agent/implementation/D08-2.md",
+      "docs/super-agent/implementation/D08-3.md",
+      "docs/super-agent/implementation/D08-4.md"
+    ],
+    "people": ["D08"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D09.prep": {
+    "cards": ["D09-001", "D09-002", "D09-003", "D09-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D09-1.md",
+      "docs/super-agent/implementation/D09-2.md",
+      "docs/super-agent/implementation/D09-3.md",
+      "docs/super-agent/implementation/D09-4.md"
+    ],
+    "people": ["D09"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D10.prep": {
+    "cards": ["D10-001", "D10-002", "D10-003", "D10-004"],
+    "deps": [],
+    "files": [
+      "docs/super-agent/implementation/D10-1.md",
+      "docs/super-agent/implementation/D10-2.md",
+      "docs/super-agent/implementation/D10-3.md",
+      "docs/super-agent/implementation/D10-4.md"
+    ],
+    "people": ["D10"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 160,
+    "wave": 1
+  },
+  "D01.setup": {
+    "cards": ["D01-005", "D01-006", "D01-007", "D01-008"],
+    "deps": [
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/commands.ts",
+      "packages/contracts/src/index.ts",
+      "docs/super-agent/implementation/D01-setup-3.md"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D02.setup": {
+    "cards": ["D02-005", "D02-006", "D02-007", "D02-008"],
+    "deps": [
+      "D02.prep",
+      "D01.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "packages/db/prisma/schema.prisma",
+      "packages/db/prisma/migrations/20270104150000_agent_plan/migration.sql"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D03.setup": {
+    "cards": ["D03-005", "D03-006", "D03-007", "D03-008"],
+    "deps": [
+      "D03.prep",
+      "D01.prep",
+      "D02.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/model.ts",
+      "docs/super-agent/implementation/D03-setup-3.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D04.setup": {
+    "cards": ["D04-005", "D04-006", "D04-007", "D04-008"],
+    "deps": [
+      "D04.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/fixtures.ts",
+      "docs/super-agent/implementation/D04-setup-3.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D05.setup": {
+    "cards": ["D05-005", "D05-006", "D05-007", "D05-008"],
+    "deps": [
+      "D05.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "apps/api/src/threads/super-agent/fixture.ts",
+      "docs/super-agent/implementation/D05-setup-3.md"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D06.setup": {
+    "cards": ["D06-005", "D06-006", "D06-007", "D06-008"],
+    "deps": [
+      "D06.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "docs/super-agent/implementation/D06-setup-0.md",
+      "docs/super-agent/implementation/D06-setup-1.md",
+      "docs/super-agent/implementation/D06-setup-2.md",
+      "docs/super-agent/implementation/D06-setup-3.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D07.setup": {
+    "cards": ["D07-005", "D07-006", "D07-007", "D07-008"],
+    "deps": [
+      "D07.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D08.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/descriptor.ts",
+      "docs/super-agent/implementation/D07-setup-2.md",
+      "docs/super-agent/implementation/D07-setup-3.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D08.setup": {
+    "cards": ["D08-005", "D08-006", "D08-007", "D08-008"],
+    "deps": [
+      "D08.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D09.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/adapter.ts",
+      "docs/super-agent/implementation/D08-setup-3.md"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D09.setup": {
+    "cards": ["D09-005", "D09-006", "D09-007", "D09-008"],
+    "deps": [
+      "D09.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D10.prep"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/frame.tsx",
+      "docs/super-agent/implementation/D09-setup-2.md",
+      "docs/super-agent/implementation/D09-setup-3.md"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D10.setup": {
+    "cards": ["D10-005", "D10-006", "D10-007", "D10-008"],
+    "deps": [
+      "D10.prep",
+      "D01.prep",
+      "D02.prep",
+      "D03.prep",
+      "D04.prep",
+      "D05.prep",
+      "D06.prep",
+      "D07.prep",
+      "D08.prep",
+      "D09.prep"
+    ],
+    "files": [
+      "apps/mobile/components/thread/super-agent/sample.ts",
+      "docs/super-agent/implementation/D10-setup-2.md",
+      "docs/super-agent/implementation/D10-setup-3.md"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M0",
+    "minutes": 220,
+    "wave": 2
+  },
+  "D01.intent": {
+    "cards": ["D01-009", "D01-010", "D01-011"],
+    "deps": [
+      "D01.setup",
+      "D02.setup",
+      "D03.setup",
+      "D04.setup",
+      "D05.setup",
+      "D06.setup",
+      "D07.setup",
+      "D08.setup",
+      "D09.setup",
+      "D10.setup"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/intent.ts",
+      "packages/contracts/src/threads/super-agent/intent.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 3
+  },
+  "D01.graph": {
+    "cards": ["D01-012", "D01-013", "D01-014"],
+    "deps": ["D01.intent"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/graph.ts",
+      "packages/contracts/src/threads/super-agent/graph.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D02.receipt": {
+    "cards": ["D02-009", "D02-010", "D02-011"],
+    "deps": ["D02.setup", "D01.intent"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/receipt.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/receipt.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D03.fast": {
+    "cards": ["D03-009", "D03-010", "D03-011"],
+    "deps": ["D03.setup", "D01.intent"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/fast.ts",
+      "packages/adapters/src/runs/turn/super-agent/fast.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D04.route": {
+    "cards": ["D04-009", "D04-010", "D04-011"],
+    "deps": ["D04.setup", "D01.intent"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/route.ts",
+      "packages/adapters/src/tasks/super-agent/route.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D05.start": {
+    "cards": ["D05-009", "D05-010", "D05-011"],
+    "deps": ["D05.setup", "D01.intent"],
+    "files": [
+      "apps/api/src/threads/super-agent/start.ts",
+      "apps/api/src/threads/super-agent/start.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D06.profile": {
+    "cards": ["D06-009", "D06-010", "D06-011"],
+    "deps": ["D06.setup", "D01.intent"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/profile.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/profile.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D07.catalog": {
+    "cards": ["D07-009", "D07-010", "D07-011"],
+    "deps": ["D07.setup", "D01.intent"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/catalog.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/catalog.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D08.messages": {
+    "cards": ["D08-009", "D08-010", "D08-011"],
+    "deps": ["D08.setup", "D01.intent"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/messages.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/messages.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D09.shell": {
+    "cards": ["D09-009", "D09-010", "D09-011"],
+    "deps": ["D09.setup", "D01.intent"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/shell.tsx",
+      "apps/web/src/pages/shell/super-agent/shell.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D10.text": {
+    "cards": ["D10-009", "D10-010", "D10-011"],
+    "deps": ["D10.setup", "D01.intent"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/text.tsx",
+      "apps/mobile/components/thread/super-agent/text.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 4
+  },
+  "D01.cursor": {
+    "cards": ["D01-015", "D01-016", "D01-017"],
+    "deps": ["D01.graph"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/cursor.ts",
+      "packages/contracts/src/threads/super-agent/cursor.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D02.root": {
+    "cards": ["D02-012", "D02-013", "D02-014"],
+    "deps": ["D02.receipt"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/root.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/root.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D03.model": {
+    "cards": ["D03-012", "D03-013", "D03-014"],
+    "deps": ["D03.fast", "D03.setup"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/model.ts",
+      "packages/adapters/src/runs/turn/super-agent/model.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D04.normalize": {
+    "cards": ["D04-012", "D04-013", "D04-014"],
+    "deps": ["D04.route"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/normalize.ts",
+      "packages/adapters/src/tasks/super-agent/normalize.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D05.sequence": {
+    "cards": ["D05-012", "D05-013", "D05-014"],
+    "deps": ["D05.start"],
+    "files": [
+      "apps/api/src/threads/super-agent/sequence.ts",
+      "apps/api/src/threads/super-agent/sequence.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D06.timeout": {
+    "cards": ["D06-012", "D06-013", "D06-014"],
+    "deps": ["D06.profile"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/timeout.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/timeout.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D07.alias": {
+    "cards": ["D07-012", "D07-013", "D07-014"],
+    "deps": ["D07.catalog"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/alias.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/alias.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D08.composer": {
+    "cards": ["D08-012", "D08-013", "D08-014"],
+    "deps": ["D08.messages"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/composer.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/composer.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D09.newchat": {
+    "cards": ["D09-012", "D09-013", "D09-014"],
+    "deps": ["D09.shell"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/newchat.tsx",
+      "apps/web/src/pages/shell/super-agent/newchat.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D10.send": {
+    "cards": ["D10-012", "D10-013", "D10-014"],
+    "deps": ["D10.text"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/send.tsx",
+      "apps/mobile/components/thread/super-agent/send.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 5
+  },
+  "D01.nonce": {
+    "cards": ["D01-018", "D01-019", "D01-020"],
+    "deps": ["D01.cursor"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/nonce.ts",
+      "packages/contracts/src/threads/super-agent/nonce.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D02.fence": {
+    "cards": ["D02-015", "D02-016", "D02-017"],
+    "deps": ["D02.root"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/fence.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/fence.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D03.mock": {
+    "cards": ["D03-015", "D03-016", "D03-017"],
+    "deps": ["D03.model"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/mock.ts",
+      "packages/adapters/src/runs/turn/super-agent/mock.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D04.ready": {
+    "cards": ["D04-015", "D04-016", "D04-017"],
+    "deps": ["D04.normalize"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/ready.ts",
+      "packages/adapters/src/tasks/super-agent/ready.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D05.delta": {
+    "cards": ["D05-015", "D05-016", "D05-017"],
+    "deps": ["D05.sequence"],
+    "files": [
+      "apps/api/src/threads/super-agent/delta.ts",
+      "apps/api/src/threads/super-agent/delta.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D06.create": {
+    "cards": ["D06-015", "D06-016", "D06-017"],
+    "deps": ["D06.timeout"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/create.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/create.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D07.schema": {
+    "cards": ["D07-015", "D07-016", "D07-017"],
+    "deps": ["D07.alias"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/schema.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/schema.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D08.restore": {
+    "cards": ["D08-015", "D08-016", "D08-017"],
+    "deps": ["D08.composer"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/restore.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/restore.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D09.search": {
+    "cards": ["D09-015", "D09-016", "D09-017"],
+    "deps": ["D09.newchat"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/search.tsx",
+      "apps/web/src/pages/shell/super-agent/search.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D10.focus": {
+    "cards": ["D10-015", "D10-016", "D10-017"],
+    "deps": ["D10.send"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/focus.tsx",
+      "apps/mobile/components/thread/super-agent/focus.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 6
+  },
+  "D02.page": {
+    "cards": ["D02-018", "D02-019", "D02-020"],
+    "deps": ["D02.fence"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/page.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/page.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D03.decode": {
+    "cards": ["D03-018", "D03-019", "D03-020"],
+    "deps": ["D03.mock"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/decode.ts",
+      "packages/adapters/src/runs/turn/super-agent/decode.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D04.depth": {
+    "cards": ["D04-018", "D04-019", "D04-020"],
+    "deps": ["D04.ready"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/depth.ts",
+      "packages/adapters/src/tasks/super-agent/depth.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D05.replay": {
+    "cards": ["D05-018", "D05-019", "D05-020"],
+    "deps": ["D05.delta"],
+    "files": [
+      "apps/api/src/threads/super-agent/replay.ts",
+      "apps/api/src/threads/super-agent/replay.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D06.attach": {
+    "cards": ["D06-018", "D06-019", "D06-020"],
+    "deps": ["D06.create"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/attach.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/attach.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D07.identity": {
+    "cards": ["D07-018", "D07-019", "D07-020"],
+    "deps": ["D07.schema"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/identity.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/identity.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D08.pending": {
+    "cards": ["D08-018", "D08-019", "D08-020"],
+    "deps": ["D08.restore"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/pending.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/pending.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D09.groups": {
+    "cards": ["D09-018", "D09-019", "D09-020"],
+    "deps": ["D09.search"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/groups.tsx",
+      "apps/web/src/pages/shell/super-agent/groups.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D10.draft": {
+    "cards": ["D10-018", "D10-019", "D10-020"],
+    "deps": ["D10.focus"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/draft.tsx",
+      "apps/mobile/components/thread/super-agent/draft.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 150,
+    "wave": 7
+  },
+  "D01.M1": {
+    "cards": ["D01-021", "D01-022"],
+    "deps": [
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft",
+      "D01.setup"
+    ],
+    "files": ["packages/contracts/src/index.ts", "docs/super-agent/implementation/D01-M1.md"],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D02.M1": {
+    "cards": ["D02-021", "D02-022"],
+    "deps": [
+      "D02.page",
+      "D01.nonce",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft"
+    ],
+    "files": [
+      "apps/api/src/threads/thread-dispatch.ts",
+      "docs/super-agent/implementation/D02-M1.md"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D03.M1": {
+    "cards": ["D03-021", "D03-022"],
+    "deps": [
+      "D03.decode",
+      "D01.nonce",
+      "D02.page",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft"
+    ],
+    "files": [
+      "packages/adapters/src/runs/turn/run-model-turn.ts",
+      "docs/super-agent/implementation/D03-M1.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D04.M1": {
+    "cards": ["D04-021", "D04-022"],
+    "deps": [
+      "D04.depth",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft"
+    ],
+    "files": [
+      "packages/adapters/src/runs/tools/run-tools-messaging.ts",
+      "docs/super-agent/implementation/D04-M1.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D05.M1": {
+    "cards": ["D05-021", "D05-022"],
+    "deps": [
+      "D05.replay",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft"
+    ],
+    "files": ["apps/api/src/routes/threads.ts", "docs/super-agent/implementation/D05-M1.md"],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D06.M1": {
+    "cards": ["D06-021", "D06-022"],
+    "deps": [
+      "D06.attach",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft"
+    ],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/cube-sandbox.ts",
+      "docs/super-agent/implementation/D06-M1.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D07.M1": {
+    "cards": ["D07-021", "D07-022"],
+    "deps": [
+      "D07.identity",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D08.pending",
+      "D09.groups",
+      "D10.draft",
+      "D07.setup"
+    ],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/descriptor.ts",
+      "docs/super-agent/implementation/D07-M1.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D08.M1": {
+    "cards": ["D08-021", "D08-022"],
+    "deps": [
+      "D08.pending",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D09.groups",
+      "D10.draft"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/chat/chat-column.tsx",
+      "docs/super-agent/implementation/D08-M1.md"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D09.M1": {
+    "cards": ["D09-021", "D09-022"],
+    "deps": [
+      "D09.groups",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D10.draft"
+    ],
+    "files": ["apps/web/src/pages/shell/app-rail.tsx", "docs/super-agent/implementation/D09-M1.md"],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D10.M1": {
+    "cards": ["D10-021", "D10-022"],
+    "deps": [
+      "D10.draft",
+      "D01.nonce",
+      "D02.page",
+      "D03.decode",
+      "D04.depth",
+      "D05.replay",
+      "D06.attach",
+      "D07.identity",
+      "D08.pending",
+      "D09.groups"
+    ],
+    "files": [
+      "apps/mobile/components/thread/thread-message-list.tsx",
+      "docs/super-agent/implementation/D10-M1.md"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M1",
+    "minutes": 105,
+    "wave": 8
+  },
+  "D01.join": {
+    "cards": ["D01-023", "D01-024", "D01-025"],
+    "deps": [
+      "D01.M1",
+      "D02.M1",
+      "D03.M1",
+      "D04.M1",
+      "D05.M1",
+      "D06.M1",
+      "D07.M1",
+      "D08.M1",
+      "D09.M1",
+      "D10.M1"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/join.ts",
+      "packages/contracts/src/threads/super-agent/join.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 9
+  },
+  "D01.partial": {
+    "cards": ["D01-026", "D01-027", "D01-028"],
+    "deps": ["D01.join"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/partial.ts",
+      "packages/contracts/src/threads/super-agent/partial.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D02.plan": {
+    "cards": ["D02-023", "D02-024", "D02-025"],
+    "deps": ["D02.M1", "D01.join"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/plan.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/plan.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D03.budget": {
+    "cards": ["D03-023", "D03-024", "D03-025"],
+    "deps": ["D03.M1", "D01.join"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/budget.ts",
+      "packages/adapters/src/runs/turn/super-agent/budget.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D04.delegate": {
+    "cards": ["D04-023", "D04-024", "D04-025"],
+    "deps": ["D04.M1", "D01.join"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/delegate.ts",
+      "packages/adapters/src/tasks/super-agent/delegate.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D05.progress": {
+    "cards": ["D05-023", "D05-024", "D05-025"],
+    "deps": ["D05.M1", "D01.join"],
+    "files": [
+      "apps/api/src/threads/super-agent/progress.ts",
+      "apps/api/src/threads/super-agent/progress.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D06.lease": {
+    "cards": ["D06-023", "D06-024", "D06-025"],
+    "deps": ["D06.M1", "D01.join"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/lease.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/lease.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D07.read": {
+    "cards": ["D07-023", "D07-024", "D07-025"],
+    "deps": ["D07.M1", "D01.join"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/read.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/read.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D08.steps": {
+    "cards": ["D08-023", "D08-024", "D08-025"],
+    "deps": ["D08.M1", "D01.join"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/steps.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/steps.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D09.tasks": {
+    "cards": ["D09-023", "D09-024", "D09-025"],
+    "deps": ["D09.M1", "D01.join"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/tasks.tsx",
+      "apps/web/src/pages/shell/super-agent/tasks.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D10.list": {
+    "cards": ["D10-023", "D10-024", "D10-025"],
+    "deps": ["D10.M1", "D01.join"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/list.tsx",
+      "apps/mobile/components/thread/super-agent/list.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 10
+  },
+  "D01.terminal": {
+    "cards": ["D01-029", "D01-030", "D01-031"],
+    "deps": ["D01.partial"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/terminal.ts",
+      "packages/contracts/src/threads/super-agent/terminal.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D02.step": {
+    "cards": ["D02-026", "D02-027", "D02-028"],
+    "deps": ["D02.plan"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/step.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/step.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D03.repair": {
+    "cards": ["D03-026", "D03-027", "D03-028"],
+    "deps": ["D03.budget"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/repair.ts",
+      "packages/adapters/src/runs/turn/super-agent/repair.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D04.retry": {
+    "cards": ["D04-026", "D04-027", "D04-028"],
+    "deps": ["D04.delegate"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/retry.ts",
+      "packages/adapters/src/tasks/super-agent/retry.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D05.error": {
+    "cards": ["D05-026", "D05-027", "D05-028"],
+    "deps": ["D05.progress"],
+    "files": [
+      "apps/api/src/threads/super-agent/error.ts",
+      "apps/api/src/threads/super-agent/error.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D06.classify": {
+    "cards": ["D06-026", "D06-027", "D06-028"],
+    "deps": ["D06.lease"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/classify.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/classify.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D07.expired": {
+    "cards": ["D07-026", "D07-027", "D07-028"],
+    "deps": ["D07.read"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/expired.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/expired.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D08.failure": {
+    "cards": ["D08-026", "D08-027", "D08-028"],
+    "deps": ["D08.steps"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/failure.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/failure.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D09.issues": {
+    "cards": ["D09-026", "D09-027", "D09-028"],
+    "deps": ["D09.tasks"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/issues.tsx",
+      "apps/web/src/pages/shell/super-agent/issues.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D10.problem": {
+    "cards": ["D10-026", "D10-027", "D10-028"],
+    "deps": ["D10.list"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/problem.tsx",
+      "apps/mobile/components/thread/super-agent/problem.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 11
+  },
+  "D01.output": {
+    "cards": ["D01-032", "D01-033", "D01-034"],
+    "deps": ["D01.terminal"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/output.ts",
+      "packages/contracts/src/threads/super-agent/output.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D02.aggregate": {
+    "cards": ["D02-029", "D02-030", "D02-031"],
+    "deps": ["D02.step"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/aggregate.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/aggregate.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D03.abort": {
+    "cards": ["D03-029", "D03-030", "D03-031"],
+    "deps": ["D03.repair"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/abort.ts",
+      "packages/adapters/src/runs/turn/super-agent/abort.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D04.barrier": {
+    "cards": ["D04-029", "D04-030", "D04-031"],
+    "deps": ["D04.retry"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/barrier.ts",
+      "packages/adapters/src/tasks/super-agent/barrier.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D05.cancel": {
+    "cards": ["D05-029", "D05-030", "D05-031"],
+    "deps": ["D05.error"],
+    "files": [
+      "apps/api/src/threads/super-agent/cancel.ts",
+      "apps/api/src/threads/super-agent/cancel.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D06.kill": {
+    "cards": ["D06-029", "D06-030", "D06-031"],
+    "deps": ["D06.classify"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/kill.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/kill.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D07.abort": {
+    "cards": ["D07-029", "D07-030", "D07-031"],
+    "deps": ["D07.expired"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/abort.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/abort.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D08.stop": {
+    "cards": ["D08-029", "D08-030", "D08-031"],
+    "deps": ["D08.failure"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/stop.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/stop.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D09.close": {
+    "cards": ["D09-029", "D09-030", "D09-031"],
+    "deps": ["D09.issues"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/close.tsx",
+      "apps/web/src/pages/shell/super-agent/close.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D10.cancel": {
+    "cards": ["D10-029", "D10-030", "D10-031"],
+    "deps": ["D10.problem"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/cancel.tsx",
+      "apps/mobile/components/thread/super-agent/cancel.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 12
+  },
+  "D02.artifact": {
+    "cards": ["D02-032", "D02-033", "D02-034"],
+    "deps": ["D02.aggregate"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/artifact.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/artifact.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D03.evidence": {
+    "cards": ["D03-032", "D03-033", "D03-034"],
+    "deps": ["D03.abort"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/evidence.ts",
+      "packages/adapters/src/runs/turn/super-agent/evidence.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D04.verify": {
+    "cards": ["D04-032", "D04-033", "D04-034"],
+    "deps": ["D04.barrier"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/verify.ts",
+      "packages/adapters/src/tasks/super-agent/verify.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D05.finish": {
+    "cards": ["D05-032", "D05-033", "D05-034"],
+    "deps": ["D05.cancel"],
+    "files": [
+      "apps/api/src/threads/super-agent/finish.ts",
+      "apps/api/src/threads/super-agent/finish.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D06.file": {
+    "cards": ["D06-032", "D06-033", "D06-034"],
+    "deps": ["D06.kill"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/file.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/file.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D07.result": {
+    "cards": ["D07-032", "D07-033", "D07-034"],
+    "deps": ["D07.abort"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/result.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/result.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D08.report": {
+    "cards": ["D08-032", "D08-033", "D08-034"],
+    "deps": ["D08.stop"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/report.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/report.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D09.library": {
+    "cards": ["D09-032", "D09-033", "D09-034"],
+    "deps": ["D09.close"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/library.tsx",
+      "apps/web/src/pages/shell/super-agent/library.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D10.open": {
+    "cards": ["D10-032", "D10-033", "D10-034"],
+    "deps": ["D10.cancel"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/open.tsx",
+      "apps/mobile/components/thread/super-agent/open.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 150,
+    "wave": 13
+  },
+  "D01.M2": {
+    "cards": ["D01-035", "D01-036"],
+    "deps": [
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D09.library",
+      "D10.open",
+      "D01.graph"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/graph.ts",
+      "docs/super-agent/implementation/D01-M2.md"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D02.M2": {
+    "cards": ["D02-035", "D02-036"],
+    "deps": [
+      "D02.artifact",
+      "D01.output",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D09.library",
+      "D10.open"
+    ],
+    "files": [
+      "packages/adapters/src/tasks/background-helpers.ts",
+      "docs/super-agent/implementation/D02-M2.md"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D03.M2": {
+    "cards": ["D03-035", "D03-036"],
+    "deps": [
+      "D03.evidence",
+      "D01.output",
+      "D02.artifact",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D09.library",
+      "D10.open"
+    ],
+    "files": [
+      "packages/adapters/src/runs/assembly/run-assembly-context.ts",
+      "docs/super-agent/implementation/D03-M2.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D04.M2": {
+    "cards": ["D04-035", "D04-036"],
+    "deps": [
+      "D04.verify",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D09.library",
+      "D10.open"
+    ],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/run-complete.ts",
+      "docs/super-agent/implementation/D04-M2.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D05.M2": {
+    "cards": ["D05-035", "D05-036"],
+    "deps": [
+      "D05.finish",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D09.library",
+      "D10.open"
+    ],
+    "files": [
+      "apps/api/src/threads/thread-snapshot.ts",
+      "docs/super-agent/implementation/D05-M2.md"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D06.M2": {
+    "cards": ["D06-035", "D06-036"],
+    "deps": [
+      "D06.file",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D07.result",
+      "D08.report",
+      "D09.library",
+      "D10.open",
+      "D06.M1"
+    ],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/cube-sandbox.ts",
+      "docs/super-agent/implementation/D06-M2.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D07.M2": {
+    "cards": ["D07-035", "D07-036"],
+    "deps": [
+      "D07.result",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D08.report",
+      "D09.library",
+      "D10.open"
+    ],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/provider.ts",
+      "docs/super-agent/implementation/D07-M2.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D08.M2": {
+    "cards": ["D08-035", "D08-036"],
+    "deps": [
+      "D08.report",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D09.library",
+      "D10.open"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/chat/helper-details.tsx",
+      "docs/super-agent/implementation/D08-M2.md"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D09.M2": {
+    "cards": ["D09-035", "D09-036"],
+    "deps": [
+      "D09.library",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D10.open"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/side-panel.tsx",
+      "docs/super-agent/implementation/D09-M2.md"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D10.M2": {
+    "cards": ["D10-035", "D10-036"],
+    "deps": [
+      "D10.open",
+      "D01.output",
+      "D02.artifact",
+      "D03.evidence",
+      "D04.verify",
+      "D05.finish",
+      "D06.file",
+      "D07.result",
+      "D08.report",
+      "D09.library"
+    ],
+    "files": [
+      "apps/mobile/components/thread/thread-screen.tsx",
+      "docs/super-agent/implementation/D10-M2.md"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M2",
+    "minutes": 105,
+    "wave": 14
+  },
+  "D01.consent": {
+    "cards": ["D01-037", "D01-038", "D01-039"],
+    "deps": [
+      "D01.M2",
+      "D02.M2",
+      "D03.M2",
+      "D04.M2",
+      "D05.M2",
+      "D06.M2",
+      "D07.M2",
+      "D08.M2",
+      "D09.M2",
+      "D10.M2"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/consent.ts",
+      "packages/contracts/src/threads/super-agent/consent.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 15
+  },
+  "D01.conflict": {
+    "cards": ["D01-040", "D01-041", "D01-042"],
+    "deps": ["D01.consent"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/conflict.ts",
+      "packages/contracts/src/threads/super-agent/conflict.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D02.decide": {
+    "cards": ["D02-037", "D02-038", "D02-039"],
+    "deps": ["D02.M2", "D01.consent"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/decide.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/decide.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D03.defer": {
+    "cards": ["D03-037", "D03-038", "D03-039"],
+    "deps": ["D03.M2", "D01.consent"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/defer.ts",
+      "packages/adapters/src/runs/turn/super-agent/defer.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D04.wait": {
+    "cards": ["D04-037", "D04-038", "D04-039"],
+    "deps": ["D04.M2", "D01.consent"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/wait.ts",
+      "packages/adapters/src/tasks/super-agent/wait.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D05.ask": {
+    "cards": ["D05-037", "D05-038", "D05-039"],
+    "deps": ["D05.M2", "D01.consent"],
+    "files": [
+      "apps/api/src/threads/super-agent/ask.ts",
+      "apps/api/src/threads/super-agent/ask.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D06.control": {
+    "cards": ["D06-037", "D06-038", "D06-039"],
+    "deps": ["D06.M2", "D01.consent"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/control.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/control.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D07.approve": {
+    "cards": ["D07-037", "D07-038", "D07-039"],
+    "deps": ["D07.M2", "D01.consent"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/approve.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/approve.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D08.card": {
+    "cards": ["D08-037", "D08-038", "D08-039"],
+    "deps": ["D08.M2", "D01.consent"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/card.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/card.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D09.alerts": {
+    "cards": ["D09-037", "D09-038", "D09-039"],
+    "deps": ["D09.M2", "D01.consent"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/alerts.tsx",
+      "apps/web/src/pages/shell/super-agent/alerts.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D10.approve": {
+    "cards": ["D10-037", "D10-038", "D10-039"],
+    "deps": ["D10.M2", "D01.consent"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/approve.tsx",
+      "apps/mobile/components/thread/super-agent/approve.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 16
+  },
+  "D01.capability": {
+    "cards": ["D01-043", "D01-044", "D01-045"],
+    "deps": ["D01.conflict"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/capability.ts",
+      "packages/contracts/src/threads/super-agent/capability.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D02.cascade": {
+    "cards": ["D02-040", "D02-041", "D02-042"],
+    "deps": ["D02.decide"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/cascade.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/cascade.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D03.resume": {
+    "cards": ["D03-040", "D03-041", "D03-042"],
+    "deps": ["D03.defer"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/resume.ts",
+      "packages/adapters/src/runs/turn/super-agent/resume.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D04.stop": {
+    "cards": ["D04-040", "D04-041", "D04-042"],
+    "deps": ["D04.wait"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/stop.ts",
+      "packages/adapters/src/tasks/super-agent/stop.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D05.decision": {
+    "cards": ["D05-040", "D05-041", "D05-042"],
+    "deps": ["D05.ask"],
+    "files": [
+      "apps/api/src/threads/super-agent/decision.ts",
+      "apps/api/src/threads/super-agent/decision.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D06.pause": {
+    "cards": ["D06-040", "D06-041", "D06-042"],
+    "deps": ["D06.control"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/pause.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/pause.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D07.receipt": {
+    "cards": ["D07-040", "D07-041", "D07-042"],
+    "deps": ["D07.approve"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/receipt.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/receipt.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D08.stale": {
+    "cards": ["D08-040", "D08-041", "D08-042"],
+    "deps": ["D08.card"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/stale.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/stale.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D09.tabs": {
+    "cards": ["D09-040", "D09-041", "D09-042"],
+    "deps": ["D09.alerts"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/tabs.tsx",
+      "apps/web/src/pages/shell/super-agent/tabs.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D10.refresh": {
+    "cards": ["D10-040", "D10-041", "D10-042"],
+    "deps": ["D10.approve"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/refresh.tsx",
+      "apps/mobile/components/thread/super-agent/refresh.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 17
+  },
+  "D01.action": {
+    "cards": ["D01-046", "D01-047", "D01-048"],
+    "deps": ["D01.capability"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/action.ts",
+      "packages/contracts/src/threads/super-agent/action.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D02.inbox": {
+    "cards": ["D02-043", "D02-044", "D02-045"],
+    "deps": ["D02.cascade"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/inbox.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/inbox.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D03.capability": {
+    "cards": ["D03-043", "D03-044", "D03-045"],
+    "deps": ["D03.resume"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/capability.ts",
+      "packages/adapters/src/runs/turn/super-agent/capability.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D04.replan": {
+    "cards": ["D04-043", "D04-044", "D04-045"],
+    "deps": ["D04.stop"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/replan.ts",
+      "packages/adapters/src/tasks/super-agent/replan.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D05.takeover": {
+    "cards": ["D05-043", "D05-044", "D05-045"],
+    "deps": ["D05.decision"],
+    "files": [
+      "apps/api/src/threads/super-agent/takeover.ts",
+      "apps/api/src/threads/super-agent/takeover.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D06.screen": {
+    "cards": ["D06-043", "D06-044", "D06-045"],
+    "deps": ["D06.pause"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/screen.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/screen.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D07.tool": {
+    "cards": ["D07-043", "D07-044", "D07-045"],
+    "deps": ["D07.receipt"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/tool.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/tool.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D08.preview": {
+    "cards": ["D08-043", "D08-044", "D08-045"],
+    "deps": ["D08.stale"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/preview.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/preview.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D09.control": {
+    "cards": ["D09-043", "D09-044", "D09-045"],
+    "deps": ["D09.tabs"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/control.tsx",
+      "apps/web/src/pages/shell/super-agent/control.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D10.screen": {
+    "cards": ["D10-043", "D10-044", "D10-045"],
+    "deps": ["D10.refresh"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/screen.tsx",
+      "apps/mobile/components/thread/super-agent/screen.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 18
+  },
+  "D02.due": {
+    "cards": ["D02-046", "D02-047", "D02-048"],
+    "deps": ["D02.inbox"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/due.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/due.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D03.tools": {
+    "cards": ["D03-046", "D03-047", "D03-048"],
+    "deps": ["D03.capability"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/tools.ts",
+      "packages/adapters/src/runs/turn/super-agent/tools.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D04.policy": {
+    "cards": ["D04-046", "D04-047", "D04-048"],
+    "deps": ["D04.replan"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/policy.ts",
+      "packages/adapters/src/tasks/super-agent/policy.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D05.tool": {
+    "cards": ["D05-046", "D05-047", "D05-048"],
+    "deps": ["D05.takeover"],
+    "files": [
+      "apps/api/src/threads/super-agent/tool.ts",
+      "apps/api/src/threads/super-agent/tool.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D06.pointer": {
+    "cards": ["D06-046", "D06-047", "D06-048"],
+    "deps": ["D06.screen"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/pointer.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/pointer.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D07.connect": {
+    "cards": ["D07-046", "D07-047", "D07-048"],
+    "deps": ["D07.tool"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/connect.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/connect.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D08.calls": {
+    "cards": ["D08-046", "D08-047", "D08-048"],
+    "deps": ["D08.preview"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/calls.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/calls.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D09.settings": {
+    "cards": ["D09-046", "D09-047", "D09-048"],
+    "deps": ["D09.control"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/settings.tsx",
+      "apps/web/src/pages/shell/super-agent/settings.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D10.account": {
+    "cards": ["D10-046", "D10-047", "D10-048"],
+    "deps": ["D10.screen"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/account.tsx",
+      "apps/mobile/components/thread/super-agent/account.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 150,
+    "wave": 19
+  },
+  "D01.M3": {
+    "cards": ["D01-049", "D01-050"],
+    "deps": [
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings",
+      "D10.account",
+      "D01.setup"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/commands.ts",
+      "docs/super-agent/implementation/D01-M3.md"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D02.M3": {
+    "cards": ["D02-049", "D02-050"],
+    "deps": [
+      "D02.due",
+      "D01.action",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings",
+      "D10.account"
+    ],
+    "files": ["packages/db/src/threads/thread-ask.ts", "docs/super-agent/implementation/D02-M3.md"],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D03.M3": {
+    "cards": ["D03-049", "D03-050"],
+    "deps": [
+      "D03.tools",
+      "D01.action",
+      "D02.due",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings",
+      "D10.account"
+    ],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/run-effects.ts",
+      "docs/super-agent/implementation/D03-M3.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D04.M3": {
+    "cards": ["D04-049", "D04-050"],
+    "deps": [
+      "D04.policy",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings",
+      "D10.account"
+    ],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/thread-stop.ts",
+      "docs/super-agent/implementation/D04-M3.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D05.M3": {
+    "cards": ["D05-049", "D05-050"],
+    "deps": [
+      "D05.tool",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings",
+      "D10.account",
+      "D05.M1"
+    ],
+    "files": ["apps/api/src/routes/threads.ts", "docs/super-agent/implementation/D05-M3.md"],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D06.M3": {
+    "cards": ["D06-049", "D06-050"],
+    "deps": [
+      "D06.pointer",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings",
+      "D10.account",
+      "D06.M2"
+    ],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/cube-sandbox.ts",
+      "docs/super-agent/implementation/D06-M3.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D07.M3": {
+    "cards": ["D07-049", "D07-050"],
+    "deps": [
+      "D07.connect",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D08.calls",
+      "D09.settings",
+      "D10.account",
+      "D07.M2"
+    ],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/provider.ts",
+      "docs/super-agent/implementation/D07-M3.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D08.M3": {
+    "cards": ["D08-049", "D08-050"],
+    "deps": [
+      "D08.calls",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D09.settings",
+      "D10.account",
+      "D08.M1"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/chat/chat-column.tsx",
+      "docs/super-agent/implementation/D08-M3.md"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D09.M3": {
+    "cards": ["D09-049", "D09-050"],
+    "deps": [
+      "D09.settings",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D10.account"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/use-right-panel.ts",
+      "docs/super-agent/implementation/D09-M3.md"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D10.M3": {
+    "cards": ["D10-049", "D10-050"],
+    "deps": [
+      "D10.account",
+      "D01.action",
+      "D02.due",
+      "D03.tools",
+      "D04.policy",
+      "D05.tool",
+      "D06.pointer",
+      "D07.connect",
+      "D08.calls",
+      "D09.settings"
+    ],
+    "files": [
+      "apps/mobile/components/thread/ask-block.tsx",
+      "docs/super-agent/implementation/D10-M3.md"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M3",
+    "minutes": 105,
+    "wave": 20
+  },
+  "D01.locator": {
+    "cards": ["D01-051", "D01-052", "D01-053"],
+    "deps": [
+      "D01.M3",
+      "D02.M3",
+      "D03.M3",
+      "D04.M3",
+      "D05.M3",
+      "D06.M3",
+      "D07.M3",
+      "D08.M3",
+      "D09.M3",
+      "D10.M3"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/locator.ts",
+      "packages/contracts/src/threads/super-agent/locator.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 21
+  },
+  "D01.wake": {
+    "cards": ["D01-054", "D01-055", "D01-056"],
+    "deps": ["D01.locator"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/wake.ts",
+      "packages/contracts/src/threads/super-agent/wake.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D02.binding": {
+    "cards": ["D02-051", "D02-052", "D02-053"],
+    "deps": ["D02.M3", "D01.locator"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/binding.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/binding.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D03.context": {
+    "cards": ["D03-051", "D03-052", "D03-053"],
+    "deps": ["D03.M3", "D01.locator"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/context.ts",
+      "packages/adapters/src/runs/turn/super-agent/context.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D04.offline": {
+    "cards": ["D04-051", "D04-052", "D04-053"],
+    "deps": ["D04.M3", "D01.locator"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/offline.ts",
+      "packages/adapters/src/tasks/super-agent/offline.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D05.device": {
+    "cards": ["D05-051", "D05-052", "D05-053"],
+    "deps": ["D05.M3", "D01.locator"],
+    "files": [
+      "apps/api/src/threads/super-agent/device.ts",
+      "apps/api/src/threads/super-agent/device.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D06.upload": {
+    "cards": ["D06-051", "D06-052", "D06-053"],
+    "deps": ["D06.M3", "D01.locator"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/upload.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/upload.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D07.import": {
+    "cards": ["D07-051", "D07-052", "D07-053"],
+    "deps": ["D07.M3", "D01.locator"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/import.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/import.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D08.attach": {
+    "cards": ["D08-051", "D08-052", "D08-053"],
+    "deps": ["D08.M3", "D01.locator"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/attach.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/attach.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D09.picker": {
+    "cards": ["D09-051", "D09-052", "D09-053"],
+    "deps": ["D09.M3", "D01.locator"],
+    "files": [
+      "apps/desktop/src/main/ipc/super-agent/picker.ts",
+      "apps/desktop/src/main/ipc/super-agent/picker.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D10.device": {
+    "cards": ["D10-051", "D10-052", "D10-053"],
+    "deps": ["D10.M3", "D01.locator"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/device.tsx",
+      "apps/mobile/components/thread/super-agent/device.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 22
+  },
+  "D01.visibility": {
+    "cards": ["D01-057", "D01-058", "D01-059"],
+    "deps": ["D01.wake"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/visibility.ts",
+      "packages/contracts/src/threads/super-agent/visibility.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D02.delivery": {
+    "cards": ["D02-054", "D02-055", "D02-056"],
+    "deps": ["D02.binding"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/delivery.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/delivery.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D03.memory": {
+    "cards": ["D03-054", "D03-055", "D03-056"],
+    "deps": ["D03.context"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/memory.ts",
+      "packages/adapters/src/runs/turn/super-agent/memory.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D04.dispatch": {
+    "cards": ["D04-054", "D04-055", "D04-056"],
+    "deps": ["D04.offline"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/dispatch.ts",
+      "packages/adapters/src/tasks/super-agent/dispatch.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D05.notify": {
+    "cards": ["D05-054", "D05-055", "D05-056"],
+    "deps": ["D05.device"],
+    "files": [
+      "apps/api/src/threads/super-agent/notify.ts",
+      "apps/api/src/threads/super-agent/notify.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D06.reap": {
+    "cards": ["D06-054", "D06-055", "D06-056"],
+    "deps": ["D06.upload"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/reap.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/reap.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D07.trigger": {
+    "cards": ["D07-054", "D07-055", "D07-056"],
+    "deps": ["D07.import"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/trigger.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/trigger.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D08.unread": {
+    "cards": ["D08-054", "D08-055", "D08-056"],
+    "deps": ["D08.attach"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/unread.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/unread.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D09.schedule": {
+    "cards": ["D09-054", "D09-055", "D09-056"],
+    "deps": ["D09.picker"],
+    "files": [
+      "apps/web/src/pages/shell/super-agent/schedule.tsx",
+      "apps/web/src/pages/shell/super-agent/schedule.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D10.push": {
+    "cards": ["D10-054", "D10-055", "D10-056"],
+    "deps": ["D10.device"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/push.tsx",
+      "apps/mobile/components/thread/super-agent/push.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 23
+  },
+  "D01.trace": {
+    "cards": ["D01-060", "D01-061", "D01-062"],
+    "deps": ["D01.visibility"],
+    "files": [
+      "packages/contracts/src/threads/super-agent/trace.ts",
+      "packages/contracts/src/threads/super-agent/trace.test.ts"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D02.scope": {
+    "cards": ["D02-057", "D02-058", "D02-059"],
+    "deps": ["D02.delivery"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/scope.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/scope.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D03.privacy": {
+    "cards": ["D03-057", "D03-058", "D03-059"],
+    "deps": ["D03.memory"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/privacy.ts",
+      "packages/adapters/src/runs/turn/super-agent/privacy.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D04.owner": {
+    "cards": ["D04-057", "D04-058", "D04-059"],
+    "deps": ["D04.dispatch"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/owner.ts",
+      "packages/adapters/src/tasks/super-agent/owner.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D05.filter": {
+    "cards": ["D05-057", "D05-058", "D05-059"],
+    "deps": ["D05.notify"],
+    "files": [
+      "apps/api/src/threads/super-agent/filter.ts",
+      "apps/api/src/threads/super-agent/filter.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D06.isolate": {
+    "cards": ["D06-057", "D06-058", "D06-059"],
+    "deps": ["D06.reap"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/isolate.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/isolate.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D07.revoke": {
+    "cards": ["D07-057", "D07-058", "D07-059"],
+    "deps": ["D07.trigger"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/revoke.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/revoke.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D08.clear": {
+    "cards": ["D08-057", "D08-058", "D08-059"],
+    "deps": ["D08.unread"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/clear.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/clear.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D09.bridge": {
+    "cards": ["D09-057", "D09-058", "D09-059"],
+    "deps": ["D09.schedule"],
+    "files": [
+      "apps/desktop/src/main/ipc/super-agent/bridge.ts",
+      "apps/desktop/src/main/ipc/super-agent/bridge.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D10.switch": {
+    "cards": ["D10-057", "D10-058", "D10-059"],
+    "deps": ["D10.push"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/switch.tsx",
+      "apps/mobile/components/thread/super-agent/switch.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 24
+  },
+  "D02.recover": {
+    "cards": ["D02-060", "D02-061", "D02-062"],
+    "deps": ["D02.scope"],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/super-agent/recover.ts",
+      "packages/adapters/src/runs/lifecycle/super-agent/recover.test.ts"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D03.metrics": {
+    "cards": ["D03-060", "D03-061", "D03-062"],
+    "deps": ["D03.privacy"],
+    "files": [
+      "packages/adapters/src/runs/turn/super-agent/metrics.ts",
+      "packages/adapters/src/runs/turn/super-agent/metrics.test.ts"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D04.quiet": {
+    "cards": ["D04-060", "D04-061", "D04-062"],
+    "deps": ["D04.owner"],
+    "files": [
+      "packages/adapters/src/tasks/super-agent/quiet.ts",
+      "packages/adapters/src/tasks/super-agent/quiet.test.ts"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D05.snapshot": {
+    "cards": ["D05-060", "D05-061", "D05-062"],
+    "deps": ["D05.filter"],
+    "files": [
+      "apps/api/src/threads/super-agent/snapshot.ts",
+      "apps/api/src/threads/super-agent/snapshot.test.ts"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D06.key": {
+    "cards": ["D06-060", "D06-061", "D06-062"],
+    "deps": ["D06.isolate"],
+    "files": [
+      "packages/adapters/src/providers/computer/cube/super-agent/key.ts",
+      "packages/adapters/src/providers/computer/cube/super-agent/key.test.ts"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D07.reconcile": {
+    "cards": ["D07-060", "D07-061", "D07-062"],
+    "deps": ["D07.revoke"],
+    "files": [
+      "packages/adapters/src/providers/integration/open-connector/super-agent/reconcile.ts",
+      "packages/adapters/src/providers/integration/open-connector/super-agent/reconcile.test.ts"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D08.runtime": {
+    "cards": ["D08-060", "D08-061", "D08-062"],
+    "deps": ["D08.clear"],
+    "files": [
+      "apps/web/src/pages/shell/chat/super-agent/runtime.tsx",
+      "apps/web/src/pages/shell/chat/super-agent/runtime.test.ts"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D09.worktree": {
+    "cards": ["D09-060", "D09-061", "D09-062"],
+    "deps": ["D09.bridge"],
+    "files": [
+      "apps/desktop/src/main/ipc/super-agent/worktree.ts",
+      "apps/desktop/src/main/ipc/super-agent/worktree.test.ts"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D10.navigation": {
+    "cards": ["D10-060", "D10-061", "D10-062"],
+    "deps": ["D10.switch"],
+    "files": [
+      "apps/mobile/components/thread/super-agent/navigation.tsx",
+      "apps/mobile/components/thread/super-agent/navigation.test.ts"
+    ],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 150,
+    "wave": 25
+  },
+  "D01.M4": {
+    "cards": ["D01-063", "D01-064"],
+    "deps": [
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation",
+      "D01.visibility"
+    ],
+    "files": [
+      "packages/contracts/src/threads/super-agent/visibility.test.ts",
+      "docs/super-agent/implementation/D01-M4.md"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D02.M4": {
+    "cards": ["D02-063", "D02-064"],
+    "deps": [
+      "D02.recover",
+      "D01.trace",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation",
+      "D04.M2"
+    ],
+    "files": [
+      "packages/adapters/src/runs/lifecycle/run-complete.ts",
+      "docs/super-agent/implementation/D02-M4.md"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D03.M4": {
+    "cards": ["D03-063", "D03-064"],
+    "deps": [
+      "D03.metrics",
+      "D01.trace",
+      "D02.recover",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation"
+    ],
+    "files": [
+      "packages/adapters/src/runs/assembly/run-assembly-history.ts",
+      "docs/super-agent/implementation/D03-M4.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D04.M4": {
+    "cards": ["D04-063", "D04-064"],
+    "deps": [
+      "D04.quiet",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation"
+    ],
+    "files": [
+      "packages/adapters/src/runs/wakeups/wake-run.ts",
+      "docs/super-agent/implementation/D04-M4.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D05.M4": {
+    "cards": ["D05-063", "D05-064"],
+    "deps": [
+      "D05.snapshot",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation",
+      "D02.M1"
+    ],
+    "files": [
+      "apps/api/src/threads/thread-dispatch.ts",
+      "docs/super-agent/implementation/D05-M4.md"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D06.M4": {
+    "cards": ["D06-063", "D06-064"],
+    "deps": [
+      "D06.key",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation"
+    ],
+    "files": [
+      "packages/adapters/src/computers/computer-providers.ts",
+      "docs/super-agent/implementation/D06-M4.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D07.M4": {
+    "cards": ["D07-063", "D07-064"],
+    "deps": [
+      "D07.reconcile",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D08.runtime",
+      "D09.worktree",
+      "D10.navigation"
+    ],
+    "files": [
+      "packages/adapters/src/integrations/connector-registry.ts",
+      "docs/super-agent/implementation/D07-M4.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D08.M4": {
+    "cards": ["D08-063", "D08-064"],
+    "deps": [
+      "D08.runtime",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D09.worktree",
+      "D10.navigation",
+      "D08.M3"
+    ],
+    "files": [
+      "apps/web/src/pages/shell/chat/chat-column.tsx",
+      "docs/super-agent/implementation/D08-M4.md"
+    ],
+    "people": ["D08"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D09.M4": {
+    "cards": ["D09-063", "D09-064"],
+    "deps": [
+      "D09.worktree",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D10.navigation"
+    ],
+    "files": [
+      "apps/desktop/src/main/devices/user-device-ipc.ts",
+      "docs/super-agent/implementation/D09-M4.md"
+    ],
+    "people": ["D09"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "D10.M4": {
+    "cards": ["D10-063", "D10-064"],
+    "deps": [
+      "D10.navigation",
+      "D01.trace",
+      "D02.recover",
+      "D03.metrics",
+      "D04.quiet",
+      "D05.snapshot",
+      "D06.key",
+      "D07.reconcile",
+      "D08.runtime",
+      "D09.worktree"
+    ],
+    "files": ["apps/mobile/app/thread.tsx", "docs/super-agent/implementation/D10-M4.md"],
+    "people": ["D10"],
+    "review": true,
+    "stage": "M4",
+    "minutes": 105,
+    "wave": 26
+  },
+  "E01": {
+    "cards": ["D01-065", "D04-065", "D07-065"],
+    "deps": [
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E01-1.md",
+      "docs/super-agent/implementation/E01-2.md",
+      "docs/super-agent/implementation/E01-3.md"
+    ],
+    "people": ["D01", "D04", "D07"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 27
+  },
+  "E02": {
+    "cards": ["D02-065", "D05-065", "D08-065"],
+    "deps": [
+      "D02.M4",
+      "D01.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E02-1.md",
+      "docs/super-agent/implementation/E02-2.md",
+      "docs/super-agent/implementation/E02-3.md"
+    ],
+    "people": ["D02", "D05", "D08"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 27
+  },
+  "E03": {
+    "cards": ["D03-065", "D06-065", "D09-065"],
+    "deps": [
+      "D03.M4",
+      "D01.M4",
+      "D02.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E03-1.md",
+      "docs/super-agent/implementation/E03-2.md",
+      "docs/super-agent/implementation/E03-3.md"
+    ],
+    "people": ["D03", "D06", "D09"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 27
+  },
+  "E04": {
+    "cards": ["D04-066", "D07-066", "D10-065"],
+    "deps": [
+      "E01",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E04-1.md",
+      "docs/super-agent/implementation/E04-2.md",
+      "docs/super-agent/implementation/E04-3.md"
+    ],
+    "people": ["D04", "D07", "D10"],
+    "review": true,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 28
+  },
+  "E05": {
+    "cards": ["D05-066", "D08-066", "D01-066"],
+    "deps": [
+      "E02",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E01"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E05-1.md",
+      "docs/super-agent/implementation/E05-2.md",
+      "docs/super-agent/implementation/E05-3.md"
+    ],
+    "people": ["D05", "D08", "D01"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 28
+  },
+  "E06": {
+    "cards": ["D06-066", "D09-066", "D02-066"],
+    "deps": [
+      "E03",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E02"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E06-1.md",
+      "docs/super-agent/implementation/E06-2.md",
+      "docs/super-agent/implementation/E06-3.md"
+    ],
+    "people": ["D06", "D09", "D02"],
+    "review": true,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 28
+  },
+  "E07": {
+    "cards": ["D07-067", "D10-066", "D03-066"],
+    "deps": [
+      "E04",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E03"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E07-1.md",
+      "docs/super-agent/implementation/E07-2.md",
+      "docs/super-agent/implementation/E07-3.md"
+    ],
+    "people": ["D07", "D10", "D03"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 29
+  },
+  "E08": {
+    "cards": ["D08-067", "D01-067", "D04-067"],
+    "deps": [
+      "E05",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E04"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E08-1.md",
+      "docs/super-agent/implementation/E08-2.md",
+      "docs/super-agent/implementation/E08-3.md"
+    ],
+    "people": ["D08", "D01", "D04"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 29
+  },
+  "E09": {
+    "cards": ["D09-067", "D02-067", "D05-067"],
+    "deps": [
+      "E06",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E05"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E09-1.md",
+      "docs/super-agent/implementation/E09-2.md",
+      "docs/super-agent/implementation/E09-3.md"
+    ],
+    "people": ["D09", "D02", "D05"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 29
+  },
+  "E10": {
+    "cards": ["D10-067", "D03-067", "D06-067"],
+    "deps": [
+      "E07",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E06"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E10-1.md",
+      "docs/super-agent/implementation/E10-2.md",
+      "docs/super-agent/implementation/E10-3.md"
+    ],
+    "people": ["D10", "D03", "D06"],
+    "review": true,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 30
+  },
+  "E11": {
+    "cards": ["D01-068", "D04-068", "D07-068"],
+    "deps": [
+      "E08",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E07"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E11-1.md",
+      "docs/super-agent/implementation/E11-2.md",
+      "docs/super-agent/implementation/E11-3.md"
+    ],
+    "people": ["D01", "D04", "D07"],
+    "review": true,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 30
+  },
+  "E12": {
+    "cards": ["D02-068", "D05-068", "D08-068"],
+    "deps": [
+      "E09",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E08"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E12-1.md",
+      "docs/super-agent/implementation/E12-2.md",
+      "docs/super-agent/implementation/E12-3.md"
+    ],
+    "people": ["D02", "D05", "D08"],
+    "review": true,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 30
+  },
+  "E13": {
+    "cards": ["D03-068", "D06-068", "D09-068"],
+    "deps": [
+      "E10",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E09"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E13-1.md",
+      "docs/super-agent/implementation/E13-2.md",
+      "docs/super-agent/implementation/E13-3.md"
+    ],
+    "people": ["D03", "D06", "D09"],
+    "review": true,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 31
+  },
+  "E14": {
+    "cards": ["D04-069", "D07-069", "D10-068"],
+    "deps": [
+      "E11",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E10"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E14-1.md",
+      "docs/super-agent/implementation/E14-2.md",
+      "docs/super-agent/implementation/E14-3.md"
+    ],
+    "people": ["D04", "D07", "D10"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 31
+  },
+  "E15": {
+    "cards": ["D05-069", "D08-069", "D01-069"],
+    "deps": [
+      "E12",
+      "D01.M4",
+      "D02.M4",
+      "D03.M4",
+      "D04.M4",
+      "D05.M4",
+      "D06.M4",
+      "D07.M4",
+      "D08.M4",
+      "D09.M4",
+      "D10.M4",
+      "E11"
+    ],
+    "files": [
+      "docs/super-agent/implementation/E15-1.md",
+      "docs/super-agent/implementation/E15-2.md",
+      "docs/super-agent/implementation/E15-3.md"
+    ],
+    "people": ["D05", "D08", "D01"],
+    "review": false,
+    "stage": "M5",
+    "minutes": 150,
+    "wave": 31
+  },
+  "D01.release": {
+    "cards": ["D01-070", "D01-071", "D01-072", "D01-073"],
+    "deps": ["E15", "E12", "E13", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D01-release-1.md",
+      "docs/super-agent/implementation/D01-release-2.md",
+      "docs/super-agent/implementation/D01-release-3.md",
+      "docs/super-agent/implementation/D01-release-4.md"
+    ],
+    "people": ["D01"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D02.release": {
+    "cards": ["D02-069", "D02-070", "D02-071", "D02-072"],
+    "deps": ["E12", "E15", "E13", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D02-release-1.md",
+      "docs/super-agent/implementation/D02-release-2.md",
+      "docs/super-agent/implementation/D02-release-3.md",
+      "docs/super-agent/implementation/D02-release-4.md"
+    ],
+    "people": ["D02"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D03.release": {
+    "cards": ["D03-069", "D03-070", "D03-071", "D03-072"],
+    "deps": ["E13", "E15", "E12", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D03-release-1.md",
+      "docs/super-agent/implementation/D03-release-2.md",
+      "docs/super-agent/implementation/D03-release-3.md",
+      "docs/super-agent/implementation/D03-release-4.md"
+    ],
+    "people": ["D03"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D04.release": {
+    "cards": ["D04-070", "D04-071", "D04-072", "D04-073"],
+    "deps": ["E14", "E15", "E12", "E13"],
+    "files": [
+      "docs/super-agent/implementation/D04-release-1.md",
+      "docs/super-agent/implementation/D04-release-2.md",
+      "docs/super-agent/implementation/D04-release-3.md",
+      "docs/super-agent/implementation/D04-release-4.md"
+    ],
+    "people": ["D04"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D05.release": {
+    "cards": ["D05-070", "D05-071", "D05-072", "D05-073"],
+    "deps": ["E15", "E12", "E13", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D05-release-1.md",
+      "docs/super-agent/implementation/D05-release-2.md",
+      "docs/super-agent/implementation/D05-release-3.md",
+      "docs/super-agent/implementation/D05-release-4.md"
+    ],
+    "people": ["D05"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D06.release": {
+    "cards": ["D06-069", "D06-070", "D06-071", "D06-072"],
+    "deps": ["E13", "E15", "E12", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D06-release-1.md",
+      "docs/super-agent/implementation/D06-release-2.md",
+      "docs/super-agent/implementation/D06-release-3.md",
+      "docs/super-agent/implementation/D06-release-4.md"
+    ],
+    "people": ["D06"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D07.release": {
+    "cards": ["D07-070", "D07-071", "D07-072", "D07-073"],
+    "deps": ["E14", "E15", "E12", "E13"],
+    "files": [
+      "docs/super-agent/implementation/D07-release-1.md",
+      "docs/super-agent/implementation/D07-release-2.md",
+      "docs/super-agent/implementation/D07-release-3.md",
+      "docs/super-agent/implementation/D07-release-4.md"
+    ],
+    "people": ["D07"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D08.release": {
+    "cards": ["D08-070", "D08-071", "D08-072", "D08-073"],
+    "deps": ["E15", "E12", "E13", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D08-release-1.md",
+      "docs/super-agent/implementation/D08-release-2.md",
+      "docs/super-agent/implementation/D08-release-3.md",
+      "docs/super-agent/implementation/D08-release-4.md"
+    ],
+    "people": ["D08"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D09.release": {
+    "cards": ["D09-069", "D09-070", "D09-071", "D09-072"],
+    "deps": ["E13", "E15", "E12", "E14"],
+    "files": [
+      "docs/super-agent/implementation/D09-release-1.md",
+      "docs/super-agent/implementation/D09-release-2.md",
+      "docs/super-agent/implementation/D09-release-3.md",
+      "docs/super-agent/implementation/D09-release-4.md"
+    ],
+    "people": ["D09"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  },
+  "D10.release": {
+    "cards": ["D10-069", "D10-070", "D10-071", "D10-072"],
+    "deps": ["E14", "E15", "E12", "E13"],
+    "files": [
+      "docs/super-agent/implementation/D10-release-1.md",
+      "docs/super-agent/implementation/D10-release-2.md",
+      "docs/super-agent/implementation/D10-release-3.md",
+      "docs/super-agent/implementation/D10-release-4.md"
+    ],
+    "people": ["D10"],
+    "review": false,
+    "stage": "M6",
+    "minutes": 220,
+    "wave": 32
+  }
+}

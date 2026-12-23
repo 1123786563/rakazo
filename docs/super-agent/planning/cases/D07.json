@@ -1,0 +1,593 @@
+{
+  "catalog": {
+    "source": "packages/adapters/src/providers/integration/composio/composio-tool-mapping.ts#asConnectorTools",
+    "unit": "parseCatalogAction",
+    "input": {
+      "actionId": "directory.me",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "includeGroups": {
+            "type": "boolean"
+          }
+        },
+        "required": ["includeGroups"]
+      },
+      "scopes": ["profile.read"],
+      "label": "读取我的资料"
+    },
+    "expect": {
+      "candidate": {
+        "name": "directory.me",
+        "label": "读取我的资料",
+        "required": ["includeGroups"],
+        "scopes": ["profile.read"]
+      },
+      "count": 1
+    },
+    "change": {
+      "schema": null
+    },
+    "reject": {
+      "candidate": null,
+      "count": 0,
+      "reason": "missingSchema"
+    },
+    "exercise": "在测试连接的动作目录导入读取本人资料的条目，移去输入声明后用同一目录键刷新。",
+    "evidence": "比对任务可选动作和输入描述，完整条目含名称、布尔必填项与只读范围，缺声明时旧候选也被移除。",
+    "limit": "同一份目录连续刷新 4 次，出现第 2 个同名动作或保留 1 个无输入声明的动作即失败。"
+  },
+  "alias": {
+    "source": "packages/db/src/spaces/organization-items.ts#connectionIn",
+    "unit": "selectMemberConnection",
+    "input": {
+      "memberId": "member-a",
+      "service": "sheets",
+      "connections": [
+        {
+          "memberId": "member-a",
+          "service": "sheets",
+          "ref": "conn-ledger",
+          "alias": "预算用表",
+          "status": "connected"
+        },
+        {
+          "memberId": "member-b",
+          "service": "sheets",
+          "ref": "conn-b",
+          "alias": "另一成员的表",
+          "status": "connected"
+        }
+      ]
+    },
+    "expect": {
+      "state": "selected",
+      "connectionRef": "conn-ledger",
+      "aliases": ["预算用表"]
+    },
+    "change": {
+      "connections": [
+        {
+          "memberId": "member-a",
+          "service": "sheets",
+          "ref": "conn-ledger",
+          "alias": "预算用表",
+          "status": "connected"
+        },
+        {
+          "memberId": "member-b",
+          "service": "sheets",
+          "ref": "conn-b",
+          "alias": "另一成员的表",
+          "status": "connected"
+        },
+        {
+          "memberId": "member-a",
+          "service": "sheets",
+          "ref": "conn-audit",
+          "alias": "复核用表",
+          "status": "connected"
+        }
+      ]
+    },
+    "reject": {
+      "state": "choose",
+      "connectionRef": null,
+      "aliases": ["预算用表", "复核用表"],
+      "actionCalls": 0
+    },
+    "exercise": "甲在会话选择表格服务，先只连接预算用表，再加一份复核用表，乙的私人连接始终保留在测试数据中。",
+    "evidence": "比对候选别名和选中的连接引用，单项时自动选择预算用表，两项时等待甲选择，两次都看不到乙的连接。",
+    "limit": "甲有 2 份可选表时重复打开 3 次，自动执行 1 次动作或泄露 1 个乙的别名即失败。"
+  },
+  "schema": {
+    "source": "packages/adapters/src/integrations/installed-connectors.ts#importOpenApiDocument",
+    "unit": "validateActionInput",
+    "input": {
+      "required": ["includeGroups"],
+      "properties": {
+        "includeGroups": {
+          "type": "boolean"
+        }
+      },
+      "input": {
+        "includeGroups": false
+      }
+    },
+    "expect": {
+      "valid": true,
+      "missing": [],
+      "requestBody": {
+        "input": {
+          "includeGroups": false
+        }
+      }
+    },
+    "change": {
+      "input": {}
+    },
+    "reject": {
+      "valid": false,
+      "missing": ["includeGroups"],
+      "requestBody": null,
+      "requests": 0
+    },
+    "exercise": "选择读取本人资料并关闭附带群组，再从模拟调用入口完全移去该字段，对比请求构造结果。",
+    "evidence": "记录必填检查给出的缺失字段列表和模拟服务收到的请求体，false 被完整保留，只有缺字段的调用被拦截。",
+    "limit": "连续提交 3 份缺字段的输入，服务收到 1 个请求或验证器把显式 false 判为缺失即失败。"
+  },
+  "identity": {
+    "source": "packages/core/src/node/approval-effect-key.ts#stableJsonValue",
+    "unit": "digestActionRequest",
+    "input": {
+      "actorId": "member-a",
+      "actionId": "sheets.read",
+      "args": {
+        "filter": {
+          "year": 2026,
+          "active": false
+        },
+        "limit": 3
+      },
+      "nonce": "sheet-1",
+      "previousArgs": {
+        "limit": 3,
+        "filter": {
+          "active": false,
+          "year": 2026
+        }
+      }
+    },
+    "expect": {
+      "digest": "b1e420d10e6c4387086a902de570978cf6524cb0c7850d5542fe4f7fa78ea5af",
+      "sameAsPrevious": true,
+      "reuse": true
+    },
+    "change": {
+      "args": {
+        "filter": {
+          "year": 2025,
+          "active": false
+        },
+        "limit": 3
+      }
+    },
+    "reject": {
+      "digest": "53c8dff7d2f2489492a7a511eb546552167dc7ae9276b1c6c47a21415883ff6f",
+      "sameAsPrevious": false,
+      "reuse": false,
+      "error": "conflict"
+    },
+    "exercise": "在同一成员的表格查询中交换对象键顺序后重送，再维持 nonce 只改内层年份。",
+    "evidence": "仅对 actorId、actionId、args 和 nonce 组成的对象用 stableJsonValue 排序后算 SHA256，比较原摘要与两次重放摘要。",
+    "limit": "同组参数以 4 种键序送入，得到超过 1 个摘要或不同年份复用原回执即失败。"
+  },
+  "read": {
+    "source": "packages/adapters/src/integrations/installed-connectors.ts#InstalledConnectorProvider",
+    "unit": "buildReadActionRequest",
+    "input": {
+      "actionId": "directory.me",
+      "connectionRef": "conn-profile",
+      "input": {
+        "includeGroups": false
+      },
+      "enabled": true,
+      "baseUrl": "https://connector.example.invalid",
+      "catalogReads": ["directory.me"],
+      "target": "local"
+    },
+    "expect": {
+      "method": "POST",
+      "url": "https://connector.example.invalid/v1/actions/directory.me",
+      "body": {
+        "input": {
+          "includeGroups": false
+        }
+      },
+      "requests": 1
+    },
+    "change": {
+      "enabled": false
+    },
+    "reject": {
+      "error": "denied",
+      "requests": 0,
+      "body": null
+    },
+    "exercise": "在已授权的本地连接点读取本人资料，让测试传输层截获请求，再禁用连接并重复查询。",
+    "evidence": "核对传输层的请求数、方法、目录动作路径和 input 外层对象，启用时各匹配一次，禁用后没有新请求。",
+    "limit": "同一已受理查询复用原回执重放 3 次，累计发出第 2 个请求或改用配置以外的地址即失败。"
+  },
+  "expired": {
+    "source": "packages/adapters/src/providers/integration/composio/composio-errors.ts#accessRefusal",
+    "unit": "mapExpiredAuthorization",
+    "input": {
+      "status": 401,
+      "connectionRef": "conn-profile",
+      "connectionState": "connected",
+      "hasPendingPrompt": false
+    },
+    "expect": {
+      "phase": "input",
+      "connectionRef": "conn-profile",
+      "reason": "signed_out",
+      "reconnectPrompts": 1,
+      "retries": 0
+    },
+    "change": {
+      "connectionState": "expired",
+      "hasPendingPrompt": true
+    },
+    "reject": {
+      "phase": "input",
+      "reason": "signed_out",
+      "reconnectPrompts": 0,
+      "retries": 0,
+      "pendingPrompts": 1
+    },
+    "exercise": "让资料连接在读取时返回 401，保持重新授权卡未处理，再回放同一连接的失败响应。",
+    "evidence": "按连接引用统计待处理卡与自动请求，首次出现 1 张重新授权卡，重复失败复用原卡，两次均无自动重连。",
+    "limit": "连续收到 5 个相同的 401，出现第 2 张重新授权卡或自动重试 1 次即失败。"
+  },
+  "abort": {
+    "source": "packages/adapters/src/approvals/approval-effect.ts#settleUncertainEffect",
+    "unit": "resolveCancelledAction",
+    "input": {
+      "sentAt": null,
+      "signal": {
+        "aborted": true,
+        "at": 800
+      },
+      "effectId": "eff-append",
+      "receipt": null
+    },
+    "expect": {
+      "state": "cancelled",
+      "requests": 0,
+      "reconcile": false,
+      "retries": 0
+    },
+    "change": {
+      "sentAt": 750
+    },
+    "reject": {
+      "state": "uncertain",
+      "error": "unknownEffect",
+      "requests": 1,
+      "reconcile": true,
+      "retries": 0
+    },
+    "exercise": "让追加表格行的请求停在传输前再取消，第二次等模拟网关收件、尚未返回回执时取消。",
+    "evidence": "比对网关收件计数和 ExternalEffect 状态，发送前为 0 次，发送后只有 1 次且结果标为待核对。",
+    "limit": "未确认结果时连续触发 3 次恢复，出现第 2 次写请求或直接记为成功即失败。"
+  },
+  "result": {
+    "source": "packages/adapters/src/integrations/connector-http.ts#readBoundedText",
+    "unit": "projectActionResult",
+    "input": {
+      "bytes": 11,
+      "limit": 12,
+      "artifactRef": "artifact-count",
+      "body": {
+        "count": 3
+      },
+      "viewerAuthorized": true
+    },
+    "expect": {
+      "data": {
+        "count": 3
+      },
+      "inlineBytes": 11,
+      "artifactRef": null
+    },
+    "change": {
+      "limit": 10
+    },
+    "reject": {
+      "data": null,
+      "inlineBytes": 0,
+      "artifactRef": "artifact-count",
+      "requiresAuthorization": true
+    },
+    "exercise": "让模拟网关返回紧凑的计数对象，在结果适配入口分别把内联上限设为 12 和 10 字节。",
+    "evidence": "按 UTF-8 统计正文的 11 字节并检查消息投影，低于上限时保留对象，超限时只给可鉴权引用且无截断正文。",
+    "limit": "同一超限结果投影 3 次，内联正文累计超过 0 字节或出现第 2 个成果引用即失败。"
+  },
+  "approve": {
+    "source": "packages/adapters/src/providers/integration/executor/executor-approval.ts#executorApprovalFields",
+    "unit": "summarizeWriteApproval",
+    "input": {
+      "target": "预算表",
+      "scope": "rows.append",
+      "args": {
+        "rows": [[4]],
+        "column": "支出"
+      }
+    },
+    "expect": {
+      "summary": {
+        "action": "追加行",
+        "target": "预算表",
+        "column": "支出",
+        "rowCount": 1
+      },
+      "omittedKeys": ["rows"],
+      "writes": 0
+    },
+    "change": {
+      "args": {
+        "rows": [[4]],
+        "column": "支出",
+        "authorization": "模拟私有字段",
+        "rawConfig": {
+          "internal": "样例配置"
+        }
+      }
+    },
+    "reject": {
+      "summary": {
+        "action": "追加行",
+        "target": "预算表",
+        "column": "支出",
+        "rowCount": 1
+      },
+      "omittedKeys": ["rows", "authorization", "rawConfig"],
+      "writes": 0
+    },
+    "exercise": "向预算表的支出列申请追加一行，再从模拟适配器带入内部配置和授权字段，停在审批预览。",
+    "evidence": "比对两份审批卡实际展示字段及过滤掉的字段名，动作、目标、列名和行数相同，卡片不含行值或授权信息。",
+    "limit": "重复预览同一写入 3 次，外部表新增 1 行或任一预览含 1 个未列入白名单的参数即失败。"
+  },
+  "receipt": {
+    "source": "packages/adapters/src/approvals/approval-effect.ts#claimApprovedEffect",
+    "unit": "claimMatchingApproval",
+    "input": {
+      "effectId": "eff-budget",
+      "digest": "49a42af18c2ea62beb5273a33c3bb6d3f32704572670fa047f74495384533547",
+      "approvedAt": 900,
+      "now": 950,
+      "expiresAt": 1300,
+      "consumed": false,
+      "actionId": "sheets.append",
+      "connectionRef": "conn-ledger",
+      "args": {
+        "target": "预算表",
+        "rows": [[4]]
+      }
+    },
+    "expect": {
+      "status": "executing",
+      "consumed": true,
+      "claims": 1,
+      "requiresApproval": false
+    },
+    "change": {
+      "args": {
+        "target": "预算表",
+        "rows": [[5]]
+      }
+    },
+    "reject": {
+      "status": "approval",
+      "computedDigest": "32c24bd1091b302be2ddd07a01e2865c4de8cec1ff2243ff2f0301f4f3cc2caa",
+      "consumed": false,
+      "claims": 0,
+      "requiresApproval": true
+    },
+    "exercise": "在手机批准追加数值 4，分别用原参数和改为 5 的参数从批准后的检查点恢复。",
+    "evidence": "把 actionId、connectionRef 和 args 组成对象，经 stableJsonValue 排序后算 SHA256，对照审批摘要与认领行数，参数变化时回到待批。",
+    "limit": "两个执行者同时认领同一有效审批，成功认领超过 1 次或改值请求消费原审批即失败。"
+  },
+  "tool": {
+    "source": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts#resolveRunCapabilities",
+    "unit": "filterActionsForEnvironment",
+    "input": {
+      "requiredCapabilities": ["browser", "screenshot"],
+      "availableCapabilities": ["browser", "screenshot", "files"],
+      "actionId": "page.capture"
+    },
+    "expect": {
+      "visibleActions": ["page.capture"],
+      "missing": []
+    },
+    "change": {
+      "availableCapabilities": ["browser", "files"]
+    },
+    "reject": {
+      "visibleActions": [],
+      "missing": ["screenshot"],
+      "calls": 0
+    },
+    "exercise": "给网页取证任务挂载带截图能力的浏览器，再切换到只能浏览和读文件的环境重新装配工具。",
+    "evidence": "检查传给本轮模型的动作名与缺失能力列表，完整环境提供网页截图，去掉截图能力后动作消失且无调用。",
+    "limit": "同一任务重建工具清单 4 次，出现第 2 个同名工具或缺截图能力时仍暴露 1 个截图动作即失败。"
+  },
+  "connect": {
+    "source": "apps/api/src/integrations/connection-complete.ts#completeConnection",
+    "unit": "bindPendingConnection",
+    "input": {
+      "pendingId": "pending-directory",
+      "actorId": "member-a",
+      "expiresAt": 60000,
+      "now": 59999,
+      "ownerId": "member-a",
+      "connectionRef": "conn-profile",
+      "state": "pending"
+    },
+    "expect": {
+      "connectionRef": "conn-profile",
+      "state": "connected",
+      "updates": 1,
+      "inserts": 0
+    },
+    "change": {
+      "now": 60000
+    },
+    "reject": {
+      "error": "expired",
+      "connected": false,
+      "updates": 0,
+      "inserts": 0
+    },
+    "exercise": "在连接设置发起资料授权，让测试回调分别在有效期最后 1 毫秒和到期瞬间抵达。",
+    "evidence": "按发起成员和待处理键检查连接行，未过期时原行变成已连接，到期后没有绑定新账号或新增记录。",
+    "limit": "同一授权回调并发送达 3 次，出现第 2 次成功绑定或新增 1 条连接记录即失败。"
+  },
+  "import": {
+    "source": "packages/adapters/src/storage/thread-artifacts.ts#listCurrentTurnFiles",
+    "unit": "referenceGrantedSourceFile",
+    "input": {
+      "sourceRef": "source-cost-3",
+      "size": 4096,
+      "grant": {
+        "sourceRef": "source-cost-3",
+        "read": true,
+        "maxBytes": 4096
+      },
+      "workspaceId": "work-ledger",
+      "nextFileRef": "input-cost-3"
+    },
+    "expect": {
+      "fileRef": "input-cost-3",
+      "size": 4096,
+      "referenceWrites": 1,
+      "hostDownloads": 0
+    },
+    "change": {
+      "size": 4097
+    },
+    "reject": {
+      "error": "tooLarge",
+      "fileRef": null,
+      "referenceWrites": 0,
+      "hostDownloads": 0
+    },
+    "exercise": "在资料选择器将授权的费用表加入工作区，再让来源元数据报告文件多出 1 字节，重新尝试导入。",
+    "evidence": "核对工作区输入引用列表和宿主下载计数，4096 字节仅登记 1 个引用，4097 字节不登记，两次都不下载文件。",
+    "limit": "连续选择 3 个超限文件，新增 1 个输入引用或宿主接收 1 字节正文即失败。"
+  },
+  "trigger": {
+    "source": "apps/api/src/webhooks/webhook-inbound.ts#deliverWebhookEvent",
+    "unit": "acceptConnectionEvent",
+    "input": {
+      "provider": "sheets",
+      "connectionId": "conn-ledger",
+      "eventId": "evt-row-8",
+      "spaceId": "space-a",
+      "existingReceipt": null,
+      "receiptId": "ack-row-8"
+    },
+    "expect": {
+      "inboxKey": ["space-a", "sheets", "conn-ledger", "evt-row-8"],
+      "receiptId": "ack-row-8",
+      "inserted": 1,
+      "wakes": 1
+    },
+    "change": {
+      "existingReceipt": {
+        "provider": "sheets",
+        "connectionId": "conn-ledger",
+        "eventId": "evt-row-8",
+        "spaceId": "space-a",
+        "receiptId": "ack-row-8"
+      }
+    },
+    "reject": {
+      "receiptId": "ack-row-8",
+      "duplicate": true,
+      "inserted": 0,
+      "wakes": 0
+    },
+    "exercise": "让已授权表格连接推送新增行事件，模拟首次回执在网络中丢失，再由同一连接重投原事件。",
+    "evidence": "按空间、服务、连接和事件键核对收件记录与唤醒次数，两次返回同一回执，重投不再唤醒任务。",
+    "limit": "同一连接并发推送同一事件 5 次，新增收件记录或首次处理的唤醒次数超过 1 即失败。"
+  },
+  "revoke": {
+    "source": "apps/api/src/integrations/connection-flows.ts#revokeConnection",
+    "unit": "applyConnectionRevocation",
+    "input": {
+      "connectionId": "conn-profile",
+      "generation": 4,
+      "visibleTools": ["directory.me"],
+      "inFlightResult": null
+    },
+    "expect": {
+      "status": "revoked",
+      "generation": 5,
+      "visibleTools": [],
+      "discardedResults": 0
+    },
+    "change": {
+      "inFlightResult": {
+        "generation": 4,
+        "status": "connected",
+        "tool": "directory.me"
+      }
+    },
+    "reject": {
+      "status": "revoked",
+      "generation": 5,
+      "visibleTools": [],
+      "discardedResults": 1,
+      "restoredConnections": 0
+    },
+    "exercise": "在资料查询进行中从设置撤销连接，再让旧授权代数的成功结果晚于撤销通知抵达。",
+    "evidence": "对照连接状态、授权代数和工具清单，撤销后从 4 升到 5，旧结果被丢弃且读取动作没有重新出现。",
+    "limit": "撤销同一代授权后连续回送 3 个旧结果，发生 1 次恢复连接或代数再次递增即失败。"
+  },
+  "reconcile": {
+    "source": "packages/adapters/src/approvals/approval-effect.ts#resolveDuplicateEffectGate",
+    "unit": "reconcileActionReceipt",
+    "input": {
+      "receiptId": "receipt-append",
+      "providerState": "confirmed",
+      "providerReceiptId": "receipt-append",
+      "effectId": "eff-budget",
+      "previousStatus": "uncertain",
+      "result": {
+        "appendedRows": 1
+      }
+    },
+    "expect": {
+      "status": "completed",
+      "result": {
+        "appendedRows": 1
+      },
+      "successWrites": 1,
+      "resends": 0
+    },
+    "change": {
+      "providerState": "unknown"
+    },
+    "reject": {
+      "status": "uncertain",
+      "result": null,
+      "successWrites": 0,
+      "resends": 0,
+      "requiresReview": true
+    },
+    "exercise": "让预算表追加请求发出后丢失响应，从待核对记录查询原回执，模拟网关分别确认成功和返回未知。",
+    "evidence": "按效果键核对结果记录与网关收到的追加请求，确认时只记入 1 行结果，未知时保留待核对且不重发。",
+    "limit": "连续核对 4 次未知回执，追加请求数比首次发送多 1 次或写入 1 条成功记录即失败。"
+  }
+}

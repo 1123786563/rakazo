@@ -1,0 +1,549 @@
+{
+  "start": {
+    "source": "packages/core/src/threads/thread-snapshot-events.ts#reduceThreadSnapshot",
+    "unit": "projectRunStarted",
+    "input": {
+      "runId": "run-map",
+      "threadId": "chat-map",
+      "seq": 7,
+      "type": "run.started",
+      "startedRunIds": []
+    },
+    "expect": {
+      "frames": [
+        {
+          "type": "RUN_STARTED",
+          "threadId": "chat-map",
+          "runId": "run-map"
+        }
+      ],
+      "startedRunIds": ["run-map"]
+    },
+    "change": {
+      "startedRunIds": ["run-map"]
+    },
+    "reject": {
+      "frames": [],
+      "startedRunIds": ["run-map"],
+      "ignored": true
+    },
+    "exercise": "在空会话交办绘制路线图，订阅运行事件，再把第 7 条开始记录送入同一投影器。",
+    "evidence": "按会话和运行分组核对帧清单，首次增加 1 条 RUN_STARTED，重放后已开始集合仍只有原运行。",
+    "limit": "同一开始事件重放 5 次，累计出现第 2 条开始帧即失败。"
+  },
+  "sequence": {
+    "source": "packages/db/src/threads/event-stream.ts#eventsAfter",
+    "unit": "planVisibleEventWindow",
+    "input": {
+      "after": 0,
+      "seq": [1, 2],
+      "through": 2,
+      "filteredSeq": []
+    },
+    "expect": {
+      "apply": [1, 2],
+      "cursor": 2,
+      "readAfter": null
+    },
+    "change": {
+      "seq": [1, 3],
+      "through": 3
+    },
+    "reject": {
+      "apply": [1],
+      "cursor": 1,
+      "readAfter": 1,
+      "held": [3]
+    },
+    "exercise": "让桌面重连并补读会话，先传第 1、2 条，再从同一起点只给第 1、3 条，确认第 3 条等补读后才显示。",
+    "evidence": "比对补读参数、实际投影序号和保存的游标，完整页到 2，缺口未获过滤说明时停在 1。",
+    "limit": "第 2 条仍在补读时再送 3 次第 3 条，并行补读超过 1 个或提前应用第 3 条即失败。"
+  },
+  "delta": {
+    "source": "packages/core/src/messages/events.ts#reduceLiveMessageBlocks",
+    "unit": "appendProjectedTextDelta",
+    "input": {
+      "messageId": "msg-sum",
+      "delta": "9",
+      "closed": false,
+      "previousText": "总计",
+      "seq": 12
+    },
+    "expect": {
+      "messageId": "msg-sum",
+      "text": "总计9",
+      "frames": [
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "messageId": "msg-sum",
+          "delta": "9"
+        }
+      ]
+    },
+    "change": {
+      "closed": true
+    },
+    "reject": {
+      "messageId": "msg-sum",
+      "text": "总计",
+      "frames": [],
+      "error": "invalid"
+    },
+    "exercise": "在会话回放中先送正文“总计”，再送数字 9，另一次在数字抵达前插入同一消息的结束帧。",
+    "evidence": "读取消息缓存与正文帧序列，开放时只拼出一条“总计9”，关闭后缓存停在“总计”且无新增片段。",
+    "limit": "相同序号的数字片段送 4 次，消息中出现第 2 个 9 或另建消息即失败。"
+  },
+  "replay": {
+    "source": "apps/api/src/threads/send-receipt.ts#replayExistingSend",
+    "unit": "resolveSendReceipt",
+    "input": {
+      "nonce": "send-map-01",
+      "requestDigest": "digest-map",
+      "threadId": "chat-map",
+      "actorId": "member-a",
+      "spaceId": "space-a",
+      "receipt": {
+        "requestDigest": "digest-map",
+        "seq": 6,
+        "taskId": "task-map",
+        "runId": "run-map",
+        "runIds": ["run-map"]
+      }
+    },
+    "expect": {
+      "result": {
+        "seq": 6,
+        "taskId": "task-map",
+        "runId": "run-map",
+        "runIds": ["run-map"]
+      },
+      "reused": true,
+      "newMessages": 0,
+      "newRuns": 0
+    },
+    "change": {
+      "requestDigest": "digest-table"
+    },
+    "reject": {
+      "error": "conflict",
+      "storedDigest": "digest-map",
+      "newMessages": 0,
+      "newRuns": 0
+    },
+    "exercise": "在发送已提交后模拟回执丢失，原样重发路线图请求，再保留 nonce 改发统计表请求。",
+    "evidence": "比对两次响应与发送前的 Message、Run 记录，原请求拿回序号 6，冲突时原摘要和两张表的行数不变。",
+    "limit": "并发重送同一已受理请求 4 次，新增 1 条消息、任务或运行即失败。"
+  },
+  "progress": {
+    "source": "apps/api/src/threads/thread-message-pages.ts#shouldForwardBackgroundThreadEvent",
+    "unit": "projectPlanProgress",
+    "input": {
+      "total": 3,
+      "completed": 1,
+      "revision": 4,
+      "activeRevision": 4,
+      "hiddenThread": {
+        "id": "child-a",
+        "text": "样例子步骤草稿"
+      },
+      "priorCompleted": 0
+    },
+    "expect": {
+      "frames": [
+        {
+          "type": "STATE_SNAPSHOT",
+          "snapshot": {
+            "revision": 4,
+            "total": 3,
+            "completed": 1
+          }
+        }
+      ],
+      "visibleRatio": "1/3",
+      "childFields": []
+    },
+    "change": {
+      "revision": 3
+    },
+    "reject": {
+      "frames": [],
+      "visibleRatio": "0/3",
+      "childFields": [],
+      "ignoredRevision": 3
+    },
+    "exercise": "给三份资料各派一项提取，在父会话送入第一项完成通知，再重置进度并换成上版计划的迟到通知。",
+    "evidence": "逐字段核对父会话快照和步骤计数，现版显示 1/3，旧版保持 0/3，两次都查不到子会话标识和草稿。",
+    "limit": "同一完成通知重放 6 次，已完成数超过 1 或向父会话附带 1 个子会话字段即失败。"
+  },
+  "error": {
+    "source": "packages/core/src/messages/events.ts#runFailureError",
+    "unit": "projectTerminalRunError",
+    "input": {
+      "errorCode": "timeout",
+      "runId": "run-read",
+      "allowedCodes": ["timeout", "unavailable"],
+      "diagnostic": "模拟堆栈标记",
+      "lateEvent": "run.completed"
+    },
+    "expect": {
+      "frames": [
+        {
+          "type": "RUN_ERROR",
+          "code": "timeout",
+          "message": "读取超时"
+        }
+      ],
+      "terminalRunId": "run-read",
+      "finishedFrames": 0
+    },
+    "change": {
+      "errorCode": "模拟堆栈标记"
+    },
+    "reject": {
+      "frames": [
+        {
+          "type": "RUN_ERROR",
+          "code": "unavailable",
+          "message": "读取失败"
+        }
+      ],
+      "terminalRunId": "run-read",
+      "finishedFrames": 0,
+      "diagnosticExposed": false
+    },
+    "exercise": "让资料读取器耗尽重试后上报超时，再用含诊断标记的未知错误码重放，两个分支都追加迟到的完成事件。",
+    "evidence": "检查客户端接收的帧类型和公开错误字段，超时保留 timeout，未知码降为 unavailable，两次均无诊断标记和完成帧。",
+    "limit": "失败后连续送入 2 条完成事件，若出现 1 条 RUN_FINISHED 或第 2 条 RUN_ERROR 即失败。"
+  },
+  "cancel": {
+    "source": "packages/adapters/src/runs/lifecycle/thread-stop.ts#cancelThreadRuns",
+    "unit": "submitVersionedCancellation",
+    "input": {
+      "taskId": "task-extract",
+      "version": 5,
+      "nonce": "stop-extract",
+      "currentVersion": 5,
+      "member": true,
+      "phase": "running",
+      "activeChildren": 2
+    },
+    "expect": {
+      "phase": "cancelled",
+      "version": 6,
+      "cancelCalls": 1,
+      "childStopRequests": 2
+    },
+    "change": {
+      "version": 4
+    },
+    "reject": {
+      "error": "conflict",
+      "phase": "running",
+      "version": 5,
+      "cancelCalls": 0,
+      "childStopRequests": 0
+    },
+    "exercise": "让两项提取同时运行，在任务详情点击取消，再在相同起始状态下用滞留于第 4 版的手机提交取消。",
+    "evidence": "按根任务检查命令回执与两个子运行的停止请求，匹配时版本升至 6，旧版返回冲突并保留第 5 版运行态。",
+    "limit": "相同取消命令并发提交 2 次，根版本增加超过 1 或任一子运行收到第 2 次停止请求即失败。"
+  },
+  "finish": {
+    "source": "packages/db/src/threads/events.ts#finalizeRun",
+    "unit": "projectReportCompletion",
+    "input": {
+      "artifactRefs": ["report-sum-v1"],
+      "messageId": "msg-report",
+      "seq": 21,
+      "requiredRef": "report-sum-v1",
+      "text": "三份合计 9",
+      "previousCursor": 20
+    },
+    "expect": {
+      "messageId": "msg-report",
+      "text": "三份合计 9",
+      "artifactRefs": ["report-sum-v1"],
+      "frames": ["TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_FINISHED"],
+      "cursor": 21
+    },
+    "change": {
+      "artifactRefs": []
+    },
+    "reject": {
+      "error": "invalid",
+      "frames": [],
+      "cursor": 20,
+      "completed": false
+    },
+    "exercise": "在对照表生成后请求结束运行，另一次在核验前移除必交的报告引用，观察会话末条消息与完成标记。",
+    "evidence": "按序号 21 的帧下标核对正文、消息结束和运行结束顺序，缺报告时核对游标仍为 20 且没有空成果链接。",
+    "limit": "完成记录重放 3 次，只能生成 1 个报告消息和 1 个结束帧，任一重复即失败。"
+  },
+  "ask": {
+    "source": "packages/adapters/src/approvals/approval-ask.ts#buildApprovalAskBlock",
+    "unit": "encodePendingActionCard",
+    "input": {
+      "effectId": "eff-sheet",
+      "digest": "digest-sheet-a",
+      "scope": {
+        "action": "appendRows",
+        "target": "收支表",
+        "rowCount": 2
+      },
+      "rawArgs": {
+        "rows": [[2], [3]]
+      }
+    },
+    "expect": {
+      "card": {
+        "effectId": "eff-sheet",
+        "digest": "digest-sheet-a",
+        "action": "appendRows",
+        "target": "收支表",
+        "rowCount": 2
+      },
+      "omitted": ["rows"],
+      "externalWrites": 0
+    },
+    "change": {
+      "rawArgs": {
+        "rows": [[2], [3]],
+        "connectionSecret": "样例遮挡项"
+      }
+    },
+    "reject": {
+      "card": {
+        "effectId": "eff-sheet",
+        "digest": "digest-sheet-a",
+        "action": "appendRows",
+        "target": "收支表",
+        "rowCount": 2
+      },
+      "omitted": ["rows", "connectionSecret"],
+      "externalWrites": 0
+    },
+    "exercise": "在会话请求向收支表追加两行，停在待审批卡，再由适配器在内部参数中加入遮挡项后重新投影。",
+    "evidence": "对照两次卡片序列化字段及投影器舍弃的字段名，卡片只列动作、目标、行数与绑定引用，外部写入计数保持 0。",
+    "limit": "同一待批动作回放 3 次，若出现第 2 张待批卡或有 1 个原始参数进入响应即失败。"
+  },
+  "decision": {
+    "source": "packages/db/src/threads/thread-ask.ts#answerRunInput",
+    "unit": "parseEffectDecision",
+    "input": {
+      "effectId": "eff-sheet",
+      "allow": false,
+      "version": 8,
+      "pendingEffectId": "eff-sheet",
+      "currentVersion": 8,
+      "nonce": "decision-sheet"
+    },
+    "expect": {
+      "action": "deny",
+      "effectId": "eff-sheet",
+      "version": 9,
+      "decisionWrites": 1,
+      "externalWrites": 0
+    },
+    "change": {
+      "allow": null
+    },
+    "reject": {
+      "error": "invalid",
+      "phase": "approval",
+      "version": 8,
+      "decisionWrites": 0,
+      "externalWrites": 0
+    },
+    "exercise": "在手机审批卡明确点拒绝，再从同一待批状态提交缺少决定的命令，检查后者仍能作出选择。",
+    "evidence": "对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。",
+    "limit": "手机和网页同时拒绝同一版本，新增决定超过 1 条或触发 1 次外部写入即失败。"
+  },
+  "takeover": {
+    "source": "apps/api/src/computers/computer-status.ts#toComputerStatus",
+    "unit": "projectTakeoverControls",
+    "input": {
+      "computerId": "desk-blue",
+      "leaseFence": 12,
+      "mode": "user",
+      "viewerIsHolder": true,
+      "providerSession": "模拟连接项"
+    },
+    "expect": {
+      "computerId": "desk-blue",
+      "leaseFence": 12,
+      "agentInputPaused": true,
+      "actions": ["release"],
+      "sessionExposed": false
+    },
+    "change": {
+      "viewerIsHolder": false
+    },
+    "reject": {
+      "computerId": "desk-blue",
+      "leaseFence": 12,
+      "agentInputPaused": true,
+      "actions": [],
+      "sessionExposed": false
+    },
+    "exercise": "在隔离桌面请求接管，用持有者与另一位有查看权的成员分别打开同一计算机状态面板。",
+    "evidence": "核对两份状态响应的动作列表和字段集合，仅持有者看到释放动作，两端都显示自动输入暂停且不返回连接项。",
+    "limit": "接管期间重连 3 次，旁观者拿到 1 个控制动作或任一响应带回 1 个连接凭据字段即失败。"
+  },
+  "tool": {
+    "source": "packages/adapters/src/runs/turn/tool-step-calls.ts#keepToolStepResult",
+    "unit": "matchToolResultToCall",
+    "input": {
+      "callId": "call-list",
+      "phase": "result",
+      "result": {
+        "count": 3
+      },
+      "openCallIds": ["call-list", "call-read"]
+    },
+    "expect": {
+      "pairedCallId": "call-list",
+      "result": {
+        "count": 3
+      },
+      "openCallIds": ["call-read"],
+      "snapshotReads": 0
+    },
+    "change": {
+      "callId": "call-orphan"
+    },
+    "reject": {
+      "pairedCallId": null,
+      "openCallIds": ["call-list", "call-read"],
+      "snapshotReads": 1,
+      "visibleResults": 0
+    },
+    "exercise": "同时启动列目录与读文件，只投递列目录结果，另一次替换为没有开始帧的调用键并观察快照补读。",
+    "evidence": "比对待完成调用表、展示结果和快照请求，正常仅列目录得到 3 项，孤立结果不占用两条已有调用。",
+    "limit": "同一孤立结果在补读期间重复 5 次，发起第 2 个快照请求或虚构 1 个工具步骤即失败。"
+  },
+  "device": {
+    "source": "packages/adapters/src/computers/host/user-device-gateway.ts#UserDevices",
+    "unit": "projectOfflineDeviceWait",
+    "input": {
+      "deviceRef": "device-north",
+      "online": false,
+      "alias": "资料室电脑",
+      "localRoot": "演示目录/未发布"
+    },
+    "expect": {
+      "phase": "resource",
+      "reason": "资料室电脑离线",
+      "pathExposed": false,
+      "cloudFallbacks": 0
+    },
+    "change": {
+      "alias": null
+    },
+    "reject": {
+      "phase": "resource",
+      "reason": "已授权设备离线",
+      "pathExposed": false,
+      "cloudFallbacks": 0
+    },
+    "exercise": "在本地资料提取前退出桌面端，从手机查看等待原因，再清空测试设备别名并重发离线信号。",
+    "evidence": "对照两次等待卡的可见文本和响应字段，有别名时显示资料室电脑，无别名时只显示设备离线，两次都不含本地目录或设备键。",
+    "limit": "连续上报离线 4 次，出现第 2 条等待提示或把本地步骤派到云端 1 次即失败。"
+  },
+  "notify": {
+    "source": "packages/db/src/bots/roster-changes.ts#publishRosterChange",
+    "unit": "publishCommittedInvalidation",
+    "input": {
+      "topic": "roster-user:member-a",
+      "committed": true,
+      "change": "chat-added",
+      "listenerCount": 1
+    },
+    "expect": {
+      "topics": ["roster-user:member-a"],
+      "publishCount": 1,
+      "payloadBytes": 0,
+      "refreshReads": 1
+    },
+    "change": {
+      "committed": false
+    },
+    "reject": {
+      "topics": [],
+      "publishCount": 0,
+      "refreshReads": 0
+    },
+    "exercise": "先让两名成员订阅各自的会话列表，再为甲新建私有会话，分别让写入成功和在提交前回滚。",
+    "evidence": "按事务提交时刻比对两个订阅器收到的主题、字节数与列表读取次数，提交后仅甲收到空信号，回滚时两端都不刷新。",
+    "limit": "无网络故障时执行 1 次提交和 3 次回滚，累计发布超过 1 次或乙收到 1 条信号即失败。"
+  },
+  "filter": {
+    "source": "packages/db/src/database/scope.ts#requireMembershipStatus",
+    "unit": "authorizeEventReplay",
+    "input": {
+      "actorId": "member-a",
+      "spaceId": "space-a",
+      "after": 13,
+      "threadId": "chat-private",
+      "activeMembership": true,
+      "threadOwner": "member-a",
+      "availableSeq": [14, 15]
+    },
+    "expect": {
+      "rows": [14, 15],
+      "through": 15,
+      "eventQueries": 1,
+      "subscribed": true
+    },
+    "change": {
+      "activeMembership": false
+    },
+    "reject": {
+      "error": "denied",
+      "eventQueries": 0,
+      "rows": [],
+      "subscribed": false,
+      "cursor": 13
+    },
+    "exercise": "在成员甲断开订阅后向私有会话追加两条事件，分别保留和移除甲的空间成员资格，再从游标 13 重连。",
+    "evidence": "核对成员查询与事件查询的执行顺序，成员有效时只返回 14、15，撤销时没有事件查询和存活订阅。",
+    "limit": "撤销成员连续重连 3 次，出现 1 次事件读取或收到 1 条后续通知即失败。"
+  },
+  "snapshot": {
+    "source": "apps/api/src/threads/thread-snapshot.ts#threadSnapshot",
+    "unit": "readConsistentPlanSnapshot",
+    "input": {
+      "threadId": "chat-audit",
+      "rows": [
+        {
+          "seq": 17,
+          "revision": 2
+        },
+        {
+          "seq": 18,
+          "revision": 3
+        }
+      ],
+      "through": 18,
+      "after": 17,
+      "earliestRetainedSeq": 17
+    },
+    "expect": {
+      "mode": "incremental",
+      "revision": 3,
+      "through": 18,
+      "appliedSeq": [18]
+    },
+    "change": {
+      "after": 12
+    },
+    "reject": {
+      "mode": "full",
+      "revision": 3,
+      "through": 18,
+      "incrementalRows": [],
+      "reason": "cursorExpired"
+    },
+    "exercise": "用两个数据库连接复现桌面恢复，第一连接读第 3 版与水位，第二连接同时尝试追加第 19 条，再用过期游标重连。",
+    "evidence": "记录读事务标识、版本与 through，读锁先取得时两次都配对第 3 版和 18，过期游标只返回完整快照。",
+    "limit": "同一恢复请求遇到 2 个并发追加，读取版本与水位跨越 2 个事务或重复构建全量快照即失败。"
+  }
+}

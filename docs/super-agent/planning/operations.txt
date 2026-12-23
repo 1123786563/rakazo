@@ -1,0 +1,170 @@
+@D01 ProductEventType
+intent decision,goal|消费结构化 reply 判定；空白目标不产生 dispatch，禁止按问候词匹配
+graph key,requires|顺序遍历并维护已出现键集合；未见前置或重复键返回问题索引
+cursor threadId,seq,after|先核对线程再比较水位，返回 advance、duplicate 或 gap
+nonce spaceId,actorId,nonce|将三个字段按固定顺序编码为元组，避免分隔符碰撞
+join requires,completed|用缺失键集合决定 ready，返回仍需等待的步骤
+partial required,state|先检查必选失败，再检查可选缺失，未终结时保持 running
+terminal phase,action|按允许转移表返回目标状态；拒绝后原状态不变
+output expectedRefs,artifacts|按引用核对 digest 与存在性，返回缺失项列表
+consent effectId,version,digest|三项全部相同才允许继续，输入变化须重新获取同意
+conflict taskId,currentVersion,incomingVersion|仅用同任务更新版本替换本地快照，等版本保留原引用
+capability screen,shell|从能力集合推导可用面板，禁止由 shell 推断 screen
+action requiredScopes,grantedScopes|逐项验证范围是授权子集，返回可用动作名
+locator relativePath|按平台拆分路径段，绝对路径、上跳和空根均返回无效
+wake routineId,scheduledFor|使用既有 occurrence 语义区分时间窗，手动运行不参与合并
+visibility rows,through,actorId|先取服务端读取水位再过滤正文，隐藏行不进入返回数组
+trace attempts,outcomes|按逻辑步骤去重；空分母返回无样本，保留原始计数
+@D02 model Run
+receipt threadId,userId,clientNonce|先核验成员，再按线程与 nonce 读回执，比较原发送人
+root messageId,runId,userId|对照 ownSentTask，取本人消息关联的任务，不能直接信任共享 run
+fence leaseOwner,leaseFence,leaseExpiresAt|把持有者、代数和有效期写进同一个更新条件，检查影响行数
+page threadId,after,limit|按 seq 升序读 limit 加一行，以实际最后一行作为 through
+plan taskId,revision,version|条件插入计划头，冲突时回读原版本，拒绝盲覆盖
+step taskId,revision,key,childRunId|在创建 helper 的同一事务绑定复合键，重复调用先查已有绑定
+aggregate childRunId,revision,state|按子运行和代数匹配非终态行，重复回执影响行数为零
+artifact artifactId,spaceId,threadId|通过 Artifact.runId 查 Run.threadId 和成员权限。缺记录或缺授权时拒绝，不假设 Artifact 有 threadId 或 deletedAt
+decide taskId,version,effectId|更新条件包含待批状态与版本，成功后版本只增一次
+cascade rootRunId,delegatedFromRunId,status|限定直属孩子与活跃状态，只返回需要中断的运行键
+inbox spaceId,source,sourceKey|复合唯一键冲突时返回旧事件，不能创建第二个备份
+due wakeAt,enabled,now|注入当前时间，比较同一时区时间点，停用优先于到期
+binding deviceId,actorId,generation|只保存不透明授权引用，撤销时比较授权代数
+delivery semanticKey,recipient,leaseUntil,fence|条件认领并递增代数，投递在事务后，未知结果先对账
+scope spaceId,actorId,threadId|将成员关系并入资源查询，已离开与无匹配统一不可见
+recover leaseExpiresAt,status,wakeAt|先排除人工和资源等待，再按到期租约筛选可接手运行
+@D03 runModelTurn
+fast decision,signal|直接回复沿用当前回合，记录模型调用次数确保没有第二次规划
+model connectionId,capabilities|由授权连接解析模型引用并核对结构化输出能力，缺失时回旧路径
+mock mockText,signal|用 createMockModel v2 输出三个固定步骤，收集 textStream 直到结束
+decode text,revision|parseModelJson 只截取对象并尝试修复。待完整流结束后严格解析最外层数组再过 graph，残缺输入拒绝派发
+budget remaining,reserved,request|先扣预留再核对请求，拒绝时预算不能变为负数
+repair attempts,issues|首次只附校验问题给修复回合；耗尽时交回用户且停止派发
+abort signal,runId|把同一 AbortSignal 交给调用，清理监听并忽略终止后的回调
+evidence citedIds,visibleRefs|求引用与授权来源的差集，列出未知编号并阻止交付
+defer effectId,policyDecision|先保存调用摘要与检查点，返回等待意图，工具调用计数为零
+resume checkpoint,decisionVersion,result|比对批准与检查点版本，将已知工具结果补回一次
+capability modalities,screenRef|检查视觉模态和授权，仅允许的回合加载图像字节
+tools actionId,inputSchema,enabled|在工具注册前过滤禁用项；保留必填字段和输入类型
+context deviceId,fileRef,summary|只注入已授权摘要，剔除宿主路径和未解析引用
+memory source,expiresAt,tokenBudget|先过滤失效来源，按相关性累加长度到预算即止
+privacy actorId,memberUserId,threadId|检索前约束私有成员，跨成员摘要不能进入模型输入
+metrics startedAt,firstTextAt|仅首个可见文本写一次延时，工具块和空流不触发
+@D04 startBackgroundHelper
+route decision,goal|按 reply、plan、ask 分流，未知值返回结构化问题，禁止静默派发
+normalize key,objective|去首尾空格后再判空和判重，不改变用户正文内部字符
+ready steps,completed,running|从待执行集合扣除已有运行，前置全成功才返回步骤键
+depth trigger,delegatedFromRunId|复用 backgroundHelpersAllowed，禁止 helper 和结果回合递归派发
+delegate stepKey,sourceRefs,tools|生成单步最小指令与来源清单；复用现有附件授权过滤
+retry errorClass,attempt,effectState|区分只读超时、永久失败与未知写；只读重试消耗一次额度
+barrier revision,requiredKeys,receipts|按当前计划去重回执，最后一项完成才允许唯一汇总
+verify requiredRefs,digests|核验报告与来源摘要一致，缺失返回待修复项
+wait effectId,checkpoint,lease|保存等待原因和恢复位置，释放计算资源但保留效果引用
+stop childRunId,state,signal|只向仍活跃孩子发送取消，重复终止不再发送
+replan revision,sourceDigest,scope|只替换失败节点，来源或授权变化时使关联结果失效
+policy parentTools,childTools|求权限交集，空集时不向模型声明任何工具
+offline deviceId,requiresLocal,online|仅阻塞绑定离线设备的节点，不改变无关分支
+dispatch threadId,sourceKey,kind|归并同线程更新，审批按效果键保留，取消优先处理
+owner parentRunId,actorId,spaceId|对照持久委派记录验证父运行和成员，不接受回执自报身份
+quiet urgency,semanticKey,lastReceipt|先按语义键消重，关键阻塞立即提醒，未变化不写发件箱
+@D05 sendAsUser
+start runId,threadId,seq|映射 RUN_STARTED，按同一运行的首帧设置已开始标记
+sequence after,seq,through|按可见水位推进，重复丢弃，发现未解释缺口先回读
+delta messageId,delta,closed|同消息拼接正文片段，结束标记后不再追加
+replay nonce,requestDigest,receipt|核对请求摘要，相同返回原回执，不同拒绝覆盖
+progress total,completed,revision|只聚合当前版本数量，不透传隐藏子会话
+error errorCode,runId|用允许的错误码映射 RUN_ERROR，终止后不得再发 FINISHED
+cancel taskId,version,nonce|验证命令与成员身份，提交取消后返回新版本
+finish artifactRefs,messageId,seq|先发送成果正文和消息结束帧，最后结束运行
+ask effectId,digest,scope|输出动作、目标和影响范围白名单字段，省略凭据
+decision effectId,allow,version|拒绝缺决定的请求，明确区分 false 与未填写
+takeover computerId,leaseFence,mode|只发布接管状态与可执行动作，过滤连接凭据
+tool callId,phase,result|维护按调用键的开始与结束配对，孤立结果触发快照补读
+device deviceRef,online|用设备别名生成等待原因，过滤本机路径
+notify topic,committed|提交后才发无内容失效信号；回滚路径不触发通知
+filter actorId,spaceId,after|授权先于事件读取，订阅恢复时再次确认成员
+snapshot threadId,rows,through|同一读事务获得业务快照与水位，过期游标走全量
+@D06 interface RemoteDesktop
+profile endpoint,template,enabled|只在配置完整且显式启用时返回可连接能力，探测失败标不可用
+timeout timeoutMs,maximumMs|统一毫秒单位，拒绝非正值并限制到允许上限
+create template,timeoutMs,grant|先校验授权，传入已确认模板和时限，只保留实例引用
+attach sandboxId,expiresAt|未过期先 connect；已失效时返回显式重建需求
+lease owner,fence,expiresAt|单个桌面只接受当前持有者写入，其他请求返回等待
+classify statusCode,reason|把限流与模板错误映射为不同恢复策略，移除底层响应正文
+kill sandboxId,leaseOwner|核验归属后调用 kill；仅明确不存在可等同已释放
+file fileRef,sizeLimit|按块累计大小，超限终止流并清理未完成文件
+control grantedFence,currentFence|输入前再次比较接管代数，不一致不发送键鼠
+pause handle,capabilities|检查暂停能力后保留恢复句柄，失败不报告已暂停
+screen mime,bytes|比对 PNG 类型与字节头，空帧不替换上一张有效画面
+pointer x,y,viewport,screen|先拒绝预览留白上的点击，再扣除留白按比例换算。不要直接沿用 mapTeachPointer 的边缘钳制
+upload fileRef,root,relative|校验授权文件与目标路径，上传后核验摘要
+reap expiresAt,takeover,now|筛出无接管且已到期的实例，二次核对再清理
+isolate spaceId,taskId,sandboxId|从租约记录确认双重归属，失败时不调用 SDK
+key text,fence|输入瞬间复查授权，只向目标实例发送一次文本
+@D07 executorApprovalFields
+catalog actionId,schema,scopes|解析目录中的动作标识、输入与授权范围，丢弃无结构条目
+alias memberId,service,connections|过滤不属于该成员的连接，再按候选数返回选择状态
+schema required,properties,input|从动作声明提取必填键，区分缺失与合法的 false
+identity actorId,actionId,args,nonce|按稳定键序生成请求摘要，嵌套字段变化应改变结果
+read actionId,connectionRef,input|使用配置的服务地址和目录动作构造 POST 请求，保留 input 包络
+expired status,connectionRef|将 401 映射到重新授权状态，禁止无限重连
+abort sentAt,signal|以是否提交为界，提交前取消，提交后未知转对账
+result bytes,limit,artifactRef|限制返回正文长度，大结果只给可鉴权引用
+approve target,scope,args|按白名单提取影响对象与范围，隐藏连接密钥和完整原始参数
+receipt effectId,digest,approvedAt|重新计算动作摘要，匹配且未消费才进入执行
+tool requiredCapabilities,availableCapabilities|仅在所需环境能力齐全时向当前任务暴露动作
+connect pendingId,actorId,expiresAt|回调仅绑定发起成员未过期的请求，重复回调不得新建
+import sourceRef,size,grant|验证来源授权和大小后创建输入引用，不自动下载到宿主
+trigger provider,connectionId,eventId|以连接实例与来源事件组合去重，重复推送复用旧回执
+revoke connectionId,generation|撤销后提高授权代数，使旧结果不能恢复连接
+reconcile receiptId,providerState|仅明确成功回执能落成功，未知结果不得自动重发
+@D08 ChatColumn
+messages id,role,content|用官方转换器映射正文，保留原始附件序位和消息键
+composer draft,submitting,receipt|仅匹配当前提交回执后清空，提交期间新输入不得被清除
+restore messageId,seq,delta|按消息键合并已有文本，以游标去重断线重放
+pending clientNonce,serverId|就地替换临时消息并保持滚动锚点，失败仍可重试
+steps completed,total,expanded|默认收起过程，展开仅展示用户可见步骤与来源
+failure retryable,reason|根据服务端可重试能力显示操作，重试期间禁止二次点击
+stop taskId,version,pending|首击锁定操作直到服务端回执，不能乐观写完成
+report artifactId,version,available|点击按引用请求预览，链接过期时只刷新授权
+card effectId,target,scope,status|展示批准对象与影响范围，决定后冻结按钮
+stale localVersion,remoteVersion|仅应用更新审批快照，其他端已处理时移除操作
+preview screen,sessionRef|按能力打开只读预览，不在消息正文保留访问凭据
+calls callId,name,result|按调用键归并一行，展开时显示过滤后的结果
+attach messageId,partIndex,fileRef|官方转换往返会丢图。按原始消息和部件索引恢复附件，撤权只移除引用
+unread lastReadSeq,completedSeq|比较完成位置与已读位置，当前会话可见后更新
+clear spaceId,generation|切换前取消旧订阅，异步回调写入前比较空间代数
+runtime snapshot,subscribe,dispose|只挂一个 Runtime，卸载时释放订阅，重挂不重复监听
+@D09 ChatColumn
+shell width,selectedPane|按可用宽度切换布局，窄屏仅保留当前内容层
+newchat workspaceRef,grantState|新会话携带工作区别名引用，授权失效进入重选
+search query,title,updatedAt|在授权可见列表中筛选并按更新时间稳定排序
+groups workspaceId,threadId|用工作区引用分组、线程键去重，无绑定时归入最近
+tasks needsAction,state,updatedAt|按待本人处理、进行中、终态排序，组内按更新时间
+issues reason,canRetry|绑定选中任务的失败详情，关闭后焦点返回列表项
+close selectedPane,taskId|只更新视图选中态，验证关闭时无取消命令
+library artifactId,version,visible|先过滤不可见记录，再按成果版本倒序排列
+alerts effectId,decision|以待批效果键去重，已处理回执同步移除
+tabs threadId,tabId,available|按会话还原仍有效的标签，不存在则回到正文
+control mode,online,lease|接管状态来自服务端，离线和租约失效时禁用输入
+settings alias,connectionState|展示别名与授权状态，过期连接提供重新授权入口
+picker selectedRoot,deviceId,actorId|仅主进程持有绝对路径，取消选择时不生成持久引用
+schedule routineId,enabled,version|待提交期间禁用开关，失败还原，成功回读下一次运行
+bridge grantId,generation,relativePath|在主进程校验授权代数和实际目标归属，拒绝越界链接
+worktree branch,exists,workspaceRef|按已确认绑定展示分支，目录失效保留历史但禁止写入
+@D10 ThreadRoute
+text messageId,parts|按原顺序组合文本，空片段不另建原生行
+send draft,clientNonce,pending|非空才提交，等待回执时保留草稿与同一请求键
+focus appState,lastCursor|只在回到前台的转换时补读一次，卸载取消监听
+draft accountId,threadId,text|按账号和线程分隔存储，匹配的成功回执才清理
+list stepKey,state,progress|用稳定步骤键更新列表行，空数组不隐藏聊天正文
+problem reason,retryable|原生菜单仅对可重试错误提供动作，错误文本取安全摘要
+cancel taskId,version,confirmed|系统确认回调才发取消，返回手势不能触发
+open artifactId,accessible|通过现有 artifact 路由传不透明引用，失效回到来源
+approve effectId,version,choice|原生确认回调携带原版本，关闭弹窗不产生决定
+refresh status,taskId,through|发生版本冲突立即回读，禁止自动再次批准
+screen foreground,connected,frame|进入后台释放帧订阅，恢复后只显示最新授权画面
+account connectionRef,expired|仅传连接引用到设置页，界面不携带凭据
+device deviceAlias,online|显示等待设备的原因，恢复后回读实际任务阶段
+push accountId,taskRef|先核对当前账号及访问权，再处理通知深链
+switch actorId,generation|先解除旧订阅并清空缓存，忽略上个账号的异步回调
+navigation width,selectedRoute|更多菜单打开时保留当前路由，关闭后恢复焦点

@@ -1,0 +1,498 @@
+{
+  "fast": {
+    "source": "packages/adapters/src/runs/turn/run-model-turn.ts#runModelTurn",
+    "unit": "runDirectReplyTurn",
+    "input": {
+      "decision": "reply",
+      "signal": {
+        "aborted": false
+      },
+      "runId": "run-hello",
+      "prompt": "早上好",
+      "reply": "早上好！"
+    },
+    "expect": {
+      "runtime": "pi",
+      "modelCalls": 1,
+      "plannerCalls": 0,
+      "text": "早上好！"
+    },
+    "change": {
+      "signal": {
+        "aborted": true
+      }
+    },
+    "reject": {
+      "error": "cancelled",
+      "modelCalls": 0,
+      "plannerCalls": 0,
+      "text": null
+    },
+    "exercise": "从空会话发送问候，让测试模型在本轮直接作答，再在模型流打开前取消同样的请求。",
+    "evidence": "按 runId 比对 Pi 请求次数、规划器请求次数与可见回复，正常有一条正文，提前取消没有调用。",
+    "limit": "单轮直接问答调用模型超过 1 次或触发 1 次额外规划即失败。"
+  },
+  "model": {
+    "source": "packages/adapters/src/runs/turn/run-model.ts#resolveConnectedRunModel",
+    "unit": "resolvePlannerModel",
+    "input": {
+      "connectionId": "conn-study",
+      "capabilities": ["text", "structuredOutput"],
+      "available": [
+        {
+          "id": "conn-study",
+          "modelRef": "model-study",
+          "authorized": true
+        }
+      ]
+    },
+    "expect": {
+      "available": true,
+      "modelRef": "model-study",
+      "plannerEnabled": true
+    },
+    "change": {
+      "available": []
+    },
+    "reject": {
+      "available": false,
+      "modelRef": null,
+      "plannerEnabled": false,
+      "fallback": "pi",
+      "plannerCalls": 0
+    },
+    "exercise": "在测试空间为规划回合选用带结构化输出的连接，撤下该连接后重开相同的材料比较请求。",
+    "evidence": "保存模型解析结果与实际调用分支，正常只见 model-study，缺连接时规划不可用且原 Pi 路径可选。",
+    "limit": "缺连接时连续解析 3 次，出现 1 次规划请求或自动借用 1 个其他成员的连接即失败。"
+  },
+  "mock": {
+    "source": "packages/adapters/src/runs/turn/run-turn.ts#consumeRunEvents",
+    "unit": "collectMockPlanStream",
+    "input": {
+      "mockText": "[{\"key\":\"count\",\"requires\":[],\"objective\":\"读取件数\",\"tools\":[\"read_table\"]},{\"key\":\"price\",\"requires\":[],\"objective\":\"读取单价\",\"tools\":[\"read_table\"]},{\"key\":\"total\",\"requires\":[\"count\",\"price\"],\"objective\":\"计算总价\",\"tools\":[]}]",
+      "signal": {
+        "aborted": false
+      },
+      "mockVersion": "v2"
+    },
+    "expect": {
+      "finished": true,
+      "keys": ["count", "price", "total"],
+      "stepCount": 3,
+      "streams": 1
+    },
+    "change": {
+      "mockText": ""
+    },
+    "reject": {
+      "error": "invalid",
+      "reason": "emptyStream",
+      "stepCount": 0,
+      "dispatches": 0
+    },
+    "exercise": "在离线规划测试中把固定文本交给 Mastra 的 createMockModel v2，读完 textStream 后换空文本再跑。",
+    "evidence": "保留流结束标记和拼接后的步骤键，核对三步顺序及总价依赖两项读取，空流须给出空输出错误。",
+    "limit": "每轮只消费 1 条测试流，重复开启第 2 条流或发出 1 个外部模型请求即失败。"
+  },
+  "decode": {
+    "source": "packages/adapters/src/models/model-json.ts#parseModelJson",
+    "unit": "decodeCompletePlan",
+    "input": {
+      "text": "[{\"key\":\"count\",\"requires\":[],\"objective\":\"读取件数\",\"tools\":[\"read_table\"]}]",
+      "revision": 3,
+      "streamEnded": true
+    },
+    "expect": {
+      "revision": 3,
+      "keys": ["count"],
+      "valid": true,
+      "dispatches": 0
+    },
+    "change": {
+      "text": "[{\"key\":\"count\",\"requires\":[],\"objective\":\"读取件数\",\"tools\":[\"read_table\"]}"
+    },
+    "reject": {
+      "error": "invalid",
+      "reason": "incompleteJson",
+      "candidate": null,
+      "dispatches": 0
+    },
+    "exercise": "在流结束入口送入完整步骤数组，再去掉最外层右方括号，检查解析器会不会把内部对象误当整份计划。",
+    "evidence": "保存候选计划的代数和键集合，截断时只记录结构化错误，确认没有修补残缺数组后继续派发。",
+    "limit": "把完整数组拆成 4 片，结束前解析 1 次或结束后生成超过 1 份候选计划即失败。"
+  },
+  "budget": {
+    "source": "packages/adapters/src/runtime/pi/pi-runtime-models.ts#withOutputBudget",
+    "unit": "reserveChildTokens",
+    "input": {
+      "remaining": 100,
+      "reserved": 0,
+      "request": 60,
+      "step": "price"
+    },
+    "expect": {
+      "allowed": true,
+      "remaining": 40,
+      "reserved": 60
+    },
+    "change": {
+      "request": 101
+    },
+    "reject": {
+      "allowed": false,
+      "remaining": 100,
+      "reserved": 0,
+      "modelCalls": 0
+    },
+    "exercise": "为单价步骤申请 60 个输出令牌，再从同样的 100 个可用额度出发申请 101 个。",
+    "evidence": "保存申请前后的可用额和预留额，核对成功后两项合计 100，超额时余额不变且没有模型请求。",
+    "limit": "两个子步骤同时各申请 60，总额度只有 100 时，批准 2 个请求或可用额度低于 0 即失败。"
+  },
+  "repair": {
+    "source": "packages/adapters/src/runs/turn/tool-args.ts#argsError",
+    "unit": "choosePlanRepair",
+    "input": {
+      "attempts": 0,
+      "issues": [
+        {
+          "index": 1,
+          "field": "requires",
+          "reason": "selfReference"
+        }
+      ]
+    },
+    "expect": {
+      "route": "repair",
+      "attempts": 1,
+      "fields": ["requires"],
+      "dispatches": 0
+    },
+    "change": {
+      "attempts": 1
+    },
+    "reject": {
+      "route": "ask",
+      "attempts": 1,
+      "repairCalls": 0,
+      "dispatches": 0
+    },
+    "exercise": "让规划模型把第二步写成自环，在修复回合再返回同一个自环，观察何时把问题交回用户。",
+    "evidence": "比对修复请求附带的问题位置和修复调用次数，第二次无效时保留追问意图并停止委派。",
+    "limit": "连续收到 3 份无效候选时，新增修复回合超过 1 个或派发 1 个子运行即失败。"
+  },
+  "abort": {
+    "source": "packages/adapters/src/runs/lifecycle/run-attempt.ts#bindRunShutdown",
+    "unit": "consumeCancellableModelStream",
+    "input": {
+      "signal": {
+        "aborted": false
+      },
+      "runId": "run-totals",
+      "beforeAbort": ["合计"],
+      "abortAfterFirst": true,
+      "lateChunks": []
+    },
+    "expect": {
+      "aborted": true,
+      "abortEvents": 1,
+      "visibleText": "合计",
+      "listeners": 0
+    },
+    "change": {
+      "lateChunks": [" 999", " 件"]
+    },
+    "reject": {
+      "aborted": true,
+      "visibleText": "合计",
+      "ignored": 2,
+      "listeners": 0,
+      "completed": false
+    },
+    "exercise": "让离线模型先输出合计，点击停止并确认模型收到中断，再让桩在中断后回调两个文本片段。",
+    "evidence": "记录请求收到的中断信号、可见文本和清理后的监听数，迟到片段被忽略且未生成完成事件。",
+    "limit": "同一运行连按停止 3 次，模型收到超过 1 次中断或结束后剩余 1 个监听器即失败。"
+  },
+  "evidence": {
+    "source": "packages/core/src/pages/review.ts#citationKey",
+    "unit": "validateSummaryCitations",
+    "input": {
+      "citedIds": ["quote-a", "quote-b"],
+      "visibleRefs": ["quote-a", "quote-b", "quote-c"]
+    },
+    "expect": {
+      "valid": true,
+      "unknown": [],
+      "verifiedCount": 2
+    },
+    "change": {
+      "citedIds": ["quote-a", "quote-z"]
+    },
+    "reject": {
+      "valid": false,
+      "unknown": ["quote-z"],
+      "deliveries": 0,
+      "visibleRefsChanged": false
+    },
+    "exercise": "让汇总模型引用甲、乙两份报价，再把第二条引用换成当前会话中不存在的编号。",
+    "evidence": "保存引用编号与授权清单的差集，正常差集为空，出现 quote-z 时回读交付记录应没有新增报告。",
+    "limit": "对同一未知编号重复引用 3 次，未知清单出现超过 1 项或触发 1 次交付即失败。"
+  },
+  "defer": {
+    "source": "packages/adapters/src/approvals/approval-effect.ts#approvalPausedToolResult",
+    "unit": "deferRestrictedWrite",
+    "input": {
+      "effectId": "effect-copy",
+      "policyDecision": "require_approval",
+      "digest": "copy-v3",
+      "checkpointRef": "cp-copy",
+      "pending": null
+    },
+    "expect": {
+      "phase": "approval",
+      "effectId": "effect-copy",
+      "checkpointRef": "cp-copy",
+      "newRequests": 1,
+      "toolCalls": 0
+    },
+    "change": {
+      "pending": {
+        "effectId": "effect-copy",
+        "digest": "copy-v3",
+        "checkpointRef": "cp-copy",
+        "status": "intended"
+      }
+    },
+    "reject": {
+      "phase": "approval",
+      "effectId": "effect-copy",
+      "checkpointRef": "cp-copy",
+      "newRequests": 0,
+      "toolCalls": 0,
+      "reused": true
+    },
+    "exercise": "提交受限的复制请求，等运行时保存检查点并挂起，在用户作出决定前重放原调用。",
+    "evidence": "对照效果摘要和检查点引用，首次出现一张待批卡，重放仍指向原卡，两次都没有调用复制工具。",
+    "limit": "同一效果重复进入待批分支 4 次，新增待批卡超过 1 张或审批前执行工具 1 次即失败。"
+  },
+  "resume": {
+    "source": "packages/adapters/src/runs/assembly/run-context.ts#restoreTurnCheckpointEffects",
+    "unit": "restoreApprovedToolResult",
+    "input": {
+      "checkpoint": {
+        "id": "cp-copy",
+        "effectId": "effect-copy",
+        "callId": "call-copy",
+        "version": 3
+      },
+      "decisionVersion": 3,
+      "result": {
+        "effectId": "effect-copy",
+        "receipt": "copy-7"
+      },
+      "approved": true
+    },
+    "expect": {
+      "restored": true,
+      "callId": "call-copy",
+      "receipt": "copy-7",
+      "resultBlocks": 1,
+      "newWrites": 0
+    },
+    "change": {
+      "decisionVersion": 2
+    },
+    "reject": {
+      "restored": false,
+      "error": "conflict",
+      "resultBlocks": 0,
+      "newWrites": 0,
+      "checkpointId": "cp-copy"
+    },
+    "exercise": "用已批准的第 3 版决定和已知复制回执恢复回合，再以第 2 版决定尝试恢复同一检查点。",
+    "evidence": "查看恢复后的工具消息与效果记录，匹配时 call-copy 只补入现有回执，过期时保留检查点并拒绝追加。",
+    "limit": "将同一批准回执回放 3 次，结果块超过 1 个或重新执行 1 次复制即失败。"
+  },
+  "capability": {
+    "source": "packages/adapters/src/runs/turn/run-turn-images.ts#withLatestStepScreenshot",
+    "unit": "prepareScreenInput",
+    "input": {
+      "modalities": ["text", "image"],
+      "screenRef": "screen-form",
+      "authorized": true,
+      "summary": "表单有两项待填"
+    },
+    "expect": {
+      "imageBlocks": 1,
+      "artifactReads": 1,
+      "screenRef": "screen-form"
+    },
+    "change": {
+      "modalities": ["text"]
+    },
+    "reject": {
+      "imageBlocks": 0,
+      "artifactReads": 0,
+      "text": "表单有两项待填"
+    },
+    "exercise": "给本轮模型附上一张已授权的表单截图，保留授权并把连接能力改成仅文本后再次组装输入。",
+    "evidence": "在模型请求中区分图像块和文本摘要，对照截图仓库读取计数，文本模式只出现表单摘要。",
+    "limit": "文本模式连续组装 3 轮，取回 1 次截图字节或插入 1 个图像块即失败。"
+  },
+  "tools": {
+    "source": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts#namedAgentTools",
+    "unit": "declareEnabledActions",
+    "input": {
+      "actionId": "read_quote",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["row"]
+      },
+      "enabled": true
+    },
+    "expect": {
+      "names": ["read_quote"],
+      "required": ["row"],
+      "rowType": "integer",
+      "minimum": 1
+    },
+    "change": {
+      "enabled": false
+    },
+    "reject": {
+      "names": [],
+      "deferred": [],
+      "handlers": 0
+    },
+    "exercise": "在连接动作目录启用读取报价行，检查发送给模型的工具定义，再停用动作并重新组装工具集。",
+    "evidence": "保留工具名、必填字段及行号类型，核对停用后显式工具和延迟加载目录都不含 read_quote。",
+    "limit": "同一动作被目录重复返回 2 次时，注册超过 1 个同名工具或禁用后留有 1 个执行入口即失败。"
+  },
+  "context": {
+    "source": "packages/adapters/src/storage/thread-artifacts.ts#listCurrentTurnFiles",
+    "unit": "projectWorkspaceSummary",
+    "input": {
+      "deviceId": "desktop-elm",
+      "fileRef": "file-count",
+      "summary": "本周入库 9 件",
+      "authorizedRefs": [
+        {
+          "deviceId": "desktop-elm",
+          "ref": "file-count"
+        }
+      ]
+    },
+    "expect": {
+      "refs": ["file-count"],
+      "summaries": ["本周入库 9 件"],
+      "hostPaths": 0
+    },
+    "change": {
+      "fileRef": "/demo/warehouse/count.csv"
+    },
+    "reject": {
+      "refs": [],
+      "summaries": [],
+      "hostPaths": 0,
+      "fileReads": 0
+    },
+    "exercise": "在桌面授权目录中选择入库表，将文件摘要交给回合组装入口，再把文件引用替换成虚构的宿主绝对路径。",
+    "evidence": "查看模型输入中保留的引用和摘要，核对有效句柄有一条摘要，路径输入没有正文、路径或文件读取。",
+    "limit": "连续注入 3 个未解析的路径，模型上下文中出现 1 个路径片段或读取 1 个文件即失败。"
+  },
+  "memory": {
+    "source": "packages/adapters/src/memory/memory-query.ts#selectMemoryLines",
+    "unit": "selectFreshMemory",
+    "input": {
+      "source": "catalog-v2",
+      "expiresAt": "2027-01-05T00:00:00Z",
+      "tokenBudget": 10,
+      "now": "2027-01-04T09:00:00Z",
+      "entries": [
+        {
+          "id": "unit",
+          "text": "单位为件",
+          "tokens": 4,
+          "score": 0.95
+        },
+        {
+          "id": "round",
+          "text": "总价保留两位",
+          "tokens": 6,
+          "score": 0.8
+        }
+      ]
+    },
+    "expect": {
+      "ids": ["unit", "round"],
+      "usedTokens": 10,
+      "source": "catalog-v2"
+    },
+    "change": {
+      "expiresAt": "2027-01-03T00:00:00Z"
+    },
+    "reject": {
+      "ids": [],
+      "usedTokens": 0,
+      "excluded": 2
+    },
+    "exercise": "为同一目录来源准备两条相关记忆，固定计数器和时钟后取用，再把该来源有效期移到昨天。",
+    "evidence": "对照入选顺序、来源与累计令牌，正常时两条刚好用完预算，过期后模型请求不含任一片段。",
+    "limit": "将预算降为 6 后重复检索 3 次，每轮若超过 6 个令牌或挤掉更相关的单位说明即失败。"
+  },
+  "privacy": {
+    "source": "packages/db/src/history/history-retrieval.ts#searchHistory",
+    "unit": "readPrivateTurnHistory",
+    "input": {
+      "actorId": "member-a",
+      "memberUserId": "member-a",
+      "threadId": "private-elm",
+      "spaceId": "space-elm",
+      "summaryId": "sum-elm"
+    },
+    "expect": {
+      "summaryIds": ["sum-elm"],
+      "historyRows": 1
+    },
+    "change": {
+      "actorId": "member-b"
+    },
+    "reject": {
+      "summaryIds": [],
+      "historyRows": 0,
+      "modelInputs": 0
+    },
+    "exercise": "从私有会话发起历史检索，保持会话归属不变，换成同一空间另一成员的执行身份重放检索。",
+    "evidence": "分别记录数据库结果行数和进入上下文的摘要键，所属成员命中 sum-elm，另一成员在读取阶段即无结果。",
+    "limit": "两名成员交替检索 6 次，跨成员返回 1 条历史或复用 1 条私有摘要缓存即失败。"
+  },
+  "metrics": {
+    "source": "packages/adapters/src/runs/turn/response-timing.ts#responseTiming",
+    "unit": "recordFirstVisibleText",
+    "input": {
+      "startedAt": 10,
+      "firstTextAt": 35,
+      "toolBlockAt": 18,
+      "runId": "run-clock"
+    },
+    "expect": {
+      "firstTextMs": 25,
+      "samples": 1
+    },
+    "change": {
+      "firstTextAt": null
+    },
+    "reject": {
+      "firstTextMs": null,
+      "samples": 0
+    },
+    "exercise": "用受控时钟在第 10 毫秒开始回合，第 18 毫秒送入工具块，第 35 毫秒送入首段正文，再改为无正文结束。",
+    "evidence": "检查本次运行的 run.first_text_ms 和样本数，正常记录 25 毫秒，无正文时该项缺席且没有零值样本。",
+    "limit": "首段正文后再追加 20 段文本，延时被覆盖 1 次或累计样本超过 1 条即失败。"
+  }
+}

@@ -1,0 +1,11 @@
+# 角色|对照入口|首卡要追的事实|第二卡的反例|必须区分的投影|首个交接
+D01|packages/contracts/src/threads/thread-send.ts#sendHasContent|比较 threadSendInput 和 ProductEventType，说明正文、附件和会话键分别在哪里校验，reply 决定在哪里才能产生|只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效|消息有效性与是否需要规划是两次独立判定|D03 核对模型候选值，D05 核对旧事件兼容
+D02|apps/api/src/threads/thread-send.ts#ownSentTask|沿 sendAsUser 查到消息归属，再从 Run.taskId 回到 Task，标出 threadId、clientNonce 的唯一范围|共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务|消息回执、根任务键、实际执行者不能用一个 runId 代替|D04 使用绑定关系，D05 在重发时返回原回执
+D03|packages/adapters/src/runs/executor/executor.ts#execute|从执行器领取运行追到 runModelTurn，区分首次模型调用、规划分支和已有工具回合|请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效|已取消、尚未调用与外部结果未知分别记录|D04 只消费候选计划，D05 只展示可见输出
+D04|packages/adapters/src/tasks/background-helpers.ts#returnHelperOutcome|从 startBackgroundHelper 查到隐藏线程、子 Task 与 Run，再查回传的父运行归属和回执去重条件|同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口|子项完成、父项等待和最终可交付是三个不同事实|D02 对齐子任务绑定，D05 只读聚合进度
+D05|apps/api/src/threads/thread-dispatch.ts#sendThreadMessage|沿 sendAsUser 找到事务、已有回执和提交后通知，区别可见事件顺序与传输帧|同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异|数据库 seq、客户端 through 和单条事件内的帧序号分别标明|D08 与 D10 共享同一份回放数据
+D06|packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts#E2BSandboxProvider|对照 RemoteDesktop 与 RemoteDesktopSdk，列明谁创建、谁连接、谁持有输入租约、谁释放|分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理|SDK 方法存在、实例能力已声明、桌面实测通过分栏记录|D09 只显示已支持的控制，D10 只申请只读预览
+D07|packages/adapters/src/integrations/connector-registry.ts#ConnectorRegistry|从目录发现走到 connectorId 选择、审批字段提取和实际调用，标记默认连接器保留条件|无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发|目录可见、账号已授权、当前动作允许必须分别核对|D03 装载声明，D05 隐去凭据，D09 展示授权状态
+D08|apps/web/src/pages/shell/chat/helper-details.tsx#useHelperDetails|从 ChatColumn 追踪消息、选中 helper 和打开成果的回调，标记状态来自哪个订阅|断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离|消息原件、转换结果与本地草稿分别保存|D05 提供事件水位，D09 接收打开预览意图
+D09|apps/web/src/pages/shell/app-rail.tsx#AppRailLayout|从导航到 ChatColumn 和 ShellSidePanel，列明当前会话、预览与折叠状态的拥有者|展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作|会话路由、视图选中态、本机目录授权分开记录|D08 保留聊天 Runtime，D06 提供控制能力
+D10|apps/mobile/components/thread/thread-screen.tsx#Thread|从 ThreadRoute 的聚焦和代数检查追到原生 Thread，标出账号、空间与消息列表的输入|后台换账号后打开旧通知，找到阻止原会话写入新页面的分支|账号代数、线程游标和审批版本互不替代|D05 对齐重连水位，D08 对照同一消息的附件顺序

@@ -1,0 +1,492 @@
+{
+  "profile": {
+    "source": "packages/adapters/src/computers/computer-provider-registry.ts#computerProviderDescriptor",
+    "unit": "resolveDesktopProfile",
+    "input": {
+      "endpoint": "https://desktop.example.invalid",
+      "template": "form-lab",
+      "enabled": true,
+      "probe": {
+        "ok": true,
+        "screenshot": true,
+        "keyboard": true,
+        "pause": false
+      }
+    },
+    "expect": {
+      "connectable": true,
+      "capabilities": ["screenshot", "keyboard"],
+      "probes": 1
+    },
+    "change": {
+      "template": null
+    },
+    "reject": {
+      "connectable": false,
+      "capabilities": [],
+      "reason": "missingTemplate",
+      "probes": 0
+    },
+    "exercise": "在计算机连接设置中启用测试配置，让模拟端点只确认截图和键盘能力，再去掉桌面模板重新保存。",
+    "evidence": "记录配置校验结果、探测请求次数和可用能力名，完整配置不列暂停，缺模板时不探测也不显示可连接。",
+    "limit": "连续校验 3 次缺模板配置，发出 1 次探测或创建 1 个实例即失败。"
+  },
+  "timeout": {
+    "source": "packages/adapters/src/computers/computer-idle-policy.ts#sandboxIdleMs",
+    "unit": "resolveDesktopLifetime",
+    "input": {
+      "timeoutMs": 90000,
+      "maximumMs": 120000
+    },
+    "expect": {
+      "timeoutMs": 90000,
+      "capped": false,
+      "valid": true
+    },
+    "change": {
+      "timeoutMs": 0
+    },
+    "reject": {
+      "error": "invalid",
+      "timeoutMs": null,
+      "valid": false
+    },
+    "exercise": "在桌面创建入口填入 90000 毫秒，再改为 0，截取组装创建请求前的时限校验结果。",
+    "evidence": "核对校验输出和模拟 SDK 的参数，正值原样传递，零值不发创建请求也不退回默认时限。",
+    "limit": "并发校验 3 个 180000 毫秒的请求，任一输出超过 120000 毫秒或被再次乘以 1000 即失败。"
+  },
+  "create": {
+    "source": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts#remoteDesktopCreateOptions",
+    "unit": "createAuthorizedDesktop",
+    "input": {
+      "template": "form-lab",
+      "timeoutMs": 90000,
+      "grant": {
+        "allowed": true,
+        "template": "form-lab",
+        "maxMs": 120000
+      },
+      "operationId": "launch-form",
+      "sdkReply": {
+        "sandboxId": "box-form",
+        "connectionHint": "模拟内部路由"
+      }
+    },
+    "expect": {
+      "sandboxId": "box-form",
+      "createCalls": 1,
+      "requestedTemplate": "form-lab",
+      "requestedTimeoutMs": 90000,
+      "storedFields": ["sandboxId"]
+    },
+    "change": {
+      "grant": null
+    },
+    "reject": {
+      "error": "denied",
+      "createCalls": 0,
+      "storedFields": []
+    },
+    "exercise": "从任务页启动表单测试桌面，再移除本次创建授权并从空状态重试，观察模拟 SDK 的创建调用。",
+    "evidence": "核对 SDK 收到的模板和毫秒值以及持久化字段名，成功只留 box-form 引用，拒绝后无实例记录。",
+    "limit": "同一启动操作并发到达 2 次，创建超过 1 个桌面或保存 1 个内部连接字段即失败。"
+  },
+  "attach": {
+    "source": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts#RemoteDesktopSandboxProvider",
+    "unit": "reconnectExistingDesktop",
+    "input": {
+      "sandboxId": "box-form",
+      "expiresAt": 135000,
+      "now": 90000,
+      "cachedHandle": false
+    },
+    "expect": {
+      "handle": "box-form",
+      "connectCalls": 1,
+      "createCalls": 0,
+      "needsRebuild": false
+    },
+    "change": {
+      "expiresAt": 90000
+    },
+    "reject": {
+      "handle": null,
+      "connectCalls": 0,
+      "createCalls": 0,
+      "needsRebuild": true
+    },
+    "exercise": "清空进程内句柄后重新打开同一个测试桌面，第二次把实例有效期缩至当前时刻再打开。",
+    "evidence": "比对模拟 SDK 的 connect 和 create 调用记录，有效时连接原实例，到期时只返回需要重建的状态。",
+    "limit": "同一进程的 4 个并发打开请求只能共用 1 次连接，额外连接或自动新建 1 次即失败。"
+  },
+  "lease": {
+    "source": "packages/adapters/src/computers/computer-execution-lease.ts#acquireComputerExecutionLease",
+    "unit": "checkDesktopWriter",
+    "input": {
+      "owner": "run-a",
+      "fence": 4,
+      "expiresAt": 60000,
+      "now": 25000,
+      "sandboxId": "box-shared",
+      "currentOwner": "run-a",
+      "currentFence": 4
+    },
+    "expect": {
+      "mayWrite": true,
+      "activeOwner": "run-a",
+      "fence": 4,
+      "waiting": false
+    },
+    "change": {
+      "owner": "run-b"
+    },
+    "reject": {
+      "mayWrite": false,
+      "activeOwner": "run-a",
+      "fence": 4,
+      "waiting": true,
+      "otherInputs": 0
+    },
+    "exercise": "让提取任务持有共享桌面，再让复核任务用同一桌面申请输入，检查第二项是否等待。",
+    "evidence": "在两次输入前后核对执行租约的 runId、fence 与模拟桌面的输入来源，只有 run-a 获准，竞争者不改变现有租约。",
+    "limit": "两个运行各尝试输入 3 次，租约有效期内出现第 2 个写入者或持有者被替换即失败。"
+  },
+  "classify": {
+    "source": "packages/adapter-kit/src/sandbox-errors.ts#SandboxRateLimitError",
+    "unit": "classifyDesktopFailure",
+    "input": {
+      "statusCode": 429,
+      "reason": "rateLimited",
+      "retryAfterMs": 4000,
+      "rawBody": "模拟服务诊断详情",
+      "operation": "describeTemplate"
+    },
+    "expect": {
+      "code": "SANDBOX_RATE_LIMITED",
+      "retryable": true,
+      "delayMs": 4000,
+      "bodyExposed": false
+    },
+    "change": {
+      "statusCode": 404,
+      "reason": "templateMissing",
+      "retryAfterMs": null
+    },
+    "reject": {
+      "code": "templateMissing",
+      "retryable": false,
+      "delayMs": null,
+      "bodyExposed": false
+    },
+    "exercise": "让模板查询的模拟服务先返回限流和 4 秒等待提示，再改为模板缺失，观察恢复策略。",
+    "evidence": "保存分类结果与下一次可执行时间，429 延后 4000 毫秒，模板缺失没有重试安排，两份响应均无底层诊断正文。",
+    "limit": "同一次模板缺失错误被重复处理 3 次，生成 1 条重试任务或把原始响应带入错误信息即失败。"
+  },
+  "kill": {
+    "source": "packages/adapters/src/providers/computer/novita/novita-sandbox.ts#destroyNovitaComputer",
+    "unit": "releaseOwnedDesktop",
+    "input": {
+      "sandboxId": "box-form",
+      "leaseOwner": "run-a",
+      "requester": "run-a",
+      "killResult": "deleted"
+    },
+    "expect": {
+      "released": true,
+      "killCalls": 1,
+      "deletedInstances": 1,
+      "activeLeases": 0
+    },
+    "change": {
+      "killResult": "notFound"
+    },
+    "reject": {
+      "released": true,
+      "killCalls": 1,
+      "deletedInstances": 0,
+      "alreadyGone": true,
+      "activeLeases": 0
+    },
+    "exercise": "取消测试任务并由租约持有者请求释放，让模拟 SDK 分别确认删除和明确返回实例已不存在。",
+    "evidence": "对照 kill 的目标、实例清单与租约行，首次减少 1 个实例，已不存在时不再减少，两次都结束租约。",
+    "limit": "同一桌面重复清理 3 次，真实删除超过 1 次、为清理唤醒实例或把超时当作已释放即失败。"
+  },
+  "file": {
+    "source": "packages/core/src/primitives/response-bytes.ts#readBoundedResponseBytes",
+    "unit": "streamDesktopReport",
+    "input": {
+      "fileRef": "report-sum",
+      "sizeLimit": 8,
+      "chunks": [[115, 117, 109, 61], [57, 10]]
+    },
+    "expect": {
+      "byteLength": 6,
+      "content": "sum=9\n",
+      "publishedFiles": 1,
+      "partialFiles": 0,
+      "cancelled": false
+    },
+    "change": {
+      "chunks": [[115, 117, 109, 61], [49, 50, 51, 52, 53], [10]]
+    },
+    "reject": {
+      "error": "tooLarge",
+      "chunksRead": 2,
+      "publishedFiles": 0,
+      "partialFiles": 0,
+      "cancelled": true
+    },
+    "exercise": "在成果预览中下载分块报告，先送 6 字节，再让第二块把累计长度推到 9 字节并保留第三块待取。",
+    "evidence": "比对读取块数与临时目录清单，正常报告长度为 6，超限在第 2 块取消读取并清除未完成文件。",
+    "limit": "连续下载超限样本 3 次，任一次读到第 3 块或最终遗留 1 个临时文件即失败。"
+  },
+  "control": {
+    "source": "apps/api/src/computers/computer-control.ts#holdsExpectedComputerControl",
+    "unit": "checkDesktopInputFence",
+    "input": {
+      "grantedFence": 6,
+      "currentFence": 6,
+      "sandboxId": "box-form",
+      "action": "click",
+      "target": "预览"
+    },
+    "expect": {
+      "allowed": true,
+      "clicksSent": 1,
+      "currentFence": 6
+    },
+    "change": {
+      "currentFence": 7
+    },
+    "reject": {
+      "allowed": false,
+      "error": "conflict",
+      "clicksSent": 0,
+      "currentFence": 7
+    },
+    "exercise": "在测试表单点击预览，另一次在助手准备点击后由用户接管，等代数更新再放行原点击请求。",
+    "evidence": "比对动作授权、输入瞬间的代数和表单点击计数，第 6 代匹配时加 1，接管升至第 7 代时不变。",
+    "limit": "接管后重送 5 个旧代数键鼠动作，任一到达桌面即失败。"
+  },
+  "pause": {
+    "source": "packages/adapters/src/providers/computer/novita/novita-sandbox.ts#pauseNovitaComputer",
+    "unit": "pauseDesktopWithHandle",
+    "input": {
+      "handle": "box-ledger",
+      "capabilities": ["screenshot", "pause"],
+      "state": "running",
+      "pauseConfirmed": true
+    },
+    "expect": {
+      "state": "paused",
+      "resumeHandle": "box-ledger",
+      "pauseCalls": 1
+    },
+    "change": {
+      "capabilities": ["screenshot"]
+    },
+    "reject": {
+      "state": "running",
+      "error": "unavailable",
+      "missingCapability": "pause",
+      "pauseCalls": 0,
+      "resumeHandle": null
+    },
+    "exercise": "从运行中的账本任务请求暂停，分别加载支持暂停和只支持截图的能力清单，检查恢复入口。",
+    "evidence": "对照暂停确认记录与检查点，成功时检查点保存原实例引用，缺能力时仍显示运行中且没有暂停回执。",
+    "limit": "已确认暂停后再收到 2 次相同请求，累计调用暂停超过 1 次或生成第 2 个恢复句柄即失败。"
+  },
+  "screen": {
+    "source": "packages/core/src/messages/attachments.ts#isStaticPng",
+    "unit": "acceptDesktopFrame",
+    "input": {
+      "mime": "image/png",
+      "bytes": [
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4,
+        0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5,
+        1, 1, 39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130
+      ],
+      "frameId": 28,
+      "previousFrameId": 27
+    },
+    "expect": {
+      "displayedFrameId": 28,
+      "byteLength": 68,
+      "previewUpdates": 1
+    },
+    "change": {
+      "bytes": []
+    },
+    "reject": {
+      "displayedFrameId": 27,
+      "error": "invalid",
+      "previewUpdates": 0
+    },
+    "exercise": "打开桌面预览，在第 27 帧后分别返回单像素 PNG 和标记为 PNG 的空响应，观察画面是否被清空。",
+    "evidence": "只记录类型、字节数和可见帧号，68 字节时推进到 28，空响应时仍显示 27，不保存截图内容。",
+    "limit": "连续 5 个空帧或类型不匹配的响应中，替换上张有效预览 1 次即失败。"
+  },
+  "pointer": {
+    "source": "packages/core/src/skills/teach-recording.ts#mapTeachPointer",
+    "unit": "mapDesktopClick",
+    "input": {
+      "x": 420,
+      "y": 340,
+      "viewport": {
+        "left": 20,
+        "top": 40,
+        "width": 800,
+        "height": 600
+      },
+      "screen": {
+        "width": 1280,
+        "height": 800
+      }
+    },
+    "expect": {
+      "x": 640,
+      "y": 400,
+      "clicks": 1
+    },
+    "change": {
+      "y": 65
+    },
+    "reject": {
+      "error": "outsideScreen",
+      "clicks": 0,
+      "point": null
+    },
+    "exercise": "在居中等比显示的测试桌面点击表单中心，再保持横坐标不变点击预览顶部留白。",
+    "evidence": "核对预览框内上下各 50 像素的留白和模拟桌面收到的坐标，中心落在 640、400，留白点击不产生坐标。",
+    "limit": "连续点顶部留白 4 次，产生 1 个边缘点击或鼠标移动即失败。"
+  },
+  "upload": {
+    "source": "packages/adapters/src/computers/screens/computer-support.ts#workspacePath",
+    "unit": "uploadGrantedInput",
+    "input": {
+      "fileRef": "file-cost",
+      "root": "/workspace/task-cost",
+      "relative": "input/cost.csv",
+      "authorizedRefs": ["file-cost"],
+      "sourceDigest": "digest-cost-4",
+      "uploadedDigest": "digest-cost-4"
+    },
+    "expect": {
+      "destination": "/workspace/task-cost/input/cost.csv",
+      "writes": 1,
+      "digestVerified": true
+    },
+    "change": {
+      "relative": "../shared/cost.csv"
+    },
+    "reject": {
+      "error": "denied",
+      "destination": null,
+      "writes": 0,
+      "digestVerified": false
+    },
+    "exercise": "在工作区选取已授权的费用表，先上传到任务输入目录，再把目标改到任务根目录外重新提交。",
+    "evidence": "核对模拟文件系统的相对清单与上传后读回的摘要，正常只多一份同摘要文件，越界时目录内外都没有新增文件。",
+    "limit": "重复提交 3 次越界目标，出现 1 次文件写入或为其创建 1 个目录即失败。"
+  },
+  "reap": {
+    "source": "packages/adapters/src/computers/computer-idle.ts#sleepComputerIfIdle",
+    "unit": "selectExpiredDesktop",
+    "input": {
+      "expiresAt": 300000,
+      "takeover": false,
+      "now": 300000,
+      "sandboxId": "box-idle",
+      "activeRuns": 0,
+      "initialTakeover": false
+    },
+    "expect": {
+      "eligible": ["box-idle"],
+      "ownershipChecks": 2,
+      "destroyRequests": 1
+    },
+    "change": {
+      "takeover": true
+    },
+    "reject": {
+      "eligible": [],
+      "reason": "takeover",
+      "ownershipChecks": 2,
+      "destroyRequests": 0
+    },
+    "exercise": "把闲置实例的时钟推进到到期点，第二轮在回收扫描完成后、实际清理前由用户接管。",
+    "evidence": "记录初筛和清理前的两次持有状态，持续闲置时只选中原实例，二次检查发现接管后移出清理列表。",
+    "limit": "两个回收进程同时扫到同一到期实例，销毁请求超过 1 次或接管期间发出 1 次销毁即失败。"
+  },
+  "isolate": {
+    "source": "packages/db/prisma/schema.prisma#ComputerExecutionLease",
+    "unit": "authorizeSandboxBinding",
+    "input": {
+      "spaceId": "space-red",
+      "taskId": "task-cost",
+      "sandboxId": "box-cost",
+      "lease": {
+        "computerId": "desk-cost",
+        "runId": "run-cost",
+        "fence": 8
+      },
+      "computer": {
+        "id": "desk-cost",
+        "spaceId": "space-red",
+        "providerRef": "box-cost"
+      },
+      "run": {
+        "id": "run-cost",
+        "spaceId": "space-red",
+        "taskId": "task-cost"
+      }
+    },
+    "expect": {
+      "allowed": true,
+      "sandboxId": "box-cost",
+      "fence": 8,
+      "sdkReads": 1
+    },
+    "change": {
+      "spaceId": "space-blue"
+    },
+    "reject": {
+      "error": "denied",
+      "allowed": false,
+      "sdkReads": 0,
+      "leaseChanged": false
+    },
+    "exercise": "让费用任务读取绑定桌面的状态，再用另一空间的会话请求相同实例，保留原任务和实例引用。",
+    "evidence": "沿租约的 computerId、runId 回查 Computer 和 Run，核对两行的空间与运行所属任务，跨空间时 SDK 调用数为 0 且租约未改。",
+    "limit": "同一实例同时收到原空间和另一空间各 1 个读取，SDK 总调用超过 1 次或返回给另一空间 1 个实例字段即失败。"
+  },
+  "key": {
+    "source": "packages/adapters/src/computers/screens/extra-displays.ts#extraDisplayInputCommand",
+    "unit": "sendDesktopText",
+    "input": {
+      "text": "form-27",
+      "fence": 9,
+      "currentFence": 9,
+      "expiresAt": 50000,
+      "now": 49999,
+      "sandboxId": "box-form",
+      "actionId": "fill-label"
+    },
+    "expect": {
+      "target": "box-form",
+      "inputs": 1,
+      "fieldValue": "form-27"
+    },
+    "change": {
+      "now": 50000
+    },
+    "reject": {
+      "error": "denied",
+      "inputs": 0,
+      "fieldValue": ""
+    },
+    "exercise": "在隔离桌面聚焦空白标签输入框，先于到期前 1 毫秒输入样例文本，再重置表单并在到期瞬间执行同一动作。",
+    "evidence": "比较目标桌面的输入调用计数和表单最终值，授权有效时文本只出现一次，到期时输入框仍空。",
+    "limit": "同一输入动作被并发交付 2 次，文字重复或其他桌面接收 1 次输入即失败。"
+  }
+}

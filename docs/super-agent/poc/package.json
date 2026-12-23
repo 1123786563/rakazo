@@ -1,0 +1,22 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ag-ui/core": "^1.0.7",
+    "@ag-ui/encoder": "^1.0.7",
+    "@assistant-ui/react": "^0.15.45",
+    "@assistant-ui/react-ag-ui": "^0.1.18",
+    "@astryxdesign/cli": "^0.7.33",
+    "@astryxdesign/core": "^0.7.33",
+    "@babel/core": "^7.29.21",
+    "@heroicons/react": "^2.2.0",
+    "@mastra/core": "^1.91.0",
+    "@stylexjs/babel-plugin": "^0.19.2",
+    "@stylexjs/stylex": "^0.19.2",
+    "e2b": "^2.68.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  }
+}

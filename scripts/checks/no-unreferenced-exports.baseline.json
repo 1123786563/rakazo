@@ -672,7 +672,6 @@
   "packages/contracts/src/spaces/space.ts:SpaceRoleSchema",
   "packages/contracts/src/threads/attachments.ts:ATTACHMENT_FILE_MIME_TYPES",
   "packages/contracts/src/threads/attachments.ts:ArtifactPreviewKind",
-  "packages/contracts/src/threads/events.ts:ProductEventType",
   "packages/contracts/src/threads/external-conversations.ts:AutomatedSenderPolicyModeSchema",
   "packages/contracts/src/threads/external-conversations.ts:AutomatedSenderPolicySchema",
   "packages/contracts/src/threads/external-conversations.ts:AutomatedSenderSchema",

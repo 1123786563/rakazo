@@ -1,0 +1,10 @@
+packages/contracts/src/threads/super-agent/commands.ts|从原型提取带版本命令类型|增加审批必须指定效果引用的校验|在共享入口导出命令|跑契约检查并记录无效命令结果
+packages/db/prisma/schema.prisma|按已评审草案追加计划表|追加步骤表及唯一约束|追加收件箱和交付表的复合键|在隔离库生成只增迁移并核对旧代码可读
+packages/adapters/src/runs/turn/super-agent/model.ts|注册可选Mastra动态加载函数|用既有模型配置构造模型选择输入|用固定模型跑一次结构化规划|记录Pi与候选路径的同输入结果差异
+packages/adapters/src/tasks/super-agent/fixtures.ts|保存三文件无敏感数据样例|保存两成功一失败回执|固定并行屏障时间顺序样例|保存取消后迟到结果样例
+apps/api/src/threads/super-agent/fixture.ts|构造消息开始和结束事件|加入一条工具事件及返回|生成丢包重连样例|导出供客户端使用的无账号JSON快照
+packages/adapters/src/providers/computer/cube/descriptor.ts|在已交付KVM主机核对模板与超时配置|使用测试模板创建并释放一个实例|验证测试桌面截图并记录尺寸|用测试文件确认读回后删除实例
+packages/adapters/src/providers/integration/open-connector/descriptor.ts|核对自托管测试目录动作格式|登记默认关闭的连接能力|保存测试授权成功的脱敏回调|保存撤销后读取失败样例
+apps/web/src/pages/shell/chat/super-agent/adapter.ts|对固定消息调用官方转换器|映射一个工具结果|验证附件引用不会被序列化为路径|记录官方与外部状态适配器的重放差异
+apps/web/src/pages/shell/super-agent/frame.tsx|从Astryx模板提取布局容器|接入现有主题语义映射|核对浅色和深色文字可读性|在Electron验证窄窗收起
+apps/mobile/components/thread/super-agent/sample.ts|加载脱敏快照到本地样例|映射一条审批事件到原生动作|在iOS模拟器记录原生确认流程|在Android模拟器记录返回操作
