@@ -16,6 +16,7 @@ import type {
   PageBrowserResult,
 } from "@rakazo/adapter-kit";
 import { SandboxUnavailableError } from "@rakazo/adapter-kit";
+import { PUBLISHED_IMAGE_REPO } from "@rakazo/core";
 import { COMPUTER_CACHE_ENV } from "@rakazo/core/node/desktop-runtime";
 import { bestEffort } from "@rakazo/logging";
 import type { RawExecEvent } from "../../../computers/sandbox/exec-computer.js";
@@ -33,7 +34,7 @@ import { computerGoneError } from "../../../computers/sandbox/sandbox-errors.js"
 const DEFAULT_NAMESPACE = "rakazo-sandboxes";
 // The Compose stack's default image. Pin a digest with KUBERNETES_SANDBOX_COMPUTER_IMAGE in
 // production so every pod runs the image the API was tested against.
-const DEFAULT_COMPUTER_IMAGE = "ghcr.io/elie222/rakazo/computer:edge";
+const DEFAULT_COMPUTER_IMAGE = `ghcr.io/${PUBLISHED_IMAGE_REPO}/computer:edge`;
 const DEFAULT_READY_TIMEOUT_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Ends the scan in the pod too, so a slow one cannot outlive the caller's wait. */

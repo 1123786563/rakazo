@@ -9,7 +9,7 @@ import type {
   UnreferencedMachineRecords,
 } from "@rakazo/adapter-kit";
 import { SandboxUnavailableError } from "@rakazo/adapter-kit";
-import { deadlineSignal, pollUntil } from "@rakazo/core";
+import { deadlineSignal, PUBLISHED_IMAGE_REPO, pollUntil } from "@rakazo/core";
 import { COMPUTER_CACHE_ENV, shellQuote } from "@rakazo/core/node/desktop-runtime";
 import { getLogger } from "@rakazo/logging";
 import type { RawExecEvent } from "../../../computers/sandbox/exec-computer.js";
@@ -24,7 +24,7 @@ import { BOOT_SCRIPT, EXEC_WRAPPER } from "./exe-boot.js";
 import type { ExeClient, ExeVm } from "./exe-client.js";
 
 // Pin a release tag or digest with EXE_SANDBOX_COMPUTER_IMAGE in production.
-const DEFAULT_COMPUTER_IMAGE = "ghcr.io/elie222/rakazo/computer:edge";
+const DEFAULT_COMPUTER_IMAGE = `ghcr.io/${PUBLISHED_IMAGE_REPO}/computer:edge`;
 const DEFAULT_READY_TIMEOUT_MS = 180_000;
 /** A new VM pulls the computer image first. */
 const CREATE_TIMEOUT_MS = 10 * 60_000;

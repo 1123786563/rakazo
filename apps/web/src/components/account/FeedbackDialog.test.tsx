@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { FEEDBACK_ISSUE_URL, SUPPORT_EMAIL } from "@rakazo/contracts";
+import { SUPPORT_EMAIL } from "@rakazo/contracts";
 import { flush } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
@@ -8,6 +8,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { REPOSITORY_LINKS } from "../../lib/platform/repository";
 
 const { feedback, toastSuccess, toastError, toggleValue } = vi.hoisted(() => ({
   feedback: { submit: vi.fn() },
@@ -159,7 +160,7 @@ it("offers GitHub issue and email links for self-hosted deployments", async () =
 
   const links = [...container.querySelectorAll("a")];
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
-    FEEDBACK_ISSUE_URL,
+    REPOSITORY_LINKS.feedbackIssueUrl,
     `mailto:${SUPPORT_EMAIL}`,
   ]);
 });

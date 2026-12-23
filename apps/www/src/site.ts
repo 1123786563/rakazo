@@ -1,3 +1,5 @@
+import { repositoryLinks, resolveRepository } from "@rakazo/contracts";
+
 export const SITE_NAME = "Rakazo";
 export const SITE_URL = "https://rakazo.com";
 export const SITE_DESCRIPTION =
@@ -10,15 +12,19 @@ export const APPROVED_PLUGINS_URL = `${APP_URL}/api/v1/plugin-submissions/approv
 export const INTEGRATION_CLAIMS_URL = `${APP_URL}/api/v1/integration-claims`;
 export const CATALOG_URL =
   "https://rakazo-public.fsn1.your-objectstorage.com/integrations/catalog.json";
-export const GITHUB_URL = "https://github.com/elie222/rakazo";
+// The marketing site is built once, so the repository it links to is fixed at build time by
+// `RAKAZO_REPOSITORY`. An unset or malformed setting names the default repository.
+const REPOSITORY = resolveRepository(import.meta.env.RAKAZO_REPOSITORY);
+const REPOSITORY_LINKS = repositoryLinks(REPOSITORY);
+export const GITHUB_URL = REPOSITORY_LINKS.githubUrl;
 export const IOS_APP_URL = "https://apps.apple.com/app/rakazo/id6801531099";
-export const GITHUB_API_REPO = "https://api.github.com/repos/elie222/rakazo";
-export const DOCS_URL = "https://github.com/elie222/rakazo/blob/main/docs/self-host.md";
-export const SELF_HOST_SECRETS_URL =
-  "https://github.com/elie222/rakazo/blob/main/docs/self-host-secrets.md";
-export const SELF_HOST_RESTRICTED_URL =
-  "https://github.com/elie222/rakazo/blob/main/docs/self-host-restricted-network.md";
-export const SETUP_PROMPT_URL = "https://github.com/elie222/rakazo/blob/main/SETUP_PROMPT.md";
+export const GITHUB_API_REPO = `https://api.github.com/repos/${REPOSITORY}`;
+export const DOCS_URL = REPOSITORY_LINKS.docsUrl("docs/self-host.md");
+export const SELF_HOST_SECRETS_URL = REPOSITORY_LINKS.docsUrl("docs/self-host-secrets.md");
+export const SELF_HOST_RESTRICTED_URL = REPOSITORY_LINKS.docsUrl(
+  "docs/self-host-restricted-network.md",
+);
+export const SETUP_PROMPT_URL = REPOSITORY_LINKS.docsUrl("SETUP_PROMPT.md");
 export const SELF_HOST_GUIDE_PATH = "/self-hosted-ai-agent/";
 export const PLUGIN_SUBMIT_PATH = "/plugins/submit/";
 export const OPENCLAW_ALTERNATIVE_PATH = "/openclaw-alternative/";

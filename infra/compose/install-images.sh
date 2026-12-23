@@ -15,8 +15,13 @@ setting() {
 # `latest` (the default) the newest stable release.
 image_tag=$(setting RAKAZO_IMAGE_TAG)
 image=$(setting RAKAZO_IMAGE)
-readonly REPO_URL="https://github.com/elie222/rakazo"
-readonly OFFICIAL_IMAGE="ghcr.io/elie222/rakazo/app"
+# The repository whose releases, Compose files and images this install follows. It is interpolated
+# into addresses, so anything other than two plain path segments names the default.
+repository="$(setting RAKAZO_REPOSITORY)"
+[[ "$repository" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || repository=1123786563/rakazo
+readonly repository
+readonly REPO_URL="https://github.com/$repository"
+readonly OFFICIAL_IMAGE="ghcr.io/$repository/app"
 # Set on first download, since `latest` needs a network lookup that --local and --offline skip.
 download_base="${RAKAZO_DOWNLOAD_BASE:-}"
 while [[ "$download_base" == */ ]]; do
@@ -265,7 +270,7 @@ resolve_download_base() {
       fail "could not find the latest release at ${REPO_URL}. Set HTTP_PROXY/HTTPS_PROXY in the shell or .env, set RAKAZO_IMAGE_TAG to a release such as v0.8.0, or pre-place the files and use --local / --offline."
     echo "Using the Compose files from release ${ref}."
   fi
-  download_base="https://raw.githubusercontent.com/elie222/rakazo/${ref}/infra/compose"
+  download_base="https://raw.githubusercontent.com/$repository/${ref}/infra/compose"
 }
 
 download() {

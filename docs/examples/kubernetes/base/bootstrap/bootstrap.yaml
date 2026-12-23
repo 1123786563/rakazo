@@ -17,7 +17,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: bootstrap
-          image: ghcr.io/elie222/rakazo/app
+          image: ghcr.io/1123786563/rakazo/app
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

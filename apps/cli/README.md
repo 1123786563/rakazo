@@ -39,5 +39,5 @@ chat, or task commands for machine-readable output. For scripts, set
 `RAKAZO_URL` and `RAKAZO_API_KEY` to override the saved login.
 
 Run `rakazo --help` for command options. See the
-[Rakazo API documentation](https://github.com/elie222/rakazo/blob/main/docs/bot-api.md)
+[Rakazo API documentation](https://github.com/1123786563/rakazo/blob/main/docs/bot-api.md)
 for more on authentication, tasks, and callbacks.

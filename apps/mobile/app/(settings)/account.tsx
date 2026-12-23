@@ -10,7 +10,6 @@ import type {
 import {
   CHANGELOG_URL,
   enabledWorkspaceApps,
-  FEEDBACK_ISSUE_URL,
   modelCreditsUsd,
   OPENAI_COMPATIBLE_PROVIDER_ID,
   parseLabs,
@@ -81,6 +80,7 @@ import { native, useMobileTokens, useThemedStyles } from "../../lib/native/nativ
 import { WORKSPACE_APP_META } from "../../lib/navigation/workspace-apps";
 import { formatUpdateLabel, getAppVersionInfo } from "../../lib/platform/app-version";
 import { openExternalUrl, openMailto } from "../../lib/platform/open-url";
+import { REPOSITORY_LINKS } from "../../lib/platform/repository";
 import { openWriteReview, writeReviewUrl } from "../../lib/platform/store-review";
 import { openStoreListing, useStoreUpdateAvailable } from "../../lib/platform/store-update";
 import { allAccounts, useAllAccounts } from "../../lib/preferences/all-accounts";
@@ -685,7 +685,7 @@ export default function Account() {
                 Alert.alert(t`Send feedback`, t`Open a GitHub issue or email ${SUPPORT_EMAIL}.`, [
                   {
                     text: t`Open a GitHub issue`,
-                    onPress: () => void openExternalUrl(FEEDBACK_ISSUE_URL),
+                    onPress: () => void openExternalUrl(REPOSITORY_LINKS.feedbackIssueUrl),
                   },
                   {
                     text: t`Email us`,

@@ -1,10 +1,26 @@
-/** The repository a stock Rakazo deployment tracks. */
-export const OFFICIAL_REPO_URL = "https://github.com/elie222/rakazo";
 /**
- * The same repository under the organization it is moving to. GitHub redirects the old address, so
- * an install cloned from either one tracks the official repository and pulls its published images.
+ * The repository a stock Rakazo deployment tracks. `RAKAZO_REPOSITORY` names another one, such
+ * as a fork that publishes its own releases and images.
  */
-const OFFICIAL_REPO_URLS = [OFFICIAL_REPO_URL, "https://github.com/rakazobot/rakazo"];
+import { githubUrl, REPOSITORY_ENV, resolveRepository } from "@rakazo/contracts";
+
+export const OFFICIAL_REPOSITORY = resolveRepository(process.env[REPOSITORY_ENV]);
+export const OFFICIAL_REPO_URL = githubUrl(OFFICIAL_REPOSITORY);
+/**
+ * The upstream repository is moving to an organization. GitHub redirects the old address, so
+ * while the upstream repository is the one tracked, an install cloned from either one tracks it
+ * and pulls its published images.
+ */
+const UPSTREAM_REPOSITORY = "elie222/rakazo";
+const UPSTREAM_ORGANIZATION_URL = "https://github.com/rakazobot/rakazo";
+
+/** Every remote an install may track to follow `repository`. */
+export function trackedRepoUrls(repository: string): string[] {
+  return repository === UPSTREAM_REPOSITORY
+    ? [githubUrl(repository), UPSTREAM_ORGANIZATION_URL]
+    : [githubUrl(repository)];
+}
+const OFFICIAL_REPO_URLS = trackedRepoUrls(OFFICIAL_REPOSITORY);
 export const DEFAULT_UPDATE_REMOTE = "origin";
 
 const SCP_LIKE = /^(?<user>[A-Za-z0-9._-]+)@(?<host>[A-Za-z0-9._-]+):(?<path>[^:]+)$/;
@@ -84,7 +100,7 @@ function normalizeRepoPath(raw: string): string | null {
   return segments.join("/");
 }
 
-/** `github.com/elie222/rakazo` for every spelling of the same remote, for comparison only. */
+/** `github.com/<owner>/<name>` for every spelling of the same remote, for comparison only. */
 export function repoIdentity(url: string): string | null {
   const normalized = normalizeRepoUrl(url);
   if ("error" in normalized) return null;

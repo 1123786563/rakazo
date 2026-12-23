@@ -636,10 +636,13 @@ describe("managed env assignments", () => {
 describe("sidecar boundary validation", () => {
   it("normalizes a request the API already validated", () => {
     expect(
-      validateUpdateRequest({ repoUrl: "https://github.com/elie222/rakazo.git", branch: " main " }),
+      validateUpdateRequest({
+        repoUrl: "https://github.com/1123786563/rakazo.git",
+        branch: " main ",
+      }),
     ).toEqual({
       request: {
-        repoUrl: "https://github.com/elie222/rakazo.git",
+        repoUrl: "https://github.com/1123786563/rakazo.git",
         branch: "main",
         official: true,
         channel: "stable",
@@ -647,13 +650,13 @@ describe("sidecar boundary validation", () => {
     });
     expect(
       validateUpdateRequest({
-        repoUrl: "https://github.com/elie222/rakazo",
+        repoUrl: "https://github.com/1123786563/rakazo",
         branch: "main",
         channel: "main",
       }),
     ).toEqual({
       request: {
-        repoUrl: "https://github.com/elie222/rakazo",
+        repoUrl: "https://github.com/1123786563/rakazo",
         branch: "main",
         official: true,
         channel: "main",

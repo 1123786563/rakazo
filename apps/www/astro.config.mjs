@@ -43,6 +43,10 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // Links to the repository's docs are fixed when the site is built.
+    define: {
+      "import.meta.env.RAKAZO_REPOSITORY": JSON.stringify(process.env.RAKAZO_REPOSITORY ?? ""),
+    },
   },
   server: {
     host: "127.0.0.1",

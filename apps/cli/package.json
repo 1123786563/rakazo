@@ -7,7 +7,7 @@
   "description": "Hand work to your Rakazo bots from a terminal or script.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/elie222/rakazo.git",
+    "url": "git+https://github.com/1123786563/rakazo.git",
     "directory": "apps/cli"
   },
   "engines": {

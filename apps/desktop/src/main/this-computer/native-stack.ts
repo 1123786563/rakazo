@@ -1,5 +1,6 @@
 // This computer without Docker: API, worker and web run locally, Postgres and bot computers run
 // as VMs through the `local-vm` sandbox provider, driving the same setup state as Docker.
+
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -9,6 +10,7 @@ import type {
   DesktopLocalStackState,
   DesktopUpdateState,
 } from "@rakazo/contracts";
+import { PUBLISHED_IMAGE_REPO } from "@rakazo/core";
 import { STOP_WITH_COMPUTERS_SIGNAL } from "@rakazo/core/node/shutdown-signals";
 import { bestEffort } from "@rakazo/logging";
 import { t } from "../i18n.js";
@@ -67,7 +69,7 @@ const NATIVE_OWNER = "rakazo";
 const NATIVE_DATABASE = "rakazo";
 /** Written once a Docker move has copied everything, so a cut-short move reruns. */
 const DOCKER_IMPORTED = ".docker-imported";
-const COMPUTER_IMAGE = "ghcr.io/elie222/rakazo/computer";
+const COMPUTER_IMAGE = `ghcr.io/${PUBLISHED_IMAGE_REPO}/computer`;
 const POSTGRES_LISTENING = "listening on IPv4 address";
 const POSTGRES_READY = "database system is ready to accept connections";
 const HEALTH_POLL_INTERVAL_MS = 1_000;

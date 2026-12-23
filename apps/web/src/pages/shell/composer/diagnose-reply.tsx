@@ -1,5 +1,4 @@
 import { Trans } from "@lingui/react/macro";
-import { FEEDBACK_ISSUE_URL } from "@rakazo/contracts";
 import {
   Button,
   buttonVariants,
@@ -11,6 +10,7 @@ import {
   useCopyText,
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
+import { REPOSITORY_LINKS } from "../../../lib/platform/repository";
 import { useSpaceQueries } from "../../../lib/query/query";
 
 export function DiagnoseReply({
@@ -59,7 +59,7 @@ export function DiagnoseReply({
             <DialogFooter>
               <a
                 className={buttonVariants({ variant: "secondary" })}
-                href={FEEDBACK_ISSUE_URL}
+                href={REPOSITORY_LINKS.feedbackIssueUrl}
                 target="_blank"
                 rel="noreferrer"
               >

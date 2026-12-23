@@ -2,7 +2,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
-[![GitHub stars](https://img.shields.io/github/stars/elie222/rakazo?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/elie222/rakazo/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/1123786563/rakazo?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/1123786563/rakazo/stargazers)
 [![加入 Discord 社区](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?labelColor=black&style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/RWwKa2Sn7h)
 [![在 App Store 下载 iPhone 版](https://img.shields.io/badge/App%20Store-Download%20for%20iPhone-black?labelColor=black&style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/rakazo/id6801531099)
 [![在 Google Play 下载 Android 版](https://img.shields.io/badge/Google%20Play-Get%20the%20app-black?labelColor=black&style=for-the-badge&logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.rakazo.app)
@@ -105,7 +105,7 @@ Gmail、Slack、GitHub、Notion、Linear 等数千个应用，以及你自己的
 
 ```bash
 mkdir -p rakazo && cd rakazo &&
-curl -fsSLO https://raw.githubusercontent.com/elie222/rakazo/main/infra/compose/install-images.sh &&
+curl -fsSLO https://raw.githubusercontent.com/1123786563/rakazo/main/infra/compose/install-images.sh &&
 bash install-images.sh
 ```
 
@@ -130,7 +130,7 @@ bash install-images.sh
 
 - [部署到 DigitalOcean](https://marketplace.digitalocean.com/apps/rakazo?refcode=de7fd0239eb7&action=deploy)（推荐链接）
 - [部署到 Railway](https://railway.com/new/template/rakazo-template)（[设置指南](./infra/railway/README.md)）
-- [部署到 Render](https://render.com/deploy?repo=https://github.com/elie222/rakazo)（[设置指南](./infra/render/README.md)）
+- [部署到 Render](https://render.com/deploy?repo=https://github.com/1123786563/rakazo)（[设置指南](./infra/render/README.md)）
 
 后端在服务器上运行时，机器人可以持续在线。在 2 vCPU、4 GB 内存的 VPS 上使用同一个安装脚本，
 然后通过桌面应用、移动应用或浏览器连接。
@@ -150,7 +150,7 @@ bash install-images.sh
 不支持 Node.js 25.x。
 
 ```bash
-git clone https://github.com/elie222/rakazo.git
+git clone https://github.com/1123786563/rakazo.git
 cd rakazo
 cp .env.example .env
 ```

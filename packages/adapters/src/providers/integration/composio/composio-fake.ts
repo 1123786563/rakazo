@@ -7,6 +7,8 @@ import type {
   ToolRouterCreateSessionConfig,
   ToolRouterToolkitsOptions,
 } from "@composio/core";
+import { repositoryOwnerName } from "@rakazo/contracts";
+import { OFFICIAL_REPOSITORY } from "@rakazo/core";
 import { collectPages } from "../../../integrations/connector-catalog.js";
 import type { EmulatedGithubRelease } from "../../../routines/release-watch.js";
 import {
@@ -15,6 +17,8 @@ import {
 } from "../../../routines/release-watch.js";
 import type { ToolkitDirectoryEntry } from "./composio-catalog-cache.js";
 import type { ComposioClient, ComposioSession } from "./composio-connector.js";
+
+const { owner: REPOSITORY_OWNER, name: REPOSITORY_NAME } = repositoryOwnerName(OFFICIAL_REPOSITORY);
 
 type SessionTools = Awaited<ReturnType<ComposioSession["tools"]>>;
 type ToolkitPage = Awaited<ReturnType<ComposioSession["toolkits"]>>;
@@ -159,8 +163,8 @@ const GITHUB_TOOLS: SessionTools = [
     {
       type: "object",
       properties: {
-        owner: { type: "string", description: "Repository owner, e.g. elie222" },
-        repo: { type: "string", description: "Repository name, e.g. rakazo" },
+        owner: { type: "string", description: `Repository owner, e.g. ${REPOSITORY_OWNER}` },
+        repo: { type: "string", description: `Repository name, e.g. ${REPOSITORY_NAME}` },
       },
       required: ["owner", "repo"],
     },
@@ -521,8 +525,8 @@ export class FakeComposioClient implements ComposioClient {
   }
 
   private runGithub(tool: string, args: Record<string, unknown>): Record<string, unknown> {
-    const owner = String(args.owner ?? args.owner_name ?? "elie222");
-    const repo = String(args.repo ?? args.repository ?? "rakazo");
+    const owner = String(args.owner ?? args.owner_name ?? REPOSITORY_OWNER);
+    const repo = String(args.repo ?? args.repository ?? REPOSITORY_NAME);
     const matched = this.githubReleases.filter(
       (release) =>
         release.owner.toLowerCase() === owner.toLowerCase() &&

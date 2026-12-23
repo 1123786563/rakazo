@@ -1,9 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import {
-  FEEDBACK_DESCRIPTION_MAX_LENGTH,
-  FEEDBACK_ISSUE_URL,
-  SUPPORT_EMAIL,
-} from "@rakazo/contracts";
+import { FEEDBACK_DESCRIPTION_MAX_LENGTH, SUPPORT_EMAIL } from "@rakazo/contracts";
 import {
   Button,
   buttonVariants,
@@ -21,6 +17,7 @@ import { Check, ExternalLink, Mail } from "lucide-react";
 import { useState } from "react";
 import { useCopyText } from "../../lib/copy-text";
 import { desktopBridge } from "../../lib/platform/desktop";
+import { REPOSITORY_LINKS } from "../../lib/platform/repository";
 import { useSave } from "../../lib/query/query";
 
 type FeedbackKind = "feedback" | "bug";
@@ -126,7 +123,7 @@ export function FeedbackDialog({
           <div className="flex flex-col gap-2">
             <a
               className={`${buttonVariants({ variant: "secondary", size: "lg" })} w-full justify-start gap-2.5`}
-              href={FEEDBACK_ISSUE_URL}
+              href={REPOSITORY_LINKS.feedbackIssueUrl}
               target="_blank"
               rel="noreferrer"
             >

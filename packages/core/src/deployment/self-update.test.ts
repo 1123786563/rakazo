@@ -5,16 +5,18 @@ import {
   normalizeRepoUrl,
   normalizeUpdateBranch,
   OFFICIAL_REPO_URL,
+  OFFICIAL_REPOSITORY,
   parseGitStatusPorcelain,
   RESTART_SUPERVISOR_ENV,
   repoIdentity,
   restartSupervisorAdvice,
+  trackedRepoUrls,
 } from "./self-update.js";
 
 describe("normalizeRepoUrl", () => {
   it("accepts the official repository and https forks", () => {
     expect(normalizeRepoUrl(OFFICIAL_REPO_URL)).toEqual({
-      url: "https://github.com/elie222/rakazo",
+      url: OFFICIAL_REPO_URL,
     });
     expect(normalizeRepoUrl("  https://github.com/me/rakazo.git/  ")).toEqual({
       url: "https://github.com/me/rakazo.git",
@@ -74,13 +76,20 @@ describe("repoIdentity", () => {
     expect(repoIdentity("not a url")).toBeNull();
   });
 
-  it("only calls the real upstream official", () => {
-    expect(isOfficialRepoUrl("git@github.com:elie222/rakazo.git")).toBe(true);
-    expect(isOfficialRepoUrl("https://github.com/rakazobot/rakazo.git")).toBe(true);
-    expect(isOfficialRepoUrl("git@github.com:rakazobot/rakazo.git")).toBe(true);
+  it("only calls the tracked repository official", () => {
+    expect(isOfficialRepoUrl(OFFICIAL_REPO_URL)).toBe(true);
+    expect(isOfficialRepoUrl(`git@github.com:${OFFICIAL_REPOSITORY}.git`)).toBe(true);
     expect(isOfficialRepoUrl("https://github.com/attacker/rakazo")).toBe(false);
-    expect(isOfficialRepoUrl("https://github.com/rakazobot/rakazo-fork")).toBe(false);
-    expect(isOfficialRepoUrl("https://githubb.com/elie222/rakazo")).toBe(false);
+    expect(isOfficialRepoUrl(`${OFFICIAL_REPO_URL}-fork`)).toBe(false);
+    expect(isOfficialRepoUrl(OFFICIAL_REPO_URL.replace("github.com", "githubb.com"))).toBe(false);
+  });
+
+  it("counts the organization address only while the upstream repository is the one tracked", () => {
+    expect(trackedRepoUrls("elie222/rakazo")).toEqual([
+      "https://github.com/elie222/rakazo",
+      "https://github.com/rakazobot/rakazo",
+    ]);
+    expect(trackedRepoUrls("someone/rakazo")).toEqual(["https://github.com/someone/rakazo"]);
   });
 });
 

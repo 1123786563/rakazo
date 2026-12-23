@@ -41,7 +41,7 @@ services:
       secrets:
         condition: service_completed_successfully
   computer:
-    image: ${RAKAZO_COMPUTER_IMAGE:-ghcr.io/elie222/rakazo/computer}:${RAKAZO_COMPUTER_IMAGE_TAG:-latest}
+    image: ${RAKAZO_COMPUTER_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/computer}:${RAKAZO_COMPUTER_IMAGE_TAG:-latest}
     pull_policy: missing
     command:
       - "true"
@@ -80,7 +80,7 @@ services:
     volumes:
       - appdata:/data
   supervisor:
-    image: ${RAKAZO_IMAGE:-ghcr.io/elie222/rakazo/app}:${RAKAZO_IMAGE_TAG:-latest}
+    image: ${RAKAZO_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/app}:${RAKAZO_IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: local
@@ -106,7 +106,7 @@ services:
       SUPERVISOR_HOST: 0.0.0.0
       SUPERVISOR_PORT: "7091"
       DOCKER_SOCKET: /var/run/docker.sock
-      RAKAZO_COMPUTER_IMAGE: ${RAKAZO_COMPUTER_IMAGE:-ghcr.io/elie222/rakazo/computer}:${RAKAZO_COMPUTER_IMAGE_TAG:-latest}
+      RAKAZO_COMPUTER_IMAGE: ${RAKAZO_COMPUTER_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/computer}:${RAKAZO_COMPUTER_IMAGE_TAG:-latest}
       RAKAZO_COMPUTER_MEMORY: ${RAKAZO_COMPUTER_MEMORY:-2g}
       RAKAZO_COMPUTER_SWAP: ${RAKAZO_COMPUTER_SWAP:-0}
       RAKAZO_COMPUTER_CPUS: ${RAKAZO_COMPUTER_CPUS:-2}
@@ -159,7 +159,7 @@ services:
       - /run/rakazo-secrets/start
       - docker-entrypoint.sh
   migrate:
-    image: ${RAKAZO_IMAGE:-ghcr.io/elie222/rakazo/app}:${RAKAZO_IMAGE_TAG:-latest}
+    image: ${RAKAZO_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/app}:${RAKAZO_IMAGE_TAG:-latest}
     working_dir: /app/apps/api
     command:
       - pnpm
@@ -194,7 +194,7 @@ services:
     volumes:
       - secrets-migrate:/run/rakazo-secrets:ro
   api:
-    image: ${RAKAZO_IMAGE:-ghcr.io/elie222/rakazo/app}:${RAKAZO_IMAGE_TAG:-latest}
+    image: ${RAKAZO_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/app}:${RAKAZO_IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: local
@@ -223,6 +223,7 @@ services:
       DB_POOL_MAX:
       DB_POOL_IDLE_MS:
       DATA_DIR: /data
+      RAKAZO_REPOSITORY:
       ENCRYPTION_KEY:
       ENCRYPTION_MASTER_KEYS:
       MASTER_KEY_PROVIDER:
@@ -706,7 +707,7 @@ services:
       - /run/rakazo-secrets/start
       - docker-entrypoint.sh
   worker:
-    image: ${RAKAZO_IMAGE:-ghcr.io/elie222/rakazo/app}:${RAKAZO_IMAGE_TAG:-latest}
+    image: ${RAKAZO_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/app}:${RAKAZO_IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: local
@@ -745,6 +746,7 @@ services:
       DB_POOL_MAX:
       DB_POOL_IDLE_MS:
       DATA_DIR: /data
+      RAKAZO_REPOSITORY:
       ENCRYPTION_KEY:
       ENCRYPTION_MASTER_KEYS:
       MASTER_KEY_PROVIDER:
@@ -1151,7 +1153,7 @@ services:
       - /run/rakazo-secrets/start
       - docker-entrypoint.sh
   web:
-    image: ${RAKAZO_IMAGE:-ghcr.io/elie222/rakazo/app}:${RAKAZO_IMAGE_TAG:-latest}
+    image: ${RAKAZO_IMAGE:-ghcr.io/${RAKAZO_REPOSITORY:-1123786563/rakazo}/app}:${RAKAZO_IMAGE_TAG:-latest}
     restart: unless-stopped
     logging:
       driver: local

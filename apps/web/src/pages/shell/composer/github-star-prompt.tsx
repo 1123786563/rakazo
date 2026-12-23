@@ -1,11 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, buttonVariants, FormActions, toast } from "@rakazo/ui-web";
 import { Star } from "lucide-react";
+import { REPOSITORY_LINKS } from "../../../lib/platform/repository";
 
 // Separate keys so a count written by another tab can never undo a dismissal.
 export const STAR_PROMPT_SENT_KEY = "rakazo.githubStarPrompt.sent";
 export const STAR_PROMPT_DISMISSED_KEY = "rakazo.githubStarPrompt.dismissed";
-const REPOSITORY_URL = "https://github.com/elie222/rakazo";
+const REPOSITORY_URL = REPOSITORY_LINKS.githubUrl;
 const MESSAGES_BEFORE_ASKING = 5;
 const TOAST_ID = "github-star-prompt";
 

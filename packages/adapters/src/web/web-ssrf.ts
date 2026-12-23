@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { MIMEType } from "node:util";
 import { isBlockedHostname, isNonPublicAddress } from "@rakazo/contracts";
 import {
+  OFFICIAL_REPO_URL,
   parseRetryAfter,
   ResponseTooLargeError,
   readBoundedResponseBytes,
@@ -16,7 +17,7 @@ import { dispatcherFetch, fetchPairedWithDispatcher } from "../network/undici-fe
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
-const DEFAULT_USER_AGENT = "Rakazo/0.1 (+https://github.com/elie222/rakazo)";
+const DEFAULT_USER_AGENT = `Rakazo/0.1 (+${OFFICIAL_REPO_URL})`;
 
 export class WebHttpError extends Error {
   constructor(

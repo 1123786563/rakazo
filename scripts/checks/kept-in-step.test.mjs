@@ -58,19 +58,19 @@ test("the updater's default project name is the one production Compose pins", ()
 });
 
 test("Kubernetes computers use the published Compose image repository", () => {
-  const [image] = capture(
+  // The default names the repository setting: `ghcr.io/${RAKAZO_REPOSITORY:-<owner>/<name>}/computer`.
+  const image = capture(
     "infra/compose/docker-compose.images.yml",
-    /^ {4}image: (\$\{RAKAZO_COMPUTER_IMAGE:-[^}]+\}:\$\{RAKAZO_COMPUTER_IMAGE_TAG:-[^}]+\})$/m,
-  )
-    .match(/:-([^}]+)\}:\$\{RAKAZO_COMPUTER_IMAGE_TAG:-([^}]+)\}/)
-    .slice(1);
+    /^ {4}image: (\$\{RAKAZO_COMPUTER_IMAGE:-(?:[^{}]|\$\{[^}]+\})+\}:\$\{RAKAZO_COMPUTER_IMAGE_TAG:-[^}]+\})$/m,
+  ).match(/:-((?:[^{}]|\$\{[^}]+\})+)\}:\$\{RAKAZO_COMPUTER_IMAGE_TAG:-/)[1];
+  assert.match(image, /^ghcr\.io\/\$\{RAKAZO_REPOSITORY:-[^}]+\}\/computer$/);
+  // Source/main deployments retain their development channel; published installs use stable.
   assert.equal(
-    // Source/main deployments retain their development channel; published installs use stable.
     capture(
       "packages/adapters/src/providers/computer/kubernetes/kubernetes-sandbox.ts",
-      /DEFAULT_COMPUTER_IMAGE = "([^"]+)";/,
+      /DEFAULT_COMPUTER_IMAGE = `ghcr\.io\/\$\{PUBLISHED_IMAGE_REPO\}\/([^`]+)`;/,
     ).split(":")[0],
-    image,
+    "computer",
   );
 });
 
