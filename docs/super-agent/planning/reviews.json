@@ -658,6 +658,7 @@
     "deps": ["D09.shell"],
     "files": [
       "apps/web/src/pages/shell/super-agent/newchat.tsx",
+      "packages/contracts/src/clients/desktop.ts",
       "apps/web/src/pages/shell/super-agent/newchat.test.ts"
     ],
     "people": ["D09"],
@@ -3445,6 +3446,8 @@
     ],
     "files": [
       "apps/desktop/src/main/devices/user-device-ipc.ts",
+      "apps/desktop/src/main/ipc/ipc-channels.ts",
+      "apps/desktop/src/preload/preload.cjs",
       "docs/super-agent/implementation/D09-M4.md"
     ],
     "people": ["D09"],

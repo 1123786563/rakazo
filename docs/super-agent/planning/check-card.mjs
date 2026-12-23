@@ -46,6 +46,9 @@ function inspect(task) {
   assert.equal(g.cardPath, "tasks/" + task.owner + "/" + task.id + ".md");
   const doc = readFileSync("docs/super-agent/" + g.cardPath, "utf8");
   assert(doc.startsWith("# " + task.id + " ") && doc.includes(task.file));
+  for (const path of g.companions ?? []) {
+    assert(fileHash(path) && doc.includes(path) && task.limit.includes(path));
+  }
   assert(
     g.exercise && g.evidence && g.negative && g.budget && g.check === task.verify.split("；")[0],
   );
@@ -69,7 +72,7 @@ function inspect(task) {
         assert(
           test &&
             parseCheck(task)
-              .slice(3)
+              .slice(4)
               .some((dir) => test.file.startsWith(dir + "/")),
         );
       }
@@ -98,7 +101,7 @@ try {
     if (all) continue;
     const g = details[id];
     console.log(id, "计划预检通过", g.anchor, g.chunks.length + " 步", task.minutes + " 分钟");
-    console.log("交付文件", task.file);
+    console.log("交付文件", task.file, ...(g.companions ?? []));
     if (parent) console.log("等待前置文件", parent, task.read);
     if (option) {
       const proof = verify(task, g, null, false);

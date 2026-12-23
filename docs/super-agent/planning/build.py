@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 import json,csv,os,datetime as dt
 from details import enrich, keyed
 os.chdir(Path(__file__).parent)
@@ -69,6 +70,8 @@ for phase in range(4):
   entry=source.split('#')[0] if target=='=' else target
   text=wire[i-1].split('|')[phase]
   suites=sorted({str(Path(path).parent) for path in tests[i]})
+  if i==9 and phase==3:
+   suites+=['apps/desktop/src/main/ipc/ipc-channels.test.ts','apps/desktop/src/preload/preload.test.ts']
   verify='pnpm exec vitest run '+' '.join(suites)
   add(i,m,'接入',text,paths[i][1],entry,'第'+str(phase+1)+'组已通过的四项行为','在一个调用点接入，保留关闭开关后的旧路径',verify,batch)
   add(i,m,'联调','复核'+text,entry,f'docs/super-agent/implementation/{owner(i)}-M{phase+1}.md',specs[i-1][phase*4+3][3],'记录调用轨迹与关闭开关的对照；不靠单测推断跨端成功',verify,minutes=50)
@@ -148,3 +151,8 @@ template = Path('board.template').read_text().replace('__CLIENT__',Path('../live
 assert template.count('__PAYLOAD__') == 1
 serialized = json.dumps(payload,ensure_ascii=False,separators=(',',':')).replace('<',r'\u003c')
 Path('../board.html').write_text(template.replace('__PAYLOAD__',serialized))
+
+biome = root / 'node_modules/.bin/biome'
+if biome.is_file():
+ subprocess.run([str(biome), 'format', '--write', '../tasks', 'acceptance.md', 'coverage.md',
+                 'daily.md', 'flows.md', 'load.md', 'ownership.md', 'reviews.md', 'reviews.json'], check=True)

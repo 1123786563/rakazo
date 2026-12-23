@@ -44,8 +44,9 @@ def plan_groups(rows, details):
                                               stage=r['stage'], minutes=0))
         target['cards'].append(r['id'])
         target['minutes'] += r['minutes']
-        if r['file'] not in target['files']:
-            target['files'].append(r['file'])
+        for path in [r['file'], *d.get('companions', [])]:
+            if path not in target['files']:
+                target['files'].append(path)
         if r['owner'] not in target['people']:
             target['people'].append(r['owner'])
         interface = r['owner'] in ['D08','D09','D10'] and r['kind'] in ['基础','实现','接入']
@@ -83,11 +84,15 @@ def write_card(r, d, index):
         '## 2. 业务与交接背景', '', d['context'], '',
         '## 3. 先读什么', '', f"- 现有实现参考 {source_link(d['anchor'],'../../../../')}。",
         f"- 本卡输入文件 `{r['read']}`。若由前置卡创建，先核对交接结果。"]
+    for path in d.get('companions', []):
+        lines.append(f"- 本卡还需同步 [`{path}`](../../../../{path_url(path)})。")
     if d['focus']:
         role, op = d['focus'].split('.')
         lines += [f"- [对照样本 {d['focus']}]({rel}cases/{role}.json) 使用对象键 `{op}`。样例描述拟验收的行为。"]
     if d['related']:
         lines += ['- 关联工作 '+ '、'.join(group_link(g,rel) for g in d['related'])+'。']
+    if key in ['D09-012','D09-021','D09-051','D09-052','D09-053','D09-063','D09-064']:
+        lines.append('- 对照[桌面目录选择交接表](../../planning/journeys.md#directory)，只承担本卡列出的部分。')
     lines+=['','## 4. 写入范围','',f"{d['mode']} `{r['file']}`。{r['limit']}",'',
             ('上一次写入由 '+card_link(d['previous'],'../')+' 交付。' if d['previous'] else '本轮首次修改此文件。'),'',
             '## 5. 逐项执行','']
@@ -207,9 +212,10 @@ def render_plan(rows, details, cases, accept, trials):
         for r in assigned:
             k=r['id']
             d=details[k]
+            scope='、'.join('`'+path+'`' for path in [r['file'],*d.get('companions',[])])
             lines+=[f'<a id="card-{k.lower()}"></a>',f"## {k} {r['title']}",'',
                     f"[逐步任务书]({who}/{k}.md) · {r['date']} S{r['slot']} · {r['minutes']} 分钟 · {group_link(d['group'],'../planning/')}",'',
-                    d['output'].rstrip('。')+'。','',f"写入 `{r['file']}`。复核人 {r['review']}。",'']
+                    d['output'].rstrip('。')+'。','',f"写入 {scope}。复核人 {r['review']}。",'']
             write_card(r,d,index)
         write(cards/(who+'.md'),lines)
     write(cards/'README.md',owners_index)
@@ -250,4 +256,4 @@ def render_plan(rows, details, cases, accept, trials):
             d=details[r['id']]
             for s in d['chunks']:
                 out.writerow([s['id'],r['id'],r['owner'],r['date'],r['slot'],s['minutes'],
-                              s['action'],s['result'],r['file'],d['group']])
+                              s['action'],s['result'],'、'.join([r['file'],*d.get('companions',[])]),d['group']])

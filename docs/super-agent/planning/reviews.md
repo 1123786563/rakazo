@@ -640,8 +640,8 @@
 第 5 层 · D09 · 150 分钟 · [D09-012](../tasks/D09/D09-012.md)、[D09-013](../tasks/D09/D09-013.md)、[D09-014](../tasks/D09/D09-014.md)
 
 - [ ] 核对前置。[PR-D09.shell](reviews.md#pr-d09-shell)
-- [ ] 仅改 `apps/web/src/pages/shell/super-agent/newchat.tsx`、`apps/web/src/pages/shell/super-agent/newchat.test.ts`。
-- [ ] 交付内容为绑定工作区新会话入口。新会话携带工作区别名引用，授权失效进入重选。
+- [ ] 仅改 `apps/web/src/pages/shell/super-agent/newchat.tsx`、`packages/contracts/src/clients/desktop.ts`、`apps/web/src/pages/shell/super-agent/newchat.test.ts`。
+- [ ] 交付内容为绑定工作区新会话入口。新会话携带工作区别名引用，授权失效进入重选。 同时声明可选目录选择方法，旧桌面和 Web 继续用原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/web/src/pages/shell/super-agent/newchat.test.ts`。
 - [ ] [D09-012](../tasks/D09/D09-012.md) 实际走查。从最近工作区的样品清单点新建会话，撤销目录授权后回到同一入口再试。记录新会话携带的引用和输入框旁的别名，撤权后核对重选提示与会话新增数。
 - [ ] 对照基线 B。撤权后连续点击 3 次，创建 1 个绑定旧目录的会话或向网页传递 1 条绝对路径即失败。
@@ -924,7 +924,7 @@
 - [ ] 仅改 `packages/contracts/src/index.ts`、`docs/super-agent/implementation/D01-M1.md`。
 - [ ] 交付内容为在共享入口显式导出带版本命令和事件类型，调用方保留既有 threadSendInput。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/contracts/src/threads/super-agent`。
-- [ ] [D01-021](../tasks/D01/D01-021.md) 实际走查。在空会话发送问候，令当前回合返回 reply，再在决策入口把目标替换为空白。记录路由返回值和本轮新增计划数，确认问候可直接回复，空白目标无可执行路由。对比原入口和候选路径，附调用次数。
+- [ ] [D01-021](../tasks/D01/D01-021.md) 实际走查。从包的公共入口导入命令与事件，分别送入旧线程消息和带版本的暂停命令，比较解析投影。留存原入口与接入后的返回、实际调用次数及异常对照。旧样本和新样本各读两次，解析失败和重复事件均为零。
 - [ ] 对照基线 B。旧样本和新样本各读两次，解析失败和重复事件均为零。
 
 <a id="pr-d02-m1"></a>
@@ -937,7 +937,7 @@
 - [ ] 仅改 `apps/api/src/threads/thread-dispatch.ts`、`docs/super-agent/implementation/D02-M1.md`。
 - [ ] 交付内容为在发送事务内用本人消息回执定位根 Task，复用既有 Run，不拆共享对话。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent`。
-- [ ] [D02-021](../tasks/D02/D02-021.md) 实际走查。在共享会话保存一次发送回执，模拟首次应答丢失后由原成员重试，再由同空间另一成员查询相同 nonce。按线程和 nonce 清点 Message 行，核对原发送者看到原任务与序号，另一人看不到该回执。对比原入口和候选路径，附调用次数。
+- [ ] [D02-021](../tasks/D02/D02-021.md) 实际走查。在隔离库中直接提交两次相同发送事务，再让另一成员共享同一个运行，核对返回的根任务和消息归属。留存原入口与接入后的返回、实际调用次数及异常对照。同成员同 nonce 并发两次，根 Task 至多一条。
 - [ ] 对照基线 B。同成员同 nonce 并发两次，根 Task 至多一条。
 
 <a id="pr-d03-m1"></a>
@@ -950,7 +950,7 @@
 - [ ] 仅改 `packages/adapters/src/runs/turn/run-model-turn.ts`、`docs/super-agent/implementation/D03-M1.md`。
 - [ ] 交付内容为用连接能力选择规划器，保留直接回答及无可用模型时的旧执行路径。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/runs/turn/super-agent`。
-- [ ] [D03-021](../tasks/D03/D03-021.md) 实际走查。从空会话发送问候，让测试模型在本轮直接作答，再在模型流打开前取消同样的请求。按 runId 比对 Pi 请求次数、规划器请求次数与可见回复，正常有一条正文，提前取消没有调用。对比原入口和候选路径，附调用次数。
+- [ ] [D03-021](../tasks/D03/D03-021.md) 实际走查。以相同连接分别提交普通问答与需规划的测试目标。禁用候选能力再提交一次，检查每次模型调用数。留存原入口与接入后的返回、实际调用次数及异常对照。一次问答只启动原有一个模型回合。
 - [ ] 对照基线 B。一次问答只启动原有一个模型回合。
 
 <a id="pr-d04-m1"></a>
@@ -976,7 +976,7 @@
 - [ ] 仅改 `apps/api/src/routes/threads.ts`、`docs/super-agent/implementation/D05-M1.md`。
 - [ ] 交付内容为在已鉴权的线程读取路径按游标生成投影，旧请求继续返回原格式。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/api/src/threads/super-agent`。
-- [ ] [D05-021](../tasks/D05/D05-021.md) 实际走查。让桌面重连并补读会话，先传第 1、2 条，再从同一起点只给第 1、3 条，确认第 3 条等补读后才显示。比对补读参数、实际投影序号和保存的游标，完整页到 2，缺口未获过滤说明时停在 1。对比原入口和候选路径，附调用次数。
+- [ ] [D05-021](../tasks/D05/D05-021.md) 实际走查。用已鉴权的测试线程读取入口分别补读 1、2 和 1、3 的事件页，再用另一空间的游标读取。核对响应和缺口位置。留存原入口与接入后的返回、实际调用次数及异常对照。重放相同序号产生的重复消息为零。
 - [ ] 对照基线 B。重放相同序号产生的重复消息为零。
 
 <a id="pr-d06-m1"></a>
@@ -989,7 +989,7 @@
 - [ ] 仅改 `packages/adapters/src/providers/computer/cube/cube-sandbox.ts`、`docs/super-agent/implementation/D06-M1.md`。
 - [ ] 交付内容为在提供方内导出默认关闭的描述符与 RemoteDesktopSdk 工厂。仅注入正时限和已确认模板，先不登记到全局目录。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent`。
-- [ ] [D06-021](../tasks/D06/D06-021.md) 实际走查。从任务页启动表单测试桌面，再移除本次创建授权并从空状态重试，观察模拟 SDK 的创建调用。核对 SDK 收到的模板和毫秒值以及持久化字段名，成功只留 box-form 引用，拒绝后无实例记录。对比原入口和候选路径，附调用次数。
+- [ ] [D06-021](../tasks/D06/D06-021.md) 实际走查。直接向隔离工厂传已获准模板和正超时，再移除模板或授权。记录 SDK 创建次数，释放实例。当前不依赖任务页。留存原入口与接入后的返回、实际调用次数及异常对照。一次合法创建只分配一个句柄，失效输入分配零个。
 - [ ] 对照基线 B。一次合法创建只分配一个句柄，失效输入分配零个。
 
 <a id="pr-d07-m1"></a>
@@ -1002,7 +1002,7 @@
 - [ ] 仅改 `packages/adapters/src/providers/integration/open-connector/descriptor.ts`、`docs/super-agent/implementation/D07-M1.md`。
 - [ ] 交付内容为按成员与连接权限提供目录摘要，只展示有动作定义的条目。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent`。
-- [ ] [D07-021](../tasks/D07/D07-021.md) 实际走查。在测试连接的动作目录导入读取本人资料的条目，移去输入声明后用同一目录键刷新。比对任务可选动作和输入描述，完整条目含名称、布尔必填项与只读范围，缺声明时旧候选也被移除。对比原入口和候选路径，附调用次数。
+- [ ] [D07-021](../tasks/D07/D07-021.md) 实际走查。把测试网关提供的同名连接和缺少输入声明的动作交给本地描述符，复查目录摘要、选择状态与授权次数。留存原入口与接入后的返回、实际调用次数及异常对照。同一配置读取目录两次不得创建新的授权。
 - [ ] 对照基线 B。同一配置读取目录两次不得创建新的授权。
 
 <a id="pr-d08-m1"></a>
@@ -1027,9 +1027,9 @@
 
 - [ ] 核对前置。[PR-D09.groups](reviews.md#pr-d09-groups)、[PR-D01.nonce](reviews.md#pr-d01-nonce)、[PR-D02.page](reviews.md#pr-d02-page)、[PR-D03.decode](reviews.md#pr-d03-decode)、[PR-D04.depth](reviews.md#pr-d04-depth)、[PR-D05.replay](reviews.md#pr-d05-replay)、[PR-D06.attach](reviews.md#pr-d06-attach)、[PR-D07.identity](reviews.md#pr-d07-identity)、[PR-D08.pending](reviews.md#pr-d08-pending)、[PR-D10.draft](reviews.md#pr-d10-draft)
 - [ ] 仅改 `apps/web/src/pages/shell/app-rail.tsx`、`docs/super-agent/implementation/D09-M1.md`。
-- [ ] 交付内容为复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。旧流程保留原入口。
+- [ ] 交付内容为复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。仅检测到可选的 device.pickWorkspaceDirectory 方法且任务能力启用时显示选目录入口。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/web/src/pages/shell/super-agent`。
-- [ ] [D09-021](../tasks/D09/D09-021.md) 实际走查。在侧栏加载有重叠会话的两页记录，让第二个会话先绑定同一目录，再解除绑定。按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。对比原入口和候选路径，附调用次数。
+- [ ] [D09-021](../tasks/D09/D09-021.md) 实际走查。挂载无桌面桥接能力的浏览器和旧桌面版，确认不能选本地目录。在隔离组件中传入已授权的引用，验证分组与选择后回落。留存原入口与接入后的返回、实际调用次数及异常对照。同一会话在同一分组只出现一次。
 - [ ] 对照基线 B。同一会话在同一分组只出现一次。
 - [ ] 产品负责人验收实际交互，附操作与结论。
 
@@ -1589,7 +1589,7 @@
 - [ ] 仅改 `packages/contracts/src/threads/super-agent/graph.ts`、`docs/super-agent/implementation/D01-M2.md`。
 - [ ] 交付内容为在候选计划解析器调用拓扑检查，给出第一个无效步骤的键和位置。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/contracts/src/threads/super-agent`。
-- [ ] [D01-035](../tasks/D01/D01-035.md) 实际走查。在规划器依次送入提取材料的 A 和汇总的 B，第二次让 B 依赖自己。保存每次通过校验的键序列，在错误列表核对自环指向从零计数的第 1 项，B 未加入已见集合。对比原入口和候选路径，附调用次数。
+- [ ] [D01-035](../tasks/D01/D01-035.md) 实际走查。直接给计划解析器两份步骤列表，先 A 后 B 依赖 A，再把 B 放到 A 前，核对失败位置和派发计数。留存原入口与接入后的返回、实际调用次数及异常对照。同图重复解析两次输出序列一致，错误图派发次数为零。
 - [ ] 对照基线 B。同图重复解析两次输出序列一致，错误图派发次数为零。
 
 <a id="pr-d02-m2"></a>
@@ -1602,7 +1602,7 @@
 - [ ] 仅改 `packages/adapters/src/tasks/background-helpers.ts`、`docs/super-agent/implementation/D02-M2.md`。
 - [ ] 交付内容为在 helperRun 创建的同一事务写入步骤绑定，冲突复用已有绑定，提交后再唤醒。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent`。
-- [ ] [D02-035](../tasks/D02/D02-035.md) 实际走查。让两个执行者同时领取第 2 版计划的报价步骤，再使用旧版步骤键向同一计划头请求委派。按任务、计划代数和步骤键核对 AgentStep.childRunId、helper 的 Run 和卡片，正例两次返回同一运行，旧版没有新行。对比原入口和候选路径，附调用次数。
+- [ ] [D02-035](../tasks/D02/D02-035.md) 实际走查。对同一个步骤键并发请求两个 helper，再让一笔事务在绑定后回滚，对比子运行、绑定和唤醒行。留存原入口与接入后的返回、实际调用次数及异常对照。同键双写后仅一条有效绑定和一个子运行。
 - [ ] 对照基线 B。同键双写后仅一条有效绑定和一个子运行。
 
 <a id="pr-d03-m2"></a>
@@ -1641,7 +1641,7 @@
 - [ ] 仅改 `apps/api/src/threads/thread-snapshot.ts`、`docs/super-agent/implementation/D05-M2.md`。
 - [ ] 交付内容为在同一次可见快照读取中聚合步骤完成数与成果引用，不返回子线程正文。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/api/src/threads/super-agent`。
-- [ ] [D05-035](../tasks/D05/D05-035.md) 实际走查。给三份资料各派一项提取，在父会话送入第一项完成通知，再重置进度并换成上版计划的迟到通知。逐字段核对父会话快照和步骤计数，现版显示 1/3，旧版保持 0/3，两次都查不到子会话标识和草稿。对比原入口和候选路径，附调用次数。
+- [ ] [D05-035](../tasks/D05/D05-035.md) 实际走查。从同一快照入口读取三步进度，把必要项改为失败后重读。核对可见完成数、产物引用和客户端请求数。留存原入口与接入后的返回、实际调用次数及异常对照。三项任务读取时不得为每个子项再发客户端请求。
 - [ ] 对照基线 B。三项任务读取时不得为每个子项再发客户端请求。
 
 <a id="pr-d06-m2"></a>
@@ -1654,7 +1654,7 @@
 - [ ] 仅改 `packages/adapters/src/providers/computer/cube/cube-sandbox.ts`、`docs/super-agent/implementation/D06-M2.md`。
 - [ ] 交付内容为将下载适配到现有文件读取路径，限制流大小并在中断时清理部分结果。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent`。
-- [ ] [D06-035](../tasks/D06/D06-035.md) 实际走查。在成果预览中下载分块报告，先送 6 字节，再让第二块把累计长度推到 9 字节并保留第三块待取。比对读取块数与临时目录清单，正常报告长度为 6，超限在第 2 块取消读取并清除未完成文件。对比原入口和候选路径，附调用次数。
+- [ ] [D06-035](../tasks/D06/D06-035.md) 实际走查。从隔离工厂得到文件读取接口，先送 6 字节分块，再超过 8 字节上限。观察停止读取、部分文件清理和发布次数。留存原入口与接入后的返回、实际调用次数及异常对照。完整小文件只读取一遍，超限发布零次。
 - [ ] 对照基线 B。完整小文件只读取一遍，超限发布零次。
 
 <a id="pr-d07-m2"></a>
@@ -1667,7 +1667,7 @@
 - [ ] 仅改 `packages/adapters/src/providers/integration/open-connector/provider.ts`、`docs/super-agent/implementation/D07-M2.md`。
 - [ ] 交付内容为把获准只读动作接到现有 ConnectorProvider 的调用与回执约定。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent`。
-- [ ] [D07-035](../tasks/D07/D07-035.md) 实际走查。在已授权的本地连接点读取本人资料，让测试传输层截获请求，再禁用连接并重复查询。核对传输层的请求数、方法、目录动作路径和 input 外层对象，启用时各匹配一次，禁用后没有新请求。对比原入口和候选路径，附调用次数。
+- [ ] [D07-035](../tasks/D07/D07-035.md) 实际走查。直接用隔离 ConnectorProvider 调用一次获准的只读动作，随后返回 401。比对请求次数与需要重连的结果。留存原入口与接入后的返回、实际调用次数及异常对照。每个合法只读请求只有一次网络调用，过期后无循环重试。
 - [ ] 对照基线 B。每个合法只读请求只有一次网络调用，过期后无循环重试。
 
 <a id="pr-d08-m2"></a>
@@ -2254,7 +2254,7 @@
 - [ ] 仅改 `packages/contracts/src/threads/super-agent/commands.ts`、`docs/super-agent/implementation/D01-M3.md`。
 - [ ] 交付内容为将 effect 引用和预期版本校验接在批准与拒绝分支，保留其他命令原状。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/contracts/src/threads/super-agent`。
-- [ ] [D01-049](../tasks/D01/D01-049.md) 实际走查。从手机提交写入说明的第 3 版批准，再在相同待批状态下提交网页缓存的第 2 版批准。截取服务端比对后的版本与允许标志，核对旧批准保留第 3 版待批状态且未触发工具。对比原入口和候选路径，附调用次数。
+- [ ] [D01-049](../tasks/D01/D01-049.md) 实际走查。向决策解析入口依次传入匹配版本的批准、明确拒绝和旧版本批准，比对可消费的决定数。留存原入口与接入后的返回、实际调用次数及异常对照。重放旧版本不得生成第二个可消费的决定。
 - [ ] 对照基线 B。重放旧版本不得生成第二个可消费的决定。
 
 <a id="pr-d02-m3"></a>
@@ -2267,7 +2267,7 @@
 - [ ] 仅改 `packages/db/src/threads/thread-ask.ts`、`docs/super-agent/implementation/D02-M3.md`。
 - [ ] 交付内容为在有效审批的提交事务内登记输入和已键控的备份，沿用已有决定归属检查。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent`。
-- [ ] [D02-049](../tasks/D02/D02-049.md) 实际走查。网页和手机同时打开第 1 版写入请求，先提交网页批准，再让手机带着旧版本提交同一决定。检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。对比原入口和候选路径，附调用次数。
+- [ ] [D02-049](../tasks/D02/D02-049.md) 实际走查。两个数据库连接以同一版本提交决定，其中一轮在登记备份后回滚。分别查决定、收件记录与备份行。留存原入口与接入后的返回、实际调用次数及异常对照。两端批准同一版本，消费次数为一，失败提交外发为零。
 - [ ] 对照基线 B。两端批准同一版本，消费次数为一，失败提交外发为零。
 
 <a id="pr-d03-m3"></a>
@@ -2293,7 +2293,7 @@
 - [ ] 仅改 `packages/adapters/src/runs/lifecycle/thread-stop.ts`、`docs/super-agent/implementation/D04-M3.md`。
 - [ ] 交付内容为以父运行和成员为范围选择仍在执行的子项，沿用现有事务与停止信号。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/tasks/super-agent`。
-- [ ] [D04-049](../tasks/D04/D04-049.md) 实际走查。在会话中展开图表助手并点击停止，另一次让图表先完成再送达同一个停止请求。比对卡片关联的运行号、状态和中断调用记录，只有活跃的 run-chart 收到停止，已完成图表仍可读。对比原入口和候选路径，附调用次数。
+- [ ] [D04-049](../tasks/D04/D04-049.md) 实际走查。从取消入口停止同一父任务的两个子项，同时让另一目标继续。待提交后重送成功回执，检查终态。留存原入口与接入后的返回、实际调用次数及异常对照。连续取消两次，每个活跃子项至多收到一次有效停止。
 - [ ] 对照基线 B。连续取消两次，每个活跃子项至多收到一次有效停止。
 
 <a id="pr-d05-m3"></a>
@@ -2306,7 +2306,7 @@
 - [ ] 仅改 `apps/api/src/routes/threads.ts`、`docs/super-agent/implementation/D05-M3.md`。
 - [ ] 交付内容为将决定与原问题的效果引用及版本一起交给提交接口，把零行更新映射为冲突。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/api/src/threads/super-agent`。
-- [ ] [D05-049](../tasks/D05/D05-049.md) 实际走查。在手机审批卡明确点拒绝，再从同一待批状态提交缺少决定的命令，检查后者仍能作出选择。对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。对比原入口和候选路径，附调用次数。
+- [ ] [D05-049](../tasks/D05/D05-049.md) 实际走查。对同一待批记录发送两个已鉴权请求，分别批准和拒绝。记录冲突响应、最终版本与外部请求数。留存原入口与接入后的返回、实际调用次数及异常对照。冲突分支外部操作数为零，成功回执仅一条。
 - [ ] 对照基线 B。冲突分支外部操作数为零，成功回执仅一条。
 
 <a id="pr-d06-m3"></a>
@@ -2319,7 +2319,7 @@
 - [ ] 仅改 `packages/adapters/src/providers/computer/cube/cube-sandbox.ts`、`docs/super-agent/implementation/D06-M3.md`。
 - [ ] 交付内容为在发送指针或键盘输入之前重新检查当前持有者与控制代数。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent`。
-- [ ] [D06-049](../tasks/D06/D06-049.md) 实际走查。在测试表单点击预览，另一次在助手准备点击后由用户接管，等代数更新再放行原点击请求。比对动作授权、输入瞬间的代数和表单点击计数，第 6 代匹配时加 1，接管升至第 7 代时不变。对比原入口和候选路径，附调用次数。
+- [ ] [D06-049](../tasks/D06/D06-049.md) 实际走查。通过隔离工厂连接带测试标记的桌面，先发送合法点击。暂停下一次调用，切换控制代数后放行旧点击，核对输入次数。留存原入口与接入后的返回、实际调用次数及异常对照。接管后的旧代数输入到达实例的次数为零。
 - [ ] 对照基线 B。接管后的旧代数输入到达实例的次数为零。
 
 <a id="pr-d07-m3"></a>
@@ -2332,7 +2332,7 @@
 - [ ] 仅改 `packages/adapters/src/providers/integration/open-connector/provider.ts`、`docs/super-agent/implementation/D07-M3.md`。
 - [ ] 交付内容为在执行前复核动作摘要、连接代数与本次许可，许可判断仍由共享策略负责。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent`。
-- [ ] [D07-049](../tasks/D07/D07-049.md) 实际走查。在手机批准追加数值 4，分别用原参数和改为 5 的参数从批准后的检查点恢复。把 actionId、connectionRef 和 args 组成对象，经 stableJsonValue 排序后算 SHA256，对照审批摘要与认领行数，参数变化时回到待批。对比原入口和候选路径，附调用次数。
+- [ ] [D07-049](../tasks/D07/D07-049.md) 实际走查。向本地适配器提供批准追加数值 4 的回执，先保持参数不变，再改成 5。检查测试接收端是否收到旧决定对应的请求。留存原入口与接入后的返回、实际调用次数及异常对照。参数改变导致的未授权提交数为零。
 - [ ] 对照基线 B。参数改变导致的未授权提交数为零。
 
 <a id="pr-d08-m3"></a>
@@ -2919,7 +2919,7 @@
 - [ ] 仅改 `packages/contracts/src/threads/super-agent/visibility.test.ts`、`docs/super-agent/implementation/D01-M4.md`。
 - [ ] 交付内容为在可见性用例中串联过滤器与快照水位，断言被隐藏行不出现在投影。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/contracts/src/threads/super-agent`。
-- [ ] [D01-063](../tasks/D01/D01-063.md) 实际走查。让共享线程的两名读者分别回读同一页，连接请求 4 属于另一人，请求 5 只给第一名读者。对照服务端读取水位和返回的序号，第一人只见 3 与 5，第二人只见 3，两人都推进到 5。对比原入口和候选路径，附调用次数。
+- [ ] [D01-063](../tasks/D01/D01-063.md) 实际走查。在隔离快照中读可见事件 3、5，隐藏事件 4，连续回放两次并核对快照水位和正文。留存原入口与接入后的返回、实际调用次数及异常对照。连续补读两次，因隐藏行导致的额外请求为零。
 - [ ] 对照基线 B。连续补读两次，因隐藏行导致的额外请求为零。
 
 <a id="pr-d02-m4"></a>
@@ -2932,7 +2932,7 @@
 - [ ] 仅改 `packages/adapters/src/runs/lifecycle/run-complete.ts`、`docs/super-agent/implementation/D02-M4.md`。
 - [ ] 交付内容为完成事务只登记待交付的成果引用和语义键，投递由提交后的执行方触发。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent`。
-- [ ] [D02-063](../tasks/D02/D02-063.md) 实际走查。让两个进程认领同一收件人的聊天摘要，在第一个提交后、租约到期前让第二个再试。核对 AgentDelivery 的复合键、租约和代数，按提交时序比对发送记录，未取得租约的进程不发消息。对比原入口和候选路径，附调用次数。
+- [ ] [D02-063](../tasks/D02/D02-063.md) 实际走查。用同一报告引用重复调用完成事务，再让两个执行者争用投递权。提交前接收端的请求计数必须为零。留存原入口与接入后的返回、实际调用次数及异常对照。重复完成两次，同接收者同渠道的待交付行不超过一条。
 - [ ] 对照基线 B。重复完成两次，同接收者同渠道的待交付行不超过一条。
 
 <a id="pr-d03-m4"></a>
@@ -2958,7 +2958,7 @@
 - [ ] 仅改 `packages/adapters/src/runs/wakeups/wake-run.ts`、`docs/super-agent/implementation/D04-M4.md`。
 - [ ] 交付内容为从已提交的就绪事件构建唤醒，不覆盖已有合法未来时间，按事件引用去重。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/tasks/super-agent`。
-- [ ] [D04-063](../tasks/D04/D04-063.md) 实际走查。让协调器在安全点接收同一会话的两次材料更新，再把后一条换成针对导出的批准回执。核对收件箱来源键、唤醒数和处理顺序，普通更新合并，批准按效果键独立保留并先于更新处理。对比原入口和候选路径，附调用次数。
+- [ ] [D04-063](../tasks/D04/D04-063.md) 实际走查。用隔离时钟向 wakeRun 提交同周期的两次事件，再加一个未来的未到期事件。比较唤醒次数及已保存的时刻。留存原入口与接入后的返回、实际调用次数及异常对照。同一周期投递两次，仅一条有效继续执行记录。
 - [ ] 对照基线 B。同一周期投递两次，仅一条有效继续执行记录。
 
 <a id="pr-d05-m4"></a>
@@ -2984,7 +2984,7 @@
 - [ ] 仅改 `packages/adapters/src/computers/computer-providers.ts`、`docs/super-agent/implementation/D06-M4.md`。
 - [ ] 交付内容为将完整描述符注册到现有提供方目录，默认不启用，按实际探测结果公开能力。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent`。
-- [ ] [D06-063](../tasks/D06/D06-063.md) 实际走查。在计算机连接设置中启用测试配置，让模拟端点只确认截图和键盘能力，再去掉桌面模板重新保存。记录配置校验结果、探测请求次数和可用能力名，完整配置不列暂停，缺模板时不探测也不显示可连接。对比原入口和候选路径，附调用次数。
+- [ ] [D06-063](../tasks/D06/D06-063.md) 实际走查。在连接设置启用获准的测试配置，从任务页启动测试桌面，实测截图与接管。释放后关闭提供方并复查旧入口。留存原入口与接入后的返回、实际调用次数及异常对照。未启用时外部握手与实例创建次数均为零。
 - [ ] 对照基线 B。未启用时外部握手与实例创建次数均为零。
 
 <a id="pr-d07-m4"></a>
@@ -2997,7 +2997,7 @@
 - [ ] 仅改 `packages/adapters/src/integrations/connector-registry.ts`、`docs/super-agent/implementation/D07-M4.md`。
 - [ ] 交付内容为在配置存在时注册集成提供方，保持既有默认连接器标识和旧工具解析规则。旧流程保留原入口。
 - [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent`。
-- [ ] [D07-063](../tasks/D07/D07-063.md) 实际走查。在资料查询进行中从设置撤销连接，再让旧授权代数的成功结果晚于撤销通知抵达。对照连接状态、授权代数和工具清单，撤销后从 4 升到 5，旧结果被丢弃且读取动作没有重新出现。对比原入口和候选路径，附调用次数。
+- [ ] [D07-063](../tasks/D07/D07-063.md) 实际走查。通过配置入口启用提供方，打开测试连接后撤权。让旧代数回执迟到，再关掉配置，确认旧目录仍可用。留存原入口与接入后的返回、实际调用次数及异常对照。关闭时不建立网关连接，启用时目录同标识仅一项。
 - [ ] 对照基线 B。关闭时不建立网关连接，启用时目录同标识仅一项。
 
 <a id="pr-d08-m4"></a>
@@ -3021,10 +3021,10 @@
 第 26 层 · D09 · 105 分钟 · [D09-063](../tasks/D09/D09-063.md)、[D09-064](../tasks/D09/D09-064.md)
 
 - [ ] 核对前置。[PR-D09.worktree](reviews.md#pr-d09-worktree)、[PR-D01.trace](reviews.md#pr-d01-trace)、[PR-D02.recover](reviews.md#pr-d02-recover)、[PR-D03.metrics](reviews.md#pr-d03-metrics)、[PR-D04.quiet](reviews.md#pr-d04-quiet)、[PR-D05.snapshot](reviews.md#pr-d05-snapshot)、[PR-D06.key](reviews.md#pr-d06-key)、[PR-D07.reconcile](reviews.md#pr-d07-reconcile)、[PR-D08.runtime](reviews.md#pr-d08-runtime)、[PR-D10.navigation](reviews.md#pr-d10-navigation)
-- [ ] 仅改 `apps/desktop/src/main/devices/user-device-ipc.ts`、`docs/super-agent/implementation/D09-M4.md`。
-- [ ] 交付内容为在设备 IPC 注册处接入已声明的选目录请求，校验来源与授权代数，返回不透明句柄。旧流程保留原入口。
-- [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent`。
-- [ ] [D09-063](../tasks/D09/D09-063.md) 实际走查。在桌面工作区点选择目录，用系统选择器确认演示目录，再从相同初态打开选择器并取消。比较设备本地授权表的新增数和渲染进程收到的字段名，只记录别名和引用，不保存路径截图。对比原入口和候选路径，附调用次数。
+- [ ] 仅改 `apps/desktop/src/main/devices/user-device-ipc.ts`、`apps/desktop/src/main/ipc/ipc-channels.ts`、`apps/desktop/src/preload/preload.cjs`、`docs/super-agent/implementation/D09-M4.md`。
+- [ ] 交付内容为沿用 D09-012 的可选契约，登记目录选择通道与预加载调用。在设备 IPC 处理入口复查来源和授权代数，成功只返回引用和别名。旧流程保留原入口。
+- [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent apps/desktop/src/main/ipc/ipc-channels.test.ts apps/desktop/src/preload/preload.test.ts`。
+- [ ] [D09-063](../tasks/D09/D09-063.md) 实际走查。沿共享类型、通道、预加载、主进程与侧栏五处核对后，在 Electron 选择演示目录，再取消第二次选择。退出当前授权后重新打开旧会话。留存原入口与接入后的返回、实际调用次数及异常对照。一个确认动作只建一个授权句柄，取消时零写入。
 - [ ] 对照基线 B。一个确认动作只建一个授权句柄，取消时零写入。
 - [ ] 产品负责人验收实际交互，附操作与结论。
 

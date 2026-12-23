@@ -89,7 +89,7 @@ $('clear').onclick=()=>{reset();render()}
 function say(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',2600)}
 function matches(r){
  const q=$('q').value.trim().toLowerCase()
- return filters.every(k=>!$(k).value||$(k).value===(k==='state'?status(r):r[k]))&&(!q||[r.id,r.title,r.file,r.module,r.scenario,r.expected,guides[r.id].anchor,guides[r.id].fields,guides[r.id].unit,'PR-'+guides[r.id].group,guides[r.id].chunks.map(c=>[c.id,c.action,c.result].join(' ')).join(' ')].join(' ').toLowerCase().includes(q))
+ return filters.every(k=>!$(k).value||$(k).value===(k==='state'?status(r):r[k]))&&(!q||[r.id,r.title,r.file,...(guides[r.id].companions||[]),r.module,r.scenario,r.expected,guides[r.id].anchor,guides[r.id].fields,guides[r.id].unit,'PR-'+guides[r.id].group,guides[r.id].chunks.map(c=>[c.id,c.action,c.result].join(' ')).join(' ')].join(' ').toLowerCase().includes(q))
 }
 function render(){
  const done=rows.filter(r=>status(r)==='done').length
@@ -134,7 +134,7 @@ function taskInfo(r,g){
  const steps=g.chunks.map(c=>'<li><b>'+c.minutes+' 分钟</b><span>'+esc(c.action)+'<small>'+esc(c.result)+'</small></span></li>').join('')
  return info('交付目标 · '+g.priority,g.output)+
    '<div class="spread"><small>PR-'+esc(g.group)+'</small><a class="book" target="_blank" rel="noopener" href="'+esc(g.cardPath)+'">'+(live?'下载任务书':'打开任务书 ↗')+'</a></div>'+
-   panel('files','源码、写入范围与预检',info('业务背景',g.context)+info('源码入口',g.anchor,true)+info('先读',r.read,true)+info(g.mode,r.file,true)+info('观察字段',g.fields,true)+info('预检','node docs/super-agent/planning/check-card.mjs '+r.id,true))+
+   panel('files','源码、写入范围与预检',info('业务背景',g.context)+info('源码入口',g.anchor,true)+info('先读',r.read,true)+info('写入范围',[r.file,...(g.companions||[])].join('\n'),true)+info('观察字段',g.fields,true)+info('预检','node docs/super-agent/planning/check-card.mjs '+r.id,true))+
    samples+'<h3 class="steps-label">操作步骤 · '+g.chunks.length+' 步</h3><ol class="worklist">'+steps+'</ol>'+
    info('完成标准',r.expected)+info('边界与反例',g.negative)+info('验收门槛',g.budget)+
    panel('verify','验证与交接证据',info(g.manual?'本卡操作':'后续联调场景',g.exercise)+info('应留证据',g.evidence)+info('机器检查',g.check,true)+info('本地复验','node docs/super-agent/planning/check-card.mjs '+r.id+' --implementation',true))
@@ -193,7 +193,7 @@ function promptCard(){
   '排班 '+r.date+' S'+r.slot+'，预计 '+r.minutes+' 分钟','前置 '+(r.depends||'无')+'，同文件上次交付 '+(g.previous||'无'),
   '任务书 docs/super-agent/'+g.cardPath,'预检 node docs/super-agent/planning/check-card.mjs '+r.id,
   '背景 '+g.context,'交付物 '+g.output,'源码入口 '+g.anchor,'相关字段 '+g.fields,'先读 '+r.read,
-  '允许修改 '+r.file,r.limit,
+  '允许修改 '+[r.file,...(g.companions||[])].join('、'),r.limit,
   g.fixture?'首轮对照 input 和 expect。反例只用 change 覆盖副本的顶层字段，比对 reject。\n'+JSON.stringify(g.fixture,null,2):'输入 '+r.input,
   ...g.chunks.map(c=>c.id+' '+c.minutes+' 分钟　'+c.action+'。'+c.result+'。'),
   '反例 '+g.negative,'验收 '+r.expected,(g.manual?'本卡操作 ':'后续联调 ')+g.exercise,'检查门槛 '+g.budget,
@@ -235,7 +235,7 @@ function download(name,contents,type){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([contents],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 $('export').onclick=()=>{
- const values=[['编号','日期','时段','开发者','模块','任务','状态','分钟','前置','评审','文件','验收','验证','交付单元','操作步骤','验收门槛','证据','任务书'],...shown.map(r=>[r.id,r.date,r.slot,r.owner,r.module,r.title,states[status(r)],r.minutes,r.depends,r.review,r.file,r.expected,r.verify,guides[r.id].group,r.steps,guides[r.id].budget,guides[r.id].evidence,guides[r.id].cardPath])]
+ const values=[['编号','日期','时段','开发者','模块','任务','状态','分钟','前置','评审','文件','验收','验证','交付单元','操作步骤','验收门槛','证据','任务书'],...shown.map(r=>[r.id,r.date,r.slot,r.owner,r.module,r.title,states[status(r)],r.minutes,r.depends,r.review,[r.file,...(guides[r.id].companions||[])].join('、'),r.expected,r.verify,guides[r.id].group,r.steps,guides[r.id].budget,guides[r.id].evidence,guides[r.id].cardPath])]
  download('rakazo-schedule.csv','\ufeff'+values.map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv')
 }
 $('backup').onclick=()=>download('rakazo-progress.json',JSON.stringify({key,marks},null,2),'application/json')

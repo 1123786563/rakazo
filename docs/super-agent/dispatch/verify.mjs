@@ -4,10 +4,10 @@ import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { parseCheck } from "./checks.mjs";
+import { deliveryHash, parseCheck, requirePassingTargets } from "./checks.mjs";
 import { compilePlan } from "./plan.mjs";
 
 const base = fileURLToPath(new URL("../", import.meta.url));
@@ -58,6 +58,19 @@ console.log(
   payload.rows.length,
   "cards",
 );
+
+const web = "apps/web/src/pages/shell/super-agent";
+const desktop = "apps/desktop/src/main/ipc/super-agent";
+const sampleResult = (path) => ({
+  name: resolve(path),
+  status: "passed",
+  assertionResults: [{ status: "passed" }],
+});
+const suites = [sampleResult(desktop + "/picker.test.ts"), sampleResult(web + "-other/test.ts")];
+assert.throws(() => requirePassingTargets([desktop, web], suites), /没有实际通过/);
+suites.push(sampleResult(web + "/schedule.test.ts"));
+requirePassingTargets([desktop, web], suites);
+requirePassingTargets([web + "/schedule.test.ts"], suites);
 
 const partial = Object.fromEntries(
   plan.lanes
@@ -156,6 +169,21 @@ try {
       mkdirSync(dirname(join(root, source)), { recursive: true });
       copyFileSync(join(base, "../..", source), join(root, source));
     }
+  }
+  const main = "docs/super-agent/implementation/current.md";
+  const side = "docs/super-agent/implementation/related.md";
+  mkdirSync(dirname(join(root, main)), { recursive: true });
+  writeFileSync(join(root, main), "main");
+  writeFileSync(join(root, side), "first");
+  const origin = process.cwd();
+  try {
+    process.chdir(root);
+    const stamp = () => deliveryHash({ file: main }, { companions: [side] });
+    const before = stamp();
+    writeFileSync(side, "second");
+    assert.notEqual(stamp(), before);
+  } finally {
+    process.chdir(origin);
   }
   const planner = join(root, "docs/super-agent/planning");
   const inspect = (...args) =>

@@ -32,6 +32,9 @@ assert set(embedded['prompts']) == set(t['owner'] for t in rows)
 for owner, prompt in embedded['prompts'].items():
     assert prompt == Path('../dispatch', owner + '.txt').read_text()
 
+companions = [path for d in details.values() for path in d.get('companions', [])]
+assert len(set(companions))==len(companions)
+assert not set(companions).intersection(r['file'] for r in rows)
 files, assigned, expected_steps, parents = {}, set(), [], {}
 successors = defaultdict(set)
 for r in sorted(rows, key=lambda x: (x['start'], x['owner'])):
@@ -54,7 +57,7 @@ for r in sorted(rows, key=lambda x: (x['start'], x['owner'])):
     for j, s in enumerate(d['chunks'], 1):
         assert s['id'] == f'{key}.{j}' and s['minutes'] in (5, 10, 15)
         expected_steps.append([s['id'], key, r['owner'], r['date'], r['slot'], s['minutes'],
-                               s['action'], s['result'], r['file'], d['group']])
+                               s['action'], s['result'], '、'.join([r['file'], *d.get('companions', [])]), d['group']])
     path = Path('..') / d['cardPath']
     text = path.read_text()
     assert re.findall(r'^## (\d+)\. ', text, re.M) == [str(i) for i in range(1, 14)], path
@@ -80,7 +83,7 @@ for key, g in groups.items():
     assert deps.issubset(done) and deps == set(g['deps']), key
     assert g['wave'] == 1 + max((groups[p]['wave'] for p in deps), default=0)
     assert g['minutes'] == sum(index[p]['minutes'] for p in g['cards'])
-    assert set(g['files']) == {index[p]['file'] for p in g['cards']}
+    assert set(g['files']) == {path for p in g['cards'] for path in [index[p]['file'], *details[p].get('companions', [])]}
     assert set(g['people']) == {index[p]['owner'] for p in g['cards']}
     done.add(key)
 print('计划通过', len(rows), '张卡', len(expected_steps), '个步骤', len(groups), '组', max(g['wave'] for g in groups.values()), '层依赖')

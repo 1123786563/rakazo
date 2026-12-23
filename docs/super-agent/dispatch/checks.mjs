@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { digest } from "./plan.mjs";
 
 // The board and user-supplied notes must never become shell input.
@@ -38,6 +38,13 @@ export function fileHash(file, optional = false) {
   return digest(bytes);
 }
 
+export function deliveryHash(task, guide, optional = false) {
+  const main = fileHash(task.file, optional);
+  if (!guide.companions?.length) return main;
+  const associated = guide.companions.map((file) => [file, fileHash(file)]);
+  return digest(JSON.stringify([main, associated]));
+}
+
 export function preflight(task, guide) {
   const [location, symbol] = guide.anchor.split(" · ");
   const source = location.split(":")[0];
@@ -63,6 +70,19 @@ export function parseCheck(task) {
   throw Error(`未知验证方式，请交负责人复核：${task.id}`);
 }
 
+export function requirePassingTargets(targets, suites) {
+  for (const target of targets) {
+    const absolute = resolve(target);
+    const passed = suites.some(
+      (test) =>
+        (test.name === absolute || test.name.startsWith(absolute + sep)) &&
+        test.status === "passed" &&
+        test.assertionResults.some((item) => item.status === "passed"),
+    );
+    if (!passed) throw Error(`该验证路径没有实际通过的测试：${target}`);
+  }
+}
+
 function vitest(argv) {
   const dir = mkdtempSync(join(tmpdir(), "rakazo-check-"));
   try {
@@ -78,6 +98,7 @@ function vitest(argv) {
       result.numTodoTests
     )
       throw Error("测试未完整通过，不能用空测试或跳过测试交付");
+    requirePassingTargets(argv.slice(3), result.testResults);
     return result.numPassedTests;
   } finally {
     rmSync(dir, { recursive: true });
@@ -86,7 +107,7 @@ function vitest(argv) {
 
 export function verify(task, guide, baseline, existing) {
   const inputs = preflight(task, guide);
-  const sha256 = fileHash(task.file);
+  const sha256 = deliveryHash(task, guide);
   if (sha256 === baseline && !existing)
     throw Error("交付文件与领取时相同。已存在等价实现时请先核实验收条件。");
   const [bin, ...args] = parseCheck(task);
@@ -94,7 +115,7 @@ export function verify(task, guide, baseline, existing) {
   if (args[1] === "vitest") tests = vitest(args);
   else if (bin === process.execPath) run(bin, args, "docs/super-agent/poc");
   else run(bin, args, ".", args[0] === "diff" ? 1 : 0);
-  if (sha256 !== fileHash(task.file) || inputs !== preflight(task, guide))
+  if (sha256 !== deliveryHash(task, guide) || inputs !== preflight(task, guide))
     throw Error("验证期间交付文件或源码入口变化，请复核后重跑");
   return { sha256, check: task.verify.split("；")[0], tests };
 }

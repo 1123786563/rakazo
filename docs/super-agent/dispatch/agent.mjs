@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { fileHash, preflight, verify } from "./checks.mjs";
+import { deliveryHash, preflight, verify } from "./checks.mjs";
 import { compilePlan } from "./plan.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -110,8 +110,8 @@ function validateHandoff(task, data) {
   preflight(task, details[task.id]);
   const previous = details[task.id].previous;
   const prior = data.dispatch[previous]?.proof;
-  const baseline = fileHash(task.file, true);
-  if (prior && baseline !== prior.sha256)
+  const baseline = deliveryHash(task, details[task.id], true);
+  if (prior && deliveryHash(plan.tasks.get(previous), details[previous], true) !== prior.sha256)
     throw Error(`同文件上次交付与当前工作树不一致，请先核对 ${previous}`);
   return baseline;
 }

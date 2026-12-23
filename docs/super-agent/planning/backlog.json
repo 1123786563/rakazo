@@ -130,7 +130,7 @@
   "review": "D03",
   "blocks": "D02-002",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，追踪第一处调用。\n2. 10 分钟，从 ownSentTask 对照 packages/db/prisma/schema.prisma，定位传入字段、真实调用者和第一个可观察输出。\n3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。\n4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，追踪第一处调用。\n2. 10 分钟，从 ownSentTask 对照 packages/db/prisma/schema.prisma，定位传入字段、真实调用者和第一个可观察输出。\n3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。\n4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -157,7 +157,7 @@
   "review": "D03",
   "blocks": "D02-003",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，沿 sendAsUser 查到消息归属，再从 Run.taskId 回到 Task，标出 threadId、clientNonce 的唯一范围。\n3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。\n4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，沿 sendAsUser 查到消息归属，再从 Run.taskId 回到 Task，标出 threadId、clientNonce 的唯一范围。\n3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。\n4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -184,7 +184,7 @@
   "review": "D03",
   "blocks": "D02-004",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，在当前代码定位 sendThreadMessage、startBackgroundHelper、commitAnswerRunInput、completeRun，按阶段标记新增或扩展。\n3. 10 分钟，逐项检查写入目标和授权范围，分开标注 消息回执、根任务键、实际执行者不能用一个 runId 代替。\n4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，在当前代码定位 sendThreadMessage、startBackgroundHelper、commitAnswerRunInput、completeRun，按阶段标记新增或扩展。\n3. 10 分钟，逐项检查写入目标和授权范围，分开标注 消息回执、根任务键、实际执行者不能用一个 runId 代替。\n4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -454,7 +454,7 @@
   "review": "D06",
   "blocks": "D05-002",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，追踪第一处调用。\n2. 10 分钟，从 sendThreadMessage 对照 apps/api/src/threads/thread-send.ts，定位传入字段、真实调用者和第一个可观察输出。\n3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。\n4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，追踪第一处调用。\n2. 10 分钟，从 sendThreadMessage 对照 apps/api/src/threads/thread-send.ts，定位传入字段、真实调用者和第一个可观察输出。\n3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。\n4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -481,7 +481,7 @@
   "review": "D06",
   "blocks": "D05-003",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，沿 sendAsUser 找到事务、已有回执和提交后通知，区别可见事件顺序与传输帧。\n3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。\n4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，沿 sendAsUser 找到事务、已有回执和提交后通知，区别可见事件顺序与传输帧。\n3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。\n4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -508,7 +508,7 @@
   "review": "D06",
   "blocks": "D05-004",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在当前代码定位 threadsRoutes、threadSnapshot、answerCard、sendThreadMessage，按阶段标记新增或扩展。\n3. 10 分钟，逐项检查写入目标和授权范围，分开标注 数据库 seq、客户端 through 和单条事件内的帧序号分别标明。\n4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在当前代码定位 threadsRoutes、threadSnapshot、answerCard、sendThreadMessage，按阶段标记新增或扩展。\n3. 10 分钟，逐项检查写入目标和授权范围，分开标注 数据库 seq、客户端 through 和单条事件内的帧序号分别标明。\n4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。\n5. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1210,7 +1210,7 @@
   "review": "D03",
   "blocks": "D02-006",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，在隔离分支核对 Task.id 和现有 Space 关系。\n3. 15 分钟，按 data.md 增加计划头与版本列，保留旧 Task 字段可读。\n4. 10 分钟，同一根任务第二个计划头违反唯一约束。\n5. 10 分钟，回读本次产物，保存可重跑证据。每个 taskId 的计划头不超过一条。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，在隔离分支核对 Task.id 和现有 Space 关系。\n3. 15 分钟，按 data.md 增加计划头与版本列，保留旧 Task 字段可读。\n4. 10 分钟，同一根任务第二个计划头违反唯一约束。\n5. 10 分钟，回读本次产物，保存可重跑证据。每个 taskId 的计划头不超过一条。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1237,7 +1237,7 @@
   "review": "D03",
   "blocks": "D02-007",
   "date": "2027-01-05",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，准备版本 1 的步骤 A、B 和版本 2 的 A。\n3. 15 分钟，以任务、代数和步骤键做复合主键，约束子 Run 引用。\n4. 10 分钟，同代同键或同一个子 Run 二次绑定应失败。\n5. 10 分钟，回读本次产物，保存可重跑证据。三个不同复合键恰好写三行。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，准备版本 1 的步骤 A、B 和版本 2 的 A。\n3. 15 分钟，以任务、代数和步骤键做复合主键，约束子 Run 引用。\n4. 10 分钟，同代同键或同一个子 Run 二次绑定应失败。\n5. 10 分钟，回读本次产物，保存可重跑证据。三个不同复合键恰好写三行。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1264,7 +1264,7 @@
   "review": "D03",
   "blocks": "D02-008",
   "date": "2027-01-05",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，构造同一来源事件和两个不同接收者。\n3. 15 分钟，为输入按来源去重，为交付按接收者、渠道、语义键去重，复查查询索引。\n4. 10 分钟，若第二个成员的同名键被错误合并则拒收。\n5. 10 分钟，回读本次产物，保存可重跑证据。一个来源记录，两条不同目标的交付记录。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，构造同一来源事件和两个不同接收者。\n3. 15 分钟，为输入按来源去重，为交付按接收者、渠道、语义键去重，复查查询索引。\n4. 10 分钟，若第二个成员的同名键被错误合并则拒收。\n5. 10 分钟，回读本次产物，保存可重跑证据。一个来源记录，两条不同目标的交付记录。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1291,7 +1291,7 @@
   "review": "D03",
   "blocks": "D01-009,D02-009",
   "date": "2027-01-05",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，使用空的测试数据库和上一版客户端，只读核对迁移目录。\n3. 15 分钟，生成只增的迁移 SQL，在隔离实例应用后用旧版读取一份任务。\n4. 10 分钟，含删除、旧列改名或原任务读失败则停止。\n5. 10 分钟，回读本次产物，保存可重跑证据。旧任务丢失数和重复根绑定均为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，使用空的测试数据库和上一版客户端，只读核对迁移目录。\n3. 15 分钟，生成只增的迁移 SQL，在隔离实例应用后用旧版读取一份任务。\n4. 10 分钟，含删除、旧列改名或原任务读失败则停止。\n5. 10 分钟，回读本次产物，保存可重跑证据。旧任务丢失数和重复根绑定均为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1534,7 +1534,7 @@
   "review": "D06",
   "blocks": "D05-006",
   "date": "2027-01-04",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，给出线程 t1、运行 r1、消息 m1。\n3. 15 分钟，依次建立开始、正文两片、结束和运行终态，用稳定键编号。\n4. 10 分钟，在消息结束后再插入增量，必须标为迟到。\n5. 10 分钟，回读本次产物，保存可重跑证据。一个流只有一次开始和一次结束。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，给出线程 t1、运行 r1、消息 m1。\n3. 15 分钟，依次建立开始、正文两片、结束和运行终态，用稳定键编号。\n4. 10 分钟，在消息结束后再插入增量，必须标为迟到。\n5. 10 分钟，回读本次产物，保存可重跑证据。一个流只有一次开始和一次结束。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1561,7 +1561,7 @@
   "review": "D06",
   "blocks": "D05-007",
   "date": "2027-01-05",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在正文后插入只读工具调用 k1。\n3. 15 分钟，用同一个 k1 串起调用、参数结束和返回，去掉敏感字段。\n4. 10 分钟，把返回改为 k2 时不能挂到 k1。\n5. 10 分钟，回读本次产物，保存可重跑证据。配对后孤立结果为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在正文后插入只读工具调用 k1。\n3. 15 分钟，用同一个 k1 串起调用、参数结束和返回，去掉敏感字段。\n4. 10 分钟，把返回改为 k2 时不能挂到 k1。\n5. 10 分钟，回读本次产物，保存可重跑证据。配对后孤立结果为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1588,7 +1588,7 @@
   "review": "D06",
   "blocks": "D05-008",
   "date": "2027-01-05",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，从完整的 1、2、3、4 序列复制一份。\n3. 15 分钟，第一批只送 1、3，补读后再送 2、3、4，记录水位。\n4. 10 分钟，补读前直接应用 3，或重放后 3 出现两次均失败。\n5. 10 分钟，回读本次产物，保存可重跑证据。补读一次，最终四条不同序号。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，从完整的 1、2、3、4 序列复制一份。\n3. 15 分钟，第一批只送 1、3，补读后再送 2、3、4，记录水位。\n4. 10 分钟，补读前直接应用 3，或重放后 3 出现两次均失败。\n5. 10 分钟，回读本次产物，保存可重跑证据。补读一次，最终四条不同序号。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -1615,7 +1615,7 @@
   "review": "D06",
   "blocks": "D01-009,D05-009",
   "date": "2027-01-05",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，准备正常、工具、缺口三份数据。\n3. 15 分钟，生成不含真实账户的快照，记录每份输入与预期可见序列，让 Web 和移动读同一份。\n4. 10 分钟，检测到真实会话文本或本机路径不得分发。\n5. 10 分钟，回读本次产物，保存可重跑证据。三份快照均可解析且隐私字段为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，准备正常、工具、缺口三份数据。\n3. 15 分钟，生成不含真实账户的快照，记录每份输入与预期可见序列，让 Web 和移动读同一份。\n4. 10 分钟，检测到真实会话文本或本机路径不得分发。\n5. 10 分钟，回读本次产物，保存可重跑证据。三份快照均可解析且隐私字段为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -2587,7 +2587,7 @@
   "review": "D03",
   "blocks": "D02-013",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，从正例取出 messageId,runId,userId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 findOwnedRootTask 的正常分支。对照 ownSentTask，取本人消息关联的任务，不能直接信任共享 run。\n4. 10 分钟，对照正常投影逐字段核实 taskId, seq。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 runOwner 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，从正例取出 messageId,runId,userId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 findOwnedRootTask 的正常分支。对照 ownSentTask，取本人消息关联的任务，不能直接信任共享 run。\n4. 10 分钟，对照正常投影逐字段核实 taskId, seq。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 runOwner 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -2614,7 +2614,7 @@
   "review": "D03",
   "blocks": "D02-014",
   "date": "2027-01-07",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 5 分钟，回放已交付的 findOwnedRootTask 正例。\n3. 10 分钟，只替换顶层字段 runOwner，记录当前反例结果。\n4. 10 分钟，落实「合并发送时不返回他人的任务」。对照 ownSentTask，取本人消息关联的任务，不能直接信任共享 run。\n5. 10 分钟，复跑正例和反例。比对 Message.runId、Run.userId 和返回的任务键，第二次应返回空且未为他人的运行建立根任务映射。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 5 分钟，回放已交付的 findOwnedRootTask 正例。\n3. 10 分钟，只替换顶层字段 runOwner，记录当前反例结果。\n4. 10 分钟，落实「合并发送时不返回他人的任务」。对照 ownSentTask，取本人消息关联的任务，不能直接信任共享 run。\n5. 10 分钟，复跑正例和反例。比对 Message.runId、Run.userId 和返回的任务键，第二次应返回空且未为他人的运行建立根任务映射。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -2641,7 +2641,7 @@
   "review": "D03",
   "blocks": "D02-015",
   "date": "2027-01-07",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 runOwner，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。比对 Message.runId、Run.userId 和返回的任务键，第二次应返回空且未为他人的运行建立根任务映射。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。重复查询同一消息 5 次，若产生 1 条新任务或其他成员的任务键出现 1 次即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 runOwner，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。比对 Message.runId、Run.userId 和返回的任务键，第二次应返回空且未为他人的运行建立根任务映射。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。重复查询同一消息 5 次，若产生 1 条新任务或其他成员的任务键出现 1 次即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4450,7 +4450,7 @@
   "review": "D09",
   "blocks": "D08-010",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView，读取前置产物。\n2. 10 分钟，从正例取出 id,role,content，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 mapTranscriptMessages 的正常分支。用官方转换器映射正文，保留原始附件序位和消息键。\n4. 10 分钟，对照正常投影逐字段核实 keys, lastText, attachments。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 content 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D09 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView，读取前置产物。\n2. 10 分钟，从正例取出 id,role,content，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 mapTranscriptMessages 的正常分支。用官方转换器映射正文，保留原始附件序位和消息键。\n4. 10 分钟，对照正常投影逐字段核实 keys, lastText, attachments。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 content 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D09 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4477,7 +4477,7 @@
   "review": "D09",
   "blocks": "D08-011",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView，读取前置产物。\n2. 5 分钟，回放已交付的 mapTranscriptMessages 正例。\n3. 10 分钟，只替换顶层字段 content，记录当前反例结果。\n4. 10 分钟，落实「不显示空草稿」。用官方转换器映射正文，保留原始附件序位和消息键。\n5. 10 分钟，复跑正例和反例。对照转换前后的消息键和末行文本，确认空回复只留下三行，首条消息的附件仍在第二个部件位置。\n6. 5 分钟，回读文件并交给 D09 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView，读取前置产物。\n2. 5 分钟，回放已交付的 mapTranscriptMessages 正例。\n3. 10 分钟，只替换顶层字段 content，记录当前反例结果。\n4. 10 分钟，落实「不显示空草稿」。用官方转换器映射正文，保留原始附件序位和消息键。\n5. 10 分钟，复跑正例和反例。对照转换前后的消息键和末行文本，确认空回复只留下三行，首条消息的附件仍在第二个部件位置。\n6. 5 分钟，回读文件并交给 D09 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4504,7 +4504,7 @@
   "review": "D09",
   "blocks": "D08-012",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 content，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照转换前后的消息键和末行文本，确认空回复只留下三行，首条消息的附件仍在第二个部件位置。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一快照送入转换器 3 次，正文最多 4 行，表格标签超过 1 个即失败。\n6. 5 分钟，回读文件并交给 D09 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 content，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照转换前后的消息键和末行文本，确认空回复只留下三行，首条消息的附件仍在第二个部件位置。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一快照送入转换器 3 次，正文最多 4 行，表格标签超过 1 个即失败。\n6. 5 分钟，回读文件并交给 D09 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4531,7 +4531,7 @@
   "review": "D09",
   "blocks": "D08-013",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions，读取前置产物。\n2. 10 分钟，从正例取出 draft,submitting,receipt，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 settleSubmittedDraft 的正常分支。仅匹配当前提交回执后清空，提交期间新输入不得被清除。\n4. 10 分钟，对照正常投影逐字段核实 draft, submitting, canRetry。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 receipt 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D09 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions，读取前置产物。\n2. 10 分钟，从正例取出 draft,submitting,receipt，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 settleSubmittedDraft 的正常分支。仅匹配当前提交回执后清空，提交期间新输入不得被清除。\n4. 10 分钟，对照正常投影逐字段核实 draft, submitting, canRetry。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 receipt 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D09 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4558,7 +4558,7 @@
   "review": "D09",
   "blocks": "D08-014",
   "date": "2027-01-07",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions，读取前置产物。\n2. 5 分钟，回放已交付的 settleSubmittedDraft 正例。\n3. 10 分钟，只替换顶层字段 receipt，记录当前反例结果。\n4. 10 分钟，落实「发送失败时保留输入」。仅匹配当前提交回执后清空，提交期间新输入不得被清除。\n5. 10 分钟，复跑正例和反例。保存回执前后的输入框值与重试请求键，确认失败保留原句，成功只清掉匹配的草稿。\n6. 5 分钟，回读文件并交给 D09 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions，读取前置产物。\n2. 5 分钟，回放已交付的 settleSubmittedDraft 正例。\n3. 10 分钟，只替换顶层字段 receipt，记录当前反例结果。\n4. 10 分钟，落实「发送失败时保留输入」。仅匹配当前提交回执后清空，提交期间新输入不得被清除。\n5. 10 分钟，复跑正例和反例。保存回执前后的输入框值与重试请求键，确认失败保留原句，成功只清掉匹配的草稿。\n6. 5 分钟，回读文件并交给 D09 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4585,7 +4585,7 @@
   "review": "D09",
   "blocks": "D08-015",
   "date": "2027-01-07",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 receipt，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。保存回执前后的输入框值与重试请求键，确认失败保留原句，成功只清掉匹配的草稿。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。等待回执时再输入 2 个字，旧回执清掉其中 1 个字或额外发送 1 次即失败。\n6. 5 分钟，回读文件并交给 D09 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 receipt，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。保存回执前后的输入框值与重试请求键，确认失败保留原句，成功只清掉匹配的草稿。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。等待回执时再输入 2 个字，旧回执清掉其中 1 个字或额外发送 1 次即失败。\n6. 5 分钟，回读文件并交给 D09 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -4855,9 +4855,9 @@
   "review": "D10",
   "blocks": "D09-013",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/use-shell-navigation.ts:18 · useShellNavigation，读取前置产物。\n2. 10 分钟，从正例取出 workspaceRef,grantState，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 openWorkspaceChat 的正常分支。新会话携带工作区别名引用，授权失效进入重选。\n4. 10 分钟，对照正常投影逐字段核实 view, workspaceRef, label, reselect。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 grantState 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D10 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/use-shell-navigation.ts:18 · useShellNavigation，读取前置产物。\n2. 10 分钟，在 RakazoDesktop.device 下声明可选的 pickWorkspaceDirectory 方法。由主进程确定身份和目录，不接受路径。\n3. 15 分钟，实现 openWorkspaceChat 的正常分支。新会话携带工作区别名引用，授权失效进入重选。\n4. 10 分钟，对照正常投影逐字段核实 view, workspaceRef, label, reselect。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 grantState 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D10 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
-  "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
+  "limit": "除主文件外，仅允许同步修改 packages/contracts/src/clients/desktop.ts。其他改动需另行交接。"
  },
  {
   "id": "D09-013",
@@ -5098,7 +5098,7 @@
   "review": "D01",
   "blocks": "D10-010",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/mobile/components/thread/message-row.tsx:149 · MessageRow，读取前置产物。\n2. 10 分钟，从正例取出 messageId,parts，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 composeAssistantRow 的正常分支。按原顺序组合文本，空片段不另建原生行。\n4. 10 分钟，对照正常投影逐字段核实 rows, key, text。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 parts 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D01 复核。",
+  "steps": "1. 5 分钟，核对 apps/mobile/components/thread/message-row.tsx:150 · MessageRow，读取前置产物。\n2. 10 分钟，从正例取出 messageId,parts，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 composeAssistantRow 的正常分支。按原顺序组合文本，空片段不另建原生行。\n4. 10 分钟，对照正常投影逐字段核实 rows, key, text。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 parts 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D01 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5125,7 +5125,7 @@
   "review": "D01",
   "blocks": "D10-011",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/mobile/components/thread/message-row.tsx:149 · MessageRow，读取前置产物。\n2. 5 分钟，回放已交付的 composeAssistantRow 正例。\n3. 10 分钟，只替换顶层字段 parts，记录当前反例结果。\n4. 10 分钟，落实「空片段不生成原生消息行」。按原顺序组合文本，空片段不另建原生行。\n5. 10 分钟，复跑正例和反例。对照消息键、原生列表行数与无障碍朗读文本，首段为空时只读出第二段。\n6. 5 分钟，回读文件并交给 D01 复核。",
+  "steps": "1. 5 分钟，核对 apps/mobile/components/thread/message-row.tsx:150 · MessageRow，读取前置产物。\n2. 5 分钟，回放已交付的 composeAssistantRow 正例。\n3. 10 分钟，只替换顶层字段 parts，记录当前反例结果。\n4. 10 分钟，落实「空片段不生成原生消息行」。按原顺序组合文本，空片段不另建原生行。\n5. 10 分钟，复跑正例和反例。对照消息键、原生列表行数与无障碍朗读文本，首段为空时只读出第二段。\n6. 5 分钟，回读文件并交给 D01 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5152,7 +5152,7 @@
   "review": "D01",
   "blocks": "D10-012",
   "date": "2027-01-06",
-  "steps": "1. 5 分钟，核对 apps/mobile/components/thread/message-row.tsx:149 · MessageRow，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 parts，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照消息键、原生列表行数与无障碍朗读文本，首段为空时只读出第二段。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。在两段之间插入 5 个空片段，产生第 2 个气泡或丢失 1 个有效字即失败。\n6. 5 分钟，回读文件并交给 D01 复核。",
+  "steps": "1. 5 分钟，核对 apps/mobile/components/thread/message-row.tsx:150 · MessageRow，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 parts，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照消息键、原生列表行数与无障碍朗读文本，首段为空时只读出第二段。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。在两段之间插入 5 个空片段，产生第 2 个气泡或丢失 1 个有效字即失败。\n6. 5 分钟，回读文件并交给 D01 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5449,7 +5449,7 @@
   "review": "D02",
   "blocks": "D01-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/events.ts:4 · ProductEventType，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/index.ts。\n3. 10 分钟，在空会话发送问候，令当前回合返回 reply，再在决策入口把目标替换为空白。\n4. 10 分钟，从旧线程消息移除扩展字段，旧消费者仍能读取正文。\n5. 10 分钟，逐项对照关联行为并恢复原配置。旧样本和新样本各读两次，解析失败和重复事件均为零。\n6. 5 分钟，回读文件并交给 D02 复核。",
+  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/events.ts:4 · ProductEventType，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/index.ts。\n3. 10 分钟，从包的公共入口导入命令与事件，分别送入旧线程消息和带版本的暂停命令，比较解析投影。\n4. 10 分钟，从旧线程消息移除扩展字段，旧消费者仍能读取正文。\n5. 10 分钟，逐项对照关联行为并恢复原配置。旧样本和新样本各读两次，解析失败和重复事件均为零。\n6. 5 分钟，回读文件并交给 D02 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5476,7 +5476,7 @@
   "review": "D03",
   "blocks": "D02-022",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在发送事务内用本人消息回执定位根 Task，复用既有 Run，不拆共享对话。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在发送事务内用本人消息回执定位根 Task，复用既有 Run，不拆共享对话。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5503,7 +5503,7 @@
   "review": "D03",
   "blocks": "D01-023,D02-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/threads/thread-dispatch.ts。\n3. 10 分钟，在共享会话保存一次发送回执，模拟首次应答丢失后由原成员重试，再由同空间另一成员查询相同 nonce。\n4. 10 分钟，合并到别人的执行时不能将对方的任务挂给发送人。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同成员同 nonce 并发两次，根 Task 至多一条。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/threads/thread-dispatch.ts。\n3. 10 分钟，在隔离库中直接提交两次相同发送事务，再让另一成员共享同一个运行，核对返回的根任务和消息归属。\n4. 10 分钟，合并到别人的执行时不能将对方的任务挂给发送人。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同成员同 nonce 并发两次，根 Task 至多一条。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5557,7 +5557,7 @@
   "review": "D04",
   "blocks": "D01-023,D03-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/run-model-turn.ts:59 · runModelTurn，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/turn/run-model-turn.ts。\n3. 10 分钟，从空会话发送问候，让测试模型在本轮直接作答，再在模型流打开前取消同样的请求。\n4. 10 分钟，关闭候选规划，普通问答不得再请求规划模型。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一次问答只启动原有一个模型回合。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/run-model-turn.ts:59 · runModelTurn，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/turn/run-model-turn.ts。\n3. 10 分钟，以相同连接分别提交普通问答与需规划的测试目标。禁用候选能力再提交一次，检查每次模型调用数。\n4. 10 分钟，关闭候选规划，普通问答不得再请求规划模型。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一次问答只启动原有一个模型回合。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5638,7 +5638,7 @@
   "review": "D06",
   "blocks": "D05-022",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:124 · threadsRoutes，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在已鉴权的线程读取路径按游标生成投影，旧请求继续返回原格式。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:123 · threadsRoutes，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在已鉴权的线程读取路径按游标生成投影，旧请求继续返回原格式。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5665,7 +5665,7 @@
   "review": "D06",
   "blocks": "D01-023,D05-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:124 · threadsRoutes，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/routes/threads.ts。\n3. 10 分钟，让桌面重连并补读会话，先传第 1、2 条，再从同一起点只给第 1、3 条，确认第 3 条等补读后才显示。\n4. 10 分钟，切换空间再使用旧游标，拒绝读取旧线程内容。\n5. 10 分钟，逐项对照关联行为并恢复原配置。重放相同序号产生的重复消息为零。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:123 · threadsRoutes，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/routes/threads.ts。\n3. 10 分钟，用已鉴权的测试线程读取入口分别补读 1、2 和 1、3 的事件页，再用另一空间的游标读取。核对响应和缺口位置。\n4. 10 分钟，切换空间再使用旧游标，拒绝读取旧线程内容。\n5. 10 分钟，逐项对照关联行为并恢复原配置。重放相同序号产生的重复消息为零。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5719,7 +5719,7 @@
   "review": "D07",
   "blocks": "D01-023,D06-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/computer/cube/cube-sandbox.ts。\n3. 10 分钟，从任务页启动表单测试桌面，再移除本次创建授权并从空状态重试，观察模拟 SDK 的创建调用。\n4. 10 分钟，故意缺少模板，必须在实例请求前停止，旧提供方可用。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一次合法创建只分配一个句柄，失效输入分配零个。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/computer/cube/cube-sandbox.ts。\n3. 10 分钟，直接向隔离工厂传已获准模板和正超时，再移除模板或授权。记录 SDK 创建次数，释放实例。当前不依赖任务页。\n4. 10 分钟，故意缺少模板，必须在实例请求前停止，旧提供方可用。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一次合法创建只分配一个句柄，失效输入分配零个。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5773,7 +5773,7 @@
   "review": "D08",
   "blocks": "D01-023,D07-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/integrations/connector-catalog.ts:3 · filterCatalog，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/integration/open-connector/descriptor.ts。\n3. 10 分钟，在测试连接的动作目录导入读取本人资料的条目，移去输入声明后用同一目录键刷新。\n4. 10 分钟，给同一成员两条同名连接，必须要求选择，不能隐式选择第一条。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同一配置读取目录两次不得创建新的授权。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/integrations/connector-catalog.ts:3 · filterCatalog，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/integration/open-connector/descriptor.ts。\n3. 10 分钟，把测试网关提供的同名连接和缺少输入声明的动作交给本地描述符，复查目录摘要、选择状态与授权次数。\n4. 10 分钟，给同一成员两条同名连接，必须要求选择，不能隐式选择第一条。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同一配置读取目录两次不得创建新的授权。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5854,7 +5854,7 @@
   "review": "D10",
   "blocks": "D09-022",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D10 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。仅检测到可选的 device.pickWorkspaceDirectory 方法且任务能力启用时显示选目录入口。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D10 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -5881,7 +5881,7 @@
   "review": "D10",
   "blocks": "D01-023,D09-023",
   "date": "2027-01-08",
-  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/web/src/pages/shell/app-rail.tsx。\n3. 10 分钟，在侧栏加载有重叠会话的两页记录，让第二个会话先绑定同一目录，再解除绑定。\n4. 10 分钟，目录失效时只能重新选择，不创建隐式新会话。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同一会话在同一分组只出现一次。\n6. 5 分钟，回读文件并交给 D10 复核。",
+  "steps": "1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/web/src/pages/shell/app-rail.tsx。\n3. 10 分钟，挂载无桌面桥接能力的浏览器和旧桌面版，确认不能选本地目录。在隔离组件中传入已授权的引用，验证分组与选择后回落。\n4. 10 分钟，目录失效时只能重新选择，不创建隐式新会话。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同一会话在同一分组只出现一次。\n6. 5 分钟，回读文件并交给 D10 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6286,7 +6286,7 @@
   "review": "D03",
   "blocks": "D02-024",
   "date": "2027-01-11",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:1740 · Task，读取前置产物。\n2. 10 分钟，从正例取出 taskId,revision,version，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 insertInitialPlan 的正常分支。条件插入计划头，冲突时回读原版本，拒绝盲覆盖。\n4. 10 分钟，对照正常投影逐字段核实 inserted, revision, version, objective。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 existing 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:1744 · Task，读取前置产物。\n2. 10 分钟，从正例取出 taskId,revision,version，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 insertInitialPlan 的正常分支。条件插入计划头，冲突时回读原版本，拒绝盲覆盖。\n4. 10 分钟，对照正常投影逐字段核实 inserted, revision, version, objective。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 existing 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6313,7 +6313,7 @@
   "review": "D03",
   "blocks": "D02-025",
   "date": "2027-01-11",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:1740 · Task，读取前置产物。\n2. 5 分钟，回放已交付的 insertInitialPlan 正例。\n3. 10 分钟，只替换顶层字段 existing，记录当前反例结果。\n4. 10 分钟，落实「重复计划不能覆盖当前版本」。条件插入计划头，冲突时回读原版本，拒绝盲覆盖。\n5. 10 分钟，复跑正例和反例。按 taskId 查询拟新增的 AgentPlan，保存写入行数与回读的目标，冲突时必须保留先到的目标和版本。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:1744 · Task，读取前置产物。\n2. 5 分钟，回放已交付的 insertInitialPlan 正例。\n3. 10 分钟，只替换顶层字段 existing，记录当前反例结果。\n4. 10 分钟，落实「重复计划不能覆盖当前版本」。条件插入计划头，冲突时回读原版本，拒绝盲覆盖。\n5. 10 分钟，复跑正例和反例。按 taskId 查询拟新增的 AgentPlan，保存写入行数与回读的目标，冲突时必须保留先到的目标和版本。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6340,7 +6340,7 @@
   "review": "D03",
   "blocks": "D02-026",
   "date": "2027-01-12",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:1740 · Task，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 existing，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。按 taskId 查询拟新增的 AgentPlan，保存写入行数与回读的目标，冲突时必须保留先到的目标和版本。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。两个连接同时首次提交，计划头超过 1 行或首版版本号被推进至 2 即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:1744 · Task，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 existing，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。按 taskId 查询拟新增的 AgentPlan，保存写入行数与回读的目标，冲突时必须保留先到的目标和版本。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。两个连接同时首次提交，计划头超过 1 行或首版版本号被推进至 2 即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6529,7 +6529,7 @@
   "review": "D03",
   "blocks": "D02-033",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物。\n2. 10 分钟，从正例取出 artifactId,spaceId,threadId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 readThreadArtifactDigest 的正常分支。通过 Artifact.runId 查 Run.threadId 和成员权限。缺记录或缺授权时拒绝，不假设 Artifact 有 threadId 或 deletedAt。\n4. 10 分钟，对照正常投影逐字段核实 allowed, artifactId, digest, version, storageKeyExposed。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 stored 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物。\n2. 10 分钟，从正例取出 artifactId,spaceId,threadId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 readThreadArtifactDigest 的正常分支。通过 Artifact.runId 查 Run.threadId 和成员权限。缺记录或缺授权时拒绝，不假设 Artifact 有 threadId 或 deletedAt。\n4. 10 分钟，对照正常投影逐字段核实 allowed, artifactId, digest, version, storageKeyExposed。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 stored 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6556,7 +6556,7 @@
   "review": "D03",
   "blocks": "D02-034",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物。\n2. 5 分钟，回放已交付的 readThreadArtifactDigest 正例。\n3. 10 分钟，只替换顶层字段 stored，记录当前反例结果。\n4. 10 分钟，落实「成果不存在时不读取存储」。通过 Artifact.runId 查 Run.threadId 和成员权限。缺记录或缺授权时拒绝，不假设 Artifact 有 threadId 或 deletedAt。\n5. 10 分钟，复跑正例和反例。对照 Artifact.hash、所属 Run.threadId 与响应字段，正例只返回引用、版本和摘要，缺行时没有读取文件。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物。\n2. 5 分钟，回放已交付的 readThreadArtifactDigest 正例。\n3. 10 分钟，只替换顶层字段 stored，记录当前反例结果。\n4. 10 分钟，落实「成果不存在时不读取存储」。通过 Artifact.runId 查 Run.threadId 和成员权限。缺记录或缺授权时拒绝，不假设 Artifact 有 threadId 或 deletedAt。\n5. 10 分钟，复跑正例和反例。对照 Artifact.hash、所属 Run.threadId 与响应字段，正例只返回引用、版本和摘要，缺行时没有读取文件。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6583,7 +6583,7 @@
   "review": "D03",
   "blocks": "D01-035,D02-035,D03-035,D04-035,D05-035,D06-035,D07-035,D08-035,D09-035,D10-035",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 stored，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照 Artifact.hash、所属 Run.threadId 与响应字段，正例只返回引用、版本和摘要，缺行时没有读取文件。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。对已删除引用连续回读 3 次，若触发 1 次对象存储读取或返回 1 个存储地址即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 stored，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照 Artifact.hash、所属 Run.threadId 与响应字段，正例只返回引用、版本和摘要，缺行时没有读取文件。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。对已删除引用连续回读 3 次，若触发 1 次对象存储读取或返回 1 个存储地址即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6772,7 +6772,7 @@
   "review": "D04",
   "blocks": "D03-030",
   "date": "2027-01-12",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown，读取前置产物。\n2. 10 分钟，从正例取出 signal,runId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 consumeCancellableModelStream 的正常分支。把同一 AbortSignal 交给调用，清理监听并忽略终止后的回调。\n4. 10 分钟，对照正常投影逐字段核实 aborted, abortEvents, visibleText, listeners。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 lateChunks 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown，读取前置产物。\n2. 10 分钟，从正例取出 signal,runId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 consumeCancellableModelStream 的正常分支。把同一 AbortSignal 交给调用，清理监听并忽略终止后的回调。\n4. 10 分钟，对照正常投影逐字段核实 aborted, abortEvents, visibleText, listeners。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 lateChunks 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6799,7 +6799,7 @@
   "review": "D04",
   "blocks": "D03-031",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown，读取前置产物。\n2. 5 分钟，回放已交付的 consumeCancellableModelStream 正例。\n3. 10 分钟，只替换顶层字段 lateChunks，记录当前反例结果。\n4. 10 分钟，落实「忽略终止后的模型片段」。把同一 AbortSignal 交给调用，清理监听并忽略终止后的回调。\n5. 10 分钟，复跑正例和反例。记录请求收到的中断信号、可见文本和清理后的监听数，迟到片段被忽略且未生成完成事件。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown，读取前置产物。\n2. 5 分钟，回放已交付的 consumeCancellableModelStream 正例。\n3. 10 分钟，只替换顶层字段 lateChunks，记录当前反例结果。\n4. 10 分钟，落实「忽略终止后的模型片段」。把同一 AbortSignal 交给调用，清理监听并忽略终止后的回调。\n5. 10 分钟，复跑正例和反例。记录请求收到的中断信号、可见文本和清理后的监听数，迟到片段被忽略且未生成完成事件。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -6826,7 +6826,7 @@
   "review": "D04",
   "blocks": "D03-032",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 lateChunks，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。记录请求收到的中断信号、可见文本和清理后的监听数，迟到片段被忽略且未生成完成事件。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一运行连按停止 3 次，模型收到超过 1 次中断或结束后剩余 1 个监听器即失败。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 lateChunks，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。记录请求收到的中断信号、可见文本和清理后的监听数，迟到片段被忽略且未生成完成事件。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一运行连按停止 3 次，模型收到超过 1 次中断或结束后剩余 1 个监听器即失败。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -7177,7 +7177,7 @@
   "review": "D05",
   "blocks": "D04-033",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物。\n2. 10 分钟，从正例取出 requiredRefs,digests，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 verifyReportSources 的正常分支。核验报告与来源摘要一致，缺失返回待修复项。\n4. 10 分钟，对照正常投影逐字段核实 phase, verified, repair。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 digests 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物。\n2. 10 分钟，从正例取出 requiredRefs,digests，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 verifyReportSources 的正常分支。核验报告与来源摘要一致，缺失返回待修复项。\n4. 10 分钟，对照正常投影逐字段核实 phase, verified, repair。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 digests 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -7204,7 +7204,7 @@
   "review": "D05",
   "blocks": "D04-034",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物。\n2. 5 分钟，回放已交付的 verifyReportSources 正例。\n3. 10 分钟，只替换顶层字段 digests，记录当前反例结果。\n4. 10 分钟，落实「摘要不符时停止交付」。核验报告与来源摘要一致，缺失返回待修复项。\n5. 10 分钟，复跑正例和反例。保存核验清单与 Artifact.hash 对照结果，首次两项通过，换版后只将来源列入修复项并阻止报告交付。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物。\n2. 5 分钟，回放已交付的 verifyReportSources 正例。\n3. 10 分钟，只替换顶层字段 digests，记录当前反例结果。\n4. 10 分钟，落实「摘要不符时停止交付」。核验报告与来源摘要一致，缺失返回待修复项。\n5. 10 分钟，复跑正例和反例。保存核验清单与 Artifact.hash 对照结果，首次两项通过，换版后只将来源列入修复项并阻止报告交付。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -7231,7 +7231,7 @@
   "review": "D05",
   "blocks": "D01-035,D02-035,D03-035,D04-035,D05-035,D06-035,D07-035,D08-035,D09-035,D10-035",
   "date": "2027-01-13",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 digests，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。保存核验清单与 Artifact.hash 对照结果，首次两项通过，换版后只将来源列入修复项并阻止报告交付。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。对两份引用每轮最多核验 2 个摘要，来源不符时新增 1 条完成通知即失败。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 digests，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。保存核验清单与 Artifact.hash 对照结果，首次两项通过，换版后只将来源列入修复项并阻止报告交付。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。对两份引用每轮最多核验 2 个摘要，来源不符时新增 1 条完成通知即失败。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9229,7 +9229,7 @@
   "review": "D02",
   "blocks": "D01-037",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:108 · threadSendInput，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/threads/super-agent/graph.ts。\n3. 10 分钟，在规划器依次送入提取材料的 A 和汇总的 B，第二次让 B 依赖自己。\n4. 10 分钟，提交 B 依赖尚未出现的 A，必须在创建子运行之前拒绝。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同图重复解析两次输出序列一致，错误图派发次数为零。\n6. 5 分钟，回读文件并交给 D02 复核。",
+  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:108 · threadSendInput，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/threads/super-agent/graph.ts。\n3. 10 分钟，直接给计划解析器两份步骤列表，先 A 后 B 依赖 A，再把 B 放到 A 前，核对失败位置和派发计数。\n4. 10 分钟，提交 B 依赖尚未出现的 A，必须在创建子运行之前拒绝。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同图重复解析两次输出序列一致，错误图派发次数为零。\n6. 5 分钟，回读文件并交给 D02 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9283,7 +9283,7 @@
   "review": "D03",
   "blocks": "D01-037,D02-037",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:109 · startBackgroundHelper，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/tasks/background-helpers.ts。\n3. 10 分钟，让两个执行者同时领取第 2 版计划的报价步骤，再使用旧版步骤键向同一计划头请求委派。\n4. 10 分钟，在绑定完成前模拟回滚，不留下独立的子任务和唤醒。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同键双写后仅一条有效绑定和一个子运行。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:109 · startBackgroundHelper，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/tasks/background-helpers.ts。\n3. 10 分钟，对同一个步骤键并发请求两个 helper，再让一笔事务在绑定后回滚，对比子运行、绑定和唤醒行。\n4. 10 分钟，在绑定完成前模拟回滚，不留下独立的子任务和唤醒。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同键双写后仅一条有效绑定和一个子运行。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9310,7 +9310,7 @@
   "review": "D04",
   "blocks": "D03-036",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:306 · buildTurnPrompt，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，将获准的来源摘要注入当前汇总回合，缓存前缀不放每轮来源。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:308 · buildTurnPrompt，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，将获准的来源摘要注入当前汇总回合，缓存前缀不放每轮来源。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9337,7 +9337,7 @@
   "review": "D04",
   "blocks": "D01-037,D03-037",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:306 · buildTurnPrompt，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/assembly/run-assembly-context.ts。\n3. 10 分钟，让汇总模型引用甲、乙两份报价，再把第二条引用换成当前会话中不存在的编号。\n4. 10 分钟，切换成员后复用相同问题，不能带入旧成员的来源标识。\n5. 10 分钟，逐项对照关联行为并恢复原配置。来源数等于获准引用去重数，不追加第二份历史。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:308 · buildTurnPrompt，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/assembly/run-assembly-context.ts。\n3. 10 分钟，让汇总模型引用甲、乙两份报价，再把第二条引用换成当前会话中不存在的编号。\n4. 10 分钟，切换成员后复用相同问题，不能带入旧成员的来源标识。\n5. 10 分钟，逐项对照关联行为并恢复原配置。来源数等于获准引用去重数，不追加第二份历史。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9445,7 +9445,7 @@
   "review": "D06",
   "blocks": "D01-037,D05-037",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-snapshot.ts:54 · threadSnapshot，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/threads/thread-snapshot.ts。\n3. 10 分钟，给三份资料各派一项提取，在父会话送入第一项完成通知，再重置进度并换成上版计划的迟到通知。\n4. 10 分钟，把一个步骤替换为失败，摘要显示未完成且无空报告链接。\n5. 10 分钟，逐项对照关联行为并恢复原配置。三项任务读取时不得为每个子项再发客户端请求。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-snapshot.ts:54 · threadSnapshot，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/threads/thread-snapshot.ts。\n3. 10 分钟，从同一快照入口读取三步进度，把必要项改为失败后重读。核对可见完成数、产物引用和客户端请求数。\n4. 10 分钟，把一个步骤替换为失败，摘要显示未完成且无空报告链接。\n5. 10 分钟，逐项对照关联行为并恢复原配置。三项任务读取时不得为每个子项再发客户端请求。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9499,7 +9499,7 @@
   "review": "D07",
   "blocks": "D01-037,D06-037",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts:215 · RemoteDesktopSandboxProvider，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/computer/cube/cube-sandbox.ts。\n3. 10 分钟，在成果预览中下载分块报告，先送 6 字节，再让第二块把累计长度推到 9 字节并保留第三块待取。\n4. 10 分钟，在上限处再增加一个字节，不能发布残件。\n5. 10 分钟，逐项对照关联行为并恢复原配置。完整小文件只读取一遍，超限发布零次。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts:215 · RemoteDesktopSandboxProvider，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/computer/cube/cube-sandbox.ts。\n3. 10 分钟，从隔离工厂得到文件读取接口，先送 6 字节分块，再超过 8 字节上限。观察停止读取、部分文件清理和发布次数。\n4. 10 分钟，在上限处再增加一个字节，不能发布残件。\n5. 10 分钟，逐项对照关联行为并恢复原配置。完整小文件只读取一遍，超限发布零次。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -9553,7 +9553,7 @@
   "review": "D08",
   "blocks": "D01-037,D07-037",
   "date": "2027-01-14",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/integration/open-connector/provider.ts。\n3. 10 分钟，在已授权的本地连接点读取本人资料，让测试传输层截获请求，再禁用连接并重复查询。\n4. 10 分钟，模拟 401 后需要重新连接，不回放未知写。\n5. 10 分钟，逐项对照关联行为并恢复原配置。每个合法只读请求只有一次网络调用，过期后无循环重试。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/integration/open-connector/provider.ts。\n3. 10 分钟，直接用隔离 ConnectorProvider 调用一次获准的只读动作，随后返回 401。比对请求次数与需要重连的结果。\n4. 10 分钟，模拟 401 后需要重新连接，不回放未知写。\n5. 10 分钟，逐项对照关联行为并恢复原配置。每个合法只读请求只有一次网络调用，过期后无循环重试。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10066,7 +10066,7 @@
   "review": "D03",
   "blocks": "D02-038",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物。\n2. 10 分钟，从正例取出 taskId,version,effectId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 consumePendingDecision 的正常分支。更新条件包含待批状态与版本，成功后版本只增一次。\n4. 10 分钟，对照正常投影逐字段核实 affected, status, version, inboxAdded。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 stored 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物。\n2. 10 分钟，从正例取出 taskId,version,effectId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 consumePendingDecision 的正常分支。更新条件包含待批状态与版本，成功后版本只增一次。\n4. 10 分钟，对照正常投影逐字段核实 affected, status, version, inboxAdded。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 stored 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10093,7 +10093,7 @@
   "review": "D03",
   "blocks": "D02-039",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物。\n2. 5 分钟，回放已交付的 consumePendingDecision 正例。\n3. 10 分钟，只替换顶层字段 stored，记录当前反例结果。\n4. 10 分钟，落实「第二个审批者不能再次修改决定」。更新条件包含待批状态与版本，成功后版本只增一次。\n5. 10 分钟，复跑正例和反例。检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物。\n2. 5 分钟，回放已交付的 consumePendingDecision 正例。\n3. 10 分钟，只替换顶层字段 stored，记录当前反例结果。\n4. 10 分钟，落实「第二个审批者不能再次修改决定」。更新条件包含待批状态与版本，成功后版本只增一次。\n5. 10 分钟，复跑正例和反例。检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10120,7 +10120,7 @@
   "review": "D03",
   "blocks": "D02-040",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 stored，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。两个连接并发批准同一版本，成功写入超过 1 次、版本超过 2 或收件记录超过 1 条即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 stored，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。两个连接并发批准同一版本，成功写入超过 1 次、版本超过 2 或收件记录超过 1 条即失败。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10471,7 +10471,7 @@
   "review": "D04",
   "blocks": "D03-041",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects，读取前置产物。\n2. 10 分钟，从正例取出 checkpoint,decisionVersion,result，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 restoreApprovedToolResult 的正常分支。比对批准与检查点版本，将已知工具结果补回一次。\n4. 10 分钟，对照正常投影逐字段核实 restored, callId, receipt, resultBlocks, newWrites。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 decisionVersion 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects，读取前置产物。\n2. 10 分钟，从正例取出 checkpoint,decisionVersion,result，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 restoreApprovedToolResult 的正常分支。比对批准与检查点版本，将已知工具结果补回一次。\n4. 10 分钟，对照正常投影逐字段核实 restored, callId, receipt, resultBlocks, newWrites。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 decisionVersion 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10498,7 +10498,7 @@
   "review": "D04",
   "blocks": "D03-042",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects，读取前置产物。\n2. 5 分钟，回放已交付的 restoreApprovedToolResult 正例。\n3. 10 分钟，只替换顶层字段 decisionVersion，记录当前反例结果。\n4. 10 分钟，落实「拒绝旧版本决定恢复执行」。比对批准与检查点版本，将已知工具结果补回一次。\n5. 10 分钟，复跑正例和反例。查看恢复后的工具消息与效果记录，匹配时 call-copy 只补入现有回执，过期时保留检查点并拒绝追加。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects，读取前置产物。\n2. 5 分钟，回放已交付的 restoreApprovedToolResult 正例。\n3. 10 分钟，只替换顶层字段 decisionVersion，记录当前反例结果。\n4. 10 分钟，落实「拒绝旧版本决定恢复执行」。比对批准与检查点版本，将已知工具结果补回一次。\n5. 10 分钟，复跑正例和反例。查看恢复后的工具消息与效果记录，匹配时 call-copy 只补入现有回执，过期时保留检查点并拒绝追加。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10525,7 +10525,7 @@
   "review": "D04",
   "blocks": "D03-043",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 decisionVersion，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。查看恢复后的工具消息与效果记录，匹配时 call-copy 只补入现有回执，过期时保留检查点并拒绝追加。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。将同一批准回执回放 3 次，结果块超过 1 个或重新执行 1 次复制即失败。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 decisionVersion，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。查看恢复后的工具消息与效果记录，匹配时 call-copy 只补入现有回执，过期时保留检查点并拒绝追加。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。将同一批准回执回放 3 次，结果块超过 1 个或重新执行 1 次复制即失败。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10633,7 +10633,7 @@
   "review": "D04",
   "blocks": "D03-047",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools，读取前置产物。\n2. 10 分钟，从正例取出 actionId,inputSchema,enabled，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 declareEnabledActions 的正常分支。在工具注册前过滤禁用项；保留必填字段和输入类型。\n4. 10 分钟，对照正常投影逐字段核实 names, required, rowType, minimum。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 enabled 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools，读取前置产物。\n2. 10 分钟，从正例取出 actionId,inputSchema,enabled，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 declareEnabledActions 的正常分支。在工具注册前过滤禁用项；保留必填字段和输入类型。\n4. 10 分钟，对照正常投影逐字段核实 names, required, rowType, minimum。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 enabled 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10660,7 +10660,7 @@
   "review": "D04",
   "blocks": "D03-048",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools，读取前置产物。\n2. 5 分钟，回放已交付的 declareEnabledActions 正例。\n3. 10 分钟，只替换顶层字段 enabled，记录当前反例结果。\n4. 10 分钟，落实「不注册已禁用的动作」。在工具注册前过滤禁用项；保留必填字段和输入类型。\n5. 10 分钟，复跑正例和反例。保留工具名、必填字段及行号类型，核对停用后显式工具和延迟加载目录都不含 read_quote。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools，读取前置产物。\n2. 5 分钟，回放已交付的 declareEnabledActions 正例。\n3. 10 分钟，只替换顶层字段 enabled，记录当前反例结果。\n4. 10 分钟，落实「不注册已禁用的动作」。在工具注册前过滤禁用项；保留必填字段和输入类型。\n5. 10 分钟，复跑正例和反例。保留工具名、必填字段及行号类型，核对停用后显式工具和延迟加载目录都不含 read_quote。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10687,7 +10687,7 @@
   "review": "D04",
   "blocks": "D01-049,D02-049,D03-049,D04-049,D05-049,D06-049,D07-049,D08-049,D09-049,D10-049",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 enabled，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。保留工具名、必填字段及行号类型，核对停用后显式工具和延迟加载目录都不含 read_quote。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一动作被目录重复返回 2 次时，注册超过 1 个同名工具或禁用后留有 1 个执行入口即失败。\n6. 5 分钟，回读文件并交给 D04 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 enabled，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。保留工具名、必填字段及行号类型，核对停用后显式工具和延迟加载目录都不含 read_quote。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一动作被目录重复返回 2 次时，注册超过 1 个同名工具或禁用后留有 1 个执行入口即失败。\n6. 5 分钟，回读文件并交给 D04 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10714,7 +10714,7 @@
   "review": "D05",
   "blocks": "D04-038",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput，读取前置产物。\n2. 10 分钟，从正例取出 effectId,checkpoint,lease，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 parkForEffectApproval 的正常分支。保存等待原因和恢复位置，释放计算资源但保留效果引用。\n4. 10 分钟，对照正常投影逐字段核实 phase, effectId, checkpointId, leaseOwner, openAttempts。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 lease 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput，读取前置产物。\n2. 10 分钟，从正例取出 effectId,checkpoint,lease，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 parkForEffectApproval 的正常分支。保存等待原因和恢复位置，释放计算资源但保留效果引用。\n4. 10 分钟，对照正常投影逐字段核实 phase, effectId, checkpointId, leaseOwner, openAttempts。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 lease 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10741,7 +10741,7 @@
   "review": "D05",
   "blocks": "D04-039",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput，读取前置产物。\n2. 5 分钟，回放已交付的 parkForEffectApproval 正例。\n3. 10 分钟，只替换顶层字段 lease，记录当前反例结果。\n4. 10 分钟，落实「审批等待期间保留效果引用」。保存等待原因和恢复位置，释放计算资源但保留效果引用。\n5. 10 分钟，复跑正例和反例。核对 Run、Attempt 和效果记录，当前代挂起后能通过检查点找回 effect-export，旧代请求不能释放新租约。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput，读取前置产物。\n2. 5 分钟，回放已交付的 parkForEffectApproval 正例。\n3. 10 分钟，只替换顶层字段 lease，记录当前反例结果。\n4. 10 分钟，落实「审批等待期间保留效果引用」。保存等待原因和恢复位置，释放计算资源但保留效果引用。\n5. 10 分钟，复跑正例和反例。核对 Run、Attempt 和效果记录，当前代挂起后能通过检查点找回 effect-export，旧代请求不能释放新租约。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -10768,7 +10768,7 @@
   "review": "D05",
   "blocks": "D04-040",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 lease，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。核对 Run、Attempt 和效果记录，当前代挂起后能通过检查点找回 effect-export，旧代请求不能释放新租约。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一审批请求并发到达 2 次，生成第 2 张审批卡、遗失 1 个效果引用或留下 1 个运行中尝试即失败。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 lease，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。核对 Run、Attempt 和效果记录，当前代挂起后能通过检查点找回 effect-export，旧代请求不能释放新租约。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一审批请求并发到达 2 次，生成第 2 张审批卡、遗失 1 个效果引用或留下 1 个运行中尝试即失败。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11119,7 +11119,7 @@
   "review": "D06",
   "blocks": "D05-041",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物。\n2. 10 分钟，从正例取出 effectId,allow,version，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 parseEffectDecision 的正常分支。拒绝缺决定的请求，明确区分 false 与未填写。\n4. 10 分钟，对照正常投影逐字段核实 action, effectId, version, decisionWrites, externalWrites。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 allow 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物。\n2. 10 分钟，从正例取出 effectId,allow,version，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 parseEffectDecision 的正常分支。拒绝缺决定的请求，明确区分 false 与未填写。\n4. 10 分钟，对照正常投影逐字段核实 action, effectId, version, decisionWrites, externalWrites。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 allow 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11146,7 +11146,7 @@
   "review": "D06",
   "blocks": "D05-042",
   "date": "2027-01-15",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物。\n2. 5 分钟，回放已交付的 parseEffectDecision 正例。\n3. 10 分钟，只替换顶层字段 allow，记录当前反例结果。\n4. 10 分钟，落实「区分明确拒绝与未提交决定」。拒绝缺决定的请求，明确区分 false 与未填写。\n5. 10 分钟，复跑正例和反例。对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物。\n2. 5 分钟，回放已交付的 parseEffectDecision 正例。\n3. 10 分钟，只替换顶层字段 allow，记录当前反例结果。\n4. 10 分钟，落实「区分明确拒绝与未提交决定」。拒绝缺决定的请求，明确区分 false 与未填写。\n5. 10 分钟，复跑正例和反例。对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11173,7 +11173,7 @@
   "review": "D06",
   "blocks": "D05-043",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 allow，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。手机和网页同时拒绝同一版本，新增决定超过 1 条或触发 1 次外部写入即失败。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 allow，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。手机和网页同时拒绝同一版本，新增决定超过 1 条或触发 1 次外部写入即失败。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11281,7 +11281,7 @@
   "review": "D06",
   "blocks": "D05-047",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult，读取前置产物。\n2. 10 分钟，从正例取出 callId,phase,result，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 matchToolResultToCall 的正常分支。维护按调用键的开始与结束配对，孤立结果触发快照补读。\n4. 10 分钟，对照正常投影逐字段核实 pairedCallId, result, openCallIds, snapshotReads。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 callId 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult，读取前置产物。\n2. 10 分钟，从正例取出 callId,phase,result，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 matchToolResultToCall 的正常分支。维护按调用键的开始与结束配对，孤立结果触发快照补读。\n4. 10 分钟，对照正常投影逐字段核实 pairedCallId, result, openCallIds, snapshotReads。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 callId 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11308,7 +11308,7 @@
   "review": "D06",
   "blocks": "D05-048",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult，读取前置产物。\n2. 5 分钟，回放已交付的 matchToolResultToCall 正例。\n3. 10 分钟，只替换顶层字段 callId，记录当前反例结果。\n4. 10 分钟，落实「收到孤立的工具结果时回读」。维护按调用键的开始与结束配对，孤立结果触发快照补读。\n5. 10 分钟，复跑正例和反例。比对待完成调用表、展示结果和快照请求，正常仅列目录得到 3 项，孤立结果不占用两条已有调用。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult，读取前置产物。\n2. 5 分钟，回放已交付的 matchToolResultToCall 正例。\n3. 10 分钟，只替换顶层字段 callId，记录当前反例结果。\n4. 10 分钟，落实「收到孤立的工具结果时回读」。维护按调用键的开始与结束配对，孤立结果触发快照补读。\n5. 10 分钟，复跑正例和反例。比对待完成调用表、展示结果和快照请求，正常仅列目录得到 3 项，孤立结果不占用两条已有调用。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11335,7 +11335,7 @@
   "review": "D06",
   "blocks": "D01-049,D02-049,D03-049,D04-049,D05-049,D06-049,D07-049,D08-049,D09-049,D10-049",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 callId，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。比对待完成调用表、展示结果和快照请求，正常仅列目录得到 3 项，孤立结果不占用两条已有调用。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一孤立结果在补读期间重复 5 次，发起第 2 个快照请求或虚构 1 个工具步骤即失败。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 callId，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。比对待完成调用表、展示结果和快照请求，正常仅列目录得到 3 项，孤立结果不占用两条已有调用。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一孤立结果在补读期间重复 5 次，发起第 2 个快照请求或虚构 1 个工具步骤即失败。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11848,7 +11848,7 @@
   "review": "D08",
   "blocks": "D07-044",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities，读取前置产物。\n2. 10 分钟，从正例取出 requiredCapabilities,availableCapabilities，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 filterActionsForEnvironment 的正常分支。仅在所需环境能力齐全时向当前任务暴露动作。\n4. 10 分钟，对照正常投影逐字段核实 visibleActions, missing。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 availableCapabilities 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities，读取前置产物。\n2. 10 分钟，从正例取出 requiredCapabilities,availableCapabilities，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 filterActionsForEnvironment 的正常分支。仅在所需环境能力齐全时向当前任务暴露动作。\n4. 10 分钟，对照正常投影逐字段核实 visibleActions, missing。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 availableCapabilities 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11875,7 +11875,7 @@
   "review": "D08",
   "blocks": "D07-045",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities，读取前置产物。\n2. 5 分钟，回放已交付的 filterActionsForEnvironment 正例。\n3. 10 分钟，只替换顶层字段 availableCapabilities，记录当前反例结果。\n4. 10 分钟，落实「隐藏当前环境不支持的工具」。仅在所需环境能力齐全时向当前任务暴露动作。\n5. 10 分钟，复跑正例和反例。检查传给本轮模型的动作名与缺失能力列表，完整环境提供网页截图，去掉截图能力后动作消失且无调用。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities，读取前置产物。\n2. 5 分钟，回放已交付的 filterActionsForEnvironment 正例。\n3. 10 分钟，只替换顶层字段 availableCapabilities，记录当前反例结果。\n4. 10 分钟，落实「隐藏当前环境不支持的工具」。仅在所需环境能力齐全时向当前任务暴露动作。\n5. 10 分钟，复跑正例和反例。检查传给本轮模型的动作名与缺失能力列表，完整环境提供网页截图，去掉截图能力后动作消失且无调用。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -11902,7 +11902,7 @@
   "review": "D08",
   "blocks": "D07-046",
   "date": "2027-01-18",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 availableCapabilities，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。检查传给本轮模型的动作名与缺失能力列表，完整环境提供网页截图，去掉截图能力后动作消失且无调用。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一任务重建工具清单 4 次，出现第 2 个同名工具或缺截图能力时仍暴露 1 个截图动作即失败。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 availableCapabilities，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。检查传给本轮模型的动作名与缺失能力列表，完整环境提供网页截图，去掉截图能力后动作消失且无调用。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一任务重建工具清单 4 次，出现第 2 个同名工具或缺截图能力时仍暴露 1 个截图动作即失败。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -12982,7 +12982,7 @@
   "review": "D02",
   "blocks": "D01-050",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/threads-rpc.ts:53 · CardAnswer，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，将 effect 引用和预期版本校验接在批准与拒绝分支，保留其他命令原状。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D02 复核。",
+  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/threads-rpc.ts:56 · CardAnswer，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，将 effect 引用和预期版本校验接在批准与拒绝分支，保留其他命令原状。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D02 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13009,7 +13009,7 @@
   "review": "D02",
   "blocks": "D01-051",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/threads-rpc.ts:53 · CardAnswer，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/threads/super-agent/commands.ts。\n3. 10 分钟，从手机提交写入说明的第 3 版批准，再在相同待批状态下提交网页缓存的第 2 版批准。\n4. 10 分钟，显式拒绝 false 仍为有效决定，遗漏目标的同意无效。\n5. 10 分钟，逐项对照关联行为并恢复原配置。重放旧版本不得生成第二个可消费的决定。\n6. 5 分钟，回读文件并交给 D02 复核。",
+  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/threads-rpc.ts:56 · CardAnswer，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/threads/super-agent/commands.ts。\n3. 10 分钟，向决策解析入口依次传入匹配版本的批准、明确拒绝和旧版本批准，比对可消费的决定数。\n4. 10 分钟，显式拒绝 false 仍为有效决定，遗漏目标的同意无效。\n5. 10 分钟，逐项对照关联行为并恢复原配置。重放旧版本不得生成第二个可消费的决定。\n6. 5 分钟，回读文件并交给 D02 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13036,7 +13036,7 @@
   "review": "D03",
   "blocks": "D02-050",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:228 · commitAnswerRunInput，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在有效审批的提交事务内登记输入和已键控的备份，沿用已有决定归属检查。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:202 · commitAnswerRunInput，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在有效审批的提交事务内登记输入和已键控的备份，沿用已有决定归属检查。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13063,7 +13063,7 @@
   "review": "D03",
   "blocks": "D01-051,D02-051",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:228 · commitAnswerRunInput，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/db/src/threads/thread-ask.ts。\n3. 10 分钟，网页和手机同时打开第 1 版写入请求，先提交网页批准，再让手机带着旧版本提交同一决定。\n4. 10 分钟，让提交回滚，审批、收件行和备份都不可见。\n5. 10 分钟，逐项对照关联行为并恢复原配置。两端批准同一版本，消费次数为一，失败提交外发为零。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/threads/thread-ask.ts:202 · commitAnswerRunInput，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/db/src/threads/thread-ask.ts。\n3. 10 分钟，两个数据库连接以同一版本提交决定，其中一轮在登记备份后回滚。分别查决定、收件记录与备份行。\n4. 10 分钟，让提交回滚，审批、收件行和备份都不可见。\n5. 10 分钟，逐项对照关联行为并恢复原配置。两端批准同一版本，消费次数为一，失败提交外发为零。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13171,7 +13171,7 @@
   "review": "D05",
   "blocks": "D01-051,D04-051",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/thread-stop.ts:83 · cancelThreadRuns，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/lifecycle/thread-stop.ts。\n3. 10 分钟，在会话中展开图表助手并点击停止，另一次让图表先完成再送达同一个停止请求。\n4. 10 分钟，同线程另一个目标继续执行，迟到成功不得覆盖已取消状态。\n5. 10 分钟，逐项对照关联行为并恢复原配置。连续取消两次，每个活跃子项至多收到一次有效停止。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/thread-stop.ts:83 · cancelThreadRuns，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/lifecycle/thread-stop.ts。\n3. 10 分钟，从取消入口停止同一父任务的两个子项，同时让另一目标继续。待提交后重送成功回执，检查终态。\n4. 10 分钟，同线程另一个目标继续执行，迟到成功不得覆盖已取消状态。\n5. 10 分钟，逐项对照关联行为并恢复原配置。连续取消两次，每个活跃子项至多收到一次有效停止。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13198,7 +13198,7 @@
   "review": "D06",
   "blocks": "D05-050",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:180 · answerCard，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，将决定与原问题的效果引用及版本一起交给提交接口，把零行更新映射为冲突。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:143 · answerCard，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，将决定与原问题的效果引用及版本一起交给提交接口，把零行更新映射为冲突。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13225,7 +13225,7 @@
   "review": "D06",
   "blocks": "D01-051,D05-051",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:180 · answerCard，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/routes/threads.ts。\n3. 10 分钟，在手机审批卡明确点拒绝，再从同一待批状态提交缺少决定的命令，检查后者仍能作出选择。\n4. 10 分钟，两个客户端以同一版本提交不同决定，后到者回读，不覆盖首次决定。\n5. 10 分钟，逐项对照关联行为并恢复原配置。冲突分支外部操作数为零，成功回执仅一条。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/routes/threads.ts:143 · answerCard，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/routes/threads.ts。\n3. 10 分钟，对同一待批记录发送两个已鉴权请求，分别批准和拒绝。记录冲突响应、最终版本与外部请求数。\n4. 10 分钟，两个客户端以同一版本提交不同决定，后到者回读，不覆盖首次决定。\n5. 10 分钟，逐项对照关联行为并恢复原配置。冲突分支外部操作数为零，成功回执仅一条。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13279,7 +13279,7 @@
   "review": "D07",
   "blocks": "D01-051,D06-051",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/computers/computer-execution-lease.ts:309 · acquireComputerExecutionLease，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/computer/cube/cube-sandbox.ts。\n3. 10 分钟，在测试表单点击预览，另一次在助手准备点击后由用户接管，等代数更新再放行原点击请求。\n4. 10 分钟，接管时注入一个排队的旧点击，画面允许读取但不应改变。\n5. 10 分钟，逐项对照关联行为并恢复原配置。接管后的旧代数输入到达实例的次数为零。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/computers/computer-execution-lease.ts:309 · acquireComputerExecutionLease，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/computer/cube/cube-sandbox.ts。\n3. 10 分钟，通过隔离工厂连接带测试标记的桌面，先发送合法点击。暂停下一次调用，切换控制代数后放行旧点击，核对输入次数。\n4. 10 分钟，接管时注入一个排队的旧点击，画面允许读取但不应改变。\n5. 10 分钟，逐项对照关联行为并恢复原配置。接管后的旧代数输入到达实例的次数为零。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13306,7 +13306,7 @@
   "review": "D08",
   "blocks": "D07-050",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tool-gate.ts:150 · gateToolCall，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在执行前复核动作摘要、连接代数与本次许可，许可判断仍由共享策略负责。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tool-gate.ts:149 · gateToolCall，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在执行前复核动作摘要、连接代数与本次许可，许可判断仍由共享策略负责。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -13333,7 +13333,7 @@
   "review": "D08",
   "blocks": "D01-051,D07-051",
   "date": "2027-01-19",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tool-gate.ts:150 · gateToolCall，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/integration/open-connector/provider.ts。\n3. 10 分钟，在手机批准追加数值 4，分别用原参数和改为 5 的参数从批准后的检查点恢复。\n4. 10 分钟，更换连接或参数后提交旧批准，不能沿用原决定。\n5. 10 分钟，逐项对照关联行为并恢复原配置。参数改变导致的未授权提交数为零。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tool-gate.ts:149 · gateToolCall，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/providers/integration/open-connector/provider.ts。\n3. 10 分钟，向本地适配器提供批准追加数值 4 的回执，先保持参数不变，再改成 5。检查测试接收端是否收到旧决定对应的请求。\n4. 10 分钟，更换连接或参数后提交旧批准，不能沿用原决定。\n5. 10 分钟，逐项对照关联行为并恢复原配置。参数改变导致的未授权提交数为零。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -14737,7 +14737,7 @@
   "review": "D05",
   "blocks": "D04-061",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun，读取前置产物。\n2. 10 分钟，从正例取出 urgency,semanticKey,lastReceipt，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 decideBlockerNotice 的正常分支。先按语义键消重，关键阻塞立即提醒，未变化不写发件箱。\n4. 10 分钟，对照正常投影逐字段核实 notify, reason, newDeliveries。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 lastReceipt 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun，读取前置产物。\n2. 10 分钟，从正例取出 urgency,semanticKey,lastReceipt，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 decideBlockerNotice 的正常分支。先按语义键消重，关键阻塞立即提醒，未变化不写发件箱。\n4. 10 分钟，对照正常投影逐字段核实 notify, reason, newDeliveries。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 lastReceipt 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -14764,7 +14764,7 @@
   "review": "D05",
   "blocks": "D04-062",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun，读取前置产物。\n2. 5 分钟，回放已交付的 decideBlockerNotice 正例。\n3. 10 分钟，只替换顶层字段 lastReceipt，记录当前反例结果。\n4. 10 分钟，落实「没有实质变化时保持静默」。先按语义键消重，关键阻塞立即提醒，未变化不写发件箱。\n5. 10 分钟，复跑正例和反例。按收件人、渠道和语义键清点发件箱与聊天通知，首次出现一条授权提醒，后续只保留原回执。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun，读取前置产物。\n2. 5 分钟，回放已交付的 decideBlockerNotice 正例。\n3. 10 分钟，只替换顶层字段 lastReceipt，记录当前反例结果。\n4. 10 分钟，落实「没有实质变化时保持静默」。先按语义键消重，关键阻塞立即提醒，未变化不写发件箱。\n5. 10 分钟，复跑正例和反例。按收件人、渠道和语义键清点发件箱与聊天通知，首次出现一条授权提醒，后续只保留原回执。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -14791,7 +14791,7 @@
   "review": "D05",
   "blocks": "D01-063,D02-063,D03-063,D04-063,D05-063,D06-063,D07-063,D08-063,D09-063,D10-063",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 lastReceipt，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。按收件人、渠道和语义键清点发件箱与聊天通知，首次出现一条授权提醒，后续只保留原回执。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。阻塞状态不变时连续触发 5 轮检查，同一接收者在该渠道累计出现第 2 条提醒即失败。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 lastReceipt，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。按收件人、渠道和语义键清点发件箱与聊天通知，首次出现一条授权提醒，后续只保留原回执。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。阻塞状态不变时连续触发 5 轮检查，同一接收者在该渠道累计出现第 2 条提醒即失败。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -14899,7 +14899,7 @@
   "review": "D06",
   "blocks": "D05-055",
   "date": "2027-01-21",
-  "steps": "1. 5 分钟，核对 packages/db/src/bots/roster-changes.ts:32 · publishRosterChange，读取前置产物。\n2. 10 分钟，从正例取出 topic,committed，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 publishCommittedInvalidation 的正常分支。提交后才发无内容失效信号；回滚路径不触发通知。\n4. 10 分钟，对照正常投影逐字段核实 topics, publishCount, payloadBytes, refreshReads。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 committed 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/bots/roster-changes.ts:35 · publishRosterChange，读取前置产物。\n2. 10 分钟，从正例取出 topic,committed，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 publishCommittedInvalidation 的正常分支。提交后才发无内容失效信号；回滚路径不触发通知。\n4. 10 分钟，对照正常投影逐字段核实 topics, publishCount, payloadBytes, refreshReads。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 committed 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -14926,7 +14926,7 @@
   "review": "D06",
   "blocks": "D05-056",
   "date": "2027-01-21",
-  "steps": "1. 5 分钟，核对 packages/db/src/bots/roster-changes.ts:32 · publishRosterChange，读取前置产物。\n2. 5 分钟，回放已交付的 publishCommittedInvalidation 正例。\n3. 10 分钟，只替换顶层字段 committed，记录当前反例结果。\n4. 10 分钟，落实「事务回滚时不发送通知」。提交后才发无内容失效信号；回滚路径不触发通知。\n5. 10 分钟，复跑正例和反例。按事务提交时刻比对两个订阅器收到的主题、字节数与列表读取次数，提交后仅甲收到空信号，回滚时两端都不刷新。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/bots/roster-changes.ts:35 · publishRosterChange，读取前置产物。\n2. 5 分钟，回放已交付的 publishCommittedInvalidation 正例。\n3. 10 分钟，只替换顶层字段 committed，记录当前反例结果。\n4. 10 分钟，落实「事务回滚时不发送通知」。提交后才发无内容失效信号；回滚路径不触发通知。\n5. 10 分钟，复跑正例和反例。按事务提交时刻比对两个订阅器收到的主题、字节数与列表读取次数，提交后仅甲收到空信号，回滚时两端都不刷新。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -14953,7 +14953,7 @@
   "review": "D06",
   "blocks": "D05-057",
   "date": "2027-01-21",
-  "steps": "1. 5 分钟，核对 packages/db/src/bots/roster-changes.ts:32 · publishRosterChange，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 committed，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。按事务提交时刻比对两个订阅器收到的主题、字节数与列表读取次数，提交后仅甲收到空信号，回滚时两端都不刷新。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。无网络故障时执行 1 次提交和 3 次回滚，累计发布超过 1 次或乙收到 1 条信号即失败。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/src/bots/roster-changes.ts:35 · publishRosterChange，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 committed，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。按事务提交时刻比对两个订阅器收到的主题、字节数与列表读取次数，提交后仅甲收到空信号，回滚时两端都不刷新。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。无网络故障时执行 1 次提交和 3 次回滚，累计发布超过 1 次或乙收到 1 条信号即失败。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -15304,7 +15304,7 @@
   "review": "D07",
   "blocks": "D06-058",
   "date": "2027-01-21",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease，读取前置产物。\n2. 10 分钟，从正例取出 spaceId,taskId,sandboxId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 authorizeSandboxBinding 的正常分支。从租约记录确认双重归属，失败时不调用 SDK。\n4. 10 分钟，对照正常投影逐字段核实 allowed, sandboxId, fence, sdkReads。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 spaceId 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease，读取前置产物。\n2. 10 分钟，从正例取出 spaceId,taskId,sandboxId，对齐既有类型，标出只读来源。\n3. 15 分钟，实现 authorizeSandboxBinding 的正常分支。从租约记录确认双重归属，失败时不调用 SDK。\n4. 10 分钟，对照正常投影逐字段核实 allowed, sandboxId, fence, sdkReads。\n5. 10 分钟，运行本卡检查，用正常输入逐项比对 expect。把 spaceId 的变更交给边界卡。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -15331,7 +15331,7 @@
   "review": "D07",
   "blocks": "D06-059",
   "date": "2027-01-21",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease，读取前置产物。\n2. 5 分钟，回放已交付的 authorizeSandboxBinding 正例。\n3. 10 分钟，只替换顶层字段 spaceId，记录当前反例结果。\n4. 10 分钟，落实「拒绝跨租户复用实例」。从租约记录确认双重归属，失败时不调用 SDK。\n5. 10 分钟，复跑正例和反例。沿租约的 computerId、runId 回查 Computer 和 Run，核对两行的空间与运行所属任务，跨空间时 SDK 调用数为 0 且租约未改。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease，读取前置产物。\n2. 5 分钟，回放已交付的 authorizeSandboxBinding 正例。\n3. 10 分钟，只替换顶层字段 spaceId，记录当前反例结果。\n4. 10 分钟，落实「拒绝跨租户复用实例」。从租约记录确认双重归属，失败时不调用 SDK。\n5. 10 分钟，复跑正例和反例。沿租约的 computerId、runId 回查 Computer 和 Run，核对两行的空间与运行所属任务，跨空间时 SDK 调用数为 0 且租约未改。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 5 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -15358,7 +15358,7 @@
   "review": "D07",
   "blocks": "D06-060",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 spaceId，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。沿租约的 computerId、runId 回查 Computer 和 Run，核对两行的空间与运行所属任务，跨空间时 SDK 调用数为 0 且租约未改。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一实例同时收到原空间和另一空间各 1 个读取，SDK 总调用超过 1 次或返回给另一空间 1 个实例字段即失败。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease，读取前置产物。\n2. 10 分钟，用独立的固定期望值写成功用例。不要从被测返回值推导期望。\n3. 10 分钟，在新副本上替换 spaceId，通过真实入口执行反例。\n4. 10 分钟，断言可观察变化。沿租约的 computerId、runId 回查 Computer 和 Run，核对两行的空间与运行所属任务，跨空间时 SDK 调用数为 0 且租约未改。\n5. 10 分钟，运行本卡测试，核对用例名、通过数与失败数。同一实例同时收到原空间和另一空间各 1 个读取，SDK 总调用超过 1 次或返回给另一空间 1 个实例字段即失败。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -16762,7 +16762,7 @@
   "review": "D02",
   "blocks": "D01-064",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/thread.ts:55 · ThreadSnapshotSchema，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在可见性用例中串联过滤器与快照水位，断言被隐藏行不出现在投影。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D02 复核。",
+  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/thread.ts:57 · ThreadSnapshotSchema，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在可见性用例中串联过滤器与快照水位，断言被隐藏行不出现在投影。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D02 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -16789,7 +16789,7 @@
   "review": "D02",
   "blocks": "D01-065,D02-065,D03-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/thread.ts:55 · ThreadSnapshotSchema，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/threads/super-agent/visibility.test.ts。\n3. 10 分钟，让共享线程的两名读者分别回读同一页，连接请求 4 属于另一人，请求 5 只给第一名读者。\n4. 10 分钟，隐藏序号 4 后保留 3 和 5，水位仍为 5，拒绝把私有内容带进返回。\n5. 10 分钟，逐项对照关联行为并恢复原配置。连续补读两次，因隐藏行导致的额外请求为零。\n6. 5 分钟，回读文件并交给 D02 复核。",
+  "steps": "1. 5 分钟，核对 packages/contracts/src/threads/thread.ts:57 · ThreadSnapshotSchema，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/contracts/src/threads/super-agent/visibility.test.ts。\n3. 10 分钟，在隔离快照中读可见事件 3、5，隐藏事件 4，连续回放两次并核对快照水位和正文。\n4. 10 分钟，隐藏序号 4 后保留 3 和 5，水位仍为 5，拒绝把私有内容带进返回。\n5. 10 分钟，逐项对照关联行为并恢复原配置。连续补读两次，因隐藏行导致的额外请求为零。\n6. 5 分钟，回读文件并交给 D02 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -16843,7 +16843,7 @@
   "review": "D03",
   "blocks": "D01-065,D02-065,D03-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-complete.ts:128 · completeRun，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/lifecycle/run-complete.ts。\n3. 10 分钟，让两个进程认领同一收件人的聊天摘要，在第一个提交后、租约到期前让第二个再试。\n4. 10 分钟，制造回执未知，先查既有交付，禁止再次发送。\n5. 10 分钟，逐项对照关联行为并恢复原配置。重复完成两次，同接收者同渠道的待交付行不超过一条。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-complete.ts:128 · completeRun，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/lifecycle/run-complete.ts。\n3. 10 分钟，用同一报告引用重复调用完成事务，再让两个执行者争用投递权。提交前接收端的请求计数必须为零。\n4. 10 分钟，制造回执未知，先查既有交付，禁止再次发送。\n5. 10 分钟，逐项对照关联行为并恢复原配置。重复完成两次，同接收者同渠道的待交付行不超过一条。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -16951,7 +16951,7 @@
   "review": "D05",
   "blocks": "D01-065,D04-065,D02-065,D03-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/wakeups/wake-run.ts:11 · wakeRun，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/wakeups/wake-run.ts。\n3. 10 分钟，让协调器在安全点接收同一会话的两次材料更新，再把后一条换成针对导出的批准回执。\n4. 10 分钟，设备尚未上线时保留资源等待，不能靠周期重试唤醒模型。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同一周期投递两次，仅一条有效继续执行记录。\n6. 5 分钟，回读文件并交给 D05 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/runs/wakeups/wake-run.ts:11 · wakeRun，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/runs/wakeups/wake-run.ts。\n3. 10 分钟，用隔离时钟向 wakeRun 提交同周期的两次事件，再加一个未来的未到期事件。比较唤醒次数及已保存的时刻。\n4. 10 分钟，设备尚未上线时保留资源等待，不能靠周期重试唤醒模型。\n5. 10 分钟，逐项对照关联行为并恢复原配置。同一周期投递两次，仅一条有效继续执行记录。\n6. 5 分钟，回读文件并交给 D05 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -16978,7 +16978,7 @@
   "review": "D06",
   "blocks": "D05-064",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在写入完成后发送精确线程的无内容通知，保留已有订阅恢复逻辑。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在写入完成后发送精确线程的无内容通知，保留已有订阅恢复逻辑。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -17005,7 +17005,7 @@
   "review": "D06",
   "blocks": "D01-065,D02-065,D05-065,D03-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/threads/thread-dispatch.ts。\n3. 10 分钟，先让两名成员订阅各自的会话列表，再为甲新建私有会话，分别让写入成功和在提交前回滚。\n4. 10 分钟，回滚发送时不产生新信号，切换成员后原订阅不显示正文。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一个提交对同一主题最多一次新通知，定时轮询请求零次。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/api/src/threads/thread-dispatch.ts。\n3. 10 分钟，先让两名成员订阅各自的会话列表，再为甲新建私有会话，分别让写入成功和在提交前回滚。\n4. 10 分钟，回滚发送时不产生新信号，切换成员后原订阅不显示正文。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一个提交对同一主题最多一次新通知，定时轮询请求零次。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -17059,7 +17059,7 @@
   "review": "D07",
   "blocks": "D01-065,D02-065,D03-065,D06-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/computers/computer-providers.ts:25 · computerProviders，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/computers/computer-providers.ts。\n3. 10 分钟，在计算机连接设置中启用测试配置，让模拟端点只确认截图和键盘能力，再去掉桌面模板重新保存。\n4. 10 分钟，无配置时保留其他提供方，不能显示不可用的控制入口。\n5. 10 分钟，逐项对照关联行为并恢复原配置。未启用时外部握手与实例创建次数均为零。\n6. 5 分钟，回读文件并交给 D07 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/computers/computer-providers.ts:25 · computerProviders，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/computers/computer-providers.ts。\n3. 10 分钟，在连接设置启用获准的测试配置，从任务页启动测试桌面，实测截图与接管。释放后关闭提供方并复查旧入口。\n4. 10 分钟，无配置时保留其他提供方，不能显示不可用的控制入口。\n5. 10 分钟，逐项对照关联行为并恢复原配置。未启用时外部握手与实例创建次数均为零。\n6. 5 分钟，回读文件并交给 D07 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -17113,7 +17113,7 @@
   "review": "D08",
   "blocks": "D01-065,D07-065,D02-065,D03-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:179 · createConnectorStack，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/integrations/connector-registry.ts。\n3. 10 分钟，在资料查询进行中从设置撤销连接，再让旧授权代数的成功结果晚于撤销通知抵达。\n4. 10 分钟，禁用配置后打开旧会话，原有工具名称仍指向旧连接器。\n5. 10 分钟，逐项对照关联行为并恢复原配置。关闭时不建立网关连接，启用时目录同标识仅一项。\n6. 5 分钟，回读文件并交给 D08 复核。",
+  "steps": "1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:179 · createConnectorStack，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 packages/adapters/src/integrations/connector-registry.ts。\n3. 10 分钟，通过配置入口启用提供方，打开测试连接后撤权。让旧代数回执迟到，再关掉配置，确认旧目录仍可用。\n4. 10 分钟，禁用配置后打开旧会话，原有工具名称仍指向旧连接器。\n5. 10 分钟，逐项对照关联行为并恢复原配置。关闭时不建立网关连接，启用时目录同标识仅一项。\n6. 5 分钟，回读文件并交给 D08 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -17189,14 +17189,14 @@
   "file": "apps/desktop/src/main/devices/user-device-ipc.ts",
   "input": "读取 D09.picker 的样本，并核对已通过的分支 D09.picker、D09.schedule、D09.bridge、D09.worktree",
   "expected": "一个确认动作只建一个授权句柄，取消时零写入",
-  "verify": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent",
+  "verify": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent apps/desktop/src/main/ipc/ipc-channels.test.ts apps/desktop/src/preload/preload.test.ts",
   "scenario": "E13",
   "review": "D10",
   "blocks": "D09-064",
   "date": "2027-01-22",
-  "steps": "1. 5 分钟，核对 apps/desktop/src/main/devices/user-device-ipc.ts:33 · registerUserDeviceIpc，读取前置产物。\n2. 10 分钟，对照四项行为，找出本入口使用的参数和返回值。\n3. 15 分钟，在设备 IPC 注册处接入已声明的选目录请求，校验来源与授权代数，返回不透明句柄。\n4. 10 分钟，以旧路径为对照重放操作，再注入边界输入。\n5. 10 分钟，跑关联测试并保留调用前后两份回执，标注旧分支结果。\n6. 5 分钟，回读文件并交给 D10 复核。",
+  "steps": "1. 5 分钟，核对 apps/desktop/src/main/devices/user-device-ipc.ts:33 · registerUserDeviceIpc，读取前置产物。\n2. 10 分钟，用 appPage 声明 desktop.device.pickWorkspaceDirectory，拒绝值为 null。仅在应用预加载中暴露同名无参调用。\n3. 15 分钟，在 registerUserDeviceIpc 下用 handleIpc 绑定一次。验证调用窗口和当前授权，通过主进程选择器调用 D09-051 的转换逻辑。\n4. 10 分钟，沿 D09-021 的入口选择一次，再分别取消和撤销。核对渲染侧返回值。\n5. 10 分钟，运行通道表、预加载和两个目录的测试，核对四处都有通过的用例。\n6. 5 分钟，回读文件并交给 D10 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
-  "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
+  "limit": "除主文件外，仅允许同步修改 apps/desktop/src/main/ipc/ipc-channels.ts、apps/desktop/src/preload/preload.cjs。其他改动需另行交接。"
  },
  {
   "id": "D09-064",
@@ -17216,12 +17216,12 @@
   "file": "docs/super-agent/implementation/D09-M4.md",
   "input": "读取 D09.picker 的样本，并核对已通过的分支 D09.picker、D09.schedule、D09.bridge、D09.worktree",
   "expected": "一个确认动作只建一个授权句柄，取消时零写入",
-  "verify": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent",
+  "verify": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent apps/desktop/src/main/ipc/ipc-channels.test.ts apps/desktop/src/preload/preload.test.ts",
   "scenario": "E13",
   "review": "D10",
   "blocks": "D01-065,D02-065,D03-065,D09-065,D04-066,D05-066,D06-066,D07-067,D08-067,D09-067,D10-067,D01-068,D02-068,D03-068,D04-069,D05-069",
   "date": "2027-01-25",
-  "steps": "1. 5 分钟，核对 apps/desktop/src/main/devices/user-device-ipc.ts:33 · registerUserDeviceIpc，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/desktop/src/main/devices/user-device-ipc.ts。\n3. 10 分钟，在桌面工作区点选择目录，用系统选择器确认演示目录，再从相同初态打开选择器并取消。\n4. 10 分钟，取消选择和已撤销授权均不得产生新绑定，不向页面返回绝对路径。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一个确认动作只建一个授权句柄，取消时零写入。\n6. 5 分钟，回读文件并交给 D10 复核。",
+  "steps": "1. 5 分钟，核对 apps/desktop/src/main/devices/user-device-ipc.ts:33 · registerUserDeviceIpc，读取前置产物。\n2. 10 分钟，在同一版本复现旧路径与候选路径，检查 apps/desktop/src/main/devices/user-device-ipc.ts。\n3. 10 分钟，沿共享类型、通道、预加载、主进程与侧栏五处核对后，在 Electron 选择演示目录，再取消第二次选择。退出当前授权后重新打开旧会话。\n4. 10 分钟，取消选择和已撤销授权均不得产生新绑定，不向页面返回绝对路径。\n5. 10 分钟，逐项对照关联行为并恢复原配置。一个确认动作只建一个授权句柄，取消时零写入。\n6. 5 分钟，回读文件并交给 D10 复核。",
   "time": "5 + 10 + 10 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -18625,7 +18625,7 @@
   "review": "D03",
   "blocks": "D02-070",
   "date": "2027-01-27",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，隔离旧库含一个历史任务和一个活跃运行。\n3. 15 分钟，应用新增迁移，保存前后约束、索引和行数。\n4. 10 分钟，出现隐式删列或历史引用丢失。\n5. 10 分钟，回读本次产物，保存可重跑证据。迁移前后原任务数之差为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，隔离旧库含一个历史任务和一个活跃运行。\n3. 15 分钟，应用新增迁移，保存前后约束、索引和行数。\n4. 10 分钟，出现隐式删列或历史引用丢失。\n5. 10 分钟，回读本次产物，保存可重跑证据。迁移前后原任务数之差为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -18652,7 +18652,7 @@
   "review": "D03",
   "blocks": "D02-071",
   "date": "2027-01-27",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，与新库兼容的旧版读取端。\n3. 15 分钟，读取同一线程、消息和运行状态，比较升级前投影。\n4. 10 分钟，旧端只因计划缺失而报错。\n5. 10 分钟，回读本次产物，保存可重跑证据。旧记录读取失败数为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，与新库兼容的旧版读取端。\n3. 15 分钟，读取同一线程、消息和运行状态，比较升级前投影。\n4. 10 分钟，旧端只因计划缺失而报错。\n5. 10 分钟，回读本次产物，保存可重跑证据。旧记录读取失败数为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -18679,7 +18679,7 @@
   "review": "D03",
   "blocks": "D02-072",
   "date": "2027-01-27",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，一个执行中计划与一个未启用旧任务。\n3. 15 分钟，停止新计划写入并确认旧任务仍可运行，核对恢复点。\n4. 10 分钟，关开关后仍新建计划。\n5. 10 分钟，回读本次产物，保存可重跑证据。关停后的新计划写入零条。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，一个执行中计划与一个未启用旧任务。\n3. 15 分钟，停止新计划写入并确认旧任务仍可运行，核对恢复点。\n4. 10 分钟，关开关后仍新建计划。\n5. 10 分钟，回读本次产物，保存可重跑证据。关停后的新计划写入零条。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -18706,7 +18706,7 @@
   "review": "D03",
   "blocks": "",
   "date": "2027-01-28",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。\n2. 10 分钟，已结束根任务与其委派、输入和交付记录。\n3. 15 分钟，按 taskId 与 childRunId 反查未处理项，再核对回收结果。\n4. 10 分钟，仍有无人持有的执行中步骤。\n5. 10 分钟，回读本次产物，保存可重跑证据。无归属的活动步骤为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物。\n2. 10 分钟，已结束根任务与其委派、输入和交付记录。\n3. 15 分钟，按 taskId 与 childRunId 反查未处理项，再核对回收结果。\n4. 10 分钟，仍有无人持有的执行中步骤。\n5. 10 分钟，回读本次产物，保存可重跑证据。无归属的活动步骤为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D03 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -18949,7 +18949,7 @@
   "review": "D06",
   "blocks": "D05-071",
   "date": "2027-01-27",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，同一会话完整快照及可见事件。\n3. 15 分钟，按序重放再比对消息键、成果引用和水位。\n4. 10 分钟，按未授权序号推断私人正文。\n5. 10 分钟，回读本次产物，保存可重跑证据。可见投影差异为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，同一会话完整快照及可见事件。\n3. 15 分钟，按序重放再比对消息键、成果引用和水位。\n4. 10 分钟，按未授权序号推断私人正文。\n5. 10 分钟，回读本次产物，保存可重跑证据。可见投影差异为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -18976,7 +18976,7 @@
   "review": "D06",
   "blocks": "D05-072",
   "date": "2027-01-27",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，水位为 1 的两端客户端。\n3. 15 分钟，断开一端，在另一端追加两条后恢复，记录补读请求。\n4. 10 分钟，重连触发定时刷新。\n5. 10 分钟，回读本次产物，保存可重跑证据。事件静止后额外轮询次数为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，水位为 1 的两端客户端。\n3. 15 分钟，断开一端，在另一端追加两条后恢复，记录补读请求。\n4. 10 分钟，重连触发定时刷新。\n5. 10 分钟，回读本次产物，保存可重跑证据。事件静止后额外轮询次数为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -19003,7 +19003,7 @@
   "review": "D06",
   "blocks": "D05-073",
   "date": "2027-01-27",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，含正文和工具的可见序列。\n3. 15 分钟，重复送入相同帧并用消息键分组。\n4. 10 分钟，按到达次数重复插入。\n5. 10 分钟，回读本次产物，保存可重跑证据。重复事件产生的额外正文为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，含正文和工具的可见序列。\n3. 15 分钟，重复送入相同帧并用消息键分组。\n4. 10 分钟，按到达次数重复插入。\n5. 10 分钟，回读本次产物，保存可重跑证据。重复事件产生的额外正文为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },
@@ -19030,7 +19030,7 @@
   "review": "D06",
   "blocks": "",
   "date": "2027-01-28",
-  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。\n2. 10 分钟，合成的消息正文、文件路径及不可见测试标记。\n3. 15 分钟，检查候选环境的通知载荷和日志字段。\n4. 10 分钟，出现合成敏感标记或非空通知正文。\n5. 10 分钟，回读本次产物，保存可重跑证据。敏感标记匹配次数为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
+  "steps": "1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物。\n2. 10 分钟，合成的消息正文、文件路径及不可见测试标记。\n3. 15 分钟，检查候选环境的通知载荷和日志字段。\n4. 10 分钟，出现合成敏感标记或非空通知正文。\n5. 10 分钟，回读本次产物，保存可重跑证据。敏感标记匹配次数为零。不能以基线命令代替实测。\n6. 5 分钟，回读文件并交给 D06 复核。",
   "time": "5 + 10 + 15 + 10 + 10 + 5 分钟",
   "limit": "只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。"
  },

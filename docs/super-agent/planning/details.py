@@ -156,15 +156,16 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
                 r['expected']='正常输入与变更输入分别符合 expect 和 reject。'+c['evidence']
         elif kind in ['接入','联调']:
             name = f'{person} M{phase}'
-            source, _, instruction, negative, budget, probe = connections[name]
+            source, _, instruction, negative, budget, probe, trigger = connections[name]
             focus = person+'.'+probe
             c = cases[focus]
             r['scenario']=scenario=c['scenario']
             linked = [person+'.'+s[1] for s in specs[i-1][4*(phase-1):4*phase]]
             group = f'{person}.M{phase}'
             fields = '、'.join(cases[k]['unit'] for k in linked)
-            exercise = c['exercise']
-            evidence = c['evidence'].rstrip('。')+'。对比原入口和候选路径，附调用次数。'
+            exercise = trigger or c['exercise']
+            evidence = ('留存原入口与接入后的返回、实际调用次数及异常对照。'+budget if trigger
+                        else c['evidence'].rstrip('。')+'。对比原入口和候选路径，附调用次数。')
             manual = True
             r['input'] = '读取 '+focus+' 的样本，并核对已通过的分支 ' + '、'.join(linked)
             r['expected'] = budget
@@ -262,6 +263,20 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
             middle=[(10,given,'固定样本、环境和版本，保留初态'),
                     (15,action,success),(10,negative,'记录反例与正常结果的区别')]
             check='回读本次产物，保存可重跑证据。'+budget+'。不能以基线命令代替实测。'
+        companions = []
+        if rid=='D09-012':
+            companions=['packages/contracts/src/clients/desktop.ts']
+            middle[0]=(10,'在 RakazoDesktop.device 下声明可选的 pickWorkspaceDirectory 方法。由主进程确定身份和目录，不接受路径。',
+                       '无参数，异步返回 {workspaceRef, alias} 或 null，旧桌面缺少方法时仍可打开普通会话')
+            outcome+=' 同时声明可选目录选择方法，旧桌面和 Web 继续用原入口。'
+        if rid=='D09-063':
+            companions=['apps/desktop/src/main/ipc/ipc-channels.ts','apps/desktop/src/preload/preload.cjs']
+            middle[0]=(10,'用 appPage 声明 desktop.device.pickWorkspaceDirectory，拒绝值为 null。仅在应用预加载中暴露同名无参调用。',
+                       '共享类型、通道表、预加载和设备侧注册使用相同方法名，旧桌面端保持不可见')
+            middle[1]=(15,'在 registerUserDeviceIpc 下用 handleIpc 绑定一次。验证调用窗口和当前授权，通过主进程选择器调用 D09-051 的转换逻辑。',
+                       '选择返回时重查授权代数，取消或撤权返回 null。原始路径仅主进程持有')
+            middle[2]=(10,'沿 D09-021 的入口选择一次，再分别取消和撤销。核对渲染侧返回值。',negative)
+            check='运行通道表、预加载和两个目录的测试，核对四处都有通过的用例。'
         if focus and phase!=5:
             fixture = {k:cases[focus][k] for k in ('input','expect','change','reject')}
         anchor=locate(root,source)
@@ -269,7 +284,8 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
         previous=max(prior,key=lambda a:a['start'])['id'] if prior else ''
         mode='扩展' if previous or (root/r['file']).exists() else '新建'
         start='，读取前置产物。' if r['depends'] else '，追踪第一处调用。'
-        steps=[(5, '核对 '+anchor+start, '标出本卡的唯一写入文件和输入来源'),
+        scope = '确认主文件、关联文件及现有接口' if companions else '标出本卡的唯一写入文件和输入来源'
+        steps=[(5, '核对 '+anchor+start, scope),
                *middle,(10,check,'保留验证命令、实际观察与不通过项'),
                (5, '回读文件并交给 '+r['review']+' 复核。','记录验收结论、证据位置及未决依赖')]
         assert sum(s[0] for s in steps)==r['minutes'], (rid,steps)
@@ -277,6 +293,9 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
         r['steps']='\n'.join(f"{j}. {s['minutes']} 分钟，{s['action']}。" for j,s in enumerate(chunks,1))
         r['time']=' + '.join(str(s['minutes']) for s in chunks)+' 分钟'
         r['limit']='只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。'
+        if companions:
+            assert all((root/path).is_file() and path not in writers for path in companions)
+            r['limit']='除主文件外，仅允许同步修改 '+'、'.join(companions)+'。其他改动需另行交接。'
         details[rid]=dict(anchor=anchor,parallel=[t for t in slots[r['start']] if t!=rid],
                           previous=previous,context=ctx,fields=fields,negative=negative,output=outcome,
                           priority='P0' if phase<=2 or scenario in ['E06','E08','E09','E14','E15'] else 'P1',
@@ -284,4 +303,6 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
                           unit=cases[focus]['unit'] if focus else '',chunks=chunks,mode=mode,
                           exercise=exercise,evidence=evidence,budget=budget,manual=manual,
                           check=test,cardPath=f'tasks/{person}/{rid}.md')
+        if companions:
+            details[rid]['companions']=companions
     return details,cases

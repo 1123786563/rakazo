@@ -280,7 +280,7 @@
   "cardPath": "tasks/D01/D01-004.md"
  },
  "D02-001": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-001",
    "D03-001",
@@ -307,7 +307,7 @@
    {
     "id": "D02-001.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，追踪第一处调用",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，追踪第一处调用",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -344,7 +344,7 @@
   "cardPath": "tasks/D02/D02-001.md"
  },
  "D02-002": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-002",
    "D03-002",
@@ -371,7 +371,7 @@
    {
     "id": "D02-002.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -408,7 +408,7 @@
   "cardPath": "tasks/D02/D02-002.md"
  },
  "D02-003": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-003",
    "D03-003",
@@ -440,7 +440,7 @@
    {
     "id": "D02-003.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -1136,7 +1136,7 @@
   "cardPath": "tasks/D04/D04-004.md"
  },
  "D05-001": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-001",
    "D02-001",
@@ -1163,7 +1163,7 @@
    {
     "id": "D05-001.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，追踪第一处调用",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，追踪第一处调用",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -1200,7 +1200,7 @@
   "cardPath": "tasks/D05/D05-001.md"
  },
  "D05-002": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-002",
    "D02-002",
@@ -1227,7 +1227,7 @@
    {
     "id": "D05-002.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -1264,7 +1264,7 @@
   "cardPath": "tasks/D05/D05-002.md"
  },
  "D05-003": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-003",
    "D02-003",
@@ -1296,7 +1296,7 @@
    {
     "id": "D05-003.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -3185,7 +3185,7 @@
   "cardPath": "tasks/D01/D01-008.md"
  },
  "D02-005": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-005",
    "D03-005",
@@ -3212,7 +3212,7 @@
    {
     "id": "D02-005.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -3255,7 +3255,7 @@
   "cardPath": "tasks/D02/D02-005.md"
  },
  "D02-006": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-006",
    "D03-006",
@@ -3282,7 +3282,7 @@
    {
     "id": "D02-006.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -3325,7 +3325,7 @@
   "cardPath": "tasks/D02/D02-006.md"
  },
  "D02-007": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-007",
    "D03-007",
@@ -3352,7 +3352,7 @@
    {
     "id": "D02-007.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -3395,7 +3395,7 @@
   "cardPath": "tasks/D02/D02-007.md"
  },
  "D02-008": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-008",
    "D03-008",
@@ -3422,7 +3422,7 @@
    {
     "id": "D02-008.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -4025,7 +4025,7 @@
   "cardPath": "tasks/D04/D04-008.md"
  },
  "D05-005": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-005",
    "D02-005",
@@ -4052,7 +4052,7 @@
    {
     "id": "D05-005.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -4095,7 +4095,7 @@
   "cardPath": "tasks/D05/D05-005.md"
  },
  "D05-006": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-006",
    "D02-006",
@@ -4122,7 +4122,7 @@
    {
     "id": "D05-006.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -4165,7 +4165,7 @@
   "cardPath": "tasks/D05/D05-006.md"
  },
  "D05-007": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-007",
    "D02-007",
@@ -4192,7 +4192,7 @@
    {
     "id": "D05-007.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -4235,7 +4235,7 @@
   "cardPath": "tasks/D05/D05-007.md"
  },
  "D05-008": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-008",
    "D02-008",
@@ -4262,7 +4262,7 @@
    {
     "id": "D05-008.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -7097,7 +7097,7 @@
   "cardPath": "tasks/D02/D02-011.md"
  },
  "D02-012": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-015",
    "D03-012",
@@ -7145,7 +7145,7 @@
    {
     "id": "D02-012.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -7188,7 +7188,7 @@
   "cardPath": "tasks/D02/D02-012.md"
  },
  "D02-013": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-016",
    "D03-013",
@@ -7236,7 +7236,7 @@
    {
     "id": "D02-013.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -7279,7 +7279,7 @@
   "cardPath": "tasks/D02/D02-013.md"
  },
  "D02-014": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-017",
    "D03-014",
@@ -7327,7 +7327,7 @@
    {
     "id": "D02-014.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -14054,7 +14054,7 @@
   "cardPath": "tasks/D07/D07-020.md"
  },
  "D08-009": {
-  "anchor": "apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView",
+  "anchor": "apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView",
   "parallel": [
    "D01-012",
    "D02-009",
@@ -14147,7 +14147,7 @@
    {
     "id": "D08-009.1",
     "minutes": 5,
-    "action": "核对 apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView，读取前置产物",
+    "action": "核对 apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -14190,7 +14190,7 @@
   "cardPath": "tasks/D08/D08-009.md"
  },
  "D08-010": {
-  "anchor": "apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView",
+  "anchor": "apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView",
   "parallel": [
    "D01-013",
    "D02-010",
@@ -14283,7 +14283,7 @@
    {
     "id": "D08-010.1",
     "minutes": 5,
-    "action": "核对 apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView，读取前置产物",
+    "action": "核对 apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -14326,7 +14326,7 @@
   "cardPath": "tasks/D08/D08-010.md"
  },
  "D08-011": {
-  "anchor": "apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView",
+  "anchor": "apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView",
   "parallel": [
    "D01-014",
    "D02-011",
@@ -14419,7 +14419,7 @@
    {
     "id": "D08-011.1",
     "minutes": 5,
-    "action": "核对 apps/web/src/pages/shell/chat/message-view.tsx:106 · MessageView，读取前置产物",
+    "action": "核对 apps/web/src/pages/shell/chat/message-view.tsx:108 · MessageView，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -14462,7 +14462,7 @@
   "cardPath": "tasks/D08/D08-011.md"
  },
  "D08-012": {
-  "anchor": "apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions",
+  "anchor": "apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions",
   "parallel": [
    "D01-015",
    "D02-012",
@@ -14517,7 +14517,7 @@
    {
     "id": "D08-012.1",
     "minutes": 5,
-    "action": "核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions，读取前置产物",
+    "action": "核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -14560,7 +14560,7 @@
   "cardPath": "tasks/D08/D08-012.md"
  },
  "D08-013": {
-  "anchor": "apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions",
+  "anchor": "apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions",
   "parallel": [
    "D01-016",
    "D02-013",
@@ -14615,7 +14615,7 @@
    {
     "id": "D08-013.1",
     "minutes": 5,
-    "action": "核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions，读取前置产物",
+    "action": "核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -14658,7 +14658,7 @@
   "cardPath": "tasks/D08/D08-013.md"
  },
  "D08-014": {
-  "anchor": "apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions",
+  "anchor": "apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions",
   "parallel": [
    "D01-017",
    "D02-014",
@@ -14713,7 +14713,7 @@
    {
     "id": "D08-014.1",
     "minutes": 5,
-    "action": "核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:89 · useComposerActions，读取前置产物",
+    "action": "核对 apps/web/src/pages/shell/composer/use-composer-actions.ts:90 · useComposerActions，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -15639,7 +15639,7 @@
   "context": "会话路由、视图选中态、本机目录授权分开记录。D08 保留聊天 Runtime，D06 提供控制能力。",
   "fields": "workspaceRef,grantState",
   "negative": "目录失效时引导重新选择",
-  "output": "绑定工作区新会话入口。新会话携带工作区别名引用，授权失效进入重选。",
+  "output": "绑定工作区新会话入口。新会话携带工作区别名引用，授权失效进入重选。 同时声明可选目录选择方法，旧桌面和 Web 继续用原入口。",
   "priority": "P0",
   "group": "D09.newchat",
   "focus": "D09.newchat",
@@ -15674,13 +15674,13 @@
     "id": "D09-012.1",
     "minutes": 5,
     "action": "核对 apps/web/src/pages/shell/use-shell-navigation.ts:18 · useShellNavigation，读取前置产物",
-    "result": "标出本卡的唯一写入文件和输入来源"
+    "result": "确认主文件、关联文件及现有接口"
    },
    {
     "id": "D09-012.2",
     "minutes": 10,
-    "action": "从正例取出 workspaceRef,grantState，对齐既有类型，标出只读来源",
-    "result": "列出由调用方提供与后端派生的值"
+    "action": "在 RakazoDesktop.device 下声明可选的 pickWorkspaceDirectory 方法。由主进程确定身份和目录，不接受路径",
+    "result": "无参数，异步返回 {workspaceRef, alias} 或 null，旧桌面缺少方法时仍可打开普通会话"
    },
    {
     "id": "D09-012.3",
@@ -15713,7 +15713,10 @@
   "budget": "撤权后连续点击 3 次，创建 1 个绑定旧目录的会话或向网页传递 1 条绝对路径即失败。",
   "manual": false,
   "check": "pnpm exec tsc --noEmit -p apps/web/tsconfig.json",
-  "cardPath": "tasks/D09/D09-012.md"
+  "cardPath": "tasks/D09/D09-012.md",
+  "companions": [
+   "packages/contracts/src/clients/desktop.ts"
+  ]
  },
  "D09-013": {
   "anchor": "apps/web/src/pages/shell/use-shell-navigation.ts:18 · useShellNavigation",
@@ -16559,7 +16562,7 @@
   "cardPath": "tasks/D09/D09-020.md"
  },
  "D10-009": {
-  "anchor": "apps/mobile/components/thread/message-row.tsx:149 · MessageRow",
+  "anchor": "apps/mobile/components/thread/message-row.tsx:150 · MessageRow",
   "parallel": [
    "D01-012",
    "D02-009",
@@ -16623,7 +16626,7 @@
    {
     "id": "D10-009.1",
     "minutes": 5,
-    "action": "核对 apps/mobile/components/thread/message-row.tsx:149 · MessageRow，读取前置产物",
+    "action": "核对 apps/mobile/components/thread/message-row.tsx:150 · MessageRow，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -16666,7 +16669,7 @@
   "cardPath": "tasks/D10/D10-009.md"
  },
  "D10-010": {
-  "anchor": "apps/mobile/components/thread/message-row.tsx:149 · MessageRow",
+  "anchor": "apps/mobile/components/thread/message-row.tsx:150 · MessageRow",
   "parallel": [
    "D01-013",
    "D02-010",
@@ -16730,7 +16733,7 @@
    {
     "id": "D10-010.1",
     "minutes": 5,
-    "action": "核对 apps/mobile/components/thread/message-row.tsx:149 · MessageRow，读取前置产物",
+    "action": "核对 apps/mobile/components/thread/message-row.tsx:150 · MessageRow，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -16773,7 +16776,7 @@
   "cardPath": "tasks/D10/D10-010.md"
  },
  "D10-011": {
-  "anchor": "apps/mobile/components/thread/message-row.tsx:149 · MessageRow",
+  "anchor": "apps/mobile/components/thread/message-row.tsx:150 · MessageRow",
   "parallel": [
    "D01-014",
    "D02-011",
@@ -16837,7 +16840,7 @@
    {
     "id": "D10-011.1",
     "minutes": 5,
-    "action": "核对 apps/mobile/components/thread/message-row.tsx:149 · MessageRow，读取前置产物",
+    "action": "核对 apps/mobile/components/thread/message-row.tsx:150 · MessageRow，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -17830,8 +17833,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在空会话发送问候，令当前回合返回 reply，再在决策入口把目标替换为空白。",
-  "evidence": "记录路由返回值和本轮新增计划数，确认问候可直接回复，空白目标无可执行路由。对比原入口和候选路径，附调用次数。",
+  "exercise": "从包的公共入口导入命令与事件，分别送入旧线程消息和带版本的暂停命令，比较解析投影",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。旧样本和新样本各读两次，解析失败和重复事件均为零",
   "budget": "旧样本和新样本各读两次，解析失败和重复事件均为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
@@ -17854,7 +17857,7 @@
   "context": "消息有效性与是否需要规划是两次独立判定。D03 核对模型候选值，D05 核对旧事件兼容。",
   "fields": "resolveReplyIntent、checkStepDependencies、compareThreadCursor、encodeMemberRequestKey",
   "negative": "从旧线程消息移除扩展字段，旧消费者仍能读取正文",
-  "output": "复核 D01.intent 在接入前后的行为。记录路由返回值和本轮新增计划数，确认问候可直接回复，空白目标无可执行路由。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D01.intent 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。旧样本和新样本各读两次，解析失败和重复事件均为零",
   "priority": "P0",
   "group": "D01.M1",
   "focus": "D01.intent",
@@ -17901,7 +17904,7 @@
    {
     "id": "D01-022.3",
     "minutes": 10,
-    "action": "在空会话发送问候，令当前回合返回 reply，再在决策入口把目标替换为空白",
+    "action": "从包的公共入口导入命令与事件，分别送入旧线程消息和带版本的暂停命令，比较解析投影",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -17924,15 +17927,15 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在空会话发送问候，令当前回合返回 reply，再在决策入口把目标替换为空白。",
-  "evidence": "记录路由返回值和本轮新增计划数，确认问候可直接回复，空白目标无可执行路由。对比原入口和候选路径，附调用次数。",
+  "exercise": "从包的公共入口导入命令与事件，分别送入旧线程消息和带版本的暂停命令，比较解析投影",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。旧样本和新样本各读两次，解析失败和重复事件均为零",
   "budget": "旧样本和新样本各读两次，解析失败和重复事件均为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
   "cardPath": "tasks/D01/D01-022.md"
  },
  "D02-021": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-021",
    "D03-021",
@@ -17994,7 +17997,7 @@
    {
     "id": "D02-021.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -18029,15 +18032,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在共享会话保存一次发送回执，模拟首次应答丢失后由原成员重试，再由同空间另一成员查询相同 nonce。",
-  "evidence": "按线程和 nonce 清点 Message 行，核对原发送者看到原任务与序号，另一人看不到该回执。对比原入口和候选路径，附调用次数。",
+  "exercise": "在隔离库中直接提交两次相同发送事务，再让另一成员共享同一个运行，核对返回的根任务和消息归属",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同成员同 nonce 并发两次，根 Task 至多一条",
   "budget": "同成员同 nonce 并发两次，根 Task 至多一条",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
   "cardPath": "tasks/D02/D02-021.md"
  },
  "D02-022": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-022",
    "D03-022",
@@ -18053,7 +18056,7 @@
   "context": "消息回执、根任务键、实际执行者不能用一个 runId 代替。D04 使用绑定关系，D05 在重发时返回原回执。",
   "fields": "findMemberSendReceipt、findOwnedRootTask、writeFencedCheckpoint、readThreadEventPage",
   "negative": "合并到别人的执行时不能将对方的任务挂给发送人",
-  "output": "复核 D02.receipt 在接入前后的行为。按线程和 nonce 清点 Message 行，核对原发送者看到原任务与序号，另一人看不到该回执。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D02.receipt 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。同成员同 nonce 并发两次，根 Task 至多一条",
   "priority": "P0",
   "group": "D02.M1",
   "focus": "D02.receipt",
@@ -18099,7 +18102,7 @@
    {
     "id": "D02-022.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -18111,7 +18114,7 @@
    {
     "id": "D02-022.3",
     "minutes": 10,
-    "action": "在共享会话保存一次发送回执，模拟首次应答丢失后由原成员重试，再由同空间另一成员查询相同 nonce",
+    "action": "在隔离库中直接提交两次相同发送事务，再让另一成员共享同一个运行，核对返回的根任务和消息归属",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -18134,8 +18137,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在共享会话保存一次发送回执，模拟首次应答丢失后由原成员重试，再由同空间另一成员查询相同 nonce。",
-  "evidence": "按线程和 nonce 清点 Message 行，核对原发送者看到原任务与序号，另一人看不到该回执。对比原入口和候选路径，附调用次数。",
+  "exercise": "在隔离库中直接提交两次相同发送事务，再让另一成员共享同一个运行，核对返回的根任务和消息归属",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同成员同 nonce 并发两次，根 Task 至多一条",
   "budget": "同成员同 nonce 并发两次，根 Task 至多一条",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
@@ -18236,8 +18239,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "从空会话发送问候，让测试模型在本轮直接作答，再在模型流打开前取消同样的请求。",
-  "evidence": "按 runId 比对 Pi 请求次数、规划器请求次数与可见回复，正常有一条正文，提前取消没有调用。对比原入口和候选路径，附调用次数。",
+  "exercise": "以相同连接分别提交普通问答与需规划的测试目标。禁用候选能力再提交一次，检查每次模型调用数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。一次问答只启动原有一个模型回合",
   "budget": "一次问答只启动原有一个模型回合",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/turn/super-agent",
@@ -18260,7 +18263,7 @@
   "context": "已取消、尚未调用与外部结果未知分别记录。D04 只消费候选计划，D05 只展示可见输出。",
   "fields": "runDirectReplyTurn、resolvePlannerModel、collectMockPlanStream、decodeCompletePlan",
   "negative": "关闭候选规划，普通问答不得再请求规划模型",
-  "output": "复核 D03.fast 在接入前后的行为。按 runId 比对 Pi 请求次数、规划器请求次数与可见回复，正常有一条正文，提前取消没有调用。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D03.fast 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。一次问答只启动原有一个模型回合",
   "priority": "P0",
   "group": "D03.M1",
   "focus": "D03.fast",
@@ -18315,7 +18318,7 @@
    {
     "id": "D03-022.3",
     "minutes": 10,
-    "action": "从空会话发送问候，让测试模型在本轮直接作答，再在模型流打开前取消同样的请求",
+    "action": "以相同连接分别提交普通问答与需规划的测试目标。禁用候选能力再提交一次，检查每次模型调用数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -18338,8 +18341,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "从空会话发送问候，让测试模型在本轮直接作答，再在模型流打开前取消同样的请求。",
-  "evidence": "按 runId 比对 Pi 请求次数、规划器请求次数与可见回复，正常有一条正文，提前取消没有调用。对比原入口和候选路径，附调用次数。",
+  "exercise": "以相同连接分别提交普通问答与需规划的测试目标。禁用候选能力再提交一次，检查每次模型调用数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。一次问答只启动原有一个模型回合",
   "budget": "一次问答只启动原有一个模型回合",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/turn/super-agent",
@@ -18542,7 +18545,7 @@
   "cardPath": "tasks/D04/D04-022.md"
  },
  "D05-021": {
-  "anchor": "apps/api/src/routes/threads.ts:124 · threadsRoutes",
+  "anchor": "apps/api/src/routes/threads.ts:123 · threadsRoutes",
   "parallel": [
    "D01-021",
    "D02-021",
@@ -18609,7 +18612,7 @@
    {
     "id": "D05-021.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/routes/threads.ts:124 · threadsRoutes，读取前置产物",
+    "action": "核对 apps/api/src/routes/threads.ts:123 · threadsRoutes，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -18644,15 +18647,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "让桌面重连并补读会话，先传第 1、2 条，再从同一起点只给第 1、3 条，确认第 3 条等补读后才显示。",
-  "evidence": "比对补读参数、实际投影序号和保存的游标，完整页到 2，缺口未获过滤说明时停在 1。对比原入口和候选路径，附调用次数。",
+  "exercise": "用已鉴权的测试线程读取入口分别补读 1、2 和 1、3 的事件页，再用另一空间的游标读取。核对响应和缺口位置",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。重放相同序号产生的重复消息为零",
   "budget": "重放相同序号产生的重复消息为零",
   "manual": true,
   "check": "pnpm exec vitest run apps/api/src/threads/super-agent",
   "cardPath": "tasks/D05/D05-021.md"
  },
  "D05-022": {
-  "anchor": "apps/api/src/routes/threads.ts:124 · threadsRoutes",
+  "anchor": "apps/api/src/routes/threads.ts:123 · threadsRoutes",
   "parallel": [
    "D01-022",
    "D02-022",
@@ -18668,7 +18671,7 @@
   "context": "数据库 seq、客户端 through 和单条事件内的帧序号分别标明。D08 与 D10 共享同一份回放数据。",
   "fields": "projectRunStarted、planVisibleEventWindow、appendProjectedTextDelta、resolveSendReceipt",
   "negative": "切换空间再使用旧游标，拒绝读取旧线程内容",
-  "output": "复核 D05.sequence 在接入前后的行为。比对补读参数、实际投影序号和保存的游标，完整页到 2，缺口未获过滤说明时停在 1。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D05.sequence 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。重放相同序号产生的重复消息为零",
   "priority": "P0",
   "group": "D05.M1",
   "focus": "D05.sequence",
@@ -18719,7 +18722,7 @@
    {
     "id": "D05-022.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/routes/threads.ts:124 · threadsRoutes，读取前置产物",
+    "action": "核对 apps/api/src/routes/threads.ts:123 · threadsRoutes，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -18731,7 +18734,7 @@
    {
     "id": "D05-022.3",
     "minutes": 10,
-    "action": "让桌面重连并补读会话，先传第 1、2 条，再从同一起点只给第 1、3 条，确认第 3 条等补读后才显示",
+    "action": "用已鉴权的测试线程读取入口分别补读 1、2 和 1、3 的事件页，再用另一空间的游标读取。核对响应和缺口位置",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -18754,8 +18757,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "让桌面重连并补读会话，先传第 1、2 条，再从同一起点只给第 1、3 条，确认第 3 条等补读后才显示。",
-  "evidence": "比对补读参数、实际投影序号和保存的游标，完整页到 2，缺口未获过滤说明时停在 1。对比原入口和候选路径，附调用次数。",
+  "exercise": "用已鉴权的测试线程读取入口分别补读 1、2 和 1、3 的事件页，再用另一空间的游标读取。核对响应和缺口位置",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。重放相同序号产生的重复消息为零",
   "budget": "重放相同序号产生的重复消息为零",
   "manual": true,
   "check": "pnpm exec vitest run apps/api/src/threads/super-agent",
@@ -18861,8 +18864,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "从任务页启动表单测试桌面，再移除本次创建授权并从空状态重试，观察模拟 SDK 的创建调用。",
-  "evidence": "核对 SDK 收到的模板和毫秒值以及持久化字段名，成功只留 box-form 引用，拒绝后无实例记录。对比原入口和候选路径，附调用次数。",
+  "exercise": "直接向隔离工厂传已获准模板和正超时，再移除模板或授权。记录 SDK 创建次数，释放实例。当前不依赖任务页",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。一次合法创建只分配一个句柄，失效输入分配零个",
   "budget": "一次合法创建只分配一个句柄，失效输入分配零个",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -18885,7 +18888,7 @@
   "context": "SDK 方法存在、实例能力已声明、桌面实测通过分栏记录。D09 只显示已支持的控制，D10 只申请只读预览。",
   "fields": "resolveDesktopProfile、resolveDesktopLifetime、createAuthorizedDesktop、reconnectExistingDesktop",
   "negative": "故意缺少模板，必须在实例请求前停止，旧提供方可用",
-  "output": "复核 D06.create 在接入前后的行为。核对 SDK 收到的模板和毫秒值以及持久化字段名，成功只留 box-form 引用，拒绝后无实例记录。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D06.create 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。一次合法创建只分配一个句柄，失效输入分配零个",
   "priority": "P0",
   "group": "D06.M1",
   "focus": "D06.create",
@@ -18945,7 +18948,7 @@
    {
     "id": "D06-022.3",
     "minutes": 10,
-    "action": "从任务页启动表单测试桌面，再移除本次创建授权并从空状态重试，观察模拟 SDK 的创建调用",
+    "action": "直接向隔离工厂传已获准模板和正超时，再移除模板或授权。记录 SDK 创建次数，释放实例。当前不依赖任务页",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -18968,8 +18971,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "从任务页启动表单测试桌面，再移除本次创建授权并从空状态重试，观察模拟 SDK 的创建调用。",
-  "evidence": "核对 SDK 收到的模板和毫秒值以及持久化字段名，成功只留 box-form 引用，拒绝后无实例记录。对比原入口和候选路径，附调用次数。",
+  "exercise": "直接向隔离工厂传已获准模板和正超时，再移除模板或授权。记录 SDK 创建次数，释放实例。当前不依赖任务页",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。一次合法创建只分配一个句柄，失效输入分配零个",
   "budget": "一次合法创建只分配一个句柄，失效输入分配零个",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -19083,8 +19086,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在测试连接的动作目录导入读取本人资料的条目，移去输入声明后用同一目录键刷新。",
-  "evidence": "比对任务可选动作和输入描述，完整条目含名称、布尔必填项与只读范围，缺声明时旧候选也被移除。对比原入口和候选路径，附调用次数。",
+  "exercise": "把测试网关提供的同名连接和缺少输入声明的动作交给本地描述符，复查目录摘要、选择状态与授权次数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同一配置读取目录两次不得创建新的授权",
   "budget": "同一配置读取目录两次不得创建新的授权",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -19107,7 +19110,7 @@
   "context": "目录可见、账号已授权、当前动作允许必须分别核对。D03 装载声明，D05 隐去凭据，D09 展示授权状态。",
   "fields": "parseCatalogAction、selectMemberConnection、validateActionInput、digestActionRequest",
   "negative": "给同一成员两条同名连接，必须要求选择，不能隐式选择第一条",
-  "output": "复核 D07.catalog 在接入前后的行为。比对任务可选动作和输入描述，完整条目含名称、布尔必填项与只读范围，缺声明时旧候选也被移除。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D07.catalog 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。同一配置读取目录两次不得创建新的授权",
   "priority": "P0",
   "group": "D07.M1",
   "focus": "D07.catalog",
@@ -19175,7 +19178,7 @@
    {
     "id": "D07-022.3",
     "minutes": 10,
-    "action": "在测试连接的动作目录导入读取本人资料的条目，移去输入声明后用同一目录键刷新",
+    "action": "把测试网关提供的同名连接和缺少输入声明的动作交给本地描述符，复查目录摘要、选择状态与授权次数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -19198,8 +19201,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在测试连接的动作目录导入读取本人资料的条目，移去输入声明后用同一目录键刷新。",
-  "evidence": "比对任务可选动作和输入描述，完整条目含名称、布尔必填项与只读范围，缺声明时旧候选也被移除。对比原入口和候选路径，附调用次数。",
+  "exercise": "把测试网关提供的同名连接和缺少输入声明的动作交给本地描述符，复查目录摘要、选择状态与授权次数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同一配置读取目录两次不得创建新的授权",
   "budget": "同一配置读取目录两次不得创建新的授权",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -19504,7 +19507,7 @@
   "context": "会话路由、视图选中态、本机目录授权分开记录。D08 保留聊天 Runtime，D06 提供控制能力。",
   "fields": "resolveWorkbenchPanes、openWorkspaceChat、filterRecentThreads、groupWorkspaceThreads",
   "negative": "目录失效时只能重新选择，不创建隐式新会话",
-  "output": "复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。旧流程保留原入口。",
+  "output": "复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。仅检测到可选的 device.pickWorkspaceDirectory 方法且任务能力启用时显示选目录入口。旧流程保留原入口。",
   "priority": "P0",
   "group": "D09.M1",
   "focus": "D09.groups",
@@ -19577,7 +19580,7 @@
    {
     "id": "D09-021.3",
     "minutes": 15,
-    "action": "复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表",
+    "action": "复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。仅检测到可选的 device.pickWorkspaceDirectory 方法且任务能力启用时显示选目录入口",
     "result": "只改本卡接入点，领域校验保留在原负责层"
    },
    {
@@ -19600,8 +19603,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在侧栏加载有重叠会话的两页记录，让第二个会话先绑定同一目录，再解除绑定。",
-  "evidence": "按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。对比原入口和候选路径，附调用次数。",
+  "exercise": "挂载无桌面桥接能力的浏览器和旧桌面版，确认不能选本地目录。在隔离组件中传入已授权的引用，验证分组与选择后回落",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同一会话在同一分组只出现一次",
   "budget": "同一会话在同一分组只出现一次",
   "manual": true,
   "check": "pnpm exec vitest run apps/web/src/pages/shell/super-agent",
@@ -19624,7 +19627,7 @@
   "context": "会话路由、视图选中态、本机目录授权分开记录。D08 保留聊天 Runtime，D06 提供控制能力。",
   "fields": "resolveWorkbenchPanes、openWorkspaceChat、filterRecentThreads、groupWorkspaceThreads",
   "negative": "目录失效时只能重新选择，不创建隐式新会话",
-  "output": "复核 D09.groups 在接入前后的行为。按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D09.groups 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。同一会话在同一分组只出现一次",
   "priority": "P0",
   "group": "D09.M1",
   "focus": "D09.groups",
@@ -19692,12 +19695,12 @@
     "id": "D09-022.2",
     "minutes": 10,
     "action": "在同一版本复现旧路径与候选路径，检查 apps/web/src/pages/shell/app-rail.tsx",
-    "result": "复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表"
+    "result": "复用导航入口呈现最近会话与工作区分组，窄窗选择后收起列表。仅检测到可选的 device.pickWorkspaceDirectory 方法且任务能力启用时显示选目录入口"
    },
    {
     "id": "D09-022.3",
     "minutes": 10,
-    "action": "在侧栏加载有重叠会话的两页记录，让第二个会话先绑定同一目录，再解除绑定",
+    "action": "挂载无桌面桥接能力的浏览器和旧桌面版，确认不能选本地目录。在隔离组件中传入已授权的引用，验证分组与选择后回落",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -19720,8 +19723,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在侧栏加载有重叠会话的两页记录，让第二个会话先绑定同一目录，再解除绑定。",
-  "evidence": "按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。对比原入口和候选路径，附调用次数。",
+  "exercise": "挂载无桌面桥接能力的浏览器和旧桌面版，确认不能选本地目录。在隔离组件中传入已授权的引用，验证分组与选择后回落",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同一会话在同一分组只出现一次",
   "budget": "同一会话在同一分组只出现一次",
   "manual": true,
   "check": "pnpm exec vitest run apps/web/src/pages/shell/super-agent",
@@ -21131,7 +21134,7 @@
   "cardPath": "tasks/D01/D01-034.md"
  },
  "D02-023": {
-  "anchor": "packages/db/prisma/schema.prisma:1740 · Task",
+  "anchor": "packages/db/prisma/schema.prisma:1744 · Task",
   "parallel": [
    "D01-026",
    "D03-023",
@@ -21186,7 +21189,7 @@
    {
     "id": "D02-023.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:1740 · Task，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:1744 · Task，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -21229,7 +21232,7 @@
   "cardPath": "tasks/D02/D02-023.md"
  },
  "D02-024": {
-  "anchor": "packages/db/prisma/schema.prisma:1740 · Task",
+  "anchor": "packages/db/prisma/schema.prisma:1744 · Task",
   "parallel": [
    "D01-027",
    "D03-024",
@@ -21284,7 +21287,7 @@
    {
     "id": "D02-024.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:1740 · Task，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:1744 · Task，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -21327,7 +21330,7 @@
   "cardPath": "tasks/D02/D02-024.md"
  },
  "D02-025": {
-  "anchor": "packages/db/prisma/schema.prisma:1740 · Task",
+  "anchor": "packages/db/prisma/schema.prisma:1744 · Task",
   "parallel": [
    "D01-028",
    "D03-025",
@@ -21382,7 +21385,7 @@
    {
     "id": "D02-025.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:1740 · Task，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:1744 · Task，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -22004,7 +22007,7 @@
   "cardPath": "tasks/D02/D02-031.md"
  },
  "D02-032": {
-  "anchor": "packages/db/prisma/schema.prisma:2839 · Artifact",
+  "anchor": "packages/db/prisma/schema.prisma:2843 · Artifact",
   "parallel": [
    "D03-032",
    "D04-032",
@@ -22062,7 +22065,7 @@
    {
     "id": "D02-032.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -22105,7 +22108,7 @@
   "cardPath": "tasks/D02/D02-032.md"
  },
  "D02-033": {
-  "anchor": "packages/db/prisma/schema.prisma:2839 · Artifact",
+  "anchor": "packages/db/prisma/schema.prisma:2843 · Artifact",
   "parallel": [
    "D03-033",
    "D04-033",
@@ -22163,7 +22166,7 @@
    {
     "id": "D02-033.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -22206,7 +22209,7 @@
   "cardPath": "tasks/D02/D02-033.md"
  },
  "D02-034": {
-  "anchor": "packages/db/prisma/schema.prisma:2839 · Artifact",
+  "anchor": "packages/db/prisma/schema.prisma:2843 · Artifact",
   "parallel": [
    "D03-034",
    "D04-034",
@@ -22264,7 +22267,7 @@
    {
     "id": "D02-034.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -22874,7 +22877,7 @@
   "cardPath": "tasks/D03/D03-028.md"
  },
  "D03-029": {
-  "anchor": "packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown",
+  "anchor": "packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown",
   "parallel": [
    "D01-032",
    "D02-029",
@@ -22932,7 +22935,7 @@
    {
     "id": "D03-029.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -22975,7 +22978,7 @@
   "cardPath": "tasks/D03/D03-029.md"
  },
  "D03-030": {
-  "anchor": "packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown",
+  "anchor": "packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown",
   "parallel": [
    "D01-033",
    "D02-030",
@@ -23033,7 +23036,7 @@
    {
     "id": "D03-030.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -23076,7 +23079,7 @@
   "cardPath": "tasks/D03/D03-030.md"
  },
  "D03-031": {
-  "anchor": "packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown",
+  "anchor": "packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown",
   "parallel": [
    "D01-034",
    "D02-031",
@@ -23134,7 +23137,7 @@
    {
     "id": "D03-031.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:337 · bindRunShutdown，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/lifecycle/run-attempt.ts:357 · bindRunShutdown，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -24428,7 +24431,7 @@
   "cardPath": "tasks/D04/D04-031.md"
  },
  "D04-032": {
-  "anchor": "packages/db/prisma/schema.prisma:2839 · Artifact",
+  "anchor": "packages/db/prisma/schema.prisma:2843 · Artifact",
   "parallel": [
    "D02-032",
    "D03-032",
@@ -24497,7 +24500,7 @@
    {
     "id": "D04-032.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -24540,7 +24543,7 @@
   "cardPath": "tasks/D04/D04-032.md"
  },
  "D04-033": {
-  "anchor": "packages/db/prisma/schema.prisma:2839 · Artifact",
+  "anchor": "packages/db/prisma/schema.prisma:2843 · Artifact",
   "parallel": [
    "D02-033",
    "D03-033",
@@ -24609,7 +24612,7 @@
    {
     "id": "D04-033.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -24652,7 +24655,7 @@
   "cardPath": "tasks/D04/D04-033.md"
  },
  "D04-034": {
-  "anchor": "packages/db/prisma/schema.prisma:2839 · Artifact",
+  "anchor": "packages/db/prisma/schema.prisma:2843 · Artifact",
   "parallel": [
    "D02-034",
    "D03-034",
@@ -24721,7 +24724,7 @@
    {
     "id": "D04-034.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2839 · Artifact，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2843 · Artifact，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -32091,8 +32094,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在规划器依次送入提取材料的 A 和汇总的 B，第二次让 B 依赖自己。",
-  "evidence": "保存每次通过校验的键序列，在错误列表核对自环指向从零计数的第 1 项，B 未加入已见集合。对比原入口和候选路径，附调用次数。",
+  "exercise": "直接给计划解析器两份步骤列表，先 A 后 B 依赖 A，再把 B 放到 A 前，核对失败位置和派发计数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同图重复解析两次输出序列一致，错误图派发次数为零",
   "budget": "同图重复解析两次输出序列一致，错误图派发次数为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
@@ -32115,7 +32118,7 @@
   "context": "消息有效性与是否需要规划是两次独立判定。D03 核对模型候选值，D05 核对旧事件兼容。",
   "fields": "missingPrerequisites、classifyPlanOutcome、transitionPlanPhase、checkOutputManifest",
   "negative": "提交 B 依赖尚未出现的 A，必须在创建子运行之前拒绝",
-  "output": "复核 D01.graph 在接入前后的行为。保存每次通过校验的键序列，在错误列表核对自环指向从零计数的第 1 项，B 未加入已见集合。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D01.graph 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。同图重复解析两次输出序列一致，错误图派发次数为零",
   "priority": "P0",
   "group": "D01.M2",
   "focus": "D01.graph",
@@ -32179,7 +32182,7 @@
    {
     "id": "D01-036.3",
     "minutes": 10,
-    "action": "在规划器依次送入提取材料的 A 和汇总的 B，第二次让 B 依赖自己",
+    "action": "直接给计划解析器两份步骤列表，先 A 后 B 依赖 A，再把 B 放到 A 前，核对失败位置和派发计数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -32202,8 +32205,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在规划器依次送入提取材料的 A 和汇总的 B，第二次让 B 依赖自己。",
-  "evidence": "保存每次通过校验的键序列，在错误列表核对自环指向从零计数的第 1 项，B 未加入已见集合。对比原入口和候选路径，附调用次数。",
+  "exercise": "直接给计划解析器两份步骤列表，先 A 后 B 依赖 A，再把 B 放到 A 前，核对失败位置和派发计数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同图重复解析两次输出序列一致，错误图派发次数为零",
   "budget": "同图重复解析两次输出序列一致，错误图派发次数为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
@@ -32303,8 +32306,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "让两个执行者同时领取第 2 版计划的报价步骤，再使用旧版步骤键向同一计划头请求委派。",
-  "evidence": "按任务、计划代数和步骤键核对 AgentStep.childRunId、helper 的 Run 和卡片，正例两次返回同一运行，旧版没有新行。对比原入口和候选路径，附调用次数。",
+  "exercise": "对同一个步骤键并发请求两个 helper，再让一笔事务在绑定后回滚，对比子运行、绑定和唤醒行",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同键双写后仅一条有效绑定和一个子运行",
   "budget": "同键双写后仅一条有效绑定和一个子运行",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
@@ -32327,7 +32330,7 @@
   "context": "消息回执、根任务键、实际执行者不能用一个 runId 代替。D04 使用绑定关系，D05 在重发时返回原回执。",
   "fields": "insertInitialPlan、bindPlanStepRun、storeChildTerminalState、readThreadArtifactDigest",
   "negative": "在绑定完成前模拟回滚，不留下独立的子任务和唤醒",
-  "output": "复核 D02.step 在接入前后的行为。按任务、计划代数和步骤键核对 AgentStep.childRunId、helper 的 Run 和卡片，正例两次返回同一运行，旧版没有新行。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D02.step 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。同键双写后仅一条有效绑定和一个子运行",
   "priority": "P0",
   "group": "D02.M2",
   "focus": "D02.step",
@@ -32381,7 +32384,7 @@
    {
     "id": "D02-036.3",
     "minutes": 10,
-    "action": "让两个执行者同时领取第 2 版计划的报价步骤，再使用旧版步骤键向同一计划头请求委派",
+    "action": "对同一个步骤键并发请求两个 helper，再让一笔事务在绑定后回滚，对比子运行、绑定和唤醒行",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -32404,15 +32407,15 @@
    }
   ],
   "mode": "新建",
-  "exercise": "让两个执行者同时领取第 2 版计划的报价步骤，再使用旧版步骤键向同一计划头请求委派。",
-  "evidence": "按任务、计划代数和步骤键核对 AgentStep.childRunId、helper 的 Run 和卡片，正例两次返回同一运行，旧版没有新行。对比原入口和候选路径，附调用次数。",
+  "exercise": "对同一个步骤键并发请求两个 helper，再让一笔事务在绑定后回滚，对比子运行、绑定和唤醒行",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同键双写后仅一条有效绑定和一个子运行",
   "budget": "同键双写后仅一条有效绑定和一个子运行",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
   "cardPath": "tasks/D02/D02-036.md"
  },
  "D03-035": {
-  "anchor": "packages/adapters/src/runs/assembly/run-assembly-context.ts:306 · buildTurnPrompt",
+  "anchor": "packages/adapters/src/runs/assembly/run-assembly-context.ts:308 · buildTurnPrompt",
   "parallel": [
    "D01-035",
    "D02-035",
@@ -32475,7 +32478,7 @@
    {
     "id": "D03-035.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:306 · buildTurnPrompt，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:308 · buildTurnPrompt，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -32518,7 +32521,7 @@
   "cardPath": "tasks/D03/D03-035.md"
  },
  "D03-036": {
-  "anchor": "packages/adapters/src/runs/assembly/run-assembly-context.ts:306 · buildTurnPrompt",
+  "anchor": "packages/adapters/src/runs/assembly/run-assembly-context.ts:308 · buildTurnPrompt",
   "parallel": [
    "D01-036",
    "D02-036",
@@ -32581,7 +32584,7 @@
    {
     "id": "D03-036.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:306 · buildTurnPrompt，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-context.ts:308 · buildTurnPrompt，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -32974,8 +32977,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "给三份资料各派一项提取，在父会话送入第一项完成通知，再重置进度并换成上版计划的迟到通知。",
-  "evidence": "逐字段核对父会话快照和步骤计数，现版显示 1/3，旧版保持 0/3，两次都查不到子会话标识和草稿。对比原入口和候选路径，附调用次数。",
+  "exercise": "从同一快照入口读取三步进度，把必要项改为失败后重读。核对可见完成数、产物引用和客户端请求数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。三项任务读取时不得为每个子项再发客户端请求",
   "budget": "三项任务读取时不得为每个子项再发客户端请求",
   "manual": true,
   "check": "pnpm exec vitest run apps/api/src/threads/super-agent",
@@ -32998,7 +33001,7 @@
   "context": "数据库 seq、客户端 through 和单条事件内的帧序号分别标明。D08 与 D10 共享同一份回放数据。",
   "fields": "projectPlanProgress、projectTerminalRunError、submitVersionedCancellation、projectReportCompletion",
   "negative": "把一个步骤替换为失败，摘要显示未完成且无空报告链接",
-  "output": "复核 D05.progress 在接入前后的行为。逐字段核对父会话快照和步骤计数，现版显示 1/3，旧版保持 0/3，两次都查不到子会话标识和草稿。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D05.progress 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。三项任务读取时不得为每个子项再发客户端请求",
   "priority": "P0",
   "group": "D05.M2",
   "focus": "D05.progress",
@@ -33061,7 +33064,7 @@
    {
     "id": "D05-036.3",
     "minutes": 10,
-    "action": "给三份资料各派一项提取，在父会话送入第一项完成通知，再重置进度并换成上版计划的迟到通知",
+    "action": "从同一快照入口读取三步进度，把必要项改为失败后重读。核对可见完成数、产物引用和客户端请求数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -33084,8 +33087,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "给三份资料各派一项提取，在父会话送入第一项完成通知，再重置进度并换成上版计划的迟到通知。",
-  "evidence": "逐字段核对父会话快照和步骤计数，现版显示 1/3，旧版保持 0/3，两次都查不到子会话标识和草稿。对比原入口和候选路径，附调用次数。",
+  "exercise": "从同一快照入口读取三步进度，把必要项改为失败后重读。核对可见完成数、产物引用和客户端请求数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。三项任务读取时不得为每个子项再发客户端请求",
   "budget": "三项任务读取时不得为每个子项再发客户端请求",
   "manual": true,
   "check": "pnpm exec vitest run apps/api/src/threads/super-agent",
@@ -33210,8 +33213,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在成果预览中下载分块报告，先送 6 字节，再让第二块把累计长度推到 9 字节并保留第三块待取。",
-  "evidence": "比对读取块数与临时目录清单，正常报告长度为 6，超限在第 2 块取消读取并清除未完成文件。对比原入口和候选路径，附调用次数。",
+  "exercise": "从隔离工厂得到文件读取接口，先送 6 字节分块，再超过 8 字节上限。观察停止读取、部分文件清理和发布次数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。完整小文件只读取一遍，超限发布零次",
   "budget": "完整小文件只读取一遍，超限发布零次",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -33234,7 +33237,7 @@
   "context": "SDK 方法存在、实例能力已声明、桌面实测通过分栏记录。D09 只显示已支持的控制，D10 只申请只读预览。",
   "fields": "checkDesktopWriter、classifyDesktopFailure、releaseOwnedDesktop、streamDesktopReport",
   "negative": "在上限处再增加一个字节，不能发布残件",
-  "output": "复核 D06.file 在接入前后的行为。比对读取块数与临时目录清单，正常报告长度为 6，超限在第 2 块取消读取并清除未完成文件。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D06.file 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。完整小文件只读取一遍，超限发布零次",
   "priority": "P0",
   "group": "D06.M2",
   "focus": "D06.file",
@@ -33313,7 +33316,7 @@
    {
     "id": "D06-036.3",
     "minutes": 10,
-    "action": "在成果预览中下载分块报告，先送 6 字节，再让第二块把累计长度推到 9 字节并保留第三块待取",
+    "action": "从隔离工厂得到文件读取接口，先送 6 字节分块，再超过 8 字节上限。观察停止读取、部分文件清理和发布次数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -33336,8 +33339,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在成果预览中下载分块报告，先送 6 字节，再让第二块把累计长度推到 9 字节并保留第三块待取。",
-  "evidence": "比对读取块数与临时目录清单，正常报告长度为 6，超限在第 2 块取消读取并清除未完成文件。对比原入口和候选路径，附调用次数。",
+  "exercise": "从隔离工厂得到文件读取接口，先送 6 字节分块，再超过 8 字节上限。观察停止读取、部分文件清理和发布次数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。完整小文件只读取一遍，超限发布零次",
   "budget": "完整小文件只读取一遍，超限发布零次",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -33443,8 +33446,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在已授权的本地连接点读取本人资料，让测试传输层截获请求，再禁用连接并重复查询。",
-  "evidence": "核对传输层的请求数、方法、目录动作路径和 input 外层对象，启用时各匹配一次，禁用后没有新请求。对比原入口和候选路径，附调用次数。",
+  "exercise": "直接用隔离 ConnectorProvider 调用一次获准的只读动作，随后返回 401。比对请求次数与需要重连的结果",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。每个合法只读请求只有一次网络调用，过期后无循环重试",
   "budget": "每个合法只读请求只有一次网络调用，过期后无循环重试",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -33467,7 +33470,7 @@
   "context": "目录可见、账号已授权、当前动作允许必须分别核对。D03 装载声明，D05 隐去凭据，D09 展示授权状态。",
   "fields": "buildReadActionRequest、mapExpiredAuthorization、resolveCancelledAction、projectActionResult",
   "negative": "模拟 401 后需要重新连接，不回放未知写",
-  "output": "复核 D07.read 在接入前后的行为。核对传输层的请求数、方法、目录动作路径和 input 外层对象，启用时各匹配一次，禁用后没有新请求。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D07.read 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。每个合法只读请求只有一次网络调用，过期后无循环重试",
   "priority": "P0",
   "group": "D07.M2",
   "focus": "D07.read",
@@ -33527,7 +33530,7 @@
    {
     "id": "D07-036.3",
     "minutes": 10,
-    "action": "在已授权的本地连接点读取本人资料，让测试传输层截获请求，再禁用连接并重复查询",
+    "action": "直接用隔离 ConnectorProvider 调用一次获准的只读动作，随后返回 401。比对请求次数与需要重连的结果",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -33550,8 +33553,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在已授权的本地连接点读取本人资料，让测试传输层截获请求，再禁用连接并重复查询。",
-  "evidence": "核对传输层的请求数、方法、目录动作路径和 input 外层对象，启用时各匹配一次，禁用后没有新请求。对比原入口和候选路径，附调用次数。",
+  "exercise": "直接用隔离 ConnectorProvider 调用一次获准的只读动作，随后返回 401。比对请求次数与需要重连的结果",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。每个合法只读请求只有一次网络调用，过期后无循环重试",
   "budget": "每个合法只读请求只有一次网络调用，过期后无循环重试",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -35278,7 +35281,7 @@
   "cardPath": "tasks/D01/D01-048.md"
  },
  "D02-037": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:631 · answerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:622 · answerRunInput",
   "parallel": [
    "D01-040",
    "D03-037",
@@ -35335,7 +35338,7 @@
    {
     "id": "D02-037.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -35378,7 +35381,7 @@
   "cardPath": "tasks/D02/D02-037.md"
  },
  "D02-038": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:631 · answerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:622 · answerRunInput",
   "parallel": [
    "D01-041",
    "D03-038",
@@ -35435,7 +35438,7 @@
    {
     "id": "D02-038.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -35478,7 +35481,7 @@
   "cardPath": "tasks/D02/D02-038.md"
  },
  "D02-039": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:631 · answerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:622 · answerRunInput",
   "parallel": [
    "D01-042",
    "D03-039",
@@ -35535,7 +35538,7 @@
    {
     "id": "D02-039.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -36736,7 +36739,7 @@
   "cardPath": "tasks/D03/D03-039.md"
  },
  "D03-040": {
-  "anchor": "packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects",
+  "anchor": "packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects",
   "parallel": [
    "D01-043",
    "D02-040",
@@ -36795,7 +36798,7 @@
    {
     "id": "D03-040.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -36838,7 +36841,7 @@
   "cardPath": "tasks/D03/D03-040.md"
  },
  "D03-041": {
-  "anchor": "packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects",
+  "anchor": "packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects",
   "parallel": [
    "D01-044",
    "D02-041",
@@ -36897,7 +36900,7 @@
    {
     "id": "D03-041.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -36940,7 +36943,7 @@
   "cardPath": "tasks/D03/D03-041.md"
  },
  "D03-042": {
-  "anchor": "packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects",
+  "anchor": "packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects",
   "parallel": [
    "D01-045",
    "D02-042",
@@ -36999,7 +37002,7 @@
    {
     "id": "D03-042.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-context.ts:699 · restoreTurnCheckpointEffects，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-context.ts:700 · restoreTurnCheckpointEffects，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -37327,7 +37330,7 @@
   "cardPath": "tasks/D03/D03-045.md"
  },
  "D03-046": {
-  "anchor": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools",
+  "anchor": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools",
   "parallel": [
    "D02-046",
    "D04-046",
@@ -37388,7 +37391,7 @@
    {
     "id": "D03-046.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools，读取前置产物",
+    "action": "核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -37431,7 +37434,7 @@
   "cardPath": "tasks/D03/D03-046.md"
  },
  "D03-047": {
-  "anchor": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools",
+  "anchor": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools",
   "parallel": [
    "D02-047",
    "D04-047",
@@ -37492,7 +37495,7 @@
    {
     "id": "D03-047.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools，读取前置产物",
+    "action": "核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -37535,7 +37538,7 @@
   "cardPath": "tasks/D03/D03-047.md"
  },
  "D03-048": {
-  "anchor": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools",
+  "anchor": "packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools",
   "parallel": [
    "D02-048",
    "D04-048",
@@ -37596,7 +37599,7 @@
    {
     "id": "D03-048.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:167 · namedAgentTools，读取前置产物",
+    "action": "核对 packages/adapters/src/runtime/pi/tools/pi-runtime-tools.ts:190 · namedAgentTools，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -37639,7 +37642,7 @@
   "cardPath": "tasks/D03/D03-048.md"
  },
  "D04-037": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput",
   "parallel": [
    "D01-040",
    "D02-037",
@@ -37700,7 +37703,7 @@
    {
     "id": "D04-037.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -37743,7 +37746,7 @@
   "cardPath": "tasks/D04/D04-037.md"
  },
  "D04-038": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput",
   "parallel": [
    "D01-041",
    "D02-038",
@@ -37804,7 +37807,7 @@
    {
     "id": "D04-038.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -37847,7 +37850,7 @@
   "cardPath": "tasks/D04/D04-038.md"
  },
  "D04-039": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput",
   "parallel": [
    "D01-042",
    "D02-039",
@@ -37908,7 +37911,7 @@
    {
     "id": "D04-039.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:886 · pauseRunForInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:877 · pauseRunForInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -39250,7 +39253,7 @@
   "cardPath": "tasks/D05/D05-039.md"
  },
  "D05-040": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:631 · answerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:622 · answerRunInput",
   "parallel": [
    "D01-043",
    "D02-040",
@@ -39303,7 +39306,7 @@
    {
     "id": "D05-040.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -39346,7 +39349,7 @@
   "cardPath": "tasks/D05/D05-040.md"
  },
  "D05-041": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:631 · answerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:622 · answerRunInput",
   "parallel": [
    "D01-044",
    "D02-041",
@@ -39399,7 +39402,7 @@
    {
     "id": "D05-041.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -39442,7 +39445,7 @@
   "cardPath": "tasks/D05/D05-041.md"
  },
  "D05-042": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:631 · answerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:622 · answerRunInput",
   "parallel": [
    "D01-045",
    "D02-042",
@@ -39495,7 +39498,7 @@
    {
     "id": "D05-042.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:631 · answerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:622 · answerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -39829,7 +39832,7 @@
   "cardPath": "tasks/D05/D05-045.md"
  },
  "D05-046": {
-  "anchor": "packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult",
+  "anchor": "packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult",
   "parallel": [
    "D02-046",
    "D03-046",
@@ -39889,7 +39892,7 @@
    {
     "id": "D05-046.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -39932,7 +39935,7 @@
   "cardPath": "tasks/D05/D05-046.md"
  },
  "D05-047": {
-  "anchor": "packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult",
+  "anchor": "packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult",
   "parallel": [
    "D02-047",
    "D03-047",
@@ -39992,7 +39995,7 @@
    {
     "id": "D05-047.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -40035,7 +40038,7 @@
   "cardPath": "tasks/D05/D05-047.md"
  },
  "D05-048": {
-  "anchor": "packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult",
+  "anchor": "packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult",
   "parallel": [
    "D02-048",
    "D03-048",
@@ -40095,7 +40098,7 @@
    {
     "id": "D05-048.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/turn/tool-step-calls.ts:185 · keepToolStepResult，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/turn/tool-step-calls.ts:186 · keepToolStepResult，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -42178,7 +42181,7 @@
   "cardPath": "tasks/D07/D07-042.md"
  },
  "D07-043": {
-  "anchor": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities",
+  "anchor": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities",
   "parallel": [
    "D01-046",
    "D02-043",
@@ -42237,7 +42240,7 @@
    {
     "id": "D07-043.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -42280,7 +42283,7 @@
   "cardPath": "tasks/D07/D07-043.md"
  },
  "D07-044": {
-  "anchor": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities",
+  "anchor": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities",
   "parallel": [
    "D01-047",
    "D02-044",
@@ -42339,7 +42342,7 @@
    {
     "id": "D07-044.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -42382,7 +42385,7 @@
   "cardPath": "tasks/D07/D07-044.md"
  },
  "D07-045": {
-  "anchor": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities",
+  "anchor": "packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities",
   "parallel": [
    "D01-048",
    "D02-045",
@@ -42441,7 +42444,7 @@
    {
     "id": "D07-045.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:468 · resolveRunCapabilities，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/assembly/run-assembly-capabilities.ts:469 · resolveRunCapabilities，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -46252,7 +46255,7 @@
   "cardPath": "tasks/D10/D10-048.md"
  },
  "D01-049": {
-  "anchor": "packages/contracts/src/threads/threads-rpc.ts:53 · CardAnswer",
+  "anchor": "packages/contracts/src/threads/threads-rpc.ts:56 · CardAnswer",
   "parallel": [
    "D02-049",
    "D03-049",
@@ -46315,7 +46318,7 @@
    {
     "id": "D01-049.1",
     "minutes": 5,
-    "action": "核对 packages/contracts/src/threads/threads-rpc.ts:53 · CardAnswer，读取前置产物",
+    "action": "核对 packages/contracts/src/threads/threads-rpc.ts:56 · CardAnswer，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -46350,15 +46353,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "从手机提交写入说明的第 3 版批准，再在相同待批状态下提交网页缓存的第 2 版批准。",
-  "evidence": "截取服务端比对后的版本与允许标志，核对旧批准保留第 3 版待批状态且未触发工具。对比原入口和候选路径，附调用次数。",
+  "exercise": "向决策解析入口依次传入匹配版本的批准、明确拒绝和旧版本批准，比对可消费的决定数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。重放旧版本不得生成第二个可消费的决定",
   "budget": "重放旧版本不得生成第二个可消费的决定",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
   "cardPath": "tasks/D01/D01-049.md"
  },
  "D01-050": {
-  "anchor": "packages/contracts/src/threads/threads-rpc.ts:53 · CardAnswer",
+  "anchor": "packages/contracts/src/threads/threads-rpc.ts:56 · CardAnswer",
   "parallel": [
    "D02-050",
    "D03-050",
@@ -46374,7 +46377,7 @@
   "context": "消息有效性与是否需要规划是两次独立判定。D03 核对模型候选值，D05 核对旧事件兼容。",
   "fields": "matchEffectConsent、mergeTaskVersion、deriveDesktopPanels、filterActionsByScope",
   "negative": "显式拒绝 false 仍为有效决定，遗漏目标的同意无效",
-  "output": "复核 D01.consent 在接入前后的行为。截取服务端比对后的版本与允许标志，核对旧批准保留第 3 版待批状态且未触发工具。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D01.consent 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。重放旧版本不得生成第二个可消费的决定",
   "priority": "P0",
   "group": "D01.M3",
   "focus": "D01.consent",
@@ -46421,7 +46424,7 @@
    {
     "id": "D01-050.1",
     "minutes": 5,
-    "action": "核对 packages/contracts/src/threads/threads-rpc.ts:53 · CardAnswer，读取前置产物",
+    "action": "核对 packages/contracts/src/threads/threads-rpc.ts:56 · CardAnswer，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -46433,7 +46436,7 @@
    {
     "id": "D01-050.3",
     "minutes": 10,
-    "action": "从手机提交写入说明的第 3 版批准，再在相同待批状态下提交网页缓存的第 2 版批准",
+    "action": "向决策解析入口依次传入匹配版本的批准、明确拒绝和旧版本批准，比对可消费的决定数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -46456,15 +46459,15 @@
    }
   ],
   "mode": "新建",
-  "exercise": "从手机提交写入说明的第 3 版批准，再在相同待批状态下提交网页缓存的第 2 版批准。",
-  "evidence": "截取服务端比对后的版本与允许标志，核对旧批准保留第 3 版待批状态且未触发工具。对比原入口和候选路径，附调用次数。",
+  "exercise": "向决策解析入口依次传入匹配版本的批准、明确拒绝和旧版本批准，比对可消费的决定数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。重放旧版本不得生成第二个可消费的决定",
   "budget": "重放旧版本不得生成第二个可消费的决定",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
   "cardPath": "tasks/D01/D01-050.md"
  },
  "D02-049": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:228 · commitAnswerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:202 · commitAnswerRunInput",
   "parallel": [
    "D01-049",
    "D03-049",
@@ -46526,7 +46529,7 @@
    {
     "id": "D02-049.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:228 · commitAnswerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:202 · commitAnswerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -46561,15 +46564,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "网页和手机同时打开第 1 版写入请求，先提交网页批准，再让手机带着旧版本提交同一决定。",
-  "evidence": "检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。对比原入口和候选路径，附调用次数。",
+  "exercise": "两个数据库连接以同一版本提交决定，其中一轮在登记备份后回滚。分别查决定、收件记录与备份行",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。两端批准同一版本，消费次数为一，失败提交外发为零",
   "budget": "两端批准同一版本，消费次数为一，失败提交外发为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
   "cardPath": "tasks/D02/D02-049.md"
  },
  "D02-050": {
-  "anchor": "packages/db/src/threads/thread-ask.ts:228 · commitAnswerRunInput",
+  "anchor": "packages/db/src/threads/thread-ask.ts:202 · commitAnswerRunInput",
   "parallel": [
    "D01-050",
    "D03-050",
@@ -46585,7 +46588,7 @@
   "context": "消息回执、根任务键、实际执行者不能用一个 runId 代替。D04 使用绑定关系，D05 在重发时返回原回执。",
   "fields": "consumePendingDecision、findActiveDirectChildren、recordInboxSourceEvent、selectDueRoutine",
   "negative": "让提交回滚，审批、收件行和备份都不可见",
-  "output": "复核 D02.decide 在接入前后的行为。检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D02.decide 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。两端批准同一版本，消费次数为一，失败提交外发为零",
   "priority": "P0",
   "group": "D02.M3",
   "focus": "D02.decide",
@@ -46631,7 +46634,7 @@
    {
     "id": "D02-050.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/threads/thread-ask.ts:228 · commitAnswerRunInput，读取前置产物",
+    "action": "核对 packages/db/src/threads/thread-ask.ts:202 · commitAnswerRunInput，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -46643,7 +46646,7 @@
    {
     "id": "D02-050.3",
     "minutes": 10,
-    "action": "网页和手机同时打开第 1 版写入请求，先提交网页批准，再让手机带着旧版本提交同一决定",
+    "action": "两个数据库连接以同一版本提交决定，其中一轮在登记备份后回滚。分别查决定、收件记录与备份行",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -46666,8 +46669,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "网页和手机同时打开第 1 版写入请求，先提交网页批准，再让手机带着旧版本提交同一决定。",
-  "evidence": "检查 ExternalEffect 的状态、计划头版本和新增收件记录，第二次写入影响零行并回读第 2 版。对比原入口和候选路径，附调用次数。",
+  "exercise": "两个数据库连接以同一版本提交决定，其中一轮在登记备份后回滚。分别查决定、收件记录与备份行",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。两端批准同一版本，消费次数为一，失败提交外发为零",
   "budget": "两端批准同一版本，消费次数为一，失败提交外发为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
@@ -46975,8 +46978,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在会话中展开图表助手并点击停止，另一次让图表先完成再送达同一个停止请求。",
-  "evidence": "比对卡片关联的运行号、状态和中断调用记录，只有活跃的 run-chart 收到停止，已完成图表仍可读。对比原入口和候选路径，附调用次数。",
+  "exercise": "从取消入口停止同一父任务的两个子项，同时让另一目标继续。待提交后重送成功回执，检查终态",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。连续取消两次，每个活跃子项至多收到一次有效停止",
   "budget": "连续取消两次，每个活跃子项至多收到一次有效停止",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/tasks/super-agent",
@@ -46999,7 +47002,7 @@
   "context": "子项完成、父项等待和最终可交付是三个不同事实。D02 对齐子任务绑定，D05 只读聚合进度。",
   "fields": "parkForEffectApproval、requestChildCancellation、replaceFailedStep、intersectDelegatedTools",
   "negative": "同线程另一个目标继续执行，迟到成功不得覆盖已取消状态",
-  "output": "复核 D04.stop 在接入前后的行为。比对卡片关联的运行号、状态和中断调用记录，只有活跃的 run-chart 收到停止，已完成图表仍可读。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D04.stop 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。连续取消两次，每个活跃子项至多收到一次有效停止",
   "priority": "P0",
   "group": "D04.M3",
   "focus": "D04.stop",
@@ -47047,7 +47050,7 @@
    {
     "id": "D04-050.3",
     "minutes": 10,
-    "action": "在会话中展开图表助手并点击停止，另一次让图表先完成再送达同一个停止请求",
+    "action": "从取消入口停止同一父任务的两个子项，同时让另一目标继续。待提交后重送成功回执，检查终态",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -47070,15 +47073,15 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在会话中展开图表助手并点击停止，另一次让图表先完成再送达同一个停止请求。",
-  "evidence": "比对卡片关联的运行号、状态和中断调用记录，只有活跃的 run-chart 收到停止，已完成图表仍可读。对比原入口和候选路径，附调用次数。",
+  "exercise": "从取消入口停止同一父任务的两个子项，同时让另一目标继续。待提交后重送成功回执，检查终态",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。连续取消两次，每个活跃子项至多收到一次有效停止",
   "budget": "连续取消两次，每个活跃子项至多收到一次有效停止",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/tasks/super-agent",
   "cardPath": "tasks/D04/D04-050.md"
  },
  "D05-049": {
-  "anchor": "apps/api/src/routes/threads.ts:180 · answerCard",
+  "anchor": "apps/api/src/routes/threads.ts:143 · answerCard",
   "parallel": [
    "D01-049",
    "D02-049",
@@ -47136,7 +47139,7 @@
    {
     "id": "D05-049.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/routes/threads.ts:180 · answerCard，读取前置产物",
+    "action": "核对 apps/api/src/routes/threads.ts:143 · answerCard，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -47171,15 +47174,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在手机审批卡明确点拒绝，再从同一待批状态提交缺少决定的命令，检查后者仍能作出选择。",
-  "evidence": "对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。对比原入口和候选路径，附调用次数。",
+  "exercise": "对同一待批记录发送两个已鉴权请求，分别批准和拒绝。记录冲突响应、最终版本与外部请求数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。冲突分支外部操作数为零，成功回执仅一条",
   "budget": "冲突分支外部操作数为零，成功回执仅一条",
   "manual": true,
   "check": "pnpm exec vitest run apps/api/src/threads/super-agent",
   "cardPath": "tasks/D05/D05-049.md"
  },
  "D05-050": {
-  "anchor": "apps/api/src/routes/threads.ts:180 · answerCard",
+  "anchor": "apps/api/src/routes/threads.ts:143 · answerCard",
   "parallel": [
    "D01-050",
    "D02-050",
@@ -47195,7 +47198,7 @@
   "context": "数据库 seq、客户端 through 和单条事件内的帧序号分别标明。D08 与 D10 共享同一份回放数据。",
   "fields": "encodePendingActionCard、parseEffectDecision、projectTakeoverControls、matchToolResultToCall",
   "negative": "两个客户端以同一版本提交不同决定，后到者回读，不覆盖首次决定",
-  "output": "复核 D05.decision 在接入前后的行为。对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D05.decision 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。冲突分支外部操作数为零，成功回执仅一条",
   "priority": "P1",
   "group": "D05.M3",
   "focus": "D05.decision",
@@ -47237,7 +47240,7 @@
    {
     "id": "D05-050.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/routes/threads.ts:180 · answerCard，读取前置产物",
+    "action": "核对 apps/api/src/routes/threads.ts:143 · answerCard，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -47249,7 +47252,7 @@
    {
     "id": "D05-050.3",
     "minutes": 10,
-    "action": "在手机审批卡明确点拒绝，再从同一待批状态提交缺少决定的命令，检查后者仍能作出选择",
+    "action": "对同一待批记录发送两个已鉴权请求，分别批准和拒绝。记录冲突响应、最终版本与外部请求数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -47272,8 +47275,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在手机审批卡明确点拒绝，再从同一待批状态提交缺少决定的命令，检查后者仍能作出选择。",
-  "evidence": "对照决定回执和待批记录，明确的 false 写入一次拒绝并升到第 9 版，空值保留第 8 版且无决定。对比原入口和候选路径，附调用次数。",
+  "exercise": "对同一待批记录发送两个已鉴权请求，分别批准和拒绝。记录冲突响应、最终版本与外部请求数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。冲突分支外部操作数为零，成功回执仅一条",
   "budget": "冲突分支外部操作数为零，成功回执仅一条",
   "manual": true,
   "check": "pnpm exec vitest run apps/api/src/threads/super-agent",
@@ -47369,8 +47372,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在测试表单点击预览，另一次在助手准备点击后由用户接管，等代数更新再放行原点击请求。",
-  "evidence": "比对动作授权、输入瞬间的代数和表单点击计数，第 6 代匹配时加 1，接管升至第 7 代时不变。对比原入口和候选路径，附调用次数。",
+  "exercise": "通过隔离工厂连接带测试标记的桌面，先发送合法点击。暂停下一次调用，切换控制代数后放行旧点击，核对输入次数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。接管后的旧代数输入到达实例的次数为零",
   "budget": "接管后的旧代数输入到达实例的次数为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -47393,7 +47396,7 @@
   "context": "SDK 方法存在、实例能力已声明、桌面实测通过分栏记录。D09 只显示已支持的控制，D10 只申请只读预览。",
   "fields": "checkDesktopInputFence、pauseDesktopWithHandle、acceptDesktopFrame、mapDesktopClick",
   "negative": "接管时注入一个排队的旧点击，画面允许读取但不应改变",
-  "output": "复核 D06.control 在接入前后的行为。比对动作授权、输入瞬间的代数和表单点击计数，第 6 代匹配时加 1，接管升至第 7 代时不变。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D06.control 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。接管后的旧代数输入到达实例的次数为零",
   "priority": "P0",
   "group": "D06.M3",
   "focus": "D06.control",
@@ -47443,7 +47446,7 @@
    {
     "id": "D06-050.3",
     "minutes": 10,
-    "action": "在测试表单点击预览，另一次在助手准备点击后由用户接管，等代数更新再放行原点击请求",
+    "action": "通过隔离工厂连接带测试标记的桌面，先发送合法点击。暂停下一次调用，切换控制代数后放行旧点击，核对输入次数",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -47466,15 +47469,15 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在测试表单点击预览，另一次在助手准备点击后由用户接管，等代数更新再放行原点击请求。",
-  "evidence": "比对动作授权、输入瞬间的代数和表单点击计数，第 6 代匹配时加 1，接管升至第 7 代时不变。对比原入口和候选路径，附调用次数。",
+  "exercise": "通过隔离工厂连接带测试标记的桌面，先发送合法点击。暂停下一次调用，切换控制代数后放行旧点击，核对输入次数",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。接管后的旧代数输入到达实例的次数为零",
   "budget": "接管后的旧代数输入到达实例的次数为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
   "cardPath": "tasks/D06/D06-050.md"
  },
  "D07-049": {
-  "anchor": "packages/adapters/src/runs/tools/run-tool-gate.ts:150 · gateToolCall",
+  "anchor": "packages/adapters/src/runs/tools/run-tool-gate.ts:149 · gateToolCall",
   "parallel": [
    "D01-049",
    "D02-049",
@@ -47548,7 +47551,7 @@
    {
     "id": "D07-049.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/tools/run-tool-gate.ts:150 · gateToolCall，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/tools/run-tool-gate.ts:149 · gateToolCall，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -47583,15 +47586,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在手机批准追加数值 4，分别用原参数和改为 5 的参数从批准后的检查点恢复。",
-  "evidence": "把 actionId、connectionRef 和 args 组成对象，经 stableJsonValue 排序后算 SHA256，对照审批摘要与认领行数，参数变化时回到待批。对比原入口和候选路径，附调用次数。",
+  "exercise": "向本地适配器提供批准追加数值 4 的回执，先保持参数不变，再改成 5。检查测试接收端是否收到旧决定对应的请求",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。参数改变导致的未授权提交数为零",
   "budget": "参数改变导致的未授权提交数为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
   "cardPath": "tasks/D07/D07-049.md"
  },
  "D07-050": {
-  "anchor": "packages/adapters/src/runs/tools/run-tool-gate.ts:150 · gateToolCall",
+  "anchor": "packages/adapters/src/runs/tools/run-tool-gate.ts:149 · gateToolCall",
   "parallel": [
    "D01-050",
    "D02-050",
@@ -47607,7 +47610,7 @@
   "context": "目录可见、账号已授权、当前动作允许必须分别核对。D03 装载声明，D05 隐去凭据，D09 展示授权状态。",
   "fields": "summarizeWriteApproval、claimMatchingApproval、filterActionsForEnvironment、bindPendingConnection",
   "negative": "更换连接或参数后提交旧批准，不能沿用原决定",
-  "output": "复核 D07.receipt 在接入前后的行为。把 actionId、connectionRef 和 args 组成对象，经 stableJsonValue 排序后算 SHA256，对照审批摘要与认领行数，参数变化时回到待批。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D07.receipt 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。参数改变导致的未授权提交数为零",
   "priority": "P1",
   "group": "D07.M3",
   "focus": "D07.receipt",
@@ -47665,7 +47668,7 @@
    {
     "id": "D07-050.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/tools/run-tool-gate.ts:150 · gateToolCall，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/tools/run-tool-gate.ts:149 · gateToolCall，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -47677,7 +47680,7 @@
    {
     "id": "D07-050.3",
     "minutes": 10,
-    "action": "在手机批准追加数值 4，分别用原参数和改为 5 的参数从批准后的检查点恢复",
+    "action": "向本地适配器提供批准追加数值 4 的回执，先保持参数不变，再改成 5。检查测试接收端是否收到旧决定对应的请求",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -47700,8 +47703,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在手机批准追加数值 4，分别用原参数和改为 5 的参数从批准后的检查点恢复。",
-  "evidence": "把 actionId、connectionRef 和 args 组成对象，经 stableJsonValue 排序后算 SHA256，对照审批摘要与认领行数，参数变化时回到待批。对比原入口和候选路径，附调用次数。",
+  "exercise": "向本地适配器提供批准追加数值 4 的回执，先保持参数不变，再改成 5。检查测试接收端是否收到旧决定对应的请求",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。参数改变导致的未授权提交数为零",
   "budget": "参数改变导致的未授权提交数为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -52836,7 +52839,7 @@
   "cardPath": "tasks/D04/D04-059.md"
  },
  "D04-060": {
-  "anchor": "packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun",
+  "anchor": "packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun",
   "parallel": [
    "D02-060",
    "D03-060",
@@ -52889,7 +52892,7 @@
    {
     "id": "D04-060.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -52932,7 +52935,7 @@
   "cardPath": "tasks/D04/D04-060.md"
  },
  "D04-061": {
-  "anchor": "packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun",
+  "anchor": "packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun",
   "parallel": [
    "D02-061",
    "D03-061",
@@ -52985,7 +52988,7 @@
    {
     "id": "D04-061.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -53028,7 +53031,7 @@
   "cardPath": "tasks/D04/D04-061.md"
  },
  "D04-062": {
-  "anchor": "packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun",
+  "anchor": "packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun",
   "parallel": [
    "D02-062",
    "D03-062",
@@ -53081,7 +53084,7 @@
    {
     "id": "D04-062.1",
     "minutes": 5,
-    "action": "核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:124 · notifyRun，读取前置产物",
+    "action": "核对 packages/adapters/src/runs/lifecycle/run-notifications.ts:134 · notifyRun，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -53400,7 +53403,7 @@
   "cardPath": "tasks/D05/D05-053.md"
  },
  "D05-054": {
-  "anchor": "packages/db/src/bots/roster-changes.ts:32 · publishRosterChange",
+  "anchor": "packages/db/src/bots/roster-changes.ts:35 · publishRosterChange",
   "parallel": [
    "D01-057",
    "D02-054",
@@ -53450,7 +53453,7 @@
    {
     "id": "D05-054.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/bots/roster-changes.ts:32 · publishRosterChange，读取前置产物",
+    "action": "核对 packages/db/src/bots/roster-changes.ts:35 · publishRosterChange，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -53493,7 +53496,7 @@
   "cardPath": "tasks/D05/D05-054.md"
  },
  "D05-055": {
-  "anchor": "packages/db/src/bots/roster-changes.ts:32 · publishRosterChange",
+  "anchor": "packages/db/src/bots/roster-changes.ts:35 · publishRosterChange",
   "parallel": [
    "D01-058",
    "D02-055",
@@ -53543,7 +53546,7 @@
    {
     "id": "D05-055.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/bots/roster-changes.ts:32 · publishRosterChange，读取前置产物",
+    "action": "核对 packages/db/src/bots/roster-changes.ts:35 · publishRosterChange，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -53586,7 +53589,7 @@
   "cardPath": "tasks/D05/D05-055.md"
  },
  "D05-056": {
-  "anchor": "packages/db/src/bots/roster-changes.ts:32 · publishRosterChange",
+  "anchor": "packages/db/src/bots/roster-changes.ts:35 · publishRosterChange",
   "parallel": [
    "D01-059",
    "D02-056",
@@ -53636,7 +53639,7 @@
    {
     "id": "D05-056.1",
     "minutes": 5,
-    "action": "核对 packages/db/src/bots/roster-changes.ts:32 · publishRosterChange，读取前置产物",
+    "action": "核对 packages/db/src/bots/roster-changes.ts:35 · publishRosterChange，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -54867,7 +54870,7 @@
   "cardPath": "tasks/D06/D06-056.md"
  },
  "D06-057": {
-  "anchor": "packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease",
+  "anchor": "packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease",
   "parallel": [
    "D01-060",
    "D02-057",
@@ -54930,7 +54933,7 @@
    {
     "id": "D06-057.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -54973,7 +54976,7 @@
   "cardPath": "tasks/D06/D06-057.md"
  },
  "D06-058": {
-  "anchor": "packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease",
+  "anchor": "packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease",
   "parallel": [
    "D01-061",
    "D02-058",
@@ -55036,7 +55039,7 @@
    {
     "id": "D06-058.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -55079,7 +55082,7 @@
   "cardPath": "tasks/D06/D06-058.md"
  },
  "D06-059": {
-  "anchor": "packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease",
+  "anchor": "packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease",
   "parallel": [
    "D01-062",
    "D02-059",
@@ -55142,7 +55145,7 @@
    {
     "id": "D06-059.1",
     "minutes": 5,
-    "action": "核对 packages/db/prisma/schema.prisma:2749 · ComputerExecutionLease，读取前置产物",
+    "action": "核对 packages/db/prisma/schema.prisma:2753 · ComputerExecutionLease，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -60255,7 +60258,7 @@
   "cardPath": "tasks/D10/D10-062.md"
  },
  "D01-063": {
-  "anchor": "packages/contracts/src/threads/thread.ts:55 · ThreadSnapshotSchema",
+  "anchor": "packages/contracts/src/threads/thread.ts:57 · ThreadSnapshotSchema",
   "parallel": [
    "D02-063",
    "D03-063",
@@ -60338,7 +60341,7 @@
    {
     "id": "D01-063.1",
     "minutes": 5,
-    "action": "核对 packages/contracts/src/threads/thread.ts:55 · ThreadSnapshotSchema，读取前置产物",
+    "action": "核对 packages/contracts/src/threads/thread.ts:57 · ThreadSnapshotSchema，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -60373,15 +60376,15 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "让共享线程的两名读者分别回读同一页，连接请求 4 属于另一人，请求 5 只给第一名读者。",
-  "evidence": "对照服务端读取水位和返回的序号，第一人只见 3 与 5，第二人只见 3，两人都推进到 5。对比原入口和候选路径，附调用次数。",
+  "exercise": "在隔离快照中读可见事件 3、5，隐藏事件 4，连续回放两次并核对快照水位和正文",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。连续补读两次，因隐藏行导致的额外请求为零",
   "budget": "连续补读两次，因隐藏行导致的额外请求为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
   "cardPath": "tasks/D01/D01-063.md"
  },
  "D01-064": {
-  "anchor": "packages/contracts/src/threads/thread.ts:55 · ThreadSnapshotSchema",
+  "anchor": "packages/contracts/src/threads/thread.ts:57 · ThreadSnapshotSchema",
   "parallel": [
    "D02-064",
    "D03-064",
@@ -60397,7 +60400,7 @@
   "context": "消息有效性与是否需要规划是两次独立判定。D03 核对模型候选值，D05 核对旧事件兼容。",
   "fields": "parseRelativeFileSegments、mergeRoutineOccurrence、projectVisibleEvents、summarizeStepAttempts",
   "negative": "隐藏序号 4 后保留 3 和 5，水位仍为 5，拒绝把私有内容带进返回",
-  "output": "复核 D01.visibility 在接入前后的行为。对照服务端读取水位和返回的序号，第一人只见 3 与 5，第二人只见 3，两人都推进到 5。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D01.visibility 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。连续补读两次，因隐藏行导致的额外请求为零",
   "priority": "P0",
   "group": "D01.M4",
   "focus": "D01.visibility",
@@ -60464,7 +60467,7 @@
    {
     "id": "D01-064.1",
     "minutes": 5,
-    "action": "核对 packages/contracts/src/threads/thread.ts:55 · ThreadSnapshotSchema，读取前置产物",
+    "action": "核对 packages/contracts/src/threads/thread.ts:57 · ThreadSnapshotSchema，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -60476,7 +60479,7 @@
    {
     "id": "D01-064.3",
     "minutes": 10,
-    "action": "让共享线程的两名读者分别回读同一页，连接请求 4 属于另一人，请求 5 只给第一名读者",
+    "action": "在隔离快照中读可见事件 3、5，隐藏事件 4，连续回放两次并核对快照水位和正文",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -60499,8 +60502,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "让共享线程的两名读者分别回读同一页，连接请求 4 属于另一人，请求 5 只给第一名读者。",
-  "evidence": "对照服务端读取水位和返回的序号，第一人只见 3 与 5，第二人只见 3，两人都推进到 5。对比原入口和候选路径，附调用次数。",
+  "exercise": "在隔离快照中读可见事件 3、5，隐藏事件 4，连续回放两次并核对快照水位和正文",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。连续补读两次，因隐藏行导致的额外请求为零",
   "budget": "连续补读两次，因隐藏行导致的额外请求为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/contracts/src/threads/super-agent",
@@ -60603,8 +60606,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "让两个进程认领同一收件人的聊天摘要，在第一个提交后、租约到期前让第二个再试。",
-  "evidence": "核对 AgentDelivery 的复合键、租约和代数，按提交时序比对发送记录，未取得租约的进程不发消息。对比原入口和候选路径，附调用次数。",
+  "exercise": "用同一报告引用重复调用完成事务，再让两个执行者争用投递权。提交前接收端的请求计数必须为零",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。重复完成两次，同接收者同渠道的待交付行不超过一条",
   "budget": "重复完成两次，同接收者同渠道的待交付行不超过一条",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
@@ -60627,7 +60630,7 @@
   "context": "消息回执、根任务键、实际执行者不能用一个 runId 代替。D04 使用绑定关系，D05 在重发时返回原回执。",
   "fields": "lookupWorkspaceGrant、claimSummaryDelivery、readMemberThreadTask、selectRecoverableRuns",
   "negative": "制造回执未知，先查既有交付，禁止再次发送",
-  "output": "复核 D02.delivery 在接入前后的行为。核对 AgentDelivery 的复合键、租约和代数，按提交时序比对发送记录，未取得租约的进程不发消息。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D02.delivery 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。重复完成两次，同接收者同渠道的待交付行不超过一条",
   "priority": "P0",
   "group": "D02.M4",
   "focus": "D02.delivery",
@@ -60684,7 +60687,7 @@
    {
     "id": "D02-064.3",
     "minutes": 10,
-    "action": "让两个进程认领同一收件人的聊天摘要，在第一个提交后、租约到期前让第二个再试",
+    "action": "用同一报告引用重复调用完成事务，再让两个执行者争用投递权。提交前接收端的请求计数必须为零",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -60707,8 +60710,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "让两个进程认领同一收件人的聊天摘要，在第一个提交后、租约到期前让第二个再试。",
-  "evidence": "核对 AgentDelivery 的复合键、租约和代数，按提交时序比对发送记录，未取得租约的进程不发消息。对比原入口和候选路径，附调用次数。",
+  "exercise": "用同一报告引用重复调用完成事务，再让两个执行者争用投递权。提交前接收端的请求计数必须为零",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。重复完成两次，同接收者同渠道的待交付行不超过一条",
   "budget": "重复完成两次，同接收者同渠道的待交付行不超过一条",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent",
@@ -61046,8 +61049,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "让协调器在安全点接收同一会话的两次材料更新，再把后一条换成针对导出的批准回执。",
-  "evidence": "核对收件箱来源键、唤醒数和处理顺序，普通更新合并，批准按效果键独立保留并先于更新处理。对比原入口和候选路径，附调用次数。",
+  "exercise": "用隔离时钟向 wakeRun 提交同周期的两次事件，再加一个未来的未到期事件。比较唤醒次数及已保存的时刻",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同一周期投递两次，仅一条有效继续执行记录",
   "budget": "同一周期投递两次，仅一条有效继续执行记录",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/tasks/super-agent",
@@ -61070,7 +61073,7 @@
   "context": "子项完成、父项等待和最终可交付是三个不同事实。D02 对齐子任务绑定，D05 只读聚合进度。",
   "fields": "partitionDeviceWaits、mergeCoordinatorEvents、authorizeHelperReturn、decideBlockerNotice",
   "negative": "设备尚未上线时保留资源等待，不能靠周期重试唤醒模型",
-  "output": "复核 D04.dispatch 在接入前后的行为。核对收件箱来源键、唤醒数和处理顺序，普通更新合并，批准按效果键独立保留并先于更新处理。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D04.dispatch 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。同一周期投递两次，仅一条有效继续执行记录",
   "priority": "P0",
   "group": "D04.M4",
   "focus": "D04.dispatch",
@@ -61138,7 +61141,7 @@
    {
     "id": "D04-064.3",
     "minutes": 10,
-    "action": "让协调器在安全点接收同一会话的两次材料更新，再把后一条换成针对导出的批准回执",
+    "action": "用隔离时钟向 wakeRun 提交同周期的两次事件，再加一个未来的未到期事件。比较唤醒次数及已保存的时刻",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -61161,15 +61164,15 @@
    }
   ],
   "mode": "新建",
-  "exercise": "让协调器在安全点接收同一会话的两次材料更新，再把后一条换成针对导出的批准回执。",
-  "evidence": "核对收件箱来源键、唤醒数和处理顺序，普通更新合并，批准按效果键独立保留并先于更新处理。对比原入口和候选路径，附调用次数。",
+  "exercise": "用隔离时钟向 wakeRun 提交同周期的两次事件，再加一个未来的未到期事件。比较唤醒次数及已保存的时刻",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。同一周期投递两次，仅一条有效继续执行记录",
   "budget": "同一周期投递两次，仅一条有效继续执行记录",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/tasks/super-agent",
   "cardPath": "tasks/D04/D04-064.md"
  },
  "D05-063": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-063",
    "D02-063",
@@ -61224,7 +61227,7 @@
    {
     "id": "D05-063.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -61267,7 +61270,7 @@
   "cardPath": "tasks/D05/D05-063.md"
  },
  "D05-064": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-064",
    "D02-064",
@@ -61322,7 +61325,7 @@
    {
     "id": "D05-064.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -61461,8 +61464,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在计算机连接设置中启用测试配置，让模拟端点只确认截图和键盘能力，再去掉桌面模板重新保存。",
-  "evidence": "记录配置校验结果、探测请求次数和可用能力名，完整配置不列暂停，缺模板时不探测也不显示可连接。对比原入口和候选路径，附调用次数。",
+  "exercise": "在连接设置启用获准的测试配置，从任务页启动测试桌面，实测截图与接管。释放后关闭提供方并复查旧入口",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。未启用时外部握手与实例创建次数均为零",
   "budget": "未启用时外部握手与实例创建次数均为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -61485,7 +61488,7 @@
   "context": "SDK 方法存在、实例能力已声明、桌面实测通过分栏记录。D09 只显示已支持的控制，D10 只申请只读预览。",
   "fields": "uploadGrantedInput、selectExpiredDesktop、authorizeSandboxBinding、sendDesktopText",
   "negative": "无配置时保留其他提供方，不能显示不可用的控制入口",
-  "output": "复核 D06.profile 在接入前后的行为。记录配置校验结果、探测请求次数和可用能力名，完整配置不列暂停，缺模板时不探测也不显示可连接。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D06.profile 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。未启用时外部握手与实例创建次数均为零",
   "priority": "P1",
   "group": "D06.M4",
   "focus": "D06.profile",
@@ -61542,7 +61545,7 @@
    {
     "id": "D06-064.3",
     "minutes": 10,
-    "action": "在计算机连接设置中启用测试配置，让模拟端点只确认截图和键盘能力，再去掉桌面模板重新保存",
+    "action": "在连接设置启用获准的测试配置，从任务页启动测试桌面，实测截图与接管。释放后关闭提供方并复查旧入口",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -61565,8 +61568,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在计算机连接设置中启用测试配置，让模拟端点只确认截图和键盘能力，再去掉桌面模板重新保存。",
-  "evidence": "记录配置校验结果、探测请求次数和可用能力名，完整配置不列暂停，缺模板时不探测也不显示可连接。对比原入口和候选路径，附调用次数。",
+  "exercise": "在连接设置启用获准的测试配置，从任务页启动测试桌面，实测截图与接管。释放后关闭提供方并复查旧入口",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。未启用时外部握手与实例创建次数均为零",
   "budget": "未启用时外部握手与实例创建次数均为零",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent",
@@ -61669,8 +61672,8 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在资料查询进行中从设置撤销连接，再让旧授权代数的成功结果晚于撤销通知抵达。",
-  "evidence": "对照连接状态、授权代数和工具清单，撤销后从 4 升到 5，旧结果被丢弃且读取动作没有重新出现。对比原入口和候选路径，附调用次数。",
+  "exercise": "通过配置入口启用提供方，打开测试连接后撤权。让旧代数回执迟到，再关掉配置，确认旧目录仍可用",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。关闭时不建立网关连接，启用时目录同标识仅一项",
   "budget": "关闭时不建立网关连接，启用时目录同标识仅一项",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -61693,7 +61696,7 @@
   "context": "目录可见、账号已授权、当前动作允许必须分别核对。D03 装载声明，D05 隐去凭据，D09 展示授权状态。",
   "fields": "referenceGrantedSourceFile、acceptConnectionEvent、applyConnectionRevocation、reconcileActionReceipt",
   "negative": "禁用配置后打开旧会话，原有工具名称仍指向旧连接器",
-  "output": "复核 D07.revoke 在接入前后的行为。对照连接状态、授权代数和工具清单，撤销后从 4 升到 5，旧结果被丢弃且读取动作没有重新出现。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D07.revoke 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。关闭时不建立网关连接，启用时目录同标识仅一项",
   "priority": "P0",
   "group": "D07.M4",
   "focus": "D07.revoke",
@@ -61750,7 +61753,7 @@
    {
     "id": "D07-064.3",
     "minutes": 10,
-    "action": "在资料查询进行中从设置撤销连接，再让旧授权代数的成功结果晚于撤销通知抵达",
+    "action": "通过配置入口启用提供方，打开测试连接后撤权。让旧代数回执迟到，再关掉配置，确认旧目录仍可用",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -61773,8 +61776,8 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在资料查询进行中从设置撤销连接，再让旧授权代数的成功结果晚于撤销通知抵达。",
-  "evidence": "对照连接状态、授权代数和工具清单，撤销后从 4 升到 5，旧结果被丢弃且读取动作没有重新出现。对比原入口和候选路径，附调用次数。",
+  "exercise": "通过配置入口启用提供方，打开测试连接后撤权。让旧代数回执迟到，再关掉配置，确认旧目录仍可用",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。关闭时不建立网关连接，启用时目录同标识仅一项",
   "budget": "关闭时不建立网关连接，启用时目录同标识仅一项",
   "manual": true,
   "check": "pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent",
@@ -62003,7 +62006,7 @@
   "context": "会话路由、视图选中态、本机目录授权分开记录。D08 保留聊天 Runtime，D06 提供控制能力。",
   "fields": "acceptDirectorySelection、settleRoutineToggle、resolveWorkspaceFile、projectWorktreeBinding",
   "negative": "取消选择和已撤销授权均不得产生新绑定，不向页面返回绝对路径",
-  "output": "在设备 IPC 注册处接入已声明的选目录请求，校验来源与授权代数，返回不透明句柄。旧流程保留原入口。",
+  "output": "沿用 D09-012 的可选契约，登记目录选择通道与预加载调用。在设备 IPC 处理入口复查来源和授权代数，成功只返回引用和别名。旧流程保留原入口。",
   "priority": "P1",
   "group": "D09.M4",
   "focus": "D09.picker",
@@ -62044,30 +62047,30 @@
     "id": "D09-063.1",
     "minutes": 5,
     "action": "核对 apps/desktop/src/main/devices/user-device-ipc.ts:33 · registerUserDeviceIpc，读取前置产物",
-    "result": "标出本卡的唯一写入文件和输入来源"
+    "result": "确认主文件、关联文件及现有接口"
    },
    {
     "id": "D09-063.2",
     "minutes": 10,
-    "action": "对照四项行为，找出本入口使用的参数和返回值",
-    "result": "acceptDirectorySelection、settleRoutineToggle、resolveWorkspaceFile、projectWorktreeBinding"
+    "action": "用 appPage 声明 desktop.device.pickWorkspaceDirectory，拒绝值为 null。仅在应用预加载中暴露同名无参调用",
+    "result": "共享类型、通道表、预加载和设备侧注册使用相同方法名，旧桌面端保持不可见"
    },
    {
     "id": "D09-063.3",
     "minutes": 15,
-    "action": "在设备 IPC 注册处接入已声明的选目录请求，校验来源与授权代数，返回不透明句柄",
-    "result": "只改本卡接入点，领域校验保留在原负责层"
+    "action": "在 registerUserDeviceIpc 下用 handleIpc 绑定一次。验证调用窗口和当前授权，通过主进程选择器调用 D09-051 的转换逻辑",
+    "result": "选择返回时重查授权代数，取消或撤权返回 null。原始路径仅主进程持有"
    },
    {
     "id": "D09-063.4",
     "minutes": 10,
-    "action": "以旧路径为对照重放操作，再注入边界输入",
+    "action": "沿 D09-021 的入口选择一次，再分别取消和撤销。核对渲染侧返回值",
     "result": "取消选择和已撤销授权均不得产生新绑定，不向页面返回绝对路径"
    },
    {
     "id": "D09-063.5",
     "minutes": 10,
-    "action": "跑关联测试并保留调用前后两份回执，标注旧分支结果",
+    "action": "运行通道表、预加载和两个目录的测试，核对四处都有通过的用例",
     "result": "保留验证命令、实际观察与不通过项"
    },
    {
@@ -62078,12 +62081,16 @@
    }
   ],
   "mode": "扩展",
-  "exercise": "在桌面工作区点选择目录，用系统选择器确认演示目录，再从相同初态打开选择器并取消。",
-  "evidence": "比较设备本地授权表的新增数和渲染进程收到的字段名，只记录别名和引用，不保存路径截图。对比原入口和候选路径，附调用次数。",
+  "exercise": "沿共享类型、通道、预加载、主进程与侧栏五处核对后，在 Electron 选择演示目录，再取消第二次选择。退出当前授权后重新打开旧会话",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。一个确认动作只建一个授权句柄，取消时零写入",
   "budget": "一个确认动作只建一个授权句柄，取消时零写入",
   "manual": true,
-  "check": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent",
-  "cardPath": "tasks/D09/D09-063.md"
+  "check": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent apps/desktop/src/main/ipc/ipc-channels.test.ts apps/desktop/src/preload/preload.test.ts",
+  "cardPath": "tasks/D09/D09-063.md",
+  "companions": [
+   "apps/desktop/src/main/ipc/ipc-channels.ts",
+   "apps/desktop/src/preload/preload.cjs"
+  ]
  },
  "D09-064": {
   "anchor": "apps/desktop/src/main/devices/user-device-ipc.ts:33 · registerUserDeviceIpc",
@@ -62102,7 +62109,7 @@
   "context": "会话路由、视图选中态、本机目录授权分开记录。D08 保留聊天 Runtime，D06 提供控制能力。",
   "fields": "acceptDirectorySelection、settleRoutineToggle、resolveWorkspaceFile、projectWorktreeBinding",
   "negative": "取消选择和已撤销授权均不得产生新绑定，不向页面返回绝对路径",
-  "output": "复核 D09.picker 在接入前后的行为。比较设备本地授权表的新增数和渲染进程收到的字段名，只记录别名和引用，不保存路径截图。对比原入口和候选路径，附调用次数。",
+  "output": "复核 D09.picker 在接入前后的行为。留存原入口与接入后的返回、实际调用次数及异常对照。一个确认动作只建一个授权句柄，取消时零写入",
   "priority": "P1",
   "group": "D09.M4",
   "focus": "D09.picker",
@@ -62149,12 +62156,12 @@
     "id": "D09-064.2",
     "minutes": 10,
     "action": "在同一版本复现旧路径与候选路径，检查 apps/desktop/src/main/devices/user-device-ipc.ts",
-    "result": "在设备 IPC 注册处接入已声明的选目录请求，校验来源与授权代数，返回不透明句柄"
+    "result": "沿用 D09-012 的可选契约，登记目录选择通道与预加载调用。在设备 IPC 处理入口复查来源和授权代数，成功只返回引用和别名"
    },
    {
     "id": "D09-064.3",
     "minutes": 10,
-    "action": "在桌面工作区点选择目录，用系统选择器确认演示目录，再从相同初态打开选择器并取消",
+    "action": "沿共享类型、通道、预加载、主进程与侧栏五处核对后，在 Electron 选择演示目录，再取消第二次选择。退出当前授权后重新打开旧会话",
     "result": "留存成功回执与可见结果"
    },
    {
@@ -62177,11 +62184,11 @@
    }
   ],
   "mode": "新建",
-  "exercise": "在桌面工作区点选择目录，用系统选择器确认演示目录，再从相同初态打开选择器并取消。",
-  "evidence": "比较设备本地授权表的新增数和渲染进程收到的字段名，只记录别名和引用，不保存路径截图。对比原入口和候选路径，附调用次数。",
+  "exercise": "沿共享类型、通道、预加载、主进程与侧栏五处核对后，在 Electron 选择演示目录，再取消第二次选择。退出当前授权后重新打开旧会话",
+  "evidence": "留存原入口与接入后的返回、实际调用次数及异常对照。一个确认动作只建一个授权句柄，取消时零写入",
   "budget": "一个确认动作只建一个授权句柄，取消时零写入",
   "manual": true,
-  "check": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent",
+  "check": "pnpm exec vitest run apps/desktop/src/main/ipc/super-agent apps/web/src/pages/shell/super-agent apps/desktop/src/main/ipc/ipc-channels.test.ts apps/desktop/src/preload/preload.test.ts",
   "cardPath": "tasks/D09/D09-064.md"
  },
  "D10-063": {
@@ -65568,7 +65575,7 @@
   "cardPath": "tasks/D01/D01-073.md"
  },
  "D02-069": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-070",
    "D03-069",
@@ -65595,7 +65602,7 @@
    {
     "id": "D02-069.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -65638,7 +65645,7 @@
   "cardPath": "tasks/D02/D02-069.md"
  },
  "D02-070": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-071",
    "D03-070",
@@ -65665,7 +65672,7 @@
    {
     "id": "D02-070.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -65708,7 +65715,7 @@
   "cardPath": "tasks/D02/D02-070.md"
  },
  "D02-071": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-072",
    "D03-071",
@@ -65735,7 +65742,7 @@
    {
     "id": "D02-071.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -65778,7 +65785,7 @@
   "cardPath": "tasks/D02/D02-071.md"
  },
  "D02-072": {
-  "anchor": "apps/api/src/threads/thread-send.ts:136 · ownSentTask",
+  "anchor": "apps/api/src/threads/thread-send.ts:141 · ownSentTask",
   "parallel": [
    "D01-073",
    "D03-072",
@@ -65805,7 +65812,7 @@
    {
     "id": "D02-072.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-send.ts:141 · ownSentTask，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -66408,7 +66415,7 @@
   "cardPath": "tasks/D04/D04-073.md"
  },
  "D05-070": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-070",
    "D02-069",
@@ -66435,7 +66442,7 @@
    {
     "id": "D05-070.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -66478,7 +66485,7 @@
   "cardPath": "tasks/D05/D05-070.md"
  },
  "D05-071": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-071",
    "D02-070",
@@ -66505,7 +66512,7 @@
    {
     "id": "D05-071.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -66548,7 +66555,7 @@
   "cardPath": "tasks/D05/D05-071.md"
  },
  "D05-072": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-072",
    "D02-071",
@@ -66575,7 +66582,7 @@
    {
     "id": "D05-072.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {
@@ -66618,7 +66625,7 @@
   "cardPath": "tasks/D05/D05-072.md"
  },
  "D05-073": {
-  "anchor": "apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage",
+  "anchor": "apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage",
   "parallel": [
    "D01-073",
    "D02-072",
@@ -66645,7 +66652,7 @@
    {
     "id": "D05-073.1",
     "minutes": 5,
-    "action": "核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物",
+    "action": "核对 apps/api/src/threads/thread-dispatch.ts:204 · sendThreadMessage，读取前置产物",
     "result": "标出本卡的唯一写入文件和输入来源"
    },
    {

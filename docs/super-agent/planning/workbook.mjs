@@ -111,7 +111,7 @@ const steps = [...rows]
       s.minutes,
       s.action,
       s.result,
-      r.file,
+      [r.file, ...(guides[r.id].companions ?? [])].join("、"),
       guides[r.id].group,
     ]),
   );
@@ -119,7 +119,7 @@ sheet(
   "步骤",
   ["步骤", "任务", "负责人", "日期", "时段", "分钟", "操作", "核对结果", "写入范围", "交付单元"],
   steps,
-  [17, 15, 14, 17, 11, 11, 76, 61, 55, 25],
+  [17, 15, 14, 17, 11, 11, 76, 61, 67, 25],
   "StepsTable",
   60,
 );
