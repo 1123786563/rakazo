@@ -4,7 +4,7 @@ import { AGENT_INTEGRATION_MARKDOWN, agentIntegrationCatalogEntries } from "./ag
 import { DOCS_PAGES, docsPath } from "./docs";
 import type { AgentResourceGroup } from "./marketing-site";
 import { marketing } from "./marketing-site";
-import { SITE_URL } from "./site";
+import { GITHUB_URL, SITE_URL } from "./site";
 
 const AGENT_INSTRUCTIONS_INTRO = `# Rakazo
 
@@ -16,7 +16,7 @@ const AGENT_INSTRUCTIONS_INTRO = `# Rakazo
 - [Website](https://rakazo.com/): product overview, supported models, and common questions.
 - [Website Markdown](https://rakazo.com/index.md): the English product overview as Markdown.
 - [Docs](https://rakazo.com/docs/): getting started, using Rakazo, and self-hosting. Each page has a Markdown version.
-- [Source](https://github.com/elie222/rakazo)
+- [Source](${GITHUB_URL})
 `;
 
 function markdownPath(path: string): string {

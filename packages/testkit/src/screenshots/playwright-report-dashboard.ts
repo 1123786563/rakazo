@@ -1,3 +1,5 @@
+import { githubUrl, REPOSITORY_ENV, resolveRepository } from "@rakazo/contracts";
+
 const MAX_HISTORY_LENGTH = 100;
 export const MAX_PLAYWRIGHT_SCREENSHOT_COUNT = 1_000;
 export const MAX_PLAYWRIGHT_SCREENSHOT_BYTES = 250 * 1024 * 1024;
@@ -194,6 +196,9 @@ function compareRunRecency(
   return right.attempt - left.attempt;
 }
 
+/** Where the run behind a report can be inspected. */
+const ACTIONS_URL = `${githubUrl(resolveRepository(process.env[REPOSITORY_ENV]))}/actions`;
+
 export function renderPlaywrightDashboard(history: PlaywrightRun[]): string {
   const data = JSON.stringify(history).replaceAll("<", "\\u003c");
 
@@ -251,7 +256,7 @@ export function renderPlaywrightDashboard(history: PlaywrightRun[]): string {
       <div class="actions">
         <a class="button" href="#" id="latest-screenshots">Latest screenshots</a>
         <a class="button" href="#" id="latest-report">Latest report</a>
-        <a class="button" href="https://github.com/elie222/rakazo/actions">GitHub Actions</a>
+        <a class="button" href="${ACTIONS_URL}">GitHub Actions</a>
       </div>
     </header>
 

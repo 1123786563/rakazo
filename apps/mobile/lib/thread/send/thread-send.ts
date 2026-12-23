@@ -1,10 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { CardAnswer, LoginFieldInput, MessageReaction } from "@rakazo/contracts";
-import {
-  FEEDBACK_ISSUE_URL,
-  MAX_REPLY_QUOTES,
-  THREAD_MESSAGE_TEXT_MAX_LENGTH,
-} from "@rakazo/contracts";
+import { MAX_REPLY_QUOTES, THREAD_MESSAGE_TEXT_MAX_LENGTH } from "@rakazo/contracts";
 import type { SlashActionId } from "@rakazo/core";
 import {
   applyThreadSendReceipt,
@@ -37,6 +33,7 @@ import { resumeLiveNotifications } from "../../notifications/live-notifications"
 import { startWorkActivity } from "../../notifications/work-activity";
 import { takePageReply } from "../../pages/pages";
 import { openExternalUrl } from "../../platform/open-url";
+import { REPOSITORY_LINKS } from "../../platform/repository";
 import type { ThreadListScroll } from "../scroll/thread-list-scroll";
 import { answerThreadMessage } from "../thread-answer";
 import type { ThreadHistory } from "../thread-history";
@@ -224,7 +221,7 @@ export function useThreadSend({
                   { text: t`Close`, style: "cancel" },
                   {
                     text: t`Open a GitHub issue`,
-                    onPress: () => void openExternalUrl(FEEDBACK_ISSUE_URL),
+                    onPress: () => void openExternalUrl(REPOSITORY_LINKS.feedbackIssueUrl),
                   },
                 ]);
                 return;

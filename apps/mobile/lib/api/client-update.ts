@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import {
-  ANDROID_APK_URL,
   ANDROID_APP_STORE_URL,
   buildIdAt,
   CLIENT_BUILD_HEADER,
@@ -14,6 +13,7 @@ import * as Updates from "expo-updates";
 import type { AppStateStatus } from "react-native";
 import { Alert, AppState, Linking, Platform } from "react-native";
 import { androidInstallSource } from "../platform/install-source";
+import { REPOSITORY_LINKS } from "../platform/repository";
 import { configureClientBuild } from "./api";
 
 /** Foreground returns closer together than this reuse the last update check. */
@@ -126,7 +126,7 @@ export async function reloadAppForRecovery(timeoutMs = UPDATE_CHECK_TIMEOUT_MS):
 async function androidUpdateUrl(): Promise<string> {
   const source = await androidInstallSource();
   if (source === "play") return ANDROID_APP_STORE_URL;
-  if (source === "apk") return ANDROID_APK_URL;
+  if (source === "apk") return REPOSITORY_LINKS.androidApkUrl;
 
   return new Promise((resolve) => {
     Alert.alert(
@@ -134,7 +134,7 @@ async function androidUpdateUrl(): Promise<string> {
       t`Choose where you installed Rakazo.`,
       [
         { text: t`Google Play`, onPress: () => resolve(ANDROID_APP_STORE_URL) },
-        { text: t`GitHub APK`, onPress: () => resolve(ANDROID_APK_URL) },
+        { text: t`GitHub APK`, onPress: () => resolve(REPOSITORY_LINKS.androidApkUrl) },
       ],
       { cancelable: false },
     );
@@ -150,7 +150,7 @@ export async function applyRequiredUpdate(timeoutMs = UPDATE_CHECK_TIMEOUT_MS): 
       ? await androidUpdateUrl()
       : Platform.OS === "ios"
         ? IOS_APP_STORE_URL
-        : ANDROID_APK_URL;
+        : REPOSITORY_LINKS.androidApkUrl;
   await bestEffort("open required update", Linking.openURL(url));
 }
 

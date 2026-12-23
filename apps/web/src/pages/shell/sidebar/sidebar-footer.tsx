@@ -46,6 +46,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { REPOSITORY_LINKS } from "../../../lib/platform/repository";
 import type { Organization } from "../../../lib/spaces/organizations";
 
 type Props = {
@@ -348,7 +349,7 @@ export function SidebarFooter({
             ) : null}
             <a
               className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-              href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
+              href={REPOSITORY_LINKS.docsUrl("docs/self-host.md")}
               target="_blank"
               rel="noreferrer"
             >

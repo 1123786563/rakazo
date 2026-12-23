@@ -38,7 +38,8 @@ vi.mock("expo-updates", () => updates);
 vi.mock("react-native", () => rn);
 vi.mock("./api", () => ({ configureClientBuild: vi.fn() }));
 
-import { ANDROID_APK_URL, ANDROID_APP_STORE_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
+import { ANDROID_APP_STORE_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
+import { REPOSITORY_LINKS } from "../platform/repository";
 import {
   applyAvailableUpdate,
   applyRequiredUpdate,
@@ -126,7 +127,7 @@ describe("update required", () => {
     noteClientUpdateRequired();
     pressUpdate();
     await flush();
-    expect(rn.Linking.openURL).toHaveBeenCalledExactlyOnceWith(ANDROID_APK_URL);
+    expect(rn.Linking.openURL).toHaveBeenCalledExactlyOnceWith(REPOSITORY_LINKS.androidApkUrl);
   });
 
   it("offers both destinations when an older Android build lacks the native module", async () => {
@@ -140,7 +141,7 @@ describe("update required", () => {
     expect(buttons.map(({ text }) => text)).toEqual(["Google Play", "GitHub APK"]);
     buttons[1]?.onPress();
     await flush();
-    expect(rn.Linking.openURL).toHaveBeenCalledExactlyOnceWith(ANDROID_APK_URL);
+    expect(rn.Linking.openURL).toHaveBeenCalledExactlyOnceWith(REPOSITORY_LINKS.androidApkUrl);
   });
 
   it("offers Google Play when Android cannot read the install source", async () => {

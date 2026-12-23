@@ -59,7 +59,13 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    define: { "import.meta.env.RAKAZO_BUILD": JSON.stringify(buildId) },
+    define: {
+      "import.meta.env.RAKAZO_BUILD": JSON.stringify(buildId),
+      // Links to the repository's docs and issues are fixed when the bundle is built.
+      "import.meta.env.RAKAZO_REPOSITORY": JSON.stringify(
+        process.env.RAKAZO_REPOSITORY ?? rootEnv.RAKAZO_REPOSITORY ?? "",
+      ),
+    },
     plugins: [
       // Rolldown pastes tldts's suffix trie into every charCodeAt call.
       dedupeTldtsTrie(),

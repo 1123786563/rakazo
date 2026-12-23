@@ -1,6 +1,8 @@
 /** @jsxRuntime automatic */
+
 import type { TransactionalEmail } from "@rakazo/adapter-kit";
 import { ANDROID_APP_STORE_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
+import { OFFICIAL_REPO_URL } from "@rakazo/core";
 import { Link, Text } from "react-email";
 import { emailText, greeting, linkStyle, message, withNodes } from "./email.js";
 import { emailCopy } from "./email-copy/deployment-copy.js";
@@ -66,7 +68,7 @@ export function welcomeEmail(
       <Text style={{ marginTop: 0 }}>
         {withNodes(copy("star"), {
           star: (
-            <Link href="https://github.com/elie222/rakazo" style={linkStyle}>
+            <Link href={OFFICIAL_REPO_URL} style={linkStyle}>
               {copy("starLink")}
             </Link>
           ),

@@ -2,7 +2,7 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
-[![GitHub stars](https://img.shields.io/github/stars/elie222/rakazo?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/elie222/rakazo/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/1123786563/rakazo?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/1123786563/rakazo/stargazers)
 [![Discord コミュニティに参加](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?labelColor=black&style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/RWwKa2Sn7h)
 [![App Store で iPhone 版をダウンロード](https://img.shields.io/badge/App%20Store-Download%20for%20iPhone-black?labelColor=black&style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/rakazo/id6801531099)
 [![Google Play で Android 版をダウンロード](https://img.shields.io/badge/Google%20Play-Get%20the%20app-black?labelColor=black&style=for-the-badge&logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.rakazo.app)
@@ -105,7 +105,7 @@ Docker Engine、Compose プラグイン、curl、OpenSSL が必要です。リ�
 
 ```bash
 mkdir -p rakazo && cd rakazo &&
-curl -fsSLO https://raw.githubusercontent.com/elie222/rakazo/main/infra/compose/install-images.sh &&
+curl -fsSLO https://raw.githubusercontent.com/1123786563/rakazo/main/infra/compose/install-images.sh &&
 bash install-images.sh
 ```
 
@@ -132,7 +132,7 @@ bash install-images.sh
 
 - [DigitalOcean にデプロイ](https://marketplace.digitalocean.com/apps/rakazo?refcode=de7fd0239eb7&action=deploy)（紹介リンク）
 - [Railway にデプロイ](https://railway.com/new/template/rakazo-template)（[セットアップガイド](./infra/railway/README.md)）
-- [Render にデプロイ](https://render.com/deploy?repo=https://github.com/elie222/rakazo)（[セットアップガイド](./infra/render/README.md)）
+- [Render にデプロイ](https://render.com/deploy?repo=https://github.com/1123786563/rakazo)（[セットアップガイド](./infra/render/README.md)）
 
 バックエンドをサーバーで動かすと、ボットは常に稼働し続けます。VPS でも同じインストーラーを使い、
 デスクトップアプリ、モバイルアプリ、またはブラウザーから接続します。
@@ -153,7 +153,7 @@ Node.js 24.x 系の 24.24.0 以降、または Node.js 26.15.1 以降と、
 pnpm 12、Docker が必要です。Node.js 25.x はサポートしていません。
 
 ```bash
-git clone https://github.com/elie222/rakazo.git
+git clone https://github.com/1123786563/rakazo.git
 cd rakazo
 cp .env.example .env
 ```

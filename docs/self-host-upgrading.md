@@ -19,7 +19,7 @@ An install made with `install-images.sh` upgrades by running the installer again
 keeps `.env`, replaces `docker-compose.images.yml` and starts the new images:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/elie222/rakazo/main/infra/compose/install-images.sh
+curl -fsSLO https://raw.githubusercontent.com/1123786563/rakazo/main/infra/compose/install-images.sh
 bash install-images.sh
 ```
 
@@ -174,19 +174,22 @@ because a Space can have more than one account for the same app.
 `${{ github.repository }}` rather than hardcoded, so a fork's CI fills the fork's own namespace. For
 this repository that is:
 
-| Image                             | Contents                                                                |
-| --------------------------------- | ----------------------------------------------------------------------- |
-| `ghcr.io/elie222/rakazo/app`      | api, worker, web, and sandbox supervisor — one image, multiple commands |
-| `ghcr.io/elie222/rakazo/computer` | Linux desktop used as each bot computer                                 |
-| `ghcr.io/elie222/rakazo/updater`  | the updater sidecar, plus the Docker CLI                                |
+| Image                                | Contents                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| `ghcr.io/1123786563/rakazo/app`      | api, worker, web, and sandbox supervisor — one image, multiple commands |
+| `ghcr.io/1123786563/rakazo/computer` | Linux desktop used as each bot computer                                 |
+| `ghcr.io/1123786563/rakazo/updater`  | the updater sidecar, plus the Docker CLI                                |
 
 `infra/compose/docker-compose.images.yml` is the no-checkout path for those app and computer tags
 plus Postgres. The supervisor runs from the app image on the internal network only (not a separate
 published supervisor image, and no host port). Production Compose (`docker-compose.prod.yml`) can
 also pull the same app tags once `RAKAZO_IMAGE_TAG` is set to a published value.
 
-If you deploy from your own fork, set `RAKAZO_IMAGE` and `RAKAZO_UPDATER_IMAGE` to your namespace —
-your CI cannot publish into someone else's.
+If you deploy from your own fork, set `RAKAZO_REPOSITORY` to its `owner/name` in `.env`. The
+server then follows that repository's releases and docs, and an unset `RAKAZO_IMAGE`,
+`RAKAZO_UPDATER_IMAGE` or `RAKAZO_COMPUTER_IMAGE` defaults to `ghcr.io/<owner>/<name>/…`, where
+your CI publishes. To pull from a mirror or a namespace of another shape, set those image settings
+themselves — your CI cannot publish into someone else's namespace.
 
 | Tag                   | Published on                                     | Moves?                                        |
 | --------------------- | ------------------------------------------------ | --------------------------------------------- |
@@ -265,7 +268,7 @@ opt-in so CI-managed servers do not run the sidecar.
 with the next scheduled, release or manual publication. Older updater sidecars still target the Git branch tip.
 [Upgrade the sidecar](#upgrade) to use published snapshots. If a required image is missing,
 the updater stops before recreating any services.
-The button accepts only the official repository. Scheduled updates and requests to the official
+The button accepts only the official repository, the one `RAKAZO_REPOSITORY` names. Scheduled updates and requests to the official
 repository without a channel select stable releases.
 
 The API cannot update itself — its image has no `.git`, and nothing inside the container would
@@ -414,7 +417,7 @@ fetch("http://127.0.0.1:7092/rollback", {
 
 For a manual stable update using the second command, change the path to `/apply` and add
 `"content-type": "application/json"` to its headers and
-`body: JSON.stringify({repoUrl: "https://github.com/elie222/rakazo", branch: "main"})` to its
+`body: JSON.stringify({repoUrl: "https://github.com/1123786563/rakazo", branch: "main"})` to its
 fetch options. This request omits `channel`, so it selects a stable release even with
 `branch: "main"`. Keep the updater profile running with an interval of `0` to use only these
 manual controls. Operator-initiated `/apply` does not use the scheduler's stable-source gate,

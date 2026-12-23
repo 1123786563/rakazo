@@ -33,6 +33,7 @@ import { holdSsoAutoStart, ssoAutoStartAllowed } from "../../lib/auth/sso-auto-s
 import { cancelSsoFlow } from "../../lib/auth/sso-flow";
 import { clearComposerDrafts } from "../../lib/composer/composer-draft";
 import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
+import { REPOSITORY_LINKS } from "../../lib/platform/repository";
 import { clearSpaceSelection } from "../../lib/query/rpc";
 import { authErrorText, credentialIssueText } from "../../lib/query/user-error";
 import { PasswordResetUnavailable } from "./PasswordResetUnavailable";
@@ -503,7 +504,7 @@ export function AuthPage({
             )}
             <a
               className="text-body text-muted-foreground underline"
-              href="https://github.com/elie222/rakazo/blob/main/docs/self-host-accounts.md#first-account-setup-link"
+              href={REPOSITORY_LINKS.docsUrl("docs/self-host-accounts.md#first-account-setup-link")}
             >
               <Trans>Get a setup link</Trans>
             </a>

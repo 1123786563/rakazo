@@ -118,7 +118,7 @@ project's managed keystore, and replaces the rolling `android` GitHub release,
 so the download link stays the same:
 
 ```text
-https://github.com/elie222/rakazo/releases/download/android/rakazo.apk
+https://github.com/1123786563/rakazo/releases/download/android/rakazo.apk
 ```
 
 The APK uses the production update channel, so JavaScript changes reach it

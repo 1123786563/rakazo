@@ -1,4 +1,4 @@
-import { buildSkillMd } from "@rakazo/core";
+import { buildSkillMd, OFFICIAL_REPO_URL } from "@rakazo/core";
 
 const RAKAZO_DOCS: ReadonlyArray<readonly [topics: string, url: string]> = [
   ["Getting started, first bot, what Rakazo does", "https://rakazo.com/docs.md"],
@@ -71,7 +71,7 @@ Check currentRun and find_tool. Verify menus before suggesting them. Supported p
 
 In the release notes, entries under Unreleased are not in a release yet, and a self-hosted server may run an older release than the newest one listed.
 
-Rakazo is open source; its code is at github.com/elie222/rakazo.`,
+Rakazo is open source; its code is at ${OFFICIAL_REPO_URL}.`,
   },
 ];
 
