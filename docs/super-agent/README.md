@@ -1,5 +1,7 @@
 # Rakazo Super Agent · 架构与开发包
 
+**[十人首卡与个人清单](tasks/README.md)** · [从一次交办追到验收](planning/journeys.md) · [示例任务书](tasks/D04/D04-030.md) · [逐步清单](planning/steps.csv) · [交付依赖与评审](planning/reviews.md)
+
 **[十人连续开发提示词](dispatch/README.md)** · 为 D01–D10 各开一个独立会话。按角色领取、验收回写、回读证据并继续下一张。
 
 **[团队排班服务说明](live/README.md)** · 十人独立登录，实时同步，完成后自动解锁。[离线演练](board.html) 的本地进度与团队记录分开保存。

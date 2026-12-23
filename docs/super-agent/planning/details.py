@@ -200,7 +200,7 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
             outcome,normal,negative,evidence,budget=[
                 (trace, f'从 {target} 对照 {ref}，定位传入字段、真实调用者和第一个可观察输出',refusal,
                  '交付入口、调用者、返回值和一项已有行为与拟新增行为的差异', '源码入口与调用点各至少一处，无法回查的路径为零'),
-                (refusal, trace,refusal,'逐项写出触发条件、停止位置和不应发生的副作用', '每个拒绝路径都有成功对照，缺失分支单列缺口'),
+                ('写出拒绝或取消的调用链。'+distinction, trace,refusal,'逐项写出触发条件、停止位置和不应发生的副作用', '每个拒绝路径都有成功对照，缺失分支单列缺口'),
                 (f'标出四次接入的读写边界。{names}',f'在当前代码定位 {names}，按阶段标记新增或扩展',distinction,
                  '每个接入点列出上游字段、消费者与唯一写入人', '四个阶段各一处，未解决的同卡双写为零'),
                 (f"保存 {focus} 的固定对照。{c['rule']}",c['exercise'],c['bad'],c['evidence'],c['limit'])
@@ -211,12 +211,12 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
                 refusal_keys='、'.join(c['change'])
                 middle_case='在新副本上只替换 '+refusal_keys+'，列出 reject 的差异。'
             else:
-                middle_case=[refusal, '在源码中比较两条分支，标出首个不同的状态变化。', '逐项检查写入目标和授权范围，分开标注 '+distinction][n-1]
-            r['expected'] = evidence
+                middle_case=['用给定反例沿源码标记分支，不产生外部动作。'+refusal, '在源码中比较两条分支，标出首个不同的状态变化。'+refusal, '逐项检查写入目标和授权范围，分开标注 '+distinction][n-1]
+            r['expected'] = '固定样本可重放，正常与变更后的预期值分别保留' if n==4 else outcome
             r['input'] = target+' 和 '+r['read']
             middle = [(10,normal,'保留实际符号和来源位置' if n<4 else '正例和反例仅改变声明的字段'),
                       (10,middle_case,'写出不能从当前证据推出的结论' if n<4 else '结果取自固定期望，不伪造运行记录')]
-            check = evidence+'。逐项对照源码或固定样本。'
+            check = evidence.rstrip('。')+'。逐项对照源码或固定样本。'
         elif phase==5:
             group=scenario
             focus,given,exercise,inject,success,budget,cleanup = trials[scenario]
@@ -229,16 +229,24 @@ def enrich(rows, paths, specs, accept, root, connections, trials):
             ctx=f'在同一轮隔离数据上验收「{name}」。'+given+'。'
             r['input']=given
             if kind=='准备':
+                manual=False
+                evidence='列出采集位置与预期计数，保留复位步骤。实测记录由下一张卡填写。'
                 outcome='交付可复现的初态和复位方法，尚未执行的结果留空。'
                 middle=[(10,given,'记录环境和脱敏对象键'),(10,'写出正常路径。'+exercise,success),(10,'准备独立的异常分支。'+inject,cleanup)]
             elif kind=='实测':
                 outcome=success
+                evidence=how+'。保存证据后恢复环境。'+cleanup+'。'
                 middle=[(10,'按准备卡恢复初态。'+given,how),(10,exercise,success),(10,inject,fail+'即失败')]
             else:
                 outcome='复核「'+name+'」的交付与副作用次数，记录放行或阻塞。'
-                middle=[(10,'独立回读实测卡原始证据。'+how,success),(10,inject,fail+'即失败'),(10,cleanup,'对比初态，核对无额外影响')]
+                evidence=how+'。核对清理记录，没有遗留数据或活动会话。'
+                exercise='回读实测卡的成功与异常记录，按同一组对象键复算计数。不要再次提交业务动作。'
+                middle=[(10,'独立回读实测卡原始证据。'+how,success),(10,'核对异常记录。'+inject,fail+'即失败'),(10,'核对复位记录。'+cleanup,'对比初态，核对无额外影响')]
             r['expected']=outcome
-            check='核对可观察门槛。'+budget+'。缺真实环境时记录阻塞。'
+            if kind=='准备':
+                check='检查两条路径和清理方案，确认采集方式能够验证门槛。'+budget
+            else:
+                check='核对实测门槛。'+budget+'。缺真实环境时记录阻塞。'
         else:
             assert phase in (0,6)
             group=f"{person}.{'setup' if phase==0 else 'release'}"

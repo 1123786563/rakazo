@@ -105,8 +105,15 @@ def write_card(r, d, index):
                   '```json',json.dumps(d['fixture'],ensure_ascii=False,indent=2),'```']
     else:
         lines += [f"- 正常结果。{r['expected'].rstrip('。')}。", f"- 对照条件。{d['negative'].rstrip('。')}。"]
-    lines+=['','## 8. 在实际入口复核','',d['exercise'].rstrip('。')+'。','',
-            '该操作由本卡执行并保留记录。' if d['manual'] else ('此处记录待验证的操作，只交付源码追踪或固定样本。实测由后续任务执行。' if r['stage']=='M0' else '本卡验证局部逻辑。入口联调在对应接入或场景卡执行。')]
+    if d['manual']:
+        scope='该操作由本卡执行并保留记录。'
+    elif r['stage']=='M5':
+        scope='准备卡只建立初态与记录方法。由实测卡执行场景，再交给复核人检查证据。'
+    elif r['stage']=='M0':
+        scope='此处交付源码追踪或固定样本，拟新增的行为留给后续任务验证。'
+    else:
+        scope='本卡验证局部逻辑。入口联调在对应接入或场景卡执行。'
+    lines+=['','## 8. 在实际入口复核','',d['exercise'].rstrip('。')+'。','',scope]
     if r['scenario']:
         lines += [f"[{r['scenario']} 的跨组操作和清理]({rel}flows.md#{r['scenario'].lower()})。"]
     acceptance = {'实现':'正常输入的返回值逐项符合第 7 节的 `expect`',
@@ -136,29 +143,43 @@ def write_card(r, d, index):
 
 
 def write_reviews(rows, details, index, groups):
+    count=sum(g['review'] for g in groups.values())
     lines=['# 交付顺序与复核清单','',
+           f"{len(rows)} 张任务归为 {len(groups)} 个交付单元，按依赖分为 {max(g['wave'] for g in groups.values())} 层。首批是 D01.prep 至 D10.prep。共 {count} 个单元标注[交互走查](#interaction)。",'',
+           '[按人领卡](../tasks/README.md) · [按目标找卡](journeys.md) · [写入交接](ownership.md) · [完整依赖 JSON](reviews.json)','',
            '每个 PR 编号代表建议一起审阅的改动，尚未创建远端 PR。卡片仍逐张领取和回写。下表的顺序按依赖计算，和每日时段是不同维度。','',
            '首批从当前主干独立开始。其余单元先核对每项直接前置。实现、异常分支和行为测试归为同一个改动，避免半成品提前合入。','',
            '同批单元没有互相依赖，但同一开发者仍按卡片顺序执行。交互改动先交给产品负责人走查。未取得确认时保持待评审。','',
+           '依赖层表示上游交付的先后，不要求等上一层所有人做完。评审可先核对单元测试，等对应入口接好后再用同一候选版本补齐实测证据。任务交接、PR 合入与发布验收分开记录。','',
            '## 依赖层次','', '|层|可启动的交付单元|','|---|---|']
     for wave in sorted(set(t['wave'] for t in groups.values())):
         lines.append(f"|{wave}|"+'、'.join(group_link(k) for k,v in groups.items() if v['wave']==wave)+'|')
-    lines+=['','## 交互评审范围','', '、'.join(group_link(k) for k,g in groups.items() if g['review']), '',
+    lines+=['','<a id="interaction"></a>','## 交互评审范围','', '、'.join(group_link(k) for k,g in groups.items() if g['review']), '',
             '## 逐项核对','', '每次先在本次开发所基于的主干上运行相同样例，记录提交、环境和原始计数 B。新能力不存在时写明缺少旧路径，记录可比较的原有动作。下列上限是验收要求。完成前保存实际计数与 B，不能预填通过或声称更快。文档卡核对缺漏数，时间与费用样本不足时保留未验证状态。','']
     for k,g in groups.items():
         a=g['cards']
         ref = a[1] if k.startswith('E') else a[0]
         d=details[ref]
         title=index[ref]['title']
+        if len(a)==4:
+            stage={'prep':'源码追踪与样本','setup':'开工条件与基础实现','release':'发布前验证'}[k.split('.')[1]]
+            title=index[ref]['module']+' · '+stage
         pre='、'.join(group_link(p) for p in g['deps']) or '从主干独立开始'
         lines.extend([f'<a id="pr-{k.lower().replace(".","-")}"></a>',f"### PR-{k}　{title}",'',
                       f"第 {g['wave']} 层 · {'、'.join(g['people'])} · {g['minutes']} 分钟 · {links(a)}",'',
                       f"- [ ] 核对前置。{pre}",
                       '- [ ] 仅改 '+'、'.join('`'+p+'`' for p in g['files'])+'。',
-                      '- [ ] 交付。'+d['output'].rstrip('。')+'。',
-                      '- [ ] 单项验证。逐卡执行第 10 节，保留正反结果。末卡命令为 `'+details[a[-1]]['check']+'`。',
-                      '- [ ] 实际走查。'+d['exercise'].rstrip('。')+'。'+d['evidence'].rstrip('。')+'。',
-                      '- [ ] 对照基线 B。'+d['budget'].rstrip('。')+'。'])
+                      '- [ ] 交付内容为'+('、'.join(index[p]['title'] for p in a) if len(a)==4 else d['output'].rstrip('。'))+'。',
+                      '- [ ] 逐卡执行第 10 节，保留正反结果。末卡命令为 `'+details[a[-1]]['check']+'`。'])
+        if k.endswith('.prep'):
+            lines.extend(['- [ ] 从仓库核对实际调用。'+d['exercise'].rstrip('。')+'。'+details[a[1]]['negative'].rstrip('。')+'。',
+                          '- [ ] 对照基线 B 检查引用和样本。四个接入点都可回查，未说明归属的写入点和缺失的正常、反例样本均为零。'])
+        else:
+            checks=a if len(a)==4 else [ref]
+            for card in checks:
+                probe=details[card]
+                lines.extend(['- [ ] '+card_link(card)+' 实际走查。'+probe['exercise'].rstrip('。')+'。'+probe['evidence'].rstrip('。')+'。',
+                              '- [ ] 对照基线 B。'+probe['budget'].rstrip('。')+'。'])
         if g['review']:
             lines.append('- [ ] 产品负责人验收实际交互，附操作与结论。')
         lines.append('')
@@ -173,7 +194,7 @@ def render_plan(rows, details, cases, accept, trials):
     owners=sorted({r['owner'] for r in rows})
     cards=Path('../tasks')
     cards.mkdir(exist_ok=True)
-    owners_index=['# 领卡入口','', '[按交付顺序审核](../planning/reviews.md) · [操作与样本](../planning/coverage.md) · [跨组走查](../planning/flows.md) · [分发给十个开发会话](../dispatch/README.md)','',
+    owners_index=['# 领卡入口','', '选自己的编号打开个人清单，选卡号打开 13 节任务书。当前进度以共用看板为准。第一次开工先检查文件范围与前置，所有步骤的分钟数已计入母卡。','', '[十人排班](../planning/README.md) · [按目标找任务](../planning/journeys.md) · [按交付顺序审核](../planning/reviews.md) · [操作与样本](../planning/coverage.md) · [跨组走查](../planning/flows.md) · [分发给十个开发会话](../dispatch/README.md)','',
                   '## 第一张任务','', '|负责人|任务|预期交付|','|---|---|---|']
     for who in owners:
         folder = cards / who

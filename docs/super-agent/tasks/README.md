@@ -1,6 +1,8 @@
 # 领卡入口
 
-[按交付顺序审核](../planning/reviews.md) · [操作与样本](../planning/coverage.md) · [跨组走查](../planning/flows.md) · [分发给十个开发会话](../dispatch/README.md)
+选自己的编号打开个人清单，选卡号打开 13 节任务书。当前进度以共用看板为准。第一次开工先检查文件范围与前置，所有步骤的分钟数已计入母卡。
+
+[十人排班](../planning/README.md) · [按目标找任务](../planning/journeys.md) · [按交付顺序审核](../planning/reviews.md) · [操作与样本](../planning/coverage.md) · [跨组走查](../planning/flows.md) · [分发给十个开发会话](../dispatch/README.md)
 
 ## 第一张任务
 

@@ -132,7 +132,13 @@ try {
     "dispatch/agent.mjs",
     "dispatch/checks.mjs",
     "dispatch/plan.mjs",
+    "planning/check-card.mjs",
     "planning/backlog.json",
+    "planning/cases/D01.json",
+    "planning/cases/D05.json",
+    payload.details["D01-001"].cardPath,
+    payload.details["D01-004"].cardPath,
+    payload.details["D05-013"].cardPath,
     "planning/walkthroughs.json",
     "planning/acceptance.txt",
   ]) {
@@ -151,6 +157,23 @@ try {
       copyFileSync(join(base, "../..", source), join(root, source));
     }
   }
+  const planner = join(root, "docs/super-agent/planning");
+  const inspect = (...args) =>
+    exec(process.execPath, [join(planner, "check-card.mjs"), ...args], { env });
+  const source = payload.details["D05-013"].anchor.split(":")[0];
+  mkdirSync(dirname(join(root, source)), { recursive: true });
+  copyFileSync(join(base, "../..", source), join(root, source));
+  assert.match((await inspect("D05-013")).stdout, /等待前置文件 D05-012/);
+  await assert.rejects(inspect("D05-013", "--implementation"), /文件/);
+  await assert.rejects(inspect("D01-001", "--implementation"), /文件/);
+  const samples = join(planner, "cases/D01.json");
+  const cases = JSON.parse(readFileSync(samples, "utf8"));
+  const probe = payload.details["D01-004"].focus.split(".")[1];
+  await inspect("D01-004");
+  cases[probe].expect = cases[probe].reject;
+  writeFileSync(samples, JSON.stringify(cases));
+  await assert.rejects(inspect("D01-004"));
+  copyFileSync(join(base, "planning/cases/D01.json"), samples);
   await start();
   const first = await Promise.all(owners.map((o) => cli(o, "take", "--wait", "10")));
   assert(first.every((t, i) => t.claimed && t.id === `${owners[i]}-001`));
@@ -184,6 +207,11 @@ try {
   await assert.rejects(cli("D01", "finish", a.id, a.version, "--accepted", "--note", note), /版本/);
   first[0] = { ...resumed, claimed: true };
   const receipts = await Promise.all(first.map(finish));
+  await inspect("D01-001", "--implementation");
+  assert.deepEqual((await cli("D01", "status", a.id)).proof, receipts[0].proof);
+  console.log(
+    "PASS: planned inputs, missing outputs, changed samples, local verification without receipt changes",
+  );
   const replay = await cli("D01", "finish", a.id, resumed.version, "--accepted", "--note", note);
   assert.equal(receipts[0].version, replay.version);
   console.log(

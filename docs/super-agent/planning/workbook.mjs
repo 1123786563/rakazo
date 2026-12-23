@@ -15,8 +15,9 @@ function sheet(name, headers, data, widths, tableName, height) {
     rowHeight: 22,
     verticalAlignment: "center",
   };
-  for (const [i, width] of widths.entries())
-    s.getRangeByIndexes(0, i, 1, 1).format.columnWidth = width;
+  headers.forEach((_, i) => {
+    s.getRangeByIndexes(0, i, 1, 1).format.columnWidth = widths[i];
+  });
   const h = s.getRange("A1:" + end + "1");
   h.format = { fill: "#13344C", font: { bold: true, color: "#FFFFFF" }, rowHeight: 30 };
   s.freezePanes.freezeRows(1);

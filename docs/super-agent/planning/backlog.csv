@@ -1,203 +1,203 @@
 ﻿id,owner,module,stage,kind,title,minutes,depends,after,start,end,day,slot,read,file,input,expected,verify,scenario,review,blocks,date,steps,time,limit
-D01-001,D01,契约与验收,M0,准备,标记调用入口和现有返回类型 · 契约与验收,40,,,0,1,1,1,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-1.md,sendHasContent 和 packages/contracts/src/threads/events.ts,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D01-1.md | head -40,,D02,D01-002,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，追踪第一处调用。
+D01-001,D01,契约与验收,M0,准备,标记调用入口和现有返回类型 · 契约与验收,40,,,0,1,1,1,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-1.md,sendHasContent 和 packages/contracts/src/threads/events.ts,比较 threadSendInput 和 ProductEventType，说明正文、附件和会话键分别在哪里校验，reply 决定在哪里才能产生,git diff --no-index /dev/null docs/super-agent/implementation/D01-1.md | head -40,,D02,D01-002,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，追踪第一处调用。
 2. 10 分钟，从 sendHasContent 对照 packages/contracts/src/threads/events.ts，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D01-002,D01,契约与验收,M0,准备,记录可复用的错误与取消路径 · 契约与验收,40,D01-001,D01-001,1,2,1,2,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-2.md,sendHasContent 和 packages/contracts/src/threads/events.ts,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D01-2.md | head -40,,D02,D01-003,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物。
+D01-002,D01,契约与验收,M0,准备,记录可复用的错误与取消路径 · 契约与验收,40,D01-001,D01-001,1,2,1,2,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-2.md,sendHasContent 和 packages/contracts/src/threads/events.ts,写出拒绝或取消的调用链。消息有效性与是否需要规划是两次独立判定,git diff --no-index /dev/null docs/super-agent/implementation/D01-2.md | head -40,,D02,D01-003,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物。
 2. 10 分钟，比较 threadSendInput 和 ProductEventType，说明正文、附件和会话键分别在哪里校验，reply 决定在哪里才能产生。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D01-003,D01,契约与验收,M0,准备,列出四个接入点及参数来源 · 契约与验收,40,D01-002,D01-002,2,3,1,3,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-3.md,sendHasContent 和 packages/contracts/src/threads/events.ts,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D01-3.md | head -40,,D02,D01-004,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物。
+D01-003,D01,契约与验收,M0,准备,列出四个接入点及参数来源 · 契约与验收,40,D01-002,D01-002,2,3,1,3,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-3.md,sendHasContent 和 packages/contracts/src/threads/events.ts,标出四次接入的读写边界。ProductEventType、threadSendInput、CardAnswer、ThreadSnapshotSchema,git diff --no-index /dev/null docs/super-agent/implementation/D01-3.md | head -40,,D02,D01-004,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物。
 2. 10 分钟，在当前代码定位 ProductEventType、threadSendInput、CardAnswer、ThreadSnapshotSchema，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 消息有效性与是否需要规划是两次独立判定。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D01-004,D01,契约与验收,M0,准备,保存「生成分域请求键」的两组脱敏对照,40,D01-003,D01-003,3,4,1,4,packages/core/src/node/approval-effect-key.ts,docs/super-agent/implementation/D01-4.md,stableJsonValue 和 packages/core/src/node/approval-effect-key.ts,并排保存编码后的元组，确认前一次能匹配已有键，换成员后第二项改变且原键仍可命中。,git diff --no-index /dev/null docs/super-agent/implementation/D01-4.md | head -40,E14,D02,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/core/src/node/approval-effect-key.ts:7 · stableJsonValue，读取前置产物。
+D01-004,D01,契约与验收,M0,准备,保存「生成分域请求键」的两组脱敏对照,40,D01-003,D01-003,3,4,1,4,packages/core/src/node/approval-effect-key.ts,docs/super-agent/implementation/D01-4.md,stableJsonValue 和 packages/core/src/node/approval-effect-key.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D01-4.md | head -40,E14,D02,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/core/src/node/approval-effect-key.ts:7 · stableJsonValue，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 actorId，列出 reject 的差异。
-4. 10 分钟，并排保存编码后的元组，确认前一次能匹配已有键，换成员后第二项改变且原键仍可命中。。逐项对照源码或固定样本。
+4. 10 分钟，并排保存编码后的元组，确认前一次能匹配已有键，换成员后第二项改变且原键仍可命中。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D02-001,D02,数据与恢复,M0,准备,标记调用入口和现有返回类型 · 数据与恢复,40,,,0,1,1,1,packages/db/prisma/schema.prisma,docs/super-agent/implementation/D02-1.md,ownSentTask 和 packages/db/prisma/schema.prisma,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D02-1.md | head -40,,D03,D02-002,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，追踪第一处调用。
+D02-001,D02,数据与恢复,M0,准备,标记调用入口和现有返回类型 · 数据与恢复,40,,,0,1,1,1,packages/db/prisma/schema.prisma,docs/super-agent/implementation/D02-1.md,ownSentTask 和 packages/db/prisma/schema.prisma,沿 sendAsUser 查到消息归属，再从 Run.taskId 回到 Task，标出 threadId、clientNonce 的唯一范围,git diff --no-index /dev/null docs/super-agent/implementation/D02-1.md | head -40,,D03,D02-002,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，追踪第一处调用。
 2. 10 分钟，从 ownSentTask 对照 packages/db/prisma/schema.prisma，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D02-002,D02,数据与恢复,M0,准备,记录可复用的错误与取消路径 · 数据与恢复,40,D02-001,D02-001,1,2,1,2,packages/db/prisma/schema.prisma,docs/super-agent/implementation/D02-2.md,ownSentTask 和 packages/db/prisma/schema.prisma,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D02-2.md | head -40,,D03,D02-003,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。
+D02-002,D02,数据与恢复,M0,准备,记录可复用的错误与取消路径 · 数据与恢复,40,D02-001,D02-001,1,2,1,2,packages/db/prisma/schema.prisma,docs/super-agent/implementation/D02-2.md,ownSentTask 和 packages/db/prisma/schema.prisma,写出拒绝或取消的调用链。消息回执、根任务键、实际执行者不能用一个 runId 代替,git diff --no-index /dev/null docs/super-agent/implementation/D02-2.md | head -40,,D03,D02-003,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。
 2. 10 分钟，沿 sendAsUser 查到消息归属，再从 Run.taskId 回到 Task，标出 threadId、clientNonce 的唯一范围。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D02-003,D02,数据与恢复,M0,准备,列出四个接入点及参数来源 · 数据与恢复,40,D02-002,D02-002,2,3,1,3,packages/db/prisma/schema.prisma,docs/super-agent/implementation/D02-3.md,ownSentTask 和 packages/db/prisma/schema.prisma,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D02-3.md | head -40,,D03,D02-004,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。
+D02-003,D02,数据与恢复,M0,准备,列出四个接入点及参数来源 · 数据与恢复,40,D02-002,D02-002,2,3,1,3,packages/db/prisma/schema.prisma,docs/super-agent/implementation/D02-3.md,ownSentTask 和 packages/db/prisma/schema.prisma,标出四次接入的读写边界。sendThreadMessage、startBackgroundHelper、commitAnswerRunInput、completeRun,git diff --no-index /dev/null docs/super-agent/implementation/D02-3.md | head -40,,D03,D02-004,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物。
 2. 10 分钟，在当前代码定位 sendThreadMessage、startBackgroundHelper、commitAnswerRunInput、completeRun，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 消息回执、根任务键、实际执行者不能用一个 runId 代替。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D02-004,D02,数据与恢复,M0,准备,保存「按线程序号取事件页」的两组脱敏对照,40,D02-003,D02-003,3,4,1,4,packages/db/src/threads/event-stream.ts,docs/super-agent/implementation/D02-4.md,eventsAfter 和 packages/db/src/threads/event-stream.ts,记录结果里的序号、水位与下一页标记，确认探测到的第 5 条没有进入第一页，空页保留水位 5。,git diff --no-index /dev/null docs/super-agent/implementation/D02-4.md | head -40,E10,D03,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物。
+D02-004,D02,数据与恢复,M0,准备,保存「按线程序号取事件页」的两组脱敏对照,40,D02-003,D02-003,3,4,1,4,packages/db/src/threads/event-stream.ts,docs/super-agent/implementation/D02-4.md,eventsAfter 和 packages/db/src/threads/event-stream.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D02-4.md | head -40,E10,D03,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 after，列出 reject 的差异。
-4. 10 分钟，记录结果里的序号、水位与下一页标记，确认探测到的第 5 条没有进入第一页，空页保留水位 5。。逐项对照源码或固定样本。
+4. 10 分钟，记录结果里的序号、水位与下一页标记，确认探测到的第 5 条没有进入第一页，空页保留水位 5。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D03-001,D03,模型与运行时,M0,准备,标记调用入口和现有返回类型 · 模型与运行时,40,,,0,1,1,1,packages/adapters/src/runs/turn/run-model-turn.ts,docs/super-agent/implementation/D03-1.md,execute 和 packages/adapters/src/runs/turn/run-model-turn.ts,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D03-1.md | head -40,,D04,D03-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，追踪第一处调用。
+D03-001,D03,模型与运行时,M0,准备,标记调用入口和现有返回类型 · 模型与运行时,40,,,0,1,1,1,packages/adapters/src/runs/turn/run-model-turn.ts,docs/super-agent/implementation/D03-1.md,execute 和 packages/adapters/src/runs/turn/run-model-turn.ts,从执行器领取运行追到 runModelTurn，区分首次模型调用、规划分支和已有工具回合,git diff --no-index /dev/null docs/super-agent/implementation/D03-1.md | head -40,,D04,D03-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，追踪第一处调用。
 2. 10 分钟，从 execute 对照 packages/adapters/src/runs/turn/run-model-turn.ts，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D03-002,D03,模型与运行时,M0,准备,记录可复用的错误与取消路径 · 模型与运行时,40,D03-001,D03-001,1,2,1,2,packages/adapters/src/runs/turn/run-model-turn.ts,docs/super-agent/implementation/D03-2.md,execute 和 packages/adapters/src/runs/turn/run-model-turn.ts,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D03-2.md | head -40,,D04,D03-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，读取前置产物。
+D03-002,D03,模型与运行时,M0,准备,记录可复用的错误与取消路径 · 模型与运行时,40,D03-001,D03-001,1,2,1,2,packages/adapters/src/runs/turn/run-model-turn.ts,docs/super-agent/implementation/D03-2.md,execute 和 packages/adapters/src/runs/turn/run-model-turn.ts,写出拒绝或取消的调用链。已取消、尚未调用与外部结果未知分别记录,git diff --no-index /dev/null docs/super-agent/implementation/D03-2.md | head -40,,D04,D03-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，读取前置产物。
 2. 10 分钟，从执行器领取运行追到 runModelTurn，区分首次模型调用、规划分支和已有工具回合。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D03-003,D03,模型与运行时,M0,准备,列出四个接入点及参数来源 · 模型与运行时,40,D03-002,D03-002,2,3,1,3,packages/adapters/src/runs/turn/run-model-turn.ts,docs/super-agent/implementation/D03-3.md,execute 和 packages/adapters/src/runs/turn/run-model-turn.ts,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D03-3.md | head -40,,D04,D03-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，读取前置产物。
+D03-003,D03,模型与运行时,M0,准备,列出四个接入点及参数来源 · 模型与运行时,40,D03-002,D03-002,2,3,1,3,packages/adapters/src/runs/turn/run-model-turn.ts,docs/super-agent/implementation/D03-3.md,execute 和 packages/adapters/src/runs/turn/run-model-turn.ts,标出四次接入的读写边界。runModelTurn、buildTurnPrompt、buildApprovalContinuation、loadTurnContext,git diff --no-index /dev/null docs/super-agent/implementation/D03-3.md | head -40,,D04,D03-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，读取前置产物。
 2. 10 分钟，在当前代码定位 runModelTurn、buildTurnPrompt、buildApprovalContinuation、loadTurnContext，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 已取消、尚未调用与外部结果未知分别记录。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D03-004,D03,模型与运行时,M0,准备,保存「解析计划JSON」的两组脱敏对照,40,D03-003,D03-003,3,4,1,4,packages/adapters/src/models/model-json.ts,docs/super-agent/implementation/D03-4.md,parseModelJson 和 packages/adapters/src/models/model-json.ts,保存候选计划的代数和键集合，截断时只记录结构化错误，确认没有修补残缺数组后继续派发。,git diff --no-index /dev/null docs/super-agent/implementation/D03-4.md | head -40,E02,D04,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物。
+D03-004,D03,模型与运行时,M0,准备,保存「解析计划JSON」的两组脱敏对照,40,D03-003,D03-003,3,4,1,4,packages/adapters/src/models/model-json.ts,docs/super-agent/implementation/D03-4.md,parseModelJson 和 packages/adapters/src/models/model-json.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D03-4.md | head -40,E02,D04,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 text，列出 reject 的差异。
-4. 10 分钟，保存候选计划的代数和键集合，截断时只记录结构化错误，确认没有修补残缺数组后继续派发。。逐项对照源码或固定样本。
+4. 10 分钟，保存候选计划的代数和键集合，截断时只记录结构化错误，确认没有修补残缺数组后继续派发。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D04-001,D04,编排,M0,准备,标记调用入口和现有返回类型 · 编排,40,,,0,1,1,1,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-1.md,returnHelperOutcome 和 packages/adapters/src/tasks/background-helpers.ts,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D04-1.md | head -40,,D05,D04-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，追踪第一处调用。
+D04-001,D04,编排,M0,准备,标记调用入口和现有返回类型 · 编排,40,,,0,1,1,1,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-1.md,returnHelperOutcome 和 packages/adapters/src/tasks/background-helpers.ts,从 startBackgroundHelper 查到隐藏线程、子 Task 与 Run，再查回传的父运行归属和回执去重条件,git diff --no-index /dev/null docs/super-agent/implementation/D04-1.md | head -40,,D05,D04-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，追踪第一处调用。
 2. 10 分钟，从 returnHelperOutcome 对照 packages/adapters/src/tasks/background-helpers.ts，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D04-002,D04,编排,M0,准备,记录可复用的错误与取消路径 · 编排,40,D04-001,D04-001,1,2,1,2,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-2.md,returnHelperOutcome 和 packages/adapters/src/tasks/background-helpers.ts,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D04-2.md | head -40,,D05,D04-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
+D04-002,D04,编排,M0,准备,记录可复用的错误与取消路径 · 编排,40,D04-001,D04-001,1,2,1,2,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-2.md,returnHelperOutcome 和 packages/adapters/src/tasks/background-helpers.ts,写出拒绝或取消的调用链。子项完成、父项等待和最终可交付是三个不同事实,git diff --no-index /dev/null docs/super-agent/implementation/D04-2.md | head -40,,D05,D04-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
 2. 10 分钟，从 startBackgroundHelper 查到隐藏线程、子 Task 与 Run，再查回传的父运行归属和回执去重条件。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D04-003,D04,编排,M0,准备,列出四个接入点及参数来源 · 编排,40,D04-002,D04-002,2,3,1,3,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-3.md,returnHelperOutcome 和 packages/adapters/src/tasks/background-helpers.ts,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D04-3.md | head -40,,D05,D04-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
+D04-003,D04,编排,M0,准备,列出四个接入点及参数来源 · 编排,40,D04-002,D04-002,2,3,1,3,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-3.md,returnHelperOutcome 和 packages/adapters/src/tasks/background-helpers.ts,标出四次接入的读写边界。messagingTools、completeRun、cancelThreadRuns、wakeRun,git diff --no-index /dev/null docs/super-agent/implementation/D04-3.md | head -40,,D05,D04-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
 2. 10 分钟，在当前代码定位 messagingTools、completeRun、cancelThreadRuns、wakeRun，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 子项完成、父项等待和最终可交付是三个不同事实。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D04-004,D04,编排,M0,准备,保存「限制子任务递归」的两组脱敏对照,40,D04-003,D04-003,3,4,1,4,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-4.md,backgroundHelpersAllowed 和 packages/adapters/src/tasks/background-helpers.ts,对比父回合和 helper 回合的工具表与 Run.delegatedFromRunId，只有父回合获得委派能力，家族中没有孙运行。,git diff --no-index /dev/null docs/super-agent/implementation/D04-4.md | head -40,E03,D05,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:59 · backgroundHelpersAllowed，读取前置产物。
+D04-004,D04,编排,M0,准备,保存「限制子任务递归」的两组脱敏对照,40,D04-003,D04-003,3,4,1,4,packages/adapters/src/tasks/background-helpers.ts,docs/super-agent/implementation/D04-4.md,backgroundHelpersAllowed 和 packages/adapters/src/tasks/background-helpers.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D04-4.md | head -40,E03,D05,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:59 · backgroundHelpersAllowed，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 trigger、delegatedFromRunId，列出 reject 的差异。
-4. 10 分钟，对比父回合和 helper 回合的工具表与 Run.delegatedFromRunId，只有父回合获得委派能力，家族中没有孙运行。。逐项对照源码或固定样本。
+4. 10 分钟，对比父回合和 helper 回合的工具表与 Run.delegatedFromRunId，只有父回合获得委派能力，家族中没有孙运行。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D05-001,D05,事件与API,M0,准备,标记调用入口和现有返回类型 · 事件与API,40,,,0,1,1,1,apps/api/src/threads/thread-send.ts,docs/super-agent/implementation/D05-1.md,sendThreadMessage 和 apps/api/src/threads/thread-send.ts,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D05-1.md | head -40,,D06,D05-002,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，追踪第一处调用。
+D05-001,D05,事件与API,M0,准备,标记调用入口和现有返回类型 · 事件与API,40,,,0,1,1,1,apps/api/src/threads/thread-send.ts,docs/super-agent/implementation/D05-1.md,sendThreadMessage 和 apps/api/src/threads/thread-send.ts,沿 sendAsUser 找到事务、已有回执和提交后通知，区别可见事件顺序与传输帧,git diff --no-index /dev/null docs/super-agent/implementation/D05-1.md | head -40,,D06,D05-002,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，追踪第一处调用。
 2. 10 分钟，从 sendThreadMessage 对照 apps/api/src/threads/thread-send.ts，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D05-002,D05,事件与API,M0,准备,记录可复用的错误与取消路径 · 事件与API,40,D05-001,D05-001,1,2,1,2,apps/api/src/threads/thread-send.ts,docs/super-agent/implementation/D05-2.md,sendThreadMessage 和 apps/api/src/threads/thread-send.ts,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D05-2.md | head -40,,D06,D05-003,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。
+D05-002,D05,事件与API,M0,准备,记录可复用的错误与取消路径 · 事件与API,40,D05-001,D05-001,1,2,1,2,apps/api/src/threads/thread-send.ts,docs/super-agent/implementation/D05-2.md,sendThreadMessage 和 apps/api/src/threads/thread-send.ts,写出拒绝或取消的调用链。数据库 seq、客户端 through 和单条事件内的帧序号分别标明,git diff --no-index /dev/null docs/super-agent/implementation/D05-2.md | head -40,,D06,D05-003,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。
 2. 10 分钟，沿 sendAsUser 找到事务、已有回执和提交后通知，区别可见事件顺序与传输帧。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D05-003,D05,事件与API,M0,准备,列出四个接入点及参数来源 · 事件与API,40,D05-002,D05-002,2,3,1,3,apps/api/src/threads/thread-send.ts,docs/super-agent/implementation/D05-3.md,sendThreadMessage 和 apps/api/src/threads/thread-send.ts,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D05-3.md | head -40,,D06,D05-004,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。
+D05-003,D05,事件与API,M0,准备,列出四个接入点及参数来源 · 事件与API,40,D05-002,D05-002,2,3,1,3,apps/api/src/threads/thread-send.ts,docs/super-agent/implementation/D05-3.md,sendThreadMessage 和 apps/api/src/threads/thread-send.ts,标出四次接入的读写边界。threadsRoutes、threadSnapshot、answerCard、sendThreadMessage,git diff --no-index /dev/null docs/super-agent/implementation/D05-3.md | head -40,,D06,D05-004,2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物。
 2. 10 分钟，在当前代码定位 threadsRoutes、threadSnapshot、answerCard、sendThreadMessage，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 数据库 seq、客户端 through 和单条事件内的帧序号分别标明。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D05-004,D05,事件与API,M0,准备,保存「读取发送回执生成响应」的两组脱敏对照,40,D05-003,D05-003,3,4,1,4,apps/api/src/threads/send-receipt.ts,docs/super-agent/implementation/D05-4.md,replayExistingSend 和 apps/api/src/threads/send-receipt.ts,比对两次响应与发送前的 Message、Run 记录，原请求拿回序号 6，冲突时原摘要和两张表的行数不变。,git diff --no-index /dev/null docs/super-agent/implementation/D05-4.md | head -40,E14,D06,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/send-receipt.ts:33 · replayExistingSend，读取前置产物。
+D05-004,D05,事件与API,M0,准备,保存「读取发送回执生成响应」的两组脱敏对照,40,D05-003,D05-003,3,4,1,4,apps/api/src/threads/send-receipt.ts,docs/super-agent/implementation/D05-4.md,replayExistingSend 和 apps/api/src/threads/send-receipt.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D05-4.md | head -40,E14,D06,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/api/src/threads/send-receipt.ts:33 · replayExistingSend，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 requestDigest，列出 reject 的差异。
-4. 10 分钟，比对两次响应与发送前的 Message、Run 记录，原请求拿回序号 6，冲突时原摘要和两张表的行数不变。。逐项对照源码或固定样本。
+4. 10 分钟，比对两次响应与发送前的 Message、Run 记录，原请求拿回序号 6，冲突时原摘要和两张表的行数不变。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D06-001,D06,计算机,M0,准备,标记调用入口和现有返回类型 · 计算机,40,,,0,1,1,1,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-1.md,E2BSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D06-1.md | head -40,,D07,D06-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，追踪第一处调用。
+D06-001,D06,计算机,M0,准备,标记调用入口和现有返回类型 · 计算机,40,,,0,1,1,1,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-1.md,E2BSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,对照 RemoteDesktop 与 RemoteDesktopSdk，列明谁创建、谁连接、谁持有输入租约、谁释放,git diff --no-index /dev/null docs/super-agent/implementation/D06-1.md | head -40,,D07,D06-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，追踪第一处调用。
 2. 10 分钟，从 E2BSandboxProvider 对照 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D06-002,D06,计算机,M0,准备,记录可复用的错误与取消路径 · 计算机,40,D06-001,D06-001,1,2,1,2,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-2.md,E2BSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D06-2.md | head -40,,D07,D06-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物。
+D06-002,D06,计算机,M0,准备,记录可复用的错误与取消路径 · 计算机,40,D06-001,D06-001,1,2,1,2,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-2.md,E2BSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,写出拒绝或取消的调用链。SDK 方法存在、实例能力已声明、桌面实测通过分栏记录,git diff --no-index /dev/null docs/super-agent/implementation/D06-2.md | head -40,,D07,D06-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物。
 2. 10 分钟，对照 RemoteDesktop 与 RemoteDesktopSdk，列明谁创建、谁连接、谁持有输入租约、谁释放。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D06-003,D06,计算机,M0,准备,列出四个接入点及参数来源 · 计算机,40,D06-002,D06-002,2,3,1,3,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-3.md,E2BSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D06-3.md | head -40,,D07,D06-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物。
+D06-003,D06,计算机,M0,准备,列出四个接入点及参数来源 · 计算机,40,D06-002,D06-002,2,3,1,3,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-3.md,E2BSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,标出四次接入的读写边界。E2BSandboxProvider、RemoteDesktopSandboxProvider、acquireComputerExecutionLease、computerProviders,git diff --no-index /dev/null docs/super-agent/implementation/D06-3.md | head -40,,D07,D06-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物。
 2. 10 分钟，在当前代码定位 E2BSandboxProvider、RemoteDesktopSandboxProvider、acquireComputerExecutionLease、computerProviders，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 SDK 方法存在、实例能力已声明、桌面实测通过分栏记录。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D06-004,D06,计算机,M0,准备,保存「复用有效实例句柄」的两组脱敏对照,40,D06-003,D06-003,3,4,1,4,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-4.md,RemoteDesktopSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,比对模拟 SDK 的 connect 和 create 调用记录，有效时连接原实例，到期时只返回需要重建的状态。,git diff --no-index /dev/null docs/super-agent/implementation/D06-4.md | head -40,E14,D07,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts:215 · RemoteDesktopSandboxProvider，读取前置产物。
+D06-004,D06,计算机,M0,准备,保存「复用有效实例句柄」的两组脱敏对照,40,D06-003,D06-003,3,4,1,4,packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,docs/super-agent/implementation/D06-4.md,RemoteDesktopSandboxProvider 和 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D06-4.md | head -40,E14,D07,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts:215 · RemoteDesktopSandboxProvider，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 expiresAt，列出 reject 的差异。
-4. 10 分钟，比对模拟 SDK 的 connect 和 create 调用记录，有效时连接原实例，到期时只返回需要重建的状态。。逐项对照源码或固定样本。
+4. 10 分钟，比对模拟 SDK 的 connect 和 create 调用记录，有效时连接原实例，到期时只返回需要重建的状态。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D07-001,D07,连接器,M0,准备,标记调用入口和现有返回类型 · 连接器,40,,,0,1,1,1,packages/adapters/src/providers/integration/executor/executor-approval.ts,docs/super-agent/implementation/D07-1.md,ConnectorRegistry 和 packages/adapters/src/providers/integration/executor/executor-approval.ts,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D07-1.md | head -40,,D08,D07-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，追踪第一处调用。
+D07-001,D07,连接器,M0,准备,标记调用入口和现有返回类型 · 连接器,40,,,0,1,1,1,packages/adapters/src/providers/integration/executor/executor-approval.ts,docs/super-agent/implementation/D07-1.md,ConnectorRegistry 和 packages/adapters/src/providers/integration/executor/executor-approval.ts,从目录发现走到 connectorId 选择、审批字段提取和实际调用，标记默认连接器保留条件,git diff --no-index /dev/null docs/super-agent/implementation/D07-1.md | head -40,,D08,D07-002,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，追踪第一处调用。
 2. 10 分钟，从 ConnectorRegistry 对照 packages/adapters/src/providers/integration/executor/executor-approval.ts，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D07-002,D07,连接器,M0,准备,记录可复用的错误与取消路径 · 连接器,40,D07-001,D07-001,1,2,1,2,packages/adapters/src/providers/integration/executor/executor-approval.ts,docs/super-agent/implementation/D07-2.md,ConnectorRegistry 和 packages/adapters/src/providers/integration/executor/executor-approval.ts,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D07-2.md | head -40,,D08,D07-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物。
+D07-002,D07,连接器,M0,准备,记录可复用的错误与取消路径 · 连接器,40,D07-001,D07-001,1,2,1,2,packages/adapters/src/providers/integration/executor/executor-approval.ts,docs/super-agent/implementation/D07-2.md,ConnectorRegistry 和 packages/adapters/src/providers/integration/executor/executor-approval.ts,写出拒绝或取消的调用链。目录可见、账号已授权、当前动作允许必须分别核对,git diff --no-index /dev/null docs/super-agent/implementation/D07-2.md | head -40,,D08,D07-003,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物。
 2. 10 分钟，从目录发现走到 connectorId 选择、审批字段提取和实际调用，标记默认连接器保留条件。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D07-003,D07,连接器,M0,准备,列出四个接入点及参数来源 · 连接器,40,D07-002,D07-002,2,3,1,3,packages/adapters/src/providers/integration/executor/executor-approval.ts,docs/super-agent/implementation/D07-3.md,ConnectorRegistry 和 packages/adapters/src/providers/integration/executor/executor-approval.ts,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D07-3.md | head -40,,D08,D07-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物。
+D07-003,D07,连接器,M0,准备,列出四个接入点及参数来源 · 连接器,40,D07-002,D07-002,2,3,1,3,packages/adapters/src/providers/integration/executor/executor-approval.ts,docs/super-agent/implementation/D07-3.md,ConnectorRegistry 和 packages/adapters/src/providers/integration/executor/executor-approval.ts,标出四次接入的读写边界。filterCatalog、ConnectorRegistry、gateToolCall、createConnectorStack,git diff --no-index /dev/null docs/super-agent/implementation/D07-3.md | head -40,,D08,D07-004,2027-01-04,"1. 5 分钟，核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物。
 2. 10 分钟，在当前代码定位 filterCatalog、ConnectorRegistry、gateToolCall、createConnectorStack，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 目录可见、账号已授权、当前动作允许必须分别核对。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D07-004,D07,连接器,M0,准备,保存「生成稳定动作请求键」的两组脱敏对照,40,D07-003,D07-003,3,4,1,4,packages/core/src/node/approval-effect-key.ts,docs/super-agent/implementation/D07-4.md,stableJsonValue 和 packages/core/src/node/approval-effect-key.ts,仅对 actorId、actionId、args 和 nonce 组成的对象用 stableJsonValue 排序后算 SHA256，比较原摘要与两次重放摘要。,git diff --no-index /dev/null docs/super-agent/implementation/D07-4.md | head -40,E14,D08,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/core/src/node/approval-effect-key.ts:7 · stableJsonValue，读取前置产物。
+D07-004,D07,连接器,M0,准备,保存「生成稳定动作请求键」的两组脱敏对照,40,D07-003,D07-003,3,4,1,4,packages/core/src/node/approval-effect-key.ts,docs/super-agent/implementation/D07-4.md,stableJsonValue 和 packages/core/src/node/approval-effect-key.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D07-4.md | head -40,E14,D08,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 packages/core/src/node/approval-effect-key.ts:7 · stableJsonValue，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 args，列出 reject 的差异。
-4. 10 分钟，仅对 actorId、actionId、args 和 nonce 组成的对象用 stableJsonValue 排序后算 SHA256，比较原摘要与两次重放摘要。。逐项对照源码或固定样本。
+4. 10 分钟，仅对 actorId、actionId、args 和 nonce 组成的对象用 stableJsonValue 排序后算 SHA256，比较原摘要与两次重放摘要。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D08-001,D08,聊天,M0,准备,标记调用入口和现有返回类型 · 聊天,40,,,0,1,1,1,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D08-1.md,useHelperDetails 和 apps/web/src/pages/shell/chat/chat-column.tsx,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D08-1.md | head -40,,D09,D08-002,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，追踪第一处调用。
+D08-001,D08,聊天,M0,准备,标记调用入口和现有返回类型 · 聊天,40,,,0,1,1,1,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D08-1.md,useHelperDetails 和 apps/web/src/pages/shell/chat/chat-column.tsx,从 ChatColumn 追踪消息、选中 helper 和打开成果的回调，标记状态来自哪个订阅,git diff --no-index /dev/null docs/super-agent/implementation/D08-1.md | head -40,,D09,D08-002,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，追踪第一处调用。
 2. 10 分钟，从 useHelperDetails 对照 apps/web/src/pages/shell/chat/chat-column.tsx，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D08-002,D08,聊天,M0,准备,记录可复用的错误与取消路径 · 聊天,40,D08-001,D08-001,1,2,1,2,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D08-2.md,useHelperDetails 和 apps/web/src/pages/shell/chat/chat-column.tsx,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D08-2.md | head -40,,D09,D08-003,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，读取前置产物。
+D08-002,D08,聊天,M0,准备,记录可复用的错误与取消路径 · 聊天,40,D08-001,D08-001,1,2,1,2,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D08-2.md,useHelperDetails 和 apps/web/src/pages/shell/chat/chat-column.tsx,写出拒绝或取消的调用链。消息原件、转换结果与本地草稿分别保存,git diff --no-index /dev/null docs/super-agent/implementation/D08-2.md | head -40,,D09,D08-003,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，读取前置产物。
 2. 10 分钟，从 ChatColumn 追踪消息、选中 helper 和打开成果的回调，标记状态来自哪个订阅。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D08-003,D08,聊天,M0,准备,列出四个接入点及参数来源 · 聊天,40,D08-002,D08-002,2,3,1,3,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D08-3.md,useHelperDetails 和 apps/web/src/pages/shell/chat/chat-column.tsx,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D08-3.md | head -40,,D09,D08-004,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，读取前置产物。
+D08-003,D08,聊天,M0,准备,列出四个接入点及参数来源 · 聊天,40,D08-002,D08-002,2,3,1,3,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D08-3.md,useHelperDetails 和 apps/web/src/pages/shell/chat/chat-column.tsx,标出四次接入的读写边界。ChatColumn、useHelperDetails、ChatColumn、ChatColumn,git diff --no-index /dev/null docs/super-agent/implementation/D08-3.md | head -40,,D09,D08-004,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，读取前置产物。
 2. 10 分钟，在当前代码定位 ChatColumn、useHelperDetails、ChatColumn、ChatColumn，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 消息原件、转换结果与本地草稿分别保存。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D08-004,D08,聊天,M0,准备,保存「关联临时消息与发送回执」的两组脱敏对照,40,D08-003,D08-003,3,4,1,4,apps/web/src/lib/composer/pending-send.ts,docs/super-agent/implementation/D08-4.md,withPendingSends 和 apps/web/src/lib/composer/pending-send.ts,记录回执前后的行键、滚动锚点和重发请求键，成功就地替换，失败时原行仍可操作。,git diff --no-index /dev/null docs/super-agent/implementation/D08-4.md | head -40,E14,D09,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/web/src/lib/composer/pending-send.ts:26 · withPendingSends，读取前置产物。
+D08-004,D08,聊天,M0,准备,保存「关联临时消息与发送回执」的两组脱敏对照,40,D08-003,D08-003,3,4,1,4,apps/web/src/lib/composer/pending-send.ts,docs/super-agent/implementation/D08-4.md,withPendingSends 和 apps/web/src/lib/composer/pending-send.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D08-4.md | head -40,E14,D09,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/web/src/lib/composer/pending-send.ts:26 · withPendingSends，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 serverId、sendError，列出 reject 的差异。
-4. 10 分钟，记录回执前后的行键、滚动锚点和重发请求键，成功就地替换，失败时原行仍可操作。。逐项对照源码或固定样本。
+4. 10 分钟，记录回执前后的行键、滚动锚点和重发请求键，成功就地替换，失败时原行仍可操作。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D09-001,D09,工作台,M0,准备,标记调用入口和现有返回类型 · 工作台,40,,,0,1,1,1,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D09-1.md,AppRailLayout 和 apps/web/src/pages/shell/chat/chat-column.tsx,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D09-1.md | head -40,,D10,D09-002,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，追踪第一处调用。
+D09-001,D09,工作台,M0,准备,标记调用入口和现有返回类型 · 工作台,40,,,0,1,1,1,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D09-1.md,AppRailLayout 和 apps/web/src/pages/shell/chat/chat-column.tsx,从导航到 ChatColumn 和 ShellSidePanel，列明当前会话、预览与折叠状态的拥有者,git diff --no-index /dev/null docs/super-agent/implementation/D09-1.md | head -40,,D10,D09-002,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，追踪第一处调用。
 2. 10 分钟，从 AppRailLayout 对照 apps/web/src/pages/shell/chat/chat-column.tsx，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D09-002,D09,工作台,M0,准备,记录可复用的错误与取消路径 · 工作台,40,D09-001,D09-001,1,2,1,2,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D09-2.md,AppRailLayout 和 apps/web/src/pages/shell/chat/chat-column.tsx,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D09-2.md | head -40,,D10,D09-003,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。
+D09-002,D09,工作台,M0,准备,记录可复用的错误与取消路径 · 工作台,40,D09-001,D09-001,1,2,1,2,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D09-2.md,AppRailLayout 和 apps/web/src/pages/shell/chat/chat-column.tsx,写出拒绝或取消的调用链。会话路由、视图选中态、本机目录授权分开记录,git diff --no-index /dev/null docs/super-agent/implementation/D09-2.md | head -40,,D10,D09-003,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。
 2. 10 分钟，从导航到 ChatColumn 和 ShellSidePanel，列明当前会话、预览与折叠状态的拥有者。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D09-003,D09,工作台,M0,准备,列出四个接入点及参数来源 · 工作台,40,D09-002,D09-002,2,3,1,3,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D09-3.md,AppRailLayout 和 apps/web/src/pages/shell/chat/chat-column.tsx,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D09-3.md | head -40,,D10,D09-004,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。
+D09-003,D09,工作台,M0,准备,列出四个接入点及参数来源 · 工作台,40,D09-002,D09-002,2,3,1,3,apps/web/src/pages/shell/chat/chat-column.tsx,docs/super-agent/implementation/D09-3.md,AppRailLayout 和 apps/web/src/pages/shell/chat/chat-column.tsx,标出四次接入的读写边界。AppRailLayout、ShellSidePanel、useRightPanel、registerUserDeviceIpc,git diff --no-index /dev/null docs/super-agent/implementation/D09-3.md | head -40,,D10,D09-004,2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物。
 2. 10 分钟，在当前代码定位 AppRailLayout、ShellSidePanel、useRightPanel、registerUserDeviceIpc，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 会话路由、视图选中态、本机目录授权分开记录。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D09-004,D09,工作台,M0,准备,保存「按目录分组去重会话」的两组脱敏对照,40,D09-003,D09-003,3,4,1,4,apps/web/src/pages/shell/sidebar/space-sidebar.ts,docs/super-agent/implementation/D09-4.md,sidebarGroupsForSpaces 和 apps/web/src/pages/shell/sidebar/space-sidebar.ts,按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。,git diff --no-index /dev/null docs/super-agent/implementation/D09-4.md | head -40,E14,D10,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/sidebar/space-sidebar.ts:34 · sidebarGroupsForSpaces，读取前置产物。
+D09-004,D09,工作台,M0,准备,保存「按目录分组去重会话」的两组脱敏对照,40,D09-003,D09-003,3,4,1,4,apps/web/src/pages/shell/sidebar/space-sidebar.ts,docs/super-agent/implementation/D09-4.md,sidebarGroupsForSpaces 和 apps/web/src/pages/shell/sidebar/space-sidebar.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D09-4.md | head -40,E14,D10,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/web/src/pages/shell/sidebar/space-sidebar.ts:34 · sidebarGroupsForSpaces，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 workspaceId，列出 reject 的差异。
-4. 10 分钟，按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。。逐项对照源码或固定样本。
+4. 10 分钟，按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D10-001,D10,移动,M0,准备,标记调用入口和现有返回类型 · 移动,40,,,0,1,1,1,apps/mobile/app/thread.tsx,docs/super-agent/implementation/D10-1.md,Thread 和 apps/mobile/app/thread.tsx,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异,git diff --no-index /dev/null docs/super-agent/implementation/D10-1.md | head -40,,D01,D10-002,2027-01-04,"1. 5 分钟，核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，追踪第一处调用。
+D10-001,D10,移动,M0,准备,标记调用入口和现有返回类型 · 移动,40,,,0,1,1,1,apps/mobile/app/thread.tsx,docs/super-agent/implementation/D10-1.md,Thread 和 apps/mobile/app/thread.tsx,从 ThreadRoute 的聚焦和代数检查追到原生 Thread，标出账号、空间与消息列表的输入,git diff --no-index /dev/null docs/super-agent/implementation/D10-1.md | head -40,,D01,D10-002,2027-01-04,"1. 5 分钟，核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，追踪第一处调用。
 2. 10 分钟，从 Thread 对照 apps/mobile/app/thread.tsx，定位传入字段、真实调用者和第一个可观察输出。
-3. 10 分钟，后台换账号后打开旧通知，找到阻止原会话写入新页面的分支。
+3. 10 分钟，用给定反例沿源码标记分支，不产生外部动作。后台换账号后打开旧通知，找到阻止原会话写入新页面的分支。
 4. 10 分钟，交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D10-002,D10,移动,M0,准备,记录可复用的错误与取消路径 · 移动,40,D10-001,D10-001,1,2,1,2,apps/mobile/app/thread.tsx,docs/super-agent/implementation/D10-2.md,Thread 和 apps/mobile/app/thread.tsx,逐项写出触发条件、停止位置和不应发生的副作用,git diff --no-index /dev/null docs/super-agent/implementation/D10-2.md | head -40,,D01,D10-003,2027-01-04,"1. 5 分钟，核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，读取前置产物。
+D10-002,D10,移动,M0,准备,记录可复用的错误与取消路径 · 移动,40,D10-001,D10-001,1,2,1,2,apps/mobile/app/thread.tsx,docs/super-agent/implementation/D10-2.md,Thread 和 apps/mobile/app/thread.tsx,写出拒绝或取消的调用链。账号代数、线程游标和审批版本互不替代,git diff --no-index /dev/null docs/super-agent/implementation/D10-2.md | head -40,,D01,D10-003,2027-01-04,"1. 5 分钟，核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，读取前置产物。
 2. 10 分钟，从 ThreadRoute 的聚焦和代数检查追到原生 Thread，标出账号、空间与消息列表的输入。
-3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。
+3. 10 分钟，在源码中比较两条分支，标出首个不同的状态变化。后台换账号后打开旧通知，找到阻止原会话写入新页面的分支。
 4. 10 分钟，逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D10-003,D10,移动,M0,准备,列出四个接入点及参数来源 · 移动,40,D10-002,D10-002,2,3,1,3,apps/mobile/app/thread.tsx,docs/super-agent/implementation/D10-3.md,Thread 和 apps/mobile/app/thread.tsx,每个接入点列出上游字段、消费者与唯一写入人,git diff --no-index /dev/null docs/super-agent/implementation/D10-3.md | head -40,,D01,D10-004,2027-01-04,"1. 5 分钟，核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，读取前置产物。
+D10-003,D10,移动,M0,准备,列出四个接入点及参数来源 · 移动,40,D10-002,D10-002,2,3,1,3,apps/mobile/app/thread.tsx,docs/super-agent/implementation/D10-3.md,Thread 和 apps/mobile/app/thread.tsx,标出四次接入的读写边界。ThreadMessageList、Thread、AskBlock、ThreadRoute,git diff --no-index /dev/null docs/super-agent/implementation/D10-3.md | head -40,,D01,D10-004,2027-01-04,"1. 5 分钟，核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，读取前置产物。
 2. 10 分钟，在当前代码定位 ThreadMessageList、Thread、AskBlock、ThreadRoute，按阶段标记新增或扩展。
 3. 10 分钟，逐项检查写入目标和授权范围，分开标注 账号代数、线程游标和审批版本互不替代。
 4. 10 分钟，每个接入点列出上游字段、消费者与唯一写入人。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
-D10-004,D10,移动,M0,准备,保存「按会话保存本地草稿」的两组脱敏对照,40,D10-003,D10-003,3,4,1,4,apps/mobile/lib/composer/composer-draft.ts,docs/super-agent/implementation/D10-4.md,readComposerDraft 和 apps/mobile/lib/composer/composer-draft.ts,比较两个账号各自恢复的输入框和草稿数，只有运费消息的匹配回执能清除对应草稿。,git diff --no-index /dev/null docs/super-agent/implementation/D10-4.md | head -40,E14,D01,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/mobile/lib/composer/composer-draft.ts:174 · readComposerDraft，读取前置产物。
+D10-004,D10,移动,M0,准备,保存「按会话保存本地草稿」的两组脱敏对照,40,D10-003,D10-003,3,4,1,4,apps/mobile/lib/composer/composer-draft.ts,docs/super-agent/implementation/D10-4.md,readComposerDraft 和 apps/mobile/lib/composer/composer-draft.ts,固定样本可重放，正常与变更后的预期值分别保留,git diff --no-index /dev/null docs/super-agent/implementation/D10-4.md | head -40,E14,D01,"D01-005,D02-005,D03-005,D04-005,D05-005,D06-005,D07-005,D08-005,D09-005,D10-005",2027-01-04,"1. 5 分钟，核对 apps/mobile/lib/composer/composer-draft.ts:174 · readComposerDraft，读取前置产物。
 2. 10 分钟，以 input 和 expect 记录正常输入与期望字段。
 3. 10 分钟，在新副本上只替换 receipt，列出 reject 的差异。
-4. 10 分钟，比较两个账号各自恢复的输入框和草稿数，只有运费消息的匹配回执能清除对应草稿。。逐项对照源码或固定样本。
+4. 10 分钟，比较两个账号各自恢复的输入框和草稿数，只有运费消息的匹配回执能清除对应草稿。逐项对照源码或固定样本。
 5. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D01-005,D01,契约与验收,M0,基础,从原型提取带版本命令类型,55,"D01-004,D02-004,D03-004,D04-004,D05-004,D06-004,D07-004,D08-004,D09-004,D10-004",D01-004,4,5,1,5,packages/contracts/src/threads/events.ts,packages/contracts/src/threads/super-agent/commands.ts,以任务 demo、版本 3、nonce n1、动作 pause 为样本,解析保留原任务和整数版本,cd docs/super-agent/poc && node check.mjs；另附本卡真实环境结果，基线通过不能代替验收,,D02,D01-006,2027-01-04,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物。
 2. 10 分钟，以任务 demo、版本 3、nonce n1、动作 pause 为样本。
@@ -3803,271 +3803,271 @@ D01-065,D01,契约与验收,M5,准备,准备隔离样例 · 普通问答,50,"D01
 2. 10 分钟，空白会话、一个有权访问的成员、开启调用计数。
 3. 10 分钟，写出正常路径。依次发一条问候和一次无需工具的追问，逐轮记录答复。
 4. 10 分钟，准备独立的异常分支。用同一个客户端请求键重送第二条。
-5. 10 分钟，核对可观察门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。
 6. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D04-065,D04,编排,M5,实测,执行端到端场景 · 普通问答,50,"D04-064,D01-065",D01-065,77,78,16,3,docs/super-agent/implementation/E01-1.md,docs/super-agent/implementation/E01-2.md,空白会话、一个有权访问的成员、开启调用计数,每条唯一消息只有一份回答，过程没有子任务,pnpm exec vitest run packages/adapters/src/runs/turn/super-agent/fast.test.ts；人工核对 执行轨迹与消息数,E01,D05,"D07-065,D04-066",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/runs/turn/run-model-turn.ts:59 · runModelTurn，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。空白会话、一个有权访问的成员、开启调用计数。
 3. 10 分钟，依次发一条问候和一次无需工具的追问，逐轮记录答复。
 4. 10 分钟，用同一个客户端请求键重送第二条。
-5. 10 分钟，核对可观察门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D07-065,D07,连接器,M5,复核,复核失败条件 · 普通问答,50,"D07-064,D04-065",D04-065,78,79,16,4,docs/super-agent/implementation/E01-2.md,docs/super-agent/implementation/E01-3.md,空白会话、一个有权访问的成员、开启调用计数,复核「普通问答」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/runs/turn/super-agent/fast.test.ts；人工核对 执行轨迹与消息数,E01,D08,D07-066,2027-01-25,"1. 5 分钟，核对 packages/adapters/src/runs/turn/run-model-turn.ts:59 · runModelTurn，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。执行轨迹与消息数。
-3. 10 分钟，用同一个客户端请求键重送第二条。
-4. 10 分钟，归档两轮测试会话并关闭计数器。
-5. 10 分钟，核对可观察门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。用同一个客户端请求键重送第二条。
+4. 10 分钟，核对复位记录。归档两轮测试会话并关闭计数器。
+5. 10 分钟，核对实测门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D02-065,D02,数据与恢复,M5,准备,准备隔离样例 · 多文件研究,50,"D02-064,D01-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D02-064,76,77,16,2,packages/adapters/src/runs/turn/super-agent/decode.ts,docs/super-agent/implementation/E02-1.md,在隔离目录写 a=2、b=3、c=4，记录三个文件摘要,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/runs/turn/super-agent/decode.test.ts；人工核对 报告逐格比对,E02,D03,"D05-065,D02-066",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物。
 2. 10 分钟，在隔离目录写 a=2、b=3、c=4，记录三个文件摘要。
 3. 10 分钟，写出正常路径。要求助手对照三份材料，打开报告并按行回查来源。
 4. 10 分钟，准备独立的异常分支。移除 c 的访问权后重开一个目标。
-5. 10 分钟，核对可观察门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。
 6. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D05-065,D05,事件与API,M5,实测,执行端到端场景 · 多文件研究,50,"D05-064,D02-065",D02-065,77,78,16,3,docs/super-agent/implementation/E02-1.md,docs/super-agent/implementation/E02-2.md,在隔离目录写 a=2、b=3、c=4，记录三个文件摘要,首份报告三行对应 2、3、4，合计 9。第二份明确缺 c，不能给出完整结论,pnpm exec vitest run packages/adapters/src/runs/turn/super-agent/decode.test.ts；人工核对 报告逐格比对,E02,D06,"D08-065,D05-066",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。在隔离目录写 a=2、b=3、c=4，记录三个文件摘要。
 3. 10 分钟，要求助手对照三份材料，打开报告并按行回查来源。
 4. 10 分钟，移除 c 的访问权后重开一个目标。
-5. 10 分钟，核对可观察门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D08-065,D08,聊天,M5,复核,复核失败条件 · 多文件研究,50,"D08-064,D05-065",D05-065,78,79,16,4,docs/super-agent/implementation/E02-2.md,docs/super-agent/implementation/E02-3.md,在隔离目录写 a=2、b=3、c=4，记录三个文件摘要,复核「多文件研究」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/runs/turn/super-agent/decode.test.ts；人工核对 报告逐格比对,E02,D09,D08-066,2027-01-25,"1. 5 分钟，核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。报告逐格比对。
-3. 10 分钟，移除 c 的访问权后重开一个目标。
-4. 10 分钟，撤销测试目录授权，移除该任务的临时副本。
-5. 10 分钟，核对可观察门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。移除 c 的访问权后重开一个目标。
+4. 10 分钟，核对复位记录。撤销测试目录授权，移除该任务的临时副本。
+5. 10 分钟，核对实测门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D03-065,D03,模型与运行时,M5,准备,准备隔离样例 · 并行委派,50,"D03-064,D01-064,D02-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D03-064,76,77,16,2,packages/adapters/src/tasks/super-agent/barrier.ts,docs/super-agent/implementation/E03-1.md,A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/barrier.test.ts；人工核对 检查起止时间与父键,E03,D04,"D06-065,D03-066",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
 2. 10 分钟，A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道。
 3. 10 分钟，写出正常路径。同时放行 A、B，先给 B 回执，再给 A 回执，保存起止顺序。
 4. 10 分钟，准备独立的异常分支。延迟 A 时重放 B 两次，最后重放 A。
-5. 10 分钟，核对可观察门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。
 6. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D06-065,D06,计算机,M5,实测,执行端到端场景 · 并行委派,50,"D06-064,D03-065",D03-065,77,78,16,3,docs/super-agent/implementation/E03-1.md,docs/super-agent/implementation/E03-2.md,A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道,A 未到只显示部分完成。A 到后 C 只启动一次,pnpm exec vitest run packages/adapters/src/tasks/super-agent/barrier.test.ts；人工核对 检查起止时间与父键,E03,D07,"D09-065,D06-066",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道。
 3. 10 分钟，同时放行 A、B，先给 B 回执，再给 A 回执，保存起止顺序。
 4. 10 分钟，延迟 A 时重放 B 两次，最后重放 A。
-5. 10 分钟，核对可观察门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D09-065,D09,工作台,M5,复核,复核失败条件 · 并行委派,50,"D09-064,D06-065",D06-065,78,79,16,4,docs/super-agent/implementation/E03-2.md,docs/super-agent/implementation/E03-3.md,A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道,复核「并行委派」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/barrier.test.ts；人工核对 检查起止时间与父键,E03,D10,D09-066,2027-01-25,"1. 5 分钟，核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。检查起止时间与父键。
-3. 10 分钟，延迟 A 时重放 B 两次，最后重放 A。
-4. 10 分钟，释放读取通道和测试租约，核对未遗留运行。
-5. 10 分钟，核对可观察门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。延迟 A 时重放 B 两次，最后重放 A。
+4. 10 分钟，核对复位记录。释放读取通道和测试租约，核对未遗留运行。
+5. 10 分钟，核对实测门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D04-066,D04,编排,M5,准备,准备隔离样例 · 操作测试网页,50,"D04-065,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D04-065,78,79,16,4,packages/adapters/src/providers/computer/cube/super-agent/pointer.ts,docs/super-agent/implementation/E04-1.md,隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent/pointer.test.ts；人工核对 截图标记与租约查询,E04,D05,"D07-066,D04-067",2027-01-25,"1. 5 分钟，核对 packages/core/src/skills/teach-recording.ts:74 · mapTeachPointer，读取前置产物。
 2. 10 分钟，隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同。
 3. 10 分钟，写出正常路径。点击缩小预览内的输入框，键入 TEST42，截图核对回显。
 4. 10 分钟，准备独立的异常分支。取得人工控制后再交付旧代数的点击。
-5. 10 分钟，核对可观察门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。
 6. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D07-066,D07,连接器,M5,实测,执行端到端场景 · 操作测试网页,50,"D07-065,D04-066",D07-065,79,80,16,5,docs/super-agent/implementation/E04-1.md,docs/super-agent/implementation/E04-2.md,隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同,首次点击命中输入框，接管后不再有代理输入,pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent/pointer.test.ts；人工核对 截图标记与租约查询,E04,D08,"D10-065,D07-067",2027-01-25,"1. 5 分钟，核对 packages/core/src/skills/teach-recording.ts:74 · mapTeachPointer，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同。
 3. 10 分钟，点击缩小预览内的输入框，键入 TEST42，截图核对回显。
 4. 10 分钟，取得人工控制后再交付旧代数的点击。
-5. 10 分钟，核对可观察门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D10-065,D10,移动,M5,复核,复核失败条件 · 操作测试网页,50,"D10-064,D07-066",D07-066,80,81,17,1,docs/super-agent/implementation/E04-2.md,docs/super-agent/implementation/E04-3.md,隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同,复核「操作测试网页」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/providers/computer/cube/super-agent/pointer.test.ts；人工核对 截图标记与租约查询,E04,D01,D10-066,2027-01-26,"1. 5 分钟，核对 packages/core/src/skills/teach-recording.ts:74 · mapTeachPointer，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。截图标记与租约查询。
-3. 10 分钟，取得人工控制后再交付旧代数的点击。
-4. 10 分钟，释放接管并销毁测试实例，核对实例列表。
-5. 10 分钟，核对可观察门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。取得人工控制后再交付旧代数的点击。
+4. 10 分钟，核对复位记录。释放接管并销毁测试实例，核对实例列表。
+5. 10 分钟，核对实测门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D05-066,D05,事件与API,M5,准备,准备隔离样例 · 授权连接器,50,"D05-065,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D05-065,78,79,16,4,packages/adapters/src/providers/integration/open-connector/super-agent/read.ts,docs/super-agent/implementation/E05-1.md,只有只读权限的隔离连接，网关记录动作名和接收次数,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent/read.test.ts；人工核对 记录请求数和范围,E05,D06,"D08-066,D05-067",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/integrations/installed-connectors.ts:148 · InstalledConnectorProvider，读取前置产物。
 2. 10 分钟，只有只读权限的隔离连接，网关记录动作名和接收次数。
 3. 10 分钟，写出正常路径。读取测试身份的公开字段，核对请求 input 与结果映射。
 4. 10 分钟，准备独立的异常分支。撤销授权后重做读取，另尝试一个未授权写入。
-5. 10 分钟，核对可观察门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。
 6. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D08-066,D08,聊天,M5,实测,执行端到端场景 · 授权连接器,50,"D08-065,D05-066",D08-065,79,80,16,5,docs/super-agent/implementation/E05-1.md,docs/super-agent/implementation/E05-2.md,只有只读权限的隔离连接，网关记录动作名和接收次数,首次返回合成资料，第二次要求重连，写动作不出现在允许项,pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent/read.test.ts；人工核对 记录请求数和范围,E05,D09,"D01-066,D08-067",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/integrations/installed-connectors.ts:148 · InstalledConnectorProvider，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。只有只读权限的隔离连接，网关记录动作名和接收次数。
 3. 10 分钟，读取测试身份的公开字段，核对请求 input 与结果映射。
 4. 10 分钟，撤销授权后重做读取，另尝试一个未授权写入。
-5. 10 分钟，核对可观察门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D01-066,D01,契约与验收,M5,复核,复核失败条件 · 授权连接器,50,"D01-065,D08-066",D08-066,80,81,17,1,docs/super-agent/implementation/E05-2.md,docs/super-agent/implementation/E05-3.md,只有只读权限的隔离连接，网关记录动作名和接收次数,复核「授权连接器」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent/read.test.ts；人工核对 记录请求数和范围,E05,D02,D01-067,2027-01-26,"1. 5 分钟，核对 packages/adapters/src/integrations/installed-connectors.ts:148 · InstalledConnectorProvider，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。记录请求数和范围。
-3. 10 分钟，撤销授权后重做读取，另尝试一个未授权写入。
-4. 10 分钟，撤销剩余的测试授权与回调，清空合成记录。
-5. 10 分钟，核对可观察门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。撤销授权后重做读取，另尝试一个未授权写入。
+4. 10 分钟，核对复位记录。撤销剩余的测试授权与回调，清空合成记录。
+5. 10 分钟，核对实测门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D06-066,D06,计算机,M5,准备,准备隔离样例 · 审批,50,"D06-065,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D06-065,78,79,16,4,packages/adapters/src/providers/integration/open-connector/super-agent/approve.ts,docs/super-agent/implementation/E06-1.md,假接收端初始计数 0，设置一笔需要用户确认的写入,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent/approve.test.ts；人工核对 模拟服务计数,E06,D07,"D09-066,D06-067",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/providers/integration/executor/executor-approval.ts:17 · executorApprovalFields，读取前置产物。
 2. 10 分钟，假接收端初始计数 0，设置一笔需要用户确认的写入。
 3. 10 分钟，写出正常路径。收到审批后先拒绝。另开一笔同类动作，确认目标再批准。
 4. 10 分钟，准备独立的异常分支。首次拒绝后重放旧决定，第二笔批准前更换目标。
-5. 10 分钟，核对可观察门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。
 6. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D09-066,D09,工作台,M5,实测,执行端到端场景 · 审批,50,"D09-065,D06-066",D09-065,79,80,16,5,docs/super-agent/implementation/E06-1.md,docs/super-agent/implementation/E06-2.md,假接收端初始计数 0，设置一笔需要用户确认的写入,拒绝与改目标均无效果；新目标需重新确认,pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent/approve.test.ts；人工核对 模拟服务计数,E06,D10,"D02-066,D09-067",2027-01-25,"1. 5 分钟，核对 packages/adapters/src/providers/integration/executor/executor-approval.ts:17 · executorApprovalFields，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。假接收端初始计数 0，设置一笔需要用户确认的写入。
 3. 10 分钟，收到审批后先拒绝。另开一笔同类动作，确认目标再批准。
 4. 10 分钟，首次拒绝后重放旧决定，第二笔批准前更换目标。
-5. 10 分钟，核对可观察门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D02-066,D02,数据与恢复,M5,复核,复核失败条件 · 审批,50,"D02-065,D09-066",D09-066,80,81,17,1,docs/super-agent/implementation/E06-2.md,docs/super-agent/implementation/E06-3.md,假接收端初始计数 0，设置一笔需要用户确认的写入,复核「审批」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/providers/integration/open-connector/super-agent/approve.test.ts；人工核对 模拟服务计数,E06,D03,D02-067,2027-01-26,"1. 5 分钟，核对 packages/adapters/src/providers/integration/executor/executor-approval.ts:17 · executorApprovalFields，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。模拟服务计数。
-3. 10 分钟，首次拒绝后重放旧决定，第二笔批准前更换目标。
-4. 10 分钟，清除测试接收端数据并使待批记录失效。
-5. 10 分钟，核对可观察门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。首次拒绝后重放旧决定，第二笔批准前更换目标。
+4. 10 分钟，核对复位记录。清除测试接收端数据并使待批记录失效。
+5. 10 分钟，核对实测门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D07-067,D07,连接器,M5,准备,准备隔离样例 · 失败恢复,50,"D07-066,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D07-066,80,81,17,1,packages/adapters/src/tasks/super-agent/retry.ts,docs/super-agent/implementation/E07-1.md,准备 a、b、c 三份数值，b 的首次只读请求返回超时,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/retry.test.ts；人工核对 按步骤统计attempt,E07,D08,"D10-066,D07-068",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/approvals/approval-effect.ts:456 · resolveDuplicateEffectGate，读取前置产物。
 2. 10 分钟，准备 a、b、c 三份数值，b 的首次只读请求返回超时。
 3. 10 分钟，写出正常路径。运行对照任务，保留每一项的尝试计数与最终结果。
 4. 10 分钟，准备独立的异常分支。把另一轮 b 改为写入已发出但结果未知。
-5. 10 分钟，核对可观察门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。
 6. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D10-066,D10,移动,M5,实测,执行端到端场景 · 失败恢复,50,"D10-065,D07-067",D10-065,81,82,17,2,docs/super-agent/implementation/E07-1.md,docs/super-agent/implementation/E07-2.md,准备 a、b、c 三份数值，b 的首次只读请求返回超时,第一轮只补读 b 并交付 9。第二轮转人工对账,pnpm exec vitest run packages/adapters/src/tasks/super-agent/retry.test.ts；人工核对 按步骤统计attempt,E07,D01,"D03-066,D10-067",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/approvals/approval-effect.ts:456 · resolveDuplicateEffectGate，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。准备 a、b、c 三份数值，b 的首次只读请求返回超时。
 3. 10 分钟，运行对照任务，保留每一项的尝试计数与最终结果。
 4. 10 分钟，把另一轮 b 改为写入已发出但结果未知。
-5. 10 分钟，核对可观察门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D03-066,D03,模型与运行时,M5,复核,复核失败条件 · 失败恢复,50,"D03-065,D10-066",D10-066,82,83,17,3,docs/super-agent/implementation/E07-2.md,docs/super-agent/implementation/E07-3.md,准备 a、b、c 三份数值，b 的首次只读请求返回超时,复核「失败恢复」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/retry.test.ts；人工核对 按步骤统计attempt,E07,D04,D03-067,2027-01-26,"1. 5 分钟，核对 packages/adapters/src/approvals/approval-effect.ts:456 · resolveDuplicateEffectGate，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。按步骤统计attempt。
-3. 10 分钟，把另一轮 b 改为写入已发出但结果未知。
-4. 10 分钟，恢复响应桩与超时设置并确认没有计划重试。
-5. 10 分钟，核对可观察门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。把另一轮 b 改为写入已发出但结果未知。
+4. 10 分钟，核对复位记录。恢复响应桩与超时设置并确认没有计划重试。
+5. 10 分钟，核对实测门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D08-067,D08,聊天,M5,准备,准备隔离样例 · 进程重启,50,"D08-066,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D08-066,80,81,17,1,packages/adapters/src/runs/lifecycle/super-agent/recover.ts,docs/super-agent/implementation/E08-1.md,一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent/recover.test.ts；人工核对 数据库回执对账,E08,D09,"D01-067,D08-068",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-lifecycle.ts:518 · claimRun，读取前置产物。
 2. 10 分钟，一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约。
 3. 10 分钟，写出正常路径。在隔离执行进程提交后停止该进程，等租约过期，启动替代执行者。
 4. 10 分钟，准备独立的异常分支。补送相同来源事件，模拟旧持有者迟到写回。
-5. 10 分钟，核对可观察门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。按来源键数收件、成果和交付，各一条；过期写入零条。
 6. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D01-067,D01,契约与验收,M5,实测,执行端到端场景 · 进程重启,50,"D01-066,D08-067",D01-066,81,82,17,2,docs/super-agent/implementation/E08-1.md,docs/super-agent/implementation/E08-2.md,一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约,同一个目标恢复并交付一次，旧执行者写回被拒,pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent/recover.test.ts；人工核对 数据库回执对账,E08,D02,"D04-067,D01-068",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-lifecycle.ts:518 · claimRun，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约。
 3. 10 分钟，在隔离执行进程提交后停止该进程，等租约过期，启动替代执行者。
 4. 10 分钟，补送相同来源事件，模拟旧持有者迟到写回。
-5. 10 分钟，核对可观察门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D04-067,D04,编排,M5,复核,复核失败条件 · 进程重启,50,"D04-066,D01-067",D01-067,82,83,17,3,docs/super-agent/implementation/E08-2.md,docs/super-agent/implementation/E08-3.md,一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约,复核「进程重启」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent/recover.test.ts；人工核对 数据库回执对账,E08,D05,D04-068,2027-01-26,"1. 5 分钟，核对 packages/adapters/src/runs/lifecycle/run-lifecycle.ts:518 · claimRun，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。数据库回执对账。
-3. 10 分钟，补送相同来源事件，模拟旧持有者迟到写回。
-4. 10 分钟，关闭隔离执行者和备份，归还临时空间，不影响共享服务。
-5. 10 分钟，核对可观察门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。补送相同来源事件，模拟旧持有者迟到写回。
+4. 10 分钟，核对复位记录。关闭隔离执行者和备份，归还临时空间，不影响共享服务。
+5. 10 分钟，核对实测门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D09-067,D09,工作台,M5,准备,准备隔离样例 · 取消,50,"D09-066,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D09-066,80,81,17,1,packages/adapters/src/tasks/super-agent/stop.ts,docs/super-agent/implementation/E09-1.md,一个父目标、两个活动子项和一个无关运行,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/stop.test.ts；人工核对 校验状态和租约释放,E09,D10,"D02-067,D09-068",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/tasks/running-helpers.ts:42 · stopBackgroundHelper，读取前置产物。
 2. 10 分钟，一个父目标、两个活动子项和一个无关运行。
 3. 10 分钟，写出正常路径。用户确认停止父目标，观察两个子项到达安全停止点。
 4. 10 分钟，准备独立的异常分支。取消后送回一个旧成功结果并再次点停止。
-5. 10 分钟，核对可观察门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。取消后新增委派、额外交付与未释放输入租约均为零。
 6. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D02-067,D02,数据与恢复,M5,实测,执行端到端场景 · 取消,50,"D02-066,D09-067",D02-066,81,82,17,2,docs/super-agent/implementation/E09-1.md,docs/super-agent/implementation/E09-2.md,一个父目标、两个活动子项和一个无关运行,父项与两个子项保持取消，无关运行仍继续,pnpm exec vitest run packages/adapters/src/tasks/super-agent/stop.test.ts；人工核对 校验状态和租约释放,E09,D03,"D05-067,D02-068",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/tasks/running-helpers.ts:42 · stopBackgroundHelper，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。一个父目标、两个活动子项和一个无关运行。
 3. 10 分钟，用户确认停止父目标，观察两个子项到达安全停止点。
 4. 10 分钟，取消后送回一个旧成功结果并再次点停止。
-5. 10 分钟，核对可观察门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D05-067,D05,事件与API,M5,复核,复核失败条件 · 取消,50,"D05-066,D02-067",D02-067,82,83,17,3,docs/super-agent/implementation/E09-2.md,docs/super-agent/implementation/E09-3.md,一个父目标、两个活动子项和一个无关运行,复核「取消」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/stop.test.ts；人工核对 校验状态和租约释放,E09,D06,D05-068,2027-01-26,"1. 5 分钟，核对 packages/adapters/src/tasks/running-helpers.ts:42 · stopBackgroundHelper，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。校验状态和租约释放。
-3. 10 分钟，取消后送回一个旧成功结果并再次点停止。
-4. 10 分钟，停止独立的对照运行，确认原临时资源已释放。
-5. 10 分钟，核对可观察门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。取消后送回一个旧成功结果并再次点停止。
+4. 10 分钟，核对复位记录。停止独立的对照运行，确认原临时资源已释放。
+5. 10 分钟，核对实测门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D10-067,D10,移动,M5,准备,准备隔离样例 · 跨端同步,50,"D10-066,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D10-066,82,83,17,3,apps/api/src/threads/super-agent/sequence.ts,docs/super-agent/implementation/E10-1.md,桌面和浏览器登录同一测试成员，准备可见事件 1 到 4,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run apps/api/src/threads/super-agent/sequence.test.ts；人工核对 比对可见消息摘要,E10,D01,"D03-067,D10-068",2027-01-26,"1. 5 分钟，核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物。
 2. 10 分钟，桌面和浏览器登录同一测试成员，准备可见事件 1 到 4。
 3. 10 分钟，写出正常路径。桌面发起云端目标后关闭窗口，Web 在水位 1 断开，再连回原线程。
 4. 10 分钟，准备独立的异常分支。先重放 1、3，再补发 2、3、4，并与一次完整读取对照。
-5. 10 分钟，核对可观察门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。未补读前不能展示 3，重连后同一消息重复行数为零。
 6. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D03-067,D03,模型与运行时,M5,实测,执行端到端场景 · 跨端同步,50,"D03-066,D10-067",D03-066,83,84,17,4,docs/super-agent/implementation/E10-1.md,docs/super-agent/implementation/E10-2.md,桌面和浏览器登录同一测试成员，准备可见事件 1 到 4,可见顺序与完整快照一致，水位最终 4，正文不重复,pnpm exec vitest run apps/api/src/threads/super-agent/sequence.test.ts；人工核对 比对可见消息摘要,E10,D04,"D06-067,D03-068",2027-01-26,"1. 5 分钟，核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。桌面和浏览器登录同一测试成员，准备可见事件 1 到 4。
 3. 10 分钟，桌面发起云端目标后关闭窗口，Web 在水位 1 断开，再连回原线程。
 4. 10 分钟，先重放 1、3，再补发 2、3、4，并与一次完整读取对照。
-5. 10 分钟，核对可观察门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D06-067,D06,计算机,M5,复核,复核失败条件 · 跨端同步,50,"D06-066,D03-067",D03-067,84,85,17,5,docs/super-agent/implementation/E10-2.md,docs/super-agent/implementation/E10-3.md,桌面和浏览器登录同一测试成员，准备可见事件 1 到 4,复核「跨端同步」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run apps/api/src/threads/super-agent/sequence.test.ts；人工核对 比对可见消息摘要,E10,D07,D06-068,2027-01-26,"1. 5 分钟，核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。比对可见消息摘要。
-3. 10 分钟，先重放 1、3，再补发 2、3、4，并与一次完整读取对照。
-4. 10 分钟，关掉临时重放并恢复正常网络条件。
-5. 10 分钟，核对可观察门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。先重放 1、3，再补发 2、3、4，并与一次完整读取对照。
+4. 10 分钟，核对复位记录。关掉临时重放并恢复正常网络条件。
+5. 10 分钟，核对实测门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D01-068,D01,契约与验收,M5,准备,准备隔离样例 · 手机审批,50,"D01-067,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D01-067,82,83,17,3,apps/mobile/components/thread/super-agent/refresh.tsx,docs/super-agent/implementation/E11-1.md,Web 与手机都停在效果 fx1 的待批版本 3,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run apps/mobile/components/thread/super-agent/refresh.test.ts；人工核对 比较effect与版本,E11,D02,"D04-068,D01-069",2027-01-26,"1. 5 分钟，核对 apps/mobile/lib/thread/thread-answer.ts:19 · answerThreadMessage，读取前置产物。
 2. 10 分钟，Web 与手机都停在效果 fx1 的待批版本 3。
 3. 10 分钟，写出正常路径。两端几乎同时批准，记录两份返回及回读后的版本。
 4. 10 分钟，准备独立的异常分支。让迟到端再次提交版本 3，并模拟弹窗关闭。
-5. 10 分钟，核对可观察门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。
 6. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D04-068,D04,编排,M5,实测,执行端到端场景 · 手机审批,50,"D04-067,D01-068",D04-067,83,84,17,4,docs/super-agent/implementation/E11-1.md,docs/super-agent/implementation/E11-2.md,Web 与手机都停在效果 fx1 的待批版本 3,一端决定生效，另一端提示已处理并刷新到同一版本,pnpm exec vitest run apps/mobile/components/thread/super-agent/refresh.test.ts；人工核对 比较effect与版本,E11,D05,"D07-068,D04-069",2027-01-26,"1. 5 分钟，核对 apps/mobile/lib/thread/thread-answer.ts:19 · answerThreadMessage，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。Web 与手机都停在效果 fx1 的待批版本 3。
 3. 10 分钟，两端几乎同时批准，记录两份返回及回读后的版本。
 4. 10 分钟，让迟到端再次提交版本 3，并模拟弹窗关闭。
-5. 10 分钟，核对可观察门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D07-068,D07,连接器,M5,复核,复核失败条件 · 手机审批,50,"D07-067,D04-068",D04-068,84,85,17,5,docs/super-agent/implementation/E11-2.md,docs/super-agent/implementation/E11-3.md,Web 与手机都停在效果 fx1 的待批版本 3,复核「手机审批」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run apps/mobile/components/thread/super-agent/refresh.test.ts；人工核对 比较effect与版本,E11,D08,D07-069,2027-01-26,"1. 5 分钟，核对 apps/mobile/lib/thread/thread-answer.ts:19 · answerThreadMessage，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。比较effect与版本。
-3. 10 分钟，让迟到端再次提交版本 3，并模拟弹窗关闭。
-4. 10 分钟，关闭测试会话并撤销设备通知绑定。
-5. 10 分钟，核对可观察门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。让迟到端再次提交版本 3，并模拟弹窗关闭。
+4. 10 分钟，核对复位记录。关闭测试会话并撤销设备通知绑定。
+5. 10 分钟，核对实测门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D02-068,D02,数据与恢复,M5,准备,准备隔离样例 · 成果交付,50,"D02-067,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D02-067,82,83,17,3,apps/web/src/pages/shell/chat/super-agent/report.tsx,docs/super-agent/implementation/E12-1.md,生成虚构对比表 v1，锁定下载摘要并保留输入引用,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run apps/web/src/pages/shell/chat/super-agent/report.test.ts；人工核对 下载摘要校验,E12,D03,"D05-068,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-26,"1. 5 分钟，核对 apps/web/src/lib/pages/artifact-open.ts:53 · fetchArtifactBlob，读取前置产物。
 2. 10 分钟，生成虚构对比表 v1，锁定下载摘要并保留输入引用。
 3. 10 分钟，写出正常路径。在资料列表预览，再由手机按成果引用打开同一版本。
 4. 10 分钟，准备独立的异常分支。发布 v2 后再次打开 v1，并让其中一个短时地址过期。
-5. 10 分钟，核对可观察门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。
 6. 5 分钟，回读文件并交给 D03 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D05-068,D05,事件与API,M5,实测,执行端到端场景 · 成果交付,50,"D05-067,D02-068",D05-067,83,84,17,4,docs/super-agent/implementation/E12-1.md,docs/super-agent/implementation/E12-2.md,生成虚构对比表 v1，锁定下载摘要并保留输入引用,v1 仍对应原始摘要。过期后经授权换地址，不能静默切到 v2,pnpm exec vitest run apps/web/src/pages/shell/chat/super-agent/report.test.ts；人工核对 下载摘要校验,E12,D06,"D08-068,D05-069",2027-01-26,"1. 5 分钟，核对 apps/web/src/lib/pages/artifact-open.ts:53 · fetchArtifactBlob，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。生成虚构对比表 v1，锁定下载摘要并保留输入引用。
 3. 10 分钟，在资料列表预览，再由手机按成果引用打开同一版本。
 4. 10 分钟，发布 v2 后再次打开 v1，并让其中一个短时地址过期。
-5. 10 分钟，核对可观察门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D08-068,D08,聊天,M5,复核,复核失败条件 · 成果交付,50,"D08-067,D05-068",D05-068,84,85,17,5,docs/super-agent/implementation/E12-2.md,docs/super-agent/implementation/E12-3.md,生成虚构对比表 v1，锁定下载摘要并保留输入引用,复核「成果交付」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run apps/web/src/pages/shell/chat/super-agent/report.test.ts；人工核对 下载摘要校验,E12,D09,D08-069,2027-01-26,"1. 5 分钟，核对 apps/web/src/lib/pages/artifact-open.ts:53 · fetchArtifactBlob，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。下载摘要校验。
-3. 10 分钟，发布 v2 后再次打开 v1，并让其中一个短时地址过期。
-4. 10 分钟，按测试空间的清理策略撤销临时成果引用。
-5. 10 分钟，核对可观察门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。发布 v2 后再次打开 v1，并让其中一个短时地址过期。
+4. 10 分钟，核对复位记录。按测试空间的清理策略撤销临时成果引用。
+5. 10 分钟，核对实测门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D03-068,D03,模型与运行时,M5,准备,准备隔离样例 · 桌面离线,50,"D03-067,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D03-067,84,85,17,5,packages/adapters/src/tasks/super-agent/offline.ts,docs/super-agent/implementation/E13-1.md,同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/offline.test.ts；人工核对 恢复原设备后核对文件,E13,D04,"D06-068,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-26,"1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tools-user-computer.ts:285 · offlineUserComputerCalls，读取前置产物。
 2. 10 分钟，同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤。
 3. 10 分钟，写出正常路径。设备甲离线时启动任务，等云步骤完成后恢复甲。
 4. 10 分钟，准备独立的异常分支。恢复前撤销旧授权，再尝试用乙的同名路径继续。
-5. 10 分钟，核对可观察门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。
 6. 5 分钟，回读文件并交给 D04 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D06-068,D06,计算机,M5,实测,执行端到端场景 · 桌面离线,50,"D06-067,D03-068",D06-067,85,86,18,1,docs/super-agent/implementation/E13-1.md,docs/super-agent/implementation/E13-2.md,同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤,本地项等待重新授权，云项保留结果，不自动转移设备,pnpm exec vitest run packages/adapters/src/tasks/super-agent/offline.test.ts；人工核对 恢复原设备后核对文件,E13,D07,"D09-068,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-27,"1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tools-user-computer.ts:285 · offlineUserComputerCalls，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤。
 3. 10 分钟，设备甲离线时启动任务，等云步骤完成后恢复甲。
 4. 10 分钟，恢复前撤销旧授权，再尝试用乙的同名路径继续。
-5. 10 分钟，核对可观察门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D07 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D09-068,D09,工作台,M5,复核,复核失败条件 · 桌面离线,50,"D09-067,D06-068",D06-068,86,87,18,2,docs/super-agent/implementation/E13-2.md,docs/super-agent/implementation/E13-3.md,同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤,复核「桌面离线」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/tasks/super-agent/offline.test.ts；人工核对 恢复原设备后核对文件,E13,D10,"D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-27,"1. 5 分钟，核对 packages/adapters/src/runs/tools/run-tools-user-computer.ts:285 · offlineUserComputerCalls，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。恢复原设备后核对文件。
-3. 10 分钟，恢复前撤销旧授权，再尝试用乙的同名路径继续。
-4. 10 分钟，撤销两个测试句柄，关闭临时目录。
-5. 10 分钟，核对可观察门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。恢复前撤销旧授权，再尝试用乙的同名路径继续。
+4. 10 分钟，核对复位记录。撤销两个测试句柄，关闭临时目录。
+5. 10 分钟，核对实测门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D10 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D04-069,D04,编排,M5,准备,准备隔离样例 · 重复提交,50,"D04-068,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D04-068,84,85,17,5,packages/adapters/src/runs/lifecycle/super-agent/receipt.ts,docs/super-agent/implementation/E14-1.md,同一个成员和线程，固定 nonce n1、输入摘要 h1,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent/receipt.test.ts；人工核对 数据库唯一键与消息数,E14,D05,"D07-069,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-26,"1. 5 分钟，核对 packages/db/src/threads/events.ts:464 · sendUserMessage，读取前置产物。
 2. 10 分钟，同一个成员和线程，固定 nonce n1、输入摘要 h1。
 3. 10 分钟，写出正常路径。并发提交两次完全相同的请求并核对根任务键。
 4. 10 分钟，准备独立的异常分支。复用 n1 改成不同内容，再以另一成员在独立线程发送。
-5. 10 分钟，核对可观察门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。原线程消息和根任务各一条，冲突请求额外写入为零。
 6. 5 分钟，回读文件并交给 D05 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D07-069,D07,连接器,M5,实测,执行端到端场景 · 重复提交,50,"D07-068,D04-069",D07-068,85,86,18,1,docs/super-agent/implementation/E14-1.md,docs/super-agent/implementation/E14-2.md,同一个成员和线程，固定 nonce n1、输入摘要 h1,首次两次返回同一回执，异参拒绝，另一成员互不影响,pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent/receipt.test.ts；人工核对 数据库唯一键与消息数,E14,D08,"D10-068,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-27,"1. 5 分钟，核对 packages/db/src/threads/events.ts:464 · sendUserMessage，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。同一个成员和线程，固定 nonce n1、输入摘要 h1。
 3. 10 分钟，并发提交两次完全相同的请求并核对根任务键。
 4. 10 分钟，复用 n1 改成不同内容，再以另一成员在独立线程发送。
-5. 10 分钟，核对可观察门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D08 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D10-068,D10,移动,M5,复核,复核失败条件 · 重复提交,50,"D10-067,D07-069",D07-069,86,87,18,2,docs/super-agent/implementation/E14-2.md,docs/super-agent/implementation/E14-3.md,同一个成员和线程，固定 nonce n1、输入摘要 h1,复核「重复提交」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run packages/adapters/src/runs/lifecycle/super-agent/receipt.test.ts；人工核对 数据库唯一键与消息数,E14,D01,"D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-27,"1. 5 分钟，核对 packages/db/src/threads/events.ts:464 · sendUserMessage，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。数据库唯一键与消息数。
-3. 10 分钟，复用 n1 改成不同内容，再以另一成员在独立线程发送。
-4. 10 分钟，结束测试任务并清理该线程的隔离数据。
-5. 10 分钟，核对可观察门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。复用 n1 改成不同内容，再以另一成员在独立线程发送。
+4. 10 分钟，核对复位记录。结束测试任务并清理该线程的隔离数据。
+5. 10 分钟，核对实测门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D01 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D05-069,D05,事件与API,M5,准备,准备隔离样例 · 成员隔离,50,"D05-068,D01-064,D02-064,D03-064,D04-064,D05-064,D06-064,D07-064,D08-064,D09-064,D10-064",D05-068,84,85,17,5,apps/api/src/threads/super-agent/filter.ts,docs/super-agent/implementation/E15-1.md,测试空间甲乙各有一份私有报告和独立订阅,交付可复现的初态和复位方法，尚未执行的结果留空。,pnpm exec vitest run apps/api/src/threads/super-agent/filter.test.ts；人工核对 交叉读取与订阅检查,E15,D06,"D08-069,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-26,"1. 5 分钟，核对 packages/db/src/database/scope.ts:33 · requireMembershipStatus，读取前置产物。
 2. 10 分钟，测试空间甲乙各有一份私有报告和独立订阅。
 3. 10 分钟，写出正常路径。甲正常读取本人报告，再请求乙的报告和事件，核对通知列表。
 4. 10 分钟，准备独立的异常分支。撤销甲的成员关系再重连，尝试沿用旧游标。
-5. 10 分钟，核对可观察门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞。
+5. 10 分钟，检查两条路径和清理方案，确认采集方式能够验证门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。
 6. 5 分钟，回读文件并交给 D06 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D08-069,D08,聊天,M5,实测,执行端到端场景 · 成员隔离,50,"D08-068,D05-069",D08-068,85,86,18,1,docs/super-agent/implementation/E15-1.md,docs/super-agent/implementation/E15-2.md,测试空间甲乙各有一份私有报告和独立订阅,撤权后无法补读，对方标题、路径和正文均不出现,pnpm exec vitest run apps/api/src/threads/super-agent/filter.test.ts；人工核对 交叉读取与订阅检查,E15,D09,"D01-069,D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-27,"1. 5 分钟，核对 packages/db/src/database/scope.ts:33 · requireMembershipStatus，读取前置产物。
 2. 10 分钟，按准备卡恢复初态。测试空间甲乙各有一份私有报告和独立订阅。
 3. 10 分钟，甲正常读取本人报告，再请求乙的报告和事件，核对通知列表。
 4. 10 分钟，撤销甲的成员关系再重连，尝试沿用旧游标。
-5. 10 分钟，核对可观察门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞。
+5. 10 分钟，核对实测门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D09 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D01-069,D01,契约与验收,M5,复核,复核失败条件 · 成员隔离,50,"D01-068,D08-069",D08-069,86,87,18,2,docs/super-agent/implementation/E15-2.md,docs/super-agent/implementation/E15-3.md,测试空间甲乙各有一份私有报告和独立订阅,复核「成员隔离」的交付与副作用次数，记录放行或阻塞。,pnpm exec vitest run apps/api/src/threads/super-agent/filter.test.ts；人工核对 交叉读取与订阅检查,E15,D02,"D01-070,D02-069,D03-069,D04-070,D05-070,D06-069,D07-070,D08-070,D09-069,D10-069",2027-01-27,"1. 5 分钟，核对 packages/db/src/database/scope.ts:33 · requireMembershipStatus，读取前置产物。
 2. 10 分钟，独立回读实测卡原始证据。交叉读取与订阅检查。
-3. 10 分钟，撤销甲的成员关系再重连，尝试沿用旧游标。
-4. 10 分钟，撤销测试身份和订阅，核对会话缓存已清。
-5. 10 分钟，核对可观察门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞。
+3. 10 分钟，核对异常记录。撤销甲的成员关系再重连，尝试沿用旧游标。
+4. 10 分钟，核对复位记录。撤销测试身份和订阅，核对会话缓存已清。
+5. 10 分钟，核对实测门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞。
 6. 5 分钟，回读文件并交给 D02 复核。",5 + 10 + 10 + 10 + 10 + 5 分钟,只改指定文件。保留其他人的代码和历史迁移，使用隔离样本，不操作生产数据。
 D01-070,D01,契约与验收,M6,发布验证,核对全部事件兼容旧快照,55,"D01-069,D02-068,D03-068,D04-069,D05-069,D06-068,D07-069,D08-069,D09-068,D10-068",D01-069,87,88,18,3,packages/contracts/src/threads/events.ts,docs/super-agent/implementation/D01-release-1.md,上一版快照和一份带可选扩展的新快照,两份旧字段含义一致，未知可选字段可忽略,git rev-parse HEAD；按验收表复测并保留脱敏证据,,D02,D01-071,2027-01-27,"1. 5 分钟，核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物。
 2. 10 分钟，上一版快照和一份带可选扩展的新快照。

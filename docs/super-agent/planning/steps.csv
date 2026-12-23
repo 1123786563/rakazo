@@ -1,102 +1,102 @@
 ﻿步骤,任务,负责人,日期,时段,分钟,操作,核对结果,写入范围,交付单元
 D01-001.1,D01-001,D01,2027-01-04,1,5,核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D01-1.md,D01.prep
 D01-001.2,D01-001,D01,2027-01-04,1,10,从 sendHasContent 对照 packages/contracts/src/threads/events.ts，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D01-1.md,D01.prep
-D01-001.3,D01-001,D01,2027-01-04,1,10,只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效,写出不能从当前证据推出的结论,docs/super-agent/implementation/D01-1.md,D01.prep
+D01-001.3,D01-001,D01,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效,写出不能从当前证据推出的结论,docs/super-agent/implementation/D01-1.md,D01.prep
 D01-001.4,D01-001,D01,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D01-1.md,D01.prep
 D01-001.5,D01-001,D01,2027-01-04,1,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D01-1.md,D01.prep
 D02-001.1,D02-001,D02,2027-01-04,1,5,核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D02-1.md,D02.prep
 D02-001.2,D02-001,D02,2027-01-04,1,10,从 ownSentTask 对照 packages/db/prisma/schema.prisma，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D02-1.md,D02.prep
-D02-001.3,D02-001,D02,2027-01-04,1,10,共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务,写出不能从当前证据推出的结论,docs/super-agent/implementation/D02-1.md,D02.prep
+D02-001.3,D02-001,D02,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务,写出不能从当前证据推出的结论,docs/super-agent/implementation/D02-1.md,D02.prep
 D02-001.4,D02-001,D02,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D02-1.md,D02.prep
 D02-001.5,D02-001,D02,2027-01-04,1,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D02-1.md,D02.prep
 D03-001.1,D03-001,D03,2027-01-04,1,5,核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D03-1.md,D03.prep
 D03-001.2,D03-001,D03,2027-01-04,1,10,从 execute 对照 packages/adapters/src/runs/turn/run-model-turn.ts，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D03-1.md,D03.prep
-D03-001.3,D03-001,D03,2027-01-04,1,10,请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效,写出不能从当前证据推出的结论,docs/super-agent/implementation/D03-1.md,D03.prep
+D03-001.3,D03-001,D03,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效,写出不能从当前证据推出的结论,docs/super-agent/implementation/D03-1.md,D03.prep
 D03-001.4,D03-001,D03,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D03-1.md,D03.prep
 D03-001.5,D03-001,D03,2027-01-04,1,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D03-1.md,D03.prep
 D04-001.1,D04-001,D04,2027-01-04,1,5,核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D04-1.md,D04.prep
 D04-001.2,D04-001,D04,2027-01-04,1,10,从 returnHelperOutcome 对照 packages/adapters/src/tasks/background-helpers.ts，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D04-1.md,D04.prep
-D04-001.3,D04-001,D04,2027-01-04,1,10,同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口,写出不能从当前证据推出的结论,docs/super-agent/implementation/D04-1.md,D04.prep
+D04-001.3,D04-001,D04,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口,写出不能从当前证据推出的结论,docs/super-agent/implementation/D04-1.md,D04.prep
 D04-001.4,D04-001,D04,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D04-1.md,D04.prep
 D04-001.5,D04-001,D04,2027-01-04,1,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D04-1.md,D04.prep
 D05-001.1,D05-001,D05,2027-01-04,1,5,核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D05-1.md,D05.prep
 D05-001.2,D05-001,D05,2027-01-04,1,10,从 sendThreadMessage 对照 apps/api/src/threads/thread-send.ts，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D05-1.md,D05.prep
-D05-001.3,D05-001,D05,2027-01-04,1,10,同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异,写出不能从当前证据推出的结论,docs/super-agent/implementation/D05-1.md,D05.prep
+D05-001.3,D05-001,D05,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异,写出不能从当前证据推出的结论,docs/super-agent/implementation/D05-1.md,D05.prep
 D05-001.4,D05-001,D05,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D05-1.md,D05.prep
 D05-001.5,D05-001,D05,2027-01-04,1,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D05-1.md,D05.prep
 D06-001.1,D06-001,D06,2027-01-04,1,5,核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D06-1.md,D06.prep
 D06-001.2,D06-001,D06,2027-01-04,1,10,从 E2BSandboxProvider 对照 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D06-1.md,D06.prep
-D06-001.3,D06-001,D06,2027-01-04,1,10,分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理,写出不能从当前证据推出的结论,docs/super-agent/implementation/D06-1.md,D06.prep
+D06-001.3,D06-001,D06,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理,写出不能从当前证据推出的结论,docs/super-agent/implementation/D06-1.md,D06.prep
 D06-001.4,D06-001,D06,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D06-1.md,D06.prep
 D06-001.5,D06-001,D06,2027-01-04,1,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D06-1.md,D06.prep
 D07-001.1,D07-001,D07,2027-01-04,1,5,核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D07-1.md,D07.prep
 D07-001.2,D07-001,D07,2027-01-04,1,10,从 ConnectorRegistry 对照 packages/adapters/src/providers/integration/executor/executor-approval.ts，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D07-1.md,D07.prep
-D07-001.3,D07-001,D07,2027-01-04,1,10,无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发,写出不能从当前证据推出的结论,docs/super-agent/implementation/D07-1.md,D07.prep
+D07-001.3,D07-001,D07,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发,写出不能从当前证据推出的结论,docs/super-agent/implementation/D07-1.md,D07.prep
 D07-001.4,D07-001,D07,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D07-1.md,D07.prep
 D07-001.5,D07-001,D07,2027-01-04,1,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D07-1.md,D07.prep
 D08-001.1,D08-001,D08,2027-01-04,1,5,核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D08-1.md,D08.prep
 D08-001.2,D08-001,D08,2027-01-04,1,10,从 useHelperDetails 对照 apps/web/src/pages/shell/chat/chat-column.tsx，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D08-1.md,D08.prep
-D08-001.3,D08-001,D08,2027-01-04,1,10,断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离,写出不能从当前证据推出的结论,docs/super-agent/implementation/D08-1.md,D08.prep
+D08-001.3,D08-001,D08,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离,写出不能从当前证据推出的结论,docs/super-agent/implementation/D08-1.md,D08.prep
 D08-001.4,D08-001,D08,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D08-1.md,D08.prep
 D08-001.5,D08-001,D08,2027-01-04,1,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D08-1.md,D08.prep
 D09-001.1,D09-001,D09,2027-01-04,1,5,核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D09-1.md,D09.prep
 D09-001.2,D09-001,D09,2027-01-04,1,10,从 AppRailLayout 对照 apps/web/src/pages/shell/chat/chat-column.tsx，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D09-1.md,D09.prep
-D09-001.3,D09-001,D09,2027-01-04,1,10,展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作,写出不能从当前证据推出的结论,docs/super-agent/implementation/D09-1.md,D09.prep
+D09-001.3,D09-001,D09,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作,写出不能从当前证据推出的结论,docs/super-agent/implementation/D09-1.md,D09.prep
 D09-001.4,D09-001,D09,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D09-1.md,D09.prep
 D09-001.5,D09-001,D09,2027-01-04,1,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D09-1.md,D09.prep
 D10-001.1,D10-001,D10,2027-01-04,1,5,核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，追踪第一处调用,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D10-1.md,D10.prep
 D10-001.2,D10-001,D10,2027-01-04,1,10,从 Thread 对照 apps/mobile/app/thread.tsx，定位传入字段、真实调用者和第一个可观察输出,保留实际符号和来源位置,docs/super-agent/implementation/D10-1.md,D10.prep
-D10-001.3,D10-001,D10,2027-01-04,1,10,后台换账号后打开旧通知，找到阻止原会话写入新页面的分支,写出不能从当前证据推出的结论,docs/super-agent/implementation/D10-1.md,D10.prep
+D10-001.3,D10-001,D10,2027-01-04,1,10,用给定反例沿源码标记分支，不产生外部动作。后台换账号后打开旧通知，找到阻止原会话写入新页面的分支,写出不能从当前证据推出的结论,docs/super-agent/implementation/D10-1.md,D10.prep
 D10-001.4,D10-001,D10,2027-01-04,1,10,交付入口、调用者、返回值和一项已有行为与拟新增行为的差异。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D10-1.md,D10.prep
 D10-001.5,D10-001,D10,2027-01-04,1,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D10-1.md,D10.prep
 D01-002.1,D01-002,D01,2027-01-04,2,5,核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D01-2.md,D01.prep
 D01-002.2,D01-002,D01,2027-01-04,2,10,比较 threadSendInput 和 ProductEventType，说明正文、附件和会话键分别在哪里校验，reply 决定在哪里才能产生,保留实际符号和来源位置,docs/super-agent/implementation/D01-2.md,D01.prep
-D01-002.3,D01-002,D01,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D01-2.md,D01.prep
+D01-002.3,D01-002,D01,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。只有空白的目标与带合法附件的发送各走一次，不能仅按文案认定无效,写出不能从当前证据推出的结论,docs/super-agent/implementation/D01-2.md,D01.prep
 D01-002.4,D01-002,D01,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D01-2.md,D01.prep
 D01-002.5,D01-002,D01,2027-01-04,2,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D01-2.md,D01.prep
 D02-002.1,D02-002,D02,2027-01-04,2,5,核对 apps/api/src/threads/thread-send.ts:136 · ownSentTask，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D02-2.md,D02.prep
 D02-002.2,D02-002,D02,2027-01-04,2,10,沿 sendAsUser 查到消息归属，再从 Run.taskId 回到 Task，标出 threadId、clientNonce 的唯一范围,保留实际符号和来源位置,docs/super-agent/implementation/D02-2.md,D02.prep
-D02-002.3,D02-002,D02,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D02-2.md,D02.prep
+D02-002.3,D02-002,D02,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。共享会话把消息并入已有运行时，发送人与运行拥有者不同，不得返回他人的私有任务,写出不能从当前证据推出的结论,docs/super-agent/implementation/D02-2.md,D02.prep
 D02-002.4,D02-002,D02,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D02-2.md,D02.prep
 D02-002.5,D02-002,D02,2027-01-04,2,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D02-2.md,D02.prep
 D03-002.1,D03-002,D03,2027-01-04,2,5,核对 packages/adapters/src/runs/executor/executor.ts:101 · execute，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D03-2.md,D03.prep
 D03-002.2,D03-002,D03,2027-01-04,2,10,从执行器领取运行追到 runModelTurn，区分首次模型调用、规划分支和已有工具回合,保留实际符号和来源位置,docs/super-agent/implementation/D03-2.md,D03.prep
-D03-002.3,D03-002,D03,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D03-2.md,D03.prep
+D03-002.3,D03-002,D03,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。请求在首片段前取消和工具已发出后取消分别追踪，第二种不能假定未生效,写出不能从当前证据推出的结论,docs/super-agent/implementation/D03-2.md,D03.prep
 D03-002.4,D03-002,D03,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D03-2.md,D03.prep
 D03-002.5,D03-002,D03,2027-01-04,2,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D03-2.md,D03.prep
 D04-002.1,D04-002,D04,2027-01-04,2,5,核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D04-2.md,D04.prep
 D04-002.2,D04-002,D04,2027-01-04,2,10,从 startBackgroundHelper 查到隐藏线程、子 Task 与 Run，再查回传的父运行归属和回执去重条件,保留实际符号和来源位置,docs/super-agent/implementation/D04-2.md,D04.prep
-D04-002.3,D04-002,D04,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D04-2.md,D04.prep
+D04-002.3,D04-002,D04,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。同一子项回执送两次，再送回一条取消后的旧结果，找出拒绝位置或缺口,写出不能从当前证据推出的结论,docs/super-agent/implementation/D04-2.md,D04.prep
 D04-002.4,D04-002,D04,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D04-2.md,D04.prep
 D04-002.5,D04-002,D04,2027-01-04,2,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D04-2.md,D04.prep
 D05-002.1,D05-002,D05,2027-01-04,2,5,核对 apps/api/src/threads/thread-dispatch.ts:199 · sendThreadMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D05-2.md,D05.prep
 D05-002.2,D05-002,D05,2027-01-04,2,10,沿 sendAsUser 找到事务、已有回执和提交后通知，区别可见事件顺序与传输帧,保留实际符号和来源位置,docs/super-agent/implementation/D05-2.md,D05.prep
-D05-002.3,D05-002,D05,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D05-2.md,D05.prep
+D05-002.3,D05-002,D05,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。同一 nonce 先发原内容再改内容，核对现有重放与拟新增异参冲突的差异,写出不能从当前证据推出的结论,docs/super-agent/implementation/D05-2.md,D05.prep
 D05-002.4,D05-002,D05,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D05-2.md,D05.prep
 D05-002.5,D05-002,D05,2027-01-04,2,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D05-2.md,D05.prep
 D06-002.1,D06-002,D06,2027-01-04,2,5,核对 packages/adapters/src/providers/computer/e2b/e2b-sandbox.ts:76 · E2BSandboxProvider，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D06-2.md,D06.prep
 D06-002.2,D06-002,D06,2027-01-04,2,10,对照 RemoteDesktop 与 RemoteDesktopSdk，列明谁创建、谁连接、谁持有输入租约、谁释放,保留实际符号和来源位置,docs/super-agent/implementation/D06-2.md,D06.prep
-D06-002.3,D06-002,D06,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D06-2.md,D06.prep
+D06-002.3,D06-002,D06,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。分别追踪模板不存在与实例已销毁的错误分支，不能将二者都当作成功清理,写出不能从当前证据推出的结论,docs/super-agent/implementation/D06-2.md,D06.prep
 D06-002.4,D06-002,D06,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D06-2.md,D06.prep
 D06-002.5,D06-002,D06,2027-01-04,2,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D06-2.md,D06.prep
 D07-002.1,D07-002,D07,2027-01-04,2,5,核对 packages/adapters/src/integrations/connector-registry.ts:19 · ConnectorRegistry，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D07-2.md,D07.prep
 D07-002.2,D07-002,D07,2027-01-04,2,10,从目录发现走到 connectorId 选择、审批字段提取和实际调用，标记默认连接器保留条件,保留实际符号和来源位置,docs/super-agent/implementation/D07-2.md,D07.prep
-D07-002.3,D07-002,D07,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D07-2.md,D07.prep
+D07-002.3,D07-002,D07,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。无 scope、连接撤销、提交后回执未知各找一个阻断位置，禁止三者都自动重发,写出不能从当前证据推出的结论,docs/super-agent/implementation/D07-2.md,D07.prep
 D07-002.4,D07-002,D07,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D07-2.md,D07.prep
 D07-002.5,D07-002,D07,2027-01-04,2,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D07-2.md,D07.prep
 D08-002.1,D08-002,D08,2027-01-04,2,5,核对 apps/web/src/pages/shell/chat/helper-details.tsx:42 · useHelperDetails，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D08-2.md,D08.prep
 D08-002.2,D08-002,D08,2027-01-04,2,10,从 ChatColumn 追踪消息、选中 helper 和打开成果的回调，标记状态来自哪个订阅,保留实际符号和来源位置,docs/super-agent/implementation/D08-2.md,D08.prep
-D08-002.3,D08-002,D08,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D08-2.md,D08.prep
+D08-002.3,D08-002,D08,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。断线后收到同一图片消息，追踪原始附件序位与渲染消息是否会分离,写出不能从当前证据推出的结论,docs/super-agent/implementation/D08-2.md,D08.prep
 D08-002.4,D08-002,D08,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D08-2.md,D08.prep
 D08-002.5,D08-002,D08,2027-01-04,2,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D08-2.md,D08.prep
 D09-002.1,D09-002,D09,2027-01-04,2,5,核对 apps/web/src/pages/shell/app-rail.tsx:46 · AppRailLayout，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D09-2.md,D09.prep
 D09-002.2,D09-002,D09,2027-01-04,2,10,从导航到 ChatColumn 和 ShellSidePanel，列明当前会话、预览与折叠状态的拥有者,保留实际符号和来源位置,docs/super-agent/implementation/D09-2.md,D09.prep
-D09-002.3,D09-002,D09,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D09-2.md,D09.prep
+D09-002.3,D09-002,D09,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。展开预览后关闭侧窗，对照停止任务，确认两者不会调用同一取消操作,写出不能从当前证据推出的结论,docs/super-agent/implementation/D09-2.md,D09.prep
 D09-002.4,D09-002,D09,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D09-2.md,D09.prep
 D09-002.5,D09-002,D09,2027-01-04,2,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D09-2.md,D09.prep
 D10-002.1,D10-002,D10,2027-01-04,2,5,核对 apps/mobile/components/thread/thread-screen.tsx:134 · Thread，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D10-2.md,D10.prep
 D10-002.2,D10-002,D10,2027-01-04,2,10,从 ThreadRoute 的聚焦和代数检查追到原生 Thread，标出账号、空间与消息列表的输入,保留实际符号和来源位置,docs/super-agent/implementation/D10-2.md,D10.prep
-D10-002.3,D10-002,D10,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化,写出不能从当前证据推出的结论,docs/super-agent/implementation/D10-2.md,D10.prep
+D10-002.3,D10-002,D10,2027-01-04,2,10,在源码中比较两条分支，标出首个不同的状态变化。后台换账号后打开旧通知，找到阻止原会话写入新页面的分支,写出不能从当前证据推出的结论,docs/super-agent/implementation/D10-2.md,D10.prep
 D10-002.4,D10-002,D10,2027-01-04,2,10,逐项写出触发条件、停止位置和不应发生的副作用。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D10-2.md,D10.prep
 D10-002.5,D10-002,D10,2027-01-04,2,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D10-2.md,D10.prep
 D01-003.1,D01-003,D01,2027-01-04,3,5,核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D01-3.md,D01.prep
@@ -152,52 +152,52 @@ D10-003.5,D10-003,D10,2027-01-04,3,5,回读文件并交给 D01 复核,记录验�
 D01-004.1,D01-004,D01,2027-01-04,4,5,核对 packages/core/src/node/approval-effect-key.ts:7 · stableJsonValue，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D01-4.md,D01.prep
 D01-004.2,D01-004,D01,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D01-4.md,D01.prep
 D01-004.3,D01-004,D01,2027-01-04,4,10,在新副本上只替换 actorId，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D01-4.md,D01.prep
-D01-004.4,D01-004,D01,2027-01-04,4,10,并排保存编码后的元组，确认前一次能匹配已有键，换成员后第二项改变且原键仍可命中。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D01-4.md,D01.prep
+D01-004.4,D01-004,D01,2027-01-04,4,10,并排保存编码后的元组，确认前一次能匹配已有键，换成员后第二项改变且原键仍可命中。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D01-4.md,D01.prep
 D01-004.5,D01-004,D01,2027-01-04,4,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D01-4.md,D01.prep
 D02-004.1,D02-004,D02,2027-01-04,4,5,核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D02-4.md,D02.prep
 D02-004.2,D02-004,D02,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D02-4.md,D02.prep
 D02-004.3,D02-004,D02,2027-01-04,4,10,在新副本上只替换 after，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D02-4.md,D02.prep
-D02-004.4,D02-004,D02,2027-01-04,4,10,记录结果里的序号、水位与下一页标记，确认探测到的第 5 条没有进入第一页，空页保留水位 5。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D02-4.md,D02.prep
+D02-004.4,D02-004,D02,2027-01-04,4,10,记录结果里的序号、水位与下一页标记，确认探测到的第 5 条没有进入第一页，空页保留水位 5。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D02-4.md,D02.prep
 D02-004.5,D02-004,D02,2027-01-04,4,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D02-4.md,D02.prep
 D03-004.1,D03-004,D03,2027-01-04,4,5,核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D03-4.md,D03.prep
 D03-004.2,D03-004,D03,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D03-4.md,D03.prep
 D03-004.3,D03-004,D03,2027-01-04,4,10,在新副本上只替换 text，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D03-4.md,D03.prep
-D03-004.4,D03-004,D03,2027-01-04,4,10,保存候选计划的代数和键集合，截断时只记录结构化错误，确认没有修补残缺数组后继续派发。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D03-4.md,D03.prep
+D03-004.4,D03-004,D03,2027-01-04,4,10,保存候选计划的代数和键集合，截断时只记录结构化错误，确认没有修补残缺数组后继续派发。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D03-4.md,D03.prep
 D03-004.5,D03-004,D03,2027-01-04,4,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D03-4.md,D03.prep
 D04-004.1,D04-004,D04,2027-01-04,4,5,核对 packages/adapters/src/tasks/background-helpers.ts:59 · backgroundHelpersAllowed，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D04-4.md,D04.prep
 D04-004.2,D04-004,D04,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D04-4.md,D04.prep
 D04-004.3,D04-004,D04,2027-01-04,4,10,在新副本上只替换 trigger、delegatedFromRunId，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D04-4.md,D04.prep
-D04-004.4,D04-004,D04,2027-01-04,4,10,对比父回合和 helper 回合的工具表与 Run.delegatedFromRunId，只有父回合获得委派能力，家族中没有孙运行。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D04-4.md,D04.prep
+D04-004.4,D04-004,D04,2027-01-04,4,10,对比父回合和 helper 回合的工具表与 Run.delegatedFromRunId，只有父回合获得委派能力，家族中没有孙运行。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D04-4.md,D04.prep
 D04-004.5,D04-004,D04,2027-01-04,4,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D04-4.md,D04.prep
 D05-004.1,D05-004,D05,2027-01-04,4,5,核对 apps/api/src/threads/send-receipt.ts:33 · replayExistingSend，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D05-4.md,D05.prep
 D05-004.2,D05-004,D05,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D05-4.md,D05.prep
 D05-004.3,D05-004,D05,2027-01-04,4,10,在新副本上只替换 requestDigest，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D05-4.md,D05.prep
-D05-004.4,D05-004,D05,2027-01-04,4,10,比对两次响应与发送前的 Message、Run 记录，原请求拿回序号 6，冲突时原摘要和两张表的行数不变。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D05-4.md,D05.prep
+D05-004.4,D05-004,D05,2027-01-04,4,10,比对两次响应与发送前的 Message、Run 记录，原请求拿回序号 6，冲突时原摘要和两张表的行数不变。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D05-4.md,D05.prep
 D05-004.5,D05-004,D05,2027-01-04,4,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D05-4.md,D05.prep
 D06-004.1,D06-004,D06,2027-01-04,4,5,核对 packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts:215 · RemoteDesktopSandboxProvider，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D06-4.md,D06.prep
 D06-004.2,D06-004,D06,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D06-4.md,D06.prep
 D06-004.3,D06-004,D06,2027-01-04,4,10,在新副本上只替换 expiresAt，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D06-4.md,D06.prep
-D06-004.4,D06-004,D06,2027-01-04,4,10,比对模拟 SDK 的 connect 和 create 调用记录，有效时连接原实例，到期时只返回需要重建的状态。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D06-4.md,D06.prep
+D06-004.4,D06-004,D06,2027-01-04,4,10,比对模拟 SDK 的 connect 和 create 调用记录，有效时连接原实例，到期时只返回需要重建的状态。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D06-4.md,D06.prep
 D06-004.5,D06-004,D06,2027-01-04,4,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D06-4.md,D06.prep
 D07-004.1,D07-004,D07,2027-01-04,4,5,核对 packages/core/src/node/approval-effect-key.ts:7 · stableJsonValue，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D07-4.md,D07.prep
 D07-004.2,D07-004,D07,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D07-4.md,D07.prep
 D07-004.3,D07-004,D07,2027-01-04,4,10,在新副本上只替换 args，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D07-4.md,D07.prep
-D07-004.4,D07-004,D07,2027-01-04,4,10,仅对 actorId、actionId、args 和 nonce 组成的对象用 stableJsonValue 排序后算 SHA256，比较原摘要与两次重放摘要。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D07-4.md,D07.prep
+D07-004.4,D07-004,D07,2027-01-04,4,10,仅对 actorId、actionId、args 和 nonce 组成的对象用 stableJsonValue 排序后算 SHA256，比较原摘要与两次重放摘要。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D07-4.md,D07.prep
 D07-004.5,D07-004,D07,2027-01-04,4,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D07-4.md,D07.prep
 D08-004.1,D08-004,D08,2027-01-04,4,5,核对 apps/web/src/lib/composer/pending-send.ts:26 · withPendingSends，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D08-4.md,D08.prep
 D08-004.2,D08-004,D08,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D08-4.md,D08.prep
 D08-004.3,D08-004,D08,2027-01-04,4,10,在新副本上只替换 serverId、sendError，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D08-4.md,D08.prep
-D08-004.4,D08-004,D08,2027-01-04,4,10,记录回执前后的行键、滚动锚点和重发请求键，成功就地替换，失败时原行仍可操作。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D08-4.md,D08.prep
+D08-004.4,D08-004,D08,2027-01-04,4,10,记录回执前后的行键、滚动锚点和重发请求键，成功就地替换，失败时原行仍可操作。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D08-4.md,D08.prep
 D08-004.5,D08-004,D08,2027-01-04,4,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D08-4.md,D08.prep
 D09-004.1,D09-004,D09,2027-01-04,4,5,核对 apps/web/src/pages/shell/sidebar/space-sidebar.ts:34 · sidebarGroupsForSpaces，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D09-4.md,D09.prep
 D09-004.2,D09-004,D09,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D09-4.md,D09.prep
 D09-004.3,D09-004,D09,2027-01-04,4,10,在新副本上只替换 workspaceId，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D09-4.md,D09.prep
-D09-004.4,D09-004,D09,2027-01-04,4,10,按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D09-4.md,D09.prep
+D09-004.4,D09-004,D09,2027-01-04,4,10,按分组记录去重后的会话键，核对同目录只有一组，解绑的会话只出现在最近列表。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D09-4.md,D09.prep
 D09-004.5,D09-004,D09,2027-01-04,4,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D09-4.md,D09.prep
 D10-004.1,D10-004,D10,2027-01-04,4,5,核对 apps/mobile/lib/composer/composer-draft.ts:174 · readComposerDraft，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D10-4.md,D10.prep
 D10-004.2,D10-004,D10,2027-01-04,4,10,以 input 和 expect 记录正常输入与期望字段,正例和反例仅改变声明的字段,docs/super-agent/implementation/D10-4.md,D10.prep
 D10-004.3,D10-004,D10,2027-01-04,4,10,在新副本上只替换 receipt，列出 reject 的差异,结果取自固定期望，不伪造运行记录,docs/super-agent/implementation/D10-4.md,D10.prep
-D10-004.4,D10-004,D10,2027-01-04,4,10,比较两个账号各自恢复的输入框和草稿数，只有运费消息的匹配回执能清除对应草稿。。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D10-4.md,D10.prep
+D10-004.4,D10-004,D10,2027-01-04,4,10,比较两个账号各自恢复的输入框和草稿数，只有运费消息的匹配回执能清除对应草稿。逐项对照源码或固定样本,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/D10-4.md,D10.prep
 D10-004.5,D10-004,D10,2027-01-04,4,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/D10-4.md,D10.prep
 D01-005.1,D01-005,D01,2027-01-04,5,5,核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物,标出本卡的唯一写入文件和输入来源,packages/contracts/src/threads/super-agent/commands.ts,D01.setup
 D01-005.2,D01-005,D01,2027-01-04,5,10,以任务 demo、版本 3、nonce n1、动作 pause 为样本,固定样本、环境和版本，保留初态,packages/contracts/src/threads/super-agent/commands.ts,D01.setup
@@ -3803,271 +3803,271 @@ D01-065.1,D01-065,D01,2027-01-25,2,5,核对 packages/adapters/src/runs/turn/run-
 D01-065.2,D01-065,D01,2027-01-25,2,10,空白会话、一个有权访问的成员、开启调用计数,记录环境和脱敏对象键,docs/super-agent/implementation/E01-1.md,E01
 D01-065.3,D01-065,D01,2027-01-25,2,10,写出正常路径。依次发一条问候和一次无需工具的追问，逐轮记录答复,每条唯一消息只有一份回答，过程没有子任务,docs/super-agent/implementation/E01-1.md,E01
 D01-065.4,D01-065,D01,2027-01-25,2,10,准备独立的异常分支。用同一个客户端请求键重送第二条,归档两轮测试会话并关闭计数器,docs/super-agent/implementation/E01-1.md,E01
-D01-065.5,D01-065,D01,2027-01-25,2,10,核对可观察门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E01-1.md,E01
+D01-065.5,D01-065,D01,2027-01-25,2,10,检查两条路径和清理方案，确认采集方式能够验证门槛。两轮共两个普通回合，重发新增模型和工具调用均为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E01-1.md,E01
 D01-065.6,D01-065,D01,2027-01-25,2,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E01-1.md,E01
 D02-065.1,D02-065,D02,2027-01-25,2,5,核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E02-1.md,E02
 D02-065.2,D02-065,D02,2027-01-25,2,10,在隔离目录写 a=2、b=3、c=4，记录三个文件摘要,记录环境和脱敏对象键,docs/super-agent/implementation/E02-1.md,E02
 D02-065.3,D02-065,D02,2027-01-25,2,10,写出正常路径。要求助手对照三份材料，打开报告并按行回查来源,首份报告三行对应 2、3、4，合计 9。第二份明确缺 c，不能给出完整结论,docs/super-agent/implementation/E02-1.md,E02
 D02-065.4,D02-065,D02,2027-01-25,2,10,准备独立的异常分支。移除 c 的访问权后重开一个目标,撤销测试目录授权，移除该任务的临时副本,docs/super-agent/implementation/E02-1.md,E02
-D02-065.5,D02-065,D02,2027-01-25,2,10,核对可观察门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E02-1.md,E02
+D02-065.5,D02-065,D02,2027-01-25,2,10,检查两条路径和清理方案，确认采集方式能够验证门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E02-1.md,E02
 D02-065.6,D02-065,D02,2027-01-25,2,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E02-1.md,E02
 D03-065.1,D03-065,D03,2027-01-25,2,5,核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E03-1.md,E03
 D03-065.2,D03-065,D03,2027-01-25,2,10,A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道,记录环境和脱敏对象键,docs/super-agent/implementation/E03-1.md,E03
 D03-065.3,D03-065,D03,2027-01-25,2,10,写出正常路径。同时放行 A、B，先给 B 回执，再给 A 回执，保存起止顺序,A 未到只显示部分完成。A 到后 C 只启动一次,docs/super-agent/implementation/E03-1.md,E03
 D03-065.4,D03-065,D03,2027-01-25,2,10,准备独立的异常分支。延迟 A 时重放 B 两次，最后重放 A,释放读取通道和测试租约，核对未遗留运行,docs/super-agent/implementation/E03-1.md,E03
-D03-065.5,D03-065,D03,2027-01-25,2,10,核对可观察门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E03-1.md,E03
+D03-065.5,D03-065,D03,2027-01-25,2,10,检查两条路径和清理方案，确认采集方式能够验证门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E03-1.md,E03
 D03-065.6,D03-065,D03,2027-01-25,2,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E03-1.md,E03
 D04-065.1,D04-065,D04,2027-01-25,3,5,核对 packages/adapters/src/runs/turn/run-model-turn.ts:59 · runModelTurn，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E01-2.md,E01
 D04-065.2,D04-065,D04,2027-01-25,3,10,按准备卡恢复初态。空白会话、一个有权访问的成员、开启调用计数,执行轨迹与消息数,docs/super-agent/implementation/E01-2.md,E01
 D04-065.3,D04-065,D04,2027-01-25,3,10,依次发一条问候和一次无需工具的追问，逐轮记录答复,每条唯一消息只有一份回答，过程没有子任务,docs/super-agent/implementation/E01-2.md,E01
 D04-065.4,D04-065,D04,2027-01-25,3,10,用同一个客户端请求键重送第二条,出现分派或无正文即失败,docs/super-agent/implementation/E01-2.md,E01
-D04-065.5,D04-065,D04,2027-01-25,3,10,核对可观察门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E01-2.md,E01
+D04-065.5,D04-065,D04,2027-01-25,3,10,核对实测门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E01-2.md,E01
 D04-065.6,D04-065,D04,2027-01-25,3,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E01-2.md,E01
 D05-065.1,D05-065,D05,2027-01-25,3,5,核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E02-2.md,E02
 D05-065.2,D05-065,D05,2027-01-25,3,10,按准备卡恢复初态。在隔离目录写 a=2、b=3、c=4，记录三个文件摘要,报告逐格比对,docs/super-agent/implementation/E02-2.md,E02
 D05-065.3,D05-065,D05,2027-01-25,3,10,要求助手对照三份材料，打开报告并按行回查来源,首份报告三行对应 2、3、4，合计 9。第二份明确缺 c，不能给出完整结论,docs/super-agent/implementation/E02-2.md,E02
 D05-065.4,D05-065,D05,2027-01-25,3,10,移除 c 的访问权后重开一个目标,遗漏来源或总数错误即失败,docs/super-agent/implementation/E02-2.md,E02
-D05-065.5,D05-065,D05,2027-01-25,3,10,核对可观察门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E02-2.md,E02
+D05-065.5,D05-065,D05,2027-01-25,3,10,核对实测门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E02-2.md,E02
 D05-065.6,D05-065,D05,2027-01-25,3,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E02-2.md,E02
 D06-065.1,D06-065,D06,2027-01-25,3,5,核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E03-2.md,E03
 D06-065.2,D06-065,D06,2027-01-25,3,10,按准备卡恢复初态。A、B 可独立读，C 必须等 A 和 B。固定两条可控读取通道,检查起止时间与父键,docs/super-agent/implementation/E03-2.md,E03
 D06-065.3,D06-065,D06,2027-01-25,3,10,同时放行 A、B，先给 B 回执，再给 A 回执，保存起止顺序,A 未到只显示部分完成。A 到后 C 只启动一次,docs/super-agent/implementation/E03-2.md,E03
 D06-065.4,D06-065,D06,2027-01-25,3,10,延迟 A 时重放 B 两次，最后重放 A,提前汇总或重复派发即失败,docs/super-agent/implementation/E03-2.md,E03
-D06-065.5,D06-065,D06,2027-01-25,3,10,核对可观察门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E03-2.md,E03
+D06-065.5,D06-065,D06,2027-01-25,3,10,核对实测门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E03-2.md,E03
 D06-065.6,D06-065,D06,2027-01-25,3,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E03-2.md,E03
 D04-066.1,D04-066,D04,2027-01-25,4,5,核对 packages/core/src/skills/teach-recording.ts:74 · mapTeachPointer，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E04-1.md,E04
 D04-066.2,D04-066,D04,2027-01-25,4,10,隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同,记录环境和脱敏对象键,docs/super-agent/implementation/E04-1.md,E04
 D04-066.3,D04-066,D04,2027-01-25,4,10,写出正常路径。点击缩小预览内的输入框，键入 TEST42，截图核对回显,首次点击命中输入框，接管后不再有代理输入,docs/super-agent/implementation/E04-1.md,E04
 D04-066.4,D04-066,D04,2027-01-25,4,10,准备独立的异常分支。取得人工控制后再交付旧代数的点击,释放接管并销毁测试实例，核对实例列表,docs/super-agent/implementation/E04-1.md,E04
-D04-066.5,D04-066,D04,2027-01-25,4,10,核对可观察门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E04-1.md,E04
+D04-066.5,D04-066,D04,2027-01-25,4,10,检查两条路径和清理方案，确认采集方式能够验证门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E04-1.md,E04
 D04-066.6,D04-066,D04,2027-01-25,4,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E04-1.md,E04
 D05-066.1,D05-066,D05,2027-01-25,4,5,核对 packages/adapters/src/integrations/installed-connectors.ts:148 · InstalledConnectorProvider，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E05-1.md,E05
 D05-066.2,D05-066,D05,2027-01-25,4,10,只有只读权限的隔离连接，网关记录动作名和接收次数,记录环境和脱敏对象键,docs/super-agent/implementation/E05-1.md,E05
 D05-066.3,D05-066,D05,2027-01-25,4,10,写出正常路径。读取测试身份的公开字段，核对请求 input 与结果映射,首次返回合成资料，第二次要求重连，写动作不出现在允许项,docs/super-agent/implementation/E05-1.md,E05
 D05-066.4,D05-066,D05,2027-01-25,4,10,准备独立的异常分支。撤销授权后重做读取，另尝试一个未授权写入,撤销剩余的测试授权与回调，清空合成记录,docs/super-agent/implementation/E05-1.md,E05
-D05-066.5,D05-066,D05,2027-01-25,4,10,核对可观察门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E05-1.md,E05
+D05-066.5,D05-066,D05,2027-01-25,4,10,检查两条路径和清理方案，确认采集方式能够验证门槛。成功读取一次、有效外部写入零次、撤权后无自动重试,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E05-1.md,E05
 D05-066.6,D05-066,D05,2027-01-25,4,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E05-1.md,E05
 D06-066.1,D06-066,D06,2027-01-25,4,5,核对 packages/adapters/src/providers/integration/executor/executor-approval.ts:17 · executorApprovalFields，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E06-1.md,E06
 D06-066.2,D06-066,D06,2027-01-25,4,10,假接收端初始计数 0，设置一笔需要用户确认的写入,记录环境和脱敏对象键,docs/super-agent/implementation/E06-1.md,E06
 D06-066.3,D06-066,D06,2027-01-25,4,10,写出正常路径。收到审批后先拒绝。另开一笔同类动作，确认目标再批准,拒绝与改目标均无效果；新目标需重新确认,docs/super-agent/implementation/E06-1.md,E06
 D06-066.4,D06-066,D06,2027-01-25,4,10,准备独立的异常分支。首次拒绝后重放旧决定，第二笔批准前更换目标,清除测试接收端数据并使待批记录失效,docs/super-agent/implementation/E06-1.md,E06
-D06-066.5,D06-066,D06,2027-01-25,4,10,核对可观察门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E06-1.md,E06
+D06-066.5,D06-066,D06,2027-01-25,4,10,检查两条路径和清理方案，确认采集方式能够验证门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E06-1.md,E06
 D06-066.6,D06-066,D06,2027-01-25,4,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E06-1.md,E06
 D07-065.1,D07-065,D07,2027-01-25,4,5,核对 packages/adapters/src/runs/turn/run-model-turn.ts:59 · runModelTurn，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E01-3.md,E01
 D07-065.2,D07-065,D07,2027-01-25,4,10,独立回读实测卡原始证据。执行轨迹与消息数,每条唯一消息只有一份回答，过程没有子任务,docs/super-agent/implementation/E01-3.md,E01
-D07-065.3,D07-065,D07,2027-01-25,4,10,用同一个客户端请求键重送第二条,出现分派或无正文即失败,docs/super-agent/implementation/E01-3.md,E01
-D07-065.4,D07-065,D07,2027-01-25,4,10,归档两轮测试会话并关闭计数器,对比初态，核对无额外影响,docs/super-agent/implementation/E01-3.md,E01
-D07-065.5,D07-065,D07,2027-01-25,4,10,核对可观察门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E01-3.md,E01
+D07-065.3,D07-065,D07,2027-01-25,4,10,核对异常记录。用同一个客户端请求键重送第二条,出现分派或无正文即失败,docs/super-agent/implementation/E01-3.md,E01
+D07-065.4,D07-065,D07,2027-01-25,4,10,核对复位记录。归档两轮测试会话并关闭计数器,对比初态，核对无额外影响,docs/super-agent/implementation/E01-3.md,E01
+D07-065.5,D07-065,D07,2027-01-25,4,10,核对实测门槛。两轮共两个普通回合，重发新增模型和工具调用均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E01-3.md,E01
 D07-065.6,D07-065,D07,2027-01-25,4,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E01-3.md,E01
 D08-065.1,D08-065,D08,2027-01-25,4,5,核对 packages/adapters/src/models/model-json.ts:16 · parseModelJson，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E02-3.md,E02
 D08-065.2,D08-065,D08,2027-01-25,4,10,独立回读实测卡原始证据。报告逐格比对,首份报告三行对应 2、3、4，合计 9。第二份明确缺 c，不能给出完整结论,docs/super-agent/implementation/E02-3.md,E02
-D08-065.3,D08-065,D08,2027-01-25,4,10,移除 c 的访问权后重开一个目标,遗漏来源或总数错误即失败,docs/super-agent/implementation/E02-3.md,E02
-D08-065.4,D08-065,D08,2027-01-25,4,10,撤销测试目录授权，移除该任务的临时副本,对比初态，核对无额外影响,docs/super-agent/implementation/E02-3.md,E02
-D08-065.5,D08-065,D08,2027-01-25,4,10,核对可观察门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E02-3.md,E02
+D08-065.3,D08-065,D08,2027-01-25,4,10,核对异常记录。移除 c 的访问权后重开一个目标,遗漏来源或总数错误即失败,docs/super-agent/implementation/E02-3.md,E02
+D08-065.4,D08-065,D08,2027-01-25,4,10,核对复位记录。撤销测试目录授权，移除该任务的临时副本,对比初态，核对无额外影响,docs/super-agent/implementation/E02-3.md,E02
+D08-065.5,D08-065,D08,2027-01-25,4,10,核对实测门槛。成功报告只有一份，撤权后读取 c 和虚构的来源均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E02-3.md,E02
 D08-065.6,D08-065,D08,2027-01-25,4,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E02-3.md,E02
 D09-065.1,D09-065,D09,2027-01-25,4,5,核对 packages/adapters/src/tasks/background-helpers.ts:279 · returnHelperOutcome，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E03-3.md,E03
 D09-065.2,D09-065,D09,2027-01-25,4,10,独立回读实测卡原始证据。检查起止时间与父键,A 未到只显示部分完成。A 到后 C 只启动一次,docs/super-agent/implementation/E03-3.md,E03
-D09-065.3,D09-065,D09,2027-01-25,4,10,延迟 A 时重放 B 两次，最后重放 A,提前汇总或重复派发即失败,docs/super-agent/implementation/E03-3.md,E03
-D09-065.4,D09-065,D09,2027-01-25,4,10,释放读取通道和测试租约，核对未遗留运行,对比初态，核对无额外影响,docs/super-agent/implementation/E03-3.md,E03
-D09-065.5,D09-065,D09,2027-01-25,4,10,核对可观察门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E03-3.md,E03
+D09-065.3,D09-065,D09,2027-01-25,4,10,核对异常记录。延迟 A 时重放 B 两次，最后重放 A,提前汇总或重复派发即失败,docs/super-agent/implementation/E03-3.md,E03
+D09-065.4,D09-065,D09,2027-01-25,4,10,核对复位记录。释放读取通道和测试租约，核对未遗留运行,对比初态，核对无额外影响,docs/super-agent/implementation/E03-3.md,E03
+D09-065.5,D09-065,D09,2027-01-25,4,10,核对实测门槛。A、B 的执行区间须交叠；C 早于任一前置结束或多于一次即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E03-3.md,E03
 D09-065.6,D09-065,D09,2027-01-25,4,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E03-3.md,E03
 D07-066.1,D07-066,D07,2027-01-25,5,5,核对 packages/core/src/skills/teach-recording.ts:74 · mapTeachPointer，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E04-2.md,E04
 D07-066.2,D07-066,D07,2027-01-25,5,10,按准备卡恢复初态。隔离桌面静态表单只有一个输入框和回显区，屏幕与预览宽度不同,截图标记与租约查询,docs/super-agent/implementation/E04-2.md,E04
 D07-066.3,D07-066,D07,2027-01-25,5,10,点击缩小预览内的输入框，键入 TEST42，截图核对回显,首次点击命中输入框，接管后不再有代理输入,docs/super-agent/implementation/E04-2.md,E04
 D07-066.4,D07-066,D07,2027-01-25,5,10,取得人工控制后再交付旧代数的点击,坐标错位或未释放实例即失败,docs/super-agent/implementation/E04-2.md,E04
-D07-066.5,D07-066,D07,2027-01-25,5,10,核对可观察门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E04-2.md,E04
+D07-066.5,D07-066,D07,2027-01-25,5,10,核对实测门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E04-2.md,E04
 D07-066.6,D07-066,D07,2027-01-25,5,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E04-2.md,E04
 D08-066.1,D08-066,D08,2027-01-25,5,5,核对 packages/adapters/src/integrations/installed-connectors.ts:148 · InstalledConnectorProvider，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E05-2.md,E05
 D08-066.2,D08-066,D08,2027-01-25,5,10,按准备卡恢复初态。只有只读权限的隔离连接，网关记录动作名和接收次数,记录请求数和范围,docs/super-agent/implementation/E05-2.md,E05
 D08-066.3,D08-066,D08,2027-01-25,5,10,读取测试身份的公开字段，核对请求 input 与结果映射,首次返回合成资料，第二次要求重连，写动作不出现在允许项,docs/super-agent/implementation/E05-2.md,E05
 D08-066.4,D08-066,D08,2027-01-25,5,10,撤销授权后重做读取，另尝试一个未授权写入,无授权仍调用即失败,docs/super-agent/implementation/E05-2.md,E05
-D08-066.5,D08-066,D08,2027-01-25,5,10,核对可观察门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E05-2.md,E05
+D08-066.5,D08-066,D08,2027-01-25,5,10,核对实测门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E05-2.md,E05
 D08-066.6,D08-066,D08,2027-01-25,5,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E05-2.md,E05
 D09-066.1,D09-066,D09,2027-01-25,5,5,核对 packages/adapters/src/providers/integration/executor/executor-approval.ts:17 · executorApprovalFields，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E06-2.md,E06
 D09-066.2,D09-066,D09,2027-01-25,5,10,按准备卡恢复初态。假接收端初始计数 0，设置一笔需要用户确认的写入,模拟服务计数,docs/super-agent/implementation/E06-2.md,E06
 D09-066.3,D09-066,D09,2027-01-25,5,10,收到审批后先拒绝。另开一笔同类动作，确认目标再批准,拒绝与改目标均无效果；新目标需重新确认,docs/super-agent/implementation/E06-2.md,E06
 D09-066.4,D09-066,D09,2027-01-25,5,10,首次拒绝后重放旧决定，第二笔批准前更换目标,审批前已写即失败,docs/super-agent/implementation/E06-2.md,E06
-D09-066.5,D09-066,D09,2027-01-25,5,10,核对可观察门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E06-2.md,E06
+D09-066.5,D09-066,D09,2027-01-25,5,10,核对实测门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E06-2.md,E06
 D09-066.6,D09-066,D09,2027-01-25,5,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E06-2.md,E06
 D01-066.1,D01-066,D01,2027-01-26,1,5,核对 packages/adapters/src/integrations/installed-connectors.ts:148 · InstalledConnectorProvider，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E05-3.md,E05
 D01-066.2,D01-066,D01,2027-01-26,1,10,独立回读实测卡原始证据。记录请求数和范围,首次返回合成资料，第二次要求重连，写动作不出现在允许项,docs/super-agent/implementation/E05-3.md,E05
-D01-066.3,D01-066,D01,2027-01-26,1,10,撤销授权后重做读取，另尝试一个未授权写入,无授权仍调用即失败,docs/super-agent/implementation/E05-3.md,E05
-D01-066.4,D01-066,D01,2027-01-26,1,10,撤销剩余的测试授权与回调，清空合成记录,对比初态，核对无额外影响,docs/super-agent/implementation/E05-3.md,E05
-D01-066.5,D01-066,D01,2027-01-26,1,10,核对可观察门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E05-3.md,E05
+D01-066.3,D01-066,D01,2027-01-26,1,10,核对异常记录。撤销授权后重做读取，另尝试一个未授权写入,无授权仍调用即失败,docs/super-agent/implementation/E05-3.md,E05
+D01-066.4,D01-066,D01,2027-01-26,1,10,核对复位记录。撤销剩余的测试授权与回调，清空合成记录,对比初态，核对无额外影响,docs/super-agent/implementation/E05-3.md,E05
+D01-066.5,D01-066,D01,2027-01-26,1,10,核对实测门槛。成功读取一次、有效外部写入零次、撤权后无自动重试。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E05-3.md,E05
 D01-066.6,D01-066,D01,2027-01-26,1,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E05-3.md,E05
 D02-066.1,D02-066,D02,2027-01-26,1,5,核对 packages/adapters/src/providers/integration/executor/executor-approval.ts:17 · executorApprovalFields，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E06-3.md,E06
 D02-066.2,D02-066,D02,2027-01-26,1,10,独立回读实测卡原始证据。模拟服务计数,拒绝与改目标均无效果；新目标需重新确认,docs/super-agent/implementation/E06-3.md,E06
-D02-066.3,D02-066,D02,2027-01-26,1,10,首次拒绝后重放旧决定，第二笔批准前更换目标,审批前已写即失败,docs/super-agent/implementation/E06-3.md,E06
-D02-066.4,D02-066,D02,2027-01-26,1,10,清除测试接收端数据并使待批记录失效,对比初态，核对无额外影响,docs/super-agent/implementation/E06-3.md,E06
-D02-066.5,D02-066,D02,2027-01-26,1,10,核对可观察门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E06-3.md,E06
+D02-066.3,D02-066,D02,2027-01-26,1,10,核对异常记录。首次拒绝后重放旧决定，第二笔批准前更换目标,审批前已写即失败,docs/super-agent/implementation/E06-3.md,E06
+D02-066.4,D02-066,D02,2027-01-26,1,10,核对复位记录。清除测试接收端数据并使待批记录失效,对比初态，核对无额外影响,docs/super-agent/implementation/E06-3.md,E06
+D02-066.5,D02-066,D02,2027-01-26,1,10,核对实测门槛。批准前计数 0，合法批准后为 1，旧决定重复执行即失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E06-3.md,E06
 D02-066.6,D02-066,D02,2027-01-26,1,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E06-3.md,E06
 D07-067.1,D07-067,D07,2027-01-26,1,5,核对 packages/adapters/src/approvals/approval-effect.ts:456 · resolveDuplicateEffectGate，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E07-1.md,E07
 D07-067.2,D07-067,D07,2027-01-26,1,10,准备 a、b、c 三份数值，b 的首次只读请求返回超时,记录环境和脱敏对象键,docs/super-agent/implementation/E07-1.md,E07
 D07-067.3,D07-067,D07,2027-01-26,1,10,写出正常路径。运行对照任务，保留每一项的尝试计数与最终结果,第一轮只补读 b 并交付 9。第二轮转人工对账,docs/super-agent/implementation/E07-1.md,E07
 D07-067.4,D07-067,D07,2027-01-26,1,10,准备独立的异常分支。把另一轮 b 改为写入已发出但结果未知,恢复响应桩与超时设置并确认没有计划重试,docs/super-agent/implementation/E07-1.md,E07
-D07-067.5,D07-067,D07,2027-01-26,1,10,核对可观察门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E07-1.md,E07
+D07-067.5,D07-067,D07,2027-01-26,1,10,检查两条路径和清理方案，确认采集方式能够验证门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E07-1.md,E07
 D07-067.6,D07-067,D07,2027-01-26,1,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E07-1.md,E07
 D08-067.1,D08-067,D08,2027-01-26,1,5,核对 packages/adapters/src/runs/lifecycle/run-lifecycle.ts:518 · claimRun，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E08-1.md,E08
 D08-067.2,D08-067,D08,2027-01-26,1,10,一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约,记录环境和脱敏对象键,docs/super-agent/implementation/E08-1.md,E08
 D08-067.3,D08-067,D08,2027-01-26,1,10,写出正常路径。在隔离执行进程提交后停止该进程，等租约过期，启动替代执行者,同一个目标恢复并交付一次，旧执行者写回被拒,docs/super-agent/implementation/E08-1.md,E08
 D08-067.4,D08-067,D08,2027-01-26,1,10,准备独立的异常分支。补送相同来源事件，模拟旧持有者迟到写回,关闭隔离执行者和备份，归还临时空间，不影响共享服务,docs/super-agent/implementation/E08-1.md,E08
-D08-067.5,D08-067,D08,2027-01-26,1,10,核对可观察门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E08-1.md,E08
+D08-067.5,D08-067,D08,2027-01-26,1,10,检查两条路径和清理方案，确认采集方式能够验证门槛。按来源键数收件、成果和交付，各一条；过期写入零条,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E08-1.md,E08
 D08-067.6,D08-067,D08,2027-01-26,1,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E08-1.md,E08
 D09-067.1,D09-067,D09,2027-01-26,1,5,核对 packages/adapters/src/tasks/running-helpers.ts:42 · stopBackgroundHelper，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E09-1.md,E09
 D09-067.2,D09-067,D09,2027-01-26,1,10,一个父目标、两个活动子项和一个无关运行,记录环境和脱敏对象键,docs/super-agent/implementation/E09-1.md,E09
 D09-067.3,D09-067,D09,2027-01-26,1,10,写出正常路径。用户确认停止父目标，观察两个子项到达安全停止点,父项与两个子项保持取消，无关运行仍继续,docs/super-agent/implementation/E09-1.md,E09
 D09-067.4,D09-067,D09,2027-01-26,1,10,准备独立的异常分支。取消后送回一个旧成功结果并再次点停止,停止独立的对照运行，确认原临时资源已释放,docs/super-agent/implementation/E09-1.md,E09
-D09-067.5,D09-067,D09,2027-01-26,1,10,核对可观察门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E09-1.md,E09
+D09-067.5,D09-067,D09,2027-01-26,1,10,检查两条路径和清理方案，确认采集方式能够验证门槛。取消后新增委派、额外交付与未释放输入租约均为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E09-1.md,E09
 D09-067.6,D09-067,D09,2027-01-26,1,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E09-1.md,E09
 D10-065.1,D10-065,D10,2027-01-26,1,5,核对 packages/core/src/skills/teach-recording.ts:74 · mapTeachPointer，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E04-3.md,E04
 D10-065.2,D10-065,D10,2027-01-26,1,10,独立回读实测卡原始证据。截图标记与租约查询,首次点击命中输入框，接管后不再有代理输入,docs/super-agent/implementation/E04-3.md,E04
-D10-065.3,D10-065,D10,2027-01-26,1,10,取得人工控制后再交付旧代数的点击,坐标错位或未释放实例即失败,docs/super-agent/implementation/E04-3.md,E04
-D10-065.4,D10-065,D10,2027-01-26,1,10,释放接管并销毁测试实例，核对实例列表,对比初态，核对无额外影响,docs/super-agent/implementation/E04-3.md,E04
-D10-065.5,D10-065,D10,2027-01-26,1,10,核对可观察门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E04-3.md,E04
+D10-065.3,D10-065,D10,2027-01-26,1,10,核对异常记录。取得人工控制后再交付旧代数的点击,坐标错位或未释放实例即失败,docs/super-agent/implementation/E04-3.md,E04
+D10-065.4,D10-065,D10,2027-01-26,1,10,核对复位记录。释放接管并销毁测试实例，核对实例列表,对比初态，核对无额外影响,docs/super-agent/implementation/E04-3.md,E04
+D10-065.5,D10-065,D10,2027-01-26,1,10,核对实测门槛。首次提交只回显一次；旧点击实际执行或退出后残留实例均为失败。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E04-3.md,E04
 D10-065.6,D10-065,D10,2027-01-26,1,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E04-3.md,E04
 D01-067.1,D01-067,D01,2027-01-26,2,5,核对 packages/adapters/src/runs/lifecycle/run-lifecycle.ts:518 · claimRun，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E08-2.md,E08
 D01-067.2,D01-067,D01,2027-01-26,2,10,按准备卡恢复初态。一次性 Postgres 测试空间，准备已提交的运行、备份键与未到期租约,数据库回执对账,docs/super-agent/implementation/E08-2.md,E08
 D01-067.3,D01-067,D01,2027-01-26,2,10,在隔离执行进程提交后停止该进程，等租约过期，启动替代执行者,同一个目标恢复并交付一次，旧执行者写回被拒,docs/super-agent/implementation/E08-2.md,E08
 D01-067.4,D01-067,D01,2027-01-26,2,10,补送相同来源事件，模拟旧持有者迟到写回,旧执行者写回或重复结果即失败,docs/super-agent/implementation/E08-2.md,E08
-D01-067.5,D01-067,D01,2027-01-26,2,10,核对可观察门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E08-2.md,E08
+D01-067.5,D01-067,D01,2027-01-26,2,10,核对实测门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E08-2.md,E08
 D01-067.6,D01-067,D01,2027-01-26,2,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E08-2.md,E08
 D02-067.1,D02-067,D02,2027-01-26,2,5,核对 packages/adapters/src/tasks/running-helpers.ts:42 · stopBackgroundHelper，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E09-2.md,E09
 D02-067.2,D02-067,D02,2027-01-26,2,10,按准备卡恢复初态。一个父目标、两个活动子项和一个无关运行,校验状态和租约释放,docs/super-agent/implementation/E09-2.md,E09
 D02-067.3,D02-067,D02,2027-01-26,2,10,用户确认停止父目标，观察两个子项到达安全停止点,父项与两个子项保持取消，无关运行仍继续,docs/super-agent/implementation/E09-2.md,E09
 D02-067.4,D02-067,D02,2027-01-26,2,10,取消后送回一个旧成功结果并再次点停止,终态回退即失败,docs/super-agent/implementation/E09-2.md,E09
-D02-067.5,D02-067,D02,2027-01-26,2,10,核对可观察门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E09-2.md,E09
+D02-067.5,D02-067,D02,2027-01-26,2,10,核对实测门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E09-2.md,E09
 D02-067.6,D02-067,D02,2027-01-26,2,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E09-2.md,E09
 D10-066.1,D10-066,D10,2027-01-26,2,5,核对 packages/adapters/src/approvals/approval-effect.ts:456 · resolveDuplicateEffectGate，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E07-2.md,E07
 D10-066.2,D10-066,D10,2027-01-26,2,10,按准备卡恢复初态。准备 a、b、c 三份数值，b 的首次只读请求返回超时,按步骤统计attempt,docs/super-agent/implementation/E07-2.md,E07
 D10-066.3,D10-066,D10,2027-01-26,2,10,运行对照任务，保留每一项的尝试计数与最终结果,第一轮只补读 b 并交付 9。第二轮转人工对账,docs/super-agent/implementation/E07-2.md,E07
 D10-066.4,D10-066,D10,2027-01-26,2,10,把另一轮 b 改为写入已发出但结果未知,重复成功项或结果缺失即失败,docs/super-agent/implementation/E07-2.md,E07
-D10-066.5,D10-066,D10,2027-01-26,2,10,核对可观察门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E07-2.md,E07
+D10-066.5,D10-066,D10,2027-01-26,2,10,核对实测门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E07-2.md,E07
 D10-066.6,D10-066,D10,2027-01-26,2,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E07-2.md,E07
 D01-068.1,D01-068,D01,2027-01-26,3,5,核对 apps/mobile/lib/thread/thread-answer.ts:19 · answerThreadMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E11-1.md,E11
 D01-068.2,D01-068,D01,2027-01-26,3,10,Web 与手机都停在效果 fx1 的待批版本 3,记录环境和脱敏对象键,docs/super-agent/implementation/E11-1.md,E11
 D01-068.3,D01-068,D01,2027-01-26,3,10,写出正常路径。两端几乎同时批准，记录两份返回及回读后的版本,一端决定生效，另一端提示已处理并刷新到同一版本,docs/super-agent/implementation/E11-1.md,E11
 D01-068.4,D01-068,D01,2027-01-26,3,10,准备独立的异常分支。让迟到端再次提交版本 3，并模拟弹窗关闭,关闭测试会话并撤销设备通知绑定,docs/super-agent/implementation/E11-1.md,E11
-D01-068.5,D01-068,D01,2027-01-26,3,10,核对可观察门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E11-1.md,E11
+D01-068.5,D01-068,D01,2027-01-26,3,10,检查两条路径和清理方案，确认采集方式能够验证门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E11-1.md,E11
 D01-068.6,D01-068,D01,2027-01-26,3,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E11-1.md,E11
 D02-068.1,D02-068,D02,2027-01-26,3,5,核对 apps/web/src/lib/pages/artifact-open.ts:53 · fetchArtifactBlob，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E12-1.md,E12
 D02-068.2,D02-068,D02,2027-01-26,3,10,生成虚构对比表 v1，锁定下载摘要并保留输入引用,记录环境和脱敏对象键,docs/super-agent/implementation/E12-1.md,E12
 D02-068.3,D02-068,D02,2027-01-26,3,10,写出正常路径。在资料列表预览，再由手机按成果引用打开同一版本,v1 仍对应原始摘要。过期后经授权换地址，不能静默切到 v2,docs/super-agent/implementation/E12-1.md,E12
 D02-068.4,D02-068,D02,2027-01-26,3,10,准备独立的异常分支。发布 v2 后再次打开 v1，并让其中一个短时地址过期,按测试空间的清理策略撤销临时成果引用,docs/super-agent/implementation/E12-1.md,E12
-D02-068.5,D02-068,D02,2027-01-26,3,10,核对可观察门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E12-1.md,E12
+D02-068.5,D02-068,D02,2027-01-26,3,10,检查两条路径和清理方案，确认采集方式能够验证门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E12-1.md,E12
 D02-068.6,D02-068,D02,2027-01-26,3,5,回读文件并交给 D03 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E12-1.md,E12
 D03-066.1,D03-066,D03,2027-01-26,3,5,核对 packages/adapters/src/approvals/approval-effect.ts:456 · resolveDuplicateEffectGate，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E07-3.md,E07
 D03-066.2,D03-066,D03,2027-01-26,3,10,独立回读实测卡原始证据。按步骤统计attempt,第一轮只补读 b 并交付 9。第二轮转人工对账,docs/super-agent/implementation/E07-3.md,E07
-D03-066.3,D03-066,D03,2027-01-26,3,10,把另一轮 b 改为写入已发出但结果未知,重复成功项或结果缺失即失败,docs/super-agent/implementation/E07-3.md,E07
-D03-066.4,D03-066,D03,2027-01-26,3,10,恢复响应桩与超时设置并确认没有计划重试,对比初态，核对无额外影响,docs/super-agent/implementation/E07-3.md,E07
-D03-066.5,D03-066,D03,2027-01-26,3,10,核对可观察门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E07-3.md,E07
+D03-066.3,D03-066,D03,2027-01-26,3,10,核对异常记录。把另一轮 b 改为写入已发出但结果未知,重复成功项或结果缺失即失败,docs/super-agent/implementation/E07-3.md,E07
+D03-066.4,D03-066,D03,2027-01-26,3,10,核对复位记录。恢复响应桩与超时设置并确认没有计划重试,对比初态，核对无额外影响,docs/super-agent/implementation/E07-3.md,E07
+D03-066.5,D03-066,D03,2027-01-26,3,10,核对实测门槛。第一轮尝试分别为 1、2、1，第二轮对未知写的自动重发为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E07-3.md,E07
 D03-066.6,D03-066,D03,2027-01-26,3,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E07-3.md,E07
 D04-067.1,D04-067,D04,2027-01-26,3,5,核对 packages/adapters/src/runs/lifecycle/run-lifecycle.ts:518 · claimRun，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E08-3.md,E08
 D04-067.2,D04-067,D04,2027-01-26,3,10,独立回读实测卡原始证据。数据库回执对账,同一个目标恢复并交付一次，旧执行者写回被拒,docs/super-agent/implementation/E08-3.md,E08
-D04-067.3,D04-067,D04,2027-01-26,3,10,补送相同来源事件，模拟旧持有者迟到写回,旧执行者写回或重复结果即失败,docs/super-agent/implementation/E08-3.md,E08
-D04-067.4,D04-067,D04,2027-01-26,3,10,关闭隔离执行者和备份，归还临时空间，不影响共享服务,对比初态，核对无额外影响,docs/super-agent/implementation/E08-3.md,E08
-D04-067.5,D04-067,D04,2027-01-26,3,10,核对可观察门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E08-3.md,E08
+D04-067.3,D04-067,D04,2027-01-26,3,10,核对异常记录。补送相同来源事件，模拟旧持有者迟到写回,旧执行者写回或重复结果即失败,docs/super-agent/implementation/E08-3.md,E08
+D04-067.4,D04-067,D04,2027-01-26,3,10,核对复位记录。关闭隔离执行者和备份，归还临时空间，不影响共享服务,对比初态，核对无额外影响,docs/super-agent/implementation/E08-3.md,E08
+D04-067.5,D04-067,D04,2027-01-26,3,10,核对实测门槛。按来源键数收件、成果和交付，各一条；过期写入零条。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E08-3.md,E08
 D04-067.6,D04-067,D04,2027-01-26,3,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E08-3.md,E08
 D05-067.1,D05-067,D05,2027-01-26,3,5,核对 packages/adapters/src/tasks/running-helpers.ts:42 · stopBackgroundHelper，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E09-3.md,E09
 D05-067.2,D05-067,D05,2027-01-26,3,10,独立回读实测卡原始证据。校验状态和租约释放,父项与两个子项保持取消，无关运行仍继续,docs/super-agent/implementation/E09-3.md,E09
-D05-067.3,D05-067,D05,2027-01-26,3,10,取消后送回一个旧成功结果并再次点停止,终态回退即失败,docs/super-agent/implementation/E09-3.md,E09
-D05-067.4,D05-067,D05,2027-01-26,3,10,停止独立的对照运行，确认原临时资源已释放,对比初态，核对无额外影响,docs/super-agent/implementation/E09-3.md,E09
-D05-067.5,D05-067,D05,2027-01-26,3,10,核对可观察门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E09-3.md,E09
+D05-067.3,D05-067,D05,2027-01-26,3,10,核对异常记录。取消后送回一个旧成功结果并再次点停止,终态回退即失败,docs/super-agent/implementation/E09-3.md,E09
+D05-067.4,D05-067,D05,2027-01-26,3,10,核对复位记录。停止独立的对照运行，确认原临时资源已释放,对比初态，核对无额外影响,docs/super-agent/implementation/E09-3.md,E09
+D05-067.5,D05-067,D05,2027-01-26,3,10,核对实测门槛。取消后新增委派、额外交付与未释放输入租约均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E09-3.md,E09
 D05-067.6,D05-067,D05,2027-01-26,3,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E09-3.md,E09
 D10-067.1,D10-067,D10,2027-01-26,3,5,核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E10-1.md,E10
 D10-067.2,D10-067,D10,2027-01-26,3,10,桌面和浏览器登录同一测试成员，准备可见事件 1 到 4,记录环境和脱敏对象键,docs/super-agent/implementation/E10-1.md,E10
 D10-067.3,D10-067,D10,2027-01-26,3,10,写出正常路径。桌面发起云端目标后关闭窗口，Web 在水位 1 断开，再连回原线程,可见顺序与完整快照一致，水位最终 4，正文不重复,docs/super-agent/implementation/E10-1.md,E10
 D10-067.4,D10-067,D10,2027-01-26,3,10,准备独立的异常分支。先重放 1、3，再补发 2、3、4，并与一次完整读取对照,关掉临时重放并恢复正常网络条件,docs/super-agent/implementation/E10-1.md,E10
-D10-067.5,D10-067,D10,2027-01-26,3,10,核对可观察门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E10-1.md,E10
+D10-067.5,D10-067,D10,2027-01-26,3,10,检查两条路径和清理方案，确认采集方式能够验证门槛。未补读前不能展示 3，重连后同一消息重复行数为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E10-1.md,E10
 D10-067.6,D10-067,D10,2027-01-26,3,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E10-1.md,E10
 D03-067.1,D03-067,D03,2027-01-26,4,5,核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E10-2.md,E10
 D03-067.2,D03-067,D03,2027-01-26,4,10,按准备卡恢复初态。桌面和浏览器登录同一测试成员，准备可见事件 1 到 4,比对可见消息摘要,docs/super-agent/implementation/E10-2.md,E10
 D03-067.3,D03-067,D03,2027-01-26,4,10,桌面发起云端目标后关闭窗口，Web 在水位 1 断开，再连回原线程,可见顺序与完整快照一致，水位最终 4，正文不重复,docs/super-agent/implementation/E10-2.md,E10
 D03-067.4,D03-067,D03,2027-01-26,4,10,先重放 1、3，再补发 2、3、4，并与一次完整读取对照,缺口或重复消息即失败,docs/super-agent/implementation/E10-2.md,E10
-D03-067.5,D03-067,D03,2027-01-26,4,10,核对可观察门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E10-2.md,E10
+D03-067.5,D03-067,D03,2027-01-26,4,10,核对实测门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E10-2.md,E10
 D03-067.6,D03-067,D03,2027-01-26,4,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E10-2.md,E10
 D04-068.1,D04-068,D04,2027-01-26,4,5,核对 apps/mobile/lib/thread/thread-answer.ts:19 · answerThreadMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E11-2.md,E11
 D04-068.2,D04-068,D04,2027-01-26,4,10,按准备卡恢复初态。Web 与手机都停在效果 fx1 的待批版本 3,比较effect与版本,docs/super-agent/implementation/E11-2.md,E11
 D04-068.3,D04-068,D04,2027-01-26,4,10,两端几乎同时批准，记录两份返回及回读后的版本,一端决定生效，另一端提示已处理并刷新到同一版本,docs/super-agent/implementation/E11-2.md,E11
 D04-068.4,D04-068,D04,2027-01-26,4,10,让迟到端再次提交版本 3，并模拟弹窗关闭,重复外部效果即失败,docs/super-agent/implementation/E11-2.md,E11
-D04-068.5,D04-068,D04,2027-01-26,4,10,核对可观察门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E11-2.md,E11
+D04-068.5,D04-068,D04,2027-01-26,4,10,核对实测门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E11-2.md,E11
 D04-068.6,D04-068,D04,2027-01-26,4,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E11-2.md,E11
 D05-068.1,D05-068,D05,2027-01-26,4,5,核对 apps/web/src/lib/pages/artifact-open.ts:53 · fetchArtifactBlob，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E12-2.md,E12
 D05-068.2,D05-068,D05,2027-01-26,4,10,按准备卡恢复初态。生成虚构对比表 v1，锁定下载摘要并保留输入引用,下载摘要校验,docs/super-agent/implementation/E12-2.md,E12
 D05-068.3,D05-068,D05,2027-01-26,4,10,在资料列表预览，再由手机按成果引用打开同一版本,v1 仍对应原始摘要。过期后经授权换地址，不能静默切到 v2,docs/super-agent/implementation/E12-2.md,E12
 D05-068.4,D05-068,D05,2027-01-26,4,10,发布 v2 后再次打开 v1，并让其中一个短时地址过期,空链接或版本错乱即失败,docs/super-agent/implementation/E12-2.md,E12
-D05-068.5,D05-068,D05,2027-01-26,4,10,核对可观察门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E12-2.md,E12
+D05-068.5,D05-068,D05,2027-01-26,4,10,核对实测门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E12-2.md,E12
 D05-068.6,D05-068,D05,2027-01-26,4,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E12-2.md,E12
 D03-068.1,D03-068,D03,2027-01-26,5,5,核对 packages/adapters/src/runs/tools/run-tools-user-computer.ts:285 · offlineUserComputerCalls，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E13-1.md,E13
 D03-068.2,D03-068,D03,2027-01-26,5,10,同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤,记录环境和脱敏对象键,docs/super-agent/implementation/E13-1.md,E13
 D03-068.3,D03-068,D03,2027-01-26,5,10,写出正常路径。设备甲离线时启动任务，等云步骤完成后恢复甲,本地项等待重新授权，云项保留结果，不自动转移设备,docs/super-agent/implementation/E13-1.md,E13
 D03-068.4,D03-068,D03,2027-01-26,5,10,准备独立的异常分支。恢复前撤销旧授权，再尝试用乙的同名路径继续,撤销两个测试句柄，关闭临时目录,docs/super-agent/implementation/E13-1.md,E13
-D03-068.5,D03-068,D03,2027-01-26,5,10,核对可观察门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E13-1.md,E13
+D03-068.5,D03-068,D03,2027-01-26,5,10,检查两条路径和清理方案，确认采集方式能够验证门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E13-1.md,E13
 D03-068.6,D03-068,D03,2027-01-26,5,5,回读文件并交给 D04 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E13-1.md,E13
 D04-069.1,D04-069,D04,2027-01-26,5,5,核对 packages/db/src/threads/events.ts:464 · sendUserMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E14-1.md,E14
 D04-069.2,D04-069,D04,2027-01-26,5,10,同一个成员和线程，固定 nonce n1、输入摘要 h1,记录环境和脱敏对象键,docs/super-agent/implementation/E14-1.md,E14
 D04-069.3,D04-069,D04,2027-01-26,5,10,写出正常路径。并发提交两次完全相同的请求并核对根任务键,首次两次返回同一回执，异参拒绝，另一成员互不影响,docs/super-agent/implementation/E14-1.md,E14
 D04-069.4,D04-069,D04,2027-01-26,5,10,准备独立的异常分支。复用 n1 改成不同内容，再以另一成员在独立线程发送,结束测试任务并清理该线程的隔离数据,docs/super-agent/implementation/E14-1.md,E14
-D04-069.5,D04-069,D04,2027-01-26,5,10,核对可观察门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E14-1.md,E14
+D04-069.5,D04-069,D04,2027-01-26,5,10,检查两条路径和清理方案，确认采集方式能够验证门槛。原线程消息和根任务各一条，冲突请求额外写入为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E14-1.md,E14
 D04-069.6,D04-069,D04,2027-01-26,5,5,回读文件并交给 D05 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E14-1.md,E14
 D05-069.1,D05-069,D05,2027-01-26,5,5,核对 packages/db/src/database/scope.ts:33 · requireMembershipStatus，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E15-1.md,E15
 D05-069.2,D05-069,D05,2027-01-26,5,10,测试空间甲乙各有一份私有报告和独立订阅,记录环境和脱敏对象键,docs/super-agent/implementation/E15-1.md,E15
 D05-069.3,D05-069,D05,2027-01-26,5,10,写出正常路径。甲正常读取本人报告，再请求乙的报告和事件，核对通知列表,撤权后无法补读，对方标题、路径和正文均不出现,docs/super-agent/implementation/E15-1.md,E15
 D05-069.4,D05-069,D05,2027-01-26,5,10,准备独立的异常分支。撤销甲的成员关系再重连，尝试沿用旧游标,撤销测试身份和订阅，核对会话缓存已清,docs/super-agent/implementation/E15-1.md,E15
-D05-069.5,D05-069,D05,2027-01-26,5,10,核对可观察门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E15-1.md,E15
+D05-069.5,D05-069,D05,2027-01-26,5,10,检查两条路径和清理方案，确认采集方式能够验证门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E15-1.md,E15
 D05-069.6,D05-069,D05,2027-01-26,5,5,回读文件并交给 D06 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E15-1.md,E15
 D06-067.1,D06-067,D06,2027-01-26,5,5,核对 packages/db/src/threads/event-stream.ts:60 · eventsAfter，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E10-3.md,E10
 D06-067.2,D06-067,D06,2027-01-26,5,10,独立回读实测卡原始证据。比对可见消息摘要,可见顺序与完整快照一致，水位最终 4，正文不重复,docs/super-agent/implementation/E10-3.md,E10
-D06-067.3,D06-067,D06,2027-01-26,5,10,先重放 1、3，再补发 2、3、4，并与一次完整读取对照,缺口或重复消息即失败,docs/super-agent/implementation/E10-3.md,E10
-D06-067.4,D06-067,D06,2027-01-26,5,10,关掉临时重放并恢复正常网络条件,对比初态，核对无额外影响,docs/super-agent/implementation/E10-3.md,E10
-D06-067.5,D06-067,D06,2027-01-26,5,10,核对可观察门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E10-3.md,E10
+D06-067.3,D06-067,D06,2027-01-26,5,10,核对异常记录。先重放 1、3，再补发 2、3、4，并与一次完整读取对照,缺口或重复消息即失败,docs/super-agent/implementation/E10-3.md,E10
+D06-067.4,D06-067,D06,2027-01-26,5,10,核对复位记录。关掉临时重放并恢复正常网络条件,对比初态，核对无额外影响,docs/super-agent/implementation/E10-3.md,E10
+D06-067.5,D06-067,D06,2027-01-26,5,10,核对实测门槛。未补读前不能展示 3，重连后同一消息重复行数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E10-3.md,E10
 D06-067.6,D06-067,D06,2027-01-26,5,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E10-3.md,E10
 D07-068.1,D07-068,D07,2027-01-26,5,5,核对 apps/mobile/lib/thread/thread-answer.ts:19 · answerThreadMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E11-3.md,E11
 D07-068.2,D07-068,D07,2027-01-26,5,10,独立回读实测卡原始证据。比较effect与版本,一端决定生效，另一端提示已处理并刷新到同一版本,docs/super-agent/implementation/E11-3.md,E11
-D07-068.3,D07-068,D07,2027-01-26,5,10,让迟到端再次提交版本 3，并模拟弹窗关闭,重复外部效果即失败,docs/super-agent/implementation/E11-3.md,E11
-D07-068.4,D07-068,D07,2027-01-26,5,10,关闭测试会话并撤销设备通知绑定,对比初态，核对无额外影响,docs/super-agent/implementation/E11-3.md,E11
-D07-068.5,D07-068,D07,2027-01-26,5,10,核对可观察门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E11-3.md,E11
+D07-068.3,D07-068,D07,2027-01-26,5,10,核对异常记录。让迟到端再次提交版本 3，并模拟弹窗关闭,重复外部效果即失败,docs/super-agent/implementation/E11-3.md,E11
+D07-068.4,D07-068,D07,2027-01-26,5,10,核对复位记录。关闭测试会话并撤销设备通知绑定,对比初态，核对无额外影响,docs/super-agent/implementation/E11-3.md,E11
+D07-068.5,D07-068,D07,2027-01-26,5,10,核对实测门槛。同一效果外部计数 1，过期版本或关闭弹窗新增提交为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E11-3.md,E11
 D07-068.6,D07-068,D07,2027-01-26,5,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E11-3.md,E11
 D08-068.1,D08-068,D08,2027-01-26,5,5,核对 apps/web/src/lib/pages/artifact-open.ts:53 · fetchArtifactBlob，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E12-3.md,E12
 D08-068.2,D08-068,D08,2027-01-26,5,10,独立回读实测卡原始证据。下载摘要校验,v1 仍对应原始摘要。过期后经授权换地址，不能静默切到 v2,docs/super-agent/implementation/E12-3.md,E12
-D08-068.3,D08-068,D08,2027-01-26,5,10,发布 v2 后再次打开 v1，并让其中一个短时地址过期,空链接或版本错乱即失败,docs/super-agent/implementation/E12-3.md,E12
-D08-068.4,D08-068,D08,2027-01-26,5,10,按测试空间的清理策略撤销临时成果引用,对比初态，核对无额外影响,docs/super-agent/implementation/E12-3.md,E12
-D08-068.5,D08-068,D08,2027-01-26,5,10,核对可观察门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E12-3.md,E12
+D08-068.3,D08-068,D08,2027-01-26,5,10,核对异常记录。发布 v2 后再次打开 v1，并让其中一个短时地址过期,空链接或版本错乱即失败,docs/super-agent/implementation/E12-3.md,E12
+D08-068.4,D08-068,D08,2027-01-26,5,10,核对复位记录。按测试空间的清理策略撤销临时成果引用,对比初态，核对无额外影响,docs/super-agent/implementation/E12-3.md,E12
+D08-068.5,D08-068,D08,2027-01-26,5,10,核对实测门槛。同一版本两端字节摘要一致，重复预览新增执行次数为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E12-3.md,E12
 D08-068.6,D08-068,D08,2027-01-26,5,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E12-3.md,E12
 D06-068.1,D06-068,D06,2027-01-27,1,5,核对 packages/adapters/src/runs/tools/run-tools-user-computer.ts:285 · offlineUserComputerCalls，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E13-2.md,E13
 D06-068.2,D06-068,D06,2027-01-27,1,10,按准备卡恢复初态。同名目录绑定在两台测试设备，任务只授权设备甲，另有独立云步骤,恢复原设备后核对文件,docs/super-agent/implementation/E13-2.md,E13
 D06-068.3,D06-068,D06,2027-01-27,1,10,设备甲离线时启动任务，等云步骤完成后恢复甲,本地项等待重新授权，云项保留结果，不自动转移设备,docs/super-agent/implementation/E13-2.md,E13
 D06-068.4,D06-068,D06,2027-01-27,1,10,恢复前撤销旧授权，再尝试用乙的同名路径继续,静默改用云副本即失败,docs/super-agent/implementation/E13-2.md,E13
-D06-068.5,D06-068,D06,2027-01-27,1,10,核对可观察门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E13-2.md,E13
+D06-068.5,D06-068,D06,2027-01-27,1,10,核对实测门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E13-2.md,E13
 D06-068.6,D06-068,D06,2027-01-27,1,5,回读文件并交给 D07 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E13-2.md,E13
 D07-069.1,D07-069,D07,2027-01-27,1,5,核对 packages/db/src/threads/events.ts:464 · sendUserMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E14-2.md,E14
 D07-069.2,D07-069,D07,2027-01-27,1,10,按准备卡恢复初态。同一个成员和线程，固定 nonce n1、输入摘要 h1,数据库唯一键与消息数,docs/super-agent/implementation/E14-2.md,E14
 D07-069.3,D07-069,D07,2027-01-27,1,10,并发提交两次完全相同的请求并核对根任务键,首次两次返回同一回执，异参拒绝，另一成员互不影响,docs/super-agent/implementation/E14-2.md,E14
 D07-069.4,D07-069,D07,2027-01-27,1,10,复用 n1 改成不同内容，再以另一成员在独立线程发送,重复创建即失败,docs/super-agent/implementation/E14-2.md,E14
-D07-069.5,D07-069,D07,2027-01-27,1,10,核对可观察门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E14-2.md,E14
+D07-069.5,D07-069,D07,2027-01-27,1,10,核对实测门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E14-2.md,E14
 D07-069.6,D07-069,D07,2027-01-27,1,5,回读文件并交给 D08 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E14-2.md,E14
 D08-069.1,D08-069,D08,2027-01-27,1,5,核对 packages/db/src/database/scope.ts:33 · requireMembershipStatus，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E15-2.md,E15
 D08-069.2,D08-069,D08,2027-01-27,1,10,按准备卡恢复初态。测试空间甲乙各有一份私有报告和独立订阅,交叉读取与订阅检查,docs/super-agent/implementation/E15-2.md,E15
 D08-069.3,D08-069,D08,2027-01-27,1,10,甲正常读取本人报告，再请求乙的报告和事件，核对通知列表,撤权后无法补读，对方标题、路径和正文均不出现,docs/super-agent/implementation/E15-2.md,E15
 D08-069.4,D08-069,D08,2027-01-27,1,10,撤销甲的成员关系再重连，尝试沿用旧游标,可见他人内容或推送即失败,docs/super-agent/implementation/E15-2.md,E15
-D08-069.5,D08-069,D08,2027-01-27,1,10,核对可观察门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E15-2.md,E15
+D08-069.5,D08-069,D08,2027-01-27,1,10,核对实测门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E15-2.md,E15
 D08-069.6,D08-069,D08,2027-01-27,1,5,回读文件并交给 D09 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E15-2.md,E15
 D01-069.1,D01-069,D01,2027-01-27,2,5,核对 packages/db/src/database/scope.ts:33 · requireMembershipStatus，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E15-3.md,E15
 D01-069.2,D01-069,D01,2027-01-27,2,10,独立回读实测卡原始证据。交叉读取与订阅检查,撤权后无法补读，对方标题、路径和正文均不出现,docs/super-agent/implementation/E15-3.md,E15
-D01-069.3,D01-069,D01,2027-01-27,2,10,撤销甲的成员关系再重连，尝试沿用旧游标,可见他人内容或推送即失败,docs/super-agent/implementation/E15-3.md,E15
-D01-069.4,D01-069,D01,2027-01-27,2,10,撤销测试身份和订阅，核对会话缓存已清,对比初态，核对无额外影响,docs/super-agent/implementation/E15-3.md,E15
-D01-069.5,D01-069,D01,2027-01-27,2,10,核对可观察门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E15-3.md,E15
+D01-069.3,D01-069,D01,2027-01-27,2,10,核对异常记录。撤销甲的成员关系再重连，尝试沿用旧游标,可见他人内容或推送即失败,docs/super-agent/implementation/E15-3.md,E15
+D01-069.4,D01-069,D01,2027-01-27,2,10,核对复位记录。撤销测试身份和订阅，核对会话缓存已清,对比初态，核对无额外影响,docs/super-agent/implementation/E15-3.md,E15
+D01-069.5,D01-069,D01,2027-01-27,2,10,核对实测门槛。跨成员可见记录、越权推送和失效后成功下载次数均为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E15-3.md,E15
 D01-069.6,D01-069,D01,2027-01-27,2,5,回读文件并交给 D02 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E15-3.md,E15
 D09-068.1,D09-068,D09,2027-01-27,2,5,核对 packages/adapters/src/runs/tools/run-tools-user-computer.ts:285 · offlineUserComputerCalls，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E13-3.md,E13
 D09-068.2,D09-068,D09,2027-01-27,2,10,独立回读实测卡原始证据。恢复原设备后核对文件,本地项等待重新授权，云项保留结果，不自动转移设备,docs/super-agent/implementation/E13-3.md,E13
-D09-068.3,D09-068,D09,2027-01-27,2,10,恢复前撤销旧授权，再尝试用乙的同名路径继续,静默改用云副本即失败,docs/super-agent/implementation/E13-3.md,E13
-D09-068.4,D09-068,D09,2027-01-27,2,10,撤销两个测试句柄，关闭临时目录,对比初态，核对无额外影响,docs/super-agent/implementation/E13-3.md,E13
-D09-068.5,D09-068,D09,2027-01-27,2,10,核对可观察门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E13-3.md,E13
+D09-068.3,D09-068,D09,2027-01-27,2,10,核对异常记录。恢复前撤销旧授权，再尝试用乙的同名路径继续,静默改用云副本即失败,docs/super-agent/implementation/E13-3.md,E13
+D09-068.4,D09-068,D09,2027-01-27,2,10,核对复位记录。撤销两个测试句柄，关闭临时目录,对比初态，核对无额外影响,docs/super-agent/implementation/E13-3.md,E13
+D09-068.5,D09-068,D09,2027-01-27,2,10,核对实测门槛。离线期间宿主写入和向云端复制均为零，恢复后云项只执行一次。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E13-3.md,E13
 D09-068.6,D09-068,D09,2027-01-27,2,5,回读文件并交给 D10 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E13-3.md,E13
 D10-068.1,D10-068,D10,2027-01-27,2,5,核对 packages/db/src/threads/events.ts:464 · sendUserMessage，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/E14-3.md,E14
 D10-068.2,D10-068,D10,2027-01-27,2,10,独立回读实测卡原始证据。数据库唯一键与消息数,首次两次返回同一回执，异参拒绝，另一成员互不影响,docs/super-agent/implementation/E14-3.md,E14
-D10-068.3,D10-068,D10,2027-01-27,2,10,复用 n1 改成不同内容，再以另一成员在独立线程发送,重复创建即失败,docs/super-agent/implementation/E14-3.md,E14
-D10-068.4,D10-068,D10,2027-01-27,2,10,结束测试任务并清理该线程的隔离数据,对比初态，核对无额外影响,docs/super-agent/implementation/E14-3.md,E14
-D10-068.5,D10-068,D10,2027-01-27,2,10,核对可观察门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E14-3.md,E14
+D10-068.3,D10-068,D10,2027-01-27,2,10,核对异常记录。复用 n1 改成不同内容，再以另一成员在独立线程发送,重复创建即失败,docs/super-agent/implementation/E14-3.md,E14
+D10-068.4,D10-068,D10,2027-01-27,2,10,核对复位记录。结束测试任务并清理该线程的隔离数据,对比初态，核对无额外影响,docs/super-agent/implementation/E14-3.md,E14
+D10-068.5,D10-068,D10,2027-01-27,2,10,核对实测门槛。原线程消息和根任务各一条，冲突请求额外写入为零。缺真实环境时记录阻塞,保留验证命令、实际观察与不通过项,docs/super-agent/implementation/E14-3.md,E14
 D10-068.6,D10-068,D10,2027-01-27,2,5,回读文件并交给 D01 复核,记录验收结论、证据位置及未决依赖,docs/super-agent/implementation/E14-3.md,E14
 D01-070.1,D01-070,D01,2027-01-27,3,5,核对 packages/contracts/src/threads/thread-send.ts:94 · sendHasContent，读取前置产物,标出本卡的唯一写入文件和输入来源,docs/super-agent/implementation/D01-release-1.md,D01.release
 D01-070.2,D01-070,D01,2027-01-27,3,10,上一版快照和一份带可选扩展的新快照,固定样本、环境和版本，保留初态,docs/super-agent/implementation/D01-release-1.md,D01.release
