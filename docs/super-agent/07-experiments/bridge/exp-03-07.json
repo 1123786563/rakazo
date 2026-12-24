@@ -902,7 +902,19 @@
           "cards": [],
           "buttons": 1
         },
+        "gap": "gap",
         "reconnected": {
+          "version": "9007199254740993",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "replayed": {
           "version": "9007199254740993",
           "text": "已收回执周报已存档",
           "cards": [
@@ -917,6 +929,7 @@
         "stale": "discard",
         "wrongScope": "discard",
         "late": "obsolete",
+        "lateStream": "obsolete",
         "revoked": {
           "version": "0",
           "text": "",
@@ -1094,7 +1107,19 @@
           "cards": [],
           "buttons": 1
         },
+        "gap": "gap",
         "reconnected": {
+          "version": "9007199254740993",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "replayed": {
           "version": "9007199254740993",
           "text": "已收回执周报已存档",
           "cards": [
@@ -1109,6 +1134,7 @@
         "stale": "discard",
         "wrongScope": "discard",
         "late": "obsolete",
+        "lateStream": "obsolete",
         "revoked": {
           "version": "0",
           "text": "",

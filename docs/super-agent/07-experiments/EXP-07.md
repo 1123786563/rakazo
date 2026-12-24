@@ -6,19 +6,19 @@
 
 主助手可在 Web 与 Electron 共用受控对话视图。运行事实由后端提供，恢复入口可沿用 Rakazo 授权快照。比较直接渲染完整事件、按已提交版本重读和继续保留旧视图三种情况。用两个 assistant-ui 版本重复同一输入。
 
-通过要求一次有效点击只产生一次模拟效果，显示一张匹配的回执卡，重连恢复与在线端相同。拒绝异预览、重复批准和撤权后操作。以下任一结果判失败：缺回执仍显示成功，重复通知添加卡片，过期版本覆盖新结果，403 后仍显示正文，或取消显示为完成。
+通过要求一次有效点击只产生一次模拟效果，显示一张匹配的回执卡，重连恢复与在线端相同。拒绝异预览、重复批准和撤权后操作。缺回执仍显示成功、重复通知添加卡片、过期版本覆盖新结果、403 后仍显示正文或取消显示为完成，均判失败。
 
 ## 环境和命令
 
-基线 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`。Node 26.15.1、React 和 React DOM 19.2.0、jsdom 29.1.1、`@assistant-ui/react` 0.15.46 与 0.16.0、`@assistant-ui/core` 0.3.46、Mastra Core 1.91.0、AG-UI 1.0.7。[锁文件](bridge/package-lock.json) · [发布记录](bridge/registry-checked.json) · [External Store Runtime 文档](https://www.assistant-ui.com/docs/runtimes/custom/external-store)
+基线 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`。Node 26.15.1、React 和 React DOM 19.2.0 及 [Web 版本 19.3.1 对照](bridge/react-compat.json)、jsdom 29.1.1、`@assistant-ui/react` 0.15.46 与 0.16.0、`@assistant-ui/core` 0.3.46、Mastra Core 1.91.0、AG-UI 1.0.7。[锁文件](bridge/package-lock.json) · [发布记录](bridge/registry-checked.json) · [External Store Runtime 文档](https://www.assistant-ui.com/docs/runtimes/custom/external-store)
 
 按[复跑步骤](bridge/README.md#运行)创建临时目录，执行 `node --import tsx "$scratch/run.mjs"`。检查[原始结果](bridge/exp-03-07.json)中两个版本的 `ui`，以及 [三路运行数据](bridge/exp-02.json)。只检查状态与实际 DOM 读数。
 
 ## 输入和执行方法
 
-[两个 React 根](bridge/assistant-ui.mjs#L67)同时展示“批准存档周报”。输入是同一个 `action-1`。审批来自 [Mastra 实际暂停载荷](bridge/mastra.mjs#L81)，由 AG-UI `interrupt` 经过编解码后进入工具卡。预览标识和版本由模拟服务端发放。
+[两个 React 根](bridge/assistant-ui.mjs#L110)同时展示“批准存档周报”。输入是同一个 `action-1`。审批来自 [Mastra 实际暂停载荷](bridge/mastra.mjs#L81)，由 AG-UI `interrupt` 经过编解码后进入工具卡。预览标识和版本由模拟服务端发放。
 
-[点击与授权读取](bridge/assistant-ui.mjs#L145)先提交错误预览，再点击 B 的按钮，随后点击 A 的旧按钮。只有接受的答复用于 `resume`。[实际执行](bridge/mastra.mjs#L301)调用 Agent、工具和 Rakazo 审批函数，再把实际结果转成 [AG-UI SSE](EXP-03.md)。A 先用解码消息呈现临时结果。随后服务端从同一工具结果另建快照，不用 AG-UI 缓存构造恢复视图。A 收到窄主题后读取，B 保持旧视图直到重连。
+[点击与授权读取](bridge/assistant-ui.mjs#L162)先提交错误预览，再点击 B 的按钮，随后点击 A 的旧按钮。只有接受的答复用于 `resume`。[实际执行](bridge/mastra.mjs#L301)调用 Agent、工具和 Rakazo 审批函数，再把实际结果转成 [AG-UI SSE](EXP-03.md)。A 先用解码消息呈现临时结果。随后服务端从同一工具结果另建快照，不用 AG-UI 缓存构造恢复视图。A 收到窄主题后读取，B 保持旧视图直到重连。
 
 ## 观测
 
@@ -27,9 +27,10 @@
 | 三路正常调用 | 两个版本均把 Pi、Mastra workflow 和混合路径渲染为一张周报卡，回执 `ack-1` |
 | 错预览、B 批准、A 重复、撤权后操作 | 模拟命令状态依次为 409、200、409、403。接收方写一次 |
 | 断线期间 | B 仍显示一个批准按钮。A 已显示周报回执。信号只有 `{"topic":"goal.changed"}` |
+| 重连时丢失一个增量 | `gap` 拒绝残缺正文，改用授权快照。重复增量重放后视图相同 |
 | 重连 | `9007199254740992` 更新为 `9007199254740993`，两个根均显示一张卡和“周报已存档”，不再有批准按钮 |
 | 重复信号、旧版本、异范围高版本 | 三次均 `discard`。重连后的视图保持不变 |
-| 撤权与迟到读取 | B 前台读到 403 后清空。先前已发出的读取随后返回，记录 `obsolete`。正文、卡片、按钮均为空 |
+| 撤权与迟到读取 | B 前台读到 403 后清空。先前已发出的读取和流随后返回，均记录 `obsolete`。正文、卡片、按钮均为空 |
 | 删除工具回执、实际取消 | 无回执时转换器拒绝构造成功卡。无效果的取消显示“已停止” |
 | 同名分支调用 | 附表和正文分别显示各自回执，两版顺序和关联一致 |
 

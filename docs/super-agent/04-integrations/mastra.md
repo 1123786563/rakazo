@@ -30,7 +30,7 @@ npm 声明 Apache-2.0。固定包中的 `LICENSE.md` 单列 `ee/` 与第三方�
 
 ## 重放、并行与取消
 
-[Run 内的效果键](../../../packages/core/src/node/approval-effect-key.ts#L56)由运行、工具、规范化参数和同次调用序号决定。重试换模型调用号不换业务意图。同一轮里用户确实要求的第二个相同动作要保留发生序号。跨 Run 的一次交付另按授权意图、目标和资源确定业务动作号，冻结预览版本。禁止只用参数摘要跨目标去重。
+[Run 内的效果键](../../../packages/core/src/node/approval-effect-key.ts#L62)由运行、工具、规范化参数和同次调用序号决定。重试换模型调用号不换业务意图。同一轮里用户确实要求的第二个相同动作要保留发生序号。跨 Run 的一次交付另按授权意图、目标和资源确定业务动作号，冻结预览版本。禁止只用参数摘要跨目标去重。
 
 [记录](../../../packages/adapters/src/runs/lifecycle/run-effects.ts#L201)、[领取](../../../packages/adapters/src/runs/lifecycle/run-effects.ts#L378)和[完成](../../../packages/adapters/src/runs/lifecycle/run-effects.ts#L402)沿用现有效果路径。`completed` 返回原结果，`executing` 中断后转入[待核对](../../../packages/adapters/src/approvals/approval-effect.ts#L513)。有可验证查单结果再补记，对支持幂等请求的接收方使用同一业务键。其余动作等待核对。
 

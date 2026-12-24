@@ -1,0 +1,127 @@
+{
+  "checkedOn": "2026-12-24",
+  "base": "16b0fdafb452cc99d1d1a88a6212f21c837873c0",
+  "environment": {
+    "node": "v26.15.1",
+    "arch": "arm64",
+    "os": "darwin",
+    "versions": {
+      "@astryxdesign/core": {
+        "version": "0.7.33",
+        "license": "MIT"
+      },
+      "@astryxdesign/cli": {
+        "version": "0.7.33",
+        "license": "MIT"
+      },
+      "@astryxdesign/theme-neutral": {
+        "version": "0.7.33",
+        "license": "MIT"
+      },
+      "@stylexjs/stylex": {
+        "version": "0.19.2",
+        "license": "MIT"
+      },
+      "@stylexjs/unplugin": {
+        "version": "0.19.2",
+        "license": "MIT"
+      },
+      "@vitejs/plugin-react": {
+        "version": "6.4.0",
+        "license": "MIT"
+      },
+      "vite": {
+        "version": "8.4.6",
+        "license": "MIT"
+      },
+      "react": {
+        "version": "19.3.1",
+        "license": "MIT"
+      },
+      "react-dom": {
+        "version": "19.3.1",
+        "license": "MIT"
+      },
+      "playwright": {
+        "version": "1.66.0",
+        "license": "Apache-2.0"
+      },
+      "expo": {
+        "version": "58.1.2",
+        "license": "MIT"
+      },
+      "react-native": {
+        "version": "0.88.2",
+        "license": "MIT"
+      },
+      "react-native-safe-area-context": {
+        "version": "5.11.1",
+        "license": "MIT"
+      },
+      "@react-native/jest-preset": {
+        "version": "0.88.2",
+        "license": "MIT"
+      },
+      "@testing-library/react-native": {
+        "version": "14.1.1",
+        "license": "MIT"
+      },
+      "jest": {
+        "version": "30.5.2",
+        "license": "MIT"
+      },
+      "jest-expo": {
+        "version": "58.0.18",
+        "license": "MIT"
+      },
+      "electron": {
+        "version": "45.7.0",
+        "license": "MIT"
+      }
+    }
+  },
+  "missingInput": [
+    "  [UNRESOLVED_IMPORT] Could not resolve './sources.json' in state.mjs"
+  ],
+  "cli": [
+    "[ok] AI agent docs: AGENTS.md created (Astryx 0.7.33)",
+    "name:        ai-chat",
+    "name:        ai-chat-landing",
+    "Copied template to src/pages/ai-chat.tsx"
+  ],
+  "build": [
+    "vite v8.4.6 building client environment for production...",
+    "✓ 2626 modules transformed.",
+    "dist/assets/index-BaUJb887.css                           387.61 kB │ gzip:  57.58 kB",
+    "dist/assets/index-CGb2REKX.js                            581.21 kB │ gzip: 185.06 kB",
+    "(!) Some chunks are larger than 500 kB after minification. Consider:"
+  ],
+  "dist": [
+    "[info]  built-astryx-purity - Source uses Astryx well - Not inspected: 0 source files under dist and no JSX read among",
+    "pass: 15, warn: 0, fail: 0, info: 15"
+  ],
+  "source": [
+    "[ok]    built-astryx-usage - Built output uses Astryx - Read 1 source file and 0 built files: 11 imports from",
+    "        @astryxdesign/core, @astryxdesign/theme-neutral in 1 file; 46 component uses.",
+    "[warn]  built-astryx-purity - Source uses Astryx well - 1 finding (Styling 1): main.tsx:17 a `stylex.create`",
+    "pass: 15, warn: 1, fail: 0, info: 14"
+  ],
+  "native": [
+    "iOS Bundled 18136ms index.js (603 modules)",
+    "Android Bundled 30146ms index.js (601 modules)",
+    "_expo/static/js/ios/index-9c3e386ba96b5ac82d42f5b2bb9853ff.hbc (1.5MB)",
+    "_expo/static/js/android/index-c7e5fbb52aa45fa67a9153f4fe9075d5.hbc (1.5MB)"
+  ],
+  "domBundle": [
+    "iOS Bundled 59270ms dom-control.js (780 modules)",
+    "Done writing bundle output"
+  ],
+  "domMount": [
+    "    ReferenceError: document is not defined",
+    "      at document (node_modules/@astryxdesign/core/dist/hooks/useAnnounceRenderedText.js:129:60)"
+  ],
+  "negativeCheck": [
+    "Test Suites: 1 passed, 1 total",
+    "Tests:       1 passed, 1 total"
+  ]
+}

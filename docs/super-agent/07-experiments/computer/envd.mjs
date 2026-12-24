@@ -45,18 +45,13 @@ try {
   assert.equal(pty.exitCode, 0);
   report.pty = { tty: true, size: "31 97", uid: 1000, exit: pty.exitCode };
 
-  const detached = await sandbox.pty.create({ rows: 24, cols: 80 }, { user, timeoutMs: 10000 });
-  const pid = detached.pid;
-  detached.disconnect();
-  const survivor = await sandbox.commands.run("kill -0 " + pid, { user, timeoutMs: 5000 });
-  assert.equal(survivor.exitCode, 0);
-  const rejoined = await sandbox.pty.connect(pid, { user, timeoutMs: 8000 });
-  assert.equal(await rejoined.kill(), true);
-  for await (const chunk of rejoined) void chunk;
-  await assert.rejects(detached.sendStdin("echo forbidden\n"));
-  report.close = { disconnectLeftProcessAlive: true, reconnected: true, kill: true, staleInputRejected: true };
-
   const bytes = Buffer.from([0, 137, 195, 255, 10]);
+  const newPath = await fetch(origin + "/files?username=rakazo&path=%2Ftmp%2Fnew.bin", {
+    method: "POST", body: bytes,
+    headers: { "X-Access-Token": accessToken, "content-type": "application/octet-stream" },
+  });
+  if (newPath.ok) assert.deepEqual(await readFile("/tmp/new.bin"), bytes);
+  report.newPath = { status: newPath.status, verified: newPath.ok };
   await sandbox.files.write(name, bytes, { user });
   assert.deepEqual(await readFile(name), bytes);
   const script = "printf '\\000\\377' >> " + name;
@@ -73,6 +68,17 @@ try {
   assert.equal(wrong.status, 401);
   report.file = { bytes: got.length, sha256: createHash("sha256").update(got).digest("hex"),
     missingRejected: true, noToken: unauthenticated.status, wrongToken: wrong.status };
+
+  const detached = await sandbox.pty.create({ rows: 24, cols: 80 }, { user, timeoutMs: 10000 });
+  const pid = detached.pid;
+  detached.disconnect();
+  const survivor = await sandbox.commands.run("kill -0 " + pid, { user, timeoutMs: 5000 });
+  assert.equal(survivor.exitCode, 0);
+  const rejoined = await sandbox.pty.connect(pid, { user, timeoutMs: 8000 });
+  assert.equal(await rejoined.kill(), true);
+  for await (const chunk of rejoined) void chunk;
+  await assert.rejects(detached.sendStdin("echo forbidden\n"));
+  report.close = { disconnectLeftProcessAlive: true, reconnected: true, kill: true, staleInputRejected: true };
 
   const route = await sandbox.commands.run("ip route show default; ip -6 route show default", { user });
   assert.equal(route.exitCode, 0);

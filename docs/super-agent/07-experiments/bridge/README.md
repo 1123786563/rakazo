@@ -45,6 +45,20 @@ env -i PATH="$PATH" HOME="$PWD/$scratch" TMPDIR="$PWD/$scratch" NO_COLOR=1 \
   packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts
 ```
 
+## 用 Web 实际版本交叉复跑
+
+[版本与结果摘要](react-compat.json)由 [compare-react.mjs](compare-react.mjs)读取两套实际安装包，再逐字节比较两份结果。只有新版依赖和原实验依赖各自在自己的目录完成运行后才能比较。当前 Web 钉住 React 和 React DOM 19.3.1。以下命令接着首节运行。
+
+```sh
+host=$(mktemp -d .tmp/sa-audit/bridge/web.XXXXXXXX)
+cp "$probe/"*.mjs "$probe/package.json" "$probe/package-lock.json" "$host/"
+react=$(node -p 'require("./apps/web/package.json").dependencies.react')
+dom=$(node -p 'require("./apps/web/package.json").dependencies["react-dom"]')
+npm install --prefix "$host" --save-exact --ignore-scripts --no-audit --no-fund --maxsockets=2 "react@$react" "react-dom@$dom"
+env -i PATH="$PATH" HOME="$PWD/$host" TMPDIR="$PWD/$host" node --import tsx "$host/run.mjs"
+node "$probe/compare-react.mjs" "$scratch" "$host"
+```
+
 ## 实验中修正的问题
 
 一次复跑在进入工作流前以退出码 13 结束。注册函数用了 `async`，返回的 Workflow 带有用于连接步骤的 `.then` 方法，Promise 会把它当成可等待对象。改为[同步返回](mastra.mjs#L76)后，同一暂停步骤恢复为 `success`。另一次取消试验中，调用 `cancel()` 后立即放行工具，仍发生一次写入。这条反例保留在 `cancellation.race`，详见 [EXP-02](../EXP-02.md)。

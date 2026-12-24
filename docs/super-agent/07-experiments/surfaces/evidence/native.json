@@ -6,7 +6,23 @@
       "choice": "允许保存",
       "final": "已保存到个人资料库，仅自己可见。"
     },
+    "observers": {
+      "web": "已保存到个人资料库，仅自己可见。",
+      "electron": "已保存到个人资料库，仅自己可见。"
+    },
     "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
       {
         "path": "/snapshot",
         "status": 200,
@@ -21,7 +37,19 @@
       },
       {
         "event": "goal.changed",
-        "listeners": 0
+        "listeners": 2
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
       },
       {
         "path": "/snapshot",
@@ -39,7 +67,23 @@
       "choice": "拒绝",
       "final": "已拒绝保存。报告仍可在会话中查看。"
     },
+    "observers": {
+      "web": "已拒绝保存。报告仍可在会话中查看。",
+      "electron": "已拒绝保存。报告仍可在会话中查看。"
+    },
     "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
       {
         "path": "/snapshot",
         "status": 200,
@@ -54,7 +98,19 @@
       },
       {
         "event": "goal.changed",
-        "listeners": 0
+        "listeners": 2
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
       },
       {
         "path": "/snapshot",

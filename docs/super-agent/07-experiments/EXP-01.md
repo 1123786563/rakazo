@@ -17,3 +17,7 @@ node docs/super-agent/always-on/lab/verify.mjs
 本轮离线运行 1,459 项通过，失败 0，挂起 0。逐字节相同的[原始计数](baseline/unit.json)列出文件与断言数。[源码追踪](../01-research/rakazo-codebase.md)解释触发、授权、运行和回读。[复用矩阵](../01-research/reuse-matrix.md)按产品行为给出缺口。Always-on 的 `verify.mjs` 通过了归档校验，显示 150 项数据库断言。该数来自归档，不能记作本轮重新执行 150 项。`wallRechecked`、`bridgeRechecked`、`matrixRechecked`、`journeyRechecked` 均为 false。
 
 既有执行器有认领、续租、模型工具回合、停止和检查点。普通运行的动作键仍可能随 Run 改变。它不能独自证明重新规划后的跨运行去重。选择保留执行器并增加稳定意图、跨运行步骤和目标范围。只要目标无新增输入且没有到时或有效唤醒就不占用模型。此组不覆盖新计划、真实远端模型、三端联合运行、整库重启或生产部署。
+
+## 失效对照
+
+首次跑 `node docs/super-agent/always-on/lab/verify-controls.mjs` 在子进程 60 秒限制处中断，未计通过。相同 Node 和命令复跑，原样校验成功，九次分别篡改预算、恢复、审批、投递、时钟、旅程、桥接、检索或对照记录都被拒绝，还原后再通过。见[逐项结果](baseline/controls.json)。这是证据完整性测试，不能替代数据库故障实验。

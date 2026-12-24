@@ -20,7 +20,7 @@
 | B · Mastra 持有快照 | [createStep、suspend、getWorkflowRunById、resume 和步骤重试](bridge/mastra.mjs#L81)，工具由 Agent 调用 | `InMemoryStore` 在同一进程保留运行。脚本模型实现 v3 `doGenerate`，接收端先无去重，再单独开启按动作去重。 |
 | C · Rakazo 持有效果，Mastra 单轮执行 | [Agent.generate 与 createTool](bridge/mastra.mjs#L42)，调用与 A 相同的[审批状态函数](bridge/rakazo.mjs#L21) | 与 B 共用脚本模型。与 A 共用预批准的内存行和重入方式。 |
 
-故障统一发生在工具已返回、Agent 已拿到摘要、上层步骤尚未确认成功的位置。[同输入驱动](bridge/mastra.mjs#L124)让 B 由 SDK 重试，A 和 C 由实验驱动重入。A、C 实际调用 [toolEffectIdempotencyKey](../../../packages/core/src/node/approval-effect-key.ts#L56)、[重复效果判断、领取与完成](../../../packages/adapters/src/approvals/approval-effect.ts#L456)。这些路径没有运行生产数据库、完整执行器或真实连接器。
+故障统一发生在工具已返回、Agent 已拿到摘要、上层步骤尚未确认成功的位置。[同输入驱动](bridge/mastra.mjs#L124)让 B 由 SDK 重试，A 和 C 由实验驱动重入。A、C 实际调用 [toolEffectIdempotencyKey](../../../packages/core/src/node/approval-effect-key.ts#L62)、[重复效果判断、领取与完成](../../../packages/adapters/src/approvals/approval-effect.ts#L456)。这些路径没有运行生产数据库、完整执行器或真实连接器。
 
 ## 观察
 

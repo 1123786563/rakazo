@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [sourcePath, sdkPath] = process.argv.slice(2);
+const [sourcePath, sdkPath, mastraPath] = process.argv.slice(2);
 assert.ok(sourcePath && sdkPath, "Pass the pinned upstream and SDK install directories");
 const source = resolve(sourcePath);
 const sdk = createRequire(join(resolve(sdkPath), "package.json"));
@@ -23,6 +23,8 @@ const originalFetch = globalThis.fetch;
 const effects = [];
 let failAfterEffect = false;
 let runtime;
+const entered = Promise.withResolvers();
+const release = Promise.withResolvers();
 
 const action = defineProviderAction(service, {
   name: "record",
@@ -39,7 +41,7 @@ try {
   const catalogDir = join(root, "catalog");
   await mkdir(catalogDir);
   await cp(join(source, "catalog/apps/ninjapear.json"), join(catalogDir, "ninjapear.json"));
-  runtime = await createConnectorRuntime({
+  const options = {
     dataDir: join(root, "state"),
     publicOrigin: origin,
     authMode: "runtime_token",
@@ -62,6 +64,10 @@ try {
           [actionId]: async (input, context) => {
             const credential = await context.getCredential(service);
             assert.equal(credential.authType, "api_key");
+            if (input.label === "overlap") {
+              entered.resolve();
+              await release.promise;
+            }
             effects.push({ label: input.label, key: credential.apiKey });
             if (failAfterEffect) {
               failAfterEffect = false;
@@ -72,7 +78,8 @@ try {
         },
       }),
     }],
-  });
+  };
+  runtime = await createConnectorRuntime(options);
   const request = async (path, { token, body, method = body ? "POST" : "GET", headers } = {}) => {
     const response = await runtime.fetch(new Request(origin + path, {
       method,
@@ -178,10 +185,31 @@ try {
   assert.equal(attempts, 2);
   assert.equal(effects.filter(({ label }) => label === "without-idempotency").length, 2);
 
+  assert.equal(effects.length, 6);
+  const advanced = mastraPath && await (await import("./http.mjs")).exercise({
+    source, mastraPath, OpenConnector, actionId, a, b, effects, originalFetch, entered, release,
+    dispatch: (request) => runtime.fetch(request),
+    async reopen() {
+      await runtime.close();
+      runtime = await createConnectorRuntime(options);
+    },
+    async replaceToken() {
+      const res = await request("/api/runtime-tokens", {
+        token: adminToken,
+        body: {
+          name: "replacement", scope: "tenant-a", allowedActions: [actionId],
+          blockedActions: [], allowedProxies: [], allowedConnections: [a.id],
+        },
+      });
+      assert.equal(res.status, 200);
+      return res.json.token;
+    },
+  });
+  const beforeRevoke = effects.length;
   const revoked = await request(`/api/runtime-tokens/${a.tokenId}`, { token: adminToken, method: "DELETE" });
   assert.equal(revoked.status, 200);
   assert.equal((await stableCall(a, "shared")).status, 401);
-  assert.equal(effects.length, 6);
+  assert.equal(effects.length, beforeRevoke);
   console.log(JSON.stringify({
     sdk: { catalog: "fixture.record", operationType: metadata.operationType, scopedApps: 1, receipt: 1 },
     denials: {
@@ -191,8 +219,10 @@ try {
     idempotency: { replay: first.status, conflict: conflict.status, otherScope: otherScope.status, revokedToken: 401 },
     ambiguous: { status: ambiguous.status, code: ambiguous.json.errorCode, providerEffects: 1 },
     sdkDefaultRetry: { attempts, providerEffects: 2 },
+    advanced,
   }, null, 2));
 } finally {
+  release.resolve();
   await runtime?.close();
   globalThis.fetch = originalFetch;
   await rm(root, { recursive: true, force: true });
