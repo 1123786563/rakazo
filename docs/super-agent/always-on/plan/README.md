@@ -1,6 +1,6 @@
 # Always-on 任务领取与扩编
 
-从[全部任务书](../08-tasks/index.md)选题。开发者看第 4 至 10 节，复核者看第 10 至 13 节。每张卡都是一份能单独交接的 Markdown。初始五个人可以各取一张。后续按已验收的依赖领取，不必等同批其他人。
+从[全部任务书](../08-tasks/index.md)选题。开发者看第 4 至 10 节，复核者看第 10 至 13 节。每张卡都是一份能单独交接的 Markdown。初始五个人可以各取一张。后续按已复核的依赖领取，不必等同批其他人。
 
 使用五个 Code Agent 时，将 [A](agents/A.md)、[B](agents/B.md)、[C](agents/C.md)、[D](agents/D.md)、[E](agents/E.md) 分别发给五个独立会话。它们共用[交接与复核规则](agents/README.md)。
 
@@ -64,7 +64,7 @@ node "$board" history A01
 node "$board" next A
 ```
 
-只有 `history` 中最新记录为 `accepted` 才解锁后继。A01 通过后，A02 才可领取。开下游之前须把前置验收的提交纳入当前 HEAD。已绑定 head 的提交须原样纳入下游历史。压缩或改写提交后应重新送验。不要用空提交代替通过证据。
+当前开发阶段允许独立新上下文复核通过后领取后继，待补 CI 仍在 pendingCI。开下游之前须把前置验收的提交纳入当前 HEAD。已绑定 head 的提交须原样纳入下游历史。压缩或改写提交后应重新送验。不要用空提交代替通过证据。
 
 ## 退回、暂停和失联
 
@@ -163,4 +163,12 @@ node "$board" review-local C A01 "$rev" .tmp/C-A01-local.json
 
 等待命令先注册文件监听再读取快照，只有个人队列发生变化才提前返回。超时前重读，changed 为 false 时结束本轮。等待范围 1 到 3600 秒。监听不订阅远端 CI，也不会重启已退出的会话。重启后重新读 handoff。
 
-本地复核保留 review，版本加一。双方看到 pendingCI，开发者可再领独立卡。缺陷用 reject 退回。真实 CI 通过后，指定复核人读取最新 rev，用 accept 在同一提交重新验证。只有 accepted 能解锁依赖。若已有完整证据可直接 accept。
+本地复核保留 review，版本加一。双方看到 pendingCI，开发者可领已解锁的后继或独立卡。缺陷用 reject 退回。真实 CI 通过后，指定复核人读取最新 rev，用 accept 在同一提交重新验证。正式验收按依赖顺序补齐，前置须先 accepted。若已有完整证据可直接 accept。
+
+## 临时开发放行
+
+指定复核人运行 `node "$board" review-brief C A01`，将输出作为[全新审查上下文](agents/README.md#独立复核)的任务输入。命令只生成材料。宿主负责创建隔离上下文，CLI 校验 fresh 声明和提交证据，无法独立认证模型的上下文。开发阶段以 review-local 放行，保留 CI 欠项，禁止据此合并、部署或开启功能。
+
+领取前把 handoff.ready 中 prerequisites 的提交纳入独立开发分支，再 claim。领取时台账在事务中核对前置提交。若上游退回或换提交，暂停相关下游。已送验的卡由复核人退回，已领取的卡先保留改动，再由指定复核人 release，基于修复后的前置重新领取、移植改动并重验。不得覆盖原工作。若要恢复严格模式，将 ledger.mjs 中 developmentHead 的本地放行分支移除，更新对应测试并统一工作树版本。
+
+升级兼容旧记录。没有 inputs 的旧版独立本地复核，若有 localRun 且复验与送验提交一致，可继续开发。该记录不证明使用过全新上下文。所有新版 review-local 写入必须声明独立新上下文。

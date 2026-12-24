@@ -287,21 +287,21 @@ it("rejects a different cap or thread",()=>{
     observed: "加入重复来源后仍复用，预算不同不复用",
   };
   const local = ["review-local", "C", "A01", "5", "review.json"];
-  put("review.json", {...review,context:"fresh"});
+  put("review.json", { ...review, context: "fresh" });
   deny("CI passed off as local review", /不能登记 CI/, ...local);
-  const brief=run("review-brief","C","A01");
-  assert.equal(brief.head,head);
-  assert.equal(brief.rev,5);
+  const brief = run("review-brief", "C", "A01");
+  assert.equal(brief.head, head);
+  assert.equal(brief.rev, 5);
   put("review.json", { base, head, observed: review.observed });
   deny("missing fresh review context", /独立新上下文/, ...local);
-  put("review.json",{base,head,observed:review.observed,context:"fresh"});
+  put("review.json", { base, head, observed: review.observed, context: "fresh" });
   const checked = run(...local);
   assert.equal(checked.saved.status, "review");
   assert.equal(checked.saved.localRun.passed, 2);
   assert.deepEqual(run("handoff", "C").check, []);
   assert.deepEqual(run("handoff", "A").pendingCI, ["A01"]);
   assert(run("next", "H").ready.includes(follow.id));
-  assert.equal(run("claim","H",follow.id,"0").saved.inputs.A01,head);
+  assert.equal(run("claim", "H", follow.id, "0").saved.inputs.A01, head);
   const accept = ["accept", "C", "A01", "6", "review.json"];
   put("review.json", { ...review, ci: "pending" });
   deny("missing CI attestation", /CI/, ...accept);
@@ -314,7 +314,7 @@ it("rejects a different cap or thread",()=>{
   assert.equal(accepted.saved.run.files, resubmitted.saved.run.files);
   deny("stale review", /版本或状态/, ...accept);
   assert.equal(run("next", "A").card.id, "A02");
-  assert.equal(run("next","H").card.id,follow.id);
+  assert.equal(run("next", "H").card.id, follow.id);
   const done = run("history", "A01");
   const after = add("after", ["A01"]);
   assert.deepEqual(run("history", "A01"), done);

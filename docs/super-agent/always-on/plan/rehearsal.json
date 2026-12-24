@@ -65,7 +65,7 @@
       "exit": 1
     },
     {
-      "reason": "local review cannot unlock successor",
+      "reason": "missing fresh review context",
       "exit": 1
     },
     {
@@ -101,7 +101,7 @@
     "quietTimeout": true,
     "localPassed": 2,
     "localStatus": "review",
-    "unlockedBeforeCI": false,
+    "unlockedBeforeCI": true,
     "acceptedAfterCI": "accepted"
   },
   "passed": [2, 2, 2],
@@ -156,8 +156,8 @@
     "requests": [
       {
         "name": "same",
-        "id": "X0181",
-        "added": false
+        "id": "X0182",
+        "added": true
       },
       {
         "name": "new-a",
@@ -166,17 +166,17 @@
       },
       {
         "name": "same",
-        "id": "X0181",
-        "added": true
+        "id": "X0182",
+        "added": false
       },
       {
         "name": "new-b",
-        "id": "X0182",
+        "id": "X0181",
         "added": true
       },
       {
         "name": "same",
-        "id": "X0181",
+        "id": "X0182",
         "added": false
       }
     ],

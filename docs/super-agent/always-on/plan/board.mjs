@@ -5,7 +5,14 @@ import { books, renderCard, writeBook } from "./books.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, waitForChange } from "./handoff.mjs";
-import { developmentHead, missingDependencies, current, next, openLedger, validateReview } from "./ledger.mjs";
+import {
+  current,
+  developmentHead,
+  missingDependencies,
+  next,
+  openLedger,
+  validateReview,
+} from "./ledger.mjs";
 import {
   bookPath,
   dir,
@@ -148,14 +155,27 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         afterImplementation: c.command,
       });
     }
-    if(op==="review-brief"){
-      const card=live(id), row=current(state,card.id);
-      assert(row.status==="review" && !row.local && row.reviewer===actor && row.owner!==actor,"不在本人待复核队列");
-      assert(row.proof.head,"旧记录缺少提交号，请先核实并重新送验");
-      return print({reviewer:actor,id:card.id,rev:row.rev,base:row.base,head:row.proof.head,
-        files:card.files, command:card.command, regression:card.regression,
-        task:renderCard(plan,card),
-        instruction:"仅审此版本。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码、读开发对话或写台账。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。"});
+    if (op === "review-brief") {
+      const card = live(id),
+        row = current(state, card.id);
+      assert(
+        row.status === "review" && !row.local && row.reviewer === actor && row.owner !== actor,
+        "不在本人待复核队列",
+      );
+      assert(row.proof.head, "旧记录缺少提交号，请先核实并重新送验");
+      return print({
+        reviewer: actor,
+        id: card.id,
+        rev: row.rev,
+        base: row.base,
+        head: row.proof.head,
+        files: card.files,
+        command: card.command,
+        regression: card.regression,
+        task: renderCard(plan, card),
+        instruction:
+          "仅审此版本。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码、读开发对话或写台账。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+      });
     }
     if (op === "show") {
       const c = live(actor);
@@ -175,7 +195,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       return print(
         plan.order.map((c) => {
           const row = current(state, c.id);
-          const requires = missingDependencies(plan,state,c);
+          const requires = missingDependencies(plan, state, c);
           return {
             ...info(c),
             rev: row.rev,
@@ -270,12 +290,12 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
           "重新领取时请使用包含原基线的分支",
         );
       }
-      request.inputs={};
+      request.inputs = {};
       for (const d of c.deps) {
         const accepted = state.get(d);
-        const head=developmentHead(accepted);
+        const head = developmentHead(accepted);
         if (head) {
-          request.inputs[d]=head;
+          request.inputs[d] = head;
           assert.equal(accepted.cardHash, hash(live(d).text), "前置规格已变 " + d);
           assert.equal(
             git(root, "merge-base", head, request.base),

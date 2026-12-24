@@ -381,7 +381,7 @@ test("independent local review records evidence and unlocks development while CI
   db.apply({ ...submit(1), proof: { ...submission, head: review.head } });
   const local = request("review-local", 2, {
     actor: reviewer.A,
-    proof: { context:"fresh", base: review.base, head: review.head, observed: review.observed },
+    proof: { context: "fresh", base: review.base, head: review.head, observed: review.observed },
     run: result(first),
   });
   for (const bad of [
@@ -403,8 +403,11 @@ test("independent local review records evidence and unlocks development while CI
     assert.deepEqual(queue.check, []);
   }
   assert(next(db.plan(), db.state(), "A").ready.includes(independent));
-  assert(next(db.plan(),db.state(),"A").ready.includes("A02"));
-  assert.throws(()=>db.apply(request("claim",0,{id:"A02",inputs:{A01:"wrong"}})),/前置提交变化/);
+  assert(next(db.plan(), db.state(), "A").ready.includes("A02"));
+  assert.throws(
+    () => db.apply(request("claim", 0, { id: "A02", inputs: { A01: "wrong" } })),
+    /前置提交变化/,
+  );
   assert.throws(() => db.apply({ ...accept(3), proof: { ...review, head: "3".repeat(40) } }));
   assert.throws(() => db.apply({ ...accept(3), proof: { ...review, ci: "pending" } }));
   db.apply(accept(3));
@@ -460,7 +463,7 @@ test("handoff ignores unrelated claims and preserves rejection details after loc
   db.apply(
     request("review-local", 2, {
       actor: reviewer.A,
-      proof: { context:"fresh", base: review.base, head: review.head, observed: review.observed },
+      proof: { context: "fresh", base: review.base, head: review.head, observed: review.observed },
       run: result(first),
     }),
   );
@@ -472,4 +475,26 @@ test("handoff ignores unrelated claims and preserves rejection details after loc
   assert.deepEqual(returned.pendingCI, []);
   assert.equal(returned.items[0].note, note);
   assert.equal(returned.items[0].action, "reclaim");
+});
+
+test("a rejected parent stops downstream submission and local evidence cannot grant formal acceptance", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  db.apply(request("claim", 0, { base: review.base }));
+  db.apply(submit(1));
+  db.apply(
+    request("review-local", 2, {
+      actor: reviewer.A,
+      proof: { context: "fresh", base: review.base, head: review.head, observed: review.observed },
+      run: result(first),
+    }),
+  );
+  const child = db.apply(request("claim", 0, { id: "A02", base: review.head }));
+  assert.equal(child.inputs.A01, review.head);
+  assert.throws(
+    () => db.apply(request("accept", 1, { id: "A02", actor: reviewer.A })),
+    /前置尚未正式验收/,
+  );
+  db.apply(request("reject", 3, { actor: reviewer.A, note }));
+  assert.throws(() => db.apply(request("submit", 1, { id: "A02" })), /前置已退回/);
 });

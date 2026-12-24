@@ -18,10 +18,24 @@ const initialMembers = () => new Map(lanes.map((l) => [l, [l]]));
 // Temporary development gate. Formal acceptance always requires CI.
 export function developmentHead(row) {
   if (row?.status === "accepted") return row.proof.head;
-  if (row?.status === "review" && row.local?.context === "fresh") return row.local.head;
+  if (
+    row?.status === "review" &&
+    row.local &&
+    (row.local.context === "fresh" ||
+      (!row.inputs && row.localRun && row.local.head === row.proof.head))
+  )
+    return row.local.head;
 }
-export function missingDependencies(plan,state,c) {
-  return [...plan.ancestors.get(c.id)].filter(d=>!developmentHead(state.get(d)));
+export function missingDependencies(plan, state, c) {
+  return [...plan.ancestors.get(c.id)].filter((d) => {
+    const row = state.get(d);
+    return (
+      !developmentHead(row) ||
+      Object.entries(row.inputs ?? {}).some(
+        ([key, head]) => developmentHead(state.get(key)) !== head,
+      )
+    );
+  });
 }
 export function next(plan, state, actor, members = initialMembers()) {
   const roles = members.get(actor);
@@ -41,7 +55,7 @@ export function next(plan, state, actor, members = initialMembers()) {
   const open = plan.order.filter(
     (c) => roles.includes(c.lane) && current(state, c.id).status === "ready",
   );
-  const missing = (c) => missingDependencies(plan,state,c);
+  const missing = (c) => missingDependencies(plan, state, c);
   const ready = open.filter((c) => !missing(c).length).map((c) => c.id);
   const item = mine ?? (ready[0] ? current(state, ready[0]) : null);
   return {
@@ -76,7 +90,7 @@ export function validateReview(card, review, local = false) {
     "提供不同的基线与被验收提交",
   );
   assert(detail(review.observed), "缺少复验观察");
-  if (local) assert.equal(review.context,"fresh","请使用 review-brief 在独立新上下文复核");
+  if (local) assert.equal(review.context, "fresh", "请使用 review-brief 在独立新上下文复核");
   if (local) assert(!("ci" in review || "run" in review), "本地复核不能登记 CI");
   else assert(review.ci === "passed" && detail(review.run), "缺少 CI 通过记录");
   if (
@@ -93,14 +107,15 @@ export function transition(plan, state, request, members = initialMembers()) {
   assert.equal(prev.rev, rev, "过期版本，请先查看 history " + id);
   const cardHash = hash(card.text);
   const claiming = op === "claim";
-  if (["submit","review-local","accept"].includes(op)) {
+  if (["submit", "review-local", "accept"].includes(op)) {
+    assert(!missingDependencies(plan, state, card).length, "前置已退回或提交变化");
     for (const key of plan.ancestors.get(id)) {
-      const parent=state.get(key);
-      assert(developmentHead(parent), "前置已退回 "+key);
-      if(op==="accept") assert.equal(parent.status,"accepted","前置尚未正式验收 "+key);
+      const parent = state.get(key);
+      assert(developmentHead(parent), "前置已退回 " + key);
+      if (op === "accept") assert.equal(parent.status, "accepted", "前置尚未正式验收 " + key);
     }
-    for(const [key,head] of Object.entries(prev.inputs??{}))
-      assert.equal(developmentHead(state.get(key)),head,"前置提交变化，需重新集成 "+key);
+    for (const [key, head] of Object.entries(prev.inputs ?? {}))
+      assert.equal(developmentHead(state.get(key)), head, "前置提交变化，需重新集成 " + key);
   }
   if (!claiming) {
     assert.equal(prev.cardHash, cardHash, id + " 卡片已变，请用原规格核对");
@@ -115,7 +130,9 @@ export function transition(plan, state, request, members = initialMembers()) {
     op,
     rev: rev + 1,
     cardHash,
-    inputs: claiming ? Object.fromEntries(card.deps.map(key=>[key,developmentHead(state.get(key))])) : prev.inputs,
+    inputs: claiming
+      ? Object.fromEntries(card.deps.map((key) => [key, developmentHead(state.get(key))]))
+      : prev.inputs,
     owner,
     reviewer: inspector,
     // A retry may already contain a commit from the first attempt.
@@ -124,8 +141,8 @@ export function transition(plan, state, request, members = initialMembers()) {
   switch (op) {
     case "claim": {
       const options = next(plan, state, actor, members);
-      if(request.inputs) assert.deepEqual(request.inputs,event.inputs,"领取期间前置提交变化");
       assert(options.ready.includes(id), "非当前就绪卡，已有在办卡或不属该组");
+      if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
       assert(
         owner !== inspector && members.get(inspector)?.includes(reviewer[card.lane]),
         "复核者须独立且已登记对应复核组",
