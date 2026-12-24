@@ -232,6 +232,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "CollectionRecordActivity",
   "Goal",
   "GoalJournal",
+  "GoalSource",
 ]);
 
 /**
