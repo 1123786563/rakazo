@@ -378,6 +378,50 @@ describe("resolveGoalFact", () => {
     });
   });
 
+  it("ranks lines the way the memory search ranks them", async () => {
+    vi.stubEnv("RAKAZO_EMBEDDING_MODEL", "");
+    const rows = [
+      ...source.revisions,
+      note("doc3", 1, "快递方式选次日达。\n地址格式用省市路。\n地址前缀加幢号。", {
+        writtenAt: at(9),
+      }),
+      note("doc4", 2, "打印纸张选 A4。 (saved 2026-01-09)", { writtenAt: at(11) }),
+    ];
+    const search: GoalFactScope = { ...scope, asOf, revisions: rows };
+
+    for (const query of [
+      "纸张规格",
+      "快递地址",
+      "打印纸张",
+      "采购",
+      "A4 B5 blue",
+      "paper size",
+      "",
+    ]) {
+      const { hits, outbound } = await searchOffline(memoryCandidates(scope, asOf, rows), query);
+      const resolved = resolveGoalFact(search, undefined, query);
+
+      expect(outbound).toBe(0);
+      if (resolved.kind !== "candidates") {
+        expect(resolved, query).toEqual({ kind: "unknown", reason: "no_evidence" });
+        expect(hits, query).toEqual([]);
+        continue;
+      }
+      expect(
+        resolved.evidence.map((item) => `${item.document}\n${item.line}`),
+        query,
+      ).toEqual(
+        hits.map((hit) => {
+          const item = resolved.evidence.find(
+            (candidate) => candidate.document === hit.path && candidate.line.startsWith(hit.memory),
+          );
+          expect(item, `${query} ${hit.path}`).toBeDefined();
+          return `${item?.document}\n${item?.line}`;
+        }),
+      );
+    }
+  });
+
   it("ranks a line with the rarer term first, as the memory search does", () => {
     const rows = [
       note(
