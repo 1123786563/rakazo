@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
-import { next } from "./ledger.mjs";
+import { developmentHead, next } from "./ledger.mjs";
 import { hash, taskName } from "./plan.mjs";
 
 export function handoff({ plan, state, members }, actor) {
@@ -42,7 +42,7 @@ export function handoff({ plan, state, members }, actor) {
     rev: state.get(id)?.rev ?? 0,
     prerequisites: plan.map
       .get(id)
-      .deps.map((key) => ({ id: key, head: state.get(key).proof.head })),
+      .deps.map((key) => ({ id: key, head: developmentHead(state.get(key)) })),
   }));
   const depends = queue.requires.map((id) => {
     const row = state.get(id);

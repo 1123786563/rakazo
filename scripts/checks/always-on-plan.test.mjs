@@ -373,7 +373,7 @@ test("every task book, schedule, guide and local source link resolves", () => {
   assert(scan.documents > enrolled.length && scan.anchors >= enrolled.length);
 });
 
-test("independent local review records evidence without pretending CI passed or unlocking dependants", (t) => {
+test("independent local review records evidence and unlocks development while CI remains outstanding", (t) => {
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
   const independent = db.add(addition("independent")).id;
@@ -381,7 +381,7 @@ test("independent local review records evidence without pretending CI passed or 
   db.apply({ ...submit(1), proof: { ...submission, head: review.head } });
   const local = request("review-local", 2, {
     actor: reviewer.A,
-    proof: { base: review.base, head: review.head, observed: review.observed },
+    proof: { context:"fresh", base: review.base, head: review.head, observed: review.observed },
     run: result(first),
   });
   for (const bad of [
@@ -402,8 +402,9 @@ test("independent local review records evidence without pretending CI passed or 
     assert.deepEqual(queue.pendingCI, ["A01"]);
     assert.deepEqual(queue.check, []);
   }
-  assert.deepEqual(next(db.plan(), db.state(), "A").ready, [independent]);
-  assert.throws(() => db.apply(request("claim", 0, { id: "A02" })));
+  assert(next(db.plan(), db.state(), "A").ready.includes(independent));
+  assert(next(db.plan(),db.state(),"A").ready.includes("A02"));
+  assert.throws(()=>db.apply(request("claim",0,{id:"A02",inputs:{A01:"wrong"}})),/前置提交变化/);
   assert.throws(() => db.apply({ ...accept(3), proof: { ...review, head: "3".repeat(40) } }));
   assert.throws(() => db.apply({ ...accept(3), proof: { ...review, ci: "pending" } }));
   db.apply(accept(3));
@@ -459,7 +460,7 @@ test("handoff ignores unrelated claims and preserves rejection details after loc
   db.apply(
     request("review-local", 2, {
       actor: reviewer.A,
-      proof: { base: review.base, head: review.head, observed: review.observed },
+      proof: { context:"fresh", base: review.base, head: review.head, observed: review.observed },
       run: result(first),
     }),
   );
