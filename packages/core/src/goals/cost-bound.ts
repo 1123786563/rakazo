@@ -48,10 +48,11 @@ function requireName(value: unknown, field: string): string {
 
 /**
  * The most one call can cost, in whole micro-units of the payer's currency. Each component is
- * rounded up on its own, so the bound covers what is billed. A missing price, a priced component
- * without a limit, or a price list in another currency blocks the call and is listed as it is: an
- * unknown amount is never read as zero. Only a declared zero price or a limit of zero proves that
- * a component costs nothing.
+ * rounded up on its own, so the bound covers what is billed. The loop walks every priced
+ * component as well as every measured one: a priced component the limits leave out, or leave
+ * null, has no limit and blocks the call. A missing price or a price list in another currency
+ * blocks it too, and is listed as it is: an unknown amount is never read as zero. Only a
+ * declared zero price or a limit of zero proves that a component costs nothing.
  */
 export function maxCallCost(
   priceVersion: PriceVersion,
@@ -69,14 +70,17 @@ export function maxCallCost(
 
   const reasons: CostBlocker[] = [];
   let upperMicros = 0n;
-  for (const component of Object.keys(limits).sort()) {
-    const limit = limits[component];
+  const components = new Set([...Object.keys(priceVersion.prices), ...Object.keys(limits)]);
+  for (const component of [...components].sort()) {
+    const measured = Object.hasOwn(limits, component);
+    const limit = measured ? limits[component] : null;
     const units = limit === null ? null : whole(limit, "limit", 0n);
     const price = Object.hasOwn(priceVersion.prices, component)
       ? priceVersion.prices[component]
       : undefined;
     if (price === undefined) {
-      if (units !== 0n) reasons.push({ component, reason: "unpriced" });
+      if (!measured || units === 0n) continue;
+      reasons.push({ component, reason: "unpriced" });
       continue;
     }
     const micros = whole(price.micros, "price micros", 0n);

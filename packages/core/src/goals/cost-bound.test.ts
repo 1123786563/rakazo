@@ -93,6 +93,46 @@ describe("maxCallCost", () => {
     ).toEqual({ decision: "blocked", reasons: [{ component: "output", reason: "unbounded" }] });
   });
 
+  it("blocks a priced component that the limits leave out", () => {
+    const priced = { input: perUnit(1n), review: perUnit(1n), output: perUnit(1n) };
+
+    expect(cost(priced, { input: 2n, review: 3n })).toEqual({
+      decision: "blocked",
+      reasons: [{ component: "output", reason: "unbounded" }],
+    });
+    expect(cost(priced, {})).toEqual({
+      decision: "blocked",
+      reasons: [
+        { component: "input", reason: "unbounded" },
+        { component: "output", reason: "unbounded" },
+        { component: "review", reason: "unbounded" },
+      ],
+    });
+    expect(cost({ output: perUnit(1n) }, { input: 2n })).toEqual({
+      decision: "blocked",
+      reasons: [
+        { component: "input", reason: "unpriced" },
+        { component: "output", reason: "unbounded" },
+      ],
+    });
+  });
+
+  it("leaves out a component the price list does not meter", () => {
+    expect(cost({ input: perUnit(1n) }, { input: 2n })).toEqual({
+      decision: "bounded",
+      upperMicros: 2n,
+      fits: true,
+    });
+    // A declared zero price needs no limit even when the limits leave it out.
+    expect(
+      cost(
+        { input: perUnit(0n), review: perUnit(1n), output: perUnit(1n) },
+        { review: 3n, output: 4n },
+      ),
+    ).toEqual({ decision: "bounded", upperMicros: 7n, fits: true });
+    expect(cost({}, {}, payer(0n))).toEqual({ decision: "bounded", upperMicros: 0n, fits: true });
+  });
+
   it("lists each unknown on its own", () => {
     expect(
       cost({ input: perUnit(1n), output: perUnit(1n) }, { ...limits, review: 3n, output: null }),
