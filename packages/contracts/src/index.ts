@@ -65,6 +65,7 @@ export * from "./devices/devices-rpc.js";
 export * from "./devices/paired-device.js";
 export * from "./devices/user-devices.js";
 export * from "./experiments.js";
+export * from "./goals/create.js";
 export * from "./ids.js";
 export * from "./integrations/agent-import.js";
 export * from "./integrations/agent-import-setup.js";
