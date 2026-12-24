@@ -175,6 +175,7 @@ model User {
   @@map("user")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  goals                      Goal[]
 }
 
 /// A row with no answers means the user skipped the survey.
@@ -1116,6 +1117,7 @@ model Space {
   @@map("spaces")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  goals                      Goal[]
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.
@@ -1177,6 +1179,41 @@ model SpaceMember {
   @@index([organizationId, userId])
   @@index([userId, createdAt])
   @@map("space_members")
+}
+
+/// A member's standing delegation, stored as references only. Until the owner policy lands only a
+/// system context reaches the table, and a trigger rejects a chat or membership not the owner's.
+model Goal {
+  id                String    @id
+  spaceId           String
+  ownerId           String
+  membershipId      String
+  botId             String?
+  threadId          String?
+  creationKey       String
+  creationHash      String
+  instructionRef    String
+  policyRef         String
+  endsAt            DateTime?
+  phase             String    @default("idle")
+  generation        BigInt    @default(1)
+  revision          BigInt    @default(1)
+  grantEpoch        BigInt    @default(1)
+  nextSeq           BigInt    @default(1)
+  checkpointVersion BigInt    @default(0)
+  /// Result version the owner has read. Null until the first markRead.
+  readVersion       BigInt?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  space  Space   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  owner  User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  bot    Bot?    @relation(fields: [botId], references: [id], onDelete: SetNull)
+  thread Thread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+
+  @@unique([spaceId, ownerId, creationKey])
+  @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
+  @@map("goals")
 }
 
 model Invitation {
@@ -1510,6 +1547,7 @@ model Bot {
   @@map("bots")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  goals                      Goal[]
 }
 
 model BotMember {
@@ -1629,6 +1667,7 @@ model Thread {
   runs                        Run[]
   routines                    Routine[]
   phoneCalls                  PhoneCall[]
+  goals                       Goal[]
 
   @@index([spaceId])
   @@index([spaceId, userId])
