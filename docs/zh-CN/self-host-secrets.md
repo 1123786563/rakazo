@@ -96,4 +96,4 @@ curl -fsS http://127.0.0.1:3100/internal/health
 
 ## 可选凭据存储
 
-存储凭据可以使用自托管 Infisical，短期密钥仍加密保存在 Postgres 中。见[Infisical 安装、迁移与回滚](../infisical-secrets.md)。
+存储凭据可以使用自托管 Infisical，短期密钥仍加密保存在 Postgres 中。见[Infisical 安装、迁移与回滚](./infisical-secrets.md)。

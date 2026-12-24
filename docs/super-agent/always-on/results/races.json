@@ -1,0 +1,757 @@
+[
+  {
+    "round": 1,
+    "rows": [
+      {
+        "arm": "A",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 2,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 4,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 8,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 1,
+            "stranded": 1
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "due",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "cancel",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "replace",
+            "responses": ["ready", "ready", "ready"],
+            "count": 3
+          }
+        ]
+      },
+      {
+        "arm": "B",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "due",
+            "responses": ["ignored", "ready"],
+            "count": 1
+          },
+          {
+            "action": "cancel",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "replace",
+            "responses": ["ignored", "ignored", "ready"],
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "cleanFailure": {
+      "ready": 1,
+      "remaining": 0
+    }
+  },
+  {
+    "round": 2,
+    "rows": [
+      {
+        "arm": "B",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "due",
+            "responses": ["ignored", "ready"],
+            "count": 1
+          },
+          {
+            "action": "cancel",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "replace",
+            "responses": ["ignored", "ignored", "ready"],
+            "count": 1
+          }
+        ]
+      },
+      {
+        "arm": "A",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 2,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 4,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 8,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 1,
+            "stranded": 1
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "due",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "cancel",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "replace",
+            "responses": ["ready", "ready", "ready"],
+            "count": 3
+          }
+        ]
+      }
+    ],
+    "cleanFailure": {
+      "ready": 1,
+      "remaining": 0
+    }
+  },
+  {
+    "round": 3,
+    "rows": [
+      {
+        "arm": "A",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 2,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 4,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 8,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 1,
+            "stranded": 1
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "due",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "cancel",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "replace",
+            "responses": ["ready", "ready", "ready"],
+            "count": 3
+          }
+        ]
+      },
+      {
+        "arm": "B",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "due",
+            "responses": ["ignored", "ready"],
+            "count": 1
+          },
+          {
+            "action": "cancel",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "replace",
+            "responses": ["ignored", "ignored", "ready"],
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "cleanFailure": {
+      "ready": 1,
+      "remaining": 0
+    }
+  },
+  {
+    "round": 4,
+    "rows": [
+      {
+        "arm": "B",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "due",
+            "responses": ["ignored", "ready"],
+            "count": 1
+          },
+          {
+            "action": "cancel",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "replace",
+            "responses": ["ignored", "ignored", "ready"],
+            "count": 1
+          }
+        ]
+      },
+      {
+        "arm": "A",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 2,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 4,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 8,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 1,
+            "stranded": 1
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "due",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "cancel",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "replace",
+            "responses": ["ready", "ready", "ready"],
+            "count": 3
+          }
+        ]
+      }
+    ],
+    "cleanFailure": {
+      "ready": 1,
+      "remaining": 0
+    }
+  },
+  {
+    "round": 5,
+    "rows": [
+      {
+        "arm": "A",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 2,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 4,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 8,
+            "takeover": 2,
+            "stale": 1,
+            "revisionConflict": 1
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 1,
+            "stranded": 1
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "due",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "cancel",
+            "responses": ["ready", "ready"],
+            "count": 2
+          },
+          {
+            "action": "replace",
+            "responses": ["ready", "ready", "ready"],
+            "count": 3
+          }
+        ]
+      },
+      {
+        "arm": "B",
+        "claims": [
+          {
+            "count": 2,
+            "sessions": 2,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 4,
+            "sessions": 4,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          },
+          {
+            "count": 8,
+            "sessions": 8,
+            "leases": 1,
+            "takeover": 2,
+            "stale": 0,
+            "revisionConflict": 0
+          }
+        ],
+        "arrivals": [
+          {
+            "timing": "before",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "during",
+            "blocked": true,
+            "applied": 2,
+            "stranded": 0
+          },
+          {
+            "timing": "after",
+            "blocked": false,
+            "applied": 2,
+            "stranded": 0
+          }
+        ],
+        "timers": [
+          {
+            "action": "early",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "due",
+            "responses": ["ignored", "ready"],
+            "count": 1
+          },
+          {
+            "action": "cancel",
+            "responses": ["ignored", "ignored"],
+            "count": 0
+          },
+          {
+            "action": "replace",
+            "responses": ["ignored", "ignored", "ready"],
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "cleanFailure": {
+      "ready": 1,
+      "remaining": 0
+    }
+  }
+]

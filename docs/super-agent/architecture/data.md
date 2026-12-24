@@ -1,5 +1,7 @@
 # 数据库、部署与切换
 
+持续委托的执行语义以 [Always-on 生产设计](../always-on/README.md)为准。见[状态机和时序](../always-on/state-machines.md)、[数据库边界](../always-on/database.md)与[实测结果](../always-on/experiments.md)。
+
 现有 Prisma schema 是权威来源。下列为拟追加的独立模型片段，先不向旧模型添加必需字段。ID 由服务端生成。计划层的 version 是命令乐观锁，revision 是不可变的计划代数。Task、Run 和 Thread 的身份在写入时由后端查出，忽略客户端传来的租户。
 
 ```prisma
@@ -28,35 +30,9 @@ model AgentStep {
   @@id([taskId,revision,key])
   @@index([taskId,revision,state])
 }
-model AgentInbox {
-  spaceId String
-  source String
-  sourceKey String
-  taskId String
-  eventRef String
-  receivedAt DateTime @default(now())
-  appliedAt DateTime?
-  @@id([spaceId,source,sourceKey])
-  @@index([taskId,appliedAt,receivedAt])
-}
-model AgentDelivery {
-  spaceId String
-  recipient String
-  channel String
-  semanticKey String
-  taskId String
-  artifactRef String?
-  status String
-  nextAt DateTime
-  fence Int @default(0)
-  leaseUntil DateTime?
-  receipt String?
-  @@id([spaceId,recipient,channel,semanticKey])
-  @@index([status,nextAt])
-}
 ```
 
-合并迁移时补齐 AgentPlan、Inbox、Delivery 的 taskId → Task.id，Step.childRunId → Run.id 外键和反向关系，按现有删除策略级联或置空。子 Run 置空时保留步骤终态，禁止自动再写外部系统。source 必须包含连接实例或用户作用域。对基本状态做 CHECK，查询始终加入 spaceId、线程成员和私有资源归属检查。JSON 只存非敏感配置，来源引用可失效。按设备的 WorkspaceBinding 存在本机受保护存储，结构为 opaqueId、actor、space、device、rootGrant、generation、revokedAt。云端仅记录设备引用、别名和可用状态；复用现有设备关系前核验其粒度。
+单次计划仍按 Task 管理。持久委托通过独立 Goal 和批次关联 Run。原 AgentInbox 与 AgentDelivery 草图分别对应 [inbox](../always-on/lab/schema.sql#L64) 与 [outbox](../always-on/lab/schema.sql#L147)，只建一套。正式迁移补齐计划至 Task 和步骤至 Run 的关系。子 Run 置空保留已完成事实，不能据此重做外部动作。所有查询都要按空间、成员关系和资源权限重新鉴权。
 
 ## 事务与竞争测试
 

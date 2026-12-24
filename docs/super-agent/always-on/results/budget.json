@@ -1,0 +1,767 @@
+{
+  "input": {
+    "hours": 168,
+    "events": ["metadata", "recovery", "active", "duplicate", "metadata", "recovery"],
+    "cap": 100,
+    "concurrent": [60, 60],
+    "duplicate": [40, 40],
+    "pending": 60,
+    "probe": 60,
+    "estimate": 40,
+    "receiptsMicros": {
+      "work": 35,
+      "unknown": null,
+      "late": 50,
+      "probe": 60,
+      "overEstimate": 70,
+      "overCap": 120
+    }
+  },
+  "trials": [
+    {
+      "round": 1,
+      "rows": [
+        {
+          "arm": "A",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 168,
+              "metadata": 2,
+              "recovery": 2,
+              "active": 1,
+              "duplicate": 1
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 120,
+            "posts": 2,
+            "settlements": 2,
+            "repeatedSettlementsIgnored": 2,
+            "spent": 70,
+            "receipts": 2
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "unknown": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": false,
+            "next": true
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": false,
+            "next": false
+          }
+        },
+        {
+          "arm": "B",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 0,
+              "metadata": 0,
+              "recovery": 0,
+              "active": 1,
+              "duplicate": 0
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 60,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "unknown": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "rows": [
+        {
+          "arm": "B",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 0,
+              "metadata": 0,
+              "recovery": 0,
+              "active": 1,
+              "duplicate": 0
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 60,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "unknown": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          }
+        },
+        {
+          "arm": "A",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 168,
+              "metadata": 2,
+              "recovery": 2,
+              "active": 1,
+              "duplicate": 1
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 120,
+            "posts": 2,
+            "settlements": 2,
+            "repeatedSettlementsIgnored": 2,
+            "spent": 70,
+            "receipts": 2
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "unknown": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": false,
+            "next": true
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": false,
+            "next": false
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "rows": [
+        {
+          "arm": "A",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 168,
+              "metadata": 2,
+              "recovery": 2,
+              "active": 1,
+              "duplicate": 1
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 120,
+            "posts": 2,
+            "settlements": 2,
+            "repeatedSettlementsIgnored": 2,
+            "spent": 70,
+            "receipts": 2
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "unknown": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": false,
+            "next": true
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": false,
+            "next": false
+          }
+        },
+        {
+          "arm": "B",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 0,
+              "metadata": 0,
+              "recovery": 0,
+              "active": 1,
+              "duplicate": 0
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 60,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "unknown": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "rows": [
+        {
+          "arm": "B",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 0,
+              "metadata": 0,
+              "recovery": 0,
+              "active": 1,
+              "duplicate": 0
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 60,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "unknown": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          }
+        },
+        {
+          "arm": "A",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 168,
+              "metadata": 2,
+              "recovery": 2,
+              "active": 1,
+              "duplicate": 1
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 120,
+            "posts": 2,
+            "settlements": 2,
+            "repeatedSettlementsIgnored": 2,
+            "spent": 70,
+            "receipts": 2
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "unknown": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": false,
+            "next": true
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": false,
+            "next": false
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "rows": [
+        {
+          "arm": "A",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 168,
+              "metadata": 2,
+              "recovery": 2,
+              "active": 1,
+              "duplicate": 1
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 120,
+            "posts": 2,
+            "settlements": 2,
+            "repeatedSettlementsIgnored": 2,
+            "spent": 70,
+            "receipts": 2
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "unknown": {
+            "posts": 2,
+            "pendingHeld": 0,
+            "nullCosts": 1,
+            "admitted": true,
+            "afterLate": false,
+            "finalHeld": 0,
+            "spent": 110,
+            "receipts": 2
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": false,
+            "next": true
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": false,
+            "next": false
+          }
+        },
+        {
+          "arm": "B",
+          "idle": {
+            "applied": 3,
+            "requests": {
+              "tick": 0,
+              "metadata": 0,
+              "recovery": 0,
+              "active": 1,
+              "duplicate": 0
+            }
+          },
+          "concurrent": {
+            "sessions": 2,
+            "peakHeld": 60,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "duplicate": {
+            "sessions": 2,
+            "peakHeld": 40,
+            "posts": 1,
+            "settlements": 1,
+            "repeatedSettlementsIgnored": 1,
+            "spent": 35,
+            "receipts": 1
+          },
+          "before": {
+            "posts": 0,
+            "held": 0,
+            "spent": 0,
+            "paused": false,
+            "states": ["released"],
+            "receipts": 0,
+            "unknown": 0
+          },
+          "lost": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "unknown": {
+            "posts": 1,
+            "pendingHeld": 60,
+            "nullCosts": 1,
+            "admitted": false,
+            "afterLate": true,
+            "finalHeld": 0,
+            "spent": 50,
+            "receipts": 1
+          },
+          "overEstimate": {
+            "spent": 70,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          },
+          "overCap": {
+            "spent": 120,
+            "receipts": 1,
+            "paused": true,
+            "next": false
+          }
+        }
+      ]
+    }
+  ]
+}

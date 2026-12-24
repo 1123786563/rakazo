@@ -1,0 +1,1210 @@
+{
+  "environment": {
+    "node": "v26.15.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "pg": "8.23.1",
+    "graphile": "0.18.1",
+    "image": "postgres:18",
+    "imageId": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+    "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "fsync": "on",
+    "synchronous_commit": "on",
+    "isolation": "read committed",
+    "migrations": 494
+  },
+  "startedMs": 3890,
+  "finishedMs": 334401,
+  "trials": [
+    {
+      "round": 1,
+      "point": "accepted",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 3,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 1,
+      "point": "accepted",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 131,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 330226,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332207,
+          "finished": 332241
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "point": "progress",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 240,
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 330364,
+        "expiry": 300362
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332208,
+          "finished": 332233
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "point": "progress",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 376,
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 330482,
+        "expiry": 300481
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332236,
+          "finished": 332249
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "point": "closed",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 496,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "point": "closed",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 623,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": {
+        "task": "goal.deliver",
+        "due": 330740,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.deliver",
+          "fired": 332243,
+          "finished": 332246
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "point": "accepted",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 747,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 330844,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332247,
+          "finished": 332274
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "point": "accepted",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 852,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 2,
+      "point": "progress",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 951,
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 331056,
+        "expiry": 301054
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332251,
+          "finished": 332265
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "point": "progress",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 1094,
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 331206,
+        "expiry": 301203
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332267,
+          "finished": 332290
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "point": "closed",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 1216,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": {
+        "task": "goal.deliver",
+        "due": 331327,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.deliver",
+          "fired": 332276,
+          "finished": 332279
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "point": "closed",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 1334,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "point": "accepted",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 1452,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 3,
+      "point": "accepted",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 1568,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 331713,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332283,
+          "finished": 332304
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "point": "progress",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 1723,
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 331845,
+        "expiry": 301842
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332292,
+          "finished": 332313
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "point": "progress",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 1859,
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 332006,
+        "expiry": 302003
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 332305,
+          "finished": 332321
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "point": "closed",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 2027,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "point": "closed",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 2191,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": {
+        "task": "goal.deliver",
+        "due": 332380,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.deliver",
+          "fired": 334320,
+          "finished": 334324
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 4,
+      "point": "accepted",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 2390,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 332505,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 334322,
+          "finished": 334345
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 4,
+      "point": "accepted",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 2514,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 4,
+      "point": "progress",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 2632,
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 332754,
+        "expiry": 302752
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 334325,
+          "finished": 334338
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 4,
+      "point": "progress",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 2770,
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 332881,
+        "expiry": 302878
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 334340,
+          "finished": 334360
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 4,
+      "point": "closed",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 2894,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": {
+        "task": "goal.deliver",
+        "due": 333017,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.deliver",
+          "fired": 334349,
+          "finished": 334353
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 4,
+      "point": "closed",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 3028,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 5,
+      "point": "accepted",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 3166,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 5,
+      "point": "accepted",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 3281,
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 333383,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 334354,
+          "finished": 334371
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 5,
+      "point": "progress",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 3391,
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 333491,
+        "expiry": 303489
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 334361,
+          "finished": 334377
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 5,
+      "point": "progress",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 3503,
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "backup": {
+        "task": "goal.recover",
+        "due": 333612,
+        "expiry": 303609
+      },
+      "invocations": [
+        {
+          "task": "goal.recover",
+          "fired": 334373,
+          "finished": 334384
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 5,
+      "point": "closed",
+      "arm": "A",
+      "signal": "SIGKILL",
+      "startMs": 3626,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": null,
+      "invocations": [],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 5,
+      "point": "closed",
+      "arm": "B",
+      "signal": "SIGKILL",
+      "startMs": 3762,
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "backup": {
+        "task": "goal.deliver",
+        "due": 333884,
+        "expiry": null
+      },
+      "invocations": [
+        {
+          "task": "goal.deliver",
+          "fired": 334379,
+          "finished": 334382
+        }
+      ],
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    }
+  ]
+}

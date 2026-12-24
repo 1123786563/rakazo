@@ -1,5 +1,7 @@
 # 架构与关键路径
 
+持续委托的执行语义以 [Always-on 生产设计](../always-on/README.md)为准。见[状态机和时序](../always-on/state-machines.md)、[数据库边界](../always-on/database.md)与[实测结果](../always-on/experiments.md)。
+
 ## 1 上下文
 
 ```mermaid
@@ -136,8 +138,10 @@ erDiagram
  Task ||--o| AgentPlan : owns
  AgentPlan ||--o{ AgentStep : versions
  AgentStep o|--o| Run : delegates
- Task ||--o{ AgentInbox : receives
- Task ||--o{ AgentDelivery : delivers
+ Goal ||--o{ GoalBatch : owns
+ GoalBatch ||--o| Run : starts
+ Goal ||--o{ AgentInbox : receives
+ Goal ||--o{ AgentDelivery : delivers
 ```
 ## 13 三端同步
 

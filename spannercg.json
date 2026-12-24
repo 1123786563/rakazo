@@ -1,0 +1,7 @@
+{
+  "exclude": [
+    "**/fixtures/"
+  ],
+  "repoId": "1123786563/rakazo",
+  "storeSource": true
+}

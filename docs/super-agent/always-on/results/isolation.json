@@ -1,0 +1,684 @@
+{
+  "role": {
+    "superuser": false,
+    "bypass": false,
+    "owner": false
+  },
+  "trials": [
+    {
+      "round": 1,
+      "rows": [
+        {
+          "arm": "A",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "other": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "wrongSpace": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "empty": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "removed": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "rejoined": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              }
+            },
+            "writes": 1
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 2,
+            "current": 3,
+            "frames": [""]
+          }
+        },
+        {
+          "arm": "B",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "other": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "wrongSpace": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "empty": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "removed": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "rejoined": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              }
+            },
+            "writes": 0
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 3,
+            "current": 3,
+            "frames": [""]
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "rows": [
+        {
+          "arm": "B",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "other": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "wrongSpace": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "empty": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "removed": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "rejoined": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              }
+            },
+            "writes": 0
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 3,
+            "current": 3,
+            "frames": [""]
+          }
+        },
+        {
+          "arm": "A",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "other": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "wrongSpace": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "empty": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "removed": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "rejoined": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              }
+            },
+            "writes": 1
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 2,
+            "current": 3,
+            "frames": [""]
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "rows": [
+        {
+          "arm": "A",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "other": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "wrongSpace": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "empty": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "removed": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "rejoined": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              }
+            },
+            "writes": 1
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 2,
+            "current": 3,
+            "frames": [""]
+          }
+        },
+        {
+          "arm": "B",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "other": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "wrongSpace": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "empty": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "removed": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "rejoined": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              }
+            },
+            "writes": 0
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 3,
+            "current": 3,
+            "frames": [""]
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "rows": [
+        {
+          "arm": "B",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "other": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "wrongSpace": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "empty": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "removed": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "rejoined": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              }
+            },
+            "writes": 0
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 3,
+            "current": 3,
+            "frames": [""]
+          }
+        },
+        {
+          "arm": "A",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "other": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "wrongSpace": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "empty": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "removed": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "rejoined": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              }
+            },
+            "writes": 1
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 2,
+            "current": 3,
+            "frames": [""]
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "rows": [
+        {
+          "arm": "A",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "other": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "wrongSpace": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "empty": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "removed": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "rejoined": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              }
+            },
+            "writes": 1
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 2,
+            "current": 3,
+            "frames": [""]
+          }
+        },
+        {
+          "arm": "B",
+          "access": {
+            "visible": {
+              "owner": {
+                "goals": 1,
+                "events": 1,
+                "progress": 2,
+                "results": 1,
+                "journal": 6
+              },
+              "peer": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "other": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "wrongSpace": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "empty": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "removed": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              },
+              "rejoined": {
+                "goals": 0,
+                "events": 0,
+                "progress": 0,
+                "results": 0,
+                "journal": 0
+              }
+            },
+            "writes": 0
+          },
+          "signals": {
+            "initial": 1,
+            "afterRollback": 1,
+            "last": 2,
+            "display": 3,
+            "current": 3,
+            "frames": [""]
+          }
+        }
+      ]
+    }
+  ]
+}

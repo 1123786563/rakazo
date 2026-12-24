@@ -1,0 +1,14 @@
+{
+  "node": "v26.15.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "pg": "8.23.1",
+  "graphile": "0.18.1",
+  "image": "postgres:18",
+  "imageId": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+  "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "fsync": "on",
+  "synchronous_commit": "on",
+  "isolation": "read committed",
+  "migrations": 493
+}

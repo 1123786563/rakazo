@@ -1,0 +1,1206 @@
+{
+  "inputs": {
+    "outbox": {
+      "recipient": "owner",
+      "body": "Report ready"
+    },
+    "tool": {
+      "recipient": "archive",
+      "body": "Save report"
+    }
+  },
+  "changes": [
+    {
+      "body": "Revised"
+    },
+    {
+      "recipient": "someone-else"
+    }
+  ],
+  "variants": {
+    "A": "blind retry with new Run key",
+    "B": "stable operation, capability-aware recovery"
+  },
+  "trials": [
+    {
+      "round": 1,
+      "variant": "A",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r2",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 1,
+      "variant": "B",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 1
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 2,
+      "variant": "B",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 1
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 2,
+      "variant": "A",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r2",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 3,
+      "variant": "A",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r2",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 3,
+      "variant": "B",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 1
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 4,
+      "variant": "B",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 1
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 4,
+      "variant": "A",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r2",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 5,
+      "variant": "A",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r2",
+          "attempts": 2
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 2,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r2",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 2,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 2,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": false
+            },
+            {
+              "status": "completed",
+              "linked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "round": 5,
+      "variant": "B",
+      "observations": {
+        "outbox.idempotent.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.idempotent.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 2,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 2
+        },
+        "outbox.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "accepted",
+          "receipt": "r1",
+          "attempts": 1
+        },
+        "outbox.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "outbox.none.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 0,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1
+        },
+        "tool.lookup.after": {
+          "failure": "ECONNRESET",
+          "initialEffects": 1,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 1,
+          "conflicts": 2,
+          "state": "confirmed",
+          "receipt": "r1",
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        },
+        "tool.lookup.before": {
+          "failure": "ECONNRESET",
+          "initialEffects": 0,
+          "posts": 1,
+          "lookups": 1,
+          "keys": 1,
+          "effects": 0,
+          "conflicts": 2,
+          "state": "uncertain",
+          "receipt": null,
+          "attempts": 1,
+          "toolEffects": [
+            {
+              "status": "uncertain",
+              "linked": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

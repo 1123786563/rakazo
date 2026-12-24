@@ -1,0 +1,379 @@
+{
+  "commit": "17d7b1c8b893d503d46bd6ac84395746c131b243",
+  "overlayHashes": {
+    "packages/db/prisma/schema.prisma": "6970d27d3ad56eba407d47581f30514243d51a087f05bc6723c9c4ddac25133f",
+    "packages/db/prisma/migrations/20270104150000_agent_plan/migration.sql": "9c438f60218bd3b1e5d2bade35aa61d38557fd988ed07df7c6d146d73ff8e606",
+    "packages/contracts/src/index.ts": "1ca29f2c5440b97e61542847fc636512f563609b0d6a2f4b46c5b081e34e45fc",
+    "packages/contracts/src/threads/super-agent/commands.ts": "cb0df83e478d2fc2ab19786f574c24d89cea25a222e96ecfaf6d0a7fd0bc6cea",
+    "packages/adapters/src/providers/integration/open-connector/descriptor.ts": "a389e86f16438009fc05e3bfaf8e54b353ec7bfbd65e2d56abc2583ca0bb0431",
+    "packages/adapters/src/runs/turn/super-agent/model.ts": "a6ffcff320057662abcd5813b62bec57e49099836c6b4bc207f02078126e9da4",
+    "packages/adapters/src/tasks/super-agent/fixtures.ts": "d62086d903b35ee3c37f33333fc77955cdbb5343698fd2b67029748797c110fc"
+  },
+  "added": [
+    "AgentPlan",
+    "AgentStep",
+    "AgentInbox",
+    "AgentDelivery"
+  ],
+  "variants": [
+    {
+      "variant": "base",
+      "environment": {
+        "node": "v26.15.1",
+        "platform": "darwin",
+        "arch": "arm64",
+        "pg": "8.23.1",
+        "graphile": "0.18.1",
+        "image": "postgres:18",
+        "imageId": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+        "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+        "fsync": "on",
+        "synchronous_commit": "on",
+        "isolation": "read committed",
+        "migrations": 493
+      },
+      "registry": "ed466f0e105a9598ba37b3768285edbbc3ad67edb7ef49ab747d146c812cbc02",
+      "results": {
+        "total": 150,
+        "passed": 150,
+        "failed": 0,
+        "pending": 0,
+        "files": [
+          {
+            "path": "packages/adapters/src/routines/routine-coalescing.postgres.test.ts",
+            "status": "passed",
+            "passed": 13,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/lifecycle/run-drain.postgres.test.ts",
+            "status": "passed",
+            "passed": 21,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/lifecycle/run-effects.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/job-reconciler.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/run-wakeup.postgres.test.ts",
+            "status": "passed",
+            "passed": 18,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/wakeup.postgres.test.ts",
+            "status": "passed",
+            "passed": 35,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/database/leases.postgres.test.ts",
+            "status": "passed",
+            "passed": 14,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/database/row-security.postgres.test.ts",
+            "status": "passed",
+            "passed": 25,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/history/history-retention.postgres.test.ts",
+            "status": "passed",
+            "passed": 8,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/runs/run-history-lease.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/memory/src/commit.postgres.test.ts",
+            "status": "passed",
+            "passed": 5,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/testkit/src/evals/suites/eval-memory.postgres.test.ts",
+            "status": "passed",
+            "passed": 4,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/testkit/src/evals/suites/memory-long/eval-memory-long.postgres.test.ts",
+            "status": "passed",
+            "passed": 1,
+            "failed": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "failures": []
+    },
+    {
+      "variant": "overlay",
+      "environment": {
+        "node": "v26.15.1",
+        "platform": "darwin",
+        "arch": "arm64",
+        "pg": "8.23.1",
+        "graphile": "0.18.1",
+        "image": "postgres:18",
+        "imageId": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+        "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+        "fsync": "on",
+        "synchronous_commit": "on",
+        "isolation": "read committed",
+        "migrations": 494
+      },
+      "registry": "ed466f0e105a9598ba37b3768285edbbc3ad67edb7ef49ab747d146c812cbc02",
+      "results": {
+        "total": 150,
+        "passed": 149,
+        "failed": 1,
+        "pending": 0,
+        "files": [
+          {
+            "path": "packages/adapters/src/routines/routine-coalescing.postgres.test.ts",
+            "status": "passed",
+            "passed": 13,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/lifecycle/run-drain.postgres.test.ts",
+            "status": "passed",
+            "passed": 21,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/lifecycle/run-effects.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/job-reconciler.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/run-wakeup.postgres.test.ts",
+            "status": "passed",
+            "passed": 18,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/wakeup.postgres.test.ts",
+            "status": "passed",
+            "passed": 35,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/database/leases.postgres.test.ts",
+            "status": "passed",
+            "passed": 14,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/database/row-security.postgres.test.ts",
+            "status": "failed",
+            "passed": 24,
+            "failed": 1,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/history/history-retention.postgres.test.ts",
+            "status": "passed",
+            "passed": 8,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/runs/run-history-lease.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/memory/src/commit.postgres.test.ts",
+            "status": "passed",
+            "passed": 5,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/testkit/src/evals/suites/eval-memory.postgres.test.ts",
+            "status": "passed",
+            "passed": 4,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/testkit/src/evals/suites/memory-long/eval-memory-long.postgres.test.ts",
+            "status": "passed",
+            "passed": 1,
+            "failed": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "failures": [
+        {
+          "file": "packages/db/src/database/row-security.postgres.test.ts",
+          "name": "row-level security (PostgreSQL) protects exactly the tables the client treats as protected"
+        }
+      ]
+    },
+    {
+      "variant": "candidate",
+      "environment": {
+        "node": "v26.15.1",
+        "platform": "darwin",
+        "arch": "arm64",
+        "pg": "8.23.1",
+        "graphile": "0.18.1",
+        "image": "postgres:18",
+        "imageId": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+        "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+        "fsync": "on",
+        "synchronous_commit": "on",
+        "isolation": "read committed",
+        "migrations": 494
+      },
+      "registry": "6875163ddcdf60a32dc9672e50714ed39c19968398854d07ea07f5aa072bfa94",
+      "results": {
+        "total": 150,
+        "passed": 150,
+        "failed": 0,
+        "pending": 0,
+        "files": [
+          {
+            "path": "packages/adapters/src/routines/routine-coalescing.postgres.test.ts",
+            "status": "passed",
+            "passed": 13,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/lifecycle/run-drain.postgres.test.ts",
+            "status": "passed",
+            "passed": 21,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/lifecycle/run-effects.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/job-reconciler.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/run-wakeup.postgres.test.ts",
+            "status": "passed",
+            "passed": 18,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/adapters/src/runs/wakeups/wakeup.postgres.test.ts",
+            "status": "passed",
+            "passed": 35,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/database/leases.postgres.test.ts",
+            "status": "passed",
+            "passed": 14,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/database/row-security.postgres.test.ts",
+            "status": "passed",
+            "passed": 25,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/history/history-retention.postgres.test.ts",
+            "status": "passed",
+            "passed": 8,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/db/src/runs/run-history-lease.postgres.test.ts",
+            "status": "passed",
+            "passed": 2,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/memory/src/commit.postgres.test.ts",
+            "status": "passed",
+            "passed": 5,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/testkit/src/evals/suites/eval-memory.postgres.test.ts",
+            "status": "passed",
+            "passed": 4,
+            "failed": 0,
+            "pending": 0
+          },
+          {
+            "path": "packages/testkit/src/evals/suites/memory-long/eval-memory-long.postgres.test.ts",
+            "status": "passed",
+            "passed": 1,
+            "failed": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "failures": []
+    }
+  ]
+}

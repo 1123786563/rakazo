@@ -1,0 +1,704 @@
+{
+  "blockers": {
+    "goal": true,
+    "chat": true,
+    "routine": false
+  },
+  "trials": [
+    {
+      "round": 1,
+      "rows": [
+        {
+          "arm": "A",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "running",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": false,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "B",
+              "hasCopy": false,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "rows": [
+        {
+          "arm": "B",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": false,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "B",
+              "hasCopy": false,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        },
+        {
+          "arm": "A",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "running",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "rows": [
+        {
+          "arm": "A",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "running",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": false,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "B",
+              "hasCopy": false,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "rows": [
+        {
+          "arm": "B",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": false,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "B",
+              "hasCopy": false,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        },
+        {
+          "arm": "A",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "running",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "rows": [
+        {
+          "arm": "A",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "A",
+              "hasCopy": true,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "running",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 1,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        },
+        {
+          "arm": "B",
+          "reads": [
+            {
+              "change": "unchanged",
+              "expected": "A",
+              "value": "A",
+              "hasCopy": false,
+              "readRevision": 1
+            },
+            {
+              "change": "edited",
+              "expected": "B",
+              "value": "B",
+              "hasCopy": false,
+              "readRevision": 2
+            },
+            {
+              "change": "deleted",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "revoked",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "switched",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            },
+            {
+              "change": "cleared",
+              "expected": "X",
+              "value": "X",
+              "hasCopy": false,
+              "readRevision": null
+            }
+          ],
+          "identity": {
+            "active": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "running",
+              "version": 2
+            },
+            "final": {
+              "tasks": 2,
+              "batches": 2,
+              "runs": 2,
+              "first_task": "completed",
+              "first_run": "completed",
+              "phase": "idle",
+              "version": 4
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

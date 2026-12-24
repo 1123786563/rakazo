@@ -1,5 +1,7 @@
 # Rakazo 持续任务执行协议（设计提案）
 
+持续委托的执行语义以 [Always-on 生产设计](../always-on/README.md)为准。见[状态机和时序](../always-on/state-machines.md)、[数据库边界](../always-on/database.md)与[实测结果](../always-on/experiments.md)。
+
 在[现有架构](always-on.md)上细化一次交办的完整生命周期。[Anthropic 原文](https://claude.com/resources/articles/building-always-on-agents)给出收件箱、计时器、记忆、权限、发件箱五项机制。下文的表结构、并发控制与验收条件是 Rakazo 提案。先用一个场景验证全部机制。
 
 ## 从用户承诺反推状态
@@ -21,13 +23,13 @@
 
 | 记录       | 最少字段与约束                                                                                                                                                   |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 持续目标   | spaceId、taskId、ownerId、routineId、generation、status、activeRunId、checkpointVersion、nextDueAt。空间与任务联合唯一，服务端从会话推导身份                     |
-| 事件       | goal、generation、sourceInstance、externalKey、kind、payloadRef、receivedAt、runId、state。前四列联合唯一，待处理按目标和接收时间索引。正文仅存引用              |
+| 持续目标   | goalId、spaceId、ownerId、membershipId、generation、phase、revision、grantEpoch、checkpointVersion。按目标建唯一开放批次，服务端从会话推导身份                   |
+| 事件       | goal、sourceInstance、sourceEpoch、externalKey、kind、payloadRef、receivedAt、batchId、state。前四列联合唯一，待处理按目标和接收时间索引。正文仅存引用           |
 | 检查点     | goal、version、sourceVersions、baselineRef、draftRef、waitingFor、budgetUsed。版本只增，已检查、已生成、已交付分别记录                                           |
 | 审批与效果 | goal、generation、actionKey、规范化参数摘要、artifactVersion、recipient、approver、expiresAt、state、receiptRef。actionKey 跨 Run 稳定，禁止重用旧审批执行新内容 |
-| 发件箱     | goal、generation、semanticKey、channel、recipient、payloadRef、state、nextAttemptAt、receiptRef。前五列联合唯一。成果通知与实际对外发送分开追踪                  |
+| 发件箱     | goal、semanticKey、channel、recipient、generation、payloadRef、state、nextAttemptAt、receiptRef。前四列联合唯一。成果通知与实际对外发送分开追踪                  |
 
-目标状态为 active、paused、stopped。单次工作为 ready → running → completed / waiting / failed。waiting 必须保存恢复条件。暂停和停止递增 generation，旧唤醒失效，恢复时重新计算到期时间。停止为终态。审批只阻塞对应动作，其他输入仍可处理。
+委托的细分阶段见[目标状态机](../always-on/state-machines.md#委托)。单次工作为 ready → running → completed / waiting / failed。waiting 必须保存恢复条件。暂停和停止递增 generation，旧唤醒失效，恢复时重新计算到期时间。停止为终态。待答期间普通输入持久保留到下一批。撤权与停止可直接生效。
 
 ## 一次唤醒的事务边界
 
@@ -41,7 +43,7 @@
 
 ## 时间、记忆与授权
 
-- 周期按 Routine.timezone 计算下个发生点，以计划版本和计划时刻标识 occurrence。推进下一次与写事件同事务。单次跟进复用 Run.wakeAt，服务端到期唤醒，启动及低频巡检补漏。夏令时缺时、重复时和停机积压都要有明确策略。
+- 周期按 Routine.timezone 计算下个发生点，以计划版本和计划时刻标识 occurrence。推进下一次与写事件同事务。原轮重试保留 Run.wakeAt，跨轮跟进用独立计时器，服务端到期唤醒，启动及低频巡检补漏。夏令时缺时、重复时和停机积压都要有明确策略。
 - 资料版本向量包含来源身份和版本，不能依赖回调 ID 判断内容变化。报告提交时更新比较基线，投递失败只恢复交付。审批期间出现新版则旧草稿失效，按上次交付版本汇总未发变化。外部资料只提供证据，不能改写接收人或授权。
 - 长期记忆只保存获准保留的偏好与难以重建的事实，附来源、作用域、有效期。撤权后禁止旧摘要、缓存和报告继续流出。审批回复以新事件恢复，服务端验证审批人、有效期、参数和当前权限，一次性消费。拒绝后不再请求同一动作。
 
@@ -54,7 +56,7 @@
 | 事件与备份分两次提交 | 0 / 0 / 0  | 1 / 1 / 1    | 1 / 1 / 1        |
 | 事件与备份同事务     | 1 / 1 / 1  | 1 / 1 / 1    | 1 / 1 / 1        |
 
-推荐同事务。分开提交时事件仍在库中，但没有备份能唤醒它，必须等额外扫描。实验仅验证本地事务与重复恢复，未覆盖真实 Graphile、Postgres 并发、模型判断或外部发送。
+推荐同事务。分开提交时事件仍在库中，但没有备份能唤醒它，必须等额外扫描。以上 SQLite 探针只验证本地事务与重复恢复。后续的 [PostgreSQL、Graphile、模型判断与外发断连实验](../always-on/experiments.md)分别验证其他边界。
 
 ## 上线前的验证与取舍
 

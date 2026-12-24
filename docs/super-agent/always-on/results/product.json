@@ -1,0 +1,327 @@
+[
+  {
+    "round": 1,
+    "lifecycle": [
+      {
+        "trigger": "user",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      },
+      {
+        "trigger": "routine",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      }
+    ],
+    "late": [
+      {
+        "arm": "A",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [],
+        "after": { "calls": 1, "amount": null }
+      },
+      {
+        "arm": "B",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [0, 1],
+        "after": { "calls": 1, "amount": 0.00005 }
+      }
+    ]
+  },
+  {
+    "round": 2,
+    "lifecycle": [
+      {
+        "trigger": "routine",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      },
+      {
+        "trigger": "user",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      }
+    ],
+    "late": [
+      {
+        "arm": "B",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [0, 1],
+        "after": { "calls": 1, "amount": 0.00005 }
+      },
+      {
+        "arm": "A",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [],
+        "after": { "calls": 1, "amount": null }
+      }
+    ]
+  },
+  {
+    "round": 3,
+    "lifecycle": [
+      {
+        "trigger": "user",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      },
+      {
+        "trigger": "routine",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      }
+    ],
+    "late": [
+      {
+        "arm": "A",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [],
+        "after": { "calls": 1, "amount": null }
+      },
+      {
+        "arm": "B",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [0, 1],
+        "after": { "calls": 1, "amount": 0.00005 }
+      }
+    ]
+  },
+  {
+    "round": 4,
+    "lifecycle": [
+      {
+        "trigger": "routine",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      },
+      {
+        "trigger": "user",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      }
+    ],
+    "late": [
+      {
+        "arm": "B",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [0, 1],
+        "after": { "calls": 1, "amount": 0.00005 }
+      },
+      {
+        "arm": "A",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [],
+        "after": { "calls": 1, "amount": null }
+      }
+    ]
+  },
+  {
+    "round": 5,
+    "lifecycle": [
+      {
+        "trigger": "user",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      },
+      {
+        "trigger": "routine",
+        "winners": 1,
+        "stale": false,
+        "rolledBack": {
+          "run": "running",
+          "task": "queued",
+          "previous": "interrupted",
+          "current": "running",
+          "completed": 0,
+          "checkpoints": 1
+        },
+        "replay": false,
+        "completed": {
+          "run": "completed",
+          "task": "completed",
+          "previous": "interrupted",
+          "current": "completed",
+          "completed": 1,
+          "checkpoints": 0
+        }
+      }
+    ],
+    "late": [
+      {
+        "arm": "A",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [],
+        "after": { "calls": 1, "amount": null }
+      },
+      {
+        "arm": "B",
+        "before": { "calls": 1, "amount": null },
+        "afterReconcile": { "calls": 1, "amount": null },
+        "writes": [0, 1],
+        "after": { "calls": 1, "amount": 0.00005 }
+      }
+    ]
+  }
+]

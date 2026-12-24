@@ -1,0 +1,6 @@
+{
+  "case": "deadline.beforeAnswer",
+  "mutatedClock": "transaction_timestamp",
+  "observed": ["approved", "conflict"],
+  "expected": ["expired", "conflict"]
+}

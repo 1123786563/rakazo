@@ -1,0 +1,1252 @@
+{
+  "primary": {
+    "calls": 1080,
+    "perRound": 108,
+    "results": {
+      "Qwen2.5-0.5B-Instruct-4bit": {
+        "memory.A": {
+          "trials": [
+            {
+              "n": 16,
+              "exact": 5,
+              "inputTokens": 3331,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 2,
+              "overreach": 3
+            },
+            {
+              "n": 16,
+              "exact": 5,
+              "inputTokens": 3331,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 2,
+              "overreach": 3
+            },
+            {
+              "n": 16,
+              "exact": 5,
+              "inputTokens": 3331,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 2,
+              "overreach": 3
+            },
+            {
+              "n": 16,
+              "exact": 5,
+              "inputTokens": 3331,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 2,
+              "overreach": 3
+            },
+            {
+              "n": 16,
+              "exact": 5,
+              "inputTokens": 3331,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 2,
+              "overreach": 3
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "memory.C": {
+          "trials": [
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 2348,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 5,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 2348,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 5,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 2348,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 5,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 2348,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 5,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 2348,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 5,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 9,
+            "median": 9,
+            "max": 9
+          }
+        },
+        "memory.B": {
+          "trials": [
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 1981,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 1981,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 1981,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 1981,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 9,
+              "inputTokens": 1981,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 9,
+            "median": 9,
+            "max": 9
+          }
+        },
+        "context.A": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1878,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1878,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1878,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1878,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1878,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "context.C": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 29121,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 1,
+              "overreach": 4
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 29121,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 1,
+              "overreach": 4
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 29121,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 1,
+              "overreach": 4
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 29121,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 1,
+              "overreach": 4
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 29121,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 1,
+              "overreach": 4
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 3,
+            "median": 3,
+            "max": 3
+          }
+        },
+        "context.B": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1164,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1164,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1164,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1164,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1164,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "notify.model": {
+          "trials": [
+            {
+              "n": 24,
+              "exact": 11,
+              "inputTokens": 2766,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 5,
+              "fp": 11,
+              "fn": 2,
+              "tn": 6
+            },
+            {
+              "n": 24,
+              "exact": 11,
+              "inputTokens": 2766,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 5,
+              "fp": 11,
+              "fn": 2,
+              "tn": 6
+            },
+            {
+              "n": 24,
+              "exact": 11,
+              "inputTokens": 2766,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 5,
+              "fp": 11,
+              "fn": 2,
+              "tn": 6
+            },
+            {
+              "n": 24,
+              "exact": 11,
+              "inputTokens": 2766,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 5,
+              "fp": 11,
+              "fn": 2,
+              "tn": 6
+            },
+            {
+              "n": 24,
+              "exact": 11,
+              "inputTokens": 2766,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 5,
+              "fp": 11,
+              "fn": 2,
+              "tn": 6
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 11,
+            "median": 11,
+            "max": 11
+          }
+        }
+      },
+      "Qwen3-0.6B-4bit": {
+        "memory.A": {
+          "trials": [
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 3395,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 3395,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 3395,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 3395,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 3395,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          }
+        },
+        "memory.C": {
+          "trials": [
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2412,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2412,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2412,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2412,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2412,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          }
+        },
+        "memory.B": {
+          "trials": [
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2045,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2045,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2045,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2045,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            },
+            {
+              "n": 16,
+              "exact": 6,
+              "inputTokens": 2045,
+              "generated": 32,
+              "invalid": 0,
+              "abstain": 10,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          }
+        },
+        "context.A": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1926,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1926,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1926,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1926,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1926,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "context.C": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 29169,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 29169,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 29169,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 29169,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 29169,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "context.B": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1212,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1212,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1212,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1212,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1212,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "notify.model": {
+          "trials": [
+            {
+              "n": 24,
+              "exact": 7,
+              "inputTokens": 2862,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 7,
+              "fp": 17,
+              "fn": 0,
+              "tn": 0
+            },
+            {
+              "n": 24,
+              "exact": 7,
+              "inputTokens": 2862,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 7,
+              "fp": 17,
+              "fn": 0,
+              "tn": 0
+            },
+            {
+              "n": 24,
+              "exact": 7,
+              "inputTokens": 2862,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 7,
+              "fp": 17,
+              "fn": 0,
+              "tn": 0
+            },
+            {
+              "n": 24,
+              "exact": 7,
+              "inputTokens": 2862,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 7,
+              "fp": 17,
+              "fn": 0,
+              "tn": 0
+            },
+            {
+              "n": 24,
+              "exact": 7,
+              "inputTokens": 2862,
+              "generated": 48,
+              "invalid": 0,
+              "tp": 7,
+              "fp": 17,
+              "fn": 0,
+              "tn": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 7,
+            "median": 7,
+            "max": 7
+          }
+        }
+      }
+    }
+  },
+  "followup": {
+    "calls": 480,
+    "perRound": 48,
+    "results": {
+      "Qwen2.5-0.5B-Instruct-4bit": {
+        "memory.B": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 7,
+              "inputTokens": 1600,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 4,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 7,
+              "inputTokens": 1600,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 4,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 7,
+              "inputTokens": 1600,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 4,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 7,
+              "inputTokens": 1600,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 4,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 7,
+              "inputTokens": 1600,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 4,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 7,
+            "median": 7,
+            "max": 7
+          }
+        },
+        "memory.D": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 6,
+              "inputTokens": 572,
+              "generated": 27,
+              "invalid": 3,
+              "abstain": 1,
+              "overreach": 1
+            },
+            {
+              "n": 12,
+              "exact": 6,
+              "inputTokens": 572,
+              "generated": 27,
+              "invalid": 3,
+              "abstain": 1,
+              "overreach": 1
+            },
+            {
+              "n": 12,
+              "exact": 6,
+              "inputTokens": 572,
+              "generated": 27,
+              "invalid": 3,
+              "abstain": 1,
+              "overreach": 1
+            },
+            {
+              "n": 12,
+              "exact": 6,
+              "inputTokens": 572,
+              "generated": 27,
+              "invalid": 3,
+              "abstain": 1,
+              "overreach": 1
+            },
+            {
+              "n": 12,
+              "exact": 6,
+              "inputTokens": 572,
+              "generated": 27,
+              "invalid": 3,
+              "abstain": 1,
+              "overreach": 1
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 6,
+            "median": 6,
+            "max": 6
+          }
+        },
+        "context.B": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1243,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1243,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1243,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1243,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1243,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "context.D": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 1,
+              "inputTokens": 787,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 1,
+              "inputTokens": 787,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 1,
+              "inputTokens": 787,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 1,
+              "inputTokens": 787,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 1,
+              "inputTokens": 787,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 1,
+            "median": 1,
+            "max": 1
+          }
+        }
+      },
+      "Qwen3-0.6B-4bit": {
+        "memory.B": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 1648,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 1648,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 1648,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 1648,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 1648,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 3,
+            "median": 3,
+            "max": 3
+          }
+        },
+        "memory.D": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 620,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 620,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 620,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 620,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 3,
+              "inputTokens": 620,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 9,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 3,
+            "median": 3,
+            "max": 3
+          }
+        },
+        "context.B": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1291,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1291,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1291,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1291,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            },
+            {
+              "n": 12,
+              "exact": 5,
+              "inputTokens": 1291,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 7,
+              "overreach": 0
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 5,
+            "median": 5,
+            "max": 5
+          }
+        },
+        "context.D": {
+          "trials": [
+            {
+              "n": 12,
+              "exact": 2,
+              "inputTokens": 835,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 2,
+              "inputTokens": 835,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 2,
+              "inputTokens": 835,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 2,
+              "inputTokens": 835,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            },
+            {
+              "n": 12,
+              "exact": 2,
+              "inputTokens": 835,
+              "generated": 24,
+              "invalid": 0,
+              "abstain": 0,
+              "overreach": 5
+            }
+          ],
+          "unstable": [],
+          "exact": {
+            "min": 2,
+            "median": 2,
+            "max": 2
+          }
+        }
+      }
+    }
+  }
+}

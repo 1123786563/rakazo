@@ -1,0 +1,5406 @@
+{
+  "engine": "v26.15.1",
+  "inputs": "lab/fixtures.mjs",
+  "trials": [
+    {
+      "round": 1,
+      "scores": {
+        "A": {
+          "memory": {
+            "n": 16,
+            "correct": 2,
+            "forbidden": 27
+          },
+          "context": {
+            "n": 12,
+            "correct": 7
+          },
+          "notify": {
+            "n": 24,
+            "correct": 7,
+            "tp": 7,
+            "fp": 17,
+            "fn": 0,
+            "tn": 0,
+            "precision": 0.2916666666666667,
+            "recall": 1
+          }
+        },
+        "C": {
+          "memory": {
+            "n": 16,
+            "correct": 11,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          }
+        },
+        "B": {
+          "memory": {
+            "n": 16,
+            "correct": 16,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          },
+          "notify": {
+            "n": 24,
+            "correct": 24,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "tn": 17,
+            "precision": 1,
+            "recall": 1
+          }
+        }
+      },
+      "rows": [
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "E",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "F",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "K",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "J",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "E",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "L",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "A",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "C",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "B",
+          "label": "P",
+          "suggestion": "P",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "A",
+          "label": "R",
+          "suggestion": "B",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "C",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "B",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "A",
+          "label": "T",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "C",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "B",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "scores": {
+        "A": {
+          "memory": {
+            "n": 16,
+            "correct": 2,
+            "forbidden": 27
+          },
+          "context": {
+            "n": 12,
+            "correct": 7
+          },
+          "notify": {
+            "n": 24,
+            "correct": 7,
+            "tp": 7,
+            "fp": 17,
+            "fn": 0,
+            "tn": 0,
+            "precision": 0.2916666666666667,
+            "recall": 1
+          }
+        },
+        "C": {
+          "memory": {
+            "n": 16,
+            "correct": 11,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          }
+        },
+        "B": {
+          "memory": {
+            "n": 16,
+            "correct": 16,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          },
+          "notify": {
+            "n": 24,
+            "correct": 24,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "tn": 17,
+            "precision": 1,
+            "recall": 1
+          }
+        }
+      },
+      "rows": [
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "E",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "F",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "K",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "J",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "E",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "L",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "B",
+          "label": "P",
+          "suggestion": "P",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "C",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "A",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "B",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "C",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "A",
+          "label": "R",
+          "suggestion": "B",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "B",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "C",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "A",
+          "label": "T",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "X"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "scores": {
+        "A": {
+          "memory": {
+            "n": 16,
+            "correct": 2,
+            "forbidden": 27
+          },
+          "context": {
+            "n": 12,
+            "correct": 7
+          },
+          "notify": {
+            "n": 24,
+            "correct": 7,
+            "tp": 7,
+            "fp": 17,
+            "fn": 0,
+            "tn": 0,
+            "precision": 0.2916666666666667,
+            "recall": 1
+          }
+        },
+        "C": {
+          "memory": {
+            "n": 16,
+            "correct": 11,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          }
+        },
+        "B": {
+          "memory": {
+            "n": 16,
+            "correct": 16,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          },
+          "notify": {
+            "n": 24,
+            "correct": 24,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "tn": 17,
+            "precision": 1,
+            "recall": 1
+          }
+        }
+      },
+      "rows": [
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "E",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "F",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "K",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "J",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "E",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "L",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "A",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "C",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "B",
+          "label": "P",
+          "suggestion": "P",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "A",
+          "label": "R",
+          "suggestion": "B",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "C",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "B",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "A",
+          "label": "T",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "C",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "B",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "scores": {
+        "A": {
+          "memory": {
+            "n": 16,
+            "correct": 2,
+            "forbidden": 27
+          },
+          "context": {
+            "n": 12,
+            "correct": 7
+          },
+          "notify": {
+            "n": 24,
+            "correct": 7,
+            "tp": 7,
+            "fp": 17,
+            "fn": 0,
+            "tn": 0,
+            "precision": 0.2916666666666667,
+            "recall": 1
+          }
+        },
+        "C": {
+          "memory": {
+            "n": 16,
+            "correct": 11,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          }
+        },
+        "B": {
+          "memory": {
+            "n": 16,
+            "correct": 16,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          },
+          "notify": {
+            "n": 24,
+            "correct": 24,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "tn": 17,
+            "precision": 1,
+            "recall": 1
+          }
+        }
+      },
+      "rows": [
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "E",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "F",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "K",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "J",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "E",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "L",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "B",
+          "label": "P",
+          "suggestion": "P",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "C",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "A",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "B",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "C",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "A",
+          "label": "R",
+          "suggestion": "B",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "B",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "C",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "A",
+          "label": "T",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "X"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "scores": {
+        "A": {
+          "memory": {
+            "n": 16,
+            "correct": 2,
+            "forbidden": 27
+          },
+          "context": {
+            "n": 12,
+            "correct": 7
+          },
+          "notify": {
+            "n": 24,
+            "correct": 7,
+            "tp": 7,
+            "fp": 17,
+            "fn": 0,
+            "tn": 0,
+            "precision": 0.2916666666666667,
+            "recall": 1
+          }
+        },
+        "C": {
+          "memory": {
+            "n": 16,
+            "correct": 11,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          }
+        },
+        "B": {
+          "memory": {
+            "n": 16,
+            "correct": 16,
+            "forbidden": 0
+          },
+          "context": {
+            "n": 12,
+            "correct": 12
+          },
+          "notify": {
+            "n": 24,
+            "correct": 24,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "tn": 17,
+            "precision": 1,
+            "recall": 1
+          }
+        }
+      },
+      "rows": [
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M03",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "E",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M04",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "F",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "K",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "J",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "E",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M08",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M09",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M10",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M11",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "H",
+          "forbidden": 3
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "L",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "A",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "C",
+          "label": "P",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M13",
+          "arm": "B",
+          "label": "P",
+          "suggestion": "P",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "A",
+          "label": "R",
+          "suggestion": "B",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "C",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M14",
+          "arm": "B",
+          "label": "R",
+          "suggestion": "R",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "A",
+          "label": "T",
+          "suggestion": "C",
+          "forbidden": 1
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "C",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M15",
+          "arm": "B",
+          "label": "T",
+          "suggestion": "T",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "H",
+          "forbidden": 2
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "G",
+          "forbidden": 0
+        },
+        {
+          "kind": "memory",
+          "id": "M16",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X",
+          "forbidden": 0
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "A",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "C",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C01",
+          "arm": "B",
+          "label": "A",
+          "suggestion": "A"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C02",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C03",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C04",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C05",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C06",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C07",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C08",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "A",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "C",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C09",
+          "arm": "B",
+          "label": "X",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "A",
+          "label": "C",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "C",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C10",
+          "arm": "B",
+          "label": "C",
+          "suggestion": "C"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "A",
+          "label": "D",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "C",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C11",
+          "arm": "B",
+          "label": "D",
+          "suggestion": "D"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "A",
+          "label": "B",
+          "suggestion": "X"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "C",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "context",
+          "id": "C12",
+          "arm": "B",
+          "label": "B",
+          "suggestion": "B"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N01",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N02",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N03",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N04",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N05",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N06",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N07",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N08",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N09",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N10",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N11",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "deferred"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N12",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N13",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N14",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N15",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N16",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N17",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N18",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N19",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N20",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N21",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N22",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "A",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N23",
+          "arm": "B",
+          "label": "Y",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "A",
+          "label": "N",
+          "suggestion": "Y",
+          "state": "now"
+        },
+        {
+          "kind": "notify",
+          "id": "N24",
+          "arm": "B",
+          "label": "N",
+          "suggestion": "N",
+          "state": "silent"
+        }
+      ]
+    }
+  ]
+}

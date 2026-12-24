@@ -1,0 +1,217 @@
+[
+  {
+    "round": 1,
+    "rows": [
+      {
+        "arm": "A",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "applied", "revision": "4", "phase": "stopped" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "stopped", "revision": "4", "generation": "4", "grant_epoch": "4" }
+      },
+      {
+        "arm": "B",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "stale" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "idle", "revision": "3", "generation": "3", "grant_epoch": "3" }
+      }
+    ]
+  },
+  {
+    "round": 2,
+    "rows": [
+      {
+        "arm": "B",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "stale" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "idle", "revision": "3", "generation": "3", "grant_epoch": "3" }
+      },
+      {
+        "arm": "A",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "applied", "revision": "4", "phase": "stopped" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "stopped", "revision": "4", "generation": "4", "grant_epoch": "4" }
+      }
+    ]
+  },
+  {
+    "round": 3,
+    "rows": [
+      {
+        "arm": "A",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "applied", "revision": "4", "phase": "stopped" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "stopped", "revision": "4", "generation": "4", "grant_epoch": "4" }
+      },
+      {
+        "arm": "B",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "stale" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "idle", "revision": "3", "generation": "3", "grant_epoch": "3" }
+      }
+    ]
+  },
+  {
+    "round": 4,
+    "rows": [
+      {
+        "arm": "B",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "stale" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "idle", "revision": "3", "generation": "3", "grant_epoch": "3" }
+      },
+      {
+        "arm": "A",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "applied", "revision": "4", "phase": "stopped" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "stopped", "revision": "4", "generation": "4", "grant_epoch": "4" }
+      }
+    ]
+  },
+  {
+    "round": 5,
+    "rows": [
+      {
+        "arm": "A",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "applied", "revision": "4", "phase": "stopped" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "stopped", "revision": "4", "generation": "4", "grant_epoch": "4" }
+      },
+      {
+        "arm": "B",
+        "receipts": [
+          { "code": "applied", "revision": "2", "phase": "paused" },
+          { "code": "replayed", "revision": "2", "phase": "paused" }
+        ],
+        "conflict": { "code": "idempotency_conflict" },
+        "denied": { "code": "not_found" },
+        "malformed": [
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" },
+          { "code": "invalid" }
+        ],
+        "resume": { "code": "applied", "revision": "3", "phase": "idle" },
+        "offline": { "code": "stale" },
+        "replay": { "code": "replayed", "revision": "2", "phase": "paused" },
+        "current": { "phase": "idle", "revision": "3", "generation": "3", "grant_epoch": "3" }
+      }
+    ]
+  }
+]

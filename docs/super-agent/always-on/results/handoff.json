@@ -1,0 +1,367 @@
+[
+  {
+    "round": 1,
+    "rows": [
+      {
+        "arm": "A",
+        "open": {
+          "count": 2,
+          "sources": 10
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "pause",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "leave",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "expire",
+            "state": "accepted",
+            "receipt": true
+          }
+        ]
+      },
+      {
+        "arm": "B",
+        "open": {
+          "count": 1,
+          "sources": 5
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "pause",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "leave",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "expire",
+            "state": "cancelled",
+            "receipt": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "round": 2,
+    "rows": [
+      {
+        "arm": "B",
+        "open": {
+          "count": 1,
+          "sources": 5
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "pause",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "leave",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "expire",
+            "state": "cancelled",
+            "receipt": false
+          }
+        ]
+      },
+      {
+        "arm": "A",
+        "open": {
+          "count": 2,
+          "sources": 10
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "pause",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "leave",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "expire",
+            "state": "accepted",
+            "receipt": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "round": 3,
+    "rows": [
+      {
+        "arm": "A",
+        "open": {
+          "count": 2,
+          "sources": 10
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "pause",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "leave",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "expire",
+            "state": "accepted",
+            "receipt": true
+          }
+        ]
+      },
+      {
+        "arm": "B",
+        "open": {
+          "count": 1,
+          "sources": 5
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "pause",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "leave",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "expire",
+            "state": "cancelled",
+            "receipt": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "round": 4,
+    "rows": [
+      {
+        "arm": "B",
+        "open": {
+          "count": 1,
+          "sources": 5
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "pause",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "leave",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "expire",
+            "state": "cancelled",
+            "receipt": false
+          }
+        ]
+      },
+      {
+        "arm": "A",
+        "open": {
+          "count": 2,
+          "sources": 10
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "pause",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "leave",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "expire",
+            "state": "accepted",
+            "receipt": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "round": 5,
+    "rows": [
+      {
+        "arm": "A",
+        "open": {
+          "count": 2,
+          "sources": 10
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "pause",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "leave",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "expire",
+            "state": "accepted",
+            "receipt": true
+          }
+        ]
+      },
+      {
+        "arm": "B",
+        "open": {
+          "count": 1,
+          "sources": 5
+        },
+        "transitions": [
+          {
+            "change": "none",
+            "state": "accepted",
+            "receipt": true
+          },
+          {
+            "change": "revoke",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "pause",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "leave",
+            "state": "cancelled",
+            "receipt": false
+          },
+          {
+            "change": "expire",
+            "state": "cancelled",
+            "receipt": false
+          }
+        ]
+      }
+    ]
+  }
+]

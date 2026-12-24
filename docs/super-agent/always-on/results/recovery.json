@@ -1,0 +1,1927 @@
+[
+  {
+    "round": 1,
+    "rows": [
+      {
+        "point": "receiving",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "receiving",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 2,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "deliver",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      }
+    ],
+    "locked": {
+      "during": 2,
+      "remaining": 1,
+      "handlers": 1
+    }
+  },
+  {
+    "round": 2,
+    "rows": [
+      {
+        "point": "receiving",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "receiving",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 2,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "deliver",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      }
+    ],
+    "locked": {
+      "during": 2,
+      "remaining": 1,
+      "handlers": 1
+    }
+  },
+  {
+    "round": 3,
+    "rows": [
+      {
+        "point": "receiving",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "receiving",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 2,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "deliver",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      }
+    ],
+    "locked": {
+      "during": 2,
+      "remaining": 1,
+      "handlers": 1
+    }
+  },
+  {
+    "round": 4,
+    "rows": [
+      {
+        "point": "receiving",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "receiving",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 2,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "deliver",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      }
+    ],
+    "locked": {
+      "during": 2,
+      "remaining": 1,
+      "handlers": 1
+    }
+  },
+  {
+    "round": 5,
+    "rows": [
+      {
+        "point": "receiving",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "receiving",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 0,
+          "received": 0,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": true,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 0,
+          "terminal": 0
+        }
+      },
+      {
+        "point": "accepted",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "ready",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 0,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 0,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 0,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 2,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "progress",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closing",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "running",
+          "checkpoint": 1,
+          "received": 1,
+          "applied": 0,
+          "observations": 1,
+          "messages": 0,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 0
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 1,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "recover",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 2,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "A",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 0,
+          "handled": []
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      },
+      {
+        "point": "closed",
+        "arm": "B",
+        "signal": "SIGKILL",
+        "before": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 0,
+          "backups": 1,
+          "fence": 1,
+          "terminal": 1
+        },
+        "retry": false,
+        "recovery": {
+          "expired": 0,
+          "advanced": 1,
+          "handled": [
+            {
+              "task": "deliver",
+              "changed": true
+            }
+          ]
+        },
+        "after": {
+          "phase": "idle",
+          "checkpoint": 2,
+          "received": 1,
+          "applied": 1,
+          "observations": 1,
+          "messages": 1,
+          "accepted": 1,
+          "backups": 0,
+          "fence": 1,
+          "terminal": 1
+        }
+      }
+    ],
+    "locked": {
+      "during": 2,
+      "remaining": 1,
+      "handlers": 1
+    }
+  }
+]
