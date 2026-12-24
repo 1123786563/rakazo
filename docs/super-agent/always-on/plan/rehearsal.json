@@ -33,6 +33,10 @@
       "exit": 1
     },
     {
+      "reason": "extra unreferenced export",
+      "exit": 1
+    },
+    {
       "reason": "wrong behavior",
       "exit": 1
     },
@@ -160,7 +164,7 @@
       {
         "name": "same",
         "id": "X0181",
-        "added": false
+        "added": true
       },
       {
         "name": "new-a",
@@ -180,7 +184,7 @@
       {
         "name": "same",
         "id": "X0181",
-        "added": true
+        "added": false
       }
     ],
     "unique": 3,

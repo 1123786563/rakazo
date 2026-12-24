@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
-import { compile, extend, hash, lanes, preflight, reviewer } from "./plan.mjs";
+import { compile, extend, hash, isDeveloper, lanes, preflight, reviewer } from "./plan.mjs";
 import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
 
 const own = (plan, id) => {
@@ -50,7 +50,23 @@ function assignments(plan, state, members) {
     (c) => current(state, c.id).status === "ready" && !missingDependencies(plan, state, c).length,
   );
   ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
-  return { ready, reserved, picks: matchCards(ready, free, minutes, reserved) };
+  const picks = matchCards(ready, free, minutes, reserved);
+  const continuations = new Map();
+  // Only continue the direct predecessor's files when every regular owner is busy.
+  for (const c of ready) {
+    if (state.has(c.id) || [...free.values()].some((roles) => roles.includes(c.lane))) continue;
+    for (const id of c.deps) {
+      const author = state.get(id).owner;
+      if (!free.has(author) || picks.has(author) || author === reviewer[c.lane]) continue;
+      const previous = own(plan, id);
+      if (previous.test !== c.test || !c.files.every((file) => previous.files.includes(file)))
+        continue;
+      picks.set(author, c);
+      continuations.set(author, id);
+      break;
+    }
+  }
+  return { ready, reserved, picks, continuations };
 }
 
 export function teamPreview({ plan, state, members }) {
@@ -69,6 +85,30 @@ export function teamPreview({ plan, state, members }) {
     Object.fromEntries(
       [...picks].map(([actor, c]) => [actor, { id: c.id, rev: current(state, c.id).rev }]),
     );
+  const claimed = Object.fromEntries(
+    rows.filter((r) => r.status === "claimed").map((r) => [r.owner, r.id]),
+  );
+  const attention = rows
+    .filter(
+      (r) =>
+        r.status === "blocked" || live.reserved.has(r.id) || (r.status === "review" && !r.local),
+    )
+    .sort((a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.id.localeCompare(b.id))
+    .map(({ id, owner, reviewer, rev, status, at, op }) => ({
+      id,
+      rev,
+      owner,
+      reviewer,
+      status,
+      op,
+      sinceUTC: at,
+      occupiedBy: claimed[owner],
+      waitingOnlyOnThis: plan.children.get(id).filter((child) => {
+        if (current(state, child).status !== "ready") return false;
+        const missing = missingDependencies(plan, state, own(plan, child));
+        return missing.length === 1 && missing[0] === id;
+      }),
+    }));
   return {
     token: hash(
       JSON.stringify([
@@ -80,15 +120,15 @@ export function teamPreview({ plan, state, members }) {
     ),
     total: plan.cards.length,
     registered: Object.fromEntries(members),
-    claimed: Object.fromEntries(
-      rows.filter((r) => r.status === "claimed").map((r) => [r.owner, r.id]),
-    ),
+    claimed,
+    attention,
     blocked: rows.filter((r) => r.status === "blocked").map((r) => r.id),
     inReview: rows.filter((r) => r.status === "review" && !r.local).map((r) => r.id),
     pendingCI: rows.filter((r) => r.local).length,
     accepted: rows.filter((r) => r.status === "accepted").length,
     ready: live.ready.map((c) => c.id),
     suggested: describe(live.picks),
+    continuations: Object.fromEntries(live.continuations),
     projected: describe(preview.picks),
     extra: preview.picks.size - live.picks.size,
     invite: [...expanded.keys()].filter((a) => !members.has(a)),
@@ -160,9 +200,11 @@ export function next(plan, state, actor, members = initialMembers()) {
   const waiting = [...state.values()]
     .filter((row) => row.owner === actor && row.status === "blocked")
     .map((row) => row.id);
-  const { picks, ready: available, reserved } = assignments(plan, state, members);
+  const { picks, ready: available, reserved, continuations } = assignments(plan, state, members);
   const eligible = (c) =>
-    roles.includes(c.lane) && (!reserved.has(c.id) || reserved.get(c.id) === actor);
+    reserved.has(c.id)
+      ? reserved.get(c.id) === actor
+      : roles.includes(c.lane) || picks.get(actor)?.id === c.id;
   const ready = available.filter(eligible).map((c) => c.id);
   const suggested = picks.get(actor)?.id ?? null;
   if (suggested) ready.unshift(...ready.splice(ready.indexOf(suggested), 1));
@@ -176,6 +218,7 @@ export function next(plan, state, actor, members = initialMembers()) {
     pendingCI,
     waiting,
     suggested,
+    continuation: continuations.get(actor),
     ready: mine ? [] : ready,
     card: item,
     requires: waitingOn ? missingDependencies(plan, state, waitingOn) : [],
@@ -265,7 +308,8 @@ export function transition(plan, state, request, members = initialMembers()) {
         owner !== inspector && members.get(inspector)?.includes(reviewer[card.lane]),
         "复核者须独立且已登记对应复核组",
       );
-      return { ...event, status: "claimed" };
+      const continuation = options.suggested === id ? options.continuation : undefined;
+      return { ...event, status: "claimed", ...(continuation ? { continuation } : {}) };
     }
     case "block":
     case "release":
@@ -382,13 +426,7 @@ export function openLedger(base, file) {
     return result;
   }
   function joinMember(actor, groups) {
-    assert(
-      typeof actor === "string" &&
-        /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(actor) &&
-        actor !== "PLAN" &&
-        !actor.startsWith("review-"),
-      "使用简短人员代号",
-    );
+    assert(isDeveloper(actor), "使用简短人员代号");
     assert(
       Array.isArray(groups) && groups.length && groups.every((g) => lanes.includes(g)),
       "指定一个或多个 A 至 E 工作组",

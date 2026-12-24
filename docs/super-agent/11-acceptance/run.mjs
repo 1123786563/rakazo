@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,6 +61,13 @@ function exercise() {
 }
 const gates = {
   contracts() {
+    const direct = json(lab + "baseline/serial.json");
+    const integrated = json(lab + "baseline/db.json");
+    assert.deepEqual([direct.total,direct.passed,direct.failed,direct.pending],[150,150,0,0]);
+    assert.deepEqual([integrated.files,integrated.total,integrated.passed],[13,150,150]);
+    assert.deepEqual(direct.files.map(f=>f.path).sort(),[...integrated.paths].sort());
+    assert.equal(new Set(integrated.paths).size,13);
+    assert.equal(direct.files.reduce((n,f)=>n+f.passed,0),150);
     const plan = layers(draft);
     assert.deepEqual(plan, [["A", "B", "C"], ["compare"], ["verify"], ["deliver"]]);
     const bad = structuredClone(draft);
@@ -77,7 +85,7 @@ const gates = {
       old.messages.map((m) => m.id),
       ["m1"],
     );
-    return "执行冻结类型、拓扑、旧消息与版本对照";
+    return "执行冻结类型、拓扑和版本对照，复核两种入口的数据库归档";
   },
   chat() {
     const bridge = json(lab + "bridge/exp-02.json");
@@ -130,6 +138,14 @@ const gates = {
     return "执行三种分支和迟到回传对照";
   },
   tools() {
+    const proof = json(lab + "connector/evidence/replicas.json");
+    assert.equal(proof.uncoordinated.refreshes, 2);
+    assert.equal(proof.withResourceLock.refreshes, 1);
+    assert.deepEqual(proof.withResourceLock.outcomes, ["success", "success"]);
+    assert.equal(proof.claims.afterExpiry, "acquired");
+    const cluster = json(lab+"connector/evidence/gateways.json");
+    assert.deepEqual([cluster.gateways,cluster.overlap,cluster.first,cluster.replaySame,cluster.changed,cluster.changedBindingAndReusedKey,cluster.wrongBinding,cluster.separateScope,cluster.afterRevoke],[2,409,200,true,409,409,403,200,401]);
+    assert.deepEqual(cluster.effects.map(([,owner])=>owner).sort(),["a","b"]);
     const delivery = json(lab + "computer/evidence/delivery.json");
     const guest = json(lab + "computer/evidence/envd.json");
     const service = json(lab + "connector/observed.json");
@@ -141,7 +157,7 @@ const gates = {
     assert.equal(service.sdkDefaultRetry.providerEffects, 2);
     assert.equal(service.denials.crossScope, 404);
     assert.equal(service.advanced.mastra.writesAfterReplay, 1);
-    return "核对真实服务实验归档，保留旧终端、新文件和重复写入反例。未启动 KVM 或外部 OAuth";
+    return "核对双网关、双解析器和客体归档。保留旧终端、新文件与重复写反例。未启动 KVM 或外部 OAuth";
   },
   recovery() {
     const trials = exercise();
@@ -163,6 +179,12 @@ const gates = {
     return "真实终止与恢复子进程，核对独立收件和数据库并发归档";
   },
   devices() {
+    const { results } = json(lab + "fusion/result.json");
+    assert(
+      results.first.stylexLayout && results.last.stylexLayout && !results.disabled.stylexLayout,
+    );
+    assert.equal(results.first.observations, results.last.observations);
+    assert.equal(results.first.cases.length, 7);
     const runs = json(lab + "surfaces/evidence/native.json");
     assert.deepEqual(
       runs.map((x) => x.writes),
@@ -193,7 +215,35 @@ const gates = {
     assert.equal(a.rakazo.afterRevoke, 0);
     assert.equal(a.noLookup.final, "uncertain");
     assert.equal(trials.find((t) => t.mode === "workers" && t.cut === "none").inbox, 1);
-    return "执行本地交付和六类拒交，核验五路重试。生产发布仍需独立签收";
+    const live = json(lab + "live/result.json");
+    const report = readFileSync(resolve(base, lab + "live/report.md"), "utf8");
+    assert.equal(createHash("sha256").update(report).digest("hex"), live.digest);
+    const records = json(lab + "assistant/sources.json");
+    const dates = [];
+    for (const source of records) {
+      const subset = live.generations.filter((item) => item.id === source.source);
+      assert.equal(subset.length, 1);
+      const fact = JSON.parse(subset[0].text);
+      assert.deepEqual(fact, { date: source.date, update: source.update });
+      assert.equal(
+        report.split(fact.date + " · " + fact.update + " [" + source.source + "]").length,
+        2,
+      );
+      dates.push(Date.parse(fact.date));
+    }
+    dates.sort((a, b) => a - b);
+    const intervals = dates.slice(1).map((day, i) => (day - dates[i]) / 86400000);
+    assert.deepEqual(intervals, live.days);
+    assert(report.includes(intervals.join(" 天和 ") + " 天"));
+    assert(live.reopened && live.payloadEmpty && live.emptySecondPass);
+    assert.deepEqual(
+      [live.receiverExit, live.requests, live.effects, live.idleModelCalls, live.recoveryRuns],
+      ["SIGKILL", 1, 1, 0, 1],
+    );
+    assert.equal(live.browser.cards.length, 1);
+    assert.equal(live.browser.cards[0][1], live.result.receipt);
+    assert.equal(live.piEvents.at(-1), "done");
+    return "执行本地交付和六类拒交，复核五路重试、联合报告、原始来源和收据。生产发布仍需独立签收";
   },
 };
 const tasks = json("09-tasks/tasks.json");

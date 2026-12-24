@@ -1,0 +1,24 @@
+{
+  "gateways": 2,
+  "store": "postgresql",
+  "provider": "local-fixture",
+  "overlap": 409,
+  "overlapCode": "idempotency_request_in_progress",
+  "first": 200,
+  "replaySame": true,
+  "changed": 409,
+  "changedBindingAndReusedKey": 409,
+  "wrongBinding": 403,
+  "separateScope": 200,
+  "afterRevoke": 401,
+  "effects": [
+    [
+      "one",
+      "a"
+    ],
+    [
+      "one",
+      "b"
+    ]
+  ]
+}

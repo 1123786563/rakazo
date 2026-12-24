@@ -24,6 +24,11 @@ function worktreeRoot() {
 }
 export const root = worktreeRoot();
 export const lanes = [..."ABCDE"];
+export const isDeveloper = (actor) =>
+  typeof actor === "string" &&
+  /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(actor) &&
+  actor !== "PLAN" &&
+  !actor.startsWith("review-");
 export const reviewer = { A: "C", B: "D", C: "E", D: "A", E: "B" };
 export const hash = (value) => createHash("sha256").update(value).digest("hex");
 export const read = (path) => readFileSync(join(dir, path), "utf8");

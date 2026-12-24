@@ -66,6 +66,7 @@ export function handoff({ plan, state, members }, actor) {
     pendingCI: queue.pendingCI.toSorted(),
     items,
     suggested: queue.suggested,
+    continuation: queue.continuation,
     ready,
     depends,
   };

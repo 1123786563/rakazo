@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { newlyUnreferenced } from "../../../../scripts/checks/no-unreferenced-exports.mjs";
 import { validateDatabase } from "./agents/pg.mjs";
 import { hash, root } from "./plan.mjs";
 
@@ -101,7 +102,21 @@ export function verifyChanges(card, base, cwd = root) {
   assert(typeof base === "string" && /^[a-f0-9]{40}$/.test(base), "缺少领取时的基线");
   const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
-  validateScope(card, (changed + added).split("\0").filter(Boolean));
+  const files = (changed + added).split("\0").filter(Boolean);
+  validateScope(card, files);
+  const sources = files.filter((file) => /\.(?:[cm]?js|[cm]?ts|tsx|jsx)$/.test(file));
+  if (!sources.some((file) => !file.includes(".test."))) return;
+  const prior = new Set(
+    git(cwd, "ls-tree", "-r", "-z", "--name-only", base, "--", ...sources).split("\0"),
+  );
+  const before = new Map(
+    sources.map((file) => [file, prior.has(file) ? git(cwd, "show", base + ":" + file) : ""]),
+  );
+  const entries = newlyUnreferenced(cwd, before);
+  assert(
+    !entries.length,
+    "本卡新增未引用导出，请移除多余导出或接入真实调用方 " + entries.join(" "),
+  );
 }
 
 export function verifyRevision(card, proof, cwd = root) {

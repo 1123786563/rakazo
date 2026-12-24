@@ -135,6 +135,13 @@ def validate_rows(data):
         need(t["scope"] in (INC,"upstream") and t["phase"] and t["priority"],"状态 "+k)
         need(all(str(t.get(a,"")).strip() for a in ("title","reason","contract","input","example","positive","negative","exception","output","commit")),"字段缺失 "+k)
         need(t["positive"]!=t["negative"] and len(t.get("steps",[]))>=3 and all(s.strip() for s in t["steps"]),"步骤与对照 "+k)
+        if t["scope"]==INC:
+            sample=t.get("sample")
+            need(isinstance(sample,dict) and set(sample)=={"given","then"} and isinstance(sample["given"],dict) and sample["given"],"样例不完整 "+k)
+            need("productionSigned" not in json_text(sample) or not sample["then"].get("productionSigned"),"合成样例越权 "+k)
+        else:
+            try:json.loads(t["input"])
+            except (ValueError,TypeError) as err:raise ValueError("上游样例格式 "+k) from err
         need(t["test"] in t["writes"] and len(t["writes"])==len(set(t["writes"])),"交付范围 "+k)
         for path in t["writes"]:
             need(not Path(path).is_absolute() and ".." not in Path(path).parts and "*" not in path and path.startswith(("apps/","packages/","infra/","pnpm-lock.yaml")),"文件越界 "+k)
@@ -239,7 +246,11 @@ def sources(data,rows):
         group=[rows[x] for x in a["cards"]]
         need((a["number"],a["title"],a["dependencyCodes"],a["minutes"])==(raw["number"],raw["title"],raw["deps"],sum(raw["costs"])),"上游变更 "+code)
         need({f for t in group for f in t["writes"]}=={raw["test"],*(w[1:] for w in raw["writes"])},"上游写集变化 "+code)
-        need(group[-1]["negative"]==raw["bad"] and group[-1]["positive"]==raw["good"],"上游反例变化 "+code)
+        if "groupChecks" in a:
+            need(a["groupChecks"]=={"good":raw["good"],"bad":raw["bad"]} and raw.get("existingTest") and not raw["writes"],"上游测试组变化 "+code)
+            need(all(t["mode"]=="anti" and t["test"]==raw["test"] and t["contract"]==raw["contract"] for t in group),"上游测试组越界 "+code)
+        else:
+            need(group[-1]["negative"]==raw["bad"] and group[-1]["positive"]==raw["good"],"上游反例变化 "+code)
     prev={t["id"]:t["title"] for f in (DIR/"specs").glob("[A-J].json") for t in json.loads(f.read_text())}
     need(prev=={t["id"]:t["title"] for t in data["legacy"]},"旧卡变动")
     for row in data["milestones"]:
@@ -320,6 +331,10 @@ def render_card(t,rows,data):
     tests="\n".join("- [ ] "+v for v in t["acceptance"])
     files="\n".join("- `"+v+"`" for v in t["writes"])
     commands="\n".join(t["verify"])
+    def code(v):
+        return chr(96)+json.dumps(v,ensure_ascii=False,separators=(",",":"))+chr(96)
+    demo_in="" if shadow else "\n\n场景输入　"+code(t["sample"]["given"])
+    demo_out="" if shadow else "\n\n应核对的值　"+code(t["sample"]["then"])
     body=f"""# {k} — {target}
 
 ## 基本信息
@@ -360,13 +375,13 @@ def render_card(t,rows,data):
 
 `{t['contract']}`
 
-合成输入片段　`{t['input']}`。完整身份与必填域沿用[夹具](../../06-contracts/fixtures.ts)。
+合成输入片段　`{t['input']}`。完整身份与必填域沿用[夹具](../../06-contracts/fixtures.ts)。{demo_in}
 
 ## 输出契约
 
 `{t['output']}`
 
-预期样本　{t['example']}
+预期样本　{t['example']}{demo_out}
 
 ## 实施步骤
 
@@ -383,7 +398,7 @@ def render_card(t,rows,data):
 
 ## 本地验证命令
 
-在仓库根目录、交付文件就绪后执行。加 `--describe` 可先查看底层命令。
+在仓库根目录、交付文件就绪后执行。加 `--describe` 查看底层命令，`--fixture` 提取[场景样本](../fixtures.md)。
 
 ```sh
 {commands}
@@ -424,12 +439,12 @@ def render(data):
 
 [任务与排期唯一数据源](tasks.json) · [每日安排](../10-plan/schedule.md) · [责任与复核](../10-plan/ownership.md) · [实施依赖](../10-plan/dependencies.md) · [试做](calibration.md) · [上游交接](upstream.md) · [旧稿逐项去向](legacy.md) · [校验说明](validation.md)
 
-每卡包含阅读、实现、测试、本地验证和提交。另排异人复核 15 分钟。所有时间为估算。[原型复播](../11-acceptance/overview.md)可在现有仓库执行，卡内实施命令在完成卡片后运行，缺少交付文件会明确失败。环境型卡先完成自动核对，再在获准环境取证。外部等待计入发布风险。
+每卡包含阅读、实现、测试、本地验证和提交。[场景样本](fixtures.md)可按卡号离线提取。另排异人复核 15 分钟。所有时间为估算。[原型复播](../11-acceptance/overview.md)可在现有仓库执行，卡内实施命令在完成卡片后运行，缺少交付文件会明确失败。环境型卡先完成自动核对，再在获准环境取证。外部等待计入发布风险。
 
 """
     intro+=table(["线","责任","增量","条件拆分","复核人"],[(a,data["owners"][a],sum(x["owner"]==a for x in inc),sum(x["owner"]==a and x["scope"]!=INC for x in rows.values()),ALL[(i+3)%10]) for i,a in enumerate(ALL)])
     for scope,label in [(INC,"增量实施"),("upstream","上游未交付时的条件拆分")]:
-        intro+=f"\n## {label}\n\n"
+        intro+=f"\n## {label}\n"
         for owner in ALL:
             subset=[x for x in rows.values() if x["scope"]==scope and x["owner"]==owner]
             intro+="\n### "+owner+" · "+data["owners"][owner]+"\n\n"
@@ -441,7 +456,7 @@ def render(data):
 
 基础 175 项截至 {data["upstreamFreeze"]["baseAt"]} 的只读采样，{counts['review']} 项在 review、{counts['claimed']} 项在 claimed、{counts['unseen']} 项未见事件。另按 {data["upstreamFreeze"]["extensionsAt"]} 的文件快照纳入 {counts["extension"]} 项增补，extension 只说明存在规格，未判断领取人。只保存业务短码与状态，不提取操作人。状态可以变化。按[在研台账](../always-on/plan/README.md)的最新证据验收，不能把待审当成已合入。本计划不写入该台账。
 
-每一行是一个交付边界。原始工时超过一小时，完整范围只计右侧拆分。预置正例、受限实现、故障反例和少量独立模型映射在同一原卡分支依序交接，只有整组通过后才能合入。读到已交付版本时直接核对接口与反例，删去该组剩余排期，沿用同一接口。若有人在做，等待原交付，禁止从本表另开竞争分支。新计划里原卡的后继依赖该组最后一张测试。
+每一行是一个交付边界。完整范围只计右侧拆分。X0178 仅补齐原数据库测试，私聊、所有者删除、空间删除和初始值各有一张独立断言卡。预置正例、受限实现、故障反例和少量独立模型映射在同一原卡分支依序交接，只有整组通过后才能合入。读到已交付版本时直接核对接口与反例，删去该组剩余排期，沿用同一接口。若有人在做，等待原交付，禁止从本表另开竞争分支。新计划里原卡的后继依赖该组最后一张测试。
 
 """+table(["原卡","当时状态","原分钟","小时拆分","拆后分钟"],[(f"[{code} {a['title']}](../../../{a['path']})",a["state"],a["minutes"],links(a["cards"],rows),sum(rows[k]["minutes"] for k in a["cards"])) for code,a in data["upstream"].items()]))
     doc("02-product/user-stories.md","# 可以被验收的用户故事\n\n每项先给出用户承诺。目标里程碑表示功能首次可用的阶段，严苛的环境核对可晚于该阶段。实施入口外还有[依赖图](../10-plan/dependencies.md)中的上游任务。\n\n"+table(["编号","用户需要","首个阶段","实施入口"],[(r["id"],r["story"],r["target"],refs(r["implementation"])) for r in data["requirements"]]))

@@ -4,9 +4,9 @@
   "arch": "arm64",
   "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
   "sameContainer": true,
-  "actors": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "F", "J"],
-  "distinct": 12,
-  "isolatedRows": 12,
-  "exit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+  "actors": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "F", "J", "dev-next", "Dev-next"],
+  "distinct": 14,
+  "isolatedRows": 14,
+  "exit": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
   "retained": 0
 }

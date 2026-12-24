@@ -59,3 +59,21 @@ x=docs/super-agent/07-experiments
 node "$x/postgres/shared.mjs" H node --import tsx "$x/connector/replicas.mjs" "$source_dir" > .tmp/sa-replicas.json
 node "$x/verify-json.mjs" "$x/connector/evidence/replicas.json" .tmp/sa-replicas.json
 ```
+
+## 双 HTTP 网关共享同一数据库
+
+[源码](connector/gateways.mjs)和[两轮一致的结果](connector/evidence/gateways.json)。同一份上游检出、Node 26.15.1、PostgreSQL 18.7。两个独立 Node 子进程各自通过 createConnectorRuntime 实例化网关并用 Hono 提供回环 HTTP 入口。进程各有自己的数据目录和连接池，共用一次性迁移库、加密参数、运行凭据存储与动作记录。两个测试租户分别在不同进程注册连接和令牌。合成提供方只会通过 IPC 登记动作，不连外网。这里的关键判据是接收动作次数、身份和返回内容，不能以 HTTP 200 数量验收。
+
+- 甲经一号网关写入，在提供方暂挂时二号返回 409 和 idempotency_request_in_progress。放行后首请求 200。换网关重放得到相同回执，没有新增效果。改变参数返回 409。
+- 初次运行曾期望错误连接返回 403，却观察到 409。保留这个反例并拆成两种输入。沿用已用动作号且更换绑定时为 409。全新动作号配错误绑定才是 403。客户端不能根据 409 推断连接仍有权限。
+- 乙以自己的连接和相同动作号独立执行成功。两位各生效一次。一号撤销甲的令牌，二号持旧令牌即使请求已有回执也返回 401。
+- 两次全新启动结果一致。此处覆盖真实 HTTP 网关进程和本地 PostgreSQL，使用上游运行时 API 和测试接收者。上一组凭据轮换在独立解析器而非这两个 HTTP 请求内。尚缺真实 OAuth 服务、供应商回执、网络分区、数据库故障切换以及生产部署。SDK 自动重试和时间窗外的重复效果风险依旧存在。
+
+```sh
+set -eu
+p=docs/super-agent/07-experiments
+mkdir -p .tmp
+out=$(mktemp -d .tmp/sa-gateway.XXXXXXXX)
+node "$p/postgres/shared.mjs" H node --import tsx "$p/connector/gateways.mjs" "$source_dir" > "$out/result.json"
+node "$p/verify-json.mjs" "$p/connector/evidence/gateways.json" "$out/result.json"
+```

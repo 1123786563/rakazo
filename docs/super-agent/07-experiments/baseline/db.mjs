@@ -28,6 +28,7 @@ const test = spawnSync(
       HOME: process.env.HOME,
       TZ: "UTC",
       CI: "1",
+      RAKAZO_ENV_FILE: "none",
       NO_COLOR: "1",
       VITEST_MAX_WORKERS: "2",
     },

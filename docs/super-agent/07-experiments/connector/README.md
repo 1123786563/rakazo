@@ -43,3 +43,5 @@ bash "$experiments/connector/replay.sh" "$assets" "$bridge"
 | [upstream.log 的本次副本](evidence/upstream.txt) | 刷新、幂等、Trigger 和租户隔离四组上游 Vitest。最多两个 worker。                                                                                                                                               |
 
 仅复跑原有 headless 路径时执行 `node "$experiments/connector/probe.mjs" "$source_dir" "$sdk"`。独立目录中的临时数据库和监听器在退出时关闭和清理。默认重试和过期后的重复写入是刻意保留的反例。
+
+[双进程令牌刷新与双 HTTP 网关](../EXP-09.md)另用同一个 source_dir 和每次独立的临时 PostgreSQL 库。前者验证绑定锁，后者验证共享数据库时的请求、幂等冲突、作用域与跨副本撤销。它们不依赖外部真实授权。

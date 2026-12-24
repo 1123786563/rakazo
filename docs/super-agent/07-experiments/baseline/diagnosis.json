@@ -1,0 +1,54 @@
+{
+  "postgres-suites": {
+    "failure": "AssertionError: Not all model fixture steps were consumed",
+    "deniedBeforeModel": null,
+    "retainedFailLines": 1
+  },
+  "postgres-suites2": {
+    "failure": "AssertionError: Not all model fixture steps were consumed",
+    "deniedBeforeModel": null,
+    "retainedFailLines": 5
+  },
+  "env-pi": {
+    "counts": [
+      "Test Files  2 failed (2)",
+      "Tests  5 failed (5)"
+    ],
+    "failure": "AssertionError: Not all model fixture steps were consumed",
+    "deniedBeforeModel": null
+  },
+  "env-scripted": {
+    "counts": [
+      "Test Files  2 failed (2)",
+      "Tests  5 failed (5)"
+    ],
+    "failure": "AssertionError: Not all model fixture steps were consumed",
+    "deniedBeforeModel": null
+  },
+  "traced": {
+    "counts": [
+      "Test Files  2 failed (2)",
+      "Tests  5 failed (5)"
+    ],
+    "failure": "AssertionError: Not all model fixture steps were consumed",
+    "deniedBeforeModel": 5,
+    "reason": "Subscribe in Billing to keep running bots."
+  },
+  "syntheticControls": {
+    "base": 5,
+    "copies": 5,
+    "parallel": 5,
+    "all": 5,
+    "keys": 5,
+    "urls": 5,
+    "other": 5,
+    "control": 5
+  },
+  "isolatedHarness": {
+    "RAKAZO_ENV_FILE": "none",
+    "runs": 2,
+    "identical": true,
+    "passed": 150,
+    "failed": 0
+  }
+}

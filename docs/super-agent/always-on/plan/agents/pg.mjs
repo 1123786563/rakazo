@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { hash, isDeveloper } from "../plan.mjs";
 
 const name = "rakazo-always-on-pg";
 const port = "5541";
@@ -27,10 +28,23 @@ const sql = (statement) =>
   );
 const exists = (db) => sql("SELECT 1 FROM pg_database WHERE datname = '" + db + "'") === "1";
 
+function ownerKey(actor) {
+  assert(isDeveloper(actor), "请使用领取人代号");
+  return /^[A-J]$/.test(actor) ? actor.toLowerCase() : "x" + hash(actor).slice(0, 12);
+}
+
+export function temporaryDatabase(actor) {
+  const key = ownerKey(actor);
+  // Keep 41 ASCII bytes for both formats. The test harness needs the remaining 22 for copies.
+  return "rakazo_" + key + "_" + randomBytes(key.length === 1 ? 16 : 10).toString("hex");
+}
+
 export function validateDatabase(value, actor) {
   assert(value, "数据库卡请用 pg.mjs <开发代号> run 执行，禁止另起 PostgreSQL 容器");
   const parsed = URL.parse(value);
-  const match = parsed && /^\/rakazo_([a-j])_[a-f0-9]{32}$/.exec(parsed.pathname);
+  const match =
+    parsed &&
+    /^\/rakazo_(?:([a-j])_[a-f0-9]{32}|(x[a-f0-9]{12})_[a-f0-9]{20})$/.exec(parsed.pathname);
   assert(
     match &&
       parsed.protocol === "postgres:" &&
@@ -38,8 +52,8 @@ export function validateDatabase(value, actor) {
       parsed.port === port &&
       !parsed.search &&
       !parsed.hash &&
-      (!actor || actor === match[1].toUpperCase()),
-    "使用共享 PostgreSQL 的本人独立测试库 rakazo_<代号>_<32位十六进制标识>",
+      (actor === undefined || ownerKey(actor) === (match[1] ?? match[2])),
+    "使用共享 PostgreSQL 的本人独立测试库，请检查 pgOwner",
   );
   return value;
 }
@@ -107,9 +121,9 @@ function create(db) {
   sql('CREATE DATABASE "' + db + '" OWNER "' + user + '"');
 }
 
-function run(database, command, args) {
+function run(actor, command, args) {
   assert(command, "用法 pg.mjs 人员 run 命令 参数...");
-  const db = database + "_" + randomUUID().replaceAll("-", "");
+  const db = temporaryDatabase(actor);
   create(db);
   try {
     const value = url(db);
@@ -141,8 +155,8 @@ function run(database, command, args) {
 
 function main([actor, op = "env", command, ...args]) {
   assert(
-    /^[A-J]$/.test(actor) && ["start", "env", "reset", "status", "run"].includes(op),
-    "用法 pg.mjs 人员(A-J) [start|env|reset|status|run 命令 参数...]",
+    isDeveloper(actor) && ["start", "env", "reset", "status", "run"].includes(op),
+    "用法 pg.mjs 领取人代号 [start|env|reset|status|run 命令 参数...]",
   );
   start();
   if (op === "status") {
@@ -151,8 +165,8 @@ function main([actor, op = "env", command, ...args]) {
     );
     return;
   }
-  const database = "rakazo_" + actor.toLowerCase();
-  if (op === "run") return run(database, command, args);
+  if (op === "run") return run(actor, command, args);
+  const database = "rakazo_" + ownerKey(actor);
   if (op === "reset") sql('DROP DATABASE IF EXISTS "' + database + '"');
   if (!exists(database)) {
     try {

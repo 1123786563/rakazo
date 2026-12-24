@@ -81,6 +81,7 @@ try {
   ])
     copy(join(lab, name));
   for (const c of plan.cards) copy(join(lab, "../08-tasks", bookPath(c)));
+  copy("scripts/checks/no-unreferenced-exports.mjs");
   copy(join(lab, "../08-tasks/index.md"));
   const inputs = new Set(
     plan.cards.flatMap((c) => [
@@ -241,13 +242,16 @@ it("rejects a different cap or thread",()=>{
   expect(intent(first)).not.toEqual(intent({...first,budgetSelection:{capMicros:"11"}}));
   expect(intent(first)).not.toEqual(intent({...first,threadId:"t2"}));
 });`;
-  put(first.files[0], implementation.replace("...value, ", "...value, budgetSelection:null, "));
   put(first.test, spec);
+  put(first.files[0], implementation + "\nexport type UnusedFixtureType = 1;");
+  deny("extra unreferenced export", /新增未引用导出/, ...submit);
+  put(first.files[0], implementation.replace("...value, ", "...value, budgetSelection:null, "));
   deny("wrong behavior", /AssertionError|expected .*not to/, ...submit);
   put(first.files[0], implementation);
   put(first.test, spec.replace('it("rejects', 'it.skip("rejects'));
   deny("skipped control", /跳过|正反例/, ...submit);
   put(first.test, spec);
+  assert.equal(run("check-changes", "A01").base, base);
   const submitted = await duringTest(submit, "H", "A", "dependent");
   assert.equal(submitted.saved.run.passed, 2);
   const atReview = five();

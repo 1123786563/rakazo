@@ -10,6 +10,11 @@ const cwd = resolve(dir, "../../..");
 const data = JSON.parse(readFileSync(resolve(dir, "tasks.json"), "utf8"));
 const task = data.tasks.find((item) => item.id === process.argv[2]);
 assert(task, "请提供 tasks.json 中存在的 TASK 编号");
+if (process.argv.includes("--fixture")) {
+  const trial=task.sample ?? { given: JSON.parse(task.input), then: task.example };
+  console.log(JSON.stringify({id:task.id,contract:task.contract,...trial,negative:task.negative,requires:task.requires||null,production:"NOT_VERIFIED"},null,2));
+  process.exit(0);
+}
 const pg = task.commandKind === "postgres";
 const spec = task.test;
 assert(/^(apps|packages)\/[-\w./]+$/.test(spec) && !spec.includes(".."));
@@ -39,6 +44,7 @@ assert(existsSync(resolve(cwd, spec)), "交付文件尚未实现，不能签收"
 const env = {
   ...process.env,
   CI: "1",
+  RAKAZO_ENV_FILE: "none",
   NO_COLOR: "1",
   VERIFY_PROVIDERS: "",
   CI_POSTGRES_URL: "",

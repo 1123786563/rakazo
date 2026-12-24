@@ -97,6 +97,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     "history",
     "list",
     "show",
+    "check-changes",
     "verify",
     "check",
     "export",
@@ -169,10 +170,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         actor ? handoff(snapshot, actor) : [...members.keys()].map((a) => handoff(snapshot, a)),
       );
     const live = (code) => lookup(plan, code);
-    const pgOwner = (card) => {
-      const owner = state.get(card.id)?.owner;
-      return /^[A-J]$/.test(owner) ? owner : card.lane;
-    };
+    const pgOwner = (card) => state.get(card.id)?.owner ?? card.lane;
     if (op === "check") {
       const available = extend(base, onDisk(base));
       const c = lookup(available, actor);
@@ -223,6 +221,12 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       return;
     }
     if (op === "export") return print({ file: publish(plan, live(actor)) });
+    if (op === "check-changes") {
+      const card = live(actor);
+      const { base } = current(state, card.id);
+      verifyChanges(card, base);
+      return print({ id: card.id, base, check: "scope and new unreferenced exports only" });
+    }
     if (op === "verify") {
       const card = live(actor);
       return print(verify(card, root, pgOwner(card)));

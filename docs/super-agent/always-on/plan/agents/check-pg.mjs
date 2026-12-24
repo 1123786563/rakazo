@@ -12,7 +12,7 @@ import { expansion, initialMembers } from "../team.mjs";
 import { validateDatabase } from "./pg.mjs";
 
 const { Client } = createRequire(join(root, "packages/db/package.json"))("pg");
-const actors = [...initialMembers().keys(), ...expansion.keys(), "F", "J"];
+const actors = [...initialMembers().keys(), ...expansion.keys(), "F", "J", "dev-next", "Dev-next"];
 const wrapper = join(import.meta.dirname, "pg.mjs");
 const instance = () =>
   execFileSync("docker", ["inspect", "--format", "{{.Id}}", "rakazo-always-on-pg"], {
@@ -77,7 +77,10 @@ async function main() {
     for (const result of outcome) if (result.status === "rejected") throw result.reason;
     assert.equal(new Set(databases).size, actors.length);
     assert.equal(before, instance());
-    for (const db of databases) assert(/^rakazo_[a-j]_[a-f0-9]{32}$/.test(db));
+    for (const db of databases) {
+      assert.equal(db.length, 41);
+      assert(/^rakazo_[a-z0-9]+_[a-f0-9]+$/.test(db));
+    }
     const query =
       "SELECT count(*) FROM pg_database WHERE left(datname,41) IN (" +
       databases.map((db) => "'" + db + "'").join(",") +

@@ -60,7 +60,8 @@ run_board check "$id"
 1. **兼容旧版 `check` 数组。** 列出的卡由你复核。即使自己的卡在 `review` 也要处理。先把当前改动安全保留在自己的分支，复验时使用被验收者提交的干净副本。不要在有未保存改动的工作目录切换提交。
 2. 本人已有 `claimed` 时从实际代码和最新记录续做，禁止重复领取。本人卡在 `review` 时先做独立复核，查看是否被退回。独立复验通过但缺 CI 时按[交接流程](../README.md#交接与等待)执行 `review-local`。查看 `pendingCI`，继续复核或领取就绪的后继或独立卡。
 3. 空闲时只从 `ready` 选择一张。先处理本人退回，再采用 `suggested`。同一快照每卡只推荐一人。建议为空而 `ready` 仍有卡时，另一位可能正准备领取，先读实时状态。先检查 handoff 的 prerequisites，核对前置独立复核或正式验收记录及其提交已包含在本轮开发基线，再在干净的独立任务分支上运行下方领取命令。排期只给建议，不按编号猜下一张。领取冲突就重读 `next`，不得抢卡。
-4. 核对 `waiting` 中的卡。如果阻塞条件已解除，由本人 `resume` 后按新版本重新领取。没有就绪卡时，依据 `requires` 找出缺的依赖及其持有者。不能擅自宣布前置完成。
+4. `continuation` 有值时，可接续自己已通过的前置卡。原组满员且本卡没有新增写入范围时才有此项。读本卡的完整任务书、另外的前置与合入顺序。按最新版本领取，原有独立审核要求保持不变。
+5. 核对 `waiting` 中的卡。如果阻塞条件已解除，由本人 `resume` 后按新版本重新领取。没有就绪卡时，依据 `requires` 找出缺的依赖及其持有者。不能擅自宣布前置完成。
 
 ```sh
 run_board claim "$me" "$id" "$rev"
@@ -75,6 +76,7 @@ run_board history "$id"
 - 按卡片先运行第 10 节命令。所有数据库命令按下方[单容器步骤](#共享-postgresql)包装。执行下列检查。Web 和 Electron E2E 留给 CI。记录命令、用例数、失败和跳过项。预检、模拟记录、旧测试通过都不能替代本卡正反例。
 
 ```sh
+run_board check-changes "$id"
 run_board verify "$id"
 pnpm checks
 pnpm lint
@@ -82,6 +84,8 @@ pnpm check
 git diff --check
 git status --short
 ```
+
+通过数和失败数相同时也要比较具体报错。单卡 `check-changes` 会与领取基线比较范围和本卡新增未引用导出，送验时自动再查。数据库卡的 `verify` 与 `submit` 用下方 `run_pg` 命令。
 
 检查本卡文件后，仅将本卡变更提交到自己的本地任务分支。记录 `git rev-parse HEAD`。提交前后工作内容必须一致。按[验收手册](../acceptance.md)准备 `.tmp/<本人>-<卡号>-submit.json`。在规定的 `minutes`、`normal`、`fault`、`control` 外，附上 `head` 的完整 40 位提交号、`base` 和 `suite` 测试文件。这样复核人能通过共享台账找到提交。不要写凭据、私人路径或外部地址。
 
@@ -131,6 +135,8 @@ run_pg node "$plan/board.mjs" submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.jso
 # 仅独立审核人在自己的干净审核工作树执行下行。先按简报重设 pg_owner、reviewer、id、rev。
 run_pg node "$plan/board.mjs" review-local "$reviewer" "$id" "$rev" ".tmp/$reviewer-local.json"
 ```
+
+新增人员也使用自己的完整代号。例如在台账登记 `join dev-next A,B` 后，使用 `pg.mjs dev-next run`。代号区分大小写。临时库名称统一为 41 个 ASCII 字节，给测试框架的副本后缀留 22 字节。A 至 J 沿用原前缀，其他代号转成固定长度的摘要。复核人按简报使用领取人的代号，不能用审核身份代替。
 
 包装器同时设置 `CI_POSTGRES_URL` 和 `RAKAZO_BOARD_POSTGRES_URL`。进程正常退出或返回失败时，只清理本次随机库和测试框架派生的副本。机器断电、强杀、未释放的连接可能留下临时库。先查所属任务、连接和日志，不批量删库，不重置他人数据。不要删除容器或卷。
 

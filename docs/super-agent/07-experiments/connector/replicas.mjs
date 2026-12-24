@@ -77,10 +77,9 @@ if (actor) {
     process.disconnect();
   }
 } else {
-  assert.equal(
-    execFileSync("git", ["-C", source, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-    "547ce63b89c22b91f08e98742d0bb8e3e7278e1b",
-  );
+  const head=execFileSync("git", ["-C", source, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  assert(["547ce63b89c22b91f08e98742d0bb8e3e7278e1b","2427a2bbaef6a1bb9d283dd15c9ae5278934c381"].includes(head));
+  execFileSync("git",["-C",source,"diff","--quiet","HEAD","--","src","migrations"]);
   await migratePostgresRuntimeDatabase({ connectionString: dbUrl });
   const first = await PostgresRuntimeDatabase.open(dbUrl, { poolMax: 2 });
   const second = await PostgresRuntimeDatabase.open(dbUrl, { poolMax: 2 });
