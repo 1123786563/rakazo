@@ -82,6 +82,33 @@ function zoneOf(zone: string): string {
   }
 }
 
+/** The minute of the local day of a wall-clock time, as `wallTime` states it. */
+function minuteOfDay(wall: number): number {
+  const local = new Date(wall);
+  return local.getUTCHours() * 60 + local.getUTCMinutes();
+}
+
+/** Whether a minute of the local day falls in the window; `start > end` is a window across midnight. */
+function insideWindow(window: { start: number; end: number }, minute: number): boolean {
+  const { start, end } = window;
+  return start < end
+    ? minute >= start && minute < end
+    : start > end
+      ? minute >= start || minute < end
+      : false;
+}
+
+/**
+ * The instant a deferral names, as text that reads back as that same instant. The primitive states
+ * a zone's offset in whole minutes, so where the offset has seconds (Monrovia until 1972) its text
+ * lands that fraction of a minute away from the instant: move the printed reading by as much.
+ */
+function deferredTime(until: number, zone: string): string {
+  const text = offsetDateTime(new Date(until), zone);
+  const drift = until - Date.parse(text);
+  return drift === 0 ? text : offsetDateTime(new Date(until + drift), zone);
+}
+
 /**
  * What to do with one proposed notice: send it now, defer it to the end of quiet hours in the
  * audience's zone, or suppress it. `suppress` is the "silent" outcome other modules persist.
@@ -116,23 +143,30 @@ export function decideNotice(
   if (read >= result) return { kind: "suppress", reason: "read" };
   if (!hours) return { kind: "send" };
 
-  const local = new Date(wallTime(now.getTime(), hours.zone));
-  const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
   const { start, end, zone } = hours;
-  const inside =
-    start < end
-      ? minute >= start && minute < end
-      : start > end
-        ? minute >= start || minute < end
-        : false;
-  if (!inside) return { kind: "send" };
+  const window = { start, end };
+  const localWall = wallTime(now.getTime(), zone);
+  const minute = minuteOfDay(localWall);
+  if (!insideWindow(window, minute)) return { kind: "send" };
 
-  const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const localDay = new Date(localWall);
+  const midnight = Date.UTC(
+    localDay.getUTCFullYear(),
+    localDay.getUTCMonth(),
+    localDay.getUTCDate(),
+  );
   const targetWall = midnight + (minute < end ? 0 : DAY_MS) + end * 60_000;
   // Clocks going back repeat the end reading: the offset in force now selects the occurrence
   // still ahead. Clocks going forward skip it, and the primitive then returns the end of the gap.
   const current = targetWall - (wallTime(now.getTime(), zone) - now.getTime());
-  const until =
+  let until =
     wallTime(current, zone) === targetWall ? current : instantOfWallTime(targetWall, zone);
-  return { kind: "defer", until: offsetDateTime(new Date(until), zone) };
+  // A skipped end reading can land still inside the window. The notice then waits for the end
+  // reading of the next day, and of each further day a clock change skips the same way.
+  let wall = targetWall;
+  while (insideWindow(window, minuteOfDay(wallTime(until, zone)))) {
+    wall += DAY_MS;
+    until = instantOfWallTime(wall, zone);
+  }
+  return { kind: "defer", until: deferredTime(until, zone) };
 }

@@ -31,6 +31,12 @@ function refusal(run: () => unknown): TypeError {
   throw new Error("The decision was made");
 }
 
+/** The time a deferred decision names, failing the test when the notice was not deferred. */
+function deferredUntil(decision: NoticeDecision): string {
+  if (decision.kind !== "defer") throw new Error(`Not deferred: ${decision.kind}`);
+  return decision.until;
+}
+
 afterEach(() => {
   delete process.env.TZ;
 });
@@ -259,6 +265,69 @@ describe("decideNotice", () => {
       kind: "defer",
       until: "2026-11-01T01:30:00-05:00",
     });
+  });
+
+  it("waits for the next end reading outside the window when a clock change skips that reading", () => {
+    const skipped = [
+      // 01:30 in Berlin on the morning the clocks jump from 02:00 to 03:00, so 02:15 never comes.
+      {
+        quiet: { start: "02:45", end: "02:15", zone: "Europe/Berlin" },
+        at: "2026-03-29T00:30:00Z",
+        until: "2026-03-30T02:15:00+02:00",
+      },
+      // 23:30 in Apia on 29 December 2011: the islands cross the date line, so 30 December
+      // never comes.
+      {
+        quiet: { start: "22:00", end: "07:00", zone: "Pacific/Apia" },
+        at: "2011-12-30T09:30:00Z",
+        until: "2011-12-31T07:00:00+14:00",
+      },
+    ];
+    for (const { quiet, at, until: text } of skipped) {
+      const now = new Date(at);
+      const decision = decideNotice(subscribed, granted, "1", quiet, changed, now);
+
+      expect(decision, quiet.zone).toStrictEqual({ kind: "defer", until: text });
+      const until = new Date(text);
+      expect(until.getTime(), quiet.zone).toBeGreaterThan(now.getTime());
+      // The first deferral already leaves the window: a second decision at that instant sends.
+      expect(
+        decideNotice(subscribed, granted, "1", quiet, changed, until),
+        quiet.zone,
+      ).toStrictEqual({ kind: "send" });
+    }
+  });
+
+  it("keeps a window whose end reading exists on the day the clocks change on that same day", () => {
+    const berlin: QuietHours = { start: "22:00", end: "07:00", zone: "Europe/Berlin" };
+    const now = new Date("2026-03-29T00:30:00Z");
+    const decision = decideNotice(subscribed, granted, "1", berlin, changed, now);
+
+    expect(decision).toStrictEqual({ kind: "defer", until: "2026-03-29T07:00:00+02:00" });
+    expect(
+      decideNotice(subscribed, granted, "1", berlin, changed, new Date(deferredUntil(decision))),
+    ).toStrictEqual({ kind: "send" });
+  });
+
+  it("reads a deferred time back as the instant the window ends where a zone's offset has seconds", () => {
+    // Monrovia kept UTC-00:44:30 until 1972, Dublin UTC-00:25:21 until 1916 and Calcutta
+    // UTC+05:21:10 until 1941: the minute offset the text carries rounds either way.
+    const zones = [
+      { zone: "Africa/Monrovia", now: "1971-12-01T02:30:00Z", end: "1971-12-01T07:44:30Z" },
+      { zone: "Europe/Dublin", now: "1910-06-01T02:30:00Z", end: "1910-06-01T07:25:21Z" },
+      { zone: "Asia/Kolkata", now: "1890-05-31T20:30:00Z", end: "1890-06-01T01:38:50Z" },
+    ];
+    for (const { zone, now, end } of zones) {
+      const quiet: QuietHours = { start: "22:00", end: "07:00", zone };
+      const until = new Date(
+        deferredUntil(decideNotice(subscribed, granted, "1", quiet, changed, new Date(now))),
+      );
+
+      expect(until.getTime(), zone).toBe(Date.parse(end));
+      expect(decideNotice(subscribed, granted, "1", quiet, changed, until), zone).toStrictEqual({
+        kind: "send",
+      });
+    }
   });
 
   it("reads the clock in the audience's zone, not the host's", () => {
