@@ -10,12 +10,14 @@ const WHOLE_MICROS = /^(0|[1-9][0-9]{0,18})$/;
 const MAX_MICROS = 9223372036854775807n;
 
 const unique = <T>(values: T[]): T[] => [...new Set(values)];
-// Zod still runs a refinement after an earlier check failed, so this takes any value and never throws.
+// Zod runs this only for strings, and BigInt throws on anything but whole digits, so test first.
 const wholeMicros = () =>
-  z.string().refine((value) => {
-    if (typeof value !== "string" || !WHOLE_MICROS.test(value)) return false;
-    return BigInt(value) <= MAX_MICROS;
-  }, "Use whole micros from 0 to 9223372036854775807");
+  z
+    .string()
+    .refine(
+      (value) => WHOLE_MICROS.test(value) && BigInt(value) <= MAX_MICROS,
+      "Use whole micros from 0 to 9223372036854775807",
+    );
 
 /** The wire shape of a create request. It checks shape only; `normalizeCreateGoal` adds the capability check. */
 export const CreateGoalInputSchema = z.strictObject({

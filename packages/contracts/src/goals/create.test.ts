@@ -162,6 +162,20 @@ describe("creating a delegated goal intent", () => {
     expect(draft).toEqual(before);
   });
 
+  it("refuses empty or NUL-bearing source and recipient ids", () => {
+    const before = copyOfDraft();
+    for (const id of ["", "p\u0000q"]) {
+      expect(() => normalizeCreateGoal({ ...draft, sourceSelections: [id] }, [])).toThrow(ZodError);
+      expect(() =>
+        normalizeCreateGoal(
+          { ...draft, policySelection: { mode: "read", outbound: { recipients: [id] } } },
+          ["outbound"],
+        ),
+      ).toThrow(ZodError);
+    }
+    expect(draft).toEqual(before);
+  });
+
   it("requires an explicit budget and a real time zone with a 24-hour local time", () => {
     for (const zone of ["UTC+8", "+08:00", "Mars/Olympus", ""]) {
       expect(() => normalizeCreateGoal({ ...draft, schedule: { zone, at: "09:00" } }, [])).toThrow(
