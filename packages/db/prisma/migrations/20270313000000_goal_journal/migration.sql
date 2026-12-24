@@ -30,17 +30,15 @@ CREATE TRIGGER goal_journal_no_update BEFORE UPDATE ON "goal_journal"
     FOR EACH ROW EXECUTE FUNCTION goal_journal_append_only();
 
 ALTER TABLE "goal_journal" ENABLE ROW LEVEL SECURITY;
--- A receipt is read and appended by a system context, and by the request role for exactly as long
--- as it may read the goal: the policies on goals hold the member, the Space and the chat anchor.
--- No policy covers UPDATE or DELETE, so nothing on the runtime login rewrites or removes a row.
--- The rows go when their goal goes. Retention and erasure rules are not decided yet, so a later
--- migration opens those when they are.
+-- A receipt is read and appended by whoever may read the goal: its owner through the request
+-- role, and a system context, which the policies on goals let through. Those policies hold the
+-- member, the Space, the chat anchor and the keyed bypass. No policy here covers UPDATE or
+-- DELETE, so nothing on the runtime login rewrites or removes a row. The rows go when their goal
+-- goes. Retention and erasure rules are not decided yet, so a later migration opens those.
 CREATE POLICY "goal_journal_read" ON "goal_journal" FOR SELECT
-  USING ((SELECT app_rls_bypass())
-         OR EXISTS (SELECT 1 FROM public.goals g WHERE g.id = "goalId"));
+  USING (EXISTS (SELECT 1 FROM public.goals g WHERE g.id = "goalId"));
 CREATE POLICY "goal_journal_append" ON "goal_journal" FOR INSERT
-  WITH CHECK ((SELECT app_rls_bypass())
-              OR EXISTS (SELECT 1 FROM public.goals g WHERE g.id = "goalId"));
+  WITH CHECK (EXISTS (SELECT 1 FROM public.goals g WHERE g.id = "goalId"));
 
 DO $$
 BEGIN

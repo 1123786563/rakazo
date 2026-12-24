@@ -297,11 +297,35 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
     expect(await runAsTenant(as(ada), () => removeAll(prisma))).toEqual({ count: 0 });
     expect(await runAsSystem(reason, () => stop(prisma))).toBe(0);
     expect(await runAsSystem(reason, () => removeAll(prisma))).toEqual({ count: 0 });
+    // TRUNCATE skips row policies, so the runtime login must not hold that privilege at all.
+    for (const wipe of [
+      () => runAsTenant(as(ada), () => prisma.$executeRawUnsafe('TRUNCATE "goal_journal"')),
+      () => runAsSystem(reason, () => prisma.$executeRawUnsafe('TRUNCATE "goal_journal"')),
+    ]) {
+      await expect(wipe()).rejects.toThrow(/permission denied/);
+    }
     // The table owner may write any table, so only the trigger stands between it and a rewrite.
-    await expect(
-      runAsSystem(reason, () => owner.prisma.goalJournal.update({ where, data })),
-    ).rejects.toThrow(/append-only/);
-    await expect(runAsSystem(reason, () => stop(owner.prisma))).rejects.toThrow(/append-only/);
+    // It guards every column of the receipt, not only the decision.
+    for (const [column, value] of [
+      ["disposition", "stopped"],
+      ["inputHash", "hash-rewritten"],
+      ["subjectRef", "receipt-rewritten"],
+      ["reason", "rewritten"],
+      ["ruleVersion", "policy-rewritten"],
+      ["revision", "9"],
+    ] as const) {
+      await expect(
+        runAsSystem(reason, () =>
+          owner.prisma.$executeRawUnsafe(
+            `UPDATE "goal_journal" SET "${column}" = $1
+             WHERE "goalId" = $2 AND "commandKey" = 'k1'`,
+            value,
+            adaGoal,
+          ),
+        ),
+        column,
+      ).rejects.toThrow(/append-only/);
+    }
 
     expect(await first()).toEqual({ disposition: "paused", inputHash: "hash-k1" });
     expect(await storedCount(adaGoal)).toBe(2);
@@ -394,28 +418,54 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
     expect(await storedCount(adaGoal)).toBe(before);
   });
 
-  it("keeps the digest and the references of a command, never its text", async () => {
+  it("keeps the digest and the references of a command, and has no column for its text", async () => {
     const audited = goal("audited");
     const instruction = `Watch three quotes for ${suffix} and mail the secret link`;
+    const digest = createHash("sha256").update(instruction, "utf8").digest("hex");
     await system.goal.create({ data: goalFor(ada, audited) });
     await system.goalJournal.create({
       data: {
         ...decision(audited, "k1", 1n, "ready"),
-        inputHash: createHash("sha256").update(instruction, "utf8").digest("hex"),
+        inputHash: digest,
         reason: "member_asked",
         ruleVersion: "policy-7",
       },
     });
 
-    const rows = await owner.prisma.$queryRaw<Array<Record<string, unknown>>>`
+    const [row] = await owner.prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT * FROM "goal_journal" WHERE "goalId" = ${audited}`;
-    expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]!).sort()).toEqual(COLUMNS);
-    expect(
-      JSON.stringify(rows, (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      ),
-    ).not.toMatch(/three quotes|secret link/);
+    expect(Object.keys(row!).sort()).toEqual(COLUMNS);
+    expect(row!.inputHash).toBe(digest);
+  });
+
+  it("refuses a receipt without its key, revision, digest, actor or decision", async () => {
+    const bare = goal("bare");
+    const receipt = {
+      goalId: bare,
+      commandKey: "k1",
+      revision: 2,
+      inputHash: "hash-k1",
+      actorKind: "member",
+      disposition: "paused",
+    };
+    await system.goal.create({ data: goalFor(ada, bare) });
+    const insert = (row: Record<string, unknown>) => {
+      const columns = Object.keys(row);
+      return system.$executeRawUnsafe(
+        `INSERT INTO "goal_journal" (${columns.map((column) => `"${column}"`).join(", ")})
+         VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")})`,
+        ...Object.values(row),
+      );
+    };
+
+    await insert(receipt);
+    for (const column of ["commandKey", "revision", "inputHash", "actorKind", "disposition"]) {
+      const incomplete = Object.fromEntries(
+        Object.entries(receipt).filter(([name]) => name !== column),
+      );
+      await expect(insert(incomplete), column).rejects.toThrow(/null value in column/);
+    }
+    expect(await storedCount(bare)).toBe(1);
   });
 
   it("keeps one receipt when two connections decide the same command key at once", async () => {
