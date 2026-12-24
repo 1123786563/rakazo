@@ -1,0 +1,1113 @@
+[
+  {
+    "id": "G01",
+    "milestone": "M0",
+    "area": "computer",
+    "title": "在准备真实验收前检测 KVM",
+    "minutes": 40,
+    "deps": [],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "infra/sandboxes/cubesandbox/preflight.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/preflight.test.mjs",
+    "contract": "checkKvm(platform, arch, openDevice) → ready | blocked",
+    "input": {
+      "platform": "linux",
+      "arch": "arm64",
+      "device": "/dev/kvm",
+      "error": "EACCES"
+    },
+    "deliver": "提供只读预检，开发者可以在准备模板前确认宿主能运行微虚拟机。",
+    "steps": [
+      "检测 Linux 和 x86_64 或 AArch64 架构。",
+      "用当前运行服务的用户打开 /dev/kvm 并关闭描述符。",
+      "在直接运行脚本时输出结构化状态，缺失、权限失败或其他架构使用非零退出码。"
+    ],
+    "good": "注入可打开设备的 Linux arm64 返回 ready。",
+    "bad": "EACCES 和 Darwin arm64 分别报告权限不足和宿主不支持。",
+    "mutation": "删掉打开设备的步骤，EACCES 测试转红。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/preflight.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G02",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "从共享设置读取必填字段和解析器",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/adapters/src/computers/computer-provider-registry.ts",
+    "symbol": "settingsProvider",
+    "writes": [
+      "packages/adapters/src/computers/computer-provider-descriptor.ts",
+      "packages/adapters/src/computers/computer-provider-registry.ts"
+    ],
+    "test": "packages/adapters/src/computers/computer-provider-registry.test.ts",
+    "contract": "settingsProvider(id, definition).verify(values) → SandboxProviderOptions",
+    "input": {
+      "definitionField": "template",
+      "required": true,
+      "value": "   "
+    },
+    "deliver": "允许只从设置获取必填字段和解析规则的提供者注册配置。",
+    "steps": [
+      "给 ComputerSettingsField 增加可选 required 与 read，缺省时沿用目前的 env 映射。给 ComputerProviderDefinition 增加由 settings 提供配置的标记。",
+      "把 required 发给公开描述符，在 verify 内先拒绝空值，再调用设置字段解析器。",
+      "保留现有 URL 校验、长度限制和 publicUrlsOnly。"
+    ],
+    "good": "测试用描述符没有 env，设置里的模板名被去空格并解析，公开字段标为必填。",
+    "bad": "空模板、未知键和携带身份的 URL 都失败。",
+    "mutation": "去掉设置字段的 required 合并，空模板测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G03",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "固定 Cube SDK 版本并检查惰性加载",
+    "minutes": 40,
+    "deps": [
+      "F02"
+    ],
+    "ref": "packages/adapters/src/computers/computer-providers.ts",
+    "symbol": "computerProviders",
+    "writes": [
+      "packages/adapters/package.json",
+      "pnpm-lock.yaml"
+    ],
+    "test": "scripts/lazy-vendors.test.mjs",
+    "contract": "静态导入检查 → SDK 只能通过提供者动态入口加载",
+    "input": {
+      "sdk": "@cubesandbox/sdk",
+      "version": "0.9.1",
+      "release": "node-sdk-v0.9.1"
+    },
+    "deliver": "给适配器锁定 EXP-08 验过的 SDK 及完整性信息。",
+    "steps": [
+      "按 EXP-08 的 package-lock.json 与仓库锁文件惯例固定 0.9.1。",
+      "把 SDK 加入现有惰性依赖检查，沿用仓库测试入口。",
+      "后续只在 Cube 适配器中使用运行时 import()。"
+    ],
+    "good": "node 测试通过且现有服务入口的加载图不含 Cube SDK。",
+    "bad": "在 computer-providers.ts 临时静态导入 SDK 会触发检查。",
+    "mutation": "取消 SDK 的动态导入检查后，同一反例能通过，恢复时它重新失败。",
+    "cmd": "node --test scripts/lazy-vendors.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G04",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "构造默认断网与完整替换的创建策略",
+    "minutes": 45,
+    "deps": [],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-network.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-network.test.ts",
+    "contract": "closedCubeCreateNetwork() → SDK create fields; closedCubeReplacement() → SDK updateNetwork fields",
+    "input": {
+      "fixture": "closed",
+      "previousAllowInternetAccess": true
+    },
+    "deliver": "首版统一关闭互联网出站和公网入站，保留给受信服务端代理使用的私有通道。",
+    "steps": [
+      "按固定 SDK 位置构造参数。Create 请求在顶层写 allowInternetAccess=false，在 network 中写 allowPublicTraffic=false。用单独的映射构造全量 updateNetwork。",
+      "把同节点沙箱、节点私网、链路本地、元数据和未批准 DNS 包含在部署隔离要求中，保留 IPv4 和 IPv6 拒绝覆盖。",
+      "将关闭策略作为唯一可配置状态。批准目标出网留给后续验证后的能力。"
+    ],
+    "good": "即使旧策略允许互联网，提交的数据也显式包含关闭标志和完整拒绝规则。",
+    "bad": "调用方提供任意出站规则无法覆盖关闭策略。",
+    "mutation": "删掉替换请求的 allowInternetAccess，测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G05",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "校验端点并为沙箱引用绑定配置",
+    "minutes": 50,
+    "deps": [
+      "G02"
+    ],
+    "ref": "packages/adapters/src/computers/computer-provider-registry.ts",
+    "symbol": "computerProviderDescriptor",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-config.ts",
+      "packages/adapters/src/computers/computer-provider-descriptor.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-config.test.ts",
+    "contract": "readCubeConnection(values) → CubeConnection; readCubeRef(ref, connectionId) → sandboxId",
+    "input": {
+      "endpoint": "https://cube.example.test",
+      "template": "linux-20261224",
+      "connectionId": "deployment-1",
+      "providerRef": "cube:v1:deployment-1:vm-42"
+    },
+    "deliver": "让控制面调用只使用本次配置的端点和实例。",
+    "steps": [
+      "在 SandboxProviderOptions 添加部署端点、API 密钥、模板与配置标识字段。在 Cube 适配器把它们收窄成服务端配置。",
+      "复用设置 HTTPS URL 校验。SDK 发送请求时使用现有安全网络边界校验 DNS 结果，并禁止重定向。自管节点通过隔离的公网 HTTPS 控制面接入。",
+      "验证 providerRef 版本和当前配置标识。引用里只放非密钥标识和沙箱 ID。"
+    ],
+    "good": "相同的 deployment-1 引用返回 vm-42，持久化内容不含 apiKey。",
+    "bad": "换为 deployment-2 或端点带身份字段时拒绝。",
+    "mutation": "移除配置标识比较，错配置引用测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G06",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "用固定模板创建、重连和删除沙箱",
+    "minutes": 50,
+    "deps": [
+      "G03",
+      "G04",
+      "G05"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "RemoteDesktopSandboxProvider",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.test.ts",
+    "contract": "createCubeLifecycle(connection) → { create, connect, kill }",
+    "input": {
+      "sandboxId": "vm-42",
+      "template": "linux-20261224",
+      "ttlSeconds": 600
+    },
+    "deliver": "包装 SDK 控制面调用，把租户范围限制在当前连接持有的实例。",
+    "steps": [
+      "接入 Sandbox.create、Sandbox.connect 和已连接实例的 kill，Create 使用 G04。",
+      "给 SDK 调用传部署端点、模板与短超时，实例返回后编码 G05 引用。",
+      "在 fake SDK 检验精确请求。已确认实例缺失的二次删除返回成功。"
+    ],
+    "good": "创建返回 vm-42，重连只访问 vm-42，删除两次终态均为已删除。",
+    "bad": "403 经现有错误边界返回，其他连接的引用不发 SDK 请求。",
+    "mutation": "把任何 HTTP 错误都当成已删除，403 测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G07",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "以非 root 用户运行命令并限制输出",
+    "minutes": 50,
+    "deps": [
+      "G03",
+      "G05"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "sandboxCommandArgv",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-command.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-command.test.ts",
+    "contract": "runCubeCommand(sandbox, request, signal) → AsyncIterable<ProcessEvent>",
+    "input": {
+      "code": "printf sample",
+      "user": "user",
+      "cwd": "/home/user/rakazo-home",
+      "maxBytes": 16
+    },
+    "deliver": "把命令、输出和结束状态接入共享 SandboxProvider。",
+    "steps": [
+      "沿用 boundedSandboxCommandTimeoutMs 和 sandboxCommandArgv 的语义，SDK 命令明确使用模板 user。",
+      "流式映射 stdout、stderr 和退出码，沿用仓库的命令日志上限。",
+      "超时或取消关闭源流，超配额产生明确信号，不以成功退出。"
+    ],
+    "good": "stdout 中有 sample，stderr 可独立读取，SDK 收到毫秒超时和 user。",
+    "bad": "流超出 16 字节时结束且不保留多余数据。",
+    "mutation": "去掉逐块累计上限，分片超限测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G08",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "读写二进制工作区文件并校验边界",
+    "minutes": 50,
+    "deps": [
+      "G03",
+      "G05"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "normalizeWorkspacePath",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-files.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-files.test.ts",
+    "contract": "createCubeFiles(sandbox) → { listFiles, readFile, writeFile }",
+    "input": {
+      "relativePath": "exports/report.bin",
+      "bytes": [
+        0,
+        255,
+        195,
+        40
+      ],
+      "maxBytes": 8
+    },
+    "deliver": "保留文件原始字节并复用工作区文件权限语义。",
+    "steps": [
+      "沿用 normalizeWorkspacePath 与 workspacePath，限制非 root 用户可读写的工作区，拒绝解析后越界的软链接。",
+      "使用 SDK 二进制读写，下载按流累计并校验上限。",
+      "缺失文件与拒绝错误沿用现有 SandboxProvider 语义，列表剔除特殊文件。"
+    ],
+    "good": "写入并重连后读取 00 FF C3 28，保留每个字节。",
+    "bad": "拒绝 ../private.bin、指向工作区外的链接以及分片累计超出 8 字节的数据。",
+    "mutation": "将 SDK 读取切换成文本模式，二进制比较失败。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G09",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "经已有归档流导出和导入工作区",
+    "minutes": 45,
+    "deps": [
+      "G07",
+      "G08"
+    ],
+    "ref": "packages/adapters/src/storage/workspace-archive.ts",
+    "symbol": "readWorkspaceArchive",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-workspace.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-workspace.test.ts",
+    "contract": "exportWorkspace(ref, context, limits) → AsyncIterable<PortableFile | StreamedPortableFile>",
+    "input": {
+      "entry": "exports/report.bin",
+      "maxEntries": 2,
+      "bytes": [
+        0,
+        255
+      ]
+    },
+    "deliver": "让现有 AgentHomeStore 可以保存和恢复 Cube 工作区。",
+    "steps": [
+      "复用 archiveRemoteWorkspaceCommand、readWorkspaceArchive、workspaceArchiveBudget 和工作区保存策略。",
+      "通过命令与文件下载完成导出。完成、取消或失败都清理临时归档。",
+      "导入复用 writePortableFilesInBatches，拒绝越界、链接、特殊条目及超限归档。"
+    ],
+    "good": "导出一份合成文件并导入新实例，路径与原始字节一致。",
+    "bad": "第三个条目、越界归档头和软链接各自失败，不产生工作区外文件。",
+    "mutation": "删除条目数上限，三条归档测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G10",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "以模板和部署上限约束沙箱创建",
+    "minutes": 45,
+    "deps": [
+      "G06"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "remoteDesktopCreateOptions",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.test.ts",
+    "contract": "create(refContext, requestedSize) → providerRef | SandboxSizeUnavailableError",
+    "input": {
+      "templateLimit": {
+        "vcpu": 2,
+        "memoryMiB": 2048,
+        "rootDiskMiB": 4096
+      },
+      "requestedVcpu": 4
+    },
+    "deliver": "在共享配额下，Cube 只运行部署验证过的模板规格。",
+    "steps": [
+      "从部署的模板配置读取验证过的规格，使用仓库已有 ComputerSize 对不支持规格返回错误。",
+      "由现有电脑配额处理活跃电脑和屏幕上限，Cube 的模板限制 vCPU、内存、根盘和进程数。",
+      "创建请求使用固定模板和限制。部署配置缺少验证过的模板则拒绝创建。"
+    ],
+    "good": "2 vCPU 请求可创建，适配器记录固定模板和部署允许的规格。",
+    "bad": "4 vCPU 请求失败，且 fake SDK create 未调用。",
+    "mutation": "把不支持的规格静默降到默认值，拒绝测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G11",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "为同一 Rakazo 镜像准备 Cube 的 OCI 模板",
+    "minutes": 50,
+    "deps": [
+      "G01"
+    ],
+    "ref": "packages/adapters/src/computers/screens/linux-desktop.ts",
+    "symbol": "PREPARE_LINUX_DESKTOP",
+    "writes": [
+      "infra/sandboxes/cubesandbox/template.Dockerfile",
+      "infra/sandboxes/cubesandbox/template-smoke.sh"
+    ],
+    "test": "infra/sandboxes/cubesandbox/template.test.mjs",
+    "contract": "template-smoke.sh → exit 0 only if guest ready",
+    "input": {
+      "image": "rakazo/computer@sha256:<fixture-digest>",
+      "platform": "linux/arm64",
+      "user": "user"
+    },
+    "deliver": "让微虚拟机使用与现有桌面相同的镜像内容，验清启动入口和住留进程。",
+    "steps": [
+      "以固定 digest 的现有 Rakazo Linux computer 镜像为基础。记录 Cube 服务端固定标签、目标架构和模板 digest。",
+      "配置与固定 Cube 版本相容的 init 和 envd 探针，检查 /home/user/rakazo-home 可写、用户非 root、Chrome profile 可创建。",
+      "为合成镜像元数据测试拒绝漂移。第三方声明随模板产物核对。"
+    ],
+    "good": "完整模板元数据被接受，探针输出 init、envd、工作目录和 profile 的独立结果。",
+    "bad": "缺 envd 或镜像只提供 latest 标签时本地测试失败。",
+    "mutation": "删掉 digest 必填检查，漂移输入测试转红。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/template.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G12",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "把组件组合成可调用的 SandboxProvider",
+    "minutes": 50,
+    "deps": [
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10",
+      "G11"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "RemoteDesktopSandboxProvider",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.test.ts",
+    "contract": "CubeSandboxProvider implements SandboxProvider",
+    "input": {
+      "botId": "bot-7",
+      "runId": "run-01",
+      "ref": "cube:v1:deployment-1:vm-42"
+    },
+    "deliver": "让电脑生命周期通过同一个 provider 实例访问控制面和工作区。",
+    "steps": [
+      "实现 SandboxProvider 并让 ownsReference 查验 G05 的配置标识。复用共享 RemoteDesktopSandboxProvider 中适用的流程。",
+      "将 G06 至 G10 接入 provision、execute、文件和工作区入口。",
+      "使用本地 SDK fixture 执行创建、写文件、运行命令、导出、删除，测试走公开接口。"
+    ],
+    "good": "同一个引用完成五个动作，删除后读取以已确认的缺失结束。",
+    "bad": "用另一配置的 ref 执行命令会被拒绝。",
+    "mutation": "把文件入口移回默认 provider，集成测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G13",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "用运行租约给活跃实例续 TTL",
+    "minutes": 45,
+    "deps": [
+      "G12"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "keepingAwake",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.test.ts",
+    "contract": "keepAlive(ref, activeRunLease) → refreshed | skipped",
+    "input": {
+      "runLease": "run-lease-9",
+      "nowMs": 100000,
+      "limitMs": 600000,
+      "ttlSeconds": 600
+    },
+    "deliver": "保持正在运行的工作，同时让只读查询自然过期。",
+    "steps": [
+      "从现有执行租约路径触发续期。仅为当前引用和有效运行租约调用 setTimeout。",
+      "边界统一 milliseconds 到 seconds，命令超时保持毫秒。显式关闭流量自动唤醒。",
+      "暂停之前沿用 AgentHomeStore 保存顺序。"
+    ],
+    "good": "有效租约发送 600 秒，查询状态和过期租约不发送续期。",
+    "bad": "过期的 run-lease-8 和陈旧引用不可复活实例。",
+    "mutation": "从只读状态路径触发续期，零调用断言转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G14",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "通过共享 Linux 桌面创建隔离的浏览器会话",
+    "minutes": 45,
+    "deps": [
+      "G13"
+    ],
+    "ref": "packages/adapters/src/computers/screens/linux-desktop.ts",
+    "symbol": "LinuxDesktopSandbox",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-desktop.test.ts",
+    "contract": "observe(ref, context) → ComputerObservation; pageBrowser(ref, request, context) → PageBrowserResult",
+    "input": {
+      "botId": "bot-7",
+      "fixtureUrl": "http://127.0.0.1:8765/fixture",
+      "profile": "bot-7"
+    },
+    "deliver": "让浏览器动作和截图使用 Rakazo 现有桌面分配与浏览器 profile。",
+    "steps": [
+      "走 LinuxDesktopSandbox 已有显示分配、截图、输入与浏览器流程。",
+      "使用同一工作区保留浏览器 profile，CDP 只绑定客体回环。",
+      "为两个合成 bot 验证显示和 profile 各自绑定。"
+    ],
+    "good": "打开本地测试网页后取得截图与页面状态，两份 profile 隔离。",
+    "bad": "代理拒绝将 CDP 端口当屏幕端口发布。",
+    "mutation": "去掉 bot 的 profile 隔离，双会话测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G15",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "用服务器专用目标转发屏幕 HTTP 和 WebSocket",
+    "minutes": 50,
+    "deps": [
+      "G14"
+    ],
+    "ref": "apps/api/src/computers/screen-proxy.ts",
+    "symbol": "mountScreenTarget",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-screen.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "apps/api/src/computers/cube-screen-target.test.ts",
+    "contract": "connectScreen(ref, request, context) → ScreenSession",
+    "input": {
+      "port": 6100,
+      "display": 20,
+      "controlFence": 3,
+      "syntheticToken": "token-fixture-never-return"
+    },
+    "deliver": "让 Web、Electron 与 Expo 通过 Rakazo 同源屏幕代理看同一个桌面。",
+    "steps": [
+      "仅由实际分配的 display 和固定端口计算上游。绑定已授权 computer、bot、run、用途和世代。",
+      "访问 Cube 私有代理所需凭证留在短期的服务端目标。禁止外发到浏览器可见 URL、响应头、重定向和日志。",
+      "用本地代理测试 HTTP 以及 WebSocket upgrade，拒绝 CDP、envd 与任意用户端口。"
+    ],
+    "good": "合成 HTTP 和 upgrade 成功，浏览器响应没出现 token-fixture-never-return。",
+    "bad": "指定 9222 和旧 controlFence 时代理拒绝。",
+    "mutation": "把私有凭证追加到浏览器 URL，泄露断言转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G16",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "把交互终端绑定到电脑控制租约",
+    "minutes": 50,
+    "deps": [
+      "G15"
+    ],
+    "ref": "apps/api/src/routes/computer.ts",
+    "symbol": "computerRoutes",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-terminal.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "apps/api/src/computers/cube-terminal-control.test.ts",
+    "contract": "computer.terminalUrl(input) → RakazoTerminalSession",
+    "input": {
+      "computerId": "computer-1",
+      "leaseId": "lease-9",
+      "user": "user",
+      "input": "probe"
+    },
+    "deliver": "在支持交互终端的客户端提供现有终端体验。",
+    "steps": [
+      "复用 computer.terminalUrl 的持租校验、LinuxDesktop.connectTerminal 和已有服务端终端代理。",
+      "明确要求非 root 的 PTY。为合成 PTY 设缓冲上限，超限终止会话并释放资源。",
+      "通过真实路由测试当前租约、只读请求、租约缺失和缓冲区上限。"
+    ],
+    "good": "当前持租用户输入 probe，收到相应 ACK，SDK 访问令牌不进入客户端 URL。",
+    "bad": "只读用户和旧租约得到拒绝，缓冲超限按有界失败关闭。",
+    "mutation": "去掉租约核对，旧租约测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G17",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "让接管撤销已经建立的控制和终端连接",
+    "minutes": 50,
+    "deps": [
+      "G16"
+    ],
+    "ref": "apps/api/src/computers/computer-control.ts",
+    "symbol": "expireComputerControl",
+    "writes": [
+      "apps/api/src/computers/computer-control.ts",
+      "apps/web/server/screen-proxy.ts"
+    ],
+    "test": "apps/api/src/computers/cube-control-revocation.test.ts",
+    "contract": "expireComputerControl(deps, computerId, leaseId) → old channels closed",
+    "input": {
+      "holder": "user-1",
+      "leaseId": "lease-9",
+      "oldFence": 3,
+      "newFence": 4,
+      "display": 20
+    },
+    "deliver": "确保接管结束后，旧连接无法继续发送输入。",
+    "steps": [
+      "沿用 Postgres controlFence、现有控制撤销和 screen authorization 的关闭信号。",
+      "让释放、到期和换持有人都关闭旧输入流和 PTY，关闭确认后才允许复用 display。保持独立的只读流。",
+      "断开上游与旧租约的绑定，拒绝世代 3 的迟到帧。"
+    ],
+    "good": "两客户端争用时只接受世代 4 的输入，世代 3 的已建立连接关闭。",
+    "bad": "过期后已连接 PTY 发送一行也不能执行，旧世代不能重新握手。",
+    "mutation": "把撤销限定在未来的握手，已连接终端测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G18",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "接管前暂停代理输入并在释放后重新观察",
+    "minutes": 45,
+    "deps": [
+      "G17"
+    ],
+    "ref": "packages/db/src/threads/thread-takeover.ts",
+    "symbol": "pauseRunForTakeover",
+    "writes": [
+      "packages/db/src/threads/thread-takeover.ts",
+      "apps/api/src/computers/computer-control.ts"
+    ],
+    "test": "apps/api/src/computers/cube-takeover-resume.test.ts",
+    "contract": "pauseRunForTakeover(tx, input) → paused; releaseUserControl(tx, input) → requires fresh observation",
+    "input": {
+      "botId": "bot-7",
+      "runId": "run-01",
+      "pageStateBefore": "form",
+      "pageStateAfter": "receipt"
+    },
+    "deliver": "用户手动完成某一步后，助手用当前画面继续。",
+    "steps": [
+      "用现有接管事务在授权人类输入前暂停代理的写入动作。",
+      "对于仍在途且结果不明的写操作记录待确认状态，释放以后先观察当前页面。",
+      "用合成表单验证人工提交只发生一次。"
+    ],
+    "good": "页面变为 receipt，恢复后的代理观察回执并继续，提交计数为 1。",
+    "bad": "释放前到达的旧代理写操作被拒绝，未知结果不会重放。",
+    "mutation": "去掉重新观察直接执行旧计划，提交次数断言转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G19",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "区分迁移、暂停、缺失与未知实例状态",
+    "minutes": 45,
+    "deps": [
+      "G13"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "sandboxNotFoundError",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-recovery.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-recovery.test.ts",
+    "contract": "connectForRecovery(ref, signal) → running | paused | gone | retryable | unknown",
+    "input": {
+      "statuses": [
+        503,
+        503,
+        200
+      ],
+      "retryAfter": "1",
+      "deadlineMs": 3500
+    },
+    "deliver": "保留短暂不可达或可恢复暂停实例的原引用。",
+    "steps": [
+      "将暂停或迁移中的 503 按有限 Retry-After 及现有截止时间重试。",
+      "状态 unknown 时读取故障原因，错误输出保留类别并清除凭证。",
+      "只把已确认的 provider 404 映射为 gone。"
+    ],
+    "good": "两个 503 后恢复到 running，虚拟时间在 3500 毫秒以内。",
+    "bad": "网络断开、未知原因或 403 不会进入 gone，也不触发创建。",
+    "mutation": "把所有 Connect 异常归成 gone，403 测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G20",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "恢复检查点后按当前世代切换电脑引用",
+    "minutes": 50,
+    "deps": [
+      "G18",
+      "G19"
+    ],
+    "ref": "packages/adapters/src/computers/computer-recovery.ts",
+    "symbol": "needsWorkspaceRestore",
+    "writes": [
+      "packages/adapters/src/computers/computer-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/computers/cube-workspace-recovery.test.ts",
+    "contract": "recoverComputer(ref, expectedFence, checkpointVersion) → recovered | superseded | missingWorkspace",
+    "input": {
+      "oldRef": "vm-42",
+      "newRef": "vm-43",
+      "checkpointVersion": 12,
+      "fence": 4
+    },
+    "deliver": "在实例确认丢失后替换电脑，并拒绝旧实例返回的工作区结果。",
+    "steps": [
+      "复用已有生命周期恢复和 AgentHomeStore。旧实例确认消失时，新建隔离实例并恢复指定版本。",
+      "校验恢复版本后，事务条件匹配旧 providerRef 与 fence，再提交新引用。失败时清理新实例。",
+      "缺检查点时沿用已有工作区恢复错误。已提交的附件仍走附件存储读取。"
+    ],
+    "good": "恢复版本 12 后存储引用 vm-43，世代 3 的迟到写入无效。",
+    "bad": "版本 11、丢失的检查点和更新后的 fence 都不会提交新引用。",
+    "mutation": "删掉旧引用或 fence 条件，并发替换用例转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G21",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "用已有维护任务清理过期和孤立实例",
+    "minutes": 45,
+    "deps": [
+      "G20"
+    ],
+    "ref": "packages/adapters/src/computers/computer-replacement.ts",
+    "symbol": "retireComputer",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-cleanup.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-cleanup.test.ts",
+    "contract": "cleanupCubeInstances(connection, cutoff, referenced) → removedIds",
+    "input": {
+      "instances": [
+        {
+          "id": "vm-paused",
+          "ageHours": 48
+        },
+        {
+          "id": "vm-current",
+          "ageHours": 48
+        }
+      ],
+      "referenced": [
+        "vm-current"
+      ]
+    },
+    "deliver": "显式清理已暂停的过期实例和中断创建遗留的实例。",
+    "steps": [
+      "通过已有 unreferencedMachines 和 referenceInUse 回调消费该适配器，限定为同一部署发出的稳定标记。",
+      "按结束时间或失引用宽限期判断，删除前重读数据库引用，尊重在建实例。",
+      "确认 404 后把重复清理视为成功，403 和 503 保留记录供重试。"
+    ],
+    "good": "清理 vm-paused 后再次执行无新增动作，vm-current 保留。",
+    "bad": "不匹配部署标记或刚被重新绑定的电脑不会删除。",
+    "mutation": "删掉最后读取引用的检查，模拟并发重新绑定时测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G22",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "从 Cube 工作区把二进制产物交给真实附件接口",
+    "minutes": 45,
+    "deps": [
+      "G12"
+    ],
+    "ref": "packages/adapters/src/runs/tools/run-tools-files.ts",
+    "symbol": "fileTools",
+    "writes": [
+      "packages/adapters/src/runs/tools/cube-attach-file.ts"
+    ],
+    "test": "packages/adapters/src/runs/tools/cube-attach-file.postgres.test.ts",
+    "contract": "fileTools.attach_file(ctx, call) → attachmentId",
+    "input": {
+      "path": "exports/report.bin",
+      "bytes": [
+        0,
+        255,
+        1,
+        128
+      ],
+      "owner": "space-a",
+      "other": "space-b"
+    },
+    "deliver": "让三端沿用同一个附件标识与租户授权，并保留工作区的原始字节。",
+    "steps": [
+      "用 Cube 适配器的本地 SDK fixture 加真实 attach_file 和 Postgres 记录。",
+      "用成员的附件接口读取内容，比较二进制和 attachmentId。",
+      "验证同一附件被其他租户拒绝，并验证工作区归档或实例删除后仍可读取已提交的附件。"
+    ],
+    "good": "space-a 持有同一 ID 且返回 00 FF 01 80，电脑删除后附件可读。",
+    "bad": "space-b 读取返回拒绝，文件超限时没有成功的附件记录。",
+    "mutation": "把字节作为文本重新编码，下载逐字节测试转红。",
+    "cmd": "VERIFY_DATABASE=1 pnpm exec vitest run packages/adapters/src/runs/tools/cube-attach-file.postgres.test.ts",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G23",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "默认关闭并通过共享设置注册提供者",
+    "minutes": 50,
+    "deps": [
+      "G10",
+      "G17",
+      "G19",
+      "G21"
+    ],
+    "ref": "packages/adapters/src/computers/computer-providers.ts",
+    "symbol": "computerProviders",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-computer.ts",
+      "packages/adapters/src/computers/computer-providers.ts",
+      "packages/adapters/src/computers/sandbox/sandbox-provider-env.ts"
+    ],
+    "test": "apps/api/src/computers/computer-provider-config.test.ts",
+    "contract": "createSandboxProvider(kind, options) → current configured provider",
+    "input": {
+      "existingProvider": "docker",
+      "candidate": "cubesandbox",
+      "credential": "fixture-secret",
+      "connectOptIn": false
+    },
+    "deliver": "让部署管理员通过现有设置显式启用 Cube，保留未配置部署的现有计算路径。",
+    "steps": [
+      "注册 settings-only descriptor 和惰性工厂。通过设置选中 Cube，创建前所需的端点、凭证与模板缺一即拒绝。",
+      "让 resolveSandboxProvider 对仅能从设置读取配置的提供者返回原默认提供者。使用设置及隔离验收环境标记允许 G26 测试，生产启用入口由 G30 补齐。",
+      "复用现有服务端秘密字段存储和读取 API，普通成员无权更换部署设置。"
+    ],
+    "good": "初始部署继续返回 docker，完整合成设置在测试环境启用时才动态加载 Cube。",
+    "bad": "缺端点、凭证或模板，或普通成员提交设置，都无法切换 provider。",
+    "mutation": "取消设置检查模拟 SDK 直接加载，未配置用例转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G24",
+    "milestone": "M6",
+    "area": "computer",
+    "title": "确认 Web 和 Electron 共用屏幕、终端与附件入口",
+    "minutes": 40,
+    "deps": [
+      "G16",
+      "G22",
+      "G23"
+    ],
+    "ref": "apps/web/server/screen-proxy.ts",
+    "symbol": "resolveNovncTarget",
+    "writes": [
+      "infra/sandboxes/cubesandbox/desktop-acceptance.md"
+    ],
+    "test": "apps/web/server/cube-screen-proxy.test.ts",
+    "contract": "resolveNovncTarget(url) → scoped server target",
+    "input": {
+      "surfaces": [
+        "web",
+        "electron"
+      ],
+      "route": "same-origin",
+      "attachmentBytes": [
+        0,
+        255
+      ]
+    },
+    "deliver": "验证 Electron 托管的同一 Web 界面可用，不再开第二套计算接口。",
+    "steps": [
+      "写本地代理测试覆盖同源屏幕、终端地址和独立附件下载。",
+      "在验收说明写明用 CI 的 Web 与 Electron 入口打开同一合成 bot，截图、PTY 输出和附件对照同一个服务端记录。",
+      "通过已有显式能力避免在未验证的部署呈现操作。"
+    ],
+    "good": "同源路径可升级 WebSocket；终端和附件同用一份电脑与附件记录。",
+    "bad": "任何客户端看到供应商凭证或地址中的鉴权参数，验收即失败。",
+    "mutation": "构造重定向给供应商 URL，代理测试必须失败。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G25",
+    "milestone": "M6",
+    "area": "computer",
+    "title": "核对 Expo 屏幕接管、命令活动与文件交付",
+    "minutes": 45,
+    "deps": [
+      "G16",
+      "G22",
+      "G23"
+    ],
+    "ref": "apps/api/src/routes/computer.ts",
+    "symbol": "computerRoutes",
+    "writes": [
+      "infra/sandboxes/cubesandbox/expo-acceptance.md"
+    ],
+    "test": "apps/mobile/components/computers/cube-device-acceptance.test.tsx",
+    "contract": "Expo computer view → ScreenWebView + command activity + existing attachment",
+    "input": {
+      "runId": "run-01",
+      "supportsInteractivePty": false,
+      "attachment": "artifact-7"
+    },
+    "deliver": "让手机可观看和接管可用屏幕、查看有界命令活动并预览下载附件。",
+    "steps": [
+      "复用当前 ScreenWebView、接管动作和原生附件行为，测试由真实产品查询构造的导航和能力。",
+      "交互 PTY 只在具备该界面的客户端开放。Expo 无该界面时保留命令活动和文件交付。",
+      "把真机上屏幕、接管、预览、下载和同附件 ID 检查写成短验收步骤。"
+    ],
+    "good": "Expo 进入同源屏幕并打开 artifact-7 原生预览，命令活动可见。",
+    "bad": "关闭 PTY 能力后没有终端入口，也不尝试打开 PTY。",
+    "mutation": "给无界面的设备返回 PTY 动作，原生视图测试转红。",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G26",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "在 KVM 节点验证真实模板和首次运行",
+    "minutes": 50,
+    "deps": [
+      "G01",
+      "G11",
+      "G22",
+      "G23"
+    ],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-smoke.md",
+      "infra/sandboxes/cubesandbox/kvm-smoke.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-smoke.test.mjs",
+    "contract": "runKvmSmoke(input) → verified | blocked",
+    "input": {
+      "expectedPlatform": "linux/arm64",
+      "templateDigest": "sha256:<fixed-digest>",
+      "fixture": "printf rakazo-cube"
+    },
+    "deliver": "用固定版本和模板实际启动微虚拟机，验证 SDK 探针覆盖不到的启动路径。",
+    "steps": [
+      "在已配备 KVM 的隔离 Linux 节点运行 node infra/sandboxes/cubesandbox/preflight.mjs。通过 G11 固定服务端版本和模板 digest。",
+      "通过共享设置配置一次性部署，并在同一节点用 node infra/sandboxes/cubesandbox/kvm-smoke.mjs 启动专用合成电脑。",
+      "复用设置注入凭证，记录创建、非 root 命令、浏览器启动、截图和删除是否成功。报告只存时长、退出状态及非敏感版本标识。",
+      "没有 KVM、权限或预置节点时返回 blocked 并保留默认关闭。测试只本地运行，实际节点按验收说明执行。"
+    ],
+    "good": "真实微虚拟机返回 UID 1000 和 rakazo-cube，模板 digest 对应记录，删后确认 404。",
+    "bad": "Darwin 或缺失 /dev/kvm 时报告 blocked，不能把容器证据写成 verified。",
+    "mutation": "把真实环境改成仅 Connect 测试服务，缺真实启动证据应使验收失败。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G27",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "验证真实节点的私有入站与关闭出站策略",
+    "minutes": 45,
+    "deps": [
+      "G26",
+      "G15"
+    ],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-network-smoke.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-network-smoke.test.mjs",
+    "contract": "checkCubeIsolation(fixtures) → report per traffic class",
+    "input": {
+      "targets": [
+        "dns",
+        "redirect",
+        "ipv4",
+        "ipv6",
+        "node-private",
+        "peer-sandbox",
+        "metadata-fixture"
+      ]
+    },
+    "deliver": "确认默认隔离在实际节点和 CubeProxy 上生效。",
+    "steps": [
+      "用授权的合成监听器准备 DNS、重定向、IPv4、IPv6、同节点实例、节点私网和元数据替身。仅访问隔离测试节点内的地址。",
+      "检查访客从节点外走公网地址被拒绝。验证经 Rakazo 同源代理进行 HTTP 和 WebSocket 连接，直接 CDP 端口不可用。",
+      "通过 node infra/sandboxes/cubesandbox/kvm-network-smoke.mjs 验证完整替换后旧连接关闭。任一网络类别未执行或失败，报告不得标 verified。"
+    ],
+    "good": "禁止的目标都没有收到流量，Rakazo 授权代理的 HTTP 和 WebSocket 均成功。",
+    "bad": "只测 IPv4 或任一测试地址收到请求，验收失败。",
+    "mutation": "在隔离节点的模拟输入中把 allowInternetAccess 置 true，出站验证必须失败。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-network-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G28",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "在 Web、Electron 和 Expo 实测接管和附件",
+    "minutes": 50,
+    "deps": [
+      "G24",
+      "G25",
+      "G26",
+      "G27",
+      "G18"
+    ],
+    "ref": "apps/api/src/routes/computer.ts",
+    "symbol": "computerRoutes",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-clients-smoke.md"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-clients-smoke.test.mjs",
+    "contract": "collectClientSmoke(inputs) → report for web | electron | expo",
+    "input": {
+      "scenario": "one local form submission",
+      "attachmentBytes": [
+        0,
+        255,
+        195,
+        40
+      ],
+      "leaseIds": [
+        "old",
+        "current"
+      ]
+    },
+    "deliver": "通过真实节点和真实产品客户端验证使用者可完成工作。",
+    "steps": [
+      "让现有 CI 跑 Web 与 Electron 界面路径，Expo 用实际设备执行 G25 步骤，均打开同一合成表单。",
+      "从任一支持客户端接管并提交一次。两客户端同时争用，释放或到期后验证旧屏幕输入和 PTY 关闭。",
+      "生成工作区二进制文件经 attach_file 交付，记录三端的附件 ID 和下载内容哈希。记录附件到达耗时。"
+    ],
+    "good": "Web、Electron 和 Expo 的附件 ID 与合成内容一致，合成表单计数为 1，旧输入连接关闭。",
+    "bad": "缺设备结果、旧 PTY 仍打开、附件越权或路径越界，验收失败。",
+    "mutation": "删一端的实际结果，报告组装测试必须拒绝 verified。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-clients-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G29",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "在真实节点演练掉线、到期和检查点恢复",
+    "minutes": 50,
+    "deps": [
+      "G26",
+      "G28",
+      "G20",
+      "G21"
+    ],
+    "ref": "packages/adapters/src/computers/computer-recovery.ts",
+    "symbol": "needsWorkspaceRestore",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-recovery-smoke.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-recovery-smoke.test.mjs",
+    "contract": "runRecoverySmoke(scenarios) → report per fault",
+    "input": {
+      "faults": [
+        "guest-stop",
+        "node-unreachable",
+        "ttl-expiry"
+      ],
+      "checkpointVersion": 12,
+      "externalActionCount": 1
+    },
+    "deliver": "证明实例损坏后可以恢复工作区，且不会重复结果不明的动作。",
+    "steps": [
+      "通过 node infra/sandboxes/cubesandbox/kvm-recovery-smoke.mjs 写入合成文件并确认 AgentHomeStore 版本 12。注入停止、节点不可达和 TTL 到期，逐个恢复。",
+      "检查旧实例延迟结果、相同动作计数、孤立与暂停实例清理。保留空检查点分支的显式失败记录。",
+      "记录恢复时间与恢复后文件的哈希。操作只作用于本次烟测创建的实例。"
+    ],
+    "good": "有检查点的三种故障恢复版本 12，表单计数维持 1；结束时没有本次孤立实例。",
+    "bad": "版本不匹配、旧实例写入生效或缺恢复记录，验收失败。",
+    "mutation": "跳过确认旧引用已消失，节点不可达用例必须识别错误替换。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-recovery-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G"
+  },
+  {
+    "id": "G30",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "启用前读取同一版本的完整 Cube 验收记录",
+    "minutes": 45,
+    "deps": [
+      "G26",
+      "G27",
+      "G28",
+      "G29"
+    ],
+    "ref": "apps/api/src/computers/computer-provider-config.ts",
+    "symbol": "updateComputerProviderSettings",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-computer.ts",
+      "infra/sandboxes/cubesandbox/release-check.md",
+      "packages/adapters/src/providers/computer/cubesandbox/release-evidence.json"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-release-check.test.ts",
+    "contract": "verifyCubeActivation(connection, evidence) → enabled | denied",
+    "input": {
+      "release": "fixture-release-1",
+      "arch": "linux/arm64",
+      "templateDigest": "sha256:<fixed-digest>",
+      "actualChecks": [
+        "startup",
+        "network",
+        "clients",
+        "recovery"
+      ]
+    },
+    "deliver": "让生产启用取决于实际 KVM 结果和用户配置。",
+    "steps": [
+      "把 G26 至 G29 的通过状态与服务端版本、架构、模板 digest 写成发布产物里的脱敏记录。配置保存与工厂创建复用同一个配置验证入口，按该记录校验版本。",
+      "拒绝把验收证据当作设置字段由客户端提交。只记录通过状态、非敏感版本与运行耗时。",
+      "切换回现有 provider 时保留已有电脑记录的恢复与清理入口，不迁移 workspace。"
+    ],
+    "good": "四项真实结果均通过且版本匹配时，部署管理员可在共享设置启用。",
+    "bad": "本地模拟报告、缺任何一项或模板版本漂移时维持关闭。",
+    "mutation": "允许 blocked 结果计入通过，缺 KVM 的用例转红。",
+    "line": "G",
+    "owner": "Dev G"
+  }
+]

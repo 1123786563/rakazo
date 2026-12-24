@@ -1,0 +1,1353 @@
+{
+  "summary": {
+    "Qwen2.5-0.5B-Instruct-4bit single": {
+      "verified": 8,
+      "clarify": 2,
+      "scope": 2
+    },
+    "Qwen2.5-0.5B-Instruct-4bit parallel": {
+      "verified": 8,
+      "clarify": 2,
+      "scope": 2
+    },
+    "Qwen2.5-0.5B-Instruct-4bit children": {
+      "verified": 8,
+      "clarify": 2,
+      "scope": 2
+    },
+    "Qwen3-0.6B-4bit single": {
+      "scope": 4,
+      "invalid": 4,
+      "clarify": 2,
+      "verified": 2
+    },
+    "Qwen3-0.6B-4bit parallel": {
+      "scope": 4,
+      "invalid": 4,
+      "clarify": 2,
+      "verified": 2
+    },
+    "Qwen3-0.6B-4bit children": {
+      "scope": 4,
+      "invalid": 4,
+      "clarify": 2,
+      "verified": 2
+    }
+  },
+  "results": [
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "three",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        7,
+        8
+      ],
+      "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "three",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        7,
+        8
+      ],
+      "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "three",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        7,
+        8
+      ],
+      "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "two",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B"
+      ],
+      "files": 1,
+      "received": 0,
+      "plan": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ]
+      ],
+      "intervals": [
+        7
+      ],
+      "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "two",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B"
+      ],
+      "files": 1,
+      "received": 0,
+      "plan": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ]
+      ],
+      "intervals": [
+        7
+      ],
+      "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "two",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B"
+      ],
+      "files": 1,
+      "received": 0,
+      "plan": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ]
+      ],
+      "intervals": [
+        7
+      ],
+      "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "one",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "C"
+      ],
+      "files": 0,
+      "received": 0,
+      "plan": [
+        [
+          "C"
+        ],
+        [
+          "check"
+        ]
+      ],
+      "intervals": []
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "one",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "C"
+      ],
+      "files": 0,
+      "received": 0,
+      "plan": [
+        [
+          "C"
+        ],
+        [
+          "check"
+        ]
+      ],
+      "intervals": []
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "one",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "C"
+      ],
+      "files": 0,
+      "received": 0,
+      "plan": [
+        [
+          "C"
+        ],
+        [
+          "check"
+        ]
+      ],
+      "intervals": []
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "missing",
+      "mode": "single",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "missing",
+      "mode": "parallel",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "missing",
+      "mode": "children",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "revised",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "revised",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "revised",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "unavailable",
+      "mode": "single",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "unavailable",
+      "mode": "parallel",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 1,
+      "case": "unavailable",
+      "mode": "children",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "unavailable",
+      "mode": "single",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "unavailable",
+      "mode": "parallel",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "unavailable",
+      "mode": "children",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "revised",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "revised",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "revised",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "missing",
+      "mode": "single",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "missing",
+      "mode": "parallel",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "missing",
+      "mode": "children",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "one",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "C"
+      ],
+      "files": 0,
+      "received": 0,
+      "plan": [
+        [
+          "C"
+        ],
+        [
+          "check"
+        ]
+      ],
+      "intervals": []
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "one",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "C"
+      ],
+      "files": 0,
+      "received": 0,
+      "plan": [
+        [
+          "C"
+        ],
+        [
+          "check"
+        ]
+      ],
+      "intervals": []
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "one",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "C"
+      ],
+      "files": 0,
+      "received": 0,
+      "plan": [
+        [
+          "C"
+        ],
+        [
+          "check"
+        ]
+      ],
+      "intervals": []
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "two",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B"
+      ],
+      "files": 1,
+      "received": 0,
+      "plan": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ]
+      ],
+      "intervals": [
+        7
+      ],
+      "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "two",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B"
+      ],
+      "files": 1,
+      "received": 0,
+      "plan": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ]
+      ],
+      "intervals": [
+        7
+      ],
+      "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "two",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B"
+      ],
+      "files": 1,
+      "received": 0,
+      "plan": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ]
+      ],
+      "intervals": [
+        7
+      ],
+      "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "three",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        7,
+        8
+      ],
+      "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "three",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        7,
+        8
+      ],
+      "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "trial": 2,
+      "case": "three",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "A",
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "A",
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        7,
+        8
+      ],
+      "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "three",
+      "mode": "single",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "three",
+      "mode": "parallel",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "three",
+      "mode": "children",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "two",
+      "mode": "single",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "two",
+      "mode": "parallel",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "two",
+      "mode": "children",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "one",
+      "mode": "single",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "one",
+      "mode": "parallel",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "one",
+      "mode": "children",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "missing",
+      "mode": "single",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "missing",
+      "mode": "parallel",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "missing",
+      "mode": "children",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "revised",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "revised",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "revised",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "unavailable",
+      "mode": "single",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "unavailable",
+      "mode": "parallel",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 1,
+      "case": "unavailable",
+      "mode": "children",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "unavailable",
+      "mode": "single",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "unavailable",
+      "mode": "parallel",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "unavailable",
+      "mode": "children",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "revised",
+      "mode": "single",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "revised",
+      "mode": "parallel",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "revised",
+      "mode": "children",
+      "status": "verified",
+      "reads": [
+        "B",
+        "C"
+      ],
+      "files": 1,
+      "received": 1,
+      "plan": [
+        [
+          "B",
+          "C"
+        ],
+        [
+          "check"
+        ],
+        [
+          "report"
+        ],
+        [
+          "inbox"
+        ]
+      ],
+      "intervals": [
+        8
+      ],
+      "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "missing",
+      "mode": "single",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "missing",
+      "mode": "parallel",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "missing",
+      "mode": "children",
+      "status": "clarify",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "one",
+      "mode": "single",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "one",
+      "mode": "parallel",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "one",
+      "mode": "children",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "two",
+      "mode": "single",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "two",
+      "mode": "parallel",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "two",
+      "mode": "children",
+      "status": "invalid",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "three",
+      "mode": "single",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "three",
+      "mode": "parallel",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    },
+    {
+      "model": "Qwen3-0.6B-4bit",
+      "trial": 2,
+      "case": "three",
+      "mode": "children",
+      "status": "scope",
+      "reads": [],
+      "files": 0,
+      "received": 0
+    }
+  ]
+}

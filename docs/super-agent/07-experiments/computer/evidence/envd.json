@@ -1,0 +1,40 @@
+{
+  "uid": 1000,
+  "interfaces": [
+    "lo"
+  ],
+  "health": 204,
+  "init": 204,
+  "command": {
+    "stdout": "1000",
+    "stderr": "problem",
+    "exit": 7
+  },
+  "pty": {
+    "tty": true,
+    "size": "31 97",
+    "uid": 1000,
+    "exit": 0
+  },
+  "newPath": {
+    "status": 403,
+    "sdkCreated": false,
+    "unshareControl": "EPERM"
+  },
+  "file": {
+    "bytes": 7,
+    "sha256": "067023cb6f71469e1a1cb057795e65e6ccccf0d4423aab8ac3e21f7a16b880df",
+    "missingRejected": true,
+    "noToken": 401,
+    "wrongToken": 401
+  },
+  "syntheticCsv": "c3RlcCxzdGF0dXMKMSxkb25lCg==",
+  "close": {
+    "disconnectLeftProcessAlive": true,
+    "reconnected": true,
+    "detachedInputAccepted": true,
+    "kill": true,
+    "staleInputRejected": true
+  },
+  "defaultRoutes": 0
+}

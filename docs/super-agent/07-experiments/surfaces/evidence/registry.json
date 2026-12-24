@@ -1,0 +1,97 @@
+{
+  "checkedAt": "2026-12-24T12:34:38.954Z",
+  "packages": [
+    {
+      "name": "@astryxdesign/cli",
+      "version": "0.7.33",
+      "license": "MIT",
+      "published": "2026-12-22T18:11:51.308Z",
+      "peerDependencies": {
+        "@astryxdesign/core": "*"
+      },
+      "distTagAtCheck": "0.7.34",
+      "exports": [],
+      "registry": "https://registry.npmjs.org/@astryxdesign%2Fcli"
+    },
+    {
+      "name": "@astryxdesign/core",
+      "version": "0.7.33",
+      "license": "MIT",
+      "published": "2026-12-22T18:09:38.105Z",
+      "peerDependencies": {
+        "react": ">=19.0.0",
+        "react-dom": ">=19.0.0",
+        "@stylexjs/stylex": "^0.19.0"
+      },
+      "distTagAtCheck": "0.7.34",
+      "exports": [
+        "./Chat",
+        "./theme",
+        "./Button",
+        "./Layout",
+        "./reset.css",
+        "./FormLayout",
+        "./IconButton",
+        "./astryx.css",
+        "./ToggleButton"
+      ],
+      "registry": "https://registry.npmjs.org/@astryxdesign%2Fcore"
+    },
+    {
+      "name": "@astryxdesign/theme-neutral",
+      "version": "0.7.33",
+      "license": "MIT",
+      "published": "2026-12-22T18:09:01.773Z",
+      "peerDependencies": {
+        "react": ">=19",
+        "@astryxdesign/core": "0.7.33"
+      },
+      "distTagAtCheck": "0.7.34",
+      "exports": [
+        "./built"
+      ],
+      "registry": "https://registry.npmjs.org/@astryxdesign%2Ftheme-neutral"
+    },
+    {
+      "name": "@stylexjs/stylex",
+      "version": "0.19.2",
+      "license": "MIT",
+      "published": "2026-11-12T02:34:58.564Z",
+      "gitHead": "d7e6174c5384c64b87bc5fde1f57eedd7c11c5aa",
+      "distTagAtCheck": "0.19.2",
+      "exports": [],
+      "registry": "https://registry.npmjs.org/@stylexjs%2Fstylex"
+    },
+    {
+      "name": "@stylexjs/unplugin",
+      "version": "0.19.2",
+      "license": "MIT",
+      "published": "2026-11-12T02:34:44.017Z",
+      "gitHead": "d7e6174c5384c64b87bc5fde1f57eedd7c11c5aa",
+      "peerDependencies": {
+        "unplugin": "^2.3.11"
+      },
+      "distTagAtCheck": "0.19.2",
+      "exports": [
+        "./vite"
+      ],
+      "registry": "https://registry.npmjs.org/@stylexjs%2Funplugin"
+    }
+  ],
+  "repos": [
+    {
+      "url": "https://github.com/meta/astryx",
+      "archived": false,
+      "pushedAt": "2026-12-24T12:29:15Z",
+      "license": "MIT",
+      "defaultBranch": "main"
+    },
+    {
+      "url": "https://github.com/meta/stylex",
+      "archived": false,
+      "pushedAt": "2026-12-23T21:25:53Z",
+      "license": "MIT",
+      "defaultBranch": "main"
+    }
+  ]
+}

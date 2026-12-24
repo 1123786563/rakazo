@@ -1,0 +1,460 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
+import { compile, extend, hash, lanes, preflight, reviewer } from "./plan.mjs";
+import { expansion, initialMembers, matchCards } from "./team.mjs";
+
+const own = (plan, id) => {
+  const card = plan.map.get(id);
+  assert(card, "没有这张卡 " + id);
+  return card;
+};
+export const current = (state, id) => state.get(id) ?? { id, rev: 0, status: "ready" };
+const detail = (s) => typeof s === "string" && s.trim().length >= 4 && s.length <= 500;
+const digest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const commit = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
+
+// Temporary development gate. Formal acceptance always requires CI.
+export function developmentHead(row) {
+  if (row?.status === "accepted") return row.proof.head;
+  if (
+    row?.status === "review" &&
+    row.local &&
+    (row.local.context === "fresh" ||
+      (!row.inputs && row.localRun && row.local.head === row.proof.head))
+  )
+    return row.local.head;
+}
+export function missingDependencies(plan, state, c) {
+  return [...plan.ancestors.get(c.id)].filter((d) => {
+    const row = state.get(d);
+    return (
+      !developmentHead(row) ||
+      Object.entries(row.inputs ?? {}).some(
+        ([key, head]) => developmentHead(state.get(key)) !== head,
+      )
+    );
+  });
+}
+function assignments(plan, state, members) {
+  const free = new Map(members);
+  const minutes = new Map([...members.keys()].map((a) => [a, 0]));
+  const reserved = new Map();
+  for (const row of state.values()) {
+    if (row.status === "claimed") free.delete(row.owner);
+    if (row.op === "release") continue;
+    if (row.status === "ready") reserved.set(row.id, row.owner);
+    minutes.set(row.owner, (minutes.get(row.owner) ?? 0) + own(plan, row.id).minutes);
+  }
+  const ready = plan.ordered.filter(
+    (c) => current(state, c.id).status === "ready" && !missingDependencies(plan, state, c).length,
+  );
+  ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
+  return { ready, reserved, picks: matchCards(ready, free, minutes, reserved) };
+}
+
+export function teamPreview({ plan, state, members }) {
+  const rows = [...state.values()];
+  const live = assignments(plan, state, members);
+  const expanded = new Map(members);
+  let preview = live;
+  for (const [actor, roles] of expansion) {
+    if (expanded.has(actor) || preview.picks.size === live.ready.length) continue;
+    expanded.set(actor, roles);
+    const trial = assignments(plan, state, expanded);
+    if (trial.picks.size > preview.picks.size) preview = trial;
+    else expanded.delete(actor);
+  }
+  const describe = (picks) =>
+    Object.fromEntries(
+      [...picks].map(([actor, c]) => [actor, { id: c.id, rev: current(state, c.id).rev }]),
+    );
+  return {
+    total: plan.cards.length,
+    registered: Object.fromEntries(members),
+    claimed: Object.fromEntries(
+      rows.filter((r) => r.status === "claimed").map((r) => [r.owner, r.id]),
+    ),
+    blocked: rows.filter((r) => r.status === "blocked").map((r) => r.id),
+    inReview: rows.filter((r) => r.status === "review" && !r.local).map((r) => r.id),
+    pendingCI: rows.filter((r) => r.local).length,
+    accepted: rows.filter((r) => r.status === "accepted").length,
+    ready: live.ready.map((c) => c.id),
+    suggested: describe(live.picks),
+    projected: describe(preview.picks),
+    extra: preview.picks.size - live.picks.size,
+    invite: [...expanded.keys()].filter((a) => !members.has(a)),
+  };
+}
+
+export function next(plan, state, actor, members = initialMembers()) {
+  const roles = members.get(actor);
+  assert(roles, "人员未登记，请先用 join 注册组别");
+  const mine = [...state.values()].find((row) => row.owner === actor && row.status === "claimed");
+  const pendingCI = [...state.values()]
+    .filter((row) => row.local && (row.owner === actor || row.reviewer === actor))
+    .map((row) => row.id);
+  const check = [...state.values()]
+    .filter((row) => row.reviewer === actor && row.status === "review" && !row.local)
+    .map((row) => row.id);
+  const waiting = [...state.values()]
+    .filter((row) => row.owner === actor && row.status === "blocked")
+    .map((row) => row.id);
+  const { picks, ready: available, reserved } = assignments(plan, state, members);
+  const eligible = (c) =>
+    roles.includes(c.lane) && (!reserved.has(c.id) || reserved.get(c.id) === actor);
+  const ready = available.filter(eligible).map((c) => c.id);
+  const suggested = picks.get(actor)?.id ?? null;
+  if (suggested) ready.unshift(...ready.splice(ready.indexOf(suggested), 1));
+  const item = mine ?? (ready[0] ? current(state, ready[0]) : null);
+  const waitingOn =
+    !item && plan.order.find((c) => eligible(c) && current(state, c.id).status === "ready");
+  return {
+    actor,
+    roles,
+    check,
+    pendingCI,
+    waiting,
+    suggested,
+    ready: mine ? [] : ready,
+    card: item,
+    requires: waitingOn ? missingDependencies(plan, state, waitingOn) : [],
+  };
+}
+export function validateRun(card, run) {
+  assert(
+    run &&
+      run.command === card.command &&
+      run.exit === 0 &&
+      run.skipped === 0 &&
+      Number.isInteger(run.passed) &&
+      run.passed >= 2,
+    "必须通过本卡正反例，失败、漏跑、跳过均不能交付",
+  );
+  assert(digest(run.files) && digest(run.output), "缺少文件或测试输出摘要");
+  if (card.regression)
+    validateRun({ command: "pnpm exec vitest run " + card.regression }, run.regression);
+}
+
+export function validateReview(card, review, local = false) {
+  assert(
+    review && commit(review.base) && commit(review.head) && review.base !== review.head,
+    "提供不同的基线与被验收提交",
+  );
+  assert(detail(review.observed), "缺少复验观察");
+  if (local) assert.equal(review.context, "fresh", "请使用 review-brief 在独立新上下文复核");
+  if (local) assert(!("ci" in review || "run" in review), "本地复核不能登记 CI");
+  else assert(review.ci === "passed" && detail(review.run), "缺少 CI 通过记录");
+  if (
+    card.stage === "G7" ||
+    card.files.some((f) => f.endsWith(".tsx") || /^apps\/(desktop|mobile|web)\//.test(f))
+  )
+    assert(detail(review.surface), "本卡需要对应端或联合演练的证据");
+}
+
+export function transition(plan, state, request, members = initialMembers()) {
+  const { id, actor, op, rev, proof, run, note } = request;
+  const card = own(plan, id);
+  const prev = current(state, id);
+  assert.equal(prev.rev, rev, "过期版本，请先查看 history " + id);
+  const cardHash = hash(card.text);
+  const claiming = op === "claim";
+  if (prev.fallback) assert(op !== "accept", "独立审核只负责本地复核");
+  if (op === "rebase-spec") {
+    assert.equal(actor, "PLAN", "规格重基线只能由计划协调者执行");
+    assert.equal(prev.status, "blocked", "只有阻塞卡可以重基线");
+    assert(detail(note), "规格重基线必须说明原因");
+    return { ...prev, actor, op, rev: rev + 1, cardHash, note, at: undefined };
+  }
+  if (["submit", "review-local", "accept"].includes(op)) {
+    assert(!missingDependencies(plan, state, card).length, "前置已退回或提交变化");
+    for (const key of plan.ancestors.get(id)) {
+      const parent = state.get(key);
+      assert(developmentHead(parent), "前置已退回 " + key);
+      if (op === "accept") assert.equal(parent.status, "accepted", "前置尚未正式验收 " + key);
+    }
+    for (const [key, head] of Object.entries(prev.inputs ?? {}))
+      assert.equal(developmentHead(state.get(key)), head, "前置提交变化，需重新集成 " + key);
+  }
+  if (!claiming && op !== "rebase-spec") {
+    assert.equal(prev.cardHash, cardHash, id + " 卡片已变，请用原规格核对");
+    const reviewing = ["accept", "review-local", "reject", "release"].includes(op);
+    assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");
+  }
+  const owner = claiming ? actor : prev.owner;
+  const inspector = claiming ? (request.reviewer ?? reviewer[card.lane]) : prev.reviewer;
+  const event = {
+    id,
+    actor,
+    op,
+    rev: rev + 1,
+    cardHash,
+    inputs: claiming
+      ? Object.fromEntries(card.deps.map((key) => [key, developmentHead(state.get(key))]))
+      : prev.inputs,
+    owner,
+    reviewer: inspector,
+    // A retry may already contain a commit from the first attempt.
+    base: claiming && (!prev.base || prev.op === "release") ? request.base : prev.base,
+  };
+  switch (op) {
+    case "claim": {
+      const options = next(plan, state, actor, members);
+      assert(options.ready.includes(id), "非当前就绪卡，已有在办卡或不属该组");
+      if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
+      assert(
+        owner !== inspector && members.get(inspector)?.includes(reviewer[card.lane]),
+        "复核者须独立且已登记对应复核组",
+      );
+      return { ...event, status: "claimed" };
+    }
+    case "block":
+    case "release":
+    case "resume":
+    case "reject": {
+      const expected = {
+        block: ["claimed"],
+        release: [
+          "claimed",
+          "blocked",
+          ...(["reject", "resume"].includes(prev.op) ? ["ready"] : []),
+        ],
+        resume: ["blocked"],
+        reject: ["review"],
+      };
+      assert(expected[op].includes(prev.status), "当前状态不能执行 " + op);
+      assert(detail(note), "说明具体阻塞、退回或恢复依据");
+      return {
+        ...event,
+        reviewer: prev.fallback ?? inspector,
+        status: op === "block" ? "blocked" : "ready",
+        note,
+      };
+    }
+    case "submit":
+      assert.equal(prev.status, "claimed", "需先领取");
+      validateRun(card, run);
+      assert(
+        proof &&
+          detail(proof.normal) &&
+          detail(proof.fault) &&
+          proof.normal !== proof.fault &&
+          detail(proof.control),
+        "填写正例、反例与故障对照",
+      );
+      assert(
+        Array.isArray(proof.minutes) &&
+          proof.minutes.length === 5 &&
+          proof.minutes.every((x) => Number.isInteger(x) && x >= 0) &&
+          proof.minutes[2] > 0,
+        "如实记录五段分钟数，测试用时不可为零",
+      );
+      return {
+        ...event,
+        status: "review",
+        proof,
+        run,
+        ...(request.asyncReview && proof.head
+          ? { reviewer: "review-" + id + "-r" + event.rev, fallback: inspector }
+          : {}),
+      };
+    case "review-local":
+    case "accept": {
+      assert.equal(prev.status, "review", "需先提交复核");
+      validateRun(card, run);
+      assert.equal(run.files, prev.run.files, "文件已变，退回重验");
+      assert.equal(run.passed, prev.run.passed, "复验用例数量变化，退回重验");
+      if (card.regression) {
+        assert.equal(run.regression.passed, prev.run.regression?.passed, "配套回归用例数已变化");
+        assert.equal(run.regression.files, prev.run.regression?.files, "配套回归文件已变化");
+      }
+      const local = op === "review-local";
+      validateReview(card, proof, local);
+      if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
+      const head = prev.local?.head ?? prev.proof.head;
+      if (head) assert.equal(proof.head, head, "复核提交与送验不符");
+      if (local) {
+        assert(!prev.local, "本版本已本地复核，等待真实 CI");
+        return {
+          ...event,
+          status: "review",
+          run: prev.run,
+          proof: prev.proof,
+          reviewer: prev.fallback ?? inspector,
+          local: proof,
+          localRun: run,
+        };
+      }
+      return { ...event, status: "accepted", run, proof };
+    }
+    default:
+      throw Error("未知操作 " + op);
+  }
+}
+
+export function openLedger(base, file) {
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA busy_timeout=10000;
+ CREATE TABLE IF NOT EXISTS events(
+ card TEXT NOT NULL,rev INTEGER NOT NULL,data TEXT NOT NULL,
+ recorded TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(card,rev)
+ ) STRICT;
+ CREATE TABLE IF NOT EXISTS members(
+ actor TEXT PRIMARY KEY,roles TEXT NOT NULL,joined TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ ) STRICT;
+ CREATE TABLE IF NOT EXISTS additions(
+ number INTEGER PRIMARY KEY,spec TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ ) STRICT;`);
+  function atomic(fn) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const value = fn();
+      db.exec("COMMIT");
+      return value;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  function members() {
+    const result = initialMembers();
+    for (const row of db.prepare("SELECT actor,roles FROM members ORDER BY actor").all())
+      result.set(row.actor, JSON.parse(row.roles));
+    return result;
+  }
+  function joinMember(actor, groups) {
+    assert(
+      typeof actor === "string" &&
+        /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(actor) &&
+        actor !== "PLAN" &&
+        !actor.startsWith("review-"),
+      "使用简短人员代号",
+    );
+    assert(
+      Array.isArray(groups) && groups.length && groups.every((g) => lanes.includes(g)),
+      "指定一个或多个 A 至 E 工作组",
+    );
+    const roles = [...new Set(groups)].sort();
+    return atomic(() => {
+      const old = members().get(actor);
+      if (old) assert.deepEqual(old, roles, "不能覆盖已登记的人员");
+      else
+        db.prepare("INSERT INTO members(actor,roles) VALUES(?,?)").run(
+          actor,
+          JSON.stringify(roles),
+        );
+      return { actor, roles, added: !old };
+    });
+  }
+  const specs = () =>
+    db
+      .prepare("SELECT spec FROM additions ORDER BY number")
+      .all()
+      .map((r) => JSON.parse(r.spec));
+  const plan = () => extend(base, specs());
+  function insert(spec) {
+    db.prepare("INSERT INTO additions(number,spec) VALUES(?,?)").run(
+      spec.number,
+      JSON.stringify(spec),
+    );
+  }
+  function sync(incoming) {
+    return atomic(() => {
+      const rows = specs(),
+        byNumber = new Map(rows.map((s) => [s.number, s]));
+      const pending = [];
+      for (const s of incoming) {
+        const prev = byNumber.get(s.number);
+        if (prev) assert.deepEqual(s, prev, "同号规格冲突 " + s.id);
+        else {
+          byNumber.set(s.number, s);
+          pending.push(s);
+        }
+      }
+      const draft = extend(base, [...rows, ...pending]);
+      for (const s of pending) {
+        preflight(draft, own(draft, s.id));
+        insert(s);
+      }
+      return pending.map((s) => s.id);
+    });
+  }
+  function add(input) {
+    assert(
+      input &&
+        typeof input === "object" &&
+        !Object.hasOwn(input, "id") &&
+        !Object.hasOwn(input, "number"),
+      "由台账分配编号，不允许覆盖既有卡",
+    );
+    return atomic(() => {
+      const rows = specs();
+      const number = 1 + Math.max(...base.cards.map((c) => c.number), ...rows.map((c) => c.number));
+      const id = "X" + String(number).padStart(4, "0");
+      const candidate = compile({ ...input, number, id }, true);
+      for (const existing of rows) {
+        if (
+          isDeepStrictEqual(
+            { ...candidate.spec, id: existing.id, number: existing.number },
+            existing,
+          )
+        )
+          return { id: existing.id, added: false };
+      }
+      const draft = extend(base, [...rows, candidate.spec]);
+      preflight(draft, candidate);
+      insert(candidate.spec);
+      return { id, added: true };
+    });
+  }
+  function state() {
+    const rows = db
+      .prepare(`SELECT e.data,e.recorded FROM events e
+    JOIN (SELECT card,max(rev) rev FROM events GROUP BY card) AS latest USING(card,rev)`)
+      .all();
+    return new Map(
+      rows.map((r) => {
+        const item = JSON.parse(r.data);
+        return [item.id, { ...item, at: r.recorded }];
+      }),
+    );
+  }
+  function history(id) {
+    own(plan(), id);
+    return db
+      .prepare("SELECT data,recorded FROM events WHERE card=? ORDER BY rev")
+      .all(id)
+      .map((row) => ({ ...JSON.parse(row.data), at: row.recorded }));
+  }
+  function apply(request) {
+    return atomic(() => {
+      const event = transition(plan(), state(), request, members());
+      db.prepare("INSERT INTO events(card,rev,data) VALUES(?,?,?)").run(
+        event.id,
+        event.rev,
+        JSON.stringify(event),
+      );
+      return event;
+    });
+  }
+  function snapshot() {
+    db.exec("BEGIN");
+    try {
+      return { plan: plan(), state: state(), members: members() };
+    } finally {
+      db.exec("ROLLBACK");
+    }
+  }
+  return {
+    state,
+    history,
+    apply,
+    plan,
+    members,
+    joinMember,
+    add,
+    sync,
+    snapshot,
+    close: () => db.close(),
+  };
+}

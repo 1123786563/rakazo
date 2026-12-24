@@ -1,0 +1,369 @@
+{
+  "observed": "2026-12-24T12:40:57.013Z",
+  "rows": [
+    {
+      "name": "@ag-ui/client",
+      "version": "1.0.7",
+      "registry": "https://registry.npmjs.org/@ag-ui%2Fclient",
+      "license": "MIT",
+      "repository": "git+https://github.com/ag-ui-protocol/ag-ui.git",
+      "homepage": "https://github.com/ag-ui-protocol/ag-ui#readme",
+      "integrity": "sha512-0Jy0lIS1vLs35lKW1M2Wlo9PXX3ykAq06XEuqXppmABS/+WfNZeUpcHBl7LgzV+8fAmEU7vfBLa7EqqizgPNFg==",
+      "deprecated": false,
+      "peerDependencies": {
+        "zod": "^3.25.18 || ^4.0.0"
+      },
+      "published": "2026-12-22T17:41:27.523Z",
+      "latest": "1.0.7",
+      "latestPublished": "2026-12-22T17:41:27.523Z"
+    },
+    {
+      "name": "@ag-ui/core",
+      "version": "1.0.7",
+      "registry": "https://registry.npmjs.org/@ag-ui%2Fcore",
+      "license": "MIT",
+      "repository": "git+https://github.com/ag-ui-protocol/ag-ui.git",
+      "homepage": "https://github.com/ag-ui-protocol/ag-ui#readme",
+      "integrity": "sha512-yN4ArEmnS+Asm9WTOuKIi1XXakaciKa71DlRoYo4PamtrbaEnwfCzqo2lAwcQxl6fxrxGZ2jSWqdMLTMjbh4Xw==",
+      "deprecated": false,
+      "peerDependencies": {
+        "zod": "^3.25.18 || ^4.0.0"
+      },
+      "published": "2026-12-22T17:43:55.806Z",
+      "latest": "1.0.7",
+      "latestPublished": "2026-12-22T17:43:55.806Z"
+    },
+    {
+      "name": "@ag-ui/encoder",
+      "version": "1.0.7",
+      "registry": "https://registry.npmjs.org/@ag-ui%2Fencoder",
+      "license": "MIT",
+      "repository": "git+https://github.com/ag-ui-protocol/ag-ui.git",
+      "homepage": "https://github.com/ag-ui-protocol/ag-ui#readme",
+      "integrity": "sha512-j/I7/L5FpwdFJ0K178iSgPUtZ1RK2v/b4pvyLJmhPlkfx1R0XRlJBtOB51GQR0X3fzA1fZAwuDTfy0+UFZmhfA==",
+      "deprecated": false,
+      "peerDependencies": {
+        "zod": "^3.25.18 || ^4.0.0"
+      },
+      "published": "2026-12-22T17:46:12.677Z",
+      "latest": "1.0.7",
+      "latestPublished": "2026-12-22T17:46:12.677Z"
+    },
+    {
+      "name": "@assistant-ui/react",
+      "version": "0.15.46",
+      "registry": "https://registry.npmjs.org/@assistant-ui%2Freact",
+      "license": "MIT",
+      "repository": "git+https://github.com/assistant-ui/assistant-ui.git",
+      "homepage": "https://www.assistant-ui.com/",
+      "integrity": "sha512-D4s1dWkMMEBOqY2lLxBHhDDZlWwCa8M77AVnZKhBZJ5yJn326q5ItUmX1H8/dc4SPSR98DvjG8BzN0/YdcqqVA==",
+      "deprecated": false,
+      "peerDependencies": {
+        "react": "^18 || ^19",
+        "react-dom": "^18 || ^19",
+        "@types/react": "*",
+        "@types/react-dom": "*"
+      },
+      "published": "2026-12-24T03:28:25.317Z",
+      "latest": "0.16.0",
+      "latestPublished": "2026-12-24T09:55:53.913Z"
+    },
+    {
+      "name": "@mastra/core",
+      "version": "1.91.0",
+      "registry": "https://registry.npmjs.org/@mastra%2Fcore",
+      "license": "Apache-2.0",
+      "repository": "git+https://github.com/mastra-ai/mastra.git",
+      "homepage": "https://mastra.ai",
+      "integrity": "sha512-QOd+2zBZNM9xu2QwuwXCe+SD4TEABl8rkoPSv7JeuovxfsMtZOoU5/Sc9MTUyC3eUGOdIj+gvuSaJ17ZPsgmDw==",
+      "deprecated": false,
+      "engines": {
+        "node": ">=22.13.0"
+      },
+      "peerDependencies": {
+        "zod": "^3.25.0 || ^4.0.0",
+        "@json-render/chat": "^0.22.0"
+      },
+      "published": "2026-12-18T00:46:42.857Z",
+      "latest": "1.91.0",
+      "latestPublished": "2026-12-18T00:46:42.857Z"
+    },
+    {
+      "name": "@astryxdesign/core",
+      "version": "0.7.33",
+      "registry": "https://registry.npmjs.org/@astryxdesign%2Fcore",
+      "license": "MIT",
+      "repository": "git+https://github.com/meta/astryx.git",
+      "homepage": "https://github.com/meta/astryx#readme",
+      "integrity": "sha512-Lm3pXzkrtq952LVWjYT3tbEvqnFpA7kI19C6b72SourAHRCuP1Q3E5KgvWcjJNdcd+zyP8BnbC7Sq9c1xqOqjQ==",
+      "deprecated": false,
+      "peerDependencies": {
+        "react": ">=19.0.0",
+        "react-dom": ">=19.0.0",
+        "@stylexjs/stylex": "^0.19.0"
+      },
+      "published": "2026-12-22T18:09:38.105Z",
+      "latest": "0.7.34",
+      "latestPublished": "2026-12-23T22:30:00.257Z"
+    },
+    {
+      "name": "@astryxdesign/cli",
+      "version": "0.7.33",
+      "registry": "https://registry.npmjs.org/@astryxdesign%2Fcli",
+      "license": "MIT",
+      "repository": "git+https://github.com/meta/astryx.git",
+      "homepage": "https://github.com/meta/astryx#readme",
+      "integrity": "sha512-COtqEE2XittLbxqz+w5Oe7KcqVYTjICUou8dZyfd5D5H+k56UnBsfFzIOBkUOg/Zag287FU7hTga4t5bnhyfJw==",
+      "deprecated": false,
+      "engines": {
+        "node": ">=22.13.0"
+      },
+      "peerDependencies": {
+        "@astryxdesign/core": "*"
+      },
+      "published": "2026-12-22T18:11:51.308Z",
+      "latest": "0.7.34",
+      "latestPublished": "2026-12-23T22:23:55.399Z"
+    },
+    {
+      "name": "@astryxdesign/theme-neutral",
+      "version": "0.7.33",
+      "registry": "https://registry.npmjs.org/@astryxdesign%2Ftheme-neutral",
+      "license": "MIT",
+      "repository": "git+https://github.com/meta/astryx.git",
+      "homepage": "https://github.com/meta/astryx#readme",
+      "integrity": "sha512-5IxaSYaR3rNFm0Z1/NCE8NssU//MLaWWsrY5AHuUj7EjBMtx9SMmpe4DnIrg67cBipV5IQJlIh0xV5Iz/5gWRg==",
+      "deprecated": false,
+      "peerDependencies": {
+        "react": ">=19",
+        "@astryxdesign/core": "0.7.33"
+      },
+      "published": "2026-12-22T18:09:01.773Z",
+      "latest": "0.7.34",
+      "latestPublished": "2026-12-23T22:19:39.013Z"
+    },
+    {
+      "name": "@stylexjs/stylex",
+      "version": "0.19.2",
+      "registry": "https://registry.npmjs.org/@stylexjs%2Fstylex",
+      "license": "MIT",
+      "repository": "git+https://github.com/facebook/stylex.git",
+      "homepage": "https://github.com/facebook/stylex#readme",
+      "gitHead": "d7e6174c5384c64b87bc5fde1f57eedd7c11c5aa",
+      "integrity": "sha512-l0fRhOBZ4rFiZ0GntYSlp4lYO5dPT11F3mLb7O4ShK6eE1WOjHtv9GHGQZuzHJbQkjcEaRjPSpBn6itI7yXc3Q==",
+      "deprecated": false,
+      "published": "2026-11-12T02:34:58.564Z",
+      "latest": "0.19.2",
+      "latestPublished": "2026-11-12T02:34:58.564Z"
+    },
+    {
+      "name": "@stylexjs/unplugin",
+      "version": "0.19.2",
+      "registry": "https://registry.npmjs.org/@stylexjs%2Funplugin",
+      "license": "MIT",
+      "gitHead": "d7e6174c5384c64b87bc5fde1f57eedd7c11c5aa",
+      "integrity": "sha512-kyHrLCVyKNmycPl+WnjVGJmPgKGAYbtVPasuCe3UgQllennwj2himUKQncG98zt+66nDuGpy7Sx2xCYM03nr3Q==",
+      "deprecated": false,
+      "peerDependencies": {
+        "unplugin": "^2.3.11"
+      },
+      "published": "2026-11-12T02:34:44.017Z",
+      "latest": "0.19.2",
+      "latestPublished": "2026-11-12T02:34:44.017Z"
+    },
+    {
+      "name": "@cubesandbox/sdk",
+      "version": "0.9.1",
+      "registry": "https://registry.npmjs.org/@cubesandbox%2Fsdk",
+      "license": "Apache-2.0",
+      "repository": "git+https://github.com/TencentCloud/CubeSandbox.git",
+      "homepage": "https://github.com/TencentCloud/CubeSandbox",
+      "gitHead": "0313a2b9c4af114e8f3492b0d87ef76618145883",
+      "integrity": "sha512-1s8icAeZiU1Y4oTy1ICMHcKm1u52BSV0v6DpAtfLu+xRJH0Uz/ehqfpMkLMye++B0UXbBWdApQLdVJ4hbnLCSQ==",
+      "deprecated": false,
+      "engines": {
+        "node": ">=18"
+      },
+      "published": "2026-12-23T07:18:47.340Z",
+      "latest": "0.9.1",
+      "latestPublished": "2026-12-23T07:18:47.340Z"
+    },
+    {
+      "name": "@oomol-lab/connector",
+      "version": "1.3.0",
+      "registry": "https://registry.npmjs.org/@oomol-lab%2Fconnector",
+      "license": "MIT",
+      "repository": "git+https://github.com/oomol-lab/connector-sdk.git",
+      "homepage": "https://github.com/oomol-lab/connector-sdk#readme",
+      "gitHead": "a0733bdf89632b19bb7ae49c5a900e683927614f",
+      "integrity": "sha512-rPKgtrBRNjuzm8z2J5ahXXsu8hWh4eNuftMPSqXyA1nGS35SKOK+e/yJWk2vqfHjxwhjXYKlS//6RK8e2N5sZw==",
+      "deprecated": false,
+      "engines": {
+        "node": ">=20"
+      },
+      "published": "2026-11-11T05:49:59.525Z",
+      "latest": "1.3.0",
+      "latestPublished": "2026-11-11T05:49:59.525Z"
+    },
+    {
+      "name": "vite",
+      "version": "8.4.4",
+      "registry": "https://registry.npmjs.org/vite",
+      "license": "MIT",
+      "repository": "git+https://github.com/vitejs/vite.git",
+      "homepage": "https://vite.dev",
+      "integrity": "sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==",
+      "deprecated": false,
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "peerDependencies": {
+        "tsx": "^4.8.1",
+        "jiti": ">=1.21.0",
+        "less": "^4.0.0",
+        "sass": "^1.70.0",
+        "yaml": "^2.4.2",
+        "stylus": ">=0.54.8",
+        "terser": "^5.16.0",
+        "esbuild": "^0.27.0 || ^0.28.0",
+        "sugarss": "^5.0.0",
+        "@types/node": "^20.19.0 || >=22.12.0",
+        "sass-embedded": "^1.70.0",
+        "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0"
+      },
+      "published": "2026-12-15T11:32:38.322Z",
+      "latest": "8.4.6",
+      "latestPublished": "2026-12-24T05:15:29.329Z"
+    },
+    {
+      "name": "react",
+      "version": "19.3.1",
+      "registry": "https://registry.npmjs.org/react",
+      "license": "MIT",
+      "repository": "git+https://github.com/react/react.git",
+      "homepage": "https://react.dev/",
+      "gitHead": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+      "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",
+      "deprecated": false,
+      "engines": {
+        "node": ">=0.10.0"
+      },
+      "published": "2026-10-14T16:47:15.290Z",
+      "latest": "19.3.1",
+      "latestPublished": "2026-10-14T16:47:15.290Z"
+    },
+    {
+      "name": "react-dom",
+      "version": "19.3.1",
+      "registry": "https://registry.npmjs.org/react-dom",
+      "license": "MIT",
+      "repository": "git+https://github.com/react/react.git",
+      "homepage": "https://react.dev/",
+      "gitHead": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+      "integrity": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==",
+      "deprecated": false,
+      "peerDependencies": {
+        "react": "^19.3.1"
+      },
+      "published": "2026-10-14T16:49:10.081Z",
+      "latest": "19.3.1",
+      "latestPublished": "2026-10-14T16:49:10.081Z"
+    },
+    {
+      "name": "electron",
+      "version": "45.7.0",
+      "registry": "https://registry.npmjs.org/electron",
+      "license": "MIT",
+      "repository": "git+https://github.com/electron/electron.git",
+      "homepage": "https://github.com/electron/electron#readme",
+      "integrity": "sha512-NLIUxheb2Q0rw7f046PrNmL/ZcS16PVq3baFNS2qBkfnvB6W2KQc6vYxaUlbmWHHlQI7zagLGajCxzaXRwCxxw==",
+      "deprecated": false,
+      "engines": {
+        "node": ">= 22.12.0"
+      },
+      "published": "2026-12-09T16:50:34.957Z",
+      "latest": "45.8.2",
+      "latestPublished": "2026-12-18T04:13:53.593Z"
+    },
+    {
+      "name": "expo",
+      "version": "58.1.2",
+      "registry": "https://registry.npmjs.org/expo",
+      "license": "MIT",
+      "repository": "https://github.com/expo/expo.git",
+      "homepage": "https://github.com/expo/expo/tree/main/packages/expo",
+      "integrity": "sha512-zun8n8D56MR683MG+Pa79aqEXCgXBYSlnuzXQ27/plcyFXUo6zeRl8It2azjlyb3igpFBVpFTVOfFXRtI6rlHw==",
+      "deprecated": false,
+      "engines": {
+        "node": "^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0"
+      },
+      "peerDependencies": {
+        "react": "*",
+        "react-dom": "*",
+        "react-native": "*",
+        "react-native-web": "*",
+        "@expo/dom-webview": "*",
+        "@expo/metro-runtime": "*",
+        "react-native-webview": "*"
+      },
+      "published": "2026-12-08T23:56:01.888Z",
+      "latest": "58.1.5",
+      "latestPublished": "2026-12-22T20:03:18.003Z"
+    },
+    {
+      "name": "expo-router",
+      "version": "58.0.35",
+      "registry": "https://registry.npmjs.org/expo-router",
+      "license": "MIT",
+      "repository": "https://github.com/expo/expo.git",
+      "homepage": "https://docs.expo.dev/routing/introduction/",
+      "integrity": "sha512-ZOjwZXo6URyOTNocpBySwwOsnCMEVuY3CJyre27tMj7K4KW/CCG+29X1AiN6GadN8LTYchdIz1rlYsaY6mjEUw==",
+      "deprecated": false,
+      "peerDependencies": {
+        "expo": "*",
+        "react": "*",
+        "@expo/ui": "^58.1.1",
+        "react-dom": "*",
+        "expo-linking": "^58.0.17",
+        "expo-symbols": "^58.0.5",
+        "react-native": "*",
+        "@expo/log-box": "^58.0.16",
+        "expo-constants": "^58.0.16",
+        "react-native-web": "*",
+        "@expo/metro-runtime": "^58.0.19",
+        "react-native-screens": "^4.30.1 || ^5.0.0-beta.2",
+        "react-native-worklets": "*",
+        "react-native-reanimated": "*",
+        "react-server-dom-webpack": "~19.0.4 || ~19.1.5 || ~19.2.4 || ~19.3.0",
+        "react-native-gesture-handler": "*",
+        "@testing-library/react-native": ">= 14.0.0",
+        "react-native-safe-area-context": ">= 5.4.0",
+        "@react-native-masked-view/masked-view": "^0.3.2"
+      },
+      "published": "2026-12-08T23:57:45.632Z",
+      "latest": "58.1.2",
+      "latestPublished": "2026-12-22T20:02:20.745Z"
+    },
+    {
+      "name": "react-native",
+      "version": "0.88.2",
+      "registry": "https://registry.npmjs.org/react-native",
+      "license": "MIT",
+      "repository": "git+https://github.com/react/react-native.git",
+      "homepage": "https://reactnative.dev/",
+      "gitHead": "6a619b0c87067440f6641c1a81b555b157263610",
+      "integrity": "sha512-+J5vQDLtZWLqqF5He+ooqJsM9ghSIGFBocxAmzP7g7Im1O5QN9i0DLDRSa1p4bqzU3vQkP8ZDHA5K0ngS6bxXA==",
+      "deprecated": false,
+      "engines": {
+        "node": "^22.13.0 || ^24.3.0 || >= 26.0.0"
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+        "@types/react": "^19.1.1"
+      },
+      "published": "2026-12-07T14:55:31.298Z",
+      "latest": "0.89.1",
+      "latestPublished": "2026-12-15T13:13:16.925Z"
+    }
+  ]
+}

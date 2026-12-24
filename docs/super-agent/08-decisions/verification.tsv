@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-24T12:24:22Z	基线	保留已有草案与在研工作	旧校验器允许跨午夜排程且只比较行数	09-tasks/validate-tasks.mjs@16b0fdaf	需重新验证

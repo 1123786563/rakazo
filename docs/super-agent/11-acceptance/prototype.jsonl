@@ -1,0 +1,8 @@
+{"id":"M0","prototype":"PASS","detail":"执行冻结类型、拓扑、旧消息与版本对照","production":"NOT_VERIFIED"}
+{"id":"M1","prototype":"PASS","detail":"执行同版去重并核验 Pi 和渲染归档。真实服务聊天另验","production":"NOT_VERIFIED"}
+{"id":"M2","prototype":"PASS","detail":"回放 72 次动态分支，重算 Mira 样本","production":"NOT_VERIFIED"}
+{"id":"M3","prototype":"PASS","detail":"执行三种分支和迟到回传对照","production":"NOT_VERIFIED"}
+{"id":"M4","prototype":"PASS","detail":"核对真实服务实验归档，保留旧终端、新文件和重复写入反例。未启动 KVM 或外部 OAuth","production":"NOT_VERIFIED"}
+{"id":"M5","prototype":"PASS","detail":"真实终止与恢复子进程，核对独立收件和数据库并发归档","production":"NOT_VERIFIED"}
+{"id":"M6","prototype":"PASS","detail":"重核已渲染的 Web、Electron 和 RN 组件记录。未认证手机真机","production":"NOT_VERIFIED"}
+{"id":"M7","prototype":"PASS","detail":"执行本地交付和六类拒交，核验五路重试。生产发布仍需独立签收","production":"NOT_VERIFIED"}

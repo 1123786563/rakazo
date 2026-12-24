@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { zonedDateTime } from "../../../../packages/core/src/primitives/time.js";
-import {
-  nextRoutineRunDateAcross,
-  ONCE_ROUTINE_CRON,
-  resolveRoutineNextRunAt,
-} from "../../../../packages/core/src/routines/schedule.js";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
+const testkit = createRequire(
+  new URL("../../../../packages/testkit/package.json", import.meta.url),
+);
+const { zonedDateTime, nextRoutineRunDateAcross, ONCE_ROUTINE_CRON, resolveRoutineNextRunAt } =
+  await import(pathToFileURL(testkit.resolve("@rakazo/core")).href);
 
 const timezone = "America/New_York";
 

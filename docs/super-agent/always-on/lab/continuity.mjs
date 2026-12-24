@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { runHoldsChat } from "../../../../packages/db/src/runs/chat-holding-runs.ts";
 import { claim, deliver, execute, finish, receive, work } from "./engine.mjs";
 import { Pool, tx } from "./postgres.mjs";
 import { goal, one, seed } from "./seed.mjs";
+import { workspace } from "./workspace.mjs";
+
+const { runHoldsChat } = await workspace("@rakazo/db");
 
 async function identity(pool, arm) {
   const actor = await seed(pool);
