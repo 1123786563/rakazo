@@ -404,24 +404,53 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
     ).toBe(0);
   });
 
-  it("keeps goals from the request role until the owner policy exists", async () => {
-    const before = await goalsInSpace();
+  it("lets the owner read her own goal while the request role stays read-only", async () => {
+    const chat = await newChat();
+    const own = await system.goal.create({
+      data: goalFor(ada, `goals-tenant-own-${suffix}`, `k-tenant-own-${suffix}`, chat),
+    });
+    const ownRows = { id: own.id };
     const asAda = { spaceId: space, userId: ada.userId };
+    const asBea = { spaceId: space, userId: bea.userId };
 
-    expect(await prisma.goal.findMany({ where: { spaceId: space } })).toEqual([]);
+    // No identity reads nothing; Ada reads her row, and Bea in the same Space reads none.
+    expect(await prisma.goal.findMany({ where: ownRows })).toEqual([]);
     expect(drainUnscopedDatabaseAccess()).toContainEqual(
       expect.stringMatching(/^Goal\.findMany\n/),
     );
-    expect(await runAsTenant(asAda, () => prisma.goal.count({ where: { spaceId: space } }))).toBe(
-      0,
-    );
+    expect(await runAsTenant(asAda, () => prisma.goal.count({ where: ownRows }))).toBe(1);
+    expect(await runAsTenant(asBea, () => prisma.goal.count({ where: ownRows }))).toBe(0);
+    expect(await runAsTenant(asBea, () => prisma.goal.findMany({ where: ownRows }))).toEqual([]);
+
+    // The request role cannot write, even the owner, and a rejected write leaves nothing behind.
+    const rejectedKey = `k-tenant-denied-${suffix}`;
     await expect(
       runAsTenant(asAda, () =>
-        prisma.goal.create({ data: goalFor(ada, `goals-tenant-${suffix}`) }),
+        prisma.goal.create({
+          data: goalFor(ada, `goals-tenant-${suffix}`, rejectedKey),
+        }),
       ),
     ).rejects.toThrow(/row-level security/);
-    expect(await goalsInSpace()).toBe(before);
+    expect(
+      await runAsTenant(asAda, () =>
+        prisma.goal.updateMany({ where: ownRows, data: { phase: "ready" } }),
+      ),
+    ).toEqual({ count: 0 });
+    expect(await runAsTenant(asAda, () => prisma.goal.deleteMany({ where: ownRows }))).toEqual({
+      count: 0,
+    });
 
-    expect(await goalsInSpace()).toBeGreaterThan(0);
+    expect(await readElsewhere((client) => client.goal.findMany({ where: ownRows }))).toEqual([
+      expect.objectContaining({
+        phase: "idle",
+        ownerId: ada.userId,
+        membershipId: ada.membershipId,
+        threadId: chat.threadId,
+        revision: 1n,
+      }),
+    ]);
+    expect(
+      await readElsewhere((client) => client.goal.count({ where: { creationKey: rejectedKey } })),
+    ).toBe(0);
   });
 });

@@ -346,6 +346,38 @@ describePostgres("goal owner read policy (PostgreSQL)", () => {
     expect(isForeignKeyViolation(failure)).toBe(true);
   });
 
+  it("rolls back a failed write whole, and a committed one reads back on another connection", async () => {
+    const keptId = `goal-kept-${suffix}`;
+    const deniedId = `goal-denied-${suffix}`;
+    const creationKey = `k-tx-${suffix}`;
+    await expect(
+      system.$transaction(async (tx) => {
+        await tx.goal.create({ data: goalFor(ada, keptId, `${creationKey}-a`) });
+        await tx.goal.create({
+          data: { ...goalFor(ada, deniedId, `${creationKey}-b`), threadId: bea.threadId },
+        });
+      }),
+    ).rejects.toSatisfy(isForeignKeyViolation);
+
+    const committed = await system.goal.create({
+      data: goalFor(ada, keptId, `${creationKey}-c`),
+    });
+    const other = createDb(runtimeUrl!);
+    try {
+      // A pool with its own connection that ran none of the writes above.
+      const visible = await runAsTenant(asMember(ada), () =>
+        other.prisma.goal.findMany({
+          where: { id: { in: [keptId, deniedId] } },
+          select: { id: true },
+        }),
+      );
+      expect(visible).toEqual([{ id: committed.id }]);
+    } finally {
+      await other.prisma.$disconnect();
+      await other.pool.end();
+    }
+  });
+
   it("relies on the restrictive owner policy, not the Space policy, to hide a goal from another member", async () => {
     const chat = await newChat(bea);
     const goal = await system.goal.create({
