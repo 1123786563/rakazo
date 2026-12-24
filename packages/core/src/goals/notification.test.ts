@@ -70,9 +70,12 @@ describe("decideNotice", () => {
 
     expect(at("9", "10")).toBe("send");
     expect(at("10", "9")).toBe("suppress");
+    // Beyond 2^53 the two versions are the same double but not the same number.
+    expect(at("9007199254740992", "9007199254740993")).toBe("send");
+    expect(at("9007199254740993", "9007199254740992")).toBe("suppress");
   });
 
-  it("lets no model score override the four suppressions", () => {
+  it("lets no model score override the four suppressions or quiet hours", () => {
     const noon = shanghai(15, 12);
     const topScore = { ...changed, score: Number.MAX_SAFE_INTEGER };
 
@@ -103,6 +106,9 @@ describe("decideNotice", () => {
     expect(decideNotice(subscribed, granted, "1", null, topScore, noon)).toStrictEqual({
       kind: "send",
     });
+    expect(
+      decideNotice(subscribed, granted, "1", night, topScore, shanghai(15, 22, 30)),
+    ).toStrictEqual({ kind: "defer", until: "2026-01-16T07:00:00+08:00" });
   });
 
   it("keeps a grant that names no expiry until it is revoked", () => {
@@ -193,10 +199,27 @@ describe("decideNotice", () => {
   it("defers a same-day window to its own end and treats an empty window as no quiet hours", () => {
     const siesta: QuietHours = { start: "13:00", end: "15:00", zone: "Asia/Shanghai" };
 
+    expect(
+      decideNotice(subscribed, granted, "1", siesta, changed, shanghai(15, 12, 59, 59)),
+    ).toStrictEqual({ kind: "send" });
+    expect(decideNotice(subscribed, granted, "1", siesta, changed, shanghai(15, 13))).toStrictEqual(
+      {
+        kind: "defer",
+        until: "2026-01-15T15:00:00+08:00",
+      },
+    );
     expect(decideNotice(subscribed, granted, "1", siesta, changed, shanghai(15, 14))).toStrictEqual(
       {
         kind: "defer",
         until: "2026-01-15T15:00:00+08:00",
+      },
+    );
+    expect(
+      decideNotice(subscribed, granted, "1", siesta, changed, shanghai(15, 14, 59, 59)),
+    ).toStrictEqual({ kind: "defer", until: "2026-01-15T15:00:00+08:00" });
+    expect(decideNotice(subscribed, granted, "1", siesta, changed, shanghai(15, 15))).toStrictEqual(
+      {
+        kind: "send",
       },
     );
     expect(
@@ -242,6 +265,105 @@ describe("decideNotice", () => {
     for (const host of ["UTC", "Asia/Tokyo", "America/Los_Angeles"]) {
       process.env.TZ = host;
       expect(scene(), host).toStrictEqual({ kind: "defer", until: "2026-01-16T07:00:00+08:00" });
+    }
+  });
+
+  it("reads a grant expiry as the instant its stated offset names, on any host", () => {
+    const now = new Date("2026-01-15T05:00:00.000Z");
+    const expiry = (expiresAt: unknown) =>
+      decideNotice(subscribed, { ...granted, expiresAt } as NoticeGrant, "1", null, changed, now);
+
+    for (const host of ["UTC", "America/Los_Angeles", "Asia/Shanghai"]) {
+      process.env.TZ = host;
+      expect(expiry("2026-01-15T05:00:00Z"), host).toStrictEqual({
+        kind: "suppress",
+        reason: "unauthorized",
+      });
+      expect(expiry("2026-01-15T06:30:00+01:30"), host).toStrictEqual({
+        kind: "suppress",
+        reason: "unauthorized",
+      });
+      expect(expiry("2026-01-15T03:30:00-01:30"), host).toStrictEqual({
+        kind: "suppress",
+        reason: "unauthorized",
+      });
+      expect(expiry("2026-01-15T05:00:00.001Z"), host).toStrictEqual({ kind: "send" });
+      expect(expiry("2026-01-15T04:59:59.999Z"), host).toStrictEqual({
+        kind: "suppress",
+        reason: "unauthorized",
+      });
+      expect(expiry("2026-01-15T05:00:00-00:00"), host).toStrictEqual({
+        kind: "suppress",
+        reason: "unauthorized",
+      });
+      expect(expiry("2026-01-15t13:30:00.250+08:30"), host).toStrictEqual({ kind: "send" });
+      expect(expiry("2028-02-29T00:00:00Z"), host).toStrictEqual({ kind: "send" });
+    }
+  });
+
+  it("refuses a grant expiry that is not an RFC 3339 time with its offset on any host", () => {
+    const now = new Date("2026-01-15T05:00:00.000Z");
+    const malformed = [
+      "2026-01-15T04:00:00",
+      "2026-01-15 04:00:00Z",
+      "2026-01-15",
+      "2026-01-15T04:00Z",
+      "2026-01-15T04:00:00+0400",
+      "2026-01-15T04:00:00+04",
+      "2026-01-15T04:00:00+24:00",
+      "2026-01-15T04:00:00+05:60",
+      "2026-01-15T24:00:00Z",
+      "2026-01-15T23:60:00Z",
+      "2026-01-15T23:59:60Z",
+      "2026-02-30T04:00:00Z",
+      "2026-04-31T04:00:00Z",
+      "2025-02-29T04:00:00Z",
+      "2026-13-01T00:00:00Z",
+      "2026-00-10T00:00:00Z",
+      " 2026-01-15T04:00:00Z",
+      "",
+      2,
+      true,
+    ];
+    for (const host of ["UTC", "America/Los_Angeles", "Asia/Shanghai"]) {
+      process.env.TZ = host;
+      for (const expiresAt of malformed) {
+        expect(
+          refusal(() =>
+            decideNotice(
+              subscribed,
+              { ...granted, expiresAt } as NoticeGrant,
+              "1",
+              null,
+              changed,
+              now,
+            ),
+          ),
+          `${host}: ${String(expiresAt)}`,
+        ).toBeInstanceOf(TypeError);
+      }
+    }
+  });
+
+  it("refuses a quiet-hours zone that is not a known IANA name on any host", () => {
+    const noon = shanghai(15, 12);
+    for (const host of ["UTC", "America/Los_Angeles", "Asia/Shanghai"]) {
+      process.env.TZ = host;
+      for (const zone of [undefined, null, 8, "", "Mars/Olympus", {}]) {
+        expect(
+          refusal(() =>
+            decideNotice(
+              subscribed,
+              granted,
+              "1",
+              { ...night, zone } as unknown as QuietHours,
+              changed,
+              noon,
+            ),
+          ),
+          `${host}: ${String(zone)}`,
+        ).toBeInstanceOf(TypeError);
+      }
     }
   });
 

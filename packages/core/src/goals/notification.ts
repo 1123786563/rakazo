@@ -4,12 +4,19 @@ const CLOCK = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 const READ_VERSION = /^(?:0|[1-9][0-9]{0,18})$/;
 const RESULT_VERSION = /^[1-9][0-9]{0,18}$/;
 const MAX_VERSION = 9223372036854775807n;
+// A stated offset is required: without one, engines read the time in the host's zone.
+const RFC3339 =
+  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[Tt]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export type NoticeSubscription = {
   subscribed: boolean;
 };
 
-/** A grant with `expiresAt` (RFC 3339) ends at that instant; without it, only a revocation ends it. */
+/**
+ * A grant with `expiresAt` (RFC 3339 date-time with its offset) ends at that instant; without
+ * it, only a revocation ends it.
+ */
 export type NoticeGrant = {
   granted: boolean;
   expiresAt?: string | null;
@@ -49,7 +56,24 @@ function minutesOf(clock: string): number {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 }
 
+function expiryOf(value: string | null | undefined): number {
+  if (value == null) return Infinity;
+  const parts = typeof value === "string" ? RFC3339.exec(value) : null;
+  if (!parts) throw new TypeError("A grant expiry is an RFC 3339 time with its offset, or null");
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1]!;
+  if (Number(parts[3]) > days) {
+    throw new TypeError("A grant expiry names a day its month has");
+  }
+  const at = Date.parse(value.replace("t", "T").replace(/z$/, "Z"));
+  if (Number.isNaN(at)) throw new TypeError("A grant expiry is an RFC 3339 time with its offset");
+  return at;
+}
+
 function zoneOf(zone: string): string {
+  if (typeof zone !== "string") throw new TypeError("Quiet hours need a known IANA timezone");
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
     return zone;
@@ -77,8 +101,7 @@ export function decideNotice(
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new TypeError("now must be a valid Date");
   }
-  const expiresAt = grant.expiresAt == null ? Infinity : Date.parse(grant.expiresAt);
-  if (Number.isNaN(expiresAt)) throw new TypeError("A grant expiry is an RFC 3339 time or null");
+  const expiresAt = expiryOf(grant.expiresAt);
   const read = versionOf(readVersion, true);
   const result = versionOf(change.resultVersion, false);
   const hours = quiet
