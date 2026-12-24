@@ -14,7 +14,7 @@ python3 "$p/propose.py" --branch .tmp/always-on/models/Qwen2.5-0.5B-Instruct-4bi
 diff -u "$p/proposals.jsonl" .tmp/sa-main.jsonl
 diff -u "$p/branch.jsonl" .tmp/sa-child.jsonl
 node "$p/replay.mjs" > .tmp/sa-dynamic.json
-diff -u "$p/result.json" .tmp/sa-dynamic.json
+node "$p/../verify-json.mjs" "$p/result.json" .tmp/sa-dynamic.json
 ```
 
 前四条推理及比较需要本地权重，最后两条只需 Node。任何未授权读取、缺项仍交付、回读摘要不同、重复落单或生成图成环而未拒绝都判实验失败。模型对四个已明确且有效请求的准入率独立计分。

@@ -11,7 +11,7 @@
 | [TencentCloud/CubeSandbox](cubesandbox.md) | `@cubesandbox/sdk` 0.9.1 / 0.9.1，服务端同号标签不同提交 | Apache-2.0 及单列组件。Linux 节点可自托管，真实接口详见 EXP-08 | 发布活跃。客体文件和旧 PTY 有阻塞项，不能默认开启 |
 | [oomol-lab/open-connector](open-connector.md) | 运行时源码 547ce63b / v1.13.0，SDK `@oomol-lab/connector` 1.3.0 | 运行时自定义商业限制，SDK MIT。自托管独立服务，OpenConnector | 运行时和 SDK 分开核对。网关去重期限不足以承担永久效果防重 |
 | [Meta Astryx Design](astryx-stylex.md) | `@astryxdesign/core`、cli、theme-neutral 0.7.33 / 0.7.34 | MIT，Web 组件和 CLI 本地构建 | 验证基线不自动上浮。原生环境 direct mount 失败 |
-| [StyleX](astryx-stylex.md) | `@stylexjs/stylex`、unplugin 0.19.2 / 0.19.2 | MIT，本地构建期编译 | 隔离 Vite 8.4.6 打包成功，主项目锁为 8.4.4，仍需完整构建 |
+| [StyleX](astryx-stylex.md) | `@stylexjs/stylex`、unplugin 0.19.2 / 0.19.2 | MIT，本地构建期编译 | 隔离 Vite 8.4.6 和[锁定版 8.4.4](../07-experiments/fusion/README.md) 均成功，仍需产品整站构建 |
 | Web | React 与 react-dom 19.3.1，Vite 8.4.4 / 8.4.6 | MIT，Vite build 与 ReactDOM，站点可自托管 | 以工作区锁为准。React 19.2 与 19.3 联调结果一致 |
 | [Electron](../05-platforms/electron.md) | 45.7.0 / 45.8.2 | MIT，BrowserWindow 与受限 preload，本地应用 | 已运行隔离窗口。正式升级、签名与系统权限未验 |
 | [Expo 与 React Native](../05-platforms/mobile.md) | expo 58.1.2 / 58.1.5，expo-router 58.0.35 / 58.1.2，RN 0.88.2 / 0.89.1 | MIT，原生应用可本地构建，系统推送依赖平台。Expo 原生路由和 Alert | 按 Expo 兼容组合锁定。Hermes 两平台导出与组件回调可用，暂不能据此认证真机 |

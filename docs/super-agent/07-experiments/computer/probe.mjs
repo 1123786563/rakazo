@@ -38,12 +38,17 @@ function frame(response, event, flags = 0) {
 function processStream(response, child, outputKey) {
   response.writeHead(200, { "content-type": "application/connect+json" });
   frame(response, { event: { start: { pid: child.pid } } });
-  for (const [stream, key] of [[child.stdout, outputKey], [child.stderr, "stderr"]]) {
-    stream.on("data", bytes => frame(response, {
-      event: { data: { [key]: bytes.toString("base64") } },
-    }));
+  for (const [stream, key] of [
+    [child.stdout, outputKey],
+    [child.stderr, "stderr"],
+  ]) {
+    stream.on("data", (bytes) =>
+      frame(response, {
+        event: { data: { [key]: bytes.toString("base64") } },
+      }),
+    );
   }
-  child.on("close", exitCode => {
+  child.on("close", (exitCode) => {
     frame(response, { event: { end: { exitCode, exited: true } } });
     frame(response, {}, 2);
     response.end();
@@ -93,12 +98,16 @@ async function serve(request, response) {
       assert.equal(body[0], 0);
       assert.equal(body.readUInt32BE(1), body.length - 5);
       const { process, pty } = JSON.parse(body.subarray(5));
-      assert.equal(request.headers.authorization, "Basic " + Buffer.from("rakazo:").toString("base64"));
+      assert.equal(
+        request.headers.authorization,
+        "Basic " + Buffer.from("rakazo:").toString("base64"),
+      );
       assert.equal(process.cmd, "/bin/bash");
       if (pty) {
         assert.deepEqual(pty.size, { rows: 24, cols: 80 });
         assert.deepEqual(process.args, ["-i", "-l"]);
-        const readLine = "stty -echo; test -t 0 || exit 1; printf 'READY\\n'; read -r line; printf 'ACK:%s\\n' \"$line\"";
+        const readLine =
+          "stty -echo; test -t 0 || exit 1; printf 'READY\\n'; read -r line; printf 'ACK:%s\\n' \"$line\"";
         terminal = spawn("/usr/bin/script", ["-qefc", readLine, "/dev/null"], { cwd: workdir });
         processStream(response, terminal, "pty");
       } else {
@@ -137,7 +146,7 @@ async function serve(request, response) {
 
 let fixtureError;
 const server = createServer((request, response) => {
-  serve(request, response).catch(error => {
+  serve(request, response).catch((error) => {
     fixtureError = error;
     if (response.headersSent) response.destroy();
     else json(response, { message: "fixture assertion failed" }, 500);
@@ -160,7 +169,11 @@ const user = "rakazo";
 const clients = [];
 try {
   assert.equal(process.getuid(), 1000);
-  assert.ok(Object.values(networkInterfaces()).flat().every(address => address.internal));
+  assert.ok(
+    Object.values(networkInterfaces())
+      .flat()
+      .every((address) => address.internal),
+  );
   const sandbox = await Sandbox.create({
     config,
     timeout: 60,
@@ -197,7 +210,9 @@ try {
   assert.deepEqual(Buffer.from(await new Response(artifact).arrayBuffer()), bytes);
   await assert.rejects(reconnected.files.read(file + ".missing", { user }), /file missing/);
   assert.equal((await fetch(config.apiUrl + "/files")).status, 403);
-  console.log("PASS byte-exact file write, reconnect and stream; missing file and missing token refused");
+  console.log(
+    "PASS byte-exact file write, reconnect and stream; missing file and missing token refused",
+  );
 
   await reconnected.setTimeout(90);
   await reconnected.kill();
@@ -207,7 +222,7 @@ try {
   for (const client of clients) client.close();
   terminal?.kill();
   server.closeAllConnections();
-  await new Promise(resolve => server.close(resolve));
+  await new Promise((resolve) => server.close(resolve));
   await rm(workdir, { recursive: true, force: true });
 }
 if (fixtureError) throw fixtureError;

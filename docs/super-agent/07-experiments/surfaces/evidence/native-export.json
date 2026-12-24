@@ -1,1 +1,14 @@
-{"version":0,"bundler":"metro","fileMetadata":{"ios":{"bundle":"_expo/static/js/ios/index-9c3e386ba96b5ac82d42f5b2bb9853ff.hbc","assets":[]},"android":{"bundle":"_expo/static/js/android/index-c7e5fbb52aa45fa67a9153f4fe9075d5.hbc","assets":[]}}}
+{
+  "version": 0,
+  "bundler": "metro",
+  "fileMetadata": {
+    "ios": {
+      "bundle": "_expo/static/js/ios/index-9c3e386ba96b5ac82d42f5b2bb9853ff.hbc",
+      "assets": []
+    },
+    "android": {
+      "bundle": "_expo/static/js/android/index-c7e5fbb52aa45fa67a9153f4fe9075d5.hbc",
+      "assets": []
+    }
+  }
+}

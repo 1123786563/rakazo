@@ -69,10 +69,7 @@
     },
     "mastra": {
       "result": "confirmed",
-      "output": [
-        "receipt",
-        "state"
-      ],
+      "output": ["receipt", "state"],
       "rejectedExtraInput": true,
       "missingSubject": "denied",
       "changedContent": "denied",

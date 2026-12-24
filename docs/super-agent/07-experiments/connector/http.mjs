@@ -3,12 +3,24 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fromWorkspace } from "../workspace.mjs";
+
 const { ConnectorRegistry } = await fromWorkspace("@rakazo/adapters");
 const { connectorToolRequiresApproval } = await fromWorkspace("@rakazo/core/action-approval");
 
 export async function exercise({
-  source, mastraPath, OpenConnector, actionId, a, b, effects, originalFetch,
-  entered, release, dispatch, reopen, replaceToken,
+  source,
+  mastraPath,
+  OpenConnector,
+  actionId,
+  a,
+  b,
+  effects,
+  originalFetch,
+  entered,
+  release,
+  dispatch,
+  reopen,
+  replaceToken,
 }) {
   const runtimeRequire = createRequire(resolve(source, "package.json"));
   const bridgeRequire = createRequire(resolve(mastraPath, "package.json"));
@@ -29,12 +41,14 @@ export async function exercise({
     const response = await fetchLocal(baseUrl + "/v1/actions/" + actionId, {
       method: "POST",
       headers: {
-        authorization: "Bearer " + token, "content-type": "application/json",
-        "x-oo-connector-app-id": connection, "Idempotency-Key": key,
+        authorization: "Bearer " + token,
+        "content-type": "application/json",
+        "x-oo-connector-app-id": connection,
+        "Idempotency-Key": key,
       },
       body: JSON.stringify({ input: { label } }),
     });
-    return { status: response.status, ...await response.json() };
+    return { status: response.status, ...(await response.json()) };
   };
   try {
     const config = { baseUrl, runtimeToken: a.token, fetch: fetchLocal, maxRetries: 0 };
@@ -42,7 +56,10 @@ export async function exercise({
     const health = await gateway.health();
     assert.equal(health.ok, true);
     assert.equal((await gateway.catalog.action(actionId)).operationType, "write");
-    assert.deepEqual((await gateway.apps.list()).map((app) => app.id), [a.id]);
+    assert.deepEqual(
+      (await gateway.apps.list()).map((app) => app.id),
+      [a.id],
+    );
     const cross = await invoke("cross-http", "cross-http", a.token, b.id);
     assert.equal(cross.status, 403);
     assert.equal(count("cross-http"), 0);
@@ -60,7 +77,11 @@ export async function exercise({
     }
     assert.equal((await pending).status, 200);
     assert.equal(count("overlap"), 1);
-    summary.concurrent = { duplicate: overlapping.status, code: overlapping.errorCode, writes: count("overlap") };
+    summary.concurrent = {
+      duplicate: overlapping.status,
+      code: overlapping.errorCode,
+      writes: count("overlap"),
+    };
 
     let attempts = 0;
     const noRetry = new OpenConnector({
@@ -73,8 +94,10 @@ export async function exercise({
         throw new TypeError("合成的回执丢失");
       },
     });
-    await assert.rejects(noRetry.execute(actionId, { label: "lost" }, { connectionName: a.alias }),
-      (error) => error.status === 0);
+    await assert.rejects(
+      noRetry.execute(actionId, { label: "lost" }, { connectionName: a.alias }),
+      (error) => error.status === 0,
+    );
     assert.equal(attempts, 1);
     assert.equal(count("lost"), 1);
     summary.retryDisabled = { attempts, writes: count("lost"), clientState: "unknown" };
@@ -93,18 +116,32 @@ export async function exercise({
     assert.equal(rotated.errorCode, "idempotency_key_conflict");
     assert.equal(count("durable"), 1);
     assert.equal(count("different"), 0);
-    summary.reopened = { status: replay.status, sameExecution: replay.meta.executionId === lost.meta.executionId,
-      changed: changed.status, rotated: rotated.status, writes: count("durable") };
+    summary.reopened = {
+      status: replay.status,
+      sameExecution: replay.meta.executionId === lost.meta.executionId,
+      changed: changed.status,
+      rotated: rotated.status,
+      writes: count("durable"),
+    };
     const reader = await replaceToken(["fixture.lookup"]);
     const readOnly = new OpenConnector({ ...config, runtimeToken: reader });
     assert.equal((await readOnly.catalog.action("fixture.lookup")).operationType, "read");
-    const readBack = await readOnly.executeRaw("fixture.lookup", { label: "durable" }, { connectionName: a.alias });
+    const readBack = await readOnly.executeRaw(
+      "fixture.lookup",
+      { label: "durable" },
+      { connectionName: a.alias },
+    );
     assert.equal(readBack.data.count, 1);
     const writeDenied = await invoke("read-only", "read-only", reader);
     assert.equal(writeDenied.status, 400);
     assert.equal(writeDenied.errorCode, "action_not_allowed");
     assert.equal(count("read-only"), 0);
-    summary.readOnly = { matches: readBack.data.count, write: writeDenied.status, code: writeDenied.errorCode, writes: count("read-only") };
+    summary.readOnly = {
+      matches: readBack.data.count,
+      write: writeDenied.status,
+      code: writeDenied.errorCode,
+      writes: count("read-only"),
+    };
     const original = await invoke("expired", "window");
     assert.equal(original.status, 200);
     await reopen("window");
@@ -116,27 +153,49 @@ export async function exercise({
 
     // 真实注册表和审批分类。连接绑定、冻结记录和适配器由实验提供。
     const connectorId = "fixture-gateway";
-    const local = { id: "local-account", connectorId, externalId: "fixture", displayName: "Fixture" };
+    const local = {
+      id: "local-account",
+      connectorId,
+      externalId: "fixture",
+      displayName: "Fixture",
+    };
     const adapterContext = {
-      operationId: "operation", traceId: "trace", spaceId: "space", userId: "member", runId: "run",
-      signal: new AbortController().signal, connectedConnections: [local, { ...local, id: "other" }],
+      operationId: "operation",
+      traceId: "trace",
+      spaceId: "space",
+      userId: "member",
+      runId: "run",
+      signal: new AbortController().signal,
+      connectedConnections: [local, { ...local, id: "other" }],
     };
     const binding = { revision: 1, enabled: true };
-    const approval = Object.freeze({ subject: "member", revision: 1, label: "approved", key: "tool-key" });
+    const approval = Object.freeze({
+      subject: "member",
+      revision: 1,
+      label: "approved",
+      key: "tool-key",
+    });
     let providerCalls = 0;
     const provider = {
       describe: () => ({
-        id: connectorId, contractVersion: "1", adapterVersion: "0.0.0",
+        id: connectorId,
+        contractVersion: "1",
+        adapterVersion: "0.0.0",
         capabilities: { discover: true, oauth: false, secretsBrokered: true },
       }),
       async discoverTools() {
         const action = await gateway.catalog.action(actionId);
         assert.equal(action.operationType, "write");
-        return [{
-          name: "record_receipt", description: "记录已批准的合成回执", inputSchema: action.inputSchema,
-          readOnly: false, explicitApproval: true,
-          route: { connectorId, toolName: action.id, connectionId: local.id },
-        }];
+        return [
+          {
+            name: "record_receipt",
+            description: "记录已批准的合成回执",
+            inputSchema: action.inputSchema,
+            readOnly: false,
+            explicitApproval: true,
+            route: { connectorId, toolName: action.id, connectionId: local.id },
+          },
+        ];
       },
       async *execute(call, context) {
         providerCalls++;
@@ -153,25 +212,44 @@ export async function exercise({
     };
     const registry = new ConnectorRegistry([provider]);
     const [descriptor] = await registry.discoverTools(adapterContext);
-    assert.equal(connectorToolRequiresApproval(descriptor.name, descriptor.readOnly, descriptor.readOnlyVetted), true);
-    const unvetted = new ConnectorRegistry([{
-      ...provider,
-      discoverTools: async () => [{ ...descriptor, readOnly: true, readOnlyVetted: true }],
-    }]);
+    assert.equal(
+      connectorToolRequiresApproval(
+        descriptor.name,
+        descriptor.readOnly,
+        descriptor.readOnlyVetted,
+      ),
+      true,
+    );
+    const unvetted = new ConnectorRegistry([
+      {
+        ...provider,
+        discoverTools: async () => [{ ...descriptor, readOnly: true, readOnlyVetted: true }],
+      },
+    ]);
     assert.equal((await unvetted.discoverTools(adapterContext))[0].readOnlyVetted, undefined);
     const tool = createTool({
-      id: descriptor.name, description: descriptor.description,
+      id: descriptor.name,
+      description: descriptor.description,
       inputSchema: z.strictObject({ label: z.string().min(1) }),
       outputSchema: z.discriminatedUnion("state", [
         z.strictObject({ state: z.literal("denied") }),
         z.strictObject({ state: z.literal("confirmed"), receipt: z.number().int() }),
       ]),
       async execute(input, context) {
-        if (!binding.enabled || context?.requestContext?.get("subject") !== approval.subject ||
-            binding.revision !== approval.revision || input.label !== approval.label) {
+        if (
+          !binding.enabled ||
+          context?.requestContext?.get("subject") !== approval.subject ||
+          binding.revision !== approval.revision ||
+          input.label !== approval.label
+        ) {
           return { state: "denied" };
         }
-        const call = { tool: descriptor.name, args: input, route: descriptor.route, executionId: "local-action" };
+        const call = {
+          tool: descriptor.name,
+          args: input,
+          route: descriptor.route,
+          executionId: "local-action",
+        };
         const [event] = await Array.fromAsync(registry.execute(call, adapterContext));
         return event.type === "result" ? event.data : { state: "denied" };
       },
@@ -203,11 +281,23 @@ export async function exercise({
     assert.equal(count("approved"), 1);
     assert.equal(count("unapproved"), 0);
     assert.deepEqual(Object.keys(confirmed).sort(), ["receipt", "state"]);
-    summary.registry = { approvalRequired: true, untrustedReadFlagStripped: true,
-      missingAccount: "denied", scopedAccounts: 1, providerCalls };
-    summary.mastra = { result: confirmed.state, output: Object.keys(confirmed).sort(),
-      rejectedExtraInput: invalid.error, missingSubject: "denied", changedContent: "denied",
-      changedRevision: "denied", disabled: "denied", writesAfterReplay: count("approved") };
+    summary.registry = {
+      approvalRequired: true,
+      untrustedReadFlagStripped: true,
+      missingAccount: "denied",
+      scopedAccounts: 1,
+      providerCalls,
+    };
+    summary.mastra = {
+      result: confirmed.state,
+      output: Object.keys(confirmed).sort(),
+      rejectedExtraInput: invalid.error,
+      missingSubject: "denied",
+      changedContent: "denied",
+      changedRevision: "denied",
+      disabled: "denied",
+      writesAfterReplay: count("approved"),
+    };
     return summary;
   } finally {
     release.resolve();

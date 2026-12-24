@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { attachmentTool,fromWorkspace } from "../workspace.mjs";
+import { attachmentTool, fromWorkspace } from "../workspace.mjs";
+
 const { fileTools } = await attachmentTool();
 const { LocalArtifactStore } = await fromWorkspace("@rakazo/adapters");
 
@@ -43,13 +44,23 @@ const deps = {
   maxUploadSizeBytes: bytes.length,
 };
 const ctx = {
-  deps, context, source: {}, thread: { id: "thread" }, bot: { id: "helper" }, secrets: [],
-  runId: "run", run: { id: "run", spaceId: "fixture", userId: "member", trigger: "tickets" },
+  deps,
+  context,
+  source: {},
+  thread: { id: "thread" },
+  bot: { id: "helper" },
+  secrets: [],
+  runId: "run",
+  run: { id: "run", spaceId: "fixture", userId: "member", trigger: "tickets" },
   computer: { mode: "team", get: async () => ({ id: "computer" }) },
 };
-const attach = (path) => fileTools.attach_file(ctx, {
-  executionId: "fixture", name: "attach_file", args: { path }, finish: (value) => value,
-});
+const attach = (path) =>
+  fileTools.attach_file(ctx, {
+    executionId: "fixture",
+    name: "attach_file",
+    args: { path },
+    finish: (value) => value,
+  });
 try {
   const saved = await attach("delivery.csv");
   assert.equal(saved.ok, true, saved.error);
@@ -62,18 +73,33 @@ try {
   const reopen = new LocalArtifactStore(root);
   const reread = await reopen.getBounded(rows[0].storageKey, context, bytes.length);
   assert.deepEqual(Buffer.from(reread), bytes);
-  await assert.rejects(reopen.getBounded(rows[0].storageKey, { ...context, spaceId: "other" }, bytes.length),
-    { code: "ENOENT" });
+  await assert.rejects(
+    reopen.getBounded(rows[0].storageKey, { ...context, spaceId: "other" }, bytes.length),
+    { code: "ENOENT" },
+  );
   assert.ok((await attach("../outside.csv")).error);
   deps.maxUploadSizeBytes--;
   assert.match((await attach("delivery.csv")).error, /exceeds/);
   assert.equal(rows.length, 1);
   assert.equal(signals.length, 1);
-  console.log(JSON.stringify({
-    trigger: "tickets", rows: rows.length, bytes: reread.length, sha256: rows[0].hash,
-    name: rows[0].name, contentSignal: signals[0].topic,
-    reopenedAfterGuestExit: true, otherSpace: "ENOENT", oversizeRejected: true, outsideRejected: true,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        trigger: "tickets",
+        rows: rows.length,
+        bytes: reread.length,
+        sha256: rows[0].hash,
+        name: rows[0].name,
+        contentSignal: signals[0].topic,
+        reopenedAfterGuestExit: true,
+        otherSpace: "ENOENT",
+        oversizeRejected: true,
+        outsideRejected: true,
+      },
+      null,
+      2,
+    ),
+  );
 } finally {
   await rm(root, { recursive: true, force: true });
 }

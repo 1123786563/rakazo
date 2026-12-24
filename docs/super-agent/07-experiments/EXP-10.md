@@ -72,3 +72,7 @@ ln -s ../probe/node_modules "$WORK/baseline/node_modules"
 - T3 设备面板能打开 iOS 27.2 模拟器。绑定工具安装 Expo Go 58.0.9 时发生 `Artifact transfer finalize timed out`，查看诊断后重试仍失败。停止设备操作。没有模拟器截图，没有把浏览器窄屏算作手机实测。Android 只做了构建。
 - 源码诊断对布局里的 `stylex.create` 给出一条优先使用组件属性的提示。Vite 报告主块超过 500 kB。此处是独立样例，无法给出相对产品的体积或速度结论。
 - 接收端只为一份报告保存内存记录。重新打开的是页面，服务进程没有重启。版本防重不能证明跨进程幂等。未知由故障开关注入，没有模拟真实网络断连。正式开发需要接入 [Always-on 审批与多端恢复](../always-on/interfaces.md#三端同步与降级)，重做同一批准被两端抢答、重启后找回凭据、撤权清理和真机系统确认。
+
+## 仓库锁定版补验
+
+[混合构建](fusion/README.md)增加了真实的 assistant-ui 摘要、AG-UI 文本 schema 和 Web 现有编译插件。在 Vite 8.4.4 下两种插件顺序各通过七个交互场景，移除 StyleX 的对照缺失布局样式。原表描述第一组试验，新增对照仍未接入真实用户会话或认证设备。

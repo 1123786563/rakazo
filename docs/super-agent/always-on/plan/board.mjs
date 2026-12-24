@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { books, renderCard, writeBook } from "./books.mjs";
+import { books, comparable, renderCard, writeBook } from "./books.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, waitForChange } from "./handoff.mjs";
@@ -11,6 +11,7 @@ import {
   missingDependencies,
   next,
   openLedger,
+  remainingWork,
   teamPreview,
   validateReview,
 } from "./ledger.mjs";
@@ -57,8 +58,16 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       ["schedule.md", schedule(base)],
       ["ten.md", tenPersonSchedule(base)],
     ]) {
-      if (op === "schedule") writeFileSync(join(dir, file), result);
-      assert.equal(hash(read(file)), hash(result), file + " 已过时，请运行 board.mjs schedule");
+      if (
+        op === "schedule" &&
+        (!existsSync(join(dir, file)) || comparable(read(file)) !== comparable(result))
+      )
+        writeFileSync(join(dir, file), result);
+      assert.equal(
+        hash(comparable(read(file))),
+        hash(comparable(result)),
+        file + " 已过时，请运行 board.mjs schedule",
+      );
     }
     books(base, op === "check");
     const extensions = onDisk(base);
@@ -113,12 +122,13 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     git(root, "rev-parse", "--git-common-dir"),
     "always-on-plan.sqlite",
   );
-  if (op === "wait") {
+  if (op === "wait" || (op === "team" && actor === "wait")) {
     assert(actor && id && !arg, "用法 wait 人员 token 秒数");
     const readQueue = () => {
       const reader = openLedger(base, existsSync(location) ? location : ":memory:");
       try {
-        return handoff(reader.snapshot(), actor);
+        const snapshot = reader.snapshot();
+        return op === "team" ? teamPreview(snapshot) : handoff(snapshot, actor);
       } finally {
         reader.close();
       }
@@ -148,7 +158,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     }
     const snapshot = db.snapshot();
     const { plan, state, members } = snapshot;
-    if (op === "team") return print(teamPreview(snapshot));
+    if (op === "team") {
+      assert(!id && (!actor || actor === "remaining"), "用法 team [remaining | wait token 秒数]");
+      return print(actor ? remainingWork(snapshot) : teamPreview(snapshot));
+    }
     if (op === "handoff")
       return print(
         actor ? handoff(snapshot, actor) : [...members.keys()].map((a) => handoff(snapshot, a)),

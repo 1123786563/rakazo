@@ -15,13 +15,8 @@
       "date": "2026-12-16"
     }
   ],
-  "days": [
-    7,
-    8
-  ],
+  "days": [7, 8],
   "claimed": 7,
-  "violations": [
-    "B-C"
-  ],
+  "violations": ["B-C"],
   "verdict": "needs_correction"
 }
