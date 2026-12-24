@@ -22,7 +22,7 @@ export interface Snapshot {
   delivery:Delivery|null; outcome:Outcome|null; artifactRef:Id|null;
 }
 export interface Delegation extends Epochs {
-  goalId:Id; taskId:Id; key:string; childRunId:Id; objectiveRef:Id;
+  goalId:Id; taskId:Id; key:string; childRunId:Id; objectiveRef:Id; sourceDigest:string;
   allowedTools:string[]; inputRefs:Id[]; budgetMicros:Revision; expiresAt:string;
 }
 export interface Evidence {key:string;sourceRef:Id;digest:string;observedAt:string;resultRef?:Id;verdict:"candidate"|"verified"|"rejected"}

@@ -51,12 +51,12 @@ git diff --check
 | 把乙的私聊绑定到甲   | 写入回滚，第三次独立查询无增量                   | 写入成功、残留半条记录、依靠前端隐藏         |
 | 旧版本与默认权限     | 旧路径继续读写。新表在限制策略上线前拒绝普通角色 | 给普通角色直接开放全表，或改写旧迁移         |
 
-完成实现后，从仓库根执行本卡命令。
+完成实现后，从独立工作树根按[共享 PostgreSQL](agents/README.md#共享-postgresql)定义 `run_pg`、`plan` 和 `pg_owner`。再运行本卡命令。
 
 ```sh
 (cd packages/db && node node_modules/prisma/build/index.js generate)
-pnpm test:integration --spec=packages/db/src/goals/schema-goal.postgres.test.ts
-node "$board" verify TASK-0008
+run_pg pnpm test:integration --spec=packages/db/src/goals/schema-goal.postgres.test.ts
+run_pg node "$plan/board.mjs" verify TASK-0008
 ```
 
 [后一张权限卡](../08-tasks/database/TASK-0011.md)再验证本人可见、同空间旁观者不可见、退出重入不继承原权限。两个任务共享同一数据边界，各有独立失败判据。

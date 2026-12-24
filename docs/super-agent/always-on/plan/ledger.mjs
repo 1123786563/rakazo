@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { compile, extend, hash, lanes, preflight, reviewer } from "./plan.mjs";
+import { expansion, initialMembers, matchCards } from "./team.mjs";
 
 const own = (plan, id) => {
   const card = plan.map.get(id);
@@ -13,7 +14,6 @@ const detail = (s) => typeof s === "string" && s.trim().length >= 4 && s.length 
 const digest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const commit = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
 
-const initialMembers = () => new Map(lanes.map((l) => [l, [l]]));
 // Temporary development gate. Formal acceptance always requires CI.
 export function developmentHead(row) {
   if (row?.status === "accepted") return row.proof.head;
@@ -36,6 +36,57 @@ export function missingDependencies(plan, state, c) {
     );
   });
 }
+function assignments(plan, state, members) {
+  const free = new Map(members);
+  const minutes = new Map([...members.keys()].map((a) => [a, 0]));
+  const reserved = new Map();
+  for (const row of state.values()) {
+    if (row.status === "claimed") free.delete(row.owner);
+    if (row.op === "release") continue;
+    if (row.status === "ready") reserved.set(row.id, row.owner);
+    minutes.set(row.owner, (minutes.get(row.owner) ?? 0) + own(plan, row.id).minutes);
+  }
+  const ready = plan.ordered.filter(
+    (c) => current(state, c.id).status === "ready" && !missingDependencies(plan, state, c).length,
+  );
+  ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
+  return { ready, reserved, picks: matchCards(ready, free, minutes, reserved) };
+}
+
+export function teamPreview({ plan, state, members }) {
+  const rows = [...state.values()];
+  const live = assignments(plan, state, members);
+  const expanded = new Map(members);
+  let preview = live;
+  for (const [actor, roles] of expansion) {
+    if (expanded.has(actor) || preview.picks.size === live.ready.length) continue;
+    expanded.set(actor, roles);
+    const trial = assignments(plan, state, expanded);
+    if (trial.picks.size > preview.picks.size) preview = trial;
+    else expanded.delete(actor);
+  }
+  const describe = (picks) =>
+    Object.fromEntries(
+      [...picks].map(([actor, c]) => [actor, { id: c.id, rev: current(state, c.id).rev }]),
+    );
+  return {
+    total: plan.cards.length,
+    registered: Object.fromEntries(members),
+    claimed: Object.fromEntries(
+      rows.filter((r) => r.status === "claimed").map((r) => [r.owner, r.id]),
+    ),
+    blocked: rows.filter((r) => r.status === "blocked").map((r) => r.id),
+    inReview: rows.filter((r) => r.status === "review" && !r.local).map((r) => r.id),
+    pendingCI: rows.filter((r) => r.local).length,
+    accepted: rows.filter((r) => r.status === "accepted").length,
+    ready: live.ready.map((c) => c.id),
+    suggested: describe(live.picks),
+    projected: describe(preview.picks),
+    extra: preview.picks.size - live.picks.size,
+    invite: [...expanded.keys()].filter((a) => !members.has(a)),
+  };
+}
+
 export function next(plan, state, actor, members = initialMembers()) {
   const roles = members.get(actor);
   assert(roles, "人员未登记，请先用 join 注册组别");
@@ -49,21 +100,25 @@ export function next(plan, state, actor, members = initialMembers()) {
   const waiting = [...state.values()]
     .filter((row) => row.owner === actor && row.status === "blocked")
     .map((row) => row.id);
-  const open = plan.order.filter(
-    (c) => roles.includes(c.lane) && current(state, c.id).status === "ready",
-  );
-  const missing = (c) => missingDependencies(plan, state, c);
-  const ready = open.filter((c) => !missing(c).length).map((c) => c.id);
+  const { picks, ready: available, reserved } = assignments(plan, state, members);
+  const eligible = (c) =>
+    roles.includes(c.lane) && (!reserved.has(c.id) || reserved.get(c.id) === actor);
+  const ready = available.filter(eligible).map((c) => c.id);
+  const suggested = picks.get(actor)?.id ?? null;
+  if (suggested) ready.unshift(...ready.splice(ready.indexOf(suggested), 1));
   const item = mine ?? (ready[0] ? current(state, ready[0]) : null);
+  const waitingOn =
+    !item && plan.order.find((c) => eligible(c) && current(state, c.id).status === "ready");
   return {
     actor,
     roles,
     check,
     pendingCI,
     waiting,
+    suggested,
     ready: mine ? [] : ready,
     card: item,
-    requires: item || !open.length ? [] : missing(open[0]),
+    requires: waitingOn ? missingDependencies(plan, state, waitingOn) : [],
   };
 }
 export function validateRun(card, run) {
@@ -159,13 +214,22 @@ export function transition(plan, state, request, members = initialMembers()) {
     case "reject": {
       const expected = {
         block: ["claimed"],
-        release: ["claimed", "blocked"],
+        release: [
+          "claimed",
+          "blocked",
+          ...(["reject", "resume"].includes(prev.op) ? ["ready"] : []),
+        ],
         resume: ["blocked"],
         reject: ["review"],
       };
       assert(expected[op].includes(prev.status), "当前状态不能执行 " + op);
       assert(detail(note), "说明具体阻塞、退回或恢复依据");
-      return { ...event, status: op === "block" ? "blocked" : "ready", note };
+      return {
+        ...event,
+        reviewer: prev.fallback ?? inspector,
+        status: op === "block" ? "blocked" : "ready",
+        note,
+      };
     }
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
@@ -260,7 +324,10 @@ export function openLedger(base, file) {
   }
   function joinMember(actor, groups) {
     assert(
-      typeof actor === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(actor),
+      typeof actor === "string" &&
+        /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(actor) &&
+        actor !== "PLAN" &&
+        !actor.startsWith("review-"),
       "使用简短人员代号",
     );
     assert(

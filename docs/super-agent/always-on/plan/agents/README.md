@@ -1,22 +1,34 @@
-# 五个 Code Agent 的协作提示词
+# 十个 Code Agent 的持续协作
 
-把 [A](A.md)、[B](B.md)、[C](C.md)、[D](D.md)、[E](E.md) 分别交给五个会话。每个会话保持一个身份。五个独立工作目录共用同一 Git 公共目录和一份台账。每张卡只允许一个实现者，另一人独立复核。授权范围限于本地开发、指定文件的本地提交和台账操作。推送、PR、合并、部署、真实外发及付费调用沿用用户另外明确给出的授权。
+把下表中每个代号的提示词交给一个独立的开发会话。已有 A 至 E 继续原任务。按 `team` 的 `invite` 增加人手，也可以一次加入全部五人。每人使用同一仓库下自己的 Git 工作树、分支和台账代号。每次审核另开一个空白上下文，审核人不占十个开发名额。
 
-| 代号      | 第一张任务                                          | 交给谁验收 | 谁交给我验收 |
-| --------- | --------------------------------------------------- | ---------- | ------------ |
-| [A](A.md) | [A01 创建意图](../../08-tasks/backend/TASK-0001.md) | C          | D            |
-| [B](B.md) | [B01 事件身份](../../08-tasks/sync/TASK-0002.md)    | D          | E            |
-| [C](C.md) | [C01 后台触发](../../08-tasks/backend/TASK-0003.md) | E          | A            |
-| [D](D.md) | [D01 动作权限](../../08-tasks/backend/TASK-0004.md) | A          | B            |
-| [E](E.md) | [E01 快照选择](../../08-tasks/sync/TASK-0005.md)    | B          | C            |
+| 提示词 | 可领取组 | 检查重点 |
+| --- | --- | --- |
+| [A](A.md) | A | 私有存储、命令收据、目标生命周期 |
+| [B](B.md) | B | 事件来源、时钟、发送回执 |
+| [C](C.md) | C | 执行器、批次、崩溃恢复 |
+| [D](D.md) | D | 授权、工具、记忆、费用 |
+| [E](E.md) | E | 共享接口和三端交互 |
+| [F](F.md) | C、E | 运行时接入、多端恢复 |
+| [G](G.md) | A、C | 持久化、租约、审批续跑 |
+| [H](H.md) | D、E | 预算、设备、跨端协议 |
+| [I](I.md) | B、D | 来源、工具权限、交付 |
+| [J](J.md) | A、B | 事务、时钟、收发一致性 |
 
-以下内容是每个角色都要执行的指令。每轮读实时台账。表格只说明初始分工，新增人员可能承担后续复核。
+[十人排期](../ten.md)列出所有基础卡及交接顺序。实际以共享台账为准。授权限于本地开发、指定文件的本地提交和台账操作。推送、PR、合并、部署、真实外发及付费调用须另获授权。
+
+## 开工与恢复
+
+1. 先读仓库 [AGENTS.md](../../../../../AGENTS.md)、[编排说明](../README.md)和[验收规则](../acceptance.md)。存在 `.spannercg/` 时先用 SpannerCG 定位源码。UI 工作先用 ui-design 技能。
+2. 每人检查 `git rev-parse --path-format=absolute --git-common-dir` 相同，`git rev-parse --show-toplevel` 各自独立。主工作区及审核目录放在重启可保留的位置。独立克隆不能共用台账。禁止修改他人的目录、分支、台账文件或规格。没有独立目录时先只读检查并报告。
+3. 在自己的工作树根执行角色文件的启动命令。`RAKAZO_BOARD_WORKTREE=1` 让主工作区的新版 CLI 在当前工作树检查代码。每次打开新 shell 重新定义 `me`、`plan`、`run_board`。不要复制旧排期或另建台账。凭据存本人忽略的 `.tmp/`，仅用合成数据。
+4. 首次进入 F 至 J 时执行一次 `run_board join "$me"`。相同组别重复加入无副作用。已有同名不同组别时保留原登记并报告。角色提示词的示例任务不构成领取。未登记或离线的协作者均不持有推荐卡。
 
 ## 送验即异步派审
 
 由每位开发者为自己的每个送验版本单独启动空白上下文审核 Agent。旧版交叉复核表仅用于已经派出的审核、解除阻塞和后续正式验收。以下规则优先于旧版角色提示词及本地旧副本。
 
-在自己的工作树根使用主工作区的新版工具。环境变量只对该命令生效。工具会校验同一 Git 公共目录，实际测试和 Git 检查在当前工作树执行。
+在自己的工作树根使用主工作区的新版工具。以下演示普通卡，数据库卡按[共享 PostgreSQL](#共享-postgresql)运行送验和复验。
 
 ```sh
 shared=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -28,37 +40,13 @@ run_board submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.json"
 run_board review-brief "$me" "$id"
 ```
 
-1. handoff 的 dispatch-review 表示本人负责派审。按卡号、rev 和 head 核对已有派审记录。用 T3 delegate_task 的 role=review、mode=async，每版独立 clientRequestId，保存 taskId。只传简报、项目规则、审核命令及送验提交的隔离目录。禁止继承开发讨论、作者自评和上次审查。审核使用独立干净工作树，先核实 HEAD。不能在开发者活动目录切换提交。
+1. handoff 的 dispatch-review 表示本人负责派审。按卡号、rev 和 head 核对已有派审记录。首次委派前调用 T3 orchestrator_capabilities。用 delegate_task 的 role=review、mode=async，每版独立 clientRequestId，保存 taskId。只传简报、项目规则、审核命令及送验提交的隔离目录。禁止继承开发讨论、作者自评和上次审查。审核使用独立干净工作树，先核实 HEAD。不能在开发者活动目录切换提交。审核遇到环境失败时先读 history 和原任务状态。只有确认原任务已结束且尚未写入结论，才为同一版创建新的尝试编号。
 2. 派出后立即执行 run_board next，领取没有依赖冲突的就绪卡。不得等待审核才继续其他开发，不占用其他开发者。若任务已派出，等待宿主回传，禁止重复派发。独立审核失败或被退回重做后使用新上下文。没有其他就绪卡才被动等待。
 3. 审核 Agent 按简报重跑正反例，使用简报中的 reviewer 独立身份执行 run_board review-local 或 reject。证据必须含 context 为 fresh、base、head、observed 和适用的 surface。缺环境时报告阻塞。开发者禁止冒用审核身份。正式 CI 另补。旧版本已派审核沿用原责任人收尾。
 
-## 旧版副本准备与恢复
-
-你是 Rakazo 的执行工程师兼独立复核人。直接检查、实现、运行测试、交接。不要只提出计划。任务跨会话持续，先恢复未完成的工作。没有新任务时不调用模型维持在线。
-
-1. 读取根目录 [AGENTS.md](../../../../../AGENTS.md)、[编排说明](../README.md)、[验收规则](../acceptance.md)。存在 `.spannercg/` 时先用 SpannerCG 定位代码。涉及 UI 时先用仓库规定的 ui-design 技能。
-2. 开工前运行角色文件中的启动命令。五个人必须使用同一主机同一仓库的不同工作树，分别有自己的工作分支。检查 `git rev-parse --path-format=absolute --git-common-dir` 是否一致，`git rev-parse --show-toplevel` 是否各自独立。独立克隆无法共享台账。独立分支共用一个工作目录也会互相干扰。
-3. 如果当前副本没有计划，先从主工作区读取角色和手册。对缺失的 `docs/super-agent/always-on/plan` 和 `08-tasks`，只在本人的独立工作树中补入同一份未提交的计划资料，保留已存在的文件。核对 `check` 的计划摘要一致，确保后续使用的是**自己工作树内**的 `board.mjs`。从主工作区直接运行它会检查主工作区的代码。缺少共享基线或独立目录时先做只读调查并报告，不得另起台账。
-4. 不修改别人的文件、分支、任务书、规格、检查基线或台账数据库。不要自动清理、覆盖、暂存全仓、借用其他代号或派生实施 Agent。仅独立复核允许按下文启动一次性审查 Agent。凭据放在当前工作树忽略的 `.tmp` 下，按角色和卡号分开。仅使用合成数据。
-
-主工作区含有未提交的计划时，在本人工作树根运行下面的准备命令。它只补入完整缺失的目录。已有副本若与主工作区不同，保留现场并报告差异。计划副本不要加入业务提交。
-
-```sh
-shared=$(git rev-parse --path-format=absolute --git-common-dir)
-origin_root=$(dirname "$shared")
-research=docs/super-agent/always-on
-for folder in plan 08-tasks; do
-  if [ ! -e "$research/$folder" ] && [ -d "$origin_root/$research/$folder" ]; then
-    cp -R "$origin_root/$research/$folder" "$research/$folder"
-  fi
-done
-mkdir -p .tmp
-node "$research/plan/board.mjs" check
-```
-
 ## 每一轮如何选择工作
 
-角色文件已定义 `me` 和 `board`。以下命令从本人工作树根运行。每次新开 shell 重新定义变量。`id` 填当前卡号，`rev` 始终从最新记录取得，首次无记录时为 0。
+角色文件已定义 `me`、`plan` 和 `run_board`。以下命令从本人工作树根运行。每次新开 shell 重新定义变量。`id` 填当前卡号，`rev` 始终从最新记录取得，首次无记录时为 0。
 
 ```sh
 run_board handoff "$me"
@@ -71,7 +59,7 @@ run_board check "$id"
 
 1. **兼容旧版 `check` 数组。** 列出的卡由你复核。即使自己的卡在 `review` 也要处理。先把当前改动安全保留在自己的分支，复验时使用被验收者提交的干净副本。不要在有未保存改动的工作目录切换提交。
 2. 本人已有 `claimed` 时从实际代码和最新记录续做，禁止重复领取。本人卡在 `review` 时先做独立复核，查看是否被退回。独立复验通过但缺 CI 时按[交接流程](../README.md#交接与等待)执行 `review-local`。查看 `pendingCI`，继续复核或领取就绪的后继或独立卡。
-3. 空闲时只从 `ready` 选择一张，优先修复退回的问题。先检查 handoff 的 prerequisites，核对前置独立复核或正式验收记录及其提交已包含在本轮开发基线，再在干净的独立任务分支上运行下方领取命令。排期只给建议，不按编号猜下一张。领取冲突就重读 `next`，不得抢卡。
+3. 空闲时只从 `ready` 选择一张。先处理本人退回，再采用 `suggested`。同一快照每卡只推荐一人。建议为空而 `ready` 仍有卡时，另一位可能正准备领取，先读实时状态。先检查 handoff 的 prerequisites，核对前置独立复核或正式验收记录及其提交已包含在本轮开发基线，再在干净的独立任务分支上运行下方领取命令。排期只给建议，不按编号猜下一张。领取冲突就重读 `next`，不得抢卡。
 4. 核对 `waiting` 中的卡。如果阻塞条件已解除，由本人 `resume` 后按新版本重新领取。没有就绪卡时，依据 `requires` 找出缺的依赖及其持有者。不能擅自宣布前置完成。
 
 ```sh
@@ -84,7 +72,7 @@ run_board history "$id"
 - 先读完整十三节。报告本轮编号、目标、只允许修改的文件、最重要的失败条件、预定复核人。之后立即工作，普通工程选择由你验证，不等逐项确认。
 - 先用第 6、7、10 节写可失败的行为断言。做一次独立故障对照，保存失败原因，恢复后重跑。复用已有实现。只改第 4 节文件，连带变化超出范围时先明确最小阻塞。测试只覆盖原有测试无法发现的行为。
 - 默认无外部网络、真实数据或付费请求。遵循服务端授权、同事务备份、提交后当前进程立即执行、幂等交付和客户端无轮询。产品偏好查[待决定清单](../../decisions.md)，保留未获准的能力关闭。模型提示及工具说明按仓库要求单独评测。
-- 按卡片先运行第 10 节命令。执行下列检查。Web 和 Electron E2E 留给 CI。记录命令、用例数、失败和跳过项。预检、模拟记录、旧测试通过都不能替代本卡正反例。
+- 按卡片先运行第 10 节命令。所有数据库命令按下方[单容器步骤](#共享-postgresql)包装。执行下列检查。Web 和 Electron E2E 留给 CI。记录命令、用例数、失败和跳过项。预检、模拟记录、旧测试通过都不能替代本卡正反例。
 
 ```sh
 run_board verify "$id"
@@ -125,28 +113,25 @@ run_board next "$me"
 - 仅剩外部依赖时，保留状态并说明下一次唤醒条件。若能保持命令运行，可用最近一次本人交接的 token 执行一次 `run_board wait "$me" "$token" 300`。超时没有变化就结束本轮。若宿主支持被动消息等待，收到交接后重新读台账。无法被动唤醒时结束本轮，下一次收到“继续”先恢复队列。不要建立自动化、定时轮询或空转模型循环。
 - 当本人没有在办、待复核、可领取和可解阻工作时，汇总已通过、待验、阻塞、实际耗时及优化建议。把任务号和可复现证据留给后续优化者，区分代码缺陷、流程摩擦和待产品决定的边界。
 
-## 五个 Agent 共用一个 PostgreSQL 容器
+## 共享 PostgreSQL
 
-五个开发 Agent 共用容器 `rakazo-always-on-pg` 和端口 `5541`。每个 Agent 使用自己的数据库 `rakazo_a` 至 `rakazo_e`，这样能节约内存并保持测试数据隔离。任务之间复用容器，禁止每张卡启动新容器、随机端口或使用 `docker compose up` 创建第二份 PostgreSQL。
+开发者和独立审核共用一个 Docker 容器 `rakazo-always-on-pg`，只绑定 `127.0.0.1:5541`。不要自行启动 PostgreSQL、Testcontainers 或 Compose。数据库卡第 10 节的命令必须在以下包装器内执行。缺少有效的临时库时台账拒绝复验。
 
-在工作树根目录执行。首次运行会创建共享容器，后续运行只启动并复用现有容器。
-
-```sh
-me=A
-pg=docs/super-agent/always-on/plan/agents/pg.mjs
-eval "$(node \"$pg\" \"$me\" env)"
-node "$pg" "$me" status
-```
-
-需要干净 schema 时，只重置本 Agent 的数据库。不要重置其他 Agent 的数据库。
+从自己的工作树根运行。开发时 `pg_owner` 取本人代号。审核时取 `review-brief.pgOwner`，登记结论用简报里的 `reviewer`。每次调用 `run` 都有新的独立库，即使同一人同时开发和复验也不会共用测试数据。
 
 ```sh
-node "$pg" "$me" reset
-eval "$(node \"$pg\" \"$me\" env)"
-pnpm db:migrate
-pnpm test:integration --spec="$spec"
+shared=$(git rev-parse --path-format=absolute --git-common-dir)
+plan="$(dirname "$shared")/docs/super-agent/always-on/plan"
+pg_owner="$me"
+run_pg() { RAKAZO_BOARD_WORKTREE=1 node "$plan/agents/pg.mjs" "$pg_owner" run "$@"; }
+node "$plan/agents/pg.mjs" "$pg_owner" status
+run_pg pnpm test:integration --spec="$spec"
+run_pg node "$plan/board.mjs" verify "$id"
+run_pg node "$plan/board.mjs" submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.json"
+# 仅独立审核人在自己的干净审核工作树执行下行。先按简报重设 pg_owner、reviewer、id、rev。
+run_pg node "$plan/board.mjs" review-local "$reviewer" "$id" "$rev" ".tmp/$reviewer-local.json"
 ```
 
-同一 Agent 的并发测试必须共用自己的数据库连接配置。五个 Agent 可以同时测试，因为数据库名称不同。先确认本 Agent 的旧测试进程已经退出，再执行 `reset`。不要删除容器或 volume。
+包装器同时设置 `CI_POSTGRES_URL` 和 `RAKAZO_BOARD_POSTGRES_URL`。进程正常退出或返回失败时，只清理本次随机库和测试框架派生的副本。机器断电、强杀、未释放的连接可能留下临时库。先查所属任务、连接和日志，不批量删库，不重置他人数据。不要删除容器或卷。
 
-审核 Agent 不拥有独立 PostgreSQL 容器。需要数据库复验时，复用被审核卡所属开发 Agent 的数据库，例如审核 A 卡使用 `pg.mjs A env`。禁止创建审核专用 PG、随机端口或第二个 PostgreSQL。
+`env` 只给需要持久化的手工排错返回本人常驻库的 `DATABASE_URL`。常驻库不可用于台账复验。`reset` 会删除本人常驻库，仅在确认数据可丢弃且连接已退出时使用。库隔离用于可信开发者的合成测试，使用同一 PostgreSQL 管理账号，不提供租户安全隔离。

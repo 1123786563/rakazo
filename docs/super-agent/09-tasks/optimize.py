@@ -1,5 +1,5 @@
 """可选的重新排程工具。日常校验只需标准库。"""
-from collections import defaultdict
+from collections import defaultdict, Counter
 from graphlib import TopologicalSorter
 import argparse
 import json
@@ -17,7 +17,7 @@ def priority_schedule(rows, deps, successors):
     while remaining:
         candidates = [i for i in remaining if all(d in chosen for d in deps[i])]
         busy = set()
-        for key in sorted(candidates, key=lambda k: (-tail[k], rows[k]['milestone'], k)):
+        for key in sorted(candidates, key=lambda k: (rows[k]['milestone'], -tail[k], k)):
             demand = set(resources(rows[key]))
             if demand.isdisjoint(busy):
                 chosen[key] = clock
@@ -33,12 +33,35 @@ def solve(rows, sec):
     model = cp_model.CpModel()
     successors = defaultdict(list)
     deps = {k: [d for d in x['deps'] if d in rows] for k,x in rows.items()}
+    by_file=defaultdict(list)
+    for k,row in rows.items():
+        for f in row['writes']:
+            by_file[f].append(k)
+    for group in by_file.values():
+        for key in group:
+            deps[key].extend(p for p in group if rows[p]['milestone']<rows[key]['milestone'] and p not in deps[key])
     for k, ds in deps.items():
         for d in ds:
             successors[d].append(k)
     hints = priority_schedule(rows, deps, successors)
     cap = max(hints.values()) + 1
-    starts = {k: model.new_int_var(0, cap-1, k) for k in rows}
+    order=list(TopologicalSorter(deps).static_order())
+    def bound(seq, prior):
+        spans={}
+        closure={}
+        for k in seq:
+            closure[k]=set(prior[k])
+            for p in prior[k]:
+                closure[k].update(closure[p])
+            grouped=defaultdict(list)
+            for d in closure[k]:
+                grouped[rows[d]["owner"]].append(spans[d])
+            offsets=[v+len(g)-i for g in grouped.values() for i,v in enumerate(sorted(g))]
+            spans[k]=max(offsets,default=0)
+        return spans
+    earliest=bound(order,deps)
+    tail=bound(reversed(order),successors)
+    starts = {k: model.new_int_var(earliest[k],cap-1-tail[k],k) for k in rows}
     demands = defaultdict(list)
     for key, var in starts.items():
         model.add_hint(var,hints[key])
@@ -52,16 +75,26 @@ def solve(rows, sec):
             model.add_no_overlap(jobs)
     finish = model.new_int_var(1,cap,'finish')
     model.add_max_equality(finish,[v+1 for v in starts.values()])
+    # 保留早期可演示路径，不让局部最短工期拖延契约冻结。
+    for n in range(8):
+        current=[k for k in rows if rows[k]['milestone'] <= f'M{n}']
+        for k in current:
+            model.add(starts[k]<=max(hints[j] for j in current))
+    lower=max(max(earliest[k]+1+tail[k] for k in rows),max(Counter(t['owner'] for t in rows.values()).values()))
+    model.add(finish>=lower)
+    print("初始排程",len(rows),lower,cap,flush=True)
     model.minimize(finish)
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = 2
+    solver.parameters.cp_model_presolve=False
     solver.parameters.random_seed = 19
     solver.parameters.max_time_in_seconds = sec
     status = solver.solve(model)
     if status not in (cp_model.OPTIMAL,cp_model.FEASIBLE):
         raise ValueError('排程器没有产生可用解')
     slots = {k:solver.value(v) for k,v in starts.items()}
-    bound = int(solver.best_objective_bound)
+    bound = max(lower,int(solver.best_objective_bound))
+    print("已求解",bound,max(slots.values())+1,flush=True)
     # 在不延长工期的条件下提前里程碑和可独立动作。
     model.add(finish <= solver.value(finish))
     model.clear_hints()
@@ -76,7 +109,14 @@ def solve(rows, sec):
     solver.parameters.max_time_in_seconds = min(12,sec)
     if solver.solve(model) in (cp_model.OPTIMAL,cp_model.FEASIBLE):
         slots = {k:solver.value(v) for k,v in starts.items()}
-    return dict(slots=slots,lowerBound=bound,upperBound=max(slots.values())+1,heuristic=cap)
+    # 保持选定顺序，把无必要的等待前移。
+    last={}
+    compact={}
+    for k in sorted(slots,key=lambda key:(slots[key],key)):
+        compact[k]=1+max([compact[d] for d in deps[k]]+[last.get(r,-1) for r in resources(rows[k])])
+        for r in resources(rows[k]):
+            last[r]=compact[k]
+    return dict(slots=compact,lowerBound=bound,upperBound=max(compact.values())+1,heuristic=cap)
 
 def optimize(data,seconds):
     rows = {t['id']:t for t in data['tasks']}

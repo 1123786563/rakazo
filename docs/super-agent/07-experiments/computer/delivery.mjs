@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileTools } from "../../../../packages/adapters/src/runs/tools/run-tools-files.ts";
-import { LocalArtifactStore } from "../../../../packages/adapters/src/storage/artifacts.ts";
+import { attachmentTool,fromWorkspace } from "../workspace.mjs";
+const { fileTools } = await attachmentTool();
+const { LocalArtifactStore } = await fromWorkspace("@rakazo/adapters");
 
 // 容器退出后，只接收 probe 输出的合成 CSV。真实文件存储，内存替代数据库和事件。
 const { syntheticCsv } = JSON.parse(await readFile(process.argv[2], "utf8"));

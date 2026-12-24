@@ -117,6 +117,7 @@ def validate_rows(data):
     need(set(data["owners"])==set(ALL),"团队不完整")
     need(set(data["modules"])==set(CATALOGUE),"模块目录")
     need(set(t["module"] for t in items if t["scope"]==INC and t["phase"]!="验收")==set(CATALOGUE),"模块覆盖")
+    need(all(t.get("owner") in ALL if t.get("owner") else False for t in items),"负责人缺失")
     need({t["owner"] for t in items if t["scope"]==INC}==set(ALL),"开发线覆盖")
     ms={m["id"] for m in data["milestones"]}
     need(ms=={f"M{i}" for i in range(8)} and len(data["milestones"])==8,"里程碑目录")
@@ -179,3 +180,353 @@ def validate_rows(data):
         mapped.extend(a["cards"])
     need(sorted(mapped)==sorted(t["id"] for t in items if t["scope"]=="upstream"),"上游重派")
     return rows
+def check_calendar(data,scenario,kind,rows):
+    plan=data["schedule"][scenario][kind]
+    records=plan["items"]
+    expected={k for k,t in rows.items() if scenario==FULL or t["scope"]==INC}
+    need(set(records)==expected and set(data["allocation"][scenario]["slots"])==expected,"遗漏排期")
+    resources=collections.defaultdict(list)
+    files=collections.defaultdict(list)
+    for k,event in records.items():
+        t=rows[k]
+        start,end,review,done=[datetime.fromisoformat(event[a]) for a in ("start","end","review","done")]
+        need(end-start==timedelta(minutes=t["minutes"]) and end<=review and done-review==timedelta(minutes=15),"工时或复核时间 "+k)
+        need(start.date()==done.date() and start.weekday()<5 and event["start"][:10] not in data["calendar"]["closed"],"非工作日 "+k)
+        resources[t["owner"]].append((start,end,k))
+        resources[t["reviewer"]].append((review,done,k))
+        for f in t["writes"]:
+            files[f].append((start,done,k))
+    for field,label in [(resources,"人员重叠"),(files,"文件重叠")]:
+        for name,slots in field.items():
+            seq=sorted(slots)
+            for prev,after in zip(seq,seq[1:]):
+                need(prev[1]<=after[0],f"{label} {name} {prev[2]} {after[2]}")
+    for key,event in records.items():
+        for dep in rows[key]["deps"]:
+            if dep in records:
+                need(records[dep]["done"]<=event["start"],"前置未完成 "+key+" "+dep)
+    need(plan==periods(data,scenario,kind),"日历或汇总漂移 "+scenario+"/"+kind)
+    opt=data["allocation"][scenario]
+    need(0<opt["lowerBound"]<=opt["upperBound"]==max(opt["slots"].values())+1 and min(opt["slots"].values())==0,"工期边界")
+    for a in opt["slots"].values():
+        need(type(a) is int and a>=0,"时段编号")
+
+def sources(data,rows):
+    cache={}
+    for key,t in rows.items():
+        src=t["source"]
+        path=ROOT/src["path"]
+        if path not in cache:
+            need(path.is_file(),"阅读路径不存在 "+key)
+            cache[path]=path.read_text().splitlines()
+        n=src["line"]-1
+        need(0<=n<len(cache[path]) and src["symbol"] in cache[path][n],"符号或行号变化 "+key)
+    upstream={}
+    for f in sorted((BASE/"always-on/plan/specs").glob("*.json")):
+        for item in json.loads(f.read_text()):
+            upstream[item["id"]]=item
+    need(upstream.keys()==data["upstream"].keys(),"上游编号变化")
+    for code,a in data["upstream"].items():
+        raw=upstream[code]
+        group=[rows[x] for x in a["cards"]]
+        need((a["number"],a["title"],a["dependencyCodes"],a["minutes"])==(raw["number"],raw["title"],raw["deps"],sum(raw["costs"])),"上游变更 "+code)
+        need({f for t in group for f in t["writes"]}=={raw["test"],*(w[1:] for w in raw["writes"])},"上游写集变化 "+code)
+        need(group[-1]["negative"]==raw["bad"] and group[-1]["positive"]==raw["good"],"上游反例变化 "+code)
+    prev={t["id"]:t["title"] for f in (DIR/"specs").glob("[A-J].json") for t in json.loads(f.read_text())}
+    need(prev=={t["id"]:t["title"] for t in data["legacy"]},"旧卡变动")
+    for row in data["milestones"]:
+        path=BASE/"11-acceptance/run.mjs"
+        need(path.is_file() and row["probe"] in path.read_text(),"里程碑命令未登记 "+row["id"])
+    need((DIR/"run-card.mjs").is_file(),"缺少运行器")
+
+def validate(data,source=True):
+    rows=validate_rows(data)
+    for scenario in DATA:
+        for kind in LABELS:
+            check_calendar(data,scenario,kind,rows)
+        for field,r in (("precedence",False),("resources",True)):
+            need(data["critical"][scenario][field]==path_data(data,scenario,r),"关键路径漂移")
+    nexts=collections.defaultdict(set)
+    parallel=collections.defaultdict(set)
+    slots=data["allocation"][FULL]["slots"]
+    for k,t in rows.items():
+        for d in t["deps"]:
+            nexts[d].add(k)
+        parallel[slots[k]].add(k)
+    for k,t in rows.items():
+        need(t["next"]==sorted(nexts[k]),"后续任务漂移 "+k)
+        need(t["parallel"]==sorted(parallel[slots[k]]-{k}),"并行任务漂移 "+k)
+        need(t["requirements"]==[r["id"] for r in data["requirements"] if k in r["implementation"]+r["checks"]],"需求引用漂移 "+k)
+    if source:
+        sources(data,rows)
+    return rows
+
+def words(items):
+    return "、".join(items) or "无"
+
+def table(titles,rows):
+    def line(fields):
+        return "| "+" | ".join(str(s).replace("|","\\|").replace("\n"," ") for s in fields)+" |"
+    return "\n".join([line(titles),line(["---"]*len(titles)),*(line(r) for r in rows)])+"\n"
+
+def linked(row,base=""):
+    return "["+row["id"]+"]("+base+row["owner"]+"/"+row["id"]+".md)"
+
+def links(keys,rows,base=""):
+    return words([linked(rows[k],base) for k in keys])
+
+def hour(minutes):
+    h,m=divmod(minutes,60)
+    return f"{h} 小时"+(f" {m} 分" if m else "")
+
+def render_card(t,rows,data):
+    k=t["id"]
+    r=t["source"]
+    shadow=t["scope"]=="upstream"
+    route="上游条件拆分" if shadow else "增量实施"
+    related=words(t["requirements"])
+    initial=data["schedule"][FULL]["risk"]["items"][k]
+    timing=initial["start"][:10]+" "+initial["start"][11:16]+"–"+initial["end"][11:16]+"，复核至 "+initial["done"][11:16]
+    parts=" / ".join(map(str,t["parts"]))
+    peers=links(t["parallel"],rows,"../") if t["parallel"] else "本时段无同批工作，其他线可提前准备夹具"
+    phase=t["phase"]
+    with_source=""
+    if shadow:
+        a=data["upstream"][t["upstream"]]
+        with_source="\n- [原团队 "+t["upstream"]+" 任务书](../../../../"+a["path"]+")。仅用于估算或正式交接，已认领、在审或已并入的原卡不重复领取。"
+    spec={"A":"06-contracts/database","B":"02-product/assistant-behavior","C":"03-architecture/agent-runtime","D":"03-architecture/recovery","E":"06-contracts/events","F":"04-integrations/assistant-ui","G":"04-integrations/cubesandbox","H":"04-integrations/open-connector","I":"05-platforms/web","J":"05-platforms/mobile"}[t["owner"]]
+    ref="["+r["symbol"]+"](../../../../"+r["path"]+"#L"+str(r["line"])+")"
+    target=t["title"]
+    condition=t["requires"]
+    marker=("本卡需要"+condition+"。缺少时保留未验状态并转做同线未受阻的夹具或离线反例。" if condition else "")
+    purpose={"red":"用最小正例揭示缺少的行为","schema":"提交一组可验证的 Prisma 关系","boundary":"提供一个默认关闭的内部入口","green":"使已冻结的主行为用例通过","anti":"证明反例会揭示不正确的实现"}.get(t["mode"],"完成并验证"+target)
+    expected={"red":"只有预定入口缺失或目标业务断言失败能报告 RED。正式合入前在实现卡和反例卡重新跑绿。","schema":"Prisma validate 退出码为 0，非预期关系变更为零。","boundary":"所属包类型检查成功。只有后续装配卡可以开放此入口。"}.get(t["mode"],"指定行为测试全部实际执行且无跳过，退出码为 0。"+("对接真实环境的签收还需要对应实测记录。" if condition else ""))
+    forbidden="清单以外的文件、原台账、其他提供方、无关配置和数据。"
+    if shadow:forbidden+="不得另起与原团队冲突的实现或提交未通过测试的中间分支。"
+    steps="\n".join(f"{i}. {step}" for i,step in enumerate(t["steps"],1))
+    tests="\n".join("- [ ] "+v for v in t["acceptance"])
+    files="\n".join("- `"+v+"`" for v in t["writes"])
+    commands="\n".join(t["verify"])
+    body=f"""# {k} — {target}
+
+## 基本信息
+
+- 所属阶段　{route} · {phase} · {t['module']} {data['modules'][t['module']]}
+- 所属里程碑　{t['milestone']} · 需求直连 {related}
+- 负责开发者　{t['owner']}
+- 复核开发者　{t['reviewer']}
+- 预计耗时　{t['minutes']} 分钟，阅读、实现、测试、验证、提交各 {parts} 分钟
+- 优先级　{t['priority']}
+- 前置任务　{links(t['deps'],rows,'../')}
+- 后续任务　{links(t['next'],rows,'../')}
+- 可并行任务　{peers}
+- 全量条件排期　{timing}，上海时间。其他情形见[日历](../../10-plan/schedule.md)
+
+## 任务目标
+
+{purpose}。
+
+## 背景
+
+{t['reason']}
+
+## 开始前阅读
+
+- 仓库参照　{ref}，`{r['path']}` 第 {r['line']} 行
+- [类型与示例](../../06-contracts/types.ts) · [领域约束](../../{spec}.md) · [复核约定](../../10-plan/integration.md){with_source}
+
+## 允许修改的文件
+
+{files}
+
+## 禁止修改的范围
+
+{forbidden}
+
+## 输入契约
+
+`{t['contract']}`
+
+合成输入片段　`{t['input']}`。完整身份与必填域沿用[夹具](../../06-contracts/fixtures.ts)。
+
+## 输出契约
+
+`{t['output']}`
+
+预期样本　{t['example']}
+
+## 实施步骤
+
+{steps}
+
+## 异常情况
+
+{t['exception']}
+
+## 测试要求
+
+- 正例　{t['positive']}
+- 反例　{t['negative']}
+
+## 本地验证命令
+
+在仓库根目录、交付文件就绪后执行。加 `--describe` 可先查看底层命令。
+
+```sh
+{commands}
+```
+
+## 预期验证结果
+
+{expected}
+
+## 验收标准
+
+{tests}
+
+## 提交要求
+
+`{t['commit']}`。仅提交上述范围，附运行编号与去敏结果。
+
+## 阻塞处理
+
+{marker}若{t['disallow']}与冻结契约冲突，或第 45 分钟仍未得到预期结果，在满一小时之前停止扩展。把最小输入和差异交给 {t['reviewer']} 复核，由架构负责人处理契约或拆卡。不得自行扩大授权或更改共同接口。
+"""
+    need(re.findall(r"^## (.+)$",body,re.M)==HEADINGS,"卡片章节 "+k)
+    return body
+def render(data):
+    rows=values(data)
+    output={}
+    def doc(rel,body):
+        output[BASE/rel]=body.strip()+"\n"
+    def refs(keys):
+        return links(keys,rows,"../09-tasks/")
+    for key,t in rows.items():
+        doc("09-tasks/"+t["owner"]+"/"+key+".md",render_card(t,rows,data))
+    inc=[t for t in rows.values() if t["scope"]==INC]
+    extra=len(rows)-len(inc)
+    intro=f"""# 一小时实施卡
+
+**先按增量目录分工。** 新增 {len(inc)} 张，开始前核对上游交付记录。另有 {extra} 张把 175 份在研 Always-on 原卡拆成可独立验证的小时工作量，只用于保守测算和经确认的交接。已做过的工作直接验收，不创建第二个实现。两者合计 {len(rows)} 张。编号从 1001 开始，避开原台账。原 A01 等短码只能在所属目录内解释。
+
+[任务与排期唯一数据源](tasks.json) · [每日安排](../10-plan/schedule.md) · [责任与复核](../10-plan/ownership.md) · [实施依赖](../10-plan/dependencies.md) · [试做](calibration.md) · [上游交接](upstream.md) · [旧稿逐项去向](legacy.md) · [校验说明](validation.md)
+
+每卡包含阅读、实现、测试、本地验证和提交。另排异人复核 15 分钟。所有时间为估算。[原型复播](../11-acceptance/overview.md)可在现有仓库执行，卡内实施命令在完成卡片后运行，缺少交付文件会明确失败。环境型卡先完成自动核对，再在获准环境取证。外部等待计入发布风险。
+
+"""
+    intro+=table(["线","责任","增量","条件拆分","复核人"],[(a,data["owners"][a],sum(x["owner"]==a for x in inc),sum(x["owner"]==a and x["scope"]!=INC for x in rows.values()),ALL[(i+3)%10]) for i,a in enumerate(ALL)])
+    for scope,label in [(INC,"增量实施"),("upstream","上游未交付时的条件拆分")]:
+        intro+=f"\n## {label}\n\n"
+        for owner in ALL:
+            subset=[x for x in rows.values() if x["scope"]==scope and x["owner"]==owner]
+            intro+="\n### "+owner+" · "+data["owners"][owner]+"\n\n"
+            intro+=table(["任务","里程碑","交付","分钟","复核","上游原卡"],[(linked(x),x["milestone"],x["title"],x["minutes"],x["reviewer"],x.get("upstream","—")) for x in subset])
+    doc("09-tasks/index.md",intro)
+    doc("09-tasks/legacy.md","# 原 158 项去向\n\n[原始分线规格](specs/README.md)仅保留用于追溯。旧工时、短码箭头、版本和路径不能用于派工。不同原项归并到同一验收时，只计一次工作量。\n\n"+table(["旧编号","原范围","处理","新卡"],[(x["id"],x["title"],x["outcome"],links(x["cards"],rows)) for x in data["legacy"]]))
+    counts=collections.Counter(a["state"] for a in data["upstream"].values())
+    doc("09-tasks/upstream.md",f"""# 消费在研交付
+
+截至 2026-12-24 13:58 UTC 的只读采样，{counts['review']} 项在 review、{counts['claimed']} 项在 claimed、{counts['unseen']} 项未见事件。只保存业务短码与状态，不提取操作人。状态可以变化。按[在研台账](../always-on/plan/README.md)的最新证据验收，不能把待审当成已合入。本计划不写入该台账。
+
+每一行是一个交付边界。原始工时超过一小时，完整范围只计右侧拆分。预置正例、受限实现、故障反例和少量独立模型映射在同一原卡分支依序交接，只有整组通过后才能合入。读到已交付版本时直接核对接口与反例，删去该组剩余排期，沿用同一接口。若有人在做，等待原交付，禁止从本表另开竞争分支。新计划里原卡的后继依赖该组最后一张测试。
+
+"""+table(["原卡","当时状态","原分钟","小时拆分","拆后分钟"],[(f"[{code} {a['title']}](../../../{a['path']})",a["state"],a["minutes"],links(a["cards"],rows),sum(rows[k]["minutes"] for k in a["cards"])) for code,a in data["upstream"].items()]))
+    doc("02-product/user-stories.md","# 可以被验收的用户故事\n\n每项先给出用户承诺。目标里程碑表示功能首次可用的阶段，严苛的环境核对可晚于该阶段。实施入口外还有[依赖图](../10-plan/dependencies.md)中的上游任务。\n\n"+table(["编号","用户需要","首个阶段","实施入口"],[(r["id"],r["story"],r["target"],refs(r["implementation"])) for r in data["requirements"]]))
+    doc("02-product/acceptance-scenarios.md","# 产品承诺的验收对照\n\n先验收可观察行为，再签署指定环境的生产证据。[可运行的局部场景](../11-acceptance/overview.md)不会替代真机、真实第三方或真实服务的验收。\n\n"+table(["编号","操作与条件","必须观察到","最终核对","验收卡"],[(r["id"],r["scenario"],r["expected"],r["gate"],refs(r["checks"])) for r in data["requirements"]]))
+    doc("10-plan/coverage.md","# 模块覆盖\n\n[逻辑边界](../03-architecture/overview.md) · [用户承诺](../02-product/acceptance-scenarios.md)\n\n"+table(["模块","增量实施","直接验收","在研拆分数"],[(code+" "+name,refs([t["id"] for t in inc if t["module"]==code and t["phase"]!="验收"]),refs([t["id"] for t in inc if t["module"]==code and t["phase"]=="验收"]),sum(t["scope"]!=INC and t["module"]==code for t in rows.values())) for code,name in data["modules"].items()]))
+    nfile=sum(len(t["fileDeps"]) for t in rows.values())
+    ndep=sum(len(t["logicalDeps"]) for t in rows.values())
+    doc("10-plan/dependencies.md",f"""# 完整依赖 DAG
+
+{len(rows)} 个节点，{ndep} 条逻辑边，另有 {nfile} 条文件顺序边。每行表示从左侧前置到本卡的有向边，空集为可独立开始。可直接用 [tasks.json](../09-tasks/tasks.json) 的 tasks[].deps 建图，logicalDeps 存需求先后，fileDeps 存写集互斥，next 为精确反向索引。表中保留传递边以便跨团队定位。上游若已交付，已验收原卡直接满足，不排重复任务。
+
+"""+table(["逻辑前置","文件前置","本卡","后继"],[(words(t["logicalDeps"]),words(t["fileDeps"]),linked(t,"../09-tasks/"),words(t["next"])) for t in rows.values()]))
+    paths="# 关键路径与排程限制\n\n以一个工作时段代表一张卡及随后的异人复核。第一条只看逻辑与同文件前置。第二条把选定日程中同一人的连续任务和连续复核也加为资源边。沿边必须等上一项复核后再开工。每行右侧原因说明它为何紧跟上一行。若多条同长，保留一条可复查的最长链。\n"
+    for scenario,name in DATA.items():
+        allocation=data["allocation"][scenario]
+        paths+=f"\n## {name}\n\n初始贪心 {allocation['heuristic']} 时段。CP-SAT 给出的下界 {allocation['lowerBound']}，已排入 {allocation['upperBound']}。仅针对锁定的负责人、复核关系、同文件按阶段写入、早期里程碑不晚于初排与统一时段的约束。对真实研发工期没有最优保证。\n"
+        for mode,label in [("precedence","前置"),("resources","含人员与复核")]:
+            chain=data["critical"][scenario][mode]
+            paths+=f"\n### {label} · {len(chain)} 时段\n\n"+table(["任务","负责人","原因","交付"],[(linked(rows[k],"../09-tasks/"),rows[k]["owner"],desc,rows[k]["title"]) for k,desc in chain])
+    doc("10-plan/critical-path.md",paths)
+    s=data["schedule"]
+    doc("10-plan/milestones.md","""# 按用户流程验收
+
+以下时间为上海时间。表内日期取全量情形，按当前及全部较早阶段完成复核的时刻累计，允许不同流程同日验收。所有时间都以实际测试资源就绪为前提。日期表示最早可组织验收，未签署的门槛继续关闭。M0 评审本轮证据并冻结生产契约，下列原型命令均可先在研究目录运行。M1 以后还要查正式验收卡。M4 先验证受控的读和电脑路径，真实 KVM、跨端和生产开关最晚在 M7 签收。
+
+"""+table(["阶段","用户可验收流程","六时段","五时段","签收入口"],[(m["id"]+" "+m["title"],m["journey"],s[FULL]["normal"]["completion"][m["id"]][:16].replace("T"," "),s[FULL]["risk"]["completion"][m["id"]][:16].replace("T"," "),refs(m["checks"])) for m in data["milestones"]])+"\n## 可执行演练\n\n"+table(["阶段","当前原型命令","增量情形五时段完成"],[(m["id"],"`"+m["command"]+"`",s[INC]["risk"]["completion"][m["id"]][:16].replace("T"," ")) for m in data["milestones"]]))
+    sched="""# 十人实施日历
+
+假定全员已配好工程，上海时间 2026-12-28 09:00 启动。星期一至五，项目自行预留 2027-01-01 与 02-05 至 02-12 不排工，不含法定日历判断和调休。若日期、可用人力或前置证据变化，重新排程。环节验收有单独工时，外部等待无法用人时保证。
+
+"""
+    totals=[]
+    loads=[]
+    for scenario,name in DATA.items():
+        subset=[rows[k] for k in s[scenario]["normal"]["items"]]
+        effort=sum(x["minutes"] for x in subset)
+        test_mins=sum(x["parts"][2]+x["parts"][3] for x in subset)
+        reviews=15*len(subset)
+        totals.append([name,len(subset),hour(effort),hour(test_mins),hour(reviews),hour(effort+reviews),s[scenario]["normal"]["release"],s[scenario]["risk"]["release"]])
+        for owner in ALL:
+            mine=[t for t in subset if t["owner"]==owner]
+            theirs=[t for t in subset if t["reviewer"]==owner]
+            minutes=sum(t["minutes"] for t in mine)
+            loads.append([name,owner,len(mine),hour(minutes),len(theirs),hour(len(theirs)*15),hour(minutes+len(theirs)*15)])
+        for kind,label in LABELS.items():
+            meta=s[scenario][kind]
+            daily=f"# {name} · {label}\n\n所有时间均为上海本地。开发区间含阅读、测试、验证和提交。另列验收人实际占用的复核窗口。原团队已验收的前置在增量表仍列出以便核对，不再安排开发。\n"
+            days=collections.defaultdict(list)
+            for key,event in meta["items"].items():
+                r=rows[key]
+                days[event["start"][:10]].append([event["start"][:10],r["owner"],event["start"][11:16]+"–"+event["end"][11:16],linked(r,"../09-tasks/"),words(r["deps"]),r["title"],r["reviewer"],event["review"][11:16]+"–"+event["done"][11:16]])
+            for day,batch in days.items():
+                daily+="\n## "+day+"\n\n"+table(["日期","开发者","时间段","任务编号","前置依赖","交付物","验收人","复核"],batch)
+                daily+="\n16:30–17:15 合并已复核项，运行当前阶段的集成场景。17:15–18:00 处理失败与回退。"+("15:30–16:30 额外保留返工窗口。" if kind=="risk" else "")+"\n"
+            daily+="\n## 发布观察窗口\n\n"+table(["日期","参与者","活动","验收"],[(day,"A–J","09:00–12:00 复核隔夜记录，13:30–16:30 走查高风险旅程","交叉复核与架构负责人签收，异常沿原卡修复") for day in meta["pilot"]])
+            doc(f"10-plan/daily-{scenario}-{kind}.md",daily)
+    sched+=table(["情形","卡数","卡内总人时","其中测试验证","另计复核","合计","最早交付","风险调整"],totals)
+    sched+="\n增量情形假定原 175 项均已复核合入。全量情形保守地将其全部重新估算一次，代表没有原交付可用时的容量，不重复派发。现实开工日按[上游映射](../09-tasks/upstream.md)移除已签收工作。在研团队另有排期，未取得真实交付日期前不能把增量日期当承诺。\n\n"
+    sched+=table(["执行表","实施工作日","观察日","观察结束","每日时段"],[(f"[{name} · {label}](daily-{scenario}-{kind}.md)",s[scenario][kind]["days"],len(s[scenario][kind]["pilot"]),s[scenario][kind]["release"],s[scenario][kind]["slotsPerDay"]) for scenario,name in DATA.items() for kind,label in LABELS.items()])
+    sched+="""
+## 工时口径
+
+每小时最多 45 分钟承担一张卡，最后 15 分钟给另一位开发者复核。即使实现较早完成也等到固定复核窗口。普通日有 09:00、10:00、11:00、13:30、14:30、15:30 六个时段。12:00 至 13:30 不排工作。16:30 至 17:15 为每日集成，17:15 至 18:00 专门处理返工。审查失败不进入合并队列，涉及权限、数据丢失或收费的卡另由负责人在集成窗口核验。风险日只排前五段，多留一个小时消化问题。共计每人每工作日额外返工容量 45 或 105 分钟，不占卡内工时。下列合计不含空档、集成、额外返工和观察窗口。观察按普通 2 天、风险 5 天预留，覆盖夜间运行、恢复和回退，无新功能任务。团队日历假设为工作量预算，未使用初级开发者真实速度分布估算概率。
+
+## 每人分配
+
+"""
+    sched+=table(["情形","人","卡数","卡内工时","复核数","复核工时","总占用"],loads)
+    sched+="\n[逐项依赖](dependencies.md) · [关键路径](critical-path.md) · [合并窗口](integration.md) · [外部条件](risks.md)\n"
+    doc("10-plan/schedule.md",sched)
+    return output
+def compare(output):
+    for p,s in output.items():
+        need(p.is_file() and p.read_text()==s,"Markdown 漂移 "+str(p.relative_to(ROOT)))
+    actual={p for p in DIR.glob("[A-J]/TASK-*.md")}
+    need(actual=={p for p in output if p.name.startswith("TASK-")},"卡片集合与任务源不一致")
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--write",action="store_true")
+    p.add_argument("--from-json",type=Path,default=FILE)
+    options=p.parse_args()
+    data=json.loads(options.from_json.read_text())
+    if options.write:
+        enrich(data)
+    rows=validate(data)
+    output=render(data)
+    if options.write:
+        for path,s in output.items():
+            path.parent.mkdir(exist_ok=True,parents=True)
+            if not path.is_file() or path.read_text()!=s:
+                path.write_text(s)
+        FILE.write_text(json_text(data))
+    compare(output)
+    print(json.dumps(dict(ok=True,tasks=len(rows),increment=sum(t["scope"]==INC for t in rows.values()),
+        upstreamCards=len(data["upstream"]),developers=len(data["owners"]),files=len(output),
+        edges=sum(len(t["deps"]) for t in rows.values()),modules=len(data["modules"]),requirements=len(data["requirements"]),
+        milestones=len(data["milestones"]),calendars=len(DATA)*len(LABELS),longest=max(t["minutes"] for t in rows.values()))))
+
+if __name__=="__main__":
+    main()

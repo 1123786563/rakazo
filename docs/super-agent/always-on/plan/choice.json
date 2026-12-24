@@ -12,7 +12,7 @@
     "unchangedHistory": true
   },
   "schedule": {
-    "plan": "1c3402460b205064b1d5a7772a12b9641eba480ae786586974821995f00fd626",
+    "plan": "72b42991eceaeb12d8e96b0d62f472ddd13b39dd648c3aed7b1ab2717d49264b",
     "numeric": 47,
     "priority": 41
   },
@@ -24,7 +24,7 @@
       "saved": [
         {
           "card": "A01",
-          "owner": 1
+          "owner": 0
         }
       ]
     },
@@ -42,11 +42,11 @@
     {
       "round": 2,
       "tx": true,
-      "votes": [0, 0, 1, 0, 0],
+      "votes": [0, 0, 0, 0, 1],
       "saved": [
         {
           "card": "A01",
-          "owner": 2
+          "owner": 4
         }
       ]
     },
@@ -57,7 +57,7 @@
       "saved": [
         {
           "card": "A01",
-          "owner": 1
+          "owner": 0
         }
       ]
     },
@@ -68,23 +68,12 @@
       "saved": [
         {
           "card": "A01",
-          "owner": 2
+          "owner": 4
         }
       ]
     },
     {
       "round": 3,
-      "tx": true,
-      "votes": [0, 1, 0, 0, 0],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 4,
       "tx": true,
       "votes": [0, 0, 0, 0, 1],
       "saved": [
@@ -96,34 +85,45 @@
     },
     {
       "round": 4,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 5,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 5,
       "tx": true,
       "votes": [0, 0, 1, 0, 0],
       "saved": [
         {
           "card": "A01",
           "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 3
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 0
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": true,
+      "votes": [0, 0, 0, 0, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 4
         }
       ]
     }

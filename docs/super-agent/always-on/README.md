@@ -6,7 +6,7 @@
 
 ## 开发入口
 
-[175 份独立任务书](08-tasks/index.md) · [五人排期和文件交接](plan/schedule.md) · [领取、退回、扩编与追加任务](plan/README.md) · [验收证据与 CI](plan/acceptance.md) · [领卡实验](plan/experiments.md)
+[175 份独立任务书](08-tasks/index.md) · [十人逐卡分工](plan/ten.md) · [十份启动提示词](plan/agents/README.md) · [五人排期和文件交接](plan/schedule.md) · [领取、退回、扩编与追加任务](plan/README.md) · [验收证据与 CI](plan/acceptance.md) · [领卡实验](plan/experiments.md)
 
 ## 一份委托如何跨天继续
 

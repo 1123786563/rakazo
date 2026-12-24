@@ -209,5 +209,5 @@ try {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
   await rm(workdir, { recursive: true, force: true });
-  if (fixtureError) throw fixtureError;
 }
+if (fixtureError) throw fixtureError;

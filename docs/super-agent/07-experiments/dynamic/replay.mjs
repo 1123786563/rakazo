@@ -39,7 +39,7 @@ function admit(row,revoked=false){
 function draft(p,mode){
   const steps=[];
   const add=(key,mode,requires)=>steps.push({key,mode,requires,objectiveRef:key,sourceDigest:hash(key)});
-  p.sources.forEach(k=>add(k,mode==="children"?"delegate":"tool",[]));
+  for (const k of p.sources) add(k,mode==="children"?"delegate":"tool",[]);
   add("check","verify",p.sources);
   if(p.report)add("report","direct",["check"]);
   if(p.notify)add("inbox","deliver",["report"]);

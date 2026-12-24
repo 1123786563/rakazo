@@ -10,7 +10,12 @@ export function handoff({ plan, state, members }, actor) {
   for (const card of plan.order) {
     const row = state.get(card.id);
     if (!row || (row.owner !== actor && row.reviewer !== actor)) continue;
-    if (row.status === "accepted" || (row.status === "ready" && row.owner !== actor)) continue;
+    if (
+      row.status === "accepted" ||
+      row.op === "release" ||
+      (row.status === "ready" && row.owner !== actor)
+    )
+      continue;
     const action = row.local
       ? "await-ci"
       : row.status === "review"
@@ -60,6 +65,7 @@ export function handoff({ plan, state, members }, actor) {
     check: queue.check.toSorted(),
     pendingCI: queue.pendingCI.toSorted(),
     items,
+    suggested: queue.suggested,
     ready,
     depends,
   };

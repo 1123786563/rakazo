@@ -3,11 +3,17 @@ import { globSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
+import { validateDatabase } from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
 import { books, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
 import { countPassed, validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
 import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
-import { next, openLedger, transition } from "../../docs/super-agent/always-on/plan/ledger.mjs";
+import {
+  next,
+  openLedger,
+  teamPreview,
+  transition,
+} from "../../docs/super-agent/always-on/plan/ledger.mjs";
 import {
   bookPath,
   compile,
@@ -22,6 +28,14 @@ import {
   reviewer,
   schedule,
 } from "../../docs/super-agent/always-on/plan/plan.mjs";
+
+import {
+  expansion,
+  initialMembers,
+  matchCards,
+  simulateTeam,
+  tenPersonSchedule,
+} from "../../docs/super-agent/always-on/plan/team.mjs";
 
 const plan = loadPlan();
 const first = plan.map.get("A01");
@@ -518,4 +532,171 @@ test("a submitted revision uses its own reviewer without occupying a developer",
     assert.throws(() => db.apply(request("reject", 2, { actor, note })), /非本卡指定人员/);
   db.apply(request("reject", 2, { actor: record.reviewer, note }));
   assert.equal(next(db.plan(), db.state(), "A").card.id, independent);
+});
+
+test("ten seats finish the dependency graph without an early claim, double assignment or fake CI", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const members = new Map([...initialMembers(), ...expansion]);
+  const schedule = simulateTeam(plan, members);
+  assert.equal(schedule.actors.length, 10);
+  assert.deepEqual(simulateTeam(plan, initialMembers()).waves, plan.waves);
+  assert.equal(tenPersonSchedule(plan), read("ten.md"), "Run board.mjs schedule");
+  assert.equal(schedule.waves.length, plan.critical.length);
+  assert.equal(schedule.peak, 10);
+  assert.equal(new Set(schedule.waves.flat().filter(Boolean)).size, plan.cards.length);
+  const done = new Set();
+  for (const [i, wave] of schedule.waves.entries()) {
+    const snapshot = db.snapshot();
+    const preview = teamPreview(snapshot);
+    assert.deepEqual(
+      schedule.actors.map((a) => preview.suggested[a]?.id ?? null),
+      wave,
+    );
+    const files = new Set();
+    for (const [j, id] of wave.entries()) {
+      if (!id) continue;
+      const actor = schedule.actors[j],
+        card = plan.map.get(id);
+      assert(members.get(actor).includes(card.lane));
+      assert.equal(handoff(snapshot, actor).suggested, id);
+      assert(!done.has(id));
+      assert(card.deps.every((dep) => done.has(dep)));
+      for (const file of card.files) {
+        assert(!files.has(file), file);
+        files.add(file);
+      }
+      db.apply({ op: "claim", id, actor, rev: 0, base: review.base });
+    }
+    if (i === 0) {
+      const before = db.state();
+      for (const [actor, roles] of expansion) db.joinMember(actor, roles);
+      assert.deepEqual(db.state(), before);
+      assert.equal(db.members().size, 10);
+      assert.deepEqual(teamPreview(db.snapshot()).ready, []);
+    }
+    for (const [j, id] of wave.entries()) {
+      if (!id) continue;
+      const actor = schedule.actors[j],
+        card = plan.map.get(id),
+        run = result(card);
+      const sent = db.apply({
+        op: "submit",
+        id,
+        actor,
+        rev: 1,
+        run,
+        asyncReview: true,
+        proof: { ...submission, head: review.head },
+      });
+      assert.equal(sent.reviewer, "review-" + id + "-r2");
+      assert.deepEqual(handoff(db.snapshot(), reviewer[card.lane]).check, []);
+      db.apply({
+        op: "review-local",
+        id,
+        actor: sent.reviewer,
+        rev: 2,
+        run,
+        proof: {
+          base: review.base,
+          head: review.head,
+          context: "fresh",
+          observed: review.observed,
+          surface: review.surface,
+        },
+      });
+      done.add(id);
+    }
+  }
+  const final = teamPreview(db.snapshot());
+  assert.equal(final.pendingCI, plan.cards.length);
+  assert.equal(final.accepted, 0);
+  assert.deepEqual(final.ready, []);
+});
+
+test("a projected seat never takes a claim and only joins when it adds parallel work", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const first = teamPreview(db.snapshot());
+  assert.equal(first.extra, 0);
+  assert.deepEqual(first.invite, []);
+  db.apply(request("claim", 0));
+  const existing = db.history("A01");
+  const id = db.add(addition("handover")).id;
+  const preview = teamPreview(db.snapshot());
+  assert.equal(preview.extra, 1);
+  assert.equal(preview.invite.length, 1);
+  const actor = preview.invite[0];
+  assert.equal(preview.projected[actor].id, id);
+  assert.equal(db.members().size, 5);
+  db.joinMember(actor, expansion.get(actor));
+  db.joinMember("relief", ["A"]);
+  assert.deepEqual(db.history("A01"), existing);
+  assert.equal(teamPreview(db.snapshot()).extra, 0);
+  db.apply(request("claim", 0, { actor: "relief", id }));
+  assert.throws(() => db.apply(request("claim", 0, { actor, id })), /过期版本/);
+  for (const name of ["review-A01-r2", "PLAN"]) assert.throws(() => db.joinMember(name, ["A"]));
+});
+
+test("return and resume keep the implementation with its author until an explicit release", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  db.joinMember("G", expansion.get("G"));
+  db.apply(request("claim", 0, { base: review.base }));
+  const sent = db.apply({
+    ...submit(1),
+    asyncReview: true,
+    proof: { ...submission, head: review.head },
+  });
+  db.apply(request("reject", 2, { actor: sent.reviewer, note }));
+  assert.equal(handoff(db.snapshot(), "A").suggested, "A01");
+  assert.throws(() => db.apply(request("claim", 3, { actor: "G" })), /非当前就绪卡/);
+  const retry = db.apply(request("claim", 3, { base: review.head }));
+  assert.equal(retry.base, review.base);
+  db.apply(request("block", 4, { note }));
+  db.apply(request("resume", 5, { note }));
+  assert.throws(() => db.apply(request("claim", 6, { actor: "G" })), /非当前就绪卡/);
+  db.apply(request("release", 6, { actor: reviewer.A, note }));
+  assert(!handoff(db.snapshot(), "A").items.some((item) => item.id === "A01"));
+  const next = db.apply(request("claim", 7, { actor: "G", base: review.head }));
+  assert.equal(next.base, review.head);
+  assert.equal(next.owner, "G");
+});
+
+test("a multi-role member leaves the only eligible task for a specialist", () => {
+  const members = new Map([
+    ["F", ["C", "E"]],
+    ["C", ["C"]],
+  ]);
+  const cards = ["C01", "E01"].map((id) => plan.map.get(id));
+  const picks = matchCards(
+    cards,
+    members,
+    new Map([
+      ["F", 0],
+      ["C", 85],
+    ]),
+  );
+  assert.equal(picks.get("C").id, "C01");
+  assert.equal(picks.get("F").id, "E01");
+});
+
+test("shared Postgres accepts the developer's temporary database and rejects fallback or cross-use", () => {
+  const temp = "postgres://127.0.0.1:5541/rakazo_a_" + "a".repeat(32);
+  for (const actor of [...initialMembers().keys(), ...expansion.keys()]) {
+    const value = temp.replace("_a_", "_" + actor.toLowerCase() + "_");
+    assert.equal(validateDatabase(value, actor), value);
+  }
+  for (const invalid of [
+    undefined,
+    "",
+    temp.replace("5541", "5542"),
+    temp.replace("127.0.0.1", "example.invalid"),
+    temp.replace("_a_", "_f_"),
+    temp.slice(0, -1),
+    temp + "?host=example.invalid",
+    temp + "#x",
+    temp.slice(0, -33),
+  ])
+    assert.throws(() => validateDatabase(invalid, "A"), assert.AssertionError);
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { JSDOM } from "jsdom";
+const { JSDOM } = await import("jsdom");
 import { act, createContext, createElement as h, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { decode, interruptEvents, replay, turnEvents } from "./ag-ui.mjs";

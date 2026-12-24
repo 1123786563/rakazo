@@ -1,7 +1,8 @@
-import {
+import { fromWorkspace } from "../workspace.mjs";
+const {
   browserLauncherPath, DEFAULT_DESKTOP_ENV, desktopControlCommand, managedDesktopCommand,
   releaseDesktopCommand, screenPorts,
-} from "../../../../packages/core/src/node/desktop-runtime.ts";
+} = await fromWorkspace("@rakazo/core/node/desktop-runtime");
 
 const env = { ...DEFAULT_DESKTOP_ENV, displayStart: 20, portStart: 6100, preservePrimaryDisplay: false };
 const identity = ["fixture", "run:1", env];

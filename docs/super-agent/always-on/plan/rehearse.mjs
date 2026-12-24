@@ -72,8 +72,11 @@ try {
     "board.mjs",
     "handoff.mjs",
     "plan.mjs",
+    "team.mjs",
+    "ten.md",
     "ledger.mjs",
     "evidence.mjs",
+    "agents/pg.mjs",
     "schedule.md",
   ])
     copy(join(lab, name));

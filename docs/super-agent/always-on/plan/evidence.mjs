@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { validateDatabase } from "./agents/pg.mjs";
 import { hash, root } from "./plan.mjs";
 
 function snapshot(card, read) {
@@ -32,25 +33,15 @@ export function countPassed(raw) {
   return Number(counts[0][1]);
 }
 
-export function verify(card, cwd = root) {
+export function verify(card, cwd = root, pgOwner) {
   const files = workspaceFiles(card, cwd);
   const args = card.pg
     ? ["test:integration", "--spec=" + card.test]
     : ["exec", "vitest", "run", card.test];
   assert.equal(card.command, ["pnpm", ...args].join(" "), "自测命令与测试类型不符");
-  const postgresUrl = card.pg ? process.env.RAKAZO_BOARD_POSTGRES_URL : undefined;
-  if (postgresUrl) {
-    const url = new URL(postgresUrl);
-    assert(
-      url.protocol === "postgres:" &&
-        url.hostname === "127.0.0.1" &&
-        url.port === "5541" &&
-        /^\/rakazo_[a-e]_[a-f0-9]{32}$/.test(url.pathname) &&
-        !url.search &&
-        !url.hash,
-      "使用共享 PostgreSQL 的独立测试库 rakazo_<代号>_<32位十六进制标识>",
-    );
-  }
+  const postgresUrl = card.pg
+    ? validateDatabase(process.env.RAKAZO_BOARD_POSTGRES_URL, pgOwner)
+    : undefined;
   const result = spawnSync("pnpm", args, {
     cwd,
     env: {

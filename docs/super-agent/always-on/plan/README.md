@@ -4,7 +4,9 @@
 
 从[全部任务书](../08-tasks/index.md)选题。开发者看第 4 至 10 节，复核者看第 10 至 13 节。每张卡都是一份能单独交接的 Markdown。初始五个人可以各取一张。后续按已复核的依赖领取，不必等同批其他人。
 
-使用五个 Code Agent 时，将 [A](agents/A.md)、[B](agents/B.md)、[C](agents/C.md)、[D](agents/D.md)、[E](agents/E.md) 分别发给五个独立会话。它们共用[交接与复核规则](agents/README.md)。
+已有五人保留原分工。新增 [F](agents/F.md)、[G](agents/G.md)、[H](agents/H.md)、[I](agents/I.md)、[J](agents/J.md) 可以逐个上线。每人有[独立启动提示词](agents/README.md)，共用[一个 PostgreSQL 容器](agents/README.md#共享-postgresql)。
+
+[十人逐卡分工](ten.md)保留原任务编号、依赖、工时与文件范围。下表的复核人负责旧记录及后续正式验收。新卡由作者另派空白上下文审核。
 
 [五人排期与共享文件](schedule.md) · [验收手册](acceptance.md) · [对照实验](experiments.md) · [研究总览](../README.md) · [产品待决项](../decisions.md)
 
@@ -28,12 +30,14 @@ A 至 E 是初始成员的代号，也分别是五种工作组的名字。新成
 board=docs/super-agent/always-on/plan/board.mjs
 node "$board" check
 node "$board" status
+node "$board" team
 node "$board" next A
 node "$board" show TASK-0001
 node "$board" check A01
 ```
 
-- `ready` 是本人现在可选的编号。相同卡可能同时推荐给多人，只有成功的 `claim` 才取得写入资格。
+- `team` 只读同一个台账快照。`suggested` 给已登记成员各推荐至多一张卡，互不重复。`projected` 模拟新增成员，`extra` 是当前可多开的卡数，`invite` 只列能增加当前并行量的代号。已登记人数不代表在线人数。命令不启动会话，也不占卡。
+- `ready` 是本人现在可选的编号。先取本人返工，再取 `suggested`。多人可能都能领同一张卡，只有成功的 `claim` 才取得写入资格。推荐人离线时，其他合格成员仍可领取空闲卡。
 - `card` 优先返回本人在办卡。空闲时返回第一张就绪卡，`requires` 提示仍缺的前置。已阻塞卡列在 `waiting`。
 - `check` 字段列出本人待复核的任务。命令 `check` 检查计划、任务书、样本、来源和交接。它不会运行未来的产品测试。
 - `list` 显示全部任务、缺少的前置、直接后继、当前版本与负责人。需要查一张卡的前后记录时用 `history`。
@@ -55,13 +59,14 @@ pnpm checks
 pnpm lint
 pnpm check
 node "$board" submit A A01 1 .tmp/goal-submit.json
-node "$board" next C
+node "$board" review-brief A A01
+node "$board" next A
 ```
 
 开发者按仓库流程提交本卡变更并取得真实 CI 记录。复核人在同一提交上检查范围、观察结果和 CI 证据，按自己的版本提交验收。工作树内如有其他跟踪变更，使用干净副本复验。
 
 ```sh
-node "$board" accept C A01 2 .tmp/goal-review.json
+node "$board" accept C A01 "$rev" .tmp/goal-review.json
 node "$board" history A01
 node "$board" next A
 ```
@@ -95,17 +100,20 @@ node "$board" release C A01 1 "开发人员已交还，未合并改动另有记�
 node "$board" reject C A01 2 "遗漏更换私聊后的冲突断言，需补反例"
 ```
 
-阻塞会释放本人在办名额。恢复后重新领取。拒绝或交还后新接手者从已知干净基线领取，按记录取回可以复用的改动。超过两小时不会自动抢走他人的工作。一次只允许一张在实现或待复核的卡，独立复核他人的工作不占这个名额。复核人暂时失联时，由团队协调其完成交接。不要修改 SQLite 或借用别人的代号。
+阻塞会释放本人在办名额。退回和恢复的卡由原作者重新领取，保留最初基线。需要换人时由指定交接人明确执行 `release`，新接手者从干净基线领取。超过两小时不会自动抢走他人的工作。每人最多一张在实现，送验或等待 CI 均不占用这个名额。复核人暂时失联时，由团队协调其完成交接。不要修改 SQLite 或借用别人的代号。
 
 ## 随时加人
 
-初始五人无需登记。新增人只登记一次，使用脱敏短代号，逗号分隔组别。下面 F 可以认领 A、B 两组的就绪卡，G 可承担 C 组工作，也可以独立复核 A 组。
+A 至 E 无需登记，F 至 J 在各自会话使用 `join` 的预设组别。原五人无需停工。按 [十人分工](ten.md) 查任务，按 `team` 查看此刻还需要哪些人。只需在真实成员上线时登记一次。
 
 ```sh
-node "$board" join F A,B
-node "$board" join G C
+node "$board" team
+# 以下以 F 本人上线为例
+node "$board" join F
+node "$board" handoff F
 node "$board" next F
-node "$board" next G
+# 其他自定义代号须列出工作组
+node "$board" join K A,B
 ```
 
 相同代号和相同工作组重复登记无副作用。相同代号换工作组会被拒绝。不会更改已领任务的开发者、复核者、版本、基线和凭据。新人从空闲卡中选择，领取时最后一个可选参数指定符合复核组的另一人。若五张首卡都在做，暂时没有其他就绪项，新人可以补充独立测试或等依赖验收，工具不会擅自拆走原卡。
@@ -130,7 +138,7 @@ node "$board" template TASK-0008 > .tmp/goal-proposal.json
 node "$board" add .tmp/goal-proposal.json
 node "$board" check X0176
 node "$board" list
-node "$board" claim F X0176 0 G
+node "$board" claim A X0176 0
 ```
 
 添加时在事务内分配永久编号，拒绝同号覆盖、缺依赖和并行写同文件。相同规格重复提交会回到同一编号。编号不随完成顺序或人数改变。只写新目录中的规格和独立任务书。旧任务的新增后继可在 `list` 或 `show` 查到。新增目录提交前按仓库要求格式化并检查。
@@ -159,8 +167,8 @@ board=docs/super-agent/always-on/plan/board.mjs
 node "$board" handoff A
 # token 取自上一次 handoff A。只有没有其他可做的工作时才等待一次。
 node "$board" wait A "$token" 300
-# C 在 A01 的送验提交独立复验，rev 取自 history A01。
-node "$board" review-local C A01 "$rev" .tmp/C-A01-local.json
+# 仅由独立审核在 A01 的干净送验提交运行。reviewer 和 rev 取自简报。
+node "$board" review-local "$reviewer" A01 "$rev" ".tmp/$reviewer-local.json"
 ```
 
 等待命令先注册文件监听再读取快照，只有个人队列发生变化才提前返回。超时前重读，changed 为 false 时结束本轮。等待范围 1 到 3600 秒。监听不订阅远端 CI，也不会重启已退出的会话。重启后重新读 handoff。
@@ -169,7 +177,7 @@ node "$board" review-local C A01 "$rev" .tmp/C-A01-local.json
 
 ## 临时开发放行
 
-指定复核人运行 `node "$board" review-brief C A01`，将输出作为[全新审查上下文](agents/README.md#独立复核)的任务输入。命令只生成材料。宿主负责创建隔离上下文，CLI 校验 fresh 声明和提交证据，无法独立认证模型的上下文。开发阶段以 review-local 放行，保留 CI 欠项，禁止据此合并、部署或开启功能。
+新版由作者运行 `node "$board" review-brief A A01`，将输出作为[全新审查上下文](agents/README.md#独立复核)的任务输入。命令只生成材料。宿主负责创建隔离上下文，CLI 校验 fresh 声明和提交证据，无法独立认证模型的上下文。开发阶段以 review-local 放行，保留 CI 欠项，禁止据此合并、部署或开启功能。
 
 领取前把 handoff.ready 中 prerequisites 的提交纳入独立开发分支，再 claim。领取时台账在事务中核对前置提交。若上游退回或换提交，暂停相关下游。已送验的卡由复核人退回，已领取的卡先保留改动，再由指定复核人 release，基于修复后的前置重新领取、移植改动并重验。不得覆盖原工作。若要恢复严格模式，将 ledger.mjs 中 developmentHead 的本地放行分支移除，更新对应测试并统一工作树版本。
 

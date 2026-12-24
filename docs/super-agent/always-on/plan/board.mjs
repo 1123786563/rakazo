@@ -11,6 +11,7 @@ import {
   missingDependencies,
   next,
   openLedger,
+  teamPreview,
   validateReview,
 } from "./ledger.mjs";
 import {
@@ -28,6 +29,7 @@ import {
   simulate,
   taskName,
 } from "./plan.mjs";
+import { expansion, tenPersonSchedule } from "./team.mjs";
 
 const print = (value) => console.log(JSON.stringify(value, null, 2));
 function input(file, max = 8192) {
@@ -51,9 +53,13 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   const base = loadPlan();
   if (op === "schedule" || (op === "check" && !actor)) {
     const stats = preflight(base);
-    const result = schedule(base);
-    if (op === "schedule") writeFileSync(join(dir, "schedule.md"), result);
-    assert.equal(hash(read("schedule.md")), hash(result), "排期已过时，请运行 board.mjs schedule");
+    for (const [file, result] of [
+      ["schedule.md", schedule(base)],
+      ["ten.md", tenPersonSchedule(base)],
+    ]) {
+      if (op === "schedule") writeFileSync(join(dir, file), result);
+      assert.equal(hash(read(file)), hash(result), file + " 已过时，请运行 board.mjs schedule");
+    }
     books(base, op === "check");
     const extensions = onDisk(base);
     return print({
@@ -72,6 +78,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
   const readOnly = [
     "status",
+    "team",
     "handoff",
     "review-brief",
     "wait",
@@ -121,8 +128,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
   try {
     if (op === "join") {
-      assert(actor && id && !version, "用法 join 人员代号 A,B");
-      return print(db.joinMember(actor, id.split(",")));
+      const groups = id?.split(",") ?? expansion.get(actor);
+      assert(actor && groups && !version, "用法 join F 至 J，其他代号用 join 人员代号 A,B");
+      return print(db.joinMember(actor, groups));
     }
     if (op === "sync") return print({ imported: db.sync(onDisk(base)) });
     if (op === "add") {
@@ -140,11 +148,16 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     }
     const snapshot = db.snapshot();
     const { plan, state, members } = snapshot;
+    if (op === "team") return print(teamPreview(snapshot));
     if (op === "handoff")
       return print(
         actor ? handoff(snapshot, actor) : [...members.keys()].map((a) => handoff(snapshot, a)),
       );
     const live = (code) => lookup(plan, code);
+    const pgOwner = (card) => {
+      const owner = state.get(card.id)?.owner;
+      return /^[A-J]$/.test(owner) ? owner : card.lane;
+    };
     if (op === "check") {
       const available = extend(base, onDisk(base));
       const c = lookup(available, actor);
@@ -169,6 +182,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       assert(row.proof.head, "旧记录缺少提交号，请先核实并重新送验");
       return print({
         reviewer: row.reviewer,
+        pgOwner: pgOwner(card),
         id: card.id,
         rev: row.rev,
         base: row.base,
@@ -178,7 +192,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         regression: card.regression,
         task: renderCard(plan, card),
         instruction:
-          "仅审此版本。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
     if (op === "show") {
@@ -193,7 +207,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       return;
     }
     if (op === "export") return print({ file: publish(plan, live(actor)) });
-    if (op === "verify") return print(verify(live(actor)));
+    if (op === "verify") {
+      const card = live(actor);
+      return print(verify(card, root, pgOwner(card)));
+    }
     if (op === "history") return print(db.history(live(actor).id));
     if (op === "list")
       return print(
@@ -270,7 +287,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         op !== "submit" || request.proof.head !== undefined
           ? verifyRevision(c, { ...request.proof, base: before.base })
           : null;
-      request.run = verify(c);
+      request.run = verify(c, root, pgOwner(c));
       if (committed) {
         assert.equal(request.run.files, committed, "复验前后文件不一致");
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");

@@ -4,17 +4,21 @@
 
 ## 现在开始
 
-在自己的独立工作树根目录运行。使用仓库要求的 Node 版本。缺少计划文件时先按协作规则准备当前副本。不要在其他 Agent 的工作目录执行写操作。
+在独立工作树根目录执行。用主工作区的工具读取共享台账。只在自己的分支修改本卡文件。
 
 ```sh
 me=A
-board=docs/super-agent/always-on/plan/board.mjs
+shared=$(git rev-parse --path-format=absolute --git-common-dir)
+plan="$(dirname "$shared")/docs/super-agent/always-on/plan"
+run_board() { RAKAZO_BOARD_WORKTREE=1 node "$plan/board.mjs" "$@"; }
 git rev-parse --show-toplevel
-git rev-parse --path-format=absolute --git-common-dir
 git status --short
-node "$board" check
-node "$board" next "$me"
+run_board check
+run_board handoff "$me"
+run_board next "$me"
 ```
+
+查看[十人建议分工](../ten.md#a)。实时以本人 `handoff` 为准。
 
 优先处理 `check` 中待复核的卡，再续做已领取的卡。仅在首次启动、没有在办卡且 `ready` 包含 `A01` 时，领取 [TASK-0001 · 识别同一次创建意图](../../08-tasks/backend/TASK-0001.md)。先看 `history` 与 `show`，领取携带当前 `rev`。重启、被退回或有增补任务时都以实时结果为准。
 
@@ -30,8 +34,6 @@ node "$board" next "$me"
 
 ## 交接与持续执行
 
-你的卡默认交给 **C**，你默认复核 **D**。以台账实际分配为准。复核 D 的权限、预算与记忆。优先尝试撤销连接后重放旧批准、两个请求竞争最后额度。拒绝必须有证据表明外部动作次数为零。
+数据库测试只用[单容器临时库](README.md#共享-postgresql)。送验后按[派审规则](README.md#送验即异步派审)立即派出空白上下文审核，继续下一张。旧记录和正式验收按指定身份处理。缺真实 CI 时保留 `pendingCI`。禁止自行验收。
 
-提交 `submit` 后立刻查 `next A` 的 `check`。即使自己的卡在等复核，也先处理别人的复核请求。收到退回先复现，再重新领取修复。核对真实提交及 CI 后才能 `accept`。没有 CI 证据就保留 `review`，不得自批、冒名或伪造结果。
-
-每次交接写清卡号、状态、版本、提交号、测试结果、接手者和下一步。不断重复“复核 → 恢复或领取 → 反例 → 实现 → 验证 → 送验 → 回读”。确实无法继续时列出待唤醒条件、已完成项、具体阻塞和可复现的优化建议。收到“继续”时从台账恢复，不从第一张重做。
+每轮报告卡号、版本、提交、失败条件和下一步。被退回时由本人修复。仅剩外部依赖时按协作规则等待，恢复时重新读取台账。

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { ConnectorRegistry } from "../../../../packages/adapters/src/integrations/connector-registry.ts";
-import { connectorToolRequiresApproval } from "../../../../packages/core/src/runs/action-approval.ts";
+import { fromWorkspace } from "../workspace.mjs";
+const { ConnectorRegistry } = await fromWorkspace("@rakazo/adapters");
+const { connectorToolRequiresApproval } = await fromWorkspace("@rakazo/core/action-approval");
 
 export async function exercise({
   source, mastraPath, OpenConnector, actionId, a, b, effects, originalFetch,
