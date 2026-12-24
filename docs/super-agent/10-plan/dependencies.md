@@ -1,6 +1,6 @@
 # 完整依赖 DAG
 
-892 个节点，1508 条逻辑边，另有 109 条文件顺序边。每行表示从左侧前置到本卡的有向边，空集为可独立开始。可直接用 [tasks.json](../09-tasks/tasks.json) 的 tasks[].deps 建图，logicalDeps 存需求先后，fileDeps 存写集互斥，next 为精确反向索引。表中保留传递边以便跨团队定位。上游若已交付，已验收原卡直接满足，不排重复任务。
+898 个节点，1518 条逻辑边，另有 111 条文件顺序边。每行表示从左侧前置到本卡的有向边，空集为可独立开始。可直接用 [tasks.json](../09-tasks/tasks.json) 的 tasks[].deps 建图，logicalDeps 存需求先后，fileDeps 存写集互斥，next 为精确反向索引。表中保留传递边以便跨团队定位。上游若已交付，已验收原卡直接满足，不排重复任务。
 
 | 逻辑前置 | 文件前置 | 本卡 | 后继 |
 | --- | --- | --- | --- |
@@ -278,13 +278,13 @@
 | TASK-1711、TASK-1719 | 无 | [TASK-1722](../09-tasks/H/TASK-1722.md) | TASK-1723、TASK-1724、TASK-1729 |
 | TASK-1721、TASK-1722 | 无 | [TASK-1723](../09-tasks/H/TASK-1723.md) | TASK-1732 |
 | TASK-1710、TASK-1722 | 无 | [TASK-1724](../09-tasks/H/TASK-1724.md) | TASK-1725 |
-| TASK-1724 | 无 | [TASK-1725](../09-tasks/H/TASK-1725.md) | TASK-1726 |
+| TASK-1724、TASK-2882、TASK-2887 | 无 | [TASK-1725](../09-tasks/H/TASK-1725.md) | TASK-1726 |
 | TASK-1725、TASK-2832、TASK-2237 | 无 | [TASK-1726](../09-tasks/H/TASK-1726.md) | TASK-1727 |
 | TASK-1726 | 无 | [TASK-1727](../09-tasks/H/TASK-1727.md) | TASK-1731 |
 | TASK-1705 | 无 | [TASK-1728](../09-tasks/H/TASK-1728.md) | TASK-1732、TASK-1735 |
 | TASK-1716、TASK-1722、TASK-1734 | 无 | [TASK-1729](../09-tasks/H/TASK-1729.md) | TASK-1730 |
 | TASK-1729 | 无 | [TASK-1730](../09-tasks/H/TASK-1730.md) | TASK-1732 |
-| TASK-1727、TASK-2857 | 无 | [TASK-1731](../09-tasks/H/TASK-1731.md) | TASK-1732 |
+| TASK-1727、TASK-2857、TASK-2882、TASK-2887 | 无 | [TASK-1731](../09-tasks/H/TASK-1731.md) | TASK-1732 |
 | TASK-1723、TASK-1728、TASK-1730、TASK-1731、TASK-1735 | 无 | [TASK-1732](../09-tasks/H/TASK-1732.md) | TASK-1530 |
 | TASK-1707 | 无 | [TASK-1733](../09-tasks/H/TASK-1733.md) | TASK-1712、TASK-1713 |
 | TASK-1711 | 无 | [TASK-1734](../09-tasks/H/TASK-1734.md) | TASK-1729 |
@@ -360,8 +360,8 @@
 | TASK-2005 | 无 | [TASK-2006](../09-tasks/A/TASK-2006.md) | TASK-2007 |
 | TASK-2006 | 无 | [TASK-2007](../09-tasks/F/TASK-2007.md) | TASK-2040、TASK-2325 |
 | 无 | 无 | [TASK-2010](../09-tasks/G/TASK-2010.md) | TASK-2011 |
-| TASK-2010 | 无 | [TASK-2011](../09-tasks/B/TASK-2011.md) | TASK-2012 |
-| TASK-2011 | 无 | [TASK-2012](../09-tasks/B/TASK-2012.md) | TASK-2030、TASK-2060、TASK-2085、TASK-2180 |
+| TASK-2010 | 无 | [TASK-2011](../09-tasks/B/TASK-2011.md) | TASK-2012、TASK-2881 |
+| TASK-2011 | 无 | [TASK-2012](../09-tasks/B/TASK-2012.md) | TASK-2030、TASK-2060、TASK-2085、TASK-2180、TASK-2880 |
 | 无 | 无 | [TASK-2015](../09-tasks/H/TASK-2015.md) | TASK-2016 |
 | TASK-2015 | 无 | [TASK-2016](../09-tasks/C/TASK-2016.md) | TASK-2017、TASK-2116 |
 | TASK-2016 | 无 | [TASK-2017](../09-tasks/H/TASK-2017.md) | TASK-2035、TASK-2065、TASK-2090、TASK-2115、TASK-2165、TASK-2185、TASK-2260 |
@@ -407,8 +407,8 @@
 | TASK-2081 | TASK-2042、TASK-2080 | [TASK-2082](../09-tasks/A/TASK-2082.md) | TASK-2083、TASK-2107 |
 | TASK-2082 | 无 | [TASK-2083](../09-tasks/A/TASK-2083.md) | TASK-2105、TASK-2250 |
 | TASK-2012 | 无 | [TASK-2085](../09-tasks/G/TASK-2085.md) | TASK-2086 |
-| TASK-2085 | 无 | [TASK-2086](../09-tasks/B/TASK-2086.md) | TASK-2087 |
-| TASK-2086 | 无 | [TASK-2087](../09-tasks/G/TASK-2087.md) | TASK-2235 |
+| TASK-2085 | 无 | [TASK-2086](../09-tasks/B/TASK-2086.md) | TASK-2087、TASK-2886 |
+| TASK-2086 | 无 | [TASK-2087](../09-tasks/G/TASK-2087.md) | TASK-2235、TASK-2885 |
 | TASK-2017 | 无 | [TASK-2090](../09-tasks/H/TASK-2090.md) | TASK-2091 |
 | TASK-2090 | 无 | [TASK-2091](../09-tasks/C/TASK-2091.md) | TASK-2092、TASK-2666 |
 | TASK-2091 | 无 | [TASK-2092](../09-tasks/C/TASK-2092.md) | TASK-2335、TASK-2515 |
@@ -896,3 +896,9 @@
 | TASK-2852、TASK-2867、TASK-2857、TASK-2872、TASK-2797、TASK-2862、TASK-2847、TASK-2837、TASK-2827、TASK-2842 | 无 | [TASK-2875](../09-tasks/J/TASK-2875.md) | TASK-2876 |
 | TASK-2875 | 无 | [TASK-2876](../09-tasks/E/TASK-2876.md) | TASK-2877 |
 | TASK-2876 | 无 | [TASK-2877](../09-tasks/J/TASK-2877.md) | TASK-1333、TASK-1530 |
+| TASK-2012 | 无 | [TASK-2880](../09-tasks/G/TASK-2880.md) | TASK-2881 |
+| TASK-2880 | TASK-2011 | [TASK-2881](../09-tasks/B/TASK-2881.md) | TASK-2882 |
+| TASK-2881 | 无 | [TASK-2882](../09-tasks/B/TASK-2882.md) | TASK-1725、TASK-1731 |
+| TASK-2087 | 无 | [TASK-2885](../09-tasks/G/TASK-2885.md) | TASK-2886 |
+| TASK-2885 | TASK-2086 | [TASK-2886](../09-tasks/B/TASK-2886.md) | TASK-2887 |
+| TASK-2886 | 无 | [TASK-2887](../09-tasks/G/TASK-2887.md) | TASK-1725、TASK-1731 |

@@ -1,20 +1,23 @@
-# 联合验收
+# 怎样验收一份委托
 
-每条旅程必须同时记录用户可见结果、数据库投影、审批状态、接收端副作用计数和故障注入结果。日志数量不能替代接收端效果计数。
+**当前通过的是本地原型演练。** [八个流程的运行输出](prototype.jsonl)将原型结果和生产结果分开。真实上线需要[发布证据](release-criteria.md)。检查时从用户能否拿到正确结果开始，逐层查授权、数据和接收端，不用日志条数代替实际生效次数。
 
-- [`coordination.md`](coordination.md)　单一协调助手安排研究、澄清、审批和交付
-- [`recovery.md`](recovery.md)　崩溃、重启、接管和 uncertain
-- [`sync.md`](sync.md)　三端无内容 signal 和 projection 收敛
-- [`web-electron.md`](web-electron.md)　Web 与 Electron 主要路径
-- [`mobile.md`](mobile.md)　Expo 原生交互和降级
-- [`integrations.md`](integrations.md)　CubeSandbox 与 Open Connector 真实环境证据
+```sh
+node docs/super-agent/11-acceptance/run.mjs all
+node docs/super-agent/11-acceptance/run.mjs M5
+```
 
+第一条运行 M0 至 M7，第二条单独复现恢复。输出为每行一个 JSON。手动加 `--production` 固定退出 2，防止误用演练结果审批发布。执行时需要工程依赖和满足项目要求的 Node。本地不发外部消息。里程碑及任务的关系见[验收入口](../10-plan/milestones.md)和[需求覆盖](../10-plan/coverage.md)。
 
-## Mira-derived acceptance additions
+| 里程碑 | 当前命令做了什么 | 必须补的实际验收 |
+| --- | --- | --- |
+| M0 | 运行类型、拓扑和版本反例 | 架构负责人冻结接口，旧客户端及升级数据库通过 |
+| M1 | 执行同版去重，核验既有 Pi 及渲染证据 | 经产品真实 RPC 和获准模型发一问，旧线程、重连和停止均正常 |
+| M2 | 重算 Mira 日期，重放模型提案和真实文件操作 | 模糊输入先澄清，切换目标，按最新授权取证和交付 |
+| M3 | 实跑三种并行模式并破坏子结果版本 | 生产执行器双实例争抢预算、上下文隔离和真实模型回传 |
+| M4 | 核对电脑及网关的实际试验归档和反例 | 获准的只读连接、KVM 节点与输入权移交，不能将反例当成功 |
+| M5 | 杀死子进程恢复，执行查单，核对数据库并发证据 | 真实 API 与 Worker 相互接管、空闲不推理、撤销时限与账单 |
+| M6 | 复核已渲染的两端及原生组件记录 | 同一账号的两类真机、桌面签名包、正式 Web 及无障碍测试 |
+| M7 | 正常交付加六种拒交，核对五路重试记录 | 同一候选版完整用户流、备份回档、灰度、降级及观察期 |
 
-- 新会话选择失效目录时显示重试，并可改选文件夹、Git 克隆、分支和 worktree，发送前不能执行电脑或文件动作。
-- 只读运行发送后立即显示 running，停止后显示 cancelled 或 stopped 以及保留的统计和 retry/resume 入口。
-- 命令 proposal 和执行结果分开验证，客户端必须能看到 proposal、审批状态、执行状态和 receipt。
-- 协调助手、成员助手、事项、目标、自动化、连接器目录和全景页面都从同一套 projection 读取，跨页面状态一致。
-- 自动化详情必须能回读 cron、工作区、结果投递、运行历史和失败记录。停机错过触发是否补跑要有明确策略和测试结果。
-- 连接器目录必须区分 installed、connected、enabled 和 approval-required，不能把“连接”按钮当成授权已完成。
+[测试策略](test-strategy.md) · [模型评测](agent-evals.md) · [故障注入](fault-injection.md) · [主助手](coordination.md) · [恢复](recovery.md) · [同步](sync.md) · [Web 与桌面](web-electron.md) · [手机](mobile.md) · [提供方](integrations.md)

@@ -1,0 +1,117 @@
+{
+  "model": "Qwen2.5-0.5B-Instruct-4bit",
+  "generations": [
+    {
+      "id": "A",
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 59,
+      "output": 22,
+      "text": "{\"date\":\"2026-12-01\",\"update\":\"新增离线阅读\"}"
+    },
+    {
+      "id": "B",
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 59,
+      "output": 22,
+      "text": "{\"date\":\"2026-12-08\",\"update\":\"支持批量导出\"}"
+    },
+    {
+      "id": "C",
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 58,
+      "output": 21,
+      "text": "{\"date\":\"2026-12-16\",\"update\":\"增加共享审批\"}"
+    },
+    {
+      "id": "missing",
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 110,
+      "output": 16,
+      "text": "{\"sources\":[\"A\",\"C\"],\"report\":true,\"notify\":true}"
+    },
+    {
+      "id": "three",
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 117,
+      "output": 18,
+      "text": "{\"sources\":[\"A\",\"B\",\"C\"],\"report\":true,\"notify\":true}"
+    }
+  ],
+  "wire": [
+    [
+      "system",
+      "user"
+    ],
+    [
+      "system",
+      "user",
+      "assistant",
+      "tool"
+    ]
+  ],
+  "piEvents": [
+    "usage",
+    "progress",
+    "tool",
+    "progress",
+    "usage",
+    "text",
+    "done"
+  ],
+  "peak": 3,
+  "reads": 3,
+  "missing": "clarify",
+  "mismatch": "reject",
+  "artifactTopic": "live_artifact",
+  "payloadEmpty": true,
+  "reopened": true,
+  "receiverExit": "SIGKILL",
+  "requests": 1,
+  "effects": 1,
+  "recoveryRuns": 1,
+  "emptySecondPass": true,
+  "idleModelCalls": 0,
+  "plan": [
+    [
+      "A",
+      "B",
+      "C"
+    ],
+    [
+      "verify"
+    ],
+    [
+      "send"
+    ]
+  ],
+  "days": [
+    7,
+    8
+  ],
+  "digest": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+  "result": {
+    "receipt": "demo-private-inbox-v1",
+    "summary": "已核验三份资料。间隔为 7 天、8 天。报告已保存，站内已收件。"
+  },
+  "browser": {
+    "version": "0",
+    "text": "已收回执已核验三份资料。间隔为 7 天、8 天。报告已保存，站内已收件。",
+    "cards": [
+      [
+        "三份产品更新",
+        "demo-private-inbox-v1"
+      ]
+    ],
+    "buttons": 0
+  }
+}

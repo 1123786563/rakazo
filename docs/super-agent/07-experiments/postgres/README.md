@@ -1,6 +1,6 @@
 # EXP-06、11 补充　两方争用和迟到的外部回执
 
-在已有本地开发容器中执行 `python3 docs/super-agent/07-experiments/postgres/race.py`。可用 `SA_TEST_PG` 指定本地测试容器。脚本只使用容器内的 psql 与既有开发角色。需要创建临时库及 SET ROLE 权限。不读取业务记录、不启动或重启容器。临时库名带随机后缀，创建成功后才登记清理，运行后查询库名确保已删除。禁止对生产库使用。
+在已有本地开发容器中执行 `python3 docs/super-agent/07-experiments/postgres/race.py`。[只读预检](shared.mjs)要求仓库共享开发实例已在回环地址运行，然后以 A 线调用[现有临时库入口](../../always-on/plan/agents/pg.mjs)的 run 命令。脚本只使用容器内的 psql 与既有开发角色。需要创建临时库及 SET ROLE 权限。不读取业务记录、不启动或重启容器。临时库名带随机后缀，创建成功后才登记清理，运行后查询库名确保已删除。禁止对生产库使用。
 
 PostgreSQL 18.7，Python 标准库，三条并存的 psql 连接。先建[最小父表](base.sql)，执行原始 [Always-on DDL](../../always-on/lab/schema.sql) 和[计划增量](../../06-contracts/plan.sql)，写入[合成数据](fixture.sql)。两轮新库运行的[输出](result.json)逐字节相同。
 

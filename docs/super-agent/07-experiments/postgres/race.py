@@ -3,7 +3,8 @@ import json
 import os
 import queue
 import re
-import secrets
+import sys
+from urllib.parse import urlparse
 import subprocess
 import threading
 from pathlib import Path
@@ -11,9 +12,8 @@ from pathlib import Path
 if not __debug__:
     raise RuntimeError("Assertions must be enabled")
 base = Path(__file__).resolve().parent
-container = os.environ.get("SA_TEST_PG", "rakazo-always-on-pg")
-assert re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", container)
-db = "sa_check_" + secrets.token_hex(8)
+container = "rakazo-always-on-pg"
+db = ""
 cmd = ["docker", "exec", "-i", container, "sh", "-c",
        'exec psql -qXAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1"', "psql"]
 
@@ -148,8 +148,22 @@ def run(peers):
     return events
 
 def main():
-    assert re.fullmatch(r"sa_check_[0-9a-f]{16}", db)
-    admin("CREATE DATABASE "+db+" TEMPLATE template0;")
+    global db
+    if sys.argv[1:]!=["--disposable"]:
+        result = subprocess.run(["node",str(base/"shared.mjs"),"A",sys.executable,__file__,"--disposable"],
+                                text=True,capture_output=True)
+        if result.returncode:
+            raise RuntimeError(re.sub(r"postgres(?:ql)?://\S+", "[redacted]", result.stderr[-1600:]))
+        report=json.loads(result.stdout)
+        temporary=report.pop("temporary")
+        assert re.fullmatch(r"rakazo_a_[0-9a-f]{32}",temporary)
+        assert admin("SELECT count(*) FROM pg_database WHERE datname='"+temporary+"';")=="0"
+        print(json.dumps({**report,"databaseRemoved":True},indent=2))
+        return
+    url=urlparse(os.environ["RAKAZO_BOARD_POSTGRES_URL"])
+    assert url.hostname=="127.0.0.1" and url.port==5541 and url.scheme=="postgres"
+    db=url.path[1:]
+    assert re.fullmatch(r"rakazo_a_[0-9a-f]{32}",db)
     peers=[]
     try:
         for _ in range(3):
@@ -158,9 +172,7 @@ def main():
     finally:
         for p in peers:
             p.close()
-        admin("DROP DATABASE "+db+";")
-    assert admin("SELECT count(*) FROM pg_database WHERE datname='"+db+"';")=="0"
-    print(json.dumps({**result,"databaseRemoved":True},indent=2))
+    print(json.dumps({**result,"temporary":db}))
 
 if __name__=="__main__":
     main()

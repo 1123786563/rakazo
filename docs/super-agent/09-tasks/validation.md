@@ -27,6 +27,6 @@ node "$p/validate-tasks.mjs" --write --from-json .tmp/sa-schedule.json
 
 ## 实施卡的验证命令
 
-[运行器](run-card.mjs)用精确编号读取指定交付，默认调用 `pnpm exec vitest run --maxWorkers=2` 加测试路径。数据库卡使用 `pnpm test:integration --spec=...`，先确认原开发 PostgreSQL 已在回环端口 5541 提供服务，只新建带随机后缀的临时库，用 CI_POSTGRES_URL 传入现有 harness，结束后删除本次成功创建的库。不会创建、重启或停止容器。Prisma 卡单跑 validate，未挂载的端口跑所属包 check。缺交付文件直接失败。预置红例只证明缺口，合入前同一原卡须跑绿。提交证据必须包含本卡新增用例名和实际结果，整套既有用例绿不能替代新增行为。外部环境的验收卡需要实际记录，本地替身通过不会签发上线许可。
+[运行器](run-card.mjs)用精确编号读取指定交付，默认调用 `pnpm exec vitest run --maxWorkers=2` 加测试路径。数据库卡使用 `pnpm test:integration --spec=...`，先确认原开发 PostgreSQL 已在回环端口 5541 提供服务，再由[统一入口](../07-experiments/postgres/shared.mjs)调用在研 [pg.mjs](../always-on/plan/agents/pg.mjs) 的 run 模式，按卡片负责人分配一次性库，用 CI_POSTGRES_URL 传入现有 harness，结束后由原运行器清理本次库和拷贝。不会创建、重启或停止容器。Prisma 卡单跑 validate，未挂载的端口跑所属包 check。缺交付文件直接失败。预置红例只证明缺口，合入前同一原卡须跑绿。提交证据必须包含本卡新增用例名和实际结果，整套既有用例绿不能替代新增行为。外部环境的验收卡需要实际记录，本地替身通过不会签发上线许可。
 
 研究期间运行的是上述计划检查、变异、代表卡试做及原型演练。没有运行尚未开发的全部正式产品测试。

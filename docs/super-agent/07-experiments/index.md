@@ -25,3 +25,7 @@ PASS 表示列出的正例和反例得到预期结果。ISSUES 表示测到了�
 2. 新跑模型按 [EXP-04](EXP-04.md) 和[动态模型](dynamic/README.md)准备权重。框架按[桥接](bridge/README.md)安装独立锁文件，再跑[授权](authority/README.md)。这几组试验分开测量推理、状态和效果。
 3. 数据竞争见[真实 PostgreSQL 试验](postgres/README.md)。没有可用开发库时只读归档，禁止尝试其他数据库。电脑、连接器和 UI 各自有独立复跑脚本，分别见[电脑](computer/README.md)、[网关](connector/README.md)和[三端](EXP-10.md)。
 4. 新结果先与[证据账](../08-decisions/verification.tsv)比对。出错保留失败条件与对照，禁止把一次成功覆盖成所有轮次成功。[故障矩阵](../11-acceptance/fault-injection.md)规定对用户结果的检查方法。
+
+## 第三轮联合补验
+
+[同一次真实推理到交付](live/README.md)补齐了跨原型边界。两轮均由真实 MLX 与 Mastra 提案，Pi 工具触发三个独立模型上下文，附带真实 PostgreSQL、Graphile、Rakazo 附件、AG-UI 和 assistant-ui 的调用。收件进程提交后强制退出，后备任务只核对且没有重发。见[结果](live/result.json)和[可打开的报告](live/report.md)。三条来源、模型选定范围、工具与通知目标有明确约束，不能当作开放任务或三端生产认证。

@@ -13,3 +13,7 @@ node docs/super-agent/07-experiments/assistant/run.mjs
 ## 追加证伪
 
 见[撤权与重试的五路对照](authority/README.md)和[PostgreSQL 双连接竞争](postgres/README.md)。分开统计重复请求、实际效果和撤权后请求。这两组实验分别复跑两轮。
+
+## 真实模型联合补验
+
+[一次委托到一次收件](live/README.md)把本地 MLX、Mastra、Pi 工具、独立子上下文、Rakazo 附件、PG 通知、真实 Graphile 后备、AG-UI 和 assistant-ui 放入同一轮执行。两次重建测试库均得到相同报告和一条收件。桥接策略与测试授权固定，未验证开放式工具选择和生产部署。

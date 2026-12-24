@@ -1,6 +1,6 @@
 # 消费在研交付
 
-截至 2026-12-24 13:58 UTC 的只读采样，24 项在 review、2 项在 claimed、149 项未见事件。只保存业务短码与状态，不提取操作人。状态可以变化。按[在研台账](../always-on/plan/README.md)的最新证据验收，不能把待审当成已合入。本计划不写入该台账。
+基础 175 项截至 2026-12-24 13:58 UTC 的只读采样，24 项在 review、2 项在 claimed、149 项未见事件。另按 2026-12-24 15:20 UTC 的文件快照纳入 2 项增补，extension 只说明存在规格，未判断领取人。只保存业务短码与状态，不提取操作人。状态可以变化。按[在研台账](../always-on/plan/README.md)的最新证据验收，不能把待审当成已合入。本计划不写入该台账。
 
 每一行是一个交付边界。原始工时超过一小时，完整范围只计右侧拆分。预置正例、受限实现、故障反例和少量独立模型映射在同一原卡分支依序交接，只有整组通过后才能合入。读到已交付版本时直接核对接口与反例，删去该组剩余排期，沿用同一接口。若有人在做，等待原交付，禁止从本表另开竞争分支。新计划里原卡的后继依赖该组最后一张测试。
 
@@ -181,3 +181,5 @@
 | [A35 回档后先阻止重发](../../../docs/super-agent/always-on/08-tasks/integration/TASK-0173.md) | unseen | 115 | [TASK-2865](F/TASK-2865.md)、[TASK-2866](A/TASK-2866.md)、[TASK-2867](F/TASK-2867.md) | 115 |
 | [B35 按标注样本验收通知](../../../docs/super-agent/always-on/08-tasks/integration/TASK-0174.md) | unseen | 100 | [TASK-2870](G/TASK-2870.md)、[TASK-2871](B/TASK-2871.md)、[TASK-2872](B/TASK-2872.md) | 115 |
 | [E35 验证关停与按能力回退](../../../docs/super-agent/always-on/08-tasks/integration/TASK-0175.md) | unseen | 115 | [TASK-2875](J/TASK-2875.md)、[TASK-2876](E/TASK-2876.md)、[TASK-2877](J/TASK-2877.md) | 115 |
+| [X0176 保护事件键的绑定代精度](../../../docs/super-agent/always-on/08-tasks/extensions/X0176/TASK-0176.md) | extension | 70 | [TASK-2880](G/TASK-2880.md)、[TASK-2881](B/TASK-2881.md)、[TASK-2882](B/TASK-2882.md) | 120 |
+| [X0177 在入站信封拒绝异常文本与缺失身份](../../../docs/super-agent/always-on/08-tasks/extensions/X0177/TASK-0177.md) | extension | 85 | [TASK-2885](G/TASK-2885.md)、[TASK-2886](B/TASK-2886.md)、[TASK-2887](G/TASK-2887.md) | 120 |

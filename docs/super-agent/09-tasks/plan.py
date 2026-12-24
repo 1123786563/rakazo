@@ -171,7 +171,9 @@ def validate_rows(data):
         need(any(t["milestone"]==m["id"] and t["scope"]==INC and t["phase"]=="验收" for t in items),"里程碑缺验收卡 "+m["id"])
     need(len(data["legacy"])==len({l["id"] for l in data["legacy"]})==158,"旧任务映射")
     need(all(l["cards"] and set(l["cards"])<=rows.keys() for l in data["legacy"]),"旧任务指向不存在")
-    need(len(data["upstream"])==175,"上游目录")
+    freeze=data["upstreamFreeze"]
+    need(len(data["upstream"])==freeze["baseCount"]+len(freeze["extensionNumbers"]),"上游目录")
+    need(freeze["baseCount"]==175 and len(set(freeze["extensionNumbers"]))==len(freeze["extensionNumbers"]),"上游快照")
     mapped=[]
     for code,a in data["upstream"].items():
         need((ROOT/a["path"]).is_file() and len(a["cards"])>=3 and all(c in rows and rows[c].get("upstream")==code for c in a["cards"]),"上游映射 "+code)
@@ -225,6 +227,11 @@ def sources(data,rows):
     for f in sorted((BASE/"always-on/plan/specs").glob("*.json")):
         for item in json.loads(f.read_text()):
             upstream[item["id"]]=item
+    for number in data["upstreamFreeze"]["extensionNumbers"]:
+        code=f"X{number:04d}"
+        item=json.loads((BASE/"always-on/08-tasks/extensions"/code/"spec.json").read_text())
+        need(item["id"]==code,"上游增补代码 "+code)
+        upstream[code]=item
     need(upstream.keys()==data["upstream"].keys(),"上游编号变化")
     for code,a in data["upstream"].items():
         raw=upstream[code]
@@ -299,7 +306,7 @@ def render_card(t,rows,data):
     target=t["title"]
     condition=t["requires"]
     marker=("本卡需要"+condition+"。缺少时保留未验状态并转做同线未受阻的夹具或离线反例。" if condition else "")
-    purpose={"red":"用最小正例揭示缺少的行为","schema":"提交一组可验证的 Prisma 关系","boundary":"提供一个默认关闭的内部入口","green":"使已冻结的主行为用例通过","anti":"证明反例会揭示不正确的实现"}.get(t["mode"],"完成并验证"+target)
+    purpose={"red":"用最小正例揭示缺少的行为","schema":"提交一组可验证的 Prisma 关系","boundary":"提供一个默认关闭的内部入口","green":"使已冻结的主行为用例通过","anti":"证明反例会揭示不正确的实现"}.get(t["mode"],target if phase=="验收" else "完成并验证"+target)
     expected={"red":"只有预定入口缺失或目标业务断言失败能报告 RED。正式合入前在实现卡和反例卡重新跑绿。","schema":"Prisma validate 退出码为 0，非预期关系变更为零。","boundary":"所属包类型检查成功。只有后续装配卡可以开放此入口。"}.get(t["mode"],"指定行为测试全部实际执行且无跳过，退出码为 0。"+("对接真实环境的签收还需要对应实测记录。" if condition else ""))
     forbidden="清单以外的文件、原台账、其他提供方、无关配置和数据。"
     if shadow:forbidden+="不得另起与原团队冲突的实现或提交未通过测试的中间分支。"
@@ -407,7 +414,7 @@ def render(data):
     extra=len(rows)-len(inc)
     intro=f"""# 一小时实施卡
 
-**先按增量目录分工。** 新增 {len(inc)} 张，开始前核对上游交付记录。另有 {extra} 张把 175 份在研 Always-on 原卡拆成可独立验证的小时工作量，只用于保守测算和经确认的交接。已做过的工作直接验收，不创建第二个实现。两者合计 {len(rows)} 张。编号从 1001 开始，避开原台账。原 A01 等短码只能在所属目录内解释。
+**先按增量目录分工。** 新增 {len(inc)} 张，开始前核对上游交付记录。另有 {extra} 张把 {len(data["upstream"])} 份在研 Always-on 原卡拆成可独立验证的小时工作量，只用于保守测算和经确认的交接。已做过的工作直接验收，不创建第二个实现。两者合计 {len(rows)} 张。编号从 1001 开始，避开原台账。原 A01 等短码只能在所属目录内解释。
 
 [任务与排期唯一数据源](tasks.json) · [每日安排](../10-plan/schedule.md) · [责任与复核](../10-plan/ownership.md) · [实施依赖](../10-plan/dependencies.md) · [试做](calibration.md) · [上游交接](upstream.md) · [旧稿逐项去向](legacy.md) · [校验说明](validation.md)
 
@@ -426,7 +433,7 @@ def render(data):
     counts=collections.Counter(a["state"] for a in data["upstream"].values())
     doc("09-tasks/upstream.md",f"""# 消费在研交付
 
-截至 2026-12-24 13:58 UTC 的只读采样，{counts['review']} 项在 review、{counts['claimed']} 项在 claimed、{counts['unseen']} 项未见事件。只保存业务短码与状态，不提取操作人。状态可以变化。按[在研台账](../always-on/plan/README.md)的最新证据验收，不能把待审当成已合入。本计划不写入该台账。
+基础 175 项截至 {data["upstreamFreeze"]["baseAt"]} 的只读采样，{counts['review']} 项在 review、{counts['claimed']} 项在 claimed、{counts['unseen']} 项未见事件。另按 {data["upstreamFreeze"]["extensionsAt"]} 的文件快照纳入 {counts["extension"]} 项增补，extension 只说明存在规格，未判断领取人。只保存业务短码与状态，不提取操作人。状态可以变化。按[在研台账](../always-on/plan/README.md)的最新证据验收，不能把待审当成已合入。本计划不写入该台账。
 
 每一行是一个交付边界。原始工时超过一小时，完整范围只计右侧拆分。预置正例、受限实现、故障反例和少量独立模型映射在同一原卡分支依序交接，只有整组通过后才能合入。读到已交付版本时直接核对接口与反例，删去该组剩余排期，沿用同一接口。若有人在做，等待原交付，禁止从本表另开竞争分支。新计划里原卡的后继依赖该组最后一张测试。
 
@@ -486,7 +493,7 @@ def render(data):
             daily+="\n## 发布观察窗口\n\n"+table(["日期","参与者","活动","验收"],[(day,"A–J","09:00–12:00 复核隔夜记录，13:30–16:30 走查高风险旅程","交叉复核与架构负责人签收，异常沿原卡修复") for day in meta["pilot"]])
             doc(f"10-plan/daily-{scenario}-{kind}.md",daily)
     sched+=table(["情形","卡数","卡内总人时","其中测试验证","另计复核","合计","最早交付","风险调整"],totals)
-    sched+="\n增量情形假定原 175 项均已复核合入。全量情形保守地将其全部重新估算一次，代表没有原交付可用时的容量，不重复派发。现实开工日按[上游映射](../09-tasks/upstream.md)移除已签收工作。在研团队另有排期，未取得真实交付日期前不能把增量日期当承诺。\n\n"
+    sched+=f"\n增量情形假定上游 {len(data['upstream'])} 项均已复核合入。全量情形保守地将其全部重新估算一次，代表没有原交付可用时的容量，不重复派发。现实开工日按[上游映射](../09-tasks/upstream.md)移除已签收工作。在研团队另有排期，未取得真实交付日期前不能把增量日期当承诺。\n\n"
     sched+=table(["执行表","实施工作日","观察日","观察结束","每日时段"],[(f"[{name} · {label}](daily-{scenario}-{kind}.md)",s[scenario][kind]["days"],len(s[scenario][kind]["pilot"]),s[scenario][kind]["release"],s[scenario][kind]["slotsPerDay"]) for scenario,name in DATA.items() for kind,label in LABELS.items()])
     sched+="""
 ## 工时口径

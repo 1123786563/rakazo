@@ -158,3 +158,19 @@
 - 数据库使用单实例。断电重启使用同一持久介质。未测主从切换、网络分区、旧备份恢复、故障中的队列积压、大规模冷启动、跨地域延迟及长期存储增长。没有给出 RTO 或 SLA 达标结论。
 - 现有 Graphile 处理器、目标表和客户端仍待整合。快速故障组提前触发已有备份，另一次独立试验等待真实到期。尚未测长期持续续租、跨天静默、三个月记忆漂移或实际模型账单。
 - 具体授权偏好、静默与紧急通知、数据留存和预算金额都不能由合成实验替用户决定。见[待决清单](decisions.md)。
+
+## 事件输入边界复验
+
+[复验脚本](plan/probe-event-inputs.mjs)直接调用 B01 的 `eventIdentity` 和 B04 的 `normalize`。在本机原始送验版本上运行，固定接收时间，使用合成身份。未调用模型、网络或数据库。测试逐次改变一个字段。环境为 macOS arm64、Node 26.15.1。
+
+[原始输出](results/event-inputs.json)中，不安全整数和数组绑定代被接受，两个相邻大数的字符串表示可以区分。合法的正整数 2 与字符串 2 保持同键。旧信封还接受含 NUL 的键、孤立代理项、缺失目标的内部绑定。无效日期抛出 RangeError。合法替换字符被接受，应继续通过。
+
+复现时在包含两张前置卡的独立工作树根执行。初始观测使用 B01 的 `event-key.ts` 和 B04 的 `envelope.ts` 原文，均由 `git show` 从台账记录的本地复核提交提取。提交尚未合入的仓库可能没有这些文件。复验脚本只报告输入行为，修复后的通过条件在任务书中。
+
+```sh
+shared=$(git rev-parse --path-format=absolute --git-common-dir)
+plan="$(dirname "$shared")/docs/super-agent/always-on/plan"
+pnpm exec tsx "$plan/probe-event-inputs.mjs"
+```
+
+[精度回归](08-tasks/extensions/X0176/TASK-0176.md)要求拒绝会丢失精度的数值和隐式对象转换，并保留正安全整数与字符串重放兼容性。[信封回归](08-tasks/extensions/X0177/TASK-0177.md)分别验证可信内部参数与外部载荷，保留验签拒绝的优先级。这两项是对原实现的失败复现，修复须分别送验。
