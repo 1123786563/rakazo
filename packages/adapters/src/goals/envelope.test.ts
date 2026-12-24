@@ -8,13 +8,21 @@ const append: VerifiedBinding = { ...signed, mode: "append" };
 const receivedAt = new Date("2026-12-24T10:00:00Z");
 const event = { id: "evt1", version: "9", body: "fixture text" };
 const FIXTURE_TEXT_SHA256 = "5cb72f90e968922d30557d0af8f719d21f61792becaa87eb32477767d739dc0b";
+const NUL = String.fromCharCode(0x0000);
+const LONE_HIGH = String.fromCharCode(0xd83d);
+const LONE_LOW = String.fromCharCode(0xde00);
+const PAIR = LONE_HIGH + LONE_LOW;
+const REPLACEMENT = String.fromCharCode(0xfffd);
+const REPLACEMENT_SHA256 = "83d544ccc223c057d2bf80d3f2a32982c32c3c0db8e2674820da5064783fb097";
+const WELL_FORMED_BODY = ` Mixed Case\t${PAIR}${REPLACEMENT}\n `;
+const WELL_FORMED_BODY_SHA256 = "f05b0225c96c5533f93e882c4044d02fd9d217ed091c0c2e32b9bcd9e51d24ba";
 
 afterEach(() => vi.useRealTimers());
 
 /** Normalizes an event that must be refused, and returns the refusal. */
-function refusal(source: VerifiedBinding, raw: unknown): SourceEventRefused {
+function refusal(source: VerifiedBinding, raw: unknown, at: Date = receivedAt): SourceEventRefused {
   try {
-    normalize(source, raw, receivedAt);
+    normalize(source, raw, at);
   } catch (error) {
     if (error instanceof SourceEventRefused) return error;
     throw error;
@@ -220,5 +228,118 @@ describe("normalize", () => {
     expect(() =>
       normalize({ ...binding, mode: "hourly" } as unknown as VerifiedBinding, event, receivedAt),
     ).toThrow(TypeError);
+  });
+
+  it("keeps well-formed case, whitespace, surrogate pairs and U+FFFD as they stand", () => {
+    const id = ` Evt A ${PAIR}\t`;
+    const envelope = normalize(binding, { id, version: "9", body: WELL_FORMED_BODY }, receivedAt);
+
+    expect(envelope.eventKey).toBe(id);
+    expect(envelope.payloadHash).toBe(WELL_FORMED_BODY_SHA256);
+    expect(envelope.payloadRef).toBe(`sha256:${WELL_FORMED_BODY_SHA256}`);
+    expect(
+      normalize(binding, { id, version: "9", body: WELL_FORMED_BODY }, receivedAt),
+    ).toStrictEqual(envelope);
+    expect(JSON.stringify(envelope)).not.toContain("Mixed Case");
+    expect(normalize(binding, { ...event, body: REPLACEMENT }, receivedAt).payloadHash).toBe(
+      REPLACEMENT_SHA256,
+    );
+    // U+10000 and U+10FFFF: the pairs at both ends of the supplementary range digest as
+    // themselves, so nothing was replaced on the way to the digest.
+    for (const [code, digest] of [
+      [
+        String.fromCharCode(0xd800, 0xdc00),
+        "31237b174ba6047a15db0d343ad9550da611b7b7bce867a23522f81a05df3eda",
+      ],
+      [
+        String.fromCharCode(0xdbff, 0xdfff),
+        "708b8add9f6b5b556a07b72973b10ff9a3ec30e002034ef24aa076fab4b40e50",
+      ],
+    ] as const) {
+      expect(
+        normalize(binding, { id: `k${code}`, version: "9", body: `${code}` }, receivedAt).eventKey,
+      ).toBe(`k${code}`);
+      expect(normalize(binding, { ...event, body: `${code}` }, receivedAt).payloadHash).toBe(
+        digest,
+      );
+    }
+  });
+
+  it("refuses a NUL or an unpaired surrogate in the event key", () => {
+    const cases = [
+      `evt${NUL}key`,
+      `${NUL}evt`,
+      `evt${LONE_HIGH}`,
+      `${LONE_LOW}evt`,
+      `evt${LONE_HIGH}tail`,
+      `evt${LONE_LOW}tail`,
+      `evt${LONE_HIGH}${LONE_HIGH}`,
+      `${LONE_LOW}${LONE_HIGH}`,
+    ];
+    for (const code of [0xd800, 0xdbff, 0xdc00, 0xdfff]) {
+      const unit = String.fromCharCode(code);
+      cases.push(`evt${unit}key`, `evt${unit}`);
+    }
+    for (const id of cases) {
+      expect(refusal(binding, { ...event, id }).reason, JSON.stringify(id)).toBe("invalid");
+    }
+  });
+
+  it("refuses an unpaired surrogate in the body", () => {
+    const cases = [
+      `a${LONE_HIGH}b`,
+      `${LONE_LOW}`,
+      `${LONE_HIGH}`,
+      `${LONE_LOW}${LONE_HIGH}`,
+      `a${LONE_HIGH}${LONE_HIGH}b`,
+      `a${LONE_LOW}${LONE_LOW}b`,
+    ];
+    for (const code of [0xd800, 0xdbff, 0xdc00, 0xdfff]) {
+      cases.push(`${String.fromCharCode(code)}body`);
+    }
+    for (const body of cases) {
+      expect(refusal(binding, { ...event, body }).reason, JSON.stringify(body)).toBe("invalid");
+    }
+  });
+
+  it("refuses a verified binding that misses or empties goalId, sourceId or epoch", () => {
+    for (const field of ["goalId", "sourceId", "epoch"] as const) {
+      const missing: Record<string, unknown> = { ...binding };
+      delete missing[field];
+      const broken: unknown[] = [
+        missing,
+        { ...binding, [field]: undefined },
+        { ...binding, [field]: "" },
+        { ...binding, [field]: 7 },
+        { ...binding, [field]: null },
+      ];
+      for (const source of broken) {
+        expect(
+          () => normalize(source as VerifiedBinding, event, receivedAt),
+          `${field} ${JSON.stringify(source)}`,
+        ).toThrow(TypeError);
+      }
+    }
+  });
+
+  it("refuses an invalid receipt time as a TypeError, not a RangeError", () => {
+    for (const at of [
+      new Date(Number.NaN),
+      new Date("not a date"),
+      null,
+      "2026-12-24T10:00:00Z",
+      0,
+    ]) {
+      expect(
+        () => normalize(binding, event, at as unknown as Date),
+        `receivedAt ${String(at)}`,
+      ).toThrow(TypeError);
+    }
+  });
+
+  it("keeps the unverified refusal ahead of a broken identity or receipt time", () => {
+    const unverified = { ...binding, verified: false };
+    expect(refusal({ ...unverified, goalId: "" }, event).reason).toBe("unverified");
+    expect(refusal(unverified, event, new Date(Number.NaN)).reason).toBe("unverified");
   });
 });
