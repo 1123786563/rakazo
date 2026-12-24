@@ -311,20 +311,42 @@ describe("decideNotice", () => {
 
   it("reads a deferred time back as the instant the window ends where a zone's offset has seconds", () => {
     // Monrovia kept UTC-00:44:30 until 1972, Dublin UTC-00:25:21 until 1916 and Calcutta
-    // UTC+05:21:10 until 1941: the minute offset the text carries rounds either way.
-    const zones = [
-      { zone: "Africa/Monrovia", now: "1971-12-01T02:30:00Z", end: "1971-12-01T07:44:30Z" },
-      { zone: "Europe/Dublin", now: "1910-06-01T02:30:00Z", end: "1910-06-01T07:25:21Z" },
-      { zone: "Asia/Kolkata", now: "1890-05-31T20:30:00Z", end: "1890-06-01T01:38:50Z" },
+    // UTC+05:21:10 until 1906: the minute offset the text carries rounds either way.
+    const night = (zone: string): QuietHours => ({ start: "22:00", end: "07:00", zone });
+    const cases: Array<{ quiet: QuietHours; at: string; end: string }> = [
+      { quiet: night("Africa/Monrovia"), at: "1971-12-01T02:30:00Z", end: "1971-12-01T07:44:30Z" },
+      { quiet: night("Europe/Dublin"), at: "1910-06-01T02:30:00Z", end: "1910-06-01T07:25:21Z" },
+      { quiet: night("Asia/Kolkata"), at: "1890-05-31T20:30:00Z", end: "1890-06-01T01:38:50Z" },
+      // Each of these moved its clocks around local midnight, so the end of a window that
+      // closes at midnight comes seconds after a change from one offset in seconds to another.
+      {
+        quiet: { start: "22:00", end: "00:00", zone: "America/Caracas" },
+        at: "1890-01-01T04:26:44Z",
+        end: "1890-01-01T04:27:44Z",
+      },
+      {
+        quiet: { start: "22:00", end: "00:00", zone: "America/Havana" },
+        at: "1890-01-01T05:28:30Z",
+        end: "1890-01-01T05:29:36Z",
+      },
+      {
+        quiet: { start: "22:00", end: "00:00", zone: "America/Paramaribo" },
+        at: "1935-01-01T03:40:51.999Z",
+        end: "1935-01-01T03:40:52Z",
+      },
     ];
-    for (const { zone, now, end } of zones) {
-      const quiet: QuietHours = { start: "22:00", end: "07:00", zone };
+    for (const { quiet, at, end } of cases) {
+      const now = new Date(at);
       const until = new Date(
-        deferredUntil(decideNotice(subscribed, granted, "1", quiet, changed, new Date(now))),
+        deferredUntil(decideNotice(subscribed, granted, "1", quiet, changed, now)),
       );
 
-      expect(until.getTime(), zone).toBe(Date.parse(end));
-      expect(decideNotice(subscribed, granted, "1", quiet, changed, until), zone).toStrictEqual({
+      expect(until.getTime(), quiet.zone).toBe(Date.parse(end));
+      expect(until.getTime(), quiet.zone).toBeGreaterThan(now.getTime());
+      expect(
+        decideNotice(subscribed, granted, "1", quiet, changed, until),
+        quiet.zone,
+      ).toStrictEqual({
         kind: "send",
       });
     }

@@ -101,12 +101,16 @@ function insideWindow(window: { start: number; end: number }, minute: number): b
 /**
  * The instant a deferral names, as text that reads back as that same instant. The primitive states
  * a zone's offset in whole minutes, so where the offset has seconds (Monrovia until 1972) its text
- * lands that fraction of a minute away from the instant: move the printed reading by as much.
+ * lands that fraction of a minute away from the instant. The printed reading then moves by that
+ * much on its own: the shifted instant read in the zone again could lie across a change of offset
+ * inside that fraction, and be printed with the other side's offset.
  */
 function deferredTime(until: number, zone: string): string {
   const text = offsetDateTime(new Date(until), zone);
   const drift = until - Date.parse(text);
-  return drift === 0 ? text : offsetDateTime(new Date(until + drift), zone);
+  if (drift === 0) return text;
+  const reading = new Date(wallTime(until, zone) + drift).toISOString();
+  return `${reading.slice(0, 19)}${text.slice(-6)}`;
 }
 
 /**
