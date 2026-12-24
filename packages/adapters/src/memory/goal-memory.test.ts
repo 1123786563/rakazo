@@ -27,6 +27,28 @@ const note = (
   ...changes,
 });
 
+// The search runs offline: no embedding model, and a transport that must never be reached.
+const searchOffline = async (documents: ReturnType<typeof memoryCandidates>, query: string) => {
+  let outbound = 0;
+  const transport = (async () => {
+    outbound += 1;
+    throw new Error("offline only");
+  }) as unknown as typeof fetch;
+  const hits = await searchMemoryNotes(
+    documents,
+    query,
+    (text) => text,
+    {
+      spaceId: "space",
+      userId: "m1",
+      botId: "bot",
+      signal: new AbortController().signal,
+    },
+    transport,
+  );
+  return { hits, outbound };
+};
+
 describe("memoryCandidates", () => {
   it("returns the latest revision of each document and keeps the other valid document", () => {
     const rows = [
@@ -36,8 +58,8 @@ describe("memoryCandidates", () => {
     ];
 
     expect(memoryCandidates(scope, asOf, rows)).toEqual([
-      { scope: "member", path: "doc1", revision: 2, content: "打印纸张改用 B5。" },
       { scope: "member", path: "doc2", revision: 1, content: "封面颜色选 blue。" },
+      { scope: "member", path: "doc1", revision: 2, content: "打印纸张改用 B5。" },
     ]);
   });
 
@@ -53,9 +75,9 @@ describe("memoryCandidates", () => {
       memoryCandidates(scope, asOf, [...rows].reverse()),
     );
     expect(memoryCandidates(scope, asOf, rows).map((document) => document.path)).toEqual([
+      "doc2",
       "doc1",
       "doc3",
-      "doc2",
     ]);
   });
 
@@ -91,10 +113,10 @@ describe("memoryCandidates", () => {
     ]);
   });
 
-  it("leaves another member's and another goal's rows out of the candidates", () => {
+  it("leaves another member's and another goal's rows out, even under the same document and revision", () => {
     const rows = [
-      note("foreign", 1, "打印纸张选 A4，最相关的结果。", { member: "m2" }),
-      note("other-goal", 1, "打印纸张选 A4。", { goal: "g2" }),
+      note("doc1", 2, "打印纸张选 A4，最相关的结果。", { member: "m2" }),
+      note("doc1", 2, "打印纸张选 A4。", { goal: "g2" }),
       note("doc1", 2, "打印纸张改用 B5。"),
     ];
 
@@ -113,8 +135,8 @@ describe("memoryCandidates", () => {
     ];
 
     expect(memoryCandidates(scope, asOf, rows)).toEqual([
-      { scope: "member", path: "edge", revision: 1, content: "边界时刻写入。" },
       { scope: "member", path: "doc1", revision: 2, content: "打印纸张改用 B5。" },
+      { scope: "member", path: "edge", revision: 1, content: "边界时刻写入。" },
     ]);
   });
 
@@ -129,8 +151,8 @@ describe("memoryCandidates", () => {
     ];
 
     expect(memoryCandidates(scope, asOf, rows).map((document) => document.path)).toEqual([
-      "docD",
       "docA",
+      "docD",
     ]);
   });
 
@@ -142,6 +164,39 @@ describe("memoryCandidates", () => {
     ];
 
     expect(memoryCandidates(scope, asOf, rows).map((document) => document.path)).toEqual(["docF"]);
+  });
+
+  it("decides the current revision by its number, not by which revision was written later", () => {
+    const rows = [
+      note("doc1", 1, "打印纸张选 A4。", { writtenAt: at(5) }),
+      note("doc1", 2, "打印纸张改用 B5。", { writtenAt: at(10) }),
+      note("doc1", 3, "打印纸张停用。", { status: "deleted", writtenAt: at(8) }),
+      note("doc2", 1, "封面颜色选 grey。", { writtenAt: at(5) }),
+      note("doc2", 2, "封面颜色选 white。", { writtenAt: at(10) }),
+      note("doc2", 3, "封面颜色选 black。", { writtenAt: at(8) }),
+    ];
+
+    expect(memoryCandidates(scope, asOf, rows)).toEqual([
+      { scope: "member", path: "doc2", revision: 3, content: "封面颜色选 black。" },
+    ]);
+  });
+
+  it("refuses a document that lists one revision twice", () => {
+    const active = note("doc1", 2, "打印纸张选 A4。", { writtenAt: at(9) });
+    const deleted = note("doc1", 2, "打印纸张停用。", { status: "deleted", writtenAt: at(9) });
+    const first = note("doc1", 1, "打印纸张选 A4。", { writtenAt: at(5) });
+
+    for (const rows of [
+      [active, deleted],
+      [deleted, active],
+      [active, { ...active }],
+      [first, { ...first, content: "打印纸张改用 B5。" }, active],
+    ])
+      expect(() => memoryCandidates(scope, asOf, rows)).toThrow(TypeError);
+    // A copy written after the moment does not qualify, so the revision is listed once.
+    expect(
+      memoryCandidates(scope, asOf, [active, { ...active, writtenAt: "2026-01-16T00:00:00Z" }]),
+    ).toEqual([{ scope: "member", path: "doc1", revision: 2, content: "打印纸张选 A4。" }]);
   });
 
   it("refuses a time it cannot compare and ignores rows that are not its own", () => {
@@ -161,11 +216,6 @@ describe("memoryCandidates", () => {
 
   it("hands only eligible documents to the search, before any truncation", async () => {
     vi.stubEnv("RAKAZO_EMBEDDING_MODEL", "");
-    let outbound = 0;
-    const rejectTransport = (async () => {
-      outbound += 1;
-      throw new Error("offline only");
-    }) as unknown as typeof fetch;
     const rows = [
       note("doc1", 1, "打印纸张选 A4。", { writtenAt: at(5) }),
       note("doc1", 2, "打印纸张改用 B5。", { writtenAt: at(10) }),
@@ -181,18 +231,33 @@ describe("memoryCandidates", () => {
     ];
 
     const documents = memoryCandidates(scope, asOf, rows);
-    expect(documents.map((document) => document.path)).toEqual(["doc1", "doc2"]);
-    const hits = await searchMemoryNotes(
-      documents,
-      "打印纸张",
-      (text) => text,
-      { spaceId: "space", userId: "m1", botId: "bot", signal: new AbortController().signal },
-      rejectTransport,
-    );
+    expect(documents.map((document) => document.path)).toEqual(["doc2", "doc1"]);
+    const { hits, outbound } = await searchOffline(documents, "打印纸张");
 
     expect(outbound).toBe(0);
     expect(hits.map((hit) => hit.path)).toEqual(["doc1"]);
     expect(hits[0]?.memory).toContain("B5");
     expect(hits.map((hit) => hit.memory).join("\n")).not.toContain("A4");
+  });
+
+  it("orders equally matching notes oldest first, so the search keeps the newest of them", async () => {
+    vi.stubEnv("RAKAZO_EMBEDDING_MODEL", "");
+    const rows = ["n1", "n2", "n3", "n4", "n5", "n6"].map((doc, index) =>
+      note(doc, 1, "打印纸张选 A4。", { writtenAt: at(index + 1) }),
+    );
+
+    const documents = memoryCandidates(scope, asOf, [...rows].reverse());
+    expect(documents.map((document) => document.path)).toEqual([
+      "n1",
+      "n2",
+      "n3",
+      "n4",
+      "n5",
+      "n6",
+    ]);
+    const { hits, outbound } = await searchOffline(documents, "打印纸张");
+
+    expect(outbound).toBe(0);
+    expect(hits.map((hit) => hit.path)).toEqual(["n6", "n5", "n4", "n3", "n2"]);
   });
 });
