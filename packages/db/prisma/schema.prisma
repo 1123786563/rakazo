@@ -1206,14 +1206,37 @@ model Goal {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  space  Space   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  owner  User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  bot    Bot?    @relation(fields: [botId], references: [id], onDelete: SetNull)
-  thread Thread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  space    Space        @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  owner    User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  bot      Bot?         @relation(fields: [botId], references: [id], onDelete: SetNull)
+  thread   Thread?      @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  journals GoalJournal[]
 
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
   @@map("goals")
+}
+
+/// One decided command of a goal, kept as first written. A second decision under the same key
+/// is refused and no row is rewritten: a correction is a new row under a new key. The text of a
+/// command stays out; the row carries its digest and a reference.
+model GoalJournal {
+  goalId      String
+  commandKey  String
+  revision    BigInt
+  inputHash   String
+  actorKind   String
+  disposition String
+  subjectRef  String?
+  reason      String?
+  ruleVersion String?
+  createdAt   DateTime @default(now())
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@id([goalId, commandKey])
+  @@index([goalId, revision, commandKey])
+  @@map("goal_journal")
 }
 
 model Invitation {
