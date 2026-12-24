@@ -124,3 +124,29 @@ run_board next "$me"
 - 只要有合法可推进的实现、退回复现、复核或解阻工作，就继续下一轮。不要在完成第一张后请求用户回复“继续”。新人和新卡都从实时列表读取，不重新分配已领任务。
 - 仅剩外部依赖时，保留状态并说明下一次唤醒条件。若能保持命令运行，可用最近一次本人交接的 token 执行一次 `run_board wait "$me" "$token" 300`。超时没有变化就结束本轮。若宿主支持被动消息等待，收到交接后重新读台账。无法被动唤醒时结束本轮，下一次收到“继续”先恢复队列。不要建立自动化、定时轮询或空转模型循环。
 - 当本人没有在办、待复核、可领取和可解阻工作时，汇总已通过、待验、阻塞、实际耗时及优化建议。把任务号和可复现证据留给后续优化者，区分代码缺陷、流程摩擦和待产品决定的边界。
+
+## 五个 Agent 共用一个 PostgreSQL 容器
+
+五个开发 Agent 共用容器 `rakazo-always-on-pg` 和端口 `5541`。每个 Agent 使用自己的数据库 `rakazo_a` 至 `rakazo_e`，这样能节约内存并保持测试数据隔离。任务之间复用容器，禁止每张卡启动新容器、随机端口或使用 `docker compose up` 创建第二份 PostgreSQL。
+
+在工作树根目录执行。首次运行会创建共享容器，后续运行只启动并复用现有容器。
+
+```sh
+me=A
+pg=docs/super-agent/always-on/plan/agents/pg.mjs
+eval "$(node \"$pg\" \"$me\" env)"
+node "$pg" "$me" status
+```
+
+需要干净 schema 时，只重置本 Agent 的数据库。不要重置其他 Agent 的数据库。
+
+```sh
+node "$pg" "$me" reset
+eval "$(node \"$pg\" \"$me\" env)"
+pnpm db:migrate
+pnpm test:integration --spec="$spec"
+```
+
+同一 Agent 的并发测试必须共用自己的数据库连接配置。五个 Agent 可以同时测试，因为数据库名称不同。先确认本 Agent 的旧测试进程已经退出，再执行 `reset`。不要删除容器或 volume。
+
+审核 Agent 不拥有独立 PostgreSQL 容器。需要数据库复验时，复用被审核卡所属开发 Agent 的数据库，例如审核 A 卡使用 `pg.mjs A env`。禁止创建审核专用 PG、随机端口或第二个 PostgreSQL。

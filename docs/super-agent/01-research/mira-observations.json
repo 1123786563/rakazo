@@ -2,7 +2,7 @@
   "date": "2026-12-24",
   "build": "0.0.919",
   "platform": "macOS arm64",
-  "method": "native AX whitelist and welcome screen, manual transcription",
+  "method": "native AX tree observation and controlled local-only interaction",
   "states": [
     {
       "page": "welcome",
@@ -69,12 +69,177 @@
         "工作区",
         "取消"
       ]
+    },
+    {
+      "page": "new-session",
+      "measured": true,
+      "controls": [
+        "输入提示词开始新会话",
+        "选择工作区",
+        "选择文件夹",
+        "从 Git 仓库克隆",
+        "分支",
+        "worktree"
+      ],
+      "result": "选择本地工作区后显示分支选择和可选 worktree，工作区路径成为发送前的运行上下文。"
+    },
+    {
+      "page": "run-running-and-stopped",
+      "measured": true,
+      "controls": [
+        "运行中",
+        "停止",
+        "已停止",
+        "复制",
+        "填入输入框",
+        "回退",
+        "执行"
+      ],
+      "result": "只读任务发送后立即进入运行中，停止后保留消息、统计和重试入口。"
+    },
+    {
+      "page": "members",
+      "measured": true,
+      "controls": [
+        "Mira Bot",
+        "规划",
+        "开发",
+        "QA",
+        "REA",
+        "调用关系",
+        "话题转交上限"
+      ],
+      "result": "团队显示角色、模型、调用关系和转交上限，默认转交上限为 3。"
+    },
+    {
+      "page": "items",
+      "measured": true,
+      "controls": [
+        "事项",
+        "目标",
+        "待评估",
+        "进行中",
+        "搜索事项",
+        "列表",
+        "看板"
+      ],
+      "result": "事项以状态、负责人、执行人、截止日期和创建时间管理。"
+    },
+    {
+      "page": "workspaces",
+      "measured": true,
+      "controls": [
+        "按目录分组",
+        "添加工作区",
+        "文件",
+        "Git",
+        "记忆",
+        "搜索",
+        "收藏",
+        "文件详情"
+      ],
+      "result": "工作区列表与文件浏览、Git 状态和记忆入口整合。"
+    },
+    {
+      "page": "automation",
+      "measured": true,
+      "controls": [
+        "全部自动化",
+        "要处理",
+        "已开启",
+        "已暂停",
+        "新建自动化",
+        "恢复",
+        "立即运行",
+        "编辑",
+        "运行记录"
+      ],
+      "result": "自动化展示 cron、运行统计、失败记录、结果投递、工作区和每次运行会话策略。"
+    },
+    {
+      "page": "inbox",
+      "measured": true,
+      "controls": [
+        "事项",
+        "消息",
+        "待处理",
+        "进行中",
+        "已延后",
+        "搜索事项"
+      ],
+      "result": "收件箱作为侧栏聚合待处理事项与消息。"
+    },
+    {
+      "page": "session-panorama",
+      "measured": true,
+      "controls": [
+        "会话全景",
+        "助手全景",
+        "等你处理",
+        "进行中",
+        "失败",
+        "已完成",
+        "搜索会话、人、助手"
+      ],
+      "result": "全景提供运行数量、轮数、估算用量、失败和助手筛选。"
+    },
+    {
+      "page": "apps",
+      "measured": true,
+      "controls": [
+        "代码与发版看板",
+        "竞品与舆情雷达",
+        "营收大盘",
+        "新建应用",
+        "应用设置"
+      ],
+      "result": "无应用时展示模板化应用入口。"
+    },
+    {
+      "page": "plugin-settings",
+      "measured": true,
+      "controls": [
+        "连接器",
+        "技能",
+        "Mira 插件",
+        "添加连接器",
+        "启用",
+        "连接",
+        "安装"
+      ],
+      "result": "连接器目录按产品领域分类，内置连接器和可连接供应商分开呈现。"
+    },
+    {
+      "page": "model-settings",
+      "measured": true,
+      "controls": [
+        "接口地址",
+        "API key",
+        "扫描",
+        "校验",
+        "chat/completions",
+        "responses",
+        "messages",
+        "后台小任务模型"
+      ],
+      "result": "模型注册以端点探测和能力结果为依据。"
     }
   ],
   "submitted": false,
   "limitations": [
     "No private chat contents captured",
-    "No post-cancel state captured",
-    "No live delegated task submitted"
+    "No external connector was connected or authorized",
+    "No automation was saved, resumed, or run",
+    "No message was sent to a third party",
+    "No mobile or cross-device recovery was verified",
+    "AX tree evidence was recorded, screenshots were not persisted"
+  ],
+  "observedAt": "2026-12-24T11:47:00Z",
+  "evidence": [
+    {
+      "type": "accessibility-tree",
+      "scope": "Mira desktop navigation, new session, controlled read-only run, settings and side panels",
+      "privacy": "No message bodies, account identifiers, external URLs, credentials, or personal data stored"
+    }
   ]
 }

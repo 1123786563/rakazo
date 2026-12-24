@@ -1,0 +1,861 @@
+[
+  {
+    "node": "v26.15.1",
+    "browser": "159.0.8154.113"
+  },
+  {
+    "label": "wide-light",
+    "width": 1280,
+    "height": 840,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "查看进度",
+      "保存到个人资料库？",
+      "《产品更新对照》第 1 版，仅自己可见。免费，可移除。",
+      "拒绝",
+      "允许保存",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "查看进度",
+      "拒绝",
+      "允许保存"
+    ]
+  },
+  {
+    "label": "wide-dark",
+    "width": 1280,
+    "height": 840,
+    "dark": true,
+    "ink": "rgb(255, 255, 255)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "收起进度",
+      "已读取三份资料，逐项核对了更新日期和出处。",
+      "保存到个人资料库？",
+      "《产品更新对照》第 1 版，仅自己可见。免费，可移除。",
+      "拒绝",
+      "允许保存",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "收起进度",
+      "拒绝",
+      "允许保存"
+    ]
+  },
+  {
+    "label": "rejected",
+    "width": 1280,
+    "height": 840,
+    "dark": true,
+    "ink": "rgb(255, 255, 255)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "收起进度",
+      "已读取三份资料，逐项核对了更新日期和出处。",
+      "已拒绝保存。报告仍可在会话中查看。",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "收起进度"
+    ]
+  },
+  {
+    "name": "wide-reject",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      }
+    ],
+    "received": []
+  },
+  {
+    "label": "narrow-light",
+    "width": 390,
+    "height": 844,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "产品更新对照",
+      "查看报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "个人助手",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "查看进度",
+      "保存到个人资料库？",
+      "《产品更新对照》第 1 版，仅自己可见。免费，可移除。",
+      "拒绝",
+      "允许保存"
+    ],
+    "buttons": [
+      "查看报告",
+      "查看进度",
+      "拒绝",
+      "允许保存"
+    ]
+  },
+  {
+    "label": "narrow-report",
+    "width": 390,
+    "height": 844,
+    "dark": true,
+    "ink": "rgb(255, 255, 255)",
+    "overflow": 0,
+    "text": [
+      "报告 · 第 1 版",
+      "返回会话",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "返回会话"
+    ]
+  },
+  {
+    "label": "narrow-saved",
+    "width": 390,
+    "height": 844,
+    "dark": true,
+    "ink": "rgb(255, 255, 255)",
+    "overflow": 0,
+    "text": [
+      "产品更新对照",
+      "查看报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "个人助手",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "收起进度",
+      "已读取三份资料，逐项核对了更新日期和出处。",
+      "已保存到个人资料库，仅自己可见。"
+    ],
+    "buttons": [
+      "查看报告",
+      "收起进度"
+    ]
+  },
+  {
+    "name": "narrow-approve",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/answer",
+        "status": 409,
+        "phase": "saved",
+        "writes": 1
+      }
+    ],
+    "received": [
+      {
+        "version": 1,
+        "rows": [
+          {
+            "source": "A",
+            "company": "甲",
+            "date": "2026-12-01",
+            "update": "新增离线阅读",
+            "category": "访问"
+          },
+          {
+            "source": "B",
+            "company": "乙",
+            "date": "2026-12-08",
+            "update": "支持批量导出",
+            "category": "数据携带"
+          },
+          {
+            "source": "C",
+            "company": "丙",
+            "date": "2026-12-16",
+            "update": "增加共享审批",
+            "category": "权限"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "label": "stale",
+    "width": 1280,
+    "height": 840,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "查看进度",
+      "操作已变更，请核对最新状态。",
+      "保存到个人资料库？",
+      "《产品更新对照》第 2 版，仅自己可见。免费，可移除。",
+      "拒绝",
+      "允许保存",
+      "报告 · 第 2 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "查看进度",
+      "拒绝",
+      "允许保存"
+    ]
+  },
+  {
+    "name": "stale",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 409,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      }
+    ],
+    "received": [
+      {
+        "version": 2,
+        "rows": [
+          {
+            "source": "A",
+            "company": "甲",
+            "date": "2026-12-01",
+            "update": "新增离线阅读",
+            "category": "访问"
+          },
+          {
+            "source": "B",
+            "company": "乙",
+            "date": "2026-12-08",
+            "update": "支持批量导出",
+            "category": "数据携带"
+          },
+          {
+            "source": "C",
+            "company": "丙",
+            "date": "2026-12-16",
+            "update": "增加共享审批",
+            "category": "权限"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "label": "uncertain",
+    "width": 1280,
+    "height": 840,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "查看进度",
+      "保存结果待核对。请先查看记录，避免重复保存。",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "查看进度"
+    ]
+  },
+  {
+    "name": "uncertain",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 200,
+        "phase": "unknown",
+        "writes": 1
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "unknown",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "unknown",
+        "writes": 1
+      }
+    ],
+    "received": [
+      {
+        "version": 1,
+        "rows": [
+          {
+            "source": "A",
+            "company": "甲",
+            "date": "2026-12-01",
+            "update": "新增离线阅读",
+            "category": "访问"
+          },
+          {
+            "source": "B",
+            "company": "乙",
+            "date": "2026-12-08",
+            "update": "支持批量导出",
+            "category": "数据携带"
+          },
+          {
+            "source": "C",
+            "company": "丙",
+            "date": "2026-12-16",
+            "update": "增加共享审批",
+            "category": "权限"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "revoked",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 403,
+        "phase": "denied",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 403,
+        "phase": "denied",
+        "writes": 0
+      }
+    ],
+    "received": []
+  },
+  {
+    "prefs": {
+      "version": "45.7.0",
+      "sandbox": true,
+      "contextIsolation": true,
+      "nodeIntegration": false
+    },
+    "renderer": [
+      "undefined",
+      "undefined"
+    ]
+  },
+  {
+    "label": "electron-dark",
+    "width": 1280,
+    "height": 801,
+    "dark": true,
+    "ink": "rgb(255, 255, 255)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "收起进度",
+      "已读取三份资料，逐项核对了更新日期和出处。",
+      "保存到个人资料库？",
+      "《产品更新对照》第 1 版，仅自己可见。免费，可移除。",
+      "拒绝",
+      "允许保存",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "收起进度",
+      "拒绝",
+      "允许保存"
+    ]
+  },
+  {
+    "label": "electron-light",
+    "width": 1280,
+    "height": 801,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "收起进度",
+      "已读取三份资料，逐项核对了更新日期和出处。",
+      "保存到个人资料库？",
+      "《产品更新对照》第 1 版，仅自己可见。免费，可移除。",
+      "拒绝",
+      "允许保存",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "收起进度",
+      "拒绝",
+      "允许保存"
+    ]
+  },
+  {
+    "label": "web-after-save",
+    "width": 1280,
+    "height": 840,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "查看进度",
+      "已保存到个人资料库，仅自己可见。",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "查看进度"
+    ]
+  },
+  {
+    "name": "electron-approve",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 2
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 2
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "saved",
+        "writes": 1
+      }
+    ],
+    "received": [
+      {
+        "version": 1,
+        "rows": [
+          {
+            "source": "A",
+            "company": "甲",
+            "date": "2026-12-01",
+            "update": "新增离线阅读",
+            "category": "访问"
+          },
+          {
+            "source": "B",
+            "company": "乙",
+            "date": "2026-12-08",
+            "update": "支持批量导出",
+            "category": "数据携带"
+          },
+          {
+            "source": "C",
+            "company": "丙",
+            "date": "2026-12-16",
+            "update": "增加共享审批",
+            "category": "权限"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "prefs": {
+      "version": "45.7.0",
+      "sandbox": true,
+      "contextIsolation": true,
+      "nodeIntegration": false
+    },
+    "renderer": [
+      "undefined",
+      "undefined"
+    ]
+  },
+  {
+    "label": "web-after-reject",
+    "width": 1280,
+    "height": 840,
+    "dark": false,
+    "ink": "rgb(0, 0, 0)",
+    "overflow": 0,
+    "text": [
+      "Rakazo",
+      "会话",
+      "个人助手",
+      "产品更新对照",
+      "收起报告",
+      "比较三份产品更新，把结果整理成报告。",
+      "三份资料都已核对。甲改进了离线访问，乙增加了导出功能，丙调整了共享权限。",
+      "查看进度",
+      "已拒绝保存。报告仍可在会话中查看。",
+      "报告 · 第 1 版",
+      "三份更新对照",
+      "甲 · 2026-12-01",
+      "新增离线阅读",
+      "乙 · 2026-12-08",
+      "支持批量导出",
+      "丙 · 2026-12-16",
+      "增加共享审批",
+      "最新一项是丙于 12 月 16 日发布的共享审批。"
+    ],
+    "buttons": [
+      "收起报告",
+      "查看进度"
+    ]
+  },
+  {
+    "name": "electron-reject",
+    "network": [
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "waiting",
+        "writes": 0
+      },
+      {
+        "path": "/answer",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 2
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "event": "goal.changed",
+        "listeners": 2
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      },
+      {
+        "path": "/snapshot",
+        "status": 200,
+        "phase": "rejected",
+        "writes": 0
+      }
+    ],
+    "received": []
+  },
+  {
+    "errors": [],
+    "result": "PASS"
+  }
+]

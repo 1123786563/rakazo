@@ -20,3 +20,21 @@
 ## 下一次 Mira 行为验证
 
 在隔离测试空间用三份带随机标记的本地材料。第一轮缺一份，第二轮补齐后改范围，第三轮在待批准时断开桌面。记录每轮用户可见消息、时间、可取消窗口、实际文件、接收端唯一回执和第二台设备的状态。对照 [Rakazo 的验收剧本](../11-acceptance/overview.md)逐项记录差异，只有接收端和文件可回读才算交付。
+
+
+## 本轮实测补充（2026-12-24）
+
+以下场景来自本机 Mira 的真实可访问性树和一次只读任务操作。它们补充产品行为证据，不代表 Mira 内部实现。
+
+| 场景与操作 | measured 结果 | Rakazo 落点 | 仍需验证 |
+| --- | --- | --- | --- |
+| 新会话选择工作区 | 路径失效会提示重试。选择工作区后可以选分支并打开 worktree 开关 | `ExecutionContext` 在提交前绑定 workspace、checkout 和 isolation mode | 目录权限失败、worktree 冲突和跨端修改 |
+| 发送只读任务 | 会话立即进入“运行中”，发送变为停止 | `RunAttempt.started` 立即写入，AG-UI 只推送状态，客户端不轮询 | 模型超时、恢复和跨实例订阅 |
+| 停止任务 | 显示“已停止”，保留统计、复制、填入输入框、回退、执行 | `cancel_requested`、`cancelled` 和 `resume/retry` 必须分开建模 | 已发出的外部动作如何查单 |
+| 计划中出现命令 | UI 先展示命令卡片，再提供执行入口 | 工具调用先生成可审计 proposal，执行后写 receipt | 需要审批的命令和拒绝后的恢复 |
+| 询问 Mira Bot | 消息页把协调者作为单一联系人，并显示搜索和收件箱 | `CoordinatorAgent` 处理意图、计划和进度摘要 | 多语言意图解析和歧义追问 |
+| 查看成员团队 | 可见角色、模型、调用关系和转交上限 | `AgentDescriptor`、delegation graph 和 handoff budget | 多空间权限和循环调用保护 |
+| 查看事项 | 事项和目标分离，支持筛选、排序、看板 | `Goal`/`Task` 视角与 `Run` 状态解耦 | 目标完成条件和自动关闭策略 |
+| 查看自动化 | 计划、运行统计、失败历史、结果投递和工作区都在同一对象详情 | `Automation` + durable schedule + idempotency key | 多实例选主、错过触发和版本冲突 |
+| 查看连接器目录 | 连接器按领域分组，条目区分连接与安装 | Open Connector provider descriptor + capability catalog | 授权范围、写入审批和凭据轮换 |
+| 查看助手全景 | 显示等待、运行、失败、用量和过滤器 | 只读 `RunSummary` 聚合，不把 UI 计数当作执行真相 | 大规模分页和权限过滤 |

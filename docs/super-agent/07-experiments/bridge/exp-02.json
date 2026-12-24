@@ -1,31 +1,412 @@
 {
   "experiment": "EXP-02",
-  "rakazoBaseline": "See the separate real Pi executor and checkpoint test command in README.md",
-  "mastraSnapshotOwner": {
-    "suspendedSnapshot": "suspended",
-    "resumedStatus": "success",
-    "postEffectFaults": 1,
-    "toolCalls": [
-      "fixture-action",
-      "fixture-action"
-    ],
-    "downstreamEffects": [
-      "fixture-action",
-      "fixture-action"
+  "input": {
+    "actionId": "action-1",
+    "title": "周报"
+  },
+  "trials": [
+    {
+      "route": "pi",
+      "faultAfterTool": false,
+      "receiverDedup": false,
+      "states": [
+        "approved",
+        "completed"
+      ],
+      "calls": [
+        "[\"pi-tool\",\"main\",\"model-call-1\"]"
+      ],
+      "returned": [
+        "ack-1"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "[\"pi-tool\",\"main\",\"model-call-1\"]",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-1",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档",
+        "wire": [
+          [
+            "system",
+            "user"
+          ],
+          [
+            "system",
+            "user",
+            "assistant",
+            "tool"
+          ]
+        ],
+        "events": [
+          "usage",
+          "progress",
+          "tool",
+          "progress",
+          "usage",
+          "text",
+          "done"
+        ]
+      }
+    },
+    {
+      "route": "workflow",
+      "faultAfterTool": false,
+      "receiverDedup": false,
+      "states": [
+        "suspended",
+        "success"
+      ],
+      "calls": [
+        "model-call-1"
+      ],
+      "returned": [
+        "ack-1"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "model-call-1",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-1",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档"
+      }
+    },
+    {
+      "route": "hybrid",
+      "faultAfterTool": false,
+      "receiverDedup": false,
+      "states": [
+        "approved",
+        "completed"
+      ],
+      "calls": [
+        "model-call-1"
+      ],
+      "returned": [
+        "ack-1"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "model-call-1",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-1",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档"
+      }
+    },
+    {
+      "route": "pi",
+      "faultAfterTool": true,
+      "receiverDedup": false,
+      "states": [
+        "approved",
+        "completed"
+      ],
+      "calls": [
+        "[\"pi-tool\",\"main\",\"model-call-1\"]",
+        "[\"pi-tool\",\"main\",\"model-call-2\"]"
+      ],
+      "returned": [
+        "ack-1",
+        "ack-1"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "[\"pi-tool\",\"main\",\"model-call-2\"]",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-1",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档",
+        "wire": [
+          [
+            "system",
+            "user"
+          ],
+          [
+            "system",
+            "user",
+            "assistant",
+            "tool"
+          ]
+        ],
+        "events": [
+          "usage",
+          "progress",
+          "tool",
+          "progress",
+          "usage",
+          "text",
+          "done"
+        ]
+      }
+    },
+    {
+      "route": "workflow",
+      "faultAfterTool": true,
+      "receiverDedup": false,
+      "states": [
+        "suspended",
+        "success"
+      ],
+      "calls": [
+        "model-call-1",
+        "model-call-2"
+      ],
+      "returned": [
+        "ack-1",
+        "ack-2"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        },
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-2",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "model-call-2",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-2",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档"
+      }
+    },
+    {
+      "route": "hybrid",
+      "faultAfterTool": true,
+      "receiverDedup": false,
+      "states": [
+        "approved",
+        "completed"
+      ],
+      "calls": [
+        "model-call-1",
+        "model-call-2"
+      ],
+      "returned": [
+        "ack-1",
+        "ack-1"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "model-call-2",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-1",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档"
+      }
+    },
+    {
+      "route": "workflow",
+      "faultAfterTool": true,
+      "receiverDedup": true,
+      "states": [
+        "suspended",
+        "success"
+      ],
+      "calls": [
+        "model-call-1",
+        "model-call-2"
+      ],
+      "returned": [
+        "ack-1",
+        "ack-1"
+      ],
+      "effects": [
+        {
+          "actionId": "action-1",
+          "result": {
+            "receipt": "ack-1",
+            "summary": "周报已存档"
+          }
+        }
+      ],
+      "last": {
+        "call": {
+          "id": "model-call-2",
+          "name": "record_effect",
+          "args": {
+            "actionId": "action-1",
+            "title": "周报"
+          }
+        },
+        "result": {
+          "receipt": "ack-1",
+          "summary": "周报已存档"
+        },
+        "text": "周报已存档"
+      }
+    }
+  ],
+  "lostReceipt": {
+    "before": "executing",
+    "after": "uncertain",
+    "stillUncertain": true,
+    "accepted": [
+      "action-1"
     ]
   },
-  "rakazoSingleOwnerWithMastraCandidate": {
-    "postEffectFaults": 1,
-    "toolCalls": [
-      "fixture-action",
-      "fixture-action"
-    ],
-    "downstreamEffects": [
-      "fixture-action"
-    ],
-    "storedReceipt": {
-      "receipt": "effect-1"
+  "cancellation": {
+    "race": {
+      "signals": {
+        "toolAborted": false,
+        "stepAborted": false
+      },
+      "outcome": "canceled",
+      "stored": "canceled",
+      "effects": [
+        "action-1"
+      ]
     },
-    "scope": "fixture idempotent effect sink and receipt; no Mastra workflow state"
+    "waited": {
+      "signals": {
+        "toolAborted": true,
+        "stepAborted": true
+      },
+      "outcome": "canceled",
+      "stored": "canceled",
+      "effects": []
+    }
+  },
+  "parallel": {
+    "entered": [
+      "a",
+      "b"
+    ],
+    "peak": 2,
+    "completion": [
+      "b",
+      "a"
+    ],
+    "turns": {
+      "a": {
+        "call": {
+          "id": "same-call",
+          "name": "read_section",
+          "args": {
+            "actionId": "action-1",
+            "title": "正文"
+          }
+        },
+        "result": {
+          "receipt": "read-a",
+          "summary": "正文已核对"
+        },
+        "text": "正文已核对"
+      },
+      "b": {
+        "call": {
+          "id": "same-call",
+          "name": "read_section",
+          "args": {
+            "actionId": "action-1",
+            "title": "附表"
+          }
+        },
+        "result": {
+          "receipt": "read-b",
+          "summary": "附表已核对"
+        },
+        "text": "附表已核对"
+      }
+    }
   }
 }

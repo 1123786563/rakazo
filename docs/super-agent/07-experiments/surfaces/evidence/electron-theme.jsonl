@@ -1,0 +1,6 @@
+{"mode":"start","host":{"theme":"dark","dark":true},"renderer":{"dark":false,"ink":"rgb(0, 0, 0)"}}
+{"mode":"reset","host":{"theme":"dark","dark":true},"renderer":{"dark":true,"ink":"rgb(255, 255, 255)"}}
+{"mode":"light","host":{"theme":"light","dark":false},"renderer":{"dark":false,"ink":"rgb(0, 0, 0)"}}
+{"mode":"dark","host":{"theme":"dark","dark":true},"renderer":{"dark":true,"ink":"rgb(255, 255, 255)"}}
+{"mode":"force-dark","host":{"theme":"dark","dark":true},"renderer":{"dark":true,"ink":"rgb(255, 255, 255)"}}
+{"mode":"force-light","host":{"theme":"dark","dark":true},"renderer":{"dark":false,"ink":"rgb(0, 0, 0)"}}

@@ -5,7 +5,7 @@
 ## 研究边界
 
 - **Measured**　Rakazo 的现有 Run、Attempt、电脑运行、通知和移动端路由来自代码和探针，入口包括 `packages/adapters/src/runs/lifecycle/run-attempt.ts`、`packages/adapters/src/runs/executor/executor.ts`、`packages/adapter-kit/src/notifications.ts`、`apps/mobile/app/_layout.tsx`。
-- **Measured**　本地 Mira `0.0.919` 的研究停留在未登录、未提交外部消息的可观察界面。结果见 [`mira-product-analysis.md`](01-research/mira-product-analysis.md)。
+- **Measured**　本地 Mira `0.0.919` 已通过原生可访问性树完成登录后导航、工作区选择、只读运行停止、成员、事项、自动化、全景、应用、插件和模型设置观察。没有提交外部消息、连接外部服务或保存自动化。结果见 [`mira-product-analysis.md`](01-research/mira-product-analysis.md)。
 - **Inferred**　Mira 的单一协调助手、侧栏、聊天区、可收起详情区适合作为 Rakazo 的产品布局。
 - **Unverified**　Mira 的真实调度实现、手机端内部协议和生产数据模型没有被读取，也没有被当作事实复制。
 

@@ -1,47 +1,50 @@
-# 复跑 Mastra、AG-UI 和 assistant-ui 实验
+# 复跑一个助手的审批、执行与跨端恢复
 
-基线为 `a29605e4132b60d540d21d586c4d268e8b4e30ea`。记录日期为 2026 年 12 月 24 日。从仓库根目录执行以下命令。将 Node 26.15.1 放在 `PATH` 首位。实验直接依赖版本固定在 [package.json](package.json)。在首次安装后，npm 把传递依赖的版本记录在临时目录的锁文件中。
+实测日期为 2026 年 12 月 24 日，Rakazo 基线为 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`。这个隔离原型检查行为，不比较耗时。它没有改动产品、根依赖、数据库或 Always-on 台账。
+
+[EXP-02 运行与副作用](../EXP-02.md) · [EXP-03 事件与并行](../EXP-03.md) · [EXP-07 呈现与恢复](../EXP-07.md)
+
+## 运行
+
+在已安装仓库依赖的根目录，用 Node 26.15.1、npm 11.21.3 和仓库的 `tsx` 执行。首次 `npm ci` 从公开 npm 下载锁定的发布包。其余实验使用脚本模型与注入的传输，无须 API 进程、数据库、模型账户、密钥或外发。每次使用独立目录，避免覆盖另一次实验。
 
 ```sh
-export PATH=/opt/homebrew/bin:$PATH
-node --version
+set -eu
 probe=docs/super-agent/07-experiments/bridge
-scratch=.tmp/super-agent-design/bridge
-mkdir -p "$scratch"
-cp "$probe/package.json" "$probe/"*.mjs "$scratch/"
-npm install --prefix "$scratch" --ignore-scripts --no-audit --no-fund
-node "$scratch/mastra.mjs" > "$scratch/exp-02.json"
-node "$scratch/assistant-ui.mjs" > "$scratch/exp-03-07.json"
+mkdir -p .tmp/sa-audit/bridge
+scratch=$(mktemp -d .tmp/sa-audit/bridge/run.XXXXXXXX)
+cp "$probe/"*.mjs "$probe/package.json" "$probe/package-lock.json" "$scratch/"
+npm ci --prefix "$scratch" --ignore-scripts --no-audit --no-fund --maxsockets=2
+env -i PATH="$PATH" HOME="$PWD/$scratch" TMPDIR="$PWD/$scratch" node --import tsx "$scratch/run.mjs"
 diff -u "$probe/exp-02.json" "$scratch/exp-02.json"
 diff -u "$probe/exp-03-07.json" "$scratch/exp-03-07.json"
 ```
 
-依赖安装访问公开 npm。运行脚本使用本地模型、内存存储与注入的 fetch，无须模型账号、外部服务或 Rakazo API 进程。
+[主程序](run.mjs)按顺序运行所有正反例。应看到 `PASS EXP-02 EXP-03 EXP-07`，两次 `diff` 为空。若执行提前退出，以进程退出码和本次生成的两份文件为准。不要将上一次的文件当成本次结果。
 
-## EXP-02 运行归属和中断重试
+## 证据与边界
 
-执行基线已有的 Pi 审批和检查点测试。两份测试共 21 项通过。
+| 文件 | 实际调用 | 实验代替的部分 |
+| --- | --- | --- |
+| [运行记录](exp-02.json) | [PiAgentRuntime 与审批函数](rakazo.mjs)、[Mastra Agent、工具、工作流及其存储](mastra.mjs) | 模型只转发合成输入并取工具返回的摘要。存储行、接收端和回执用内存表示。 |
+| [事件和呈现记录](exp-03-07.json) | [EventSchema、EventEncoder、HttpAgent](ag-ui.mjs) 和 [React DOM、assistant-ui](assistant-ui.mjs) | 流数据以 13 字节分块送入注入的 fetch。设备是 jsdom 中两个 React 根，权限、命令和信号由夹具提供。 |
+| [发布记录](registry-checked.json) | [核对脚本](review-versions.mjs)比对 npm 元数据、本地包名、版本和锁文件完整性字段 | 复查日的 `latest` 可变化。实际运行版本由[锁文件](package-lock.json)固定。 |
+| [基线回归](pi-baseline.txt) | 现有两个 Vitest 文件，已去掉机器路径、时间和耗时 | 其中一份替换了 Pi Agent。独立的 `piTurn` 则直接运行 Pi Agent，只有模型传输和工具后端为替身。 |
+
+同一份 [package.json](package.json) 锁定 `@assistant-ui/react@0.15.46`，用 npm 别名 `assistant-ui-react-next` 安装同一包的 `0.16.0`。两者共享 React 19.2.0 和 `@assistant-ui/core@0.3.46`。这是同一传递依赖组合下的兼容性检查。
+
+## 独立复核
+
+从上节同一 shell 执行。版本复核访问公开 npm。记录中的时间与最新标签会随复查变化。回归只执行两份已有测试，不启动端到端套件。
 
 ```sh
-node_modules/.bin/vitest run \
+node "$scratch/review-versions.mjs" > "$scratch/registry-checked.json"
+env -i PATH="$PATH" HOME="$PWD/$scratch" TMPDIR="$PWD/$scratch" NO_COLOR=1 \
+  node_modules/.bin/vitest run --maxWorkers=2 --no-cache --reporter=verbose \
   packages/adapters/src/runs/executor/executor-approval-pi.test.ts \
-  packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts \
-  --reporter=dot
+  packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts
 ```
 
-[mastra.mjs](mastra.mjs) 用实际的 Mastra Agent 和 `createTool` 执行脚本模型发出的工具调用。两条分支均在工具已产生效果、上层步骤尚未完成时注入一次异常。
+## 实验中修正的问题
 
-| 路径 | 恢复后的工具调用 | 外部效果 |
-| --- | ---: | ---: |
-| Mastra workflow 暂停、读取快照、恢复并重试 | 2 | 2 |
-| Rakazo 持有运行，Mastra 执行一轮，接收方复用业务回执 | 2 | 1 |
-
-查看 [EXP-02 JSON](exp-02.json)。Mastra 的 `InMemoryStore` 验证重新取得同一运行并继续的行为。接收方回执表是进程内模拟。Rakazo 基线跑的是另一组现有故障场景。跨进程崩溃、真实数据库和接收方丢失回执的恢复能力需要独立证据。
-
-## EXP-03 和 EXP-07 事件、呈现和恢复读取
-
-[ag-ui.mjs](ag-ui.mjs) 用发布版 AG-UI SDK 编码并解析 SSE。正常序列保留助手文本、工具参数和回执。重复一条合法增量产生“更新更新完成”，调换两条合法增量产生“完成更新”。
-
-[assistant-ui.mjs](assistant-ui.mjs) 用实际 assistant-ui 和 React DOM 在 jsdom 渲染。两个独立根节点进入审批状态。设备 A 收到只有主题的变更信号后重新读取。设备 B 漏掉信号，模拟重连时读取同一个已提交版本。重复信号仍只有一张工具卡。权限撤销后的 403 清除设备 B 的内容。查看 [EXP-03/07 JSON](exp-03-07.json)。
-
-设备、授权、通知和存储均由内存模拟。实验验证 SDK 的实际呈现和解析，覆盖跨设备同步的客户端做法。真实浏览器、Electron、Expo、代理网络和生产通知订阅保留为产品集成验证项。
+一次复跑在进入工作流前以退出码 13 结束。注册函数用了 `async`，返回的 Workflow 带有用于连接步骤的 `.then` 方法，Promise 会把它当成可等待对象。改为[同步返回](mastra.mjs#L76)后，同一暂停步骤恢复为 `success`。另一次取消试验中，调用 `cancel()` 后立即放行工具，仍发生一次写入。这条反例保留在 `cancellation.race`，详见 [EXP-02](../EXP-02.md)。

@@ -38,9 +38,28 @@ export function verify(card, cwd = root) {
     ? ["test:integration", "--spec=" + card.test]
     : ["exec", "vitest", "run", card.test];
   assert.equal(card.command, ["pnpm", ...args].join(" "), "自测命令与测试类型不符");
+  const postgresUrl = card.pg ? process.env.RAKAZO_BOARD_POSTGRES_URL : undefined;
+  if (postgresUrl) {
+    const url = new URL(postgresUrl);
+    assert(
+      url.protocol === "postgres:" &&
+        url.hostname === "127.0.0.1" &&
+        url.port === "5541" &&
+        /^\/rakazo_[a-e]_[a-f0-9]{32}$/.test(url.pathname) &&
+        !url.search &&
+        !url.hash,
+      "使用共享 PostgreSQL 的独立测试库 rakazo_<代号>_<32位十六进制标识>",
+    );
+  }
   const result = spawnSync("pnpm", args, {
     cwd,
-    env: { ...process.env, CI: "1", NO_COLOR: "1", CI_POSTGRES_URL: "", VERIFY_PROVIDERS: "" },
+    env: {
+      ...process.env,
+      CI: "1",
+      NO_COLOR: "1",
+      CI_POSTGRES_URL: postgresUrl ?? "",
+      VERIFY_PROVIDERS: "",
+    },
     maxBuffer: 16 * 1024 * 1024,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

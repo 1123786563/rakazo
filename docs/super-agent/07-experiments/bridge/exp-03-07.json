@@ -4,95 +4,1118 @@
     "EXP-07"
   ],
   "protocol": {
-    "clean": {
-      "eventTypes": [
-        "RUN_STARTED",
-        "TEXT_MESSAGE_START",
-        "TEXT_MESSAGE_CONTENT",
-        "TEXT_MESSAGE_CONTENT",
-        "TEXT_MESSAGE_END",
-        "TOOL_CALL_START",
-        "TOOL_CALL_ARGS",
-        "TOOL_CALL_END",
-        "TOOL_CALL_RESULT",
-        "RUN_FINISHED"
-      ],
-      "text": "更新完成",
-      "toolCalls": [
-        {
-          "id": "tool-1",
-          "type": "function",
-          "function": {
-            "name": "record_effect",
-            "arguments": "{\"actionId\":\"fixture-action\"}"
-          }
+    "bytesPerChunk": 13,
+    "clean": [
+      {
+        "type": "RUN_STARTED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/1",
+          "seq": "1"
+        },
+        "threadId": "thread",
+        "runId": "run-1"
+      },
+      {
+        "type": "TOOL_CALL_START",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/2",
+          "seq": "2"
+        },
+        "toolCallId": "model-call-1",
+        "toolCallName": "record_effect",
+        "parentMessageId": "message/model-call-1"
+      },
+      {
+        "type": "TOOL_CALL_ARGS",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/3",
+          "seq": "3"
+        },
+        "toolCallId": "model-call-1",
+        "delta": "{\"title\":\"周报\"}"
+      },
+      {
+        "type": "TOOL_CALL_END",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/4",
+          "seq": "4"
+        },
+        "toolCallId": "model-call-1"
+      },
+      {
+        "type": "TOOL_CALL_RESULT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/5",
+          "seq": "5"
+        },
+        "messageId": "result/model-call-1",
+        "toolCallId": "model-call-1",
+        "content": "{\"receipt\":\"ack-1\",\"summary\":\"周报已存档\"}",
+        "role": "tool"
+      },
+      {
+        "type": "TEXT_MESSAGE_START",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/6",
+          "seq": "6"
+        },
+        "messageId": "text/model-call-1",
+        "role": "assistant"
+      },
+      {
+        "type": "TEXT_MESSAGE_CONTENT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/7",
+          "seq": "7"
+        },
+        "messageId": "text/model-call-1",
+        "delta": "周报"
+      },
+      {
+        "type": "TEXT_MESSAGE_CONTENT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/8",
+          "seq": "8"
+        },
+        "messageId": "text/model-call-1",
+        "delta": "已存档"
+      },
+      {
+        "type": "TEXT_MESSAGE_END",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/9",
+          "seq": "9"
+        },
+        "messageId": "text/model-call-1"
+      },
+      {
+        "type": "RUN_FINISHED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/10",
+          "seq": "10"
+        },
+        "threadId": "thread",
+        "runId": "run-1",
+        "outcome": {
+          "type": "success"
         }
-      ],
-      "toolResult": "{\"receipt\":\"effect-1\"}"
-    },
-    "duplicateDeltaText": "更新更新完成",
-    "outOfOrderText": "完成更新"
-  },
-  "approvalView": {
-    "version": 1,
-    "text": "请批准更新等待批准",
-    "toolCards": [
-      "等待批准"
-    ]
-  },
-  "signal": {
-    "topic": "goal.changed"
-  },
-  "beforeReconnect": {
-    "version": 1,
-    "text": "请批准更新等待批准",
-    "toolCards": [
-      "等待批准"
-    ]
-  },
-  "afterReconnect": {
-    "version": 2,
-    "text": "更新完成effect-1",
-    "toolCards": [
-      "effect-1"
-    ]
-  },
-  "duplicateSignalView": {
-    "version": 2,
-    "text": "更新完成effect-1",
-    "toolCards": [
-      "effect-1"
-    ]
-  },
-  "revokedView": {
-    "version": 0,
-    "text": "",
-    "toolCards": []
-  },
-  "authorizedReads": [
-    {
-      "device": "device-a",
-      "status": 200
-    },
-    {
-      "device": "device-b",
-      "status": 200
-    },
-    {
-      "device": "device-a",
-      "status": 200
-    },
-    {
-      "device": "device-b",
-      "status": 200
-    },
-    {
-      "device": "device-a",
-      "status": 200
-    },
-    {
-      "device": "device-b",
-      "status": 403
+      }
+    ],
+    "messages": [
+      {
+        "id": "message/model-call-1",
+        "role": "assistant",
+        "toolCalls": [
+          {
+            "id": "model-call-1",
+            "type": "function",
+            "function": {
+              "name": "record_effect",
+              "arguments": "{\"title\":\"周报\"}"
+            },
+            "metadata": {
+              "scope": "thread",
+              "runId": "run-1",
+              "eventId": "run-1/4",
+              "seq": "4"
+            }
+          }
+        ]
+      },
+      {
+        "id": "result/model-call-1",
+        "toolCallId": "model-call-1",
+        "role": "tool",
+        "content": "{\"receipt\":\"ack-1\",\"summary\":\"周报已存档\"}",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/5",
+          "seq": "5"
+        }
+      },
+      {
+        "id": "text/model-call-1",
+        "role": "assistant",
+        "content": "周报已存档",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/9",
+          "seq": "9"
+        }
+      }
+    ],
+    "duplicateDeltaText": "周报周报已存档",
+    "outOfOrderText": "已存档周报",
+    "replayedSeq": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "7",
+      "8",
+      "9",
+      "10"
+    ],
+    "reorderedSeq": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "8",
+      "7",
+      "9",
+      "10"
+    ],
+    "repairedText": "周报已存档",
+    "controls": {
+      "reversed": "gap",
+      "missing": "gap",
+      "conflict": "conflict",
+      "mixed": "scope",
+      "closed": "closed",
+      "cut": "incomplete"
     }
-  ]
+  },
+  "decodedByRoute": {
+    "pi": [
+      {
+        "id": "message/[\"pi-tool\",\"main\",\"model-call-1\"]",
+        "role": "assistant",
+        "toolCalls": [
+          {
+            "id": "[\"pi-tool\",\"main\",\"model-call-1\"]",
+            "type": "function",
+            "function": {
+              "name": "record_effect",
+              "arguments": "{\"title\":\"周报\"}"
+            },
+            "metadata": {
+              "scope": "thread",
+              "runId": "run-1",
+              "eventId": "run-1/4",
+              "seq": "4"
+            }
+          }
+        ]
+      },
+      {
+        "id": "result/[\"pi-tool\",\"main\",\"model-call-1\"]",
+        "toolCallId": "[\"pi-tool\",\"main\",\"model-call-1\"]",
+        "role": "tool",
+        "content": "{\"receipt\":\"ack-1\",\"summary\":\"周报已存档\"}",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/5",
+          "seq": "5"
+        }
+      },
+      {
+        "id": "text/[\"pi-tool\",\"main\",\"model-call-1\"]",
+        "role": "assistant",
+        "content": "周报已存档",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/9",
+          "seq": "9"
+        }
+      }
+    ],
+    "workflow": [
+      {
+        "id": "message/model-call-1",
+        "role": "assistant",
+        "toolCalls": [
+          {
+            "id": "model-call-1",
+            "type": "function",
+            "function": {
+              "name": "record_effect",
+              "arguments": "{\"title\":\"周报\"}"
+            },
+            "metadata": {
+              "scope": "thread",
+              "runId": "run-1",
+              "eventId": "run-1/4",
+              "seq": "4"
+            }
+          }
+        ]
+      },
+      {
+        "id": "result/model-call-1",
+        "toolCallId": "model-call-1",
+        "role": "tool",
+        "content": "{\"receipt\":\"ack-1\",\"summary\":\"周报已存档\"}",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/5",
+          "seq": "5"
+        }
+      },
+      {
+        "id": "text/model-call-1",
+        "role": "assistant",
+        "content": "周报已存档",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/9",
+          "seq": "9"
+        }
+      }
+    ],
+    "hybrid": [
+      {
+        "id": "message/model-call-1",
+        "role": "assistant",
+        "toolCalls": [
+          {
+            "id": "model-call-1",
+            "type": "function",
+            "function": {
+              "name": "record_effect",
+              "arguments": "{\"title\":\"周报\"}"
+            },
+            "metadata": {
+              "scope": "thread",
+              "runId": "run-1",
+              "eventId": "run-1/4",
+              "seq": "4"
+            }
+          }
+        ]
+      },
+      {
+        "id": "result/model-call-1",
+        "toolCallId": "model-call-1",
+        "role": "tool",
+        "content": "{\"receipt\":\"ack-1\",\"summary\":\"周报已存档\"}",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/5",
+          "seq": "5"
+        }
+      },
+      {
+        "id": "text/model-call-1",
+        "role": "assistant",
+        "content": "周报已存档",
+        "metadata": {
+          "scope": "thread",
+          "runId": "run-1",
+          "eventId": "run-1/9",
+          "seq": "9"
+        }
+      }
+    ]
+  },
+  "parallel": {
+    "events": [
+      {
+        "type": "RUN_STARTED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/1",
+          "seq": "1"
+        },
+        "threadId": "thread",
+        "runId": "branches"
+      },
+      {
+        "type": "SUBAGENT_STARTED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/2",
+          "seq": "2"
+        },
+        "subagentRunId": "a",
+        "name": "正文"
+      },
+      {
+        "type": "SUBAGENT_STARTED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/3",
+          "seq": "3"
+        },
+        "subagentRunId": "b",
+        "name": "附表"
+      },
+      {
+        "type": "TOOL_CALL_START",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/4",
+          "seq": "4"
+        },
+        "subagentRunId": "b",
+        "toolCallId": "b/same-call",
+        "toolCallName": "read_section",
+        "parentMessageId": "message/b/same-call"
+      },
+      {
+        "type": "TOOL_CALL_ARGS",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/5",
+          "seq": "5"
+        },
+        "subagentRunId": "b",
+        "toolCallId": "b/same-call",
+        "delta": "{\"title\":\"附表\"}"
+      },
+      {
+        "type": "TOOL_CALL_END",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/6",
+          "seq": "6"
+        },
+        "subagentRunId": "b",
+        "toolCallId": "b/same-call"
+      },
+      {
+        "type": "TOOL_CALL_RESULT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/7",
+          "seq": "7"
+        },
+        "subagentRunId": "b",
+        "messageId": "result/b/same-call",
+        "toolCallId": "b/same-call",
+        "content": "{\"receipt\":\"read-b\",\"summary\":\"附表已核对\"}",
+        "role": "tool"
+      },
+      {
+        "type": "TEXT_MESSAGE_START",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/8",
+          "seq": "8"
+        },
+        "subagentRunId": "b",
+        "messageId": "text/b/same-call",
+        "role": "assistant"
+      },
+      {
+        "type": "TEXT_MESSAGE_CONTENT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/9",
+          "seq": "9"
+        },
+        "subagentRunId": "b",
+        "messageId": "text/b/same-call",
+        "delta": "附表"
+      },
+      {
+        "type": "TEXT_MESSAGE_CONTENT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/10",
+          "seq": "10"
+        },
+        "subagentRunId": "b",
+        "messageId": "text/b/same-call",
+        "delta": "已核对"
+      },
+      {
+        "type": "TEXT_MESSAGE_END",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/11",
+          "seq": "11"
+        },
+        "subagentRunId": "b",
+        "messageId": "text/b/same-call"
+      },
+      {
+        "type": "SUBAGENT_FINISHED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/12",
+          "seq": "12"
+        },
+        "subagentRunId": "b",
+        "outcome": {
+          "type": "success"
+        }
+      },
+      {
+        "type": "TOOL_CALL_START",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/13",
+          "seq": "13"
+        },
+        "subagentRunId": "a",
+        "toolCallId": "a/same-call",
+        "toolCallName": "read_section",
+        "parentMessageId": "message/a/same-call"
+      },
+      {
+        "type": "TOOL_CALL_ARGS",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/14",
+          "seq": "14"
+        },
+        "subagentRunId": "a",
+        "toolCallId": "a/same-call",
+        "delta": "{\"title\":\"正文\"}"
+      },
+      {
+        "type": "TOOL_CALL_END",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/15",
+          "seq": "15"
+        },
+        "subagentRunId": "a",
+        "toolCallId": "a/same-call"
+      },
+      {
+        "type": "TOOL_CALL_RESULT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/16",
+          "seq": "16"
+        },
+        "subagentRunId": "a",
+        "messageId": "result/a/same-call",
+        "toolCallId": "a/same-call",
+        "content": "{\"receipt\":\"read-a\",\"summary\":\"正文已核对\"}",
+        "role": "tool"
+      },
+      {
+        "type": "TEXT_MESSAGE_START",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/17",
+          "seq": "17"
+        },
+        "subagentRunId": "a",
+        "messageId": "text/a/same-call",
+        "role": "assistant"
+      },
+      {
+        "type": "TEXT_MESSAGE_CONTENT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/18",
+          "seq": "18"
+        },
+        "subagentRunId": "a",
+        "messageId": "text/a/same-call",
+        "delta": "正文"
+      },
+      {
+        "type": "TEXT_MESSAGE_CONTENT",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/19",
+          "seq": "19"
+        },
+        "subagentRunId": "a",
+        "messageId": "text/a/same-call",
+        "delta": "已核对"
+      },
+      {
+        "type": "TEXT_MESSAGE_END",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/20",
+          "seq": "20"
+        },
+        "subagentRunId": "a",
+        "messageId": "text/a/same-call"
+      },
+      {
+        "type": "SUBAGENT_FINISHED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/21",
+          "seq": "21"
+        },
+        "subagentRunId": "a",
+        "outcome": {
+          "type": "success"
+        }
+      },
+      {
+        "type": "RUN_FINISHED",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/22",
+          "seq": "22"
+        },
+        "threadId": "thread",
+        "runId": "branches",
+        "outcome": {
+          "type": "success"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "id": "message/b/same-call",
+        "role": "assistant",
+        "toolCalls": [
+          {
+            "id": "b/same-call",
+            "type": "function",
+            "function": {
+              "name": "read_section",
+              "arguments": "{\"title\":\"附表\"}"
+            },
+            "metadata": {
+              "scope": "thread",
+              "runId": "branches",
+              "eventId": "branches/6",
+              "seq": "6"
+            }
+          }
+        ],
+        "subagentRunId": "b"
+      },
+      {
+        "id": "result/b/same-call",
+        "toolCallId": "b/same-call",
+        "role": "tool",
+        "content": "{\"receipt\":\"read-b\",\"summary\":\"附表已核对\"}",
+        "subagentRunId": "b",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/7",
+          "seq": "7"
+        }
+      },
+      {
+        "id": "text/b/same-call",
+        "role": "assistant",
+        "content": "附表已核对",
+        "subagentRunId": "b",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/11",
+          "seq": "11"
+        }
+      },
+      {
+        "id": "message/a/same-call",
+        "role": "assistant",
+        "toolCalls": [
+          {
+            "id": "a/same-call",
+            "type": "function",
+            "function": {
+              "name": "read_section",
+              "arguments": "{\"title\":\"正文\"}"
+            },
+            "metadata": {
+              "scope": "thread",
+              "runId": "branches",
+              "eventId": "branches/15",
+              "seq": "15"
+            }
+          }
+        ],
+        "subagentRunId": "a"
+      },
+      {
+        "id": "result/a/same-call",
+        "toolCallId": "a/same-call",
+        "role": "tool",
+        "content": "{\"receipt\":\"read-a\",\"summary\":\"正文已核对\"}",
+        "subagentRunId": "a",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/16",
+          "seq": "16"
+        }
+      },
+      {
+        "id": "text/a/same-call",
+        "role": "assistant",
+        "content": "正文已核对",
+        "subagentRunId": "a",
+        "metadata": {
+          "scope": "thread",
+          "runId": "branches",
+          "eventId": "branches/20",
+          "seq": "20"
+        }
+      }
+    ]
+  },
+  "cancelled": [
+    {
+      "type": "RUN_STARTED",
+      "metadata": {
+        "scope": "thread",
+        "runId": "cancel",
+        "eventId": "cancel/1",
+        "seq": "1"
+      },
+      "threadId": "thread",
+      "runId": "cancel"
+    },
+    {
+      "type": "RUN_FINISHED",
+      "metadata": {
+        "scope": "thread",
+        "runId": "cancel",
+        "eventId": "cancel/2",
+        "seq": "2"
+      },
+      "threadId": "thread",
+      "runId": "cancel",
+      "outcome": {
+        "type": "cancelled"
+      }
+    }
+  ],
+  "ui": {
+    "0.15.46": {
+      "paths": {
+        "pi": {
+          "version": "0",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "workflow": {
+          "version": "0",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "hybrid": {
+          "version": "0",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        }
+      },
+      "missingReceipt": "rejected",
+      "parallel": {
+        "version": "0",
+        "text": "已收回执附表已核对已收回执正文已核对",
+        "cards": [
+          [
+            "附表",
+            "read-b"
+          ],
+          [
+            "正文",
+            "read-a"
+          ]
+        ],
+        "buttons": 0
+      },
+      "stop": {
+        "version": "0",
+        "text": "已停止",
+        "cards": [],
+        "buttons": 0
+      },
+      "devices": {
+        "decisions": [
+          {
+            "id": "a",
+            "status": 409
+          },
+          {
+            "id": "b",
+            "status": 200
+          },
+          {
+            "id": "a",
+            "status": 409
+          },
+          {
+            "id": "b",
+            "status": 403
+          }
+        ],
+        "reads": [
+          {
+            "id": "a",
+            "trigger": "initial",
+            "status": 200
+          },
+          {
+            "id": "b",
+            "trigger": "initial",
+            "status": 200
+          },
+          {
+            "id": "a",
+            "trigger": "goal.changed",
+            "status": 200
+          },
+          {
+            "id": "b",
+            "trigger": "reconnect",
+            "status": 200
+          },
+          {
+            "id": "a",
+            "trigger": "goal.changed",
+            "status": 200
+          },
+          {
+            "id": "b",
+            "trigger": "foreground",
+            "status": 403
+          }
+        ],
+        "interrupt": {
+          "type": "interrupt",
+          "interrupts": [
+            {
+              "id": "preview-1",
+              "reason": "approval",
+              "message": "周报"
+            }
+          ]
+        },
+        "before": {
+          "version": "9007199254740992",
+          "text": "批准存档周报",
+          "cards": [],
+          "buttons": 1
+        },
+        "round": {
+          "states": [
+            "suspended",
+            "success"
+          ],
+          "effects": [
+            "action-1"
+          ],
+          "turn": {
+            "call": {
+              "id": "model-call-1",
+              "name": "record_effect",
+              "args": {
+                "actionId": "action-1",
+                "title": "周报"
+              }
+            },
+            "result": {
+              "receipt": "ack-1",
+              "summary": "周报已存档"
+            },
+            "text": "周报已存档"
+          }
+        },
+        "stream": {
+          "version": "9007199254740992",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "signal": {
+          "topic": "goal.changed"
+        },
+        "beforeReconnect": {
+          "version": "9007199254740992",
+          "text": "批准存档周报",
+          "cards": [],
+          "buttons": 1
+        },
+        "reconnected": {
+          "version": "9007199254740993",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "duplicate": "discard",
+        "stale": "discard",
+        "wrongScope": "discard",
+        "late": "obsolete",
+        "revoked": {
+          "version": "0",
+          "text": "",
+          "cards": [],
+          "buttons": 0
+        }
+      }
+    },
+    "0.16.0": {
+      "paths": {
+        "pi": {
+          "version": "0",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "workflow": {
+          "version": "0",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "hybrid": {
+          "version": "0",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        }
+      },
+      "missingReceipt": "rejected",
+      "parallel": {
+        "version": "0",
+        "text": "已收回执附表已核对已收回执正文已核对",
+        "cards": [
+          [
+            "附表",
+            "read-b"
+          ],
+          [
+            "正文",
+            "read-a"
+          ]
+        ],
+        "buttons": 0
+      },
+      "stop": {
+        "version": "0",
+        "text": "已停止",
+        "cards": [],
+        "buttons": 0
+      },
+      "devices": {
+        "decisions": [
+          {
+            "id": "a",
+            "status": 409
+          },
+          {
+            "id": "b",
+            "status": 200
+          },
+          {
+            "id": "a",
+            "status": 409
+          },
+          {
+            "id": "b",
+            "status": 403
+          }
+        ],
+        "reads": [
+          {
+            "id": "a",
+            "trigger": "initial",
+            "status": 200
+          },
+          {
+            "id": "b",
+            "trigger": "initial",
+            "status": 200
+          },
+          {
+            "id": "a",
+            "trigger": "goal.changed",
+            "status": 200
+          },
+          {
+            "id": "b",
+            "trigger": "reconnect",
+            "status": 200
+          },
+          {
+            "id": "a",
+            "trigger": "goal.changed",
+            "status": 200
+          },
+          {
+            "id": "b",
+            "trigger": "foreground",
+            "status": 403
+          }
+        ],
+        "interrupt": {
+          "type": "interrupt",
+          "interrupts": [
+            {
+              "id": "preview-1",
+              "reason": "approval",
+              "message": "周报"
+            }
+          ]
+        },
+        "before": {
+          "version": "9007199254740992",
+          "text": "批准存档周报",
+          "cards": [],
+          "buttons": 1
+        },
+        "round": {
+          "states": [
+            "suspended",
+            "success"
+          ],
+          "effects": [
+            "action-1"
+          ],
+          "turn": {
+            "call": {
+              "id": "model-call-1",
+              "name": "record_effect",
+              "args": {
+                "actionId": "action-1",
+                "title": "周报"
+              }
+            },
+            "result": {
+              "receipt": "ack-1",
+              "summary": "周报已存档"
+            },
+            "text": "周报已存档"
+          }
+        },
+        "stream": {
+          "version": "9007199254740992",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "signal": {
+          "topic": "goal.changed"
+        },
+        "beforeReconnect": {
+          "version": "9007199254740992",
+          "text": "批准存档周报",
+          "cards": [],
+          "buttons": 1
+        },
+        "reconnected": {
+          "version": "9007199254740993",
+          "text": "已收回执周报已存档",
+          "cards": [
+            [
+              "周报",
+              "ack-1"
+            ]
+          ],
+          "buttons": 0
+        },
+        "duplicate": "discard",
+        "stale": "discard",
+        "wrongScope": "discard",
+        "late": "obsolete",
+        "revoked": {
+          "version": "0",
+          "text": "",
+          "cards": [],
+          "buttons": 0
+        }
+      }
+    }
+  }
 }

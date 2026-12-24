@@ -105,6 +105,12 @@ export function transition(plan, state, request, members = initialMembers()) {
   const cardHash = hash(card.text);
   const claiming = op === "claim";
   if (prev.fallback) assert(op !== "accept", "独立审核只负责本地复核");
+  if (op === "rebase-spec") {
+    assert.equal(actor, "PLAN", "规格重基线只能由计划协调者执行");
+    assert.equal(prev.status, "blocked", "只有阻塞卡可以重基线");
+    assert(detail(note), "规格重基线必须说明原因");
+    return { ...prev, actor, op, rev: rev + 1, cardHash, note, at: undefined };
+  }
   if (["submit", "review-local", "accept"].includes(op)) {
     assert(!missingDependencies(plan, state, card).length, "前置已退回或提交变化");
     for (const key of plan.ancestors.get(id)) {
@@ -115,7 +121,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     for (const [key, head] of Object.entries(prev.inputs ?? {}))
       assert.equal(developmentHead(state.get(key)), head, "前置提交变化，需重新集成 " + key);
   }
-  if (!claiming) {
+  if (!claiming && op !== "rebase-spec") {
     assert.equal(prev.cardHash, cardHash, id + " 卡片已变，请用原规格核对");
     const reviewing = ["accept", "review-local", "reject", "release"].includes(op);
     assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");

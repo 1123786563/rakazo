@@ -95,6 +95,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         "submit",
         "accept",
         "review-local",
+        "rebase-spec",
         "add",
         "sync",
       ].includes(op),
