@@ -63,6 +63,15 @@ const plain = (value) =>
   !/[\r\n`<>]|\]\(|\b(?:TODO|TBD|FIXME)\b/.test(
     value.replaceAll("→", "").replaceAll(" > ", "").replaceAll(" < ", ""),
   );
+const regressionFiles = {
+  A03: "packages/db/src/goals/schema-goal.postgres.test.ts",
+  C01: "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts",
+};
+function suite(test) {
+  const pg = test.endsWith(".postgres.test.ts");
+  const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
+  return { test, pg, command };
+}
 export function compile(input, extension = false) {
   assert(input && typeof input === "object" && !Array.isArray(input), "任务必须是一个 JSON 对象");
   const { id, number, lane, costs, deps, writes, test } = input;
@@ -139,7 +148,7 @@ export function compile(input, extension = false) {
       /\.test\.tsx?$/.test(test),
     id + " 指定安全的测试文件",
   );
-  const pg = test.endsWith(".postgres.test.ts");
+  const { pg, command } = suite(test);
   assert(!test.includes(".postgres.") || pg, id + " 数据库用例必须使用 .postgres.test.ts");
   assert(
     suites.some((pattern) => matchesGlob(test, pattern)),
@@ -176,13 +185,10 @@ export function compile(input, extension = false) {
     );
     return { file: value.slice(1), add: value[0] === "+" };
   });
-  // A new RunTrigger must be classified by the existing exhaustive privacy test.
-  // Retain the original claim identity. The extra suite is pinned by the submission snapshot.
-  const regression =
-    id === "C01" ? "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts" : undefined;
+  // The companion suite participates in both the write lock and the submission snapshot.
+  const regression = regressionFiles[id];
   const files = [...scope.map((s) => s.file), test, ...(regression ? [regression] : [])];
   assert(new Set(files).size === files.length, id + " 重复的文件路径");
-  const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
   return {
     ...spec,
     spec,
@@ -193,6 +199,7 @@ export function compile(input, extension = false) {
     pg,
     command,
     regression,
+    regressionSuite: regression && suite(regression),
     extension,
   };
 }
@@ -323,7 +330,12 @@ export function preflight(plan, only) {
       assert(Object.keys(record).length, c.id + " 缺少对照结果");
       evidence.add(c.evidence);
     }
-    if (c.regression) assert(existsSync(join(root, c.regression)), c.id + " 缺少配套回归文件");
+    if (c.regression)
+      assert(
+        existsSync(join(root, c.regression)) ||
+          [...plan.ancestors.get(c.id)].some((id) => plan.map.get(id).test === c.regression),
+        c.id + " 缺少配套回归文件或前置 " + c.regression,
+      );
     for (const { file, add } of c.scope) {
       const upstream = [...plan.ancestors.get(c.id)].some((d) =>
         plan.map.get(d).scope.some((s) => s.add && s.file === file),

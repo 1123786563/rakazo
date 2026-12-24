@@ -1,0 +1,258 @@
+{
+  "source": "A02 review r5",
+  "head": "765370df19eb7dc81d60fd61e084458f6017a6ed",
+  "vitest": "5.1.2",
+  "suite": "packages/db/src/goals/schema-goal.postgres.test.ts",
+  "clean": {
+    "tests": 11,
+    "failed": 0,
+    "skipped": 0
+  },
+  "summary": {
+    "variants": 25,
+    "testsFailed": 19,
+    "includingTimeouts": 2,
+    "cleanupOnly": [
+      "m16_space_fk_setnull"
+    ],
+    "survived": [
+      "m12_thread_not_member_chat",
+      "m15_owner_fk_setnull",
+      "m18_default_generation_2",
+      "m19_default_checkpoint_1",
+      "m25_drop_index"
+    ],
+    "probed": 12
+  },
+  "variants": [
+    {
+      "mutation": "m01_disable_trigger",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 8 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 8 failed | 5 passed (13)"
+      }
+    },
+    {
+      "mutation": "m02_drop_unique",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 10 passed (13)"
+      }
+    },
+    {
+      "mutation": "m03_drop_system_policy",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 11 failed (11)",
+        "errors": 1,
+        "timeout": true
+      }
+    },
+    {
+      "mutation": "m04_add_tenant_policy",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 10 passed (13)"
+      }
+    },
+    {
+      "mutation": "m05_trigger_no_thread_update",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m06_no_shortcut",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 8 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 2 failed | 11 passed (13)"
+      }
+    },
+    {
+      "mutation": "m07_membership_only",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 2 failed | 9 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 8 failed | 5 passed (13)"
+      }
+    },
+    {
+      "mutation": "m08_thread_only",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 5 failed | 6 passed (11)"
+      }
+    },
+    {
+      "mutation": "m09_shortcut_ignores_membership",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m10_shortcut_ignores_space",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m11_shortcut_ignores_owner",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m12_thread_not_member_chat",
+      "card": {
+        "files": "Test Files 1 passed (1)",
+        "tests": "Tests 11 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 2 failed | 11 passed (13)"
+      }
+    },
+    {
+      "mutation": "m13_thread_fk_cascade",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 8 passed (11)"
+      }
+    },
+    {
+      "mutation": "m14_bot_fk_cascade",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 2 failed | 9 passed (11)"
+      }
+    },
+    {
+      "mutation": "m15_owner_fk_setnull",
+      "card": {
+        "files": "Test Files 1 passed (1)",
+        "tests": "Tests 11 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 12 passed (13)"
+      }
+    },
+    {
+      "mutation": "m16_space_fk_setnull",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 11 passed (11)",
+        "cleanupError": true
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 12 passed (13)",
+        "cleanupError": true
+      }
+    },
+    {
+      "mutation": "m17_drop_checks",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m18_default_generation_2",
+      "card": {
+        "files": "Test Files 1 passed (1)",
+        "tests": "Tests 11 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 12 passed (13)"
+      }
+    },
+    {
+      "mutation": "m19_default_checkpoint_1",
+      "card": {
+        "files": "Test Files 1 passed (1)",
+        "tests": "Tests 11 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 12 passed (13)"
+      }
+    },
+    {
+      "mutation": "m20_unique_per_space",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m21_unique_per_owner",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      }
+    },
+    {
+      "mutation": "m22_drop_thread_fk",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 8 passed (11)"
+      }
+    },
+    {
+      "mutation": "m23_revoke_app",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 11 failed (11)",
+        "errors": 1,
+        "timeout": true
+      }
+    },
+    {
+      "mutation": "m24_disable_rls",
+      "card": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 10 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 3 failed | 10 passed (13)"
+      }
+    },
+    {
+      "mutation": "m25_drop_index",
+      "card": {
+        "files": "Test Files 1 passed (1)",
+        "tests": "Tests 11 passed (11)"
+      },
+      "probe": {
+        "files": "Test Files 1 failed (1)",
+        "tests": "Tests 1 failed | 12 passed (13)"
+      }
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   remainingWork,
   teamPreview,
   transition,
+  validateRun,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
 import {
   bookPath,
@@ -65,7 +66,7 @@ const result = (card) => ({
     ? {
         regression: result({
           id: card.regression,
-          command: "pnpm exec vitest run " + card.regression,
+          command: card.regressionSuite.command,
         }),
       }
     : {}),
@@ -438,7 +439,7 @@ test("the trigger change must update and pass the exhaustive tool history policy
         card,
         card.files.filter((f) => f !== card.regression),
       ),
-    /穷举/,
+    /配套回归/,
   );
   const state = new Map();
   const claim = transition(plan, state, { op: "claim", actor: "C", id: "C01", rev: 0 });
@@ -464,6 +465,31 @@ test("the trigger change must update and pass the exhaustive tool history policy
     /正反例/,
   );
   assert.equal(transition(plan, state, submit).status, "review");
+});
+
+test("owner read policy must update and rerun the preceding schema suite on PostgreSQL", () => {
+  const card = plan.map.get("A03");
+  const schema = plan.map.get("A02").test;
+  assert.equal(card.regression, schema);
+  assert.equal(card.regressionSuite.pg, true);
+  assert.equal(card.regressionSuite.command, "pnpm test:integration --spec=" + schema);
+  assert.throws(
+    () =>
+      validateScope(
+        card,
+        card.files.filter((file) => file !== schema),
+      ),
+    /配套回归/,
+  );
+  validateScope(card, card.files);
+  const run = result(card);
+  for (const patch of [{ command: "pnpm exec vitest run " + schema }, { skipped: 1 }, { exit: 1 }])
+    assert.throws(() => validateRun(card, { ...run, regression: { ...run.regression, ...patch } }));
+  validateRun(card, run);
+  assert.throws(
+    () => preflight(plan, { ...card, regression: "packages/db/src/missing.postgres.test.ts" }),
+    /配套回归/,
+  );
 });
 
 test("handoff ignores unrelated claims and preserves rejection details after local review", (t) => {

@@ -192,8 +192,7 @@ export function validateRun(card, run) {
     "必须通过本卡正反例，失败、漏跑、跳过均不能交付",
   );
   assert(digest(run.files) && digest(run.output), "缺少文件或测试输出摘要");
-  if (card.regression)
-    validateRun({ command: "pnpm exec vitest run " + card.regression }, run.regression);
+  if (card.regression) validateRun(card.regressionSuite, run.regression);
 }
 
 export function validateReview(card, review, local = false) {

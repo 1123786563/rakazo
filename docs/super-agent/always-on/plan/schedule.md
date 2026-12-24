@@ -95,6 +95,7 @@
 - `packages/db/src/database/row-security.ts`　[A02](../08-tasks/database/TASK-0008.md)、[A04](../08-tasks/database/TASK-0016.md)、[A05](../08-tasks/database/TASK-0021.md)、[A06](../08-tasks/database/TASK-0026.md)、[A07](../08-tasks/database/TASK-0031.md)、[A08](../08-tasks/database/TASK-0035.md)、[A09](../08-tasks/database/TASK-0042.md)、[A10](../08-tasks/database/TASK-0046.md)、[A11](../08-tasks/database/TASK-0060.md)、[A12](../08-tasks/database/TASK-0070.md)、[A13](../08-tasks/database/TASK-0078.md)
 - `packages/db/src/goals/control.postgres.test.ts`　[A22](../08-tasks/backend/TASK-0074.md)、[A23](../08-tasks/backend/TASK-0082.md)、[A24](../08-tasks/backend/TASK-0090.md)
 - `packages/db/src/goals/control.ts`　[A22](../08-tasks/backend/TASK-0074.md)、[A23](../08-tasks/backend/TASK-0082.md)、[A24](../08-tasks/backend/TASK-0090.md)
+- `packages/db/src/goals/schema-goal.postgres.test.ts`　[A02](../08-tasks/database/TASK-0008.md)、[A03](../08-tasks/database/TASK-0011.md)
 - `packages/db/src/goals/settle.ts`　[D09](../08-tasks/database/TASK-0096.md)、[D10](../08-tasks/database/TASK-0104.md)
 - `packages/db/src/index.ts`　[A15](../08-tasks/database/TASK-0039.md)、[B10](../08-tasks/database/TASK-0051.md)、[C09](../08-tasks/database/TASK-0057.md)、[A26](../08-tasks/backend/TASK-0106.md)
 - `packages/db/src/threads/thread-ask.ts`　[C23](../08-tasks/database/TASK-0052.md)、[C25](../08-tasks/database/TASK-0099.md)、[C26](../08-tasks/database/TASK-0108.md)

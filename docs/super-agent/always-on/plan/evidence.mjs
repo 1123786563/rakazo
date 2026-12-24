@@ -62,14 +62,7 @@ export function verify(card, cwd = root, pgOwner) {
   }
   const passed = countPassed(result.stdout);
   const regression = card.regression
-    ? verify(
-        {
-          files: [card.regression],
-          test: card.regression,
-          command: "pnpm exec vitest run " + card.regression,
-        },
-        cwd,
-      )
+    ? verify({ ...card.regressionSuite, files: [card.regression] }, cwd, pgOwner)
     : null;
   assert.equal(files, workspaceFiles(card, cwd), "测试期间卡内文件发生变化");
   return {
@@ -93,7 +86,8 @@ export function git(cwd, ...args) {
 
 export function validateScope(card, files) {
   assert(files.includes(card.test), "差异中缺少本卡测试");
-  if (card.regression) assert(files.includes(card.regression), "缺少触发器隐私穷举测试变更");
+  if (card.regression)
+    assert(files.includes(card.regression), "缺少配套回归变更 " + card.regression);
   if (card.scope.length)
     assert(
       card.scope.some((s) => files.includes(s.file)),

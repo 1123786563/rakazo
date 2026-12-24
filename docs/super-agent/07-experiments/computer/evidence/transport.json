@@ -1,8 +1,6 @@
 {
   "uid": 1000,
-  "interfaces": [
-    "lo"
-  ],
+  "interfaces": ["lo"],
   "health": 204,
   "init": 204,
   "command": {

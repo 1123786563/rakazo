@@ -6,7 +6,7 @@
     "git": "git version 2.54.0 (Apple Git-157)",
     "vitest": "5.1.2"
   },
-  "plan": "72b42991eceaeb12d8e96b0d62f472ddd13b39dd648c3aed7b1ab2717d49264b",
+  "plan": "696e283f21dc97a011980409241fbf3444a8a8d6ce3526179829901e3df83e12",
   "synthetic": true,
   "ci": "manual assertion fixture, no remote run",
   "initial": ["A01", "B01", "C01", "D01", "E01"],
@@ -159,28 +159,28 @@
     "requests": [
       {
         "name": "same",
+        "id": "X0181",
+        "added": false
+      },
+      {
+        "name": "new-a",
         "id": "X0183",
         "added": true
       },
       {
-        "name": "new-a",
+        "name": "same",
+        "id": "X0181",
+        "added": false
+      },
+      {
+        "name": "new-b",
         "id": "X0182",
         "added": true
       },
       {
         "name": "same",
-        "id": "X0183",
-        "added": false
-      },
-      {
-        "name": "new-b",
         "id": "X0181",
         "added": true
-      },
-      {
-        "name": "same",
-        "id": "X0183",
-        "added": false
       }
     ],
     "unique": 3,

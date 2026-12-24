@@ -1,0 +1,22 @@
+{
+  "uncoordinated": {
+    "consumers": 2,
+    "refreshes": 2,
+    "outcomes": ["connection_not_found", "success"],
+    "identityPreserved": true,
+    "scopes": ["read"]
+  },
+  "withResourceLock": {
+    "consumers": 2,
+    "refreshes": 1,
+    "outcomes": ["success", "success"],
+    "identityPreserved": true,
+    "scopes": ["read"]
+  },
+  "claims": {
+    "concurrent": ["acquired", "in_progress"],
+    "replay": "completed",
+    "changedPayload": "conflict",
+    "afterExpiry": "acquired"
+  }
+}

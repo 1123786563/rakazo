@@ -304,7 +304,11 @@ export function renderCard(plan, c) {
       ? [
           "| " +
             code(c.regression) +
-            " | 扩展 | 在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。 |",
+            " | 扩展 | " +
+            (c.id === "A03"
+              ? "只更新策略上线前的本人不可读断言，保留无身份、越权和写入拒绝检查。"
+              : "在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。") +
+            " |",
         ]
       : []),
     "",
@@ -325,7 +329,7 @@ export function renderCard(plan, c) {
       code(c.test) +
       " 写出能反映本卡风险的失败断言。",
     ...todo.map((sentence, i) => i + 2 + ". " + sentence + "。"),
-    ...(c.regression
+    ...(c.id === "C01"
       ? [
           "   - 范围补遗　检查 " +
             rootLink(repo, c.regression + "#L265", "触发器穷举表") +
@@ -395,7 +399,13 @@ export function renderCard(plan, c) {
     "从仓库根执行。现在可运行任务预检。",
     "",
     "```sh",
-    command + " check " + c.id,
+    ...(c.pg
+      ? [
+          "shared=$(git rev-parse --path-format=absolute --git-common-dir)",
+          'plan="$(dirname "$shared")/docs/super-agent/always-on/plan"',
+          'RAKAZO_BOARD_WORKTREE=1 node "$plan/board.mjs" check ' + c.id,
+        ]
+      : [command + " check " + c.id]),
     "```",
     "",
     "实现后再运行以下命令。预检不能代替这些行为测试。",
@@ -404,9 +414,20 @@ export function renderCard(plan, c) {
     ...(migration || c.regression
       ? ["(cd packages/db && node node_modules/prisma/build/index.js generate)"]
       : []),
-    c.command,
-    ...(c.regression ? ["pnpm exec vitest run " + c.regression] : []),
-    command + " verify " + c.id,
+    ...(c.pg
+      ? [
+          "# me 使用领取人代号，复核时使用简报的 pgOwner。沿用上方 plan。",
+          "# verify 在共享容器的临时库中执行下列命令",
+          "# " + c.command,
+          ...(c.regression ? ["# " + c.regressionSuite.command] : []),
+          'RAKAZO_BOARD_WORKTREE=1 node "$plan/agents/pg.mjs" "$me" run node "$plan/board.mjs" verify ' +
+            c.id,
+        ]
+      : [
+          c.command,
+          ...(c.regression ? [c.regressionSuite.command] : []),
+          command + " verify " + c.id,
+        ]),
     "```",
     "",
     "## 11. 验收标准",
@@ -415,7 +436,11 @@ export function renderCard(plan, c) {
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
     ...(c.regression
-      ? ["- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。"]
+      ? [
+          c.id === "A03"
+            ? "- [ ] 本卡和 A02 两套数据库测试分别通过。对独立目标核实本人读一行、同空间其他成员与空身份读零行，请求角色不能写入。不得依赖其他测试留下的行数。"
+            : "- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。",
+        ]
       : []),
     "- [ ] 故障对照能复现错误，恢复后指定文件至少两条行为用例通过，无跳过，无范围外变更。",
     "- [ ] " +

@@ -39,3 +39,23 @@ bash docs/super-agent/07-experiments/connector/replay.sh "$assets" "$bridge"
 **推断**是采用[服务端受限调用](../04-integrations/open-connector.md)。明确选择稳定连接和批准版本，保留原幂等键、请求摘要、执行号与可独立核查的回执。写入超时后进入待核对。超过网关[去重窗口](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/actions/action-idempotency.ts)时，先按业务凭证查单。未确认原请求没有生效前不重发。回调按[已有来源信封](../always-on/interfaces.md)交给同一收件流程。
 
 **尚未验证**包括真实 SaaS OAuth 同意和撤销、第三方签名投递、跨副本令牌轮换、生产 PostgreSQL 与容器部署、真实模型工具选择、三端同时批准的事务和用户可见回执。没有外发消息或创建 PostgreSQL 实例。
+
+## 增补对照　两个进程和真实 PostgreSQL
+
+**两轮结果一致。** [探针](connector/replicas.mjs)在两次独立临时库中执行上游 PostgreSQL 迁移，通过 PostgresRuntimeDatabase 各自打开连接池。两个 Node 子进程分别运行同一版本的 CredentialResolver 和 OAuthCredentialRefreshService，用同步点确保都已读到旧版本。颁发端响应是进程内替身，连接和授权数据均为合成。没有生产账号、外部令牌或真实 SaaS 轮换。
+
+| 场景 | 观察 | 影响 |
+| --- | --- | --- |
+| 无资源协调 | 两次刷新，一方成功，另一方收到 connection_not_found。新授权身份保持，权限缩窄到 read | 数据库防止了过时结果覆盖，但没有减少发给颁发端的两次请求 |
+| 针对同一绑定加 PG 会话锁，并在拿锁后重读 | 两个消费者成功，刷新一次，缩窄后的权限仍正确 | 只有所有刷新入口都经过该协调点才可采用。实验锁用常量代表唯一测试绑定，生产按租户和连接实例分开，在独立连接中限时持有，断开释放 |
+| 两个池争同一动作 | 一方 acquired，一方 in_progress。完成后相同输入为 completed，改变请求为 conflict，过期后再次 acquired | 确认网关时间窗以外仍需 Rakazo 的持久效果记录 |
+
+首次查回试验收据时因合成成功响应缺少 meta 被上游拒绝。补齐 success、message、data、meta 后才完成两轮。该项实际调用上游存储和刷新服务，没有启动两个完整 HTTP 网关或真实授权端。不能据此承诺生产多副本已安全。旧记录中的单 SQLite 服务、SDK 自动重试和生产授权缺口继续保留。[两轮原始计数](connector/evidence/replicas.json)。
+
+准备 [connector 独立检出](connector/README.md)与既有本地 PostgreSQL 后，在仓库根执行。只使用一次性 H 库。
+
+```sh
+x=docs/super-agent/07-experiments
+node "$x/postgres/shared.mjs" H node --import tsx "$x/connector/replicas.mjs" "$source_dir" > .tmp/sa-replicas.json
+node "$x/verify-json.mjs" "$x/connector/evidence/replicas.json" .tmp/sa-replicas.json
+```

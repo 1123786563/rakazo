@@ -47,7 +47,9 @@ function info(c) {
     title: c.title,
     minutes: c.minutes,
     file: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
-    ...(c.regression ? { requiredRegression: c.regression } : {}),
+    ...(c.regression
+      ? { requiredRegression: c.regression, regressionCommand: c.regressionSuite.command }
+      : {}),
   };
 }
 async function main([op = "status", actor, id, version, arg, ...extra]) {
@@ -203,6 +205,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         files: card.files,
         command: card.command,
         regression: card.regression,
+        regressionCommand: card.regressionSuite?.command,
         task: renderCard(plan, card),
         instruction:
           "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",

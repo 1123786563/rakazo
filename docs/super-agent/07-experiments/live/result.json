@@ -47,27 +47,8 @@
       "text": "{\"sources\":[\"A\",\"B\",\"C\"],\"report\":true,\"notify\":true}"
     }
   ],
-  "wire": [
-    [
-      "system",
-      "user"
-    ],
-    [
-      "system",
-      "user",
-      "assistant",
-      "tool"
-    ]
-  ],
-  "piEvents": [
-    "usage",
-    "progress",
-    "tool",
-    "progress",
-    "usage",
-    "text",
-    "done"
-  ],
+  "wire": [["system", "user"], ["system", "user", "assistant", "tool"]],
+  "piEvents": ["usage", "progress", "tool", "progress", "usage", "text", "done"],
   "peak": 3,
   "reads": 3,
   "missing": "clarify",
@@ -81,23 +62,8 @@
   "recoveryRuns": 1,
   "emptySecondPass": true,
   "idleModelCalls": 0,
-  "plan": [
-    [
-      "A",
-      "B",
-      "C"
-    ],
-    [
-      "verify"
-    ],
-    [
-      "send"
-    ]
-  ],
-  "days": [
-    7,
-    8
-  ],
+  "plan": [["A", "B", "C"], ["verify"], ["send"]],
+  "days": [7, 8],
   "digest": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
   "result": {
     "receipt": "demo-private-inbox-v1",
@@ -106,12 +72,7 @@
   "browser": {
     "version": "0",
     "text": "已收回执已核验三份资料。间隔为 7 天、8 天。报告已保存，站内已收件。",
-    "cards": [
-      [
-        "三份产品更新",
-        "demo-private-inbox-v1"
-      ]
-    ],
+    "cards": [["三份产品更新", "demo-private-inbox-v1"]],
     "buttons": 0
   }
 }
