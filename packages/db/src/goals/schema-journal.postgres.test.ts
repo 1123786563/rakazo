@@ -207,6 +207,8 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
     // Two decisions at one revision, written out of key order.
     await system.goalJournal.create({ data: decision(paged, "k4-b", 4n, "running") });
     await system.goalJournal.create({ data: decision(paged, "k4-a", 4n, "waiting_input") });
+    // A revision past 32 bits, which the counter of a long-lived goal will reach.
+    await system.goalJournal.create({ data: decision(paged, "k5", 2n ** 33n, "running") });
     const page = (after?: string) =>
       runAsSystem(reason, () =>
         owner.prisma.goalJournal.findMany({
@@ -226,11 +228,15 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
       { commandKey: "k4-a", revision: 4n, disposition: "waiting_input" },
       { commandKey: "k4-b", revision: 4n, disposition: "running" },
     ]);
+    expect(await page("k4-b")).toEqual([
+      { commandKey: "k5", revision: 2n ** 33n, disposition: "running" },
+    ]);
     expect(await storedReceipts({ goalId: paged })).toEqual([
       expect.objectContaining(first),
       expect.objectContaining({ commandKey: "k2", revision: 3n, disposition: "idle" }),
       expect.objectContaining({ commandKey: "k4-a" }),
       expect.objectContaining({ commandKey: "k4-b" }),
+      expect.objectContaining({ commandKey: "k5" }),
     ]);
 
     const indexes = await owner.prisma.$queryRaw<Array<{ indexdef: string }>>`
@@ -257,15 +263,17 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
       ),
     ).rejects.toThrow(/append-only/);
 
-    expect(await storedReceipts({ goalId: adaGoal })).toEqual([
-      expect.objectContaining({ commandKey: "k1", revision: 2n, disposition: "paused" }),
-      expect.objectContaining({ commandKey: "k2" }),
-    ]);
+    expect(
+      await runAsSystem(reason, () =>
+        owner.prisma.goalJournal.findUnique({ where: key(adaGoal, "k1") }),
+      ),
+    ).toMatchObject({ revision: 2n, disposition: "paused", inputHash: "hash-k1" });
   });
 
   it("refuses to rewrite or remove a receipt, whoever tries", async () => {
     const where = key(adaGoal, "k1");
     const data = { disposition: "stopped" };
+    const before = await storedCount(adaGoal);
     const first = () =>
       runAsSystem(reason, () =>
         owner.prisma.goalJournal.findUnique({
@@ -281,6 +289,7 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
 
     // No policy covers UPDATE or DELETE, so the request role and a system context on the
     // runtime login both reach no row, whether they go through the client or straight to SQL.
+    // An upsert that finds the row stops at that policy instead of rewriting it.
     await expect(
       runAsTenant(as(ada), () => prisma.goalJournal.update({ where, data })),
     ).rejects.toSatisfy(isRecordNotFound);
@@ -292,7 +301,7 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
           update: data,
         }),
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/violates row-level security policy/);
     expect(await runAsTenant(as(ada), () => stop(prisma))).toBe(0);
     expect(await runAsTenant(as(ada), () => removeAll(prisma))).toEqual({ count: 0 });
     expect(await runAsSystem(reason, () => stop(prisma))).toBe(0);
@@ -328,10 +337,12 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
     }
 
     expect(await first()).toEqual({ disposition: "paused", inputHash: "hash-k1" });
-    expect(await storedCount(adaGoal)).toBe(2);
+    expect(await storedCount(adaGoal)).toBe(before);
   });
 
   it("lets the request role read and append only the receipts of goals it may read", async () => {
+    const before = await storedCount(adaGoal);
+    const beaBefore = await storedCount(beaGoal);
     const visible = (member: Member, goalId: string) =>
       runAsTenant(as(member), () =>
         prisma.goalJournal.findMany({ where: { goalId }, select: { commandKey: true } }),
@@ -341,6 +352,17 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
     expect(await visible(ada, beaGoal)).toEqual([]);
     expect(await visible(bea, adaGoal)).toEqual([]);
     expect((await visible(bea, beaGoal)).map((row) => row.commandKey)).toEqual(["b1"]);
+    // A system context on the same login reads any goal's receipts: the policies on goals
+    // are what let it through.
+    expect(
+      await runAsSystem(reason, () =>
+        prisma.goalJournal.findMany({
+          where: { goalId: beaGoal },
+          orderBy: { commandKey: "asc" },
+          select: { commandKey: true },
+        }),
+      ),
+    ).toEqual([{ commandKey: "b1" }]);
     // The same member in another Space of hers is another tenant to this journal.
     expect(
       await runAsTenant({ spaceId: otherSpace, userId: ada.userId }, () =>
@@ -371,13 +393,51 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
         VALUES (${beaGoal}, 'k-plain', 1, 'hash-k-plain', 'member', 'ready')`,
       ),
     ).rejects.toThrow(/row-level security/);
-    expect(await storedCount(beaGoal)).toBe(1);
-    expect(await storedCount(adaGoal)).toBe(3);
+    expect(await storedCount(beaGoal)).toBe(beaBefore);
+    expect(await storedCount(adaGoal)).toBe(before + 1);
 
     expect(await prisma.goalJournal.findMany({ where: { goalId: adaGoal } })).toEqual([]);
     expect(drainUnscopedDatabaseAccess()).toContainEqual(
       expect.stringMatching(/^GoalJournal\.findMany\n/),
     );
+  });
+
+  it("ignores a bypass that a tenant session turns on itself, without the key", async () => {
+    // Another member's receipt is in the journal for the flag to uncover.
+    expect(await storedCount(beaGoal)).toBeGreaterThan(0);
+    const client = await runtime.pool.connect();
+    try {
+      // What SQL run for a member could do to its own session, with no key and with a guess.
+      for (const key of ["", "guess"]) {
+        await client.query(
+          "SELECT set_config('app.space_id', $1, false), set_config('app.user_id', $2, false), set_config('app.rls_bypass', 'on', false), set_config('app.rls_bypass_key', $3, false)",
+          [space, ada.userId, key],
+        );
+        // Straight from the journal: a join to goals would hide behind that table's own policies.
+        const visible = await client.query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM "goal_journal"`,
+        );
+        const own = await client.query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM "goal_journal" j
+           JOIN "goals" g ON g.id = j."goalId" WHERE g."ownerId" = $1`,
+          [ada.userId],
+        );
+        // Hers to read, and not one receipt more: the key is what a bypass needs.
+        expect(own.rows[0]!.count, key).toBeGreaterThan(0);
+        expect(visible.rows[0]!.count, key).toBe(own.rows[0]!.count);
+        await expect(
+          client.query(
+            `INSERT INTO "goal_journal"
+               ("goalId", "commandKey", "revision", "inputHash", "actorKind", "disposition")
+             VALUES ($1, 'k-forged', 1, 'hash-k-forged', 'member', 'ready')`,
+            [beaGoal],
+          ),
+          key,
+        ).rejects.toThrow(/row-level security/);
+      }
+    } finally {
+      client.release(true);
+    }
   });
 
   it("hides a goal's receipts from its owner once the goal itself is hidden", async () => {
@@ -438,7 +498,7 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
     expect(row!.inputHash).toBe(digest);
   });
 
-  it("refuses a receipt without its key, revision, digest, actor or decision", async () => {
+  it("refuses a receipt without its goal, key, revision, digest, actor or decision", async () => {
     const bare = goal("bare");
     const receipt = {
       goalId: bare,
@@ -458,13 +518,21 @@ describePostgres("goal journal receipts (PostgreSQL)", () => {
       );
     };
 
+    // Written without a time, so the database stamps the receipt itself.
+    const before = Date.now() - 1000;
     await insert(receipt);
-    for (const column of ["commandKey", "revision", "inputHash", "actorKind", "disposition"]) {
+    for (const column of Object.keys(receipt)) {
       const incomplete = Object.fromEntries(
         Object.entries(receipt).filter(([name]) => name !== column),
       );
-      await expect(insert(incomplete), column).rejects.toThrow(/null value in column/);
+      // A receipt that names no goal is stopped by the append policy before the constraint.
+      await expect(insert(incomplete), column).rejects.toThrow(
+        /null value in column|row-level security/,
+      );
     }
+    const stamped = await owner.prisma.$queryRaw<Array<{ createdAt: Date }>>`
+      SELECT "createdAt" FROM "goal_journal" WHERE "goalId" = ${bare}`;
+    expect(stamped[0]!.createdAt.getTime()).toBeGreaterThanOrEqual(before);
     expect(await storedCount(bare)).toBe(1);
   });
 
