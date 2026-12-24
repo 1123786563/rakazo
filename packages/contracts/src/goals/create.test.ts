@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
+import * as root from "../index.js";
 import type { CreateGoalInput, CreateGoalIntent, GoalCapability } from "./create.js";
 import { CreateGoalInputSchema, normalizeCreateGoal } from "./create.js";
 
@@ -133,6 +134,32 @@ describe("creating a delegated goal intent", () => {
   it("carries an outbound request on the wire and leaves the grant to the capability check", () => {
     expect(CreateGoalInputSchema.safeParse(outboundDraft(["chat-1"])).success).toBe(true);
     expect(CreateGoalInputSchema.safeParse({ ...draft, ownerId: "u2" }).success).toBe(false);
+  });
+
+  it("keeps the shape-only wire schema off the package root", () => {
+    expect(Object.keys(root)).toContain("normalizeCreateGoal");
+    expect(Object.keys(root)).not.toContain("CreateGoalInputSchema");
+    expect(() => root.normalizeCreateGoal(outboundDraft(["chat-1"]), [])).toThrow(ZodError);
+  });
+
+  it("refuses hidden fields nested inside budget, schedule or outbound", () => {
+    const loose = [
+      { ...draft, budgetSelection: { capMicros: "10", currency: "USD", ownerId: "u2" } },
+      { ...draft, budgetSelection: { capMicros: "10", currency: "USD", spaceId: "s2" } },
+      { ...draft, schedule: { zone: "Asia/Shanghai", at: "09:00", ownerId: "u2" } },
+      { ...draft, schedule: { zone: "Asia/Shanghai", at: "09:00", spaceId: "s2" } },
+      {
+        ...draft,
+        policySelection: { mode: "read", outbound: { recipients: ["chat-1"], spaceId: "s2" } },
+      },
+    ];
+    const before = copyOfDraft();
+    for (const input of loose) {
+      const snapshot = structuredClone(input);
+      expect(() => normalizeCreateGoal(input, ["outbound"])).toThrow(ZodError);
+      expect(input).toEqual(snapshot);
+    }
+    expect(draft).toEqual(before);
   });
 
   it("requires an explicit budget and a real time zone with a 24-hour local time", () => {
