@@ -1,0 +1,323 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type {
+  NoticeChange,
+  NoticeDecision,
+  NoticeGrant,
+  NoticeSubscription,
+  QuietHours,
+} from "./notification.js";
+import { decideNotice } from "./notification.js";
+
+const subscribed: NoticeSubscription = { subscribed: true };
+const granted: NoticeGrant = { granted: true, expiresAt: null };
+const changed: NoticeChange = { resultVersion: "2", changed: true };
+const night: QuietHours = { start: "22:00", end: "07:00", zone: "Asia/Shanghai" };
+
+/** A wall time in January 2026 in Shanghai, which stays eight hours ahead of UTC. */
+const shanghai = (day: number, hour: number, minute = 0, second = 0) =>
+  new Date(Date.UTC(2026, 0, day, hour - 8, minute, second));
+
+/** 22:30 in Shanghai: the card's scene, a new unread result inside quiet hours. */
+const scene = () => decideNotice(subscribed, granted, "1", night, changed, shanghai(15, 22, 30));
+
+/** Runs a decision that must be refused as malformed, and returns the refusal. */
+function refusal(run: () => unknown): TypeError {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof TypeError) return error;
+    throw error;
+  }
+  throw new Error("The decision was made");
+}
+
+afterEach(() => {
+  delete process.env.TZ;
+});
+
+describe("decideNotice", () => {
+  it("defers a new result that arrives in quiet hours to the next local morning", () => {
+    const decision: NoticeDecision = scene();
+
+    expect(decision).toStrictEqual({ kind: "defer", until: "2026-01-16T07:00:00+08:00" });
+  });
+
+  it("sends a subscribed new result that arrives in the daytime", () => {
+    expect(decideNotice(subscribed, granted, "1", night, changed, shanghai(15, 10))).toStrictEqual({
+      kind: "send",
+    });
+  });
+
+  it("suppresses a result the reader has already seen, at the same version or a later one", () => {
+    const seen = (readVersion: string) =>
+      decideNotice(subscribed, granted, readVersion, null, changed, shanghai(15, 10));
+
+    expect(seen("2")).toStrictEqual({ kind: "suppress", reason: "read" });
+    expect(seen("3")).toStrictEqual({ kind: "suppress", reason: "read" });
+    expect(seen("0")).toStrictEqual({ kind: "send" });
+  });
+
+  it("compares versions as numbers, not as text", () => {
+    const at = (readVersion: string, resultVersion: string) =>
+      decideNotice(
+        subscribed,
+        granted,
+        readVersion,
+        null,
+        { ...changed, resultVersion },
+        shanghai(15, 10),
+      ).kind;
+
+    expect(at("9", "10")).toBe("send");
+    expect(at("10", "9")).toBe("suppress");
+  });
+
+  it("lets no model score override the four suppressions", () => {
+    const noon = shanghai(15, 12);
+    const topScore = { ...changed, score: Number.MAX_SAFE_INTEGER };
+
+    expect(decideNotice({ subscribed: false }, granted, "1", null, topScore, noon)).toStrictEqual({
+      kind: "suppress",
+      reason: "unsubscribed",
+    });
+    expect(
+      decideNotice(subscribed, { ...granted, granted: false }, "1", null, topScore, noon),
+    ).toStrictEqual({ kind: "suppress", reason: "unauthorized" });
+    expect(
+      decideNotice(
+        subscribed,
+        { ...granted, expiresAt: "2026-01-15T03:59:59Z" },
+        "1",
+        null,
+        topScore,
+        noon,
+      ),
+    ).toStrictEqual({ kind: "suppress", reason: "unauthorized" });
+    expect(
+      decideNotice(subscribed, granted, "1", null, { ...topScore, changed: false }, noon),
+    ).toStrictEqual({ kind: "suppress", reason: "unchanged" });
+    expect(decideNotice(subscribed, granted, "2", null, topScore, noon)).toStrictEqual({
+      kind: "suppress",
+      reason: "read",
+    });
+    expect(decideNotice(subscribed, granted, "1", null, topScore, noon)).toStrictEqual({
+      kind: "send",
+    });
+  });
+
+  it("keeps a grant that names no expiry until it is revoked", () => {
+    expect(
+      decideNotice(subscribed, { granted: true }, "1", night, changed, shanghai(15, 22, 30)),
+    ).toStrictEqual({ kind: "defer", until: "2026-01-16T07:00:00+08:00" });
+  });
+
+  it("expires a grant exactly at its expiry time", () => {
+    const noon = shanghai(15, 12).toISOString();
+
+    expect(
+      decideNotice(
+        subscribed,
+        { ...granted, expiresAt: noon },
+        "1",
+        null,
+        changed,
+        shanghai(15, 12),
+      ),
+    ).toStrictEqual({ kind: "suppress", reason: "unauthorized" });
+    expect(
+      decideNotice(
+        subscribed,
+        { ...granted, expiresAt: new Date(shanghai(15, 12).getTime() + 1).toISOString() },
+        "1",
+        null,
+        changed,
+        shanghai(15, 12),
+      ),
+    ).toStrictEqual({ kind: "send" });
+  });
+
+  it("reports the first reason in the card's order when several apply", () => {
+    const noon = shanghai(15, 12);
+    const decide = (
+      subscription: NoticeSubscription,
+      grant: NoticeGrant,
+      readVersion: string,
+      change: NoticeChange,
+    ) => decideNotice(subscription, grant, readVersion, null, change, noon);
+
+    expect(
+      decide({ subscribed: false }, { ...granted, granted: false }, "3", {
+        ...changed,
+        changed: false,
+      }),
+    ).toStrictEqual({ kind: "suppress", reason: "unauthorized" });
+    expect(
+      decide({ subscribed: false }, granted, "3", { ...changed, changed: false }),
+    ).toStrictEqual({
+      kind: "suppress",
+      reason: "unsubscribed",
+    });
+    expect(decide(subscribed, granted, "3", { ...changed, changed: false })).toStrictEqual({
+      kind: "suppress",
+      reason: "unchanged",
+    });
+  });
+
+  it("starts quiet hours at their start and ends them at their end", () => {
+    const until = { kind: "defer", until: "2026-01-16T07:00:00+08:00" };
+
+    expect(
+      decideNotice(subscribed, granted, "1", night, changed, shanghai(15, 21, 59, 59)),
+    ).toStrictEqual({
+      kind: "send",
+    });
+    expect(decideNotice(subscribed, granted, "1", night, changed, shanghai(15, 22))).toStrictEqual(
+      until,
+    );
+    expect(
+      decideNotice(subscribed, granted, "1", night, changed, shanghai(16, 6, 59, 59)),
+    ).toStrictEqual(until);
+    expect(decideNotice(subscribed, granted, "1", night, changed, shanghai(16, 7))).toStrictEqual({
+      kind: "send",
+    });
+  });
+
+  it("sends at night when the policy has no quiet hours", () => {
+    expect(
+      decideNotice(subscribed, granted, "1", null, changed, shanghai(15, 22, 30)),
+    ).toStrictEqual({
+      kind: "send",
+    });
+  });
+
+  it("defers a same-day window to its own end and treats an empty window as no quiet hours", () => {
+    const siesta: QuietHours = { start: "13:00", end: "15:00", zone: "Asia/Shanghai" };
+
+    expect(decideNotice(subscribed, granted, "1", siesta, changed, shanghai(15, 14))).toStrictEqual(
+      {
+        kind: "defer",
+        until: "2026-01-15T15:00:00+08:00",
+      },
+    );
+    expect(
+      decideNotice(
+        subscribed,
+        granted,
+        "1",
+        { start: "09:00", end: "09:00", zone: "Asia/Shanghai" },
+        changed,
+        shanghai(15, 9),
+      ),
+    ).toStrictEqual({ kind: "send" });
+  });
+
+  it("resolves the deferred time in the audience's zone across clock changes", () => {
+    const newYork: QuietHours = { start: "22:00", end: "02:30", zone: "America/New_York" };
+    const lateAutumn: QuietHours = { start: "22:00", end: "01:30", zone: "America/New_York" };
+
+    // 01:00 Eastern on the morning the clocks jump from 02:00 to 03:00.
+    expect(
+      decideNotice(subscribed, granted, "1", newYork, changed, new Date("2026-03-08T06:00:00Z")),
+    ).toStrictEqual({
+      kind: "defer",
+      until: "2026-03-08T03:00:00-04:00",
+    });
+    // 00:30 Eastern Daylight on the morning the clocks fall back over 01:00 to 02:00.
+    expect(
+      decideNotice(subscribed, granted, "1", lateAutumn, changed, new Date("2026-11-01T04:30:00Z")),
+    ).toStrictEqual({
+      kind: "defer",
+      until: "2026-11-01T01:30:00-04:00",
+    });
+    // 01:00 Eastern Standard, later that morning, after 01:30 has already come round once.
+    expect(
+      decideNotice(subscribed, granted, "1", lateAutumn, changed, new Date("2026-11-01T06:00:00Z")),
+    ).toStrictEqual({
+      kind: "defer",
+      until: "2026-11-01T01:30:00-05:00",
+    });
+  });
+
+  it("reads the clock in the audience's zone, not the host's", () => {
+    for (const host of ["UTC", "Asia/Tokyo", "America/Los_Angeles"]) {
+      process.env.TZ = host;
+      expect(scene(), host).toStrictEqual({ kind: "defer", until: "2026-01-16T07:00:00+08:00" });
+    }
+  });
+
+  it("refuses a policy input it cannot read", () => {
+    const noon = shanghai(15, 12);
+    const quiet = (hours: Partial<QuietHours>) => ({ ...night, ...hours });
+
+    expect(
+      refusal(() =>
+        decideNotice(subscribed, granted, "1", quiet({ zone: "Mars/Olympus" }), changed, noon),
+      ),
+    ).toBeInstanceOf(TypeError);
+    for (const clock of ["7:00", "24:00", "22:60", "2200", ""]) {
+      expect(
+        refusal(() =>
+          decideNotice(subscribed, granted, "1", quiet({ start: clock }), changed, noon),
+        ),
+        clock,
+      ).toBeInstanceOf(TypeError);
+      expect(
+        refusal(() => decideNotice(subscribed, granted, "1", quiet({ end: clock }), changed, noon)),
+        clock,
+      ).toBeInstanceOf(TypeError);
+    }
+    expect(
+      refusal(() => decideNotice(subscribed, granted, "x", null, changed, noon)),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() => decideNotice(subscribed, granted, 2 as unknown as string, null, changed, noon)),
+    ).toBeInstanceOf(TypeError);
+    // Inputs are read before any decision, so a suppressed notice cannot hide a broken policy.
+    expect(
+      refusal(() => decideNotice({ subscribed: false }, granted, "x", null, changed, noon)),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() =>
+        decideNotice(
+          { subscribed: false },
+          granted,
+          "1",
+          quiet({ zone: "Mars/Olympus" }),
+          changed,
+          noon,
+        ),
+      ),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() => decideNotice(subscribed, granted, "01", null, changed, noon)),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() =>
+        decideNotice(subscribed, granted, "1", null, { ...changed, resultVersion: "0" }, noon),
+      ),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() => decideNotice(subscribed, granted, "9223372036854775808", null, changed, noon)),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() =>
+        decideNotice(
+          subscribed,
+          granted,
+          "1",
+          null,
+          { ...changed, resultVersion: "9223372036854775808" },
+          noon,
+        ),
+      ),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() =>
+        decideNotice(subscribed, { ...granted, expiresAt: "soon" }, "1", null, changed, noon),
+      ),
+    ).toBeInstanceOf(TypeError);
+    expect(
+      refusal(() => decideNotice(subscribed, granted, "1", null, changed, new Date("nope"))),
+    ).toBeInstanceOf(TypeError);
+  });
+});
