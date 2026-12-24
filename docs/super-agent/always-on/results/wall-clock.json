@@ -11,17 +11,17 @@
     "fsync": "on",
     "synchronous_commit": "on",
     "isolation": "read committed",
-    "migrations": 494
+    "migrations": 493
   },
-  "startedMs": 3890,
-  "finishedMs": 334401,
+  "startedMs": 5205,
+  "finishedMs": 336012,
   "trials": [
     {
       "round": 1,
       "point": "accepted",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 3,
+      "startMs": 5,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -54,7 +54,7 @@
       "point": "accepted",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 131,
+      "startMs": 180,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -69,14 +69,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 330226,
+        "due": 330320,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332207,
-          "finished": 332241
+          "fired": 331788,
+          "finished": 331820
         }
       ],
       "after": {
@@ -97,7 +97,7 @@
       "point": "progress",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 240,
+      "startMs": 332,
       "before": {
         "phase": "running",
         "checkpoint": 0,
@@ -112,14 +112,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 330364,
-        "expiry": 300362
+        "due": 330478,
+        "expiry": 300475
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332208,
-          "finished": 332233
+          "fired": 331788,
+          "finished": 331834
         }
       ],
       "after": {
@@ -140,7 +140,7 @@
       "point": "progress",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 376,
+      "startMs": 497,
       "before": {
         "phase": "running",
         "checkpoint": 1,
@@ -155,14 +155,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 330482,
-        "expiry": 300481
+        "due": 330637,
+        "expiry": 300634
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332236,
-          "finished": 332249
+          "fired": 331823,
+          "finished": 331846
         }
       ],
       "after": {
@@ -183,7 +183,7 @@
       "point": "closed",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 496,
+      "startMs": 670,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -216,7 +216,7 @@
       "point": "closed",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 623,
+      "startMs": 870,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -231,14 +231,14 @@
       },
       "backup": {
         "task": "goal.deliver",
-        "due": 330740,
+        "due": 331057,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.deliver",
-          "fired": 332243,
-          "finished": 332246
+          "fired": 331837,
+          "finished": 331841
         }
       ],
       "after": {
@@ -259,7 +259,7 @@
       "point": "accepted",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 747,
+      "startMs": 1076,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -274,14 +274,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 330844,
+        "due": 331217,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332247,
-          "finished": 332274
+          "fired": 331843,
+          "finished": 331875
         }
       ],
       "after": {
@@ -302,7 +302,7 @@
       "point": "accepted",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 852,
+      "startMs": 1228,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -335,7 +335,7 @@
       "point": "progress",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 951,
+      "startMs": 1367,
       "before": {
         "phase": "running",
         "checkpoint": 1,
@@ -350,14 +350,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 331056,
-        "expiry": 301054
+        "due": 331503,
+        "expiry": 301499
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332251,
-          "finished": 332265
+          "fired": 331847,
+          "finished": 331865
         }
       ],
       "after": {
@@ -378,7 +378,7 @@
       "point": "progress",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 1094,
+      "startMs": 1522,
       "before": {
         "phase": "running",
         "checkpoint": 0,
@@ -393,14 +393,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 331206,
-        "expiry": 301203
+        "due": 331656,
+        "expiry": 301653
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332267,
-          "finished": 332290
+          "fired": 331867,
+          "finished": 331891
         }
       ],
       "after": {
@@ -421,7 +421,7 @@
       "point": "closed",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 1216,
+      "startMs": 1672,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -436,14 +436,14 @@
       },
       "backup": {
         "task": "goal.deliver",
-        "due": 331327,
+        "due": 331841,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.deliver",
-          "fired": 332276,
-          "finished": 332279
+          "fired": 331877,
+          "finished": 331881
         }
       ],
       "after": {
@@ -464,7 +464,7 @@
       "point": "closed",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 1334,
+      "startMs": 1853,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -497,7 +497,7 @@
       "point": "accepted",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 1452,
+      "startMs": 2015,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -530,7 +530,7 @@
       "point": "accepted",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 1568,
+      "startMs": 2146,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -545,14 +545,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 331713,
+        "due": 332278,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332283,
-          "finished": 332304
+          "fired": 333892,
+          "finished": 333910
         }
       ],
       "after": {
@@ -573,7 +573,7 @@
       "point": "progress",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 1723,
+      "startMs": 2290,
       "before": {
         "phase": "running",
         "checkpoint": 0,
@@ -588,14 +588,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 331845,
-        "expiry": 301842
+        "due": 332435,
+        "expiry": 302431
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332292,
-          "finished": 332313
+          "fired": 333894,
+          "finished": 333916
         }
       ],
       "after": {
@@ -616,7 +616,7 @@
       "point": "progress",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 1859,
+      "startMs": 2451,
       "before": {
         "phase": "running",
         "checkpoint": 1,
@@ -631,14 +631,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 332006,
-        "expiry": 302003
+        "due": 332589,
+        "expiry": 302586
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 332305,
-          "finished": 332321
+          "fired": 333913,
+          "finished": 333926
         }
       ],
       "after": {
@@ -659,7 +659,7 @@
       "point": "closed",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 2027,
+      "startMs": 2605,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -692,7 +692,7 @@
       "point": "closed",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 2191,
+      "startMs": 2793,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -707,14 +707,14 @@
       },
       "backup": {
         "task": "goal.deliver",
-        "due": 332380,
+        "due": 332995,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.deliver",
-          "fired": 334320,
-          "finished": 334324
+          "fired": 333919,
+          "finished": 333922
         }
       ],
       "after": {
@@ -735,7 +735,7 @@
       "point": "accepted",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 2390,
+      "startMs": 3027,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -750,14 +750,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 332505,
+        "due": 333196,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 334322,
-          "finished": 334345
+          "fired": 333924,
+          "finished": 333946
         }
       ],
       "after": {
@@ -778,7 +778,7 @@
       "point": "accepted",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 2514,
+      "startMs": 3211,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -811,7 +811,7 @@
       "point": "progress",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 2632,
+      "startMs": 3377,
       "before": {
         "phase": "running",
         "checkpoint": 1,
@@ -826,14 +826,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 332754,
-        "expiry": 302752
+        "due": 333544,
+        "expiry": 303540
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 334325,
-          "finished": 334338
+          "fired": 333928,
+          "finished": 333940
         }
       ],
       "after": {
@@ -854,7 +854,7 @@
       "point": "progress",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 2770,
+      "startMs": 3569,
       "before": {
         "phase": "running",
         "checkpoint": 0,
@@ -869,14 +869,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 332881,
-        "expiry": 302878
+        "due": 333746,
+        "expiry": 303742
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 334340,
-          "finished": 334360
+          "fired": 333941,
+          "finished": 333959
         }
       ],
       "after": {
@@ -897,7 +897,7 @@
       "point": "closed",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 2894,
+      "startMs": 3768,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -912,14 +912,14 @@
       },
       "backup": {
         "task": "goal.deliver",
-        "due": 333017,
+        "due": 333996,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.deliver",
-          "fired": 334349,
-          "finished": 334353
+          "fired": 335959,
+          "finished": 335963
         }
       ],
       "after": {
@@ -940,7 +940,7 @@
       "point": "closed",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 3028,
+      "startMs": 4009,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -973,7 +973,7 @@
       "point": "accepted",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 3166,
+      "startMs": 4240,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -1006,7 +1006,7 @@
       "point": "accepted",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 3281,
+      "startMs": 4405,
       "before": {
         "phase": "ready",
         "checkpoint": 0,
@@ -1021,14 +1021,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 333383,
+        "due": 334553,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 334354,
-          "finished": 334371
+          "fired": 335961,
+          "finished": 335980
         }
       ],
       "after": {
@@ -1049,7 +1049,7 @@
       "point": "progress",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 3391,
+      "startMs": 4566,
       "before": {
         "phase": "running",
         "checkpoint": 0,
@@ -1064,14 +1064,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 333491,
-        "expiry": 303489
+        "due": 334729,
+        "expiry": 304726
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 334361,
-          "finished": 334377
+          "fired": 335966,
+          "finished": 335987
         }
       ],
       "after": {
@@ -1092,7 +1092,7 @@
       "point": "progress",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 3503,
+      "startMs": 4743,
       "before": {
         "phase": "running",
         "checkpoint": 1,
@@ -1107,14 +1107,14 @@
       },
       "backup": {
         "task": "goal.recover",
-        "due": 333612,
-        "expiry": 303609
+        "due": 334877,
+        "expiry": 304875
       },
       "invocations": [
         {
           "task": "goal.recover",
-          "fired": 334373,
-          "finished": 334384
+          "fired": 335982,
+          "finished": 335994
         }
       ],
       "after": {
@@ -1135,7 +1135,7 @@
       "point": "closed",
       "arm": "A",
       "signal": "SIGKILL",
-      "startMs": 3626,
+      "startMs": 4893,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -1168,7 +1168,7 @@
       "point": "closed",
       "arm": "B",
       "signal": "SIGKILL",
-      "startMs": 3762,
+      "startMs": 5043,
       "before": {
         "phase": "idle",
         "checkpoint": 2,
@@ -1183,14 +1183,14 @@
       },
       "backup": {
         "task": "goal.deliver",
-        "due": 333884,
+        "due": 335195,
         "expiry": null
       },
       "invocations": [
         {
           "task": "goal.deliver",
-          "fired": 334379,
-          "finished": 334382
+          "fired": 335988,
+          "finished": 335991
         }
       ],
       "after": {

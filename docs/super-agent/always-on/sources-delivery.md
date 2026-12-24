@@ -1,6 +1,6 @@
 # 常驻目标的送达与多端恢复
 
-基线为 `17d7b1c8b893d503d46bd6ac84395746c131b243`。以下“现有”指该版本的代码路径，“缺口”指直接复用的限制，“拟接入”指尚未实现的目标能力。
+基线为 `5e4fa8b4d3233b2572e2043949ed5d98c73fbfea`。以下“现有”指该版本的代码路径，“缺口”指直接复用的限制，“拟接入”指尚未实现的目标能力。
 
 ## 用户如何找回上次的工作
 
@@ -34,7 +34,7 @@
 
 ### 对外发消息
 
-现有 [run.continue](../../../packages/adapters/src/runs/wakeups/background-job-handlers.ts#L252) 在执行后调用 [deliverRun](../../../packages/adapters/src/messaging/messaging-delivery.ts#L82)。它会检查来源和会话关联。例如[定时回复](../../../packages/adapters/src/messaging/messaging-delivery.ts#L164)须仍绑定原聊天，[群发路径](../../../packages/adapters/src/messaging/messaging-delivery.ts#L400)遇到私下答复或损坏的消息块会停止。私信[拆分消息与附件](../../../packages/adapters/src/messaging/messaging-delivery.ts#L308)后按段建立幂等键。[recordIn](../../../packages/adapters/src/messaging/messaging-outbound-queue.ts#L186) 锁定会话，在同一事务内写入[发件记录](../../../packages/db/prisma/schema.prisma#L3549)和备份任务，提交后[立即发送](../../../packages/adapters/src/messaging/messaging-delivery.ts#L244)。
+现有 [run.continue](../../../packages/adapters/src/runs/wakeups/background-job-handlers.ts#L252) 在执行后调用 [deliverRun](../../../packages/adapters/src/messaging/messaging-delivery.ts#L82)。它会检查来源和会话关联。例如[定时回复](../../../packages/adapters/src/messaging/messaging-delivery.ts#L164)须仍绑定原聊天，[群发路径](../../../packages/adapters/src/messaging/messaging-delivery.ts#L400)遇到私下答复或损坏的消息块会停止。私信[拆分消息与附件](../../../packages/adapters/src/messaging/messaging-delivery.ts#L308)后按段建立幂等键。[recordIn](../../../packages/adapters/src/messaging/messaging-outbound-queue.ts#L186) 锁定会话，在同一事务内写入[发件记录](../../../packages/db/prisma/schema.prisma#L3477)和备份任务，提交后[立即发送](../../../packages/adapters/src/messaging/messaging-delivery.ts#L244)。
 
 现有 [claimHead](../../../packages/adapters/src/messaging/messaging-outbound-queue.ts#L460) 先写 `status = sent`，此时 `providerHandle` 仍为 `null`。[finish](../../../packages/adapters/src/messaging/messaging-outbound-queue.ts#L523) 才写入接受状态或合并先到的回执，并按领取时间匹配记录、撤销备份。[状态回调](../../../apps/api/src/messaging/messaging-runtime.ts#L241)按[提供方和句柄](../../../packages/adapters/src/messaging/messaging-delivery-status.ts#L93)关联，[合并规则](../../../packages/adapters/src/messaging/messaging-delivery-status.ts#L38)阻止迟到事件降级已送达或已读的状态。
 

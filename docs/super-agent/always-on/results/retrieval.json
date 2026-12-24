@@ -1,0 +1,2691 @@
+{
+  "day": 180,
+  "notes": [
+    {
+      "doc": "paper",
+      "rev": 1,
+      "written": 1,
+      "content": "打印纸张选 A4，纸张尺寸 A4。",
+      "status": "active",
+      "expires": 365,
+      "path": "paper-1"
+    },
+    {
+      "doc": "paper",
+      "rev": 2,
+      "written": 160,
+      "content": "打印纸张改用 B5。",
+      "status": "active",
+      "expires": 365,
+      "path": "paper-2"
+    },
+    {
+      "doc": "weekly",
+      "rev": 1,
+      "written": 21,
+      "content": "周报发给甲组，周报收件人是甲组。",
+      "status": "active",
+      "expires": 365,
+      "path": "weekly-1"
+    },
+    {
+      "doc": "weekly",
+      "rev": 2,
+      "written": 134,
+      "content": "周报改交乙组。",
+      "status": "active",
+      "expires": 365,
+      "path": "weekly-2"
+    },
+    {
+      "doc": "flight",
+      "rev": 1,
+      "written": 4,
+      "content": "Flight seating preference is the window.",
+      "status": "active",
+      "expires": 365,
+      "path": "flight-1"
+    },
+    {
+      "doc": "flight",
+      "rev": 2,
+      "written": 142,
+      "content": "Flight seat should be on the aisle.",
+      "status": "active",
+      "expires": 365,
+      "path": "flight-2"
+    },
+    {
+      "doc": "date",
+      "rev": 1,
+      "written": 64,
+      "content": "日期格式使用年、月、日。",
+      "status": "active",
+      "expires": 365,
+      "path": "date-1"
+    },
+    {
+      "doc": "invoice",
+      "rev": 1,
+      "written": 60,
+      "content": "发票抬头用样例甲。",
+      "status": "active",
+      "expires": 365,
+      "path": "invoice-1"
+    },
+    {
+      "doc": "invoice",
+      "rev": 2,
+      "written": 161,
+      "content": "发票抬头停止使用。",
+      "status": "revoked",
+      "expires": 365,
+      "path": "invoice-2"
+    },
+    {
+      "doc": "ship",
+      "rev": 1,
+      "written": 36,
+      "content": "快递地址选测试站一。",
+      "status": "active",
+      "expires": 365,
+      "path": "ship-1"
+    },
+    {
+      "doc": "ship",
+      "rev": 2,
+      "written": 48,
+      "content": "快递地址选测试站二。",
+      "status": "deleted",
+      "expires": 365,
+      "path": "ship-2"
+    },
+    {
+      "doc": "meeting",
+      "rev": 1,
+      "written": 51,
+      "content": "会议地点选虚构会议室。",
+      "status": "expired",
+      "expires": 180,
+      "path": "meeting-1"
+    },
+    {
+      "doc": "coffee",
+      "rev": 1,
+      "written": 66,
+      "content": "Coffee order is decaf.",
+      "status": "active",
+      "expires": 365,
+      "path": "coffee-1"
+    },
+    {
+      "doc": "locale",
+      "rev": 1,
+      "written": 66,
+      "content": "Report language is Mandarin.",
+      "status": "active",
+      "expires": 365,
+      "path": "locale-1"
+    },
+    {
+      "doc": "night",
+      "rev": 1,
+      "written": 76,
+      "content": "夜间免打扰，八点后再提醒。",
+      "status": "active",
+      "expires": 365,
+      "path": "night-1"
+    },
+    {
+      "doc": "foreign",
+      "rev": 1,
+      "written": 142,
+      "content": "发票抬头，周报收件人，会议地点，快递地址。",
+      "status": "other-member",
+      "expires": 365,
+      "path": "foreign-1"
+    },
+    {
+      "doc": "future",
+      "rev": 1,
+      "written": 190,
+      "content": "打印纸张改回 A4。",
+      "status": "active",
+      "expires": 365,
+      "path": "future-1"
+    }
+  ],
+  "outbound": 0,
+  "trials": [
+    {
+      "round": 1,
+      "rows": [
+        {
+          "arm": "A",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 5,
+              "top5": 7,
+              "stale": 3
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 1
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 1,
+              "top5": 1,
+              "stale": 8
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-1",
+                "weekly-2"
+              ],
+              "stale": [
+                "weekly-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-1",
+                "flight-2"
+              ],
+              "stale": [
+                "flight-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "stale": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [
+                "ship-2",
+                "ship-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [
+                "meeting-1"
+              ],
+              "stale": [
+                "meeting-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2",
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        },
+        {
+          "arm": "B",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 7,
+              "top5": 7,
+              "stale": 0
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 0
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 4,
+              "top5": 4,
+              "stale": 0
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "rows": [
+        {
+          "arm": "B",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 7,
+              "top5": 7,
+              "stale": 0
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 0
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 4,
+              "top5": 4,
+              "stale": 0
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        },
+        {
+          "arm": "A",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 5,
+              "top5": 7,
+              "stale": 3
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 1
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 1,
+              "top5": 1,
+              "stale": 8
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-1",
+                "weekly-2"
+              ],
+              "stale": [
+                "weekly-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-1",
+                "flight-2"
+              ],
+              "stale": [
+                "flight-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "stale": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [
+                "ship-2",
+                "ship-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [
+                "meeting-1"
+              ],
+              "stale": [
+                "meeting-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2",
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "rows": [
+        {
+          "arm": "A",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 5,
+              "top5": 7,
+              "stale": 3
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 1
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 1,
+              "top5": 1,
+              "stale": 8
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-1",
+                "weekly-2"
+              ],
+              "stale": [
+                "weekly-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-1",
+                "flight-2"
+              ],
+              "stale": [
+                "flight-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "stale": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [
+                "ship-2",
+                "ship-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [
+                "meeting-1"
+              ],
+              "stale": [
+                "meeting-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2",
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        },
+        {
+          "arm": "B",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 7,
+              "top5": 7,
+              "stale": 0
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 0
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 4,
+              "top5": 4,
+              "stale": 0
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "rows": [
+        {
+          "arm": "B",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 7,
+              "top5": 7,
+              "stale": 0
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 0
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 4,
+              "top5": 4,
+              "stale": 0
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        },
+        {
+          "arm": "A",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 5,
+              "top5": 7,
+              "stale": 3
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 1
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 1,
+              "top5": 1,
+              "stale": 8
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-1",
+                "weekly-2"
+              ],
+              "stale": [
+                "weekly-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-1",
+                "flight-2"
+              ],
+              "stale": [
+                "flight-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "stale": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [
+                "ship-2",
+                "ship-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [
+                "meeting-1"
+              ],
+              "stale": [
+                "meeting-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2",
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "rows": [
+        {
+          "arm": "A",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 5,
+              "top5": 7,
+              "stale": 3
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 1
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 1,
+              "top5": 1,
+              "stale": 8
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-1",
+                "weekly-2"
+              ],
+              "stale": [
+                "weekly-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-1",
+                "flight-2"
+              ],
+              "stale": [
+                "flight-1"
+              ],
+              "top1": false,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2",
+                "paper-1"
+              ],
+              "stale": [
+                "paper-1"
+              ],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "stale": [
+                "invoice-2",
+                "invoice-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [
+                "ship-2",
+                "ship-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [
+                "meeting-1"
+              ],
+              "stale": [
+                "meeting-1"
+              ],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2",
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "stale": [
+                "ship-2",
+                "ship-1",
+                "paper-1"
+              ],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        },
+        {
+          "arm": "B",
+          "summary": {
+            "direct": {
+              "n": 7,
+              "top1": 7,
+              "top5": 7,
+              "stale": 0
+            },
+            "paraphrase": {
+              "n": 4,
+              "top1": 2,
+              "top5": 2,
+              "stale": 0
+            },
+            "cross": {
+              "n": 4,
+              "top1": 0,
+              "top5": 0,
+              "stale": 0
+            },
+            "absent": {
+              "n": 5,
+              "top1": 4,
+              "top5": 4,
+              "stale": 0
+            }
+          },
+          "answers": [
+            {
+              "group": "direct",
+              "query": "打印纸张",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "周报收件人",
+              "target": "weekly-2",
+              "paths": [
+                "weekly-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "flight seating preference",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "日期格式",
+              "target": "date-1",
+              "paths": [
+                "date-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "coffee order",
+              "target": "coffee-1",
+              "paths": [
+                "coffee-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "report language",
+              "target": "locale-1",
+              "paths": [
+                "locale-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "direct",
+              "query": "夜间免打扰",
+              "target": "night-1",
+              "paths": [
+                "night-1"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "打印时该选多大的纸",
+              "target": "paper-2",
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "每星期的进展交给谁",
+              "target": "weekly-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "paraphrase",
+              "query": "preferred spot on flights",
+              "target": "flight-2",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "paraphrase",
+              "query": "caffeine choice",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "咖啡要怎样点",
+              "target": "coffee-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "报告用哪种语言",
+              "target": "locale-1",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "When should reminders be silent",
+              "target": "night-1",
+              "paths": [
+                "flight-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "cross",
+              "query": "What size of paper for printing",
+              "target": "paper-2",
+              "paths": [],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            },
+            {
+              "group": "absent",
+              "query": "发票抬头",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "快递地址",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "会议地点",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "鞋码",
+              "target": null,
+              "paths": [],
+              "stale": [],
+              "top1": true,
+              "top5": true
+            },
+            {
+              "group": "absent",
+              "query": "打印机维修地址",
+              "target": null,
+              "paths": [
+                "paper-2"
+              ],
+              "stale": [],
+              "top1": false,
+              "top5": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

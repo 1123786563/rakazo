@@ -1,0 +1,63 @@
+// Isolated counterpart to plan-control.sql, appended only to the lab's schema copy.
+model AgentPlan {
+  taskId    String      @id
+  spaceId   String
+  version   Int         @default(1)
+  revision  Int         @default(1)
+  phase     String
+  budget    Json
+  updatedAt DateTime    @updatedAt
+  steps     AgentStep[]
+
+  @@index([spaceId, phase, updatedAt])
+  @@map("agent_plans")
+}
+
+model AgentStep {
+  taskId       String
+  revision     Int
+  key          String
+  plan         AgentPlan @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
+  requires     String[]
+  objective    String
+  childRunId   String?   @unique
+  state        String
+  sourceDigest String
+  outputRefs   String[]
+
+  @@id([taskId, revision, key])
+  @@index([taskId, revision, state])
+  @@map("agent_steps")
+}
+
+model AgentInbox {
+  spaceId    String
+  source     String
+  sourceKey  String
+  taskId     String
+  eventRef   String
+  receivedAt DateTime  @default(now())
+  appliedAt  DateTime?
+
+  @@id([spaceId, source, sourceKey])
+  @@index([taskId, appliedAt, receivedAt])
+  @@map("agent_inboxes")
+}
+
+model AgentDelivery {
+  spaceId     String
+  recipient   String
+  channel     String
+  semanticKey String
+  taskId      String
+  artifactRef String?
+  status      String
+  nextAt      DateTime
+  fence       Int       @default(0)
+  leaseUntil  DateTime?
+  receipt     String?
+
+  @@id([spaceId, recipient, channel, semanticKey])
+  @@index([status, nextAt])
+  @@map("agent_deliveries")
+}

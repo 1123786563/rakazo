@@ -7,15 +7,17 @@
 | 既有结构                                                                                                                                                                                                | 保持的语义                       | 新增记录如何引用                                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [SpaceMember](../../../packages/db/prisma/schema.prisma#L1155)、[Thread](../../../packages/db/prisma/schema.prisma#L1597)                                                                               | 成员关系实例、私聊和历史代数     | 目标保存创建时的成员关系 ID，校验空间、本人、Bot 和私聊拥有者。退出再加入要重新绑定。同一 Bot 和成员不创建第二条主私聊。 |
-| [Task](../../../packages/db/prisma/schema.prisma#L1744)、[Run](../../../packages/db/prisma/schema.prisma#L1867)、[Attempt](../../../packages/db/prisma/schema.prisma#L1968)                             | 一轮任务、运行、租约和每次尝试   | 批次关联真实 Run，从 Run 找 Task。已有 `clientNonce` 为同 Space 内创建去重，不能替代跨批次事件键。                       |
+| [Task](../../../packages/db/prisma/schema.prisma#L1744)、[Run](../../../packages/db/prisma/schema.prisma#L1795)、[Attempt](../../../packages/db/prisma/schema.prisma#L1896)                             | 一轮任务、运行、租约和每次尝试   | 批次关联真实 Run，从 Run 找 Task。已有 `clientNonce` 为同 Space 内创建去重，不能替代跨批次事件键。                       |
 | [Event](../../../packages/db/prisma/schema.prisma#L1725)                                                                                                                                                | 同线程的显示顺序和增量历史       | 保留 `threadId + seq`。事件收件另有顺序、来源版本和处置。历史清理不能删掉未确认的业务输入。                              |
-| [Routine](../../../packages/db/prisma/schema.prisma#L2189) 和 [RoutineItem](../../../packages/db/prisma/schema.prisma#L2255)                                                                            | 日历、时区、监测、定时项         | 绑定的周期来源只由 Routine 拥有下一次时间。一个周期属于一个生产入口。旧入口要在同一把锁中判断路由归属。                  |
-| [Connection](../../../packages/db/prisma/schema.prisma#L2487) 和 [ExternalEffect](../../../packages/db/prisma/schema.prisma#L2160)                                                                      | 实际连接权限、单轮动作领取和结果 | 来源绑定保留连接版本。目标动作提供跨轮业务标识与回执，不能用新的 Run 重置已生效操作。                                    |
-| [MemoryDocument](../../../packages/db/prisma/schema.prisma#L2540)、[MemberMemoryDocument](../../../packages/db/prisma/schema.prisma#L2575)、[Artifact](../../../packages/db/prisma/schema.prisma#L2915) | 共享记忆、成员记忆、持久文件     | 目标存权限范围和受控引用，材料正文仍留在原系统。                                                                         |
-| [UsageRecord](../../../packages/db/prisma/schema.prisma#L3251) 和 [ModelCreditEntry](../../../packages/db/prisma/schema.prisma#L3906)                                                                   | 权威用量及已有托管金额预留       | 目标预留按 callId 关联。模型用量、用户实付和目标占用必须区分，不能二次扣费。                                             |
-| [AuditEvent](../../../packages/db/prisma/schema.prisma#L1263) 和 [消息通道记录](../../../packages/db/prisma/schema.prisma#L3549)                                                                        | 组织活动与渠道可靠发送           | 目标日志记录业务决定。对外投递已有渠道时只保存关联句柄，避免两个独立发送者。                                             |
+| [Routine](../../../packages/db/prisma/schema.prisma#L2117) 和 [RoutineItem](../../../packages/db/prisma/schema.prisma#L2183)                                                                            | 日历、时区、监测、定时项         | 绑定的周期来源只由 Routine 拥有下一次时间。一个周期属于一个生产入口。旧入口要在同一把锁中判断路由归属。                  |
+| [Connection](../../../packages/db/prisma/schema.prisma#L2415) 和 [ExternalEffect](../../../packages/db/prisma/schema.prisma#L2088)                                                                      | 实际连接权限、单轮动作领取和结果 | 来源绑定保留连接版本。目标动作提供跨轮业务标识与回执，不能用新的 Run 重置已生效操作。                                    |
+| [MemoryDocument](../../../packages/db/prisma/schema.prisma#L2468)、[MemberMemoryDocument](../../../packages/db/prisma/schema.prisma#L2503)、[Artifact](../../../packages/db/prisma/schema.prisma#L2843) | 共享记忆、成员记忆、持久文件     | 目标存权限范围和受控引用，材料正文仍留在原系统。                                                                         |
+| [UsageRecord](../../../packages/db/prisma/schema.prisma#L3179) 和 [ModelCreditEntry](../../../packages/db/prisma/schema.prisma#L3834)                                                                   | 权威用量及已有托管金额预留       | 目标预留按 callId 关联。模型用量、用户实付和目标占用必须区分，不能二次扣费。                                             |
+| [AuditEvent](../../../packages/db/prisma/schema.prisma#L1263) 和 [消息通道记录](../../../packages/db/prisma/schema.prisma#L3477)                                                                        | 组织活动与渠道可靠发送           | 目标日志记录业务决定。对外投递已有渠道时只保存关联句柄，避免两个独立发送者。                                             |
 
-## 拟增的十一张表
+## 十一种逻辑记录
+
+以下名称用于隔离实验。若先部署单次计划表，按[四表接入方案](integration.md)扩展收件和发件，避免双写。计划版本与 Goal 的执行代数分开。试验脚本创建的额外控制表只用于对照。
 
 | 表与可执行 DDL                        | 唯一性、读写入口与保留策略                                                                                                                                               |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -32,6 +34,18 @@
 | [journal](lab/schema.sql#L170)        | 每目标命令键唯一，按修订有序分页。首个决定和收据不可覆盖。业务写角色只允许追加日志，修正另写一行。日志内容按访问范围分级。                                               |
 
 这里的 `*_ref` 指向有访问控制的记录或加密对象，不能存任意可下载 URL。生产先把大对象写到隔离的临时位置，校验大小与摘要，提交引用并标记可读后再确认事件。失败产生的孤儿对象按上传令牌延迟回收。数据库事务不能使对象存储自动回滚。
+
+### 生产表还要补哪些硬约束
+
+隔离库特意保留可注入异常的入口。以下约束属于生产接入要求，不能从实验 DDL 的成功建表推断已经具备。
+
+| 失败窗口 | 要保存或拒绝的事实 | 独立的验证方法 |
+| --- | --- | --- |
+| 历史用户离开后重入 | 固定原成员实例及私聊。目标、Run、来源、动作和产物间的空间与归属必须相同。不能在退群时级联删除在途核对所需的最小凭据 | 使用普通登录和系统写入分别尝试关联其他目标、私聊或成员。跨域引用失败，退群后正文不可见 |
+| 同一事件命中大量订阅 | 若不能在一次短事务内分发，另保留逻辑来源页及目标分发明细。页键含连接实例、分区与游标前后值，明细按页和绑定代数唯一。正文只存受控引用 | 生产首版只开[已验证的小规模原子分发](integration.md)。分段发布前需通过多段退出、换绑、迟到与回放对照 |
+| 审批卡先于绑定可见 | 在 T4 提交前拿到真实卡片 ID。保存明确的授权主体、决定版本、预览与请求摘要、目的地、输入修订集合、到期与连接版本。T5 锁定原记录并核对全部字段 | [联合实验](experiments.md#批准后退出再交付)覆盖单一报价修订和重授。多附件、改收件群、代理批准仍须逐项验证 |
+| 删除或迁移连带删除核对证据 | 实验可用级联方便销毁。生产按停用、阻断外发、处理在途、清正文、最小留存的顺序执行。不能让常规清理直接删除未核销动作、费用和回执 | 有未决回执时执行清理，检查仅剩许可范围内的证明，随后用迟到回执完成核对。回放已删除来源不得复活正文 |
+| 明细能越权更新或者窗口重叠 | 请求角色只读经筛选的投影。服务端写入按目标和窗口串行检查，限定币种及唯一调用号，日志只追加。限制性策略与客户端保护登记两者都要具备 | [实际权限与注册实验](integration.md)及[并发占用](results/budget.json)仅覆盖局部。跨目标、窗口边界和普通角色绕过仍是上线条件 |
 
 ## 从事件到交付的事务
 
@@ -72,6 +86,6 @@
 
 ## 迁移与回退
 
-实验中所有表在独立 schema 内创建便于核验。正式迁移将相同逻辑映射到项目 Prisma 和 SQL 迁移体系，只建一套。旧的 [AgentInbox 与 AgentDelivery 草图](../architecture/data.md)不再单独创建。上线时按照 [AGENTS.md](../../../AGENTS.md) 采用只加表和兼容字段的步骤，迁移单独验证反向引用、删除动作、默认权限、内容加密和备份还原。需要破坏性清理时单独排首行为 `-- deferred` 的迁移。
+主实验在独立 schema 内创建委托记录，四表兼容对照只在临时库使用 public。正式迁移将相同逻辑映射到项目 Prisma 和 SQL 迁移体系，只建一套。[单次计划草案](../architecture/data.md)中的收发件表与这里的 inbox、outbox 一一映射。四表[注册与隐私对照](integration.md)说明了启用前要补的检查。上线时按照 [AGENTS.md](../../../AGENTS.md) 采用只加表和兼容字段的步骤，迁移单独验证反向引用、删除动作、默认权限、内容加密和备份还原。需要破坏性清理时单独排首行为 `-- deferred` 的迁移。
 
 旧服务能查询新库不意味着它认识新 trigger。先发布能忽略或处理这种工作的所有客户端投影、API、Worker 与恢复扫描，保持入口关闭。确认旧消费者退场和能力注册后，按空间启用。故障时先停入口和外发，继续保留查单、退款核销、停用与导出能力。等所有 open 批次和未知效果已得到处理，才允许旧版本重新接管普通任务。无需删除新表。

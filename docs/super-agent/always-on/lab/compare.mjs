@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -18,20 +19,11 @@ import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repo } from "./postgres.mjs";
 
-const commit = "17d7b1c8b893d503d46bd6ac84395746c131b243";
+const commit = "5e4fa8b4d3233b2572e2043949ed5d98c73fbfea";
 const folder = mkdtempSync(join(repo, ".tmp", "always-on-compare-"));
 const copy = join(folder, "fixture");
 const lab = "docs/super-agent/always-on/lab";
 const registry = "packages/db/src/database/row-security.ts";
-const delta = [
-  "packages/db/prisma/schema.prisma",
-  "packages/db/prisma/migrations/20270104150000_agent_plan/migration.sql",
-  "packages/contracts/src/index.ts",
-  "packages/contracts/src/threads/super-agent/commands.ts",
-  "packages/adapters/src/providers/integration/open-connector/descriptor.ts",
-  "packages/adapters/src/runs/turn/super-agent/model.ts",
-  "packages/adapters/src/tasks/super-agent/fixtures.ts",
-];
 const hash = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const added = ["AgentPlan", "AgentStep", "AgentInbox", "AgentDelivery"];
 
@@ -86,17 +78,6 @@ function prepare() {
   }
   cpSync(fileURLToPath(new URL("./", import.meta.url)), join(copy, lab), { recursive: true });
 }
-function overlay(files) {
-  const hashes = {};
-  for (const file of files) {
-    const source = join(repo, file);
-    const target = join(copy, file);
-    mkdirSync(join(target, ".."), { recursive: true });
-    copyFileSync(source, target);
-    hashes[file] = hash(target);
-  }
-  return hashes;
-}
 async function check(variant) {
   const load = (file) => import(pathToFileURL(join(copy, lab, file)));
   const { isolated } = await load("postgres.mjs");
@@ -126,10 +107,19 @@ try {
     writeFileSync(join(folder, `${name}.json`), `${JSON.stringify(result, null, 2)}\n`);
   };
   await execute("base");
-  const migration = delta.find((file) => file.endsWith("/migration.sql"));
-  overlay([migration]);
+  const fixture = (name) => join(copy, lab, name);
+  const schema = join(copy, "packages/db/prisma");
+  const migration = join(schema, "migrations/20270104150000_agent_plan");
+  mkdirSync(migration);
+  copyFileSync(fixture("plan-control.sql"), join(migration, "migration.sql"));
   await execute("mixed");
-  const overlayHashes = overlay(delta);
+  appendFileSync(
+    join(schema, "schema.prisma"),
+    `\n${readFileSync(fixture("plan-control.prisma"), "utf8")}`,
+  );
+  const overlayHashes = Object.fromEntries(
+    ["plan-control.sql", "plan-control.prisma"].map((file) => [file, hash(fixture(file))]),
+  );
   await execute("overlay");
   const path = join(copy, registry);
   const before = readFileSync(path, "utf8");

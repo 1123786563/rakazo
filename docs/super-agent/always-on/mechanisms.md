@@ -6,7 +6,7 @@
 
 ## 01 事件收件箱 Event Inbox
 
-现有 [Event](../../../packages/db/prisma/schema.prisma#L1725) 记录线程展示顺序。[顺序与重放实验](results/events.json)验证另一类记录所需的唯一键。
+现有 [Event](../../../packages/db/prisma/schema.prisma#L1725) 记录线程展示顺序。[顺序与重放实验](results/events.json)验证另一类记录所需的唯一键。[多目标实验](integration.md)检验同一连接上的两个委托与重绑。
 
 | 关注点   | 设计提案                                                                                                                                                                   |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,7 +19,7 @@
 | 正常流程 | 三份文件多次回调，按各自来源合并未开批的新快照。取批时重新检查可读性、过滤条件和已报告版本，不变项仅记观察结果。                                                           |
 | 异常恢复 | 确认丢失允许重投。并发收尾时在同一把目标锁下重新检查 ready，开下一批或回 idle。缺口触发可重放的补读和到期检查，不能用后到的版本直接跨过增量。                              |
 | 权限校验 | 绑定解析出 owner 和 Space。工作时按最新授权取正文。不向模型提供外部指令控制权。超限和格式冲突只保留必要的诊断元数据。                                                      |
-| 验收标准 | 同源并发重放 16 次只消费一次。不同源同键各处理一次。增量 3、1、4、1、2 必须按 1 至 4 应用。收尾之前、期间和之后到达均能继续。                                              |
+| 验收标准 | 同一来源命中两个目标时，各有一份收据和接手路径才可推进共享游标。同源并发重放 16 次只消费一次。不同源同键各处理一次。增量 3、1、4、1、2 必须按 1 至 4 应用。收尾之前、期间和之后到达均能继续。                                              |
 
 ## 02 事件源 Event Sources
 
@@ -91,7 +91,7 @@
 
 ## 06 记忆与上下文 Memory & Context Management
 
-已有 [共享笔记](../../../packages/memory/src/index.ts#L35)、[成员文档](../../../packages/db/prisma/schema.prisma#L2575)、[压缩游标](../../../packages/adapters/src/runtime/context/history-compaction.ts#L525) 和 [外部召回标记](../../../packages/adapters/src/runs/tools/run-tools-memory.ts#L486)。[模型与规则结果](experiments.md#质量实验)分开衡量能否取到事实与模型能否正确使用。
+已有 [共享笔记](../../../packages/memory/src/index.ts#L35)、[成员文档](../../../packages/db/prisma/schema.prisma#L2503)、[压缩游标](../../../packages/adapters/src/runtime/context/history-compaction.ts#L525) 和 [外部召回标记](../../../packages/adapters/src/runs/tools/run-tools-memory.ts#L486)。[模型与规则结果](experiments.md#质量实验)分开衡量能否取到事实与模型能否正确使用。[实际词法检索](experiments.md#自然语言查找长期笔记)对跨语言问题没有命中，检索结果不能代替必须回读的进度凭据。
 
 | 关注点   | 设计提案                                                                                                                                                                                                                               |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -108,7 +108,7 @@
 
 ## 07 权限与审批 Permissions & Approval
 
-现有 [工具规则顺序](../../../packages/core/src/runs/action-approval.ts#L909)、[暂停事务](../../../packages/db/src/threads/thread-ask.ts#L887)、[答复事务](../../../packages/db/src/threads/thread-ask.ts#L239) 与 [到期处理](../../../packages/adapters/src/approvals/approval-expiry.ts#L38)。[审批对照](results/approval.json)单独记录晚于派发承诺点的撤销。
+现有 [工具规则顺序](../../../packages/core/src/runs/action-approval.ts#L909)、[暂停事务](../../../packages/db/src/threads/thread-ask.ts#L887)、[答复事务](../../../packages/db/src/threads/thread-ask.ts#L239) 与 [到期处理](../../../packages/adapters/src/approvals/approval-expiry.ts#L38)。[审批对照](results/approval.json)单独记录晚于派发承诺点的撤销。[联合实验](experiments.md#批准后退出再交付)验证了答复、接管备份与发送检查之间的交接。
 
 | 关注点   | 设计提案                                                                                                                                                                            |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,7 +125,7 @@
 
 ## 08 工具执行 Tool Execution
 
-已有 [ExternalEffect](../../../packages/db/prisma/schema.prisma#L2160)、[同 Run 效果键](../../../packages/core/src/node/approval-effect-key.ts#L62)、[特定工具恢复](../../../packages/adapters/src/runs/tools/run-tool-gate.ts#L890) 和 [设备认领](../../../apps/api/src/routes/devices.ts#L31)。[断连试验](results/delivery.json)验证跨 Run 的失败窗口。
+已有 [ExternalEffect](../../../packages/db/prisma/schema.prisma#L2088)、[同 Run 效果键](../../../packages/core/src/node/approval-effect-key.ts#L62)、[特定工具恢复](../../../packages/adapters/src/runs/tools/run-tool-gate.ts#L890) 和 [设备认领](../../../apps/api/src/routes/devices.ts#L31)。[断连试验](results/delivery.json)验证跨 Run 的失败窗口。
 
 | 关注点   | 设计提案                                                                                                                                                                                                |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -155,7 +155,7 @@
 | 正常流程 | 提交后当前进程立刻继续。成功移除对应备份，明确失败把备份改到现在。正常续租同步刷新截止和备份，不让过早醒来的备份消失。已在等待的用专用条件唤醒。                                   |
 | 异常恢复 | 在执行者丢失、通知丢失或数据库恢复后，按已持久化条件重读。锁住的同键 Graphile 作业可产生另一条，故入口总要复核。慢速修复只补丢失的备份。无统一重试权限时保留等待或人工处置。       |
 | 权限校验 | 恢复不可延用旧令牌或未校验的旧上下文。成员和来源失效时立即停止新读取、写入及投递。隔离读取原始外部结果，只暴露经授权的证据。                                                       |
-| 验收标准 | 在收件提交前后、进度落盘后、收尾中和交付前杀掉执行进程，恢复后无丢失、重复发布或旧租约覆盖。真实数据库重启保留已提交工作，明确失败能立即转交。                                     |
+| 验收标准 | 在收件提交前后、进度落盘后、收尾中和交付前杀掉执行进程，恢复后无丢失、重复发布或旧租约覆盖。真实数据库重启保留已提交工作，明确失败能立即转交。[正常到期的备份](results/wall-clock.json)不能提前调用或漏接。                                     |
 
 ## 10 发件与交付 Outbox & Delivery
 
@@ -193,7 +193,7 @@
 
 ## 12 可观测性与评估 Observability & Evaluation
 
-已有 [线程完成事件](../../../packages/db/src/threads/events.ts#L967)、[使用账本](../../../packages/db/prisma/schema.prisma#L3266) 与 [产品评测入口](../../../packages/testkit/src/evals/runner.ts#L106)。可重复证据见[实验报告](experiments.md)。
+已有 [线程完成事件](../../../packages/db/src/threads/events.ts#L967)、[使用账本](../../../packages/db/prisma/schema.prisma#L3194) 与 [产品评测入口](../../../packages/testkit/src/evals/runner.ts#L106)。可重复证据见[实验报告](experiments.md)。
 
 | 关注点   | 设计提案                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

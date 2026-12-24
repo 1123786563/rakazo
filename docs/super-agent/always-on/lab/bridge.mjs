@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { tsImport } from "tsx/esm/api";
 import { fanout } from "./fanout.mjs";
 import { isolated, Pool, tx } from "./postgres.mjs";
 import { install } from "./role.mjs";
@@ -240,34 +239,8 @@ async function policies(h, api) {
   };
 }
 
-async function boundary() {
-  const { TaskCommandSchema } = await tsImport(
-    "../../../../packages/contracts/src/threads/super-agent/commands.ts",
-    import.meta.url,
-  );
-  const { runStructuredPlan, fixedPlanModel } = await tsImport(
-    "../../../../packages/adapters/src/runs/turn/super-agent/model.ts",
-    import.meta.url,
-  );
-  const cmd = { task: "t1", version: 1, nonce: "n1", action: "approve", effect: "e1" };
-  const parse = (requires) =>
-    runStructuredPlan(
-      fixedPlanModel(
-        JSON.stringify([{ key: "s", requires, objective: "read", tools: ["unavailable"] }]),
-      ),
-      "",
-    );
-  const observed = {
-    task: TaskCommandSchema.safeParse(cmd).success,
-    extended: TaskCommandSchema.safeParse({ ...cmd, approvalVersion: 1, previewDigest: "v1" })
-      .success,
-    unknownTool: (await parse([])).ok,
-    cycle: (await parse(["s"])).ok,
-  };
-  assert.deepEqual(observed, { task: true, extended: false, unknownTool: true, cycle: false });
-  return observed;
-}
 const output = await isolated(async (raw) => {
+  await raw.pool.query(readFileSync(new URL("plan-control.sql", import.meta.url), "utf8"));
   const h = await install(raw);
   const api = new Pool({ connectionString: h.apiUrl });
   try {
@@ -283,7 +256,6 @@ const output = await isolated(async (raw) => {
       trials,
       policies: await policies(h, api),
       fanout: await fanout(h.pool),
-      contracts: await boundary(),
     };
   } finally {
     await api.end();

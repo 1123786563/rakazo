@@ -1,0 +1,2381 @@
+{
+  "environment": {
+    "node": "v26.15.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "pg": "8.23.1",
+    "graphile": "0.18.1",
+    "image": "postgres:18",
+    "imageId": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+    "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "fsync": "on",
+    "synchronous_commit": "on",
+    "isolation": "read committed",
+    "migrations": 493
+  },
+  "sourceSha256": "4dfa62ec3476adae47a137ef7d2c5397fd42b4582e03bf082518d8cb6935ac64",
+  "first": {
+    "source": "stock",
+    "key": "quote:1",
+    "version": 1,
+    "value": 100
+  },
+  "newer": {
+    "source": "stock",
+    "key": "quote:2",
+    "version": 2,
+    "value": 105
+  },
+  "request": {
+    "recipient": "room-a",
+    "version": 1,
+    "value": 100
+  },
+  "trials": [
+    {
+      "round": 1,
+      "cut": "commit",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": false,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "duplicate": false,
+          "handled": 0,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "cut": "quote",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 2,
+            "private": 2,
+            "events": {
+              "quote:1": "applied",
+              "quote:2": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held",
+              "quote:2": "ready"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "cut": "regrant",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "cut": "commit",
+      "rows": [
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": false,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "duplicate": false,
+          "handled": 0,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "cut": "quote",
+      "rows": [
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held",
+              "quote:2": "ready"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 2,
+            "private": 2,
+            "events": {
+              "quote:1": "applied",
+              "quote:2": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "cut": "regrant",
+      "rows": [
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "cut": "commit",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": false,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "duplicate": false,
+          "handled": 0,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "cut": "quote",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 2,
+            "private": 2,
+            "events": {
+              "quote:1": "applied",
+              "quote:2": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held",
+              "quote:2": "ready"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "cut": "regrant",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "cut": "commit",
+      "rows": [
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": false,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "duplicate": false,
+          "handled": 0,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "cut": "quote",
+      "rows": [
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held",
+              "quote:2": "ready"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 2,
+            "private": 2,
+            "events": {
+              "quote:1": "applied",
+              "quote:2": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "cut": "regrant",
+      "rows": [
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "cut": "commit",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": false,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "duplicate": false,
+          "handled": 0,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "waiting_input",
+            "run": "queued",
+            "fence": 1,
+            "action": "pending",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "cut": "quote",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 2,
+            "private": 2,
+            "events": {
+              "quote:1": "applied",
+              "quote:2": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 2,
+            "grant": 1,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held",
+              "quote:2": "ready"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "cut": "regrant",
+      "rows": [
+        {
+          "arm": "A",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 1,
+            "lookups": 1,
+            "effects": 1,
+            "values": [
+              100
+            ]
+          },
+          "after": {
+            "phase": "idle",
+            "run": "completed",
+            "fence": 2,
+            "action": "confirmed",
+            "effect": "completed",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "completed"
+            ],
+            "reads": 1,
+            "private": 1,
+            "events": {
+              "quote:1": "applied"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        },
+        {
+          "arm": "B",
+          "signal": "SIGKILL",
+          "atomic": true,
+          "waiting": {
+            "phase": "waiting_input",
+            "run": "waiting_input",
+            "fence": 1,
+            "action": "pending",
+            "effect": "intended",
+            "card": "pending",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 0,
+            "expiry": 1
+          },
+          "committed": {
+            "phase": "ready",
+            "run": "queued",
+            "fence": 1,
+            "action": "approved",
+            "effect": "approved",
+            "card": "answered",
+            "version": 1,
+            "grant": 1,
+            "attempts": [
+              "waiting_input"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "attached"
+            },
+            "resume": 1,
+            "expiry": 0
+          },
+          "duplicate": false,
+          "handled": 1,
+          "network": {
+            "posts": 0,
+            "lookups": 0,
+            "effects": 0,
+            "values": []
+          },
+          "after": {
+            "phase": "review",
+            "run": "cancelled",
+            "fence": 2,
+            "action": "invalidated",
+            "effect": "denied",
+            "card": "answered",
+            "version": 1,
+            "grant": 3,
+            "attempts": [
+              "waiting_input",
+              "interrupted"
+            ],
+            "reads": 1,
+            "private": 0,
+            "events": {
+              "quote:1": "held"
+            },
+            "resume": 0,
+            "expiry": 0
+          }
+        }
+      ]
+    }
+  ]
+}

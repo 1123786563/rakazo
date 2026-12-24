@@ -11,7 +11,7 @@
     "fsync": "on",
     "synchronous_commit": "on",
     "isolation": "read committed",
-    "migrations": 494
+    "migrations": 493
   },
   "inputs": [
     [
@@ -786,11 +786,5 @@
         }
       ]
     }
-  ],
-  "contracts": {
-    "task": true,
-    "extended": false,
-    "unknownTool": true,
-    "cycle": false
-  }
+  ]
 }

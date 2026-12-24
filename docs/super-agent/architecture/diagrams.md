@@ -123,7 +123,7 @@ sequenceDiagram
 ```
 ## 11 状态机
 
-见 [状态与异常](system.md)。
+见 [状态、异常与恢复时序](../always-on/state-machines.md)。
 
 ## 12 实体关系
 

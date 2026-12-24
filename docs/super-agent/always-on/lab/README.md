@@ -8,12 +8,14 @@
 node --version
 cd docs/super-agent/always-on
 node lab/verify.mjs
+node lab/verify-controls.mjs
 node lab/quality.mjs
 node lab/score.mjs
+env -i PATH="$PATH" TZ=UTC node --import tsx lab/retrieval.mjs
 TZ=UTC node --import tsx lab/timers.mts
 ```
 
-[verify.mjs](verify.mjs) 先核对每个样本、轮数、配对顺序和原始标签，重做确定性质量评分，在 UTC 与 Asia/Tokyo 对照 14 个时钟案例，并检查机制和引用。它不能凭历史文件证明服务在线。要重新执行数据库实验，按下一节操作。
+[verify.mjs](verify.mjs) 先核对每个样本、轮数、配对顺序和原始标签，重做确定性质量评分，在 UTC 与 Asia/Tokyo 对照 14 个时钟案例，并检查机制和引用。[verify-controls.mjs](verify-controls.mjs) 在临时副本逐个篡改九个结果，要求检查器因断言失败而退出，然后恢复并重查。它们不能凭历史文件证明服务在线。要重新执行数据库实验，按下一节操作。
 
 ## 在新库运行
 
@@ -24,7 +26,7 @@ TZ=UTC node --import tsx lab/timers.mts
 node --import tsx docs/super-agent/always-on/lab/run.mjs --regression
 ```
 
-[入口](run.mjs) 每次在仓库 `.tmp` 下新建目录，日志最后的 `Passed` 后面是该次输出路径。把该目录作为参数传给 `node docs/super-agent/always-on/lab/verify.mjs`，逐项比较 12 套试验与 1 份仓库回归记录。环境信息单独保存，镜像版本不同要先核对。省略 `--regression` 时仅跳过 13 个已有的 Postgres 测试文件，不能执行包含回归记录的完整对照。
+[入口](run.mjs) 每次在仓库 `.tmp` 下新建目录，日志最后的 `Passed` 后面是该次输出路径。把该目录作为参数传给 `node docs/super-agent/always-on/lab/verify.mjs`，逐项比较 12 组试验、1 份仓库回归记录及环境指纹。镜像、平台或 Node 不同会使环境比较失败，沿用实际环境并单列差异，不能清掉断言后声称完全复现。省略 `--regression` 时仅跳过 13 个已有的 Postgres 测试文件，不能执行包含回归记录的完整对照。
 
 [临时实例](postgres.mjs) 绑定回环随机端口，使用随机测试口令，同时设置应用、实时与迁移数据库连接，执行仓库迁移与 Graphile 迁移。[安装](role.mjs) 创建受限角色，应用 [schema.sql](schema.sql)。脚本在进程退出的 finally 中停止自己的临时容器。实验会对自己的工作子进程和该容器执行故障注入，不能将 URL、容器标识或运行角色替换成共享资源。准备 `postgres:18` 镜像可能需要第一次联网。运行期间的外部副作用全部使用合成资料。不会清理其他 Docker 容器。
 
@@ -45,6 +47,36 @@ node --import tsx docs/super-agent/always-on/lab/run.mjs --regression
 ```sh
 node --import tsx docs/super-agent/always-on/lab/clock-control.mjs
 ```
+
+## 重跑接管、四表对照与现有单测
+
+以下命令均从仓库根目录执行。每项都可以单独复现。前四条会各自创建临时 PostgreSQL，第五步的 Vitest 只跑归档中的离线单测。
+
+```sh
+lab=docs/super-agent/always-on/lab
+out=$(mktemp -d)
+node --import tsx "$lab/wall-clock.mjs"
+node --import tsx "$lab/bridge.mjs" > "$out/bridge.json"
+node --import tsx "$lab/compare.mjs"
+node --import tsx "$lab/journey.mjs"
+node "$lab/unit.mjs" > "$out/unit.json"
+```
+
+- [按时钟接管](wall-clock.mjs)启动真实 Worker，等待原定备份，约需六分钟。它在最后打印输出目录。检查 [wall-clock.json](../results/wall-clock.json) 中每份的 `startMs`、`backup.due`、`invocations` 和 `after`。时间戳允许变化，不能按字节比较。启动后 420 秒内仍有应接管项缺失则失败。没有备份的对照不参与完成等待。
+- [四表和成员权限](bridge.mjs)先在隔离库执行[对照 SQL](plan-control.sql)，随后分阶段应用[策略片段](bridge.sql)。再运行[共享游标中断](fanout.mjs)。读取[原始记录](../results/bridge.json)里的插入序列、旧代写入行数、角色可见性与保护数。这里的四张表只属于受控对照。
+- [回归矩阵](compare.mjs)使用 Git 中的 `5e4fa8b4d3233b2572e2043949ed5d98c73fbfea`，需要该提交对象、tar、当前项目安装的依赖和本机文件链接。脚本在 `.tmp` 下解包必要源文件，分别以原始版、仅四表迁移、再加 [Prisma 模型](plan-control.prisma)、再登记四项保护的条件重建四个库。清理临时源码后保留每组观测，最后输出目录。中间两组应当只有受保护表清单一项失败。没有修改工作树、测试或生产迁移。精确结果在 [compare.json](../results/compare.json)。
+- [批准后接管](journey.mjs)将 `thread-ask.ts` 复制到临时目录，在文件末尾追加内部函数导出。它连接同一临时库，先暂停再[让答复进程在提交后退出](answer-crash.mjs)。保留的 Graphile 任务只改变运行时间。外发只接本机查单服务。最终日志行给出 [journey.json](../results/journey.json) 所在目录。需要本机支持符号链接。副本结束时清理。
+- [单测入口](unit.mjs)以[文件清单](../results/unit.json)逐文件核对 53 个实际套件的通过数，拒绝遗漏、跳过和失败。测试进程使用新建的 HOME 和临时目录。不运行 Web 或 Electron 端到端测试。
+
+完整验证时可将各次新输出放在各自目录后执行下列命令。第二至五个参数均为结果路径，按顺序选填。外部时间观测按业务不变量复核。
+
+```sh
+node "$lab/verify.mjs" "$pg_dir" "$wall_dir" "$out/bridge.json" "$comparison_dir" "$journey_dir"
+```
+
+`pg_dir` 取自带 `--regression` 的主实验，`wall_dir` 与 `comparison_dir` 分别取自时钟与回归矩阵命令末行。`journey_dir` 取自批准后接管命令末行。核对旧记录只执行 `node "$lab/verify.mjs"`。以上脚本只报告实验事实。不要把 `lab` 下的 SQL 应用到业务库。
+
+[自然语言检索](retrieval.mjs)直接调用已有检索器，时间、修订与期望答案都写在脚本中。只允许词法检索，任何向量请求都会使测试失败。与[原始结果](../results/retrieval.json)对照时，首位和前五均按稳定文档版本键计分，无答案要求返回空集合。
 
 ## 重跑离线模型
 
