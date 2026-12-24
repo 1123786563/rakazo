@@ -29,10 +29,9 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
   let botId = "";
   let ada: Member;
   let bea: Member;
-  let adaThreadElsewhere = "";
   let otherSpace = "";
-  const chatToGo: Chat = { botId: "", threadId: "" };
-  const botToGo: Chat = { botId: "", threadId: "" };
+  let adaMembershipElsewhere = "";
+  const adaElsewhere: Chat = { botId: "", threadId: "" };
 
   const goalFor = (member: Member, id: string, creationKey = "k1", chat?: Chat) => ({
     id,
@@ -54,6 +53,16 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
     return runAsSystem(reason, () => read(reader.prisma)).finally(() =>
       Promise.all([reader.prisma.$disconnect(), reader.pool.end()]),
     );
+  };
+  // A private bot in the Space and Ada's chat with it, for a case that removes them.
+  const newChat = async (): Promise<Chat> => {
+    const own = await system.bot.create({
+      data: { spaceId: space, userId: ada.userId, name: "Planner to go", color: "blue" },
+    });
+    const thread = await system.thread.create({
+      data: { spaceId: space, userId: ada.userId, memberBotId: own.id, memberUserId: ada.userId },
+    });
+    return { botId: own.id, threadId: thread.id };
   };
 
   beforeAll(async () => {
@@ -120,7 +129,7 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
     await fixture.space.create({
       data: { id: otherSpace, organizationId: organization, name: "Other" },
     });
-    await fixture.spaceMember.create({
+    const membershipElsewhere = await fixture.spaceMember.create({
       data: {
         id: randomUUID(),
         organizationId: organization,
@@ -130,10 +139,12 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
         createdAt: now,
       },
     });
+    adaMembershipElsewhere = membershipElsewhere.id;
     const otherBot = await fixture.bot.create({
       data: { spaceId: otherSpace, userId: ada.userId, name: "Other planner", color: "blue" },
     });
-    adaThreadElsewhere = (
+    adaElsewhere.botId = otherBot.id;
+    adaElsewhere.threadId = (
       await fixture.thread.create({
         data: {
           spaceId: otherSpace,
@@ -143,18 +154,6 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
         },
       })
     ).id;
-
-    // Bots and chats that later cases delete, apart from the ones the other cases bind.
-    for (const chat of [chatToGo, botToGo]) {
-      const own = await fixture.bot.create({
-        data: { spaceId: space, userId: ada.userId, name: "Planner to go", color: "blue" },
-      });
-      const thread = await fixture.thread.create({
-        data: { spaceId: space, userId: ada.userId, memberBotId: own.id, memberUserId: ada.userId },
-      });
-      chat.botId = own.id;
-      chat.threadId = thread.id;
-    }
   });
 
   afterAll(async () => {
@@ -220,7 +219,8 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
       { ...goalFor(ada, `goals-member-${suffix}`), membershipId: bea.membershipId },
       { ...goalFor(bea, `goals-owner-${suffix}`), ownerId: ada.userId },
       { ...goalFor(ada, `goals-none-${suffix}`), threadId: null },
-      { ...goalFor(ada, `goals-space-${suffix}`), threadId: adaThreadElsewhere },
+      { ...goalFor(ada, `goals-space-${suffix}`), threadId: adaElsewhere.threadId },
+      { ...goalFor(ada, `goals-row-space-${suffix}`), spaceId: otherSpace },
     ];
     for (const data of crossed) {
       const failure: unknown = await system.goal.create({ data }).catch((error) => error);
@@ -260,7 +260,7 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
     expect(renamed).toMatchObject({ phase: "ready", threadId: ada.threadId, revision: 1n });
   });
 
-  it("does not let clearing the chat move the goal to another member or Space", async () => {
+  it("does not let clearing the chat or one column move the goal to another member or Space", async () => {
     const goal = await system.goal.create({
       data: goalFor(ada, `goals-unbind-${suffix}`, `k-unbind-${suffix}`),
     });
@@ -269,11 +269,12 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
       { ownerId: bea.userId },
       { membershipId: bea.membershipId },
     ];
-    for (const move of moves) {
+    // Each move on its own, then each one together with clearing the chat.
+    for (const data of [...moves, ...moves.map((move) => ({ threadId: null, ...move }))]) {
       const failure: unknown = await system.goal
-        .update({ where: { id: goal.id }, data: { threadId: null, ...move } })
+        .update({ where: { id: goal.id }, data })
         .catch((error) => error);
-      expect(isForeignKeyViolation(failure), JSON.stringify(move)).toBe(true);
+      expect(isForeignKeyViolation(failure), JSON.stringify(data)).toBe(true);
     }
 
     const kept = await readElsewhere((client) =>
@@ -288,14 +289,15 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
   });
 
   it("keeps the goal when the owner's chat is deleted", async () => {
+    const chat = await newChat();
     const goal = await system.goal.create({
-      data: goalFor(ada, `goals-chat-gone-${suffix}`, `k-chat-gone-${suffix}`, chatToGo),
+      data: goalFor(ada, `goals-chat-gone-${suffix}`, `k-chat-gone-${suffix}`, chat),
     });
 
     // Account deletion removes a member's private rows with this statement.
     const deleted = await system.$transaction((tx) =>
       tx.thread.deleteMany({
-        where: { id: chatToGo.threadId, memberUserId: ada.userId, spaceId: { notIn: [] } },
+        where: { id: chat.threadId, memberUserId: ada.userId, spaceId: { notIn: [] } },
       }),
     );
     expect(deleted.count).toBe(1);
@@ -305,7 +307,7 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
     );
     expect(kept).toMatchObject({
       threadId: null,
-      botId: chatToGo.botId,
+      botId: chat.botId,
       ownerId: ada.userId,
       membershipId: ada.membershipId,
       phase: "idle",
@@ -313,12 +315,13 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
   });
 
   it("keeps the goal when the bot is deleted", async () => {
+    const chat = await newChat();
     const goal = await system.goal.create({
-      data: goalFor(ada, `goals-bot-gone-${suffix}`, `k-bot-gone-${suffix}`, botToGo),
+      data: goalFor(ada, `goals-bot-gone-${suffix}`, `k-bot-gone-${suffix}`, chat),
     });
 
     // Bot deletion takes the member chats with it.
-    await system.bot.delete({ where: { id: botToGo.botId } });
+    await system.bot.delete({ where: { id: chat.botId } });
 
     const kept = await readElsewhere((client) =>
       client.goal.findUniqueOrThrow({ where: { id: goal.id } }),
@@ -330,6 +333,75 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
       membershipId: ada.membershipId,
       phase: "idle",
     });
+  });
+
+  it("lets a member remove their own chat and bot once a goal exists", async () => {
+    const asAda = { spaceId: space, userId: ada.userId };
+    const chat = await newChat();
+    const botsChat = await newChat();
+    const chatGoal = await system.goal.create({
+      data: goalFor(ada, `goals-own-chat-${suffix}`, `k-own-chat-${suffix}`, chat),
+    });
+    const botGoal = await system.goal.create({
+      data: goalFor(ada, `goals-own-bot-${suffix}`, `k-own-bot-${suffix}`, botsChat),
+    });
+
+    await runAsTenant(asAda, () => prisma.thread.delete({ where: { id: chat.threadId } }));
+    await runAsTenant(asAda, () => prisma.bot.delete({ where: { id: botsChat.botId } }));
+
+    expect(
+      await readElsewhere((client) =>
+        client.goal.findUniqueOrThrow({ where: { id: chatGoal.id } }),
+      ),
+    ).toMatchObject({ threadId: null, botId: chat.botId, ownerId: ada.userId, phase: "idle" });
+    expect(
+      await readElsewhere((client) => client.goal.findUniqueOrThrow({ where: { id: botGoal.id } })),
+    ).toMatchObject({ threadId: null, botId: null, ownerId: ada.userId, phase: "idle" });
+  });
+
+  it("lets the same member use one creation key in each of her Spaces", async () => {
+    const creationKey = `k-two-spaces-${suffix}`;
+    await system.goal.create({ data: goalFor(ada, `goals-key-here-${suffix}`, creationKey) });
+    await system.goal.create({
+      data: {
+        ...goalFor(ada, `goals-key-there-${suffix}`, creationKey, adaElsewhere),
+        spaceId: otherSpace,
+        membershipId: adaMembershipElsewhere,
+      },
+    });
+
+    expect(
+      await readElsewhere((client) =>
+        client.goal.count({ where: { ownerId: ada.userId, creationKey } }),
+      ),
+    ).toBe(2);
+  });
+
+  it("refuses a goal whose generation, revision, grant epoch or sequence is not positive", async () => {
+    for (const counter of ["generation", "revision", "grantEpoch", "nextSeq"]) {
+      const goal = goalFor(ada, `goals-zero-${counter}-${suffix}`, `k-zero-${counter}-${suffix}`);
+      const failure: unknown = await runAsSystem(reason, () =>
+        prisma.$executeRawUnsafe(
+          `INSERT INTO "goals" ("id", "spaceId", "ownerId", "membershipId", "botId", "threadId",
+             "creationKey", "creationHash", "instructionRef", "policyRef", "updatedAt", "${counter}")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP, 0)`,
+          goal.id,
+          goal.spaceId,
+          goal.ownerId,
+          goal.membershipId,
+          goal.botId,
+          goal.threadId,
+          goal.creationKey,
+          goal.creationHash,
+          goal.instructionRef,
+          goal.policyRef,
+        ),
+      ).catch((error: unknown) => error);
+      expect(String((failure as Error)?.message), counter).toMatch(/violates check constraint/);
+    }
+    expect(
+      await runAsSystem(reason, () => prisma.goal.count({ where: { id: { contains: `-zero-` } } })),
+    ).toBe(0);
   });
 
   it("keeps goals from the request role until the owner policy exists", async () => {
