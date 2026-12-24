@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GoalMemoryRevision, GoalMemoryScope } from "./goal-memory.js";
-import { memoryCandidates } from "./goal-memory.js";
+import type {
+  GoalFact,
+  GoalFactReference,
+  GoalFactScope,
+  GoalMemoryRevision,
+  GoalMemoryScope,
+} from "./goal-memory.js";
+import { memoryCandidates, resolveGoalFact } from "./goal-memory.js";
 import { searchMemoryNotes } from "./memory-query.js";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -261,5 +267,274 @@ describe("memoryCandidates", () => {
 
     expect(outbound).toBe(0);
     expect(hits.map((hit) => hit.path)).toEqual(["n6", "n5", "n4", "n3", "n2"]);
+  });
+});
+
+describe("resolveGoalFact", () => {
+  // TASK-0024 §6: doc1 revision 2, pages are its non-empty lines; page 3 is the paper size.
+  const paper = [
+    "打印纸张由行政统一采购。",
+    "采购周期为每月一次。",
+    "",
+    "纸张规格改为 B5，取代 A4。",
+    "旧规格 A4 停用。",
+  ].join("\n");
+  const source: GoalFactScope = {
+    ...scope,
+    asOf,
+    revisions: [
+      note("doc1", 1, "打印纸张选 A4。\n纸张规格 A4。", { writtenAt: at(5) }),
+      note("doc1", 2, paper, { writtenAt: at(10) }),
+      note("doc2", 1, "封面颜色选 blue。", { writtenAt: at(8) }),
+    ],
+  };
+  const page3: GoalFactReference = { document: "doc1", revision: 2, page: 3 };
+  const factOf = (
+    rows: readonly GoalMemoryRevision[],
+    reference?: GoalFactReference,
+    query?: string,
+  ): GoalFact => resolveGoalFact({ ...scope, asOf, revisions: rows }, reference, query);
+
+  it("re-reads the cited page as a fact whatever language the question is asked in", () => {
+    const fact: GoalFact = {
+      kind: "fact",
+      evidence: [{ document: "doc1", revision: 2, page: 3, line: "纸张规格改为 B5，取代 A4。" }],
+    };
+
+    expect(factOf(source.revisions, page3)).toEqual(fact);
+    expect(factOf(source.revisions, page3, "纸张规格")).toEqual(fact);
+    expect(factOf(source.revisions, page3, "paper size")).toEqual(fact);
+  });
+
+  it("returns only sourced candidates for a normal question", () => {
+    expect(factOf(source.revisions, undefined, "纸张规格")).toEqual({
+      kind: "candidates",
+      evidence: [
+        { document: "doc1", revision: 2, page: 3, line: "纸张规格改为 B5，取代 A4。" },
+        { document: "doc1", revision: 2, page: 4, line: "旧规格 A4 停用。" },
+        { document: "doc1", revision: 2, page: 1, line: "打印纸张由行政统一采购。" },
+      ],
+    });
+  });
+
+  it("returns unknown when the same question in another language, or any uncovered topic, has no evidence", () => {
+    expect(factOf(source.revisions, undefined, "paper size")).toEqual({
+      kind: "unknown",
+      reason: "no_evidence",
+    });
+    expect(factOf(source.revisions, undefined, "周报是否已发送")).toEqual({
+      kind: "unknown",
+      reason: "no_evidence",
+    });
+    expect(factOf(source.revisions, undefined, "")).toEqual({
+      kind: "unknown",
+      reason: "no_evidence",
+    });
+  });
+
+  it("never returns a search hit as a fact, so an unrelated top hit cannot stand for a done step", () => {
+    expect(factOf(source.revisions, undefined, "打印机维修地址")).toEqual({
+      kind: "candidates",
+      evidence: [{ document: "doc1", revision: 2, page: 1, line: "打印纸张由行政统一采购。" }],
+    });
+    for (const query of ["打印机维修地址", "纸张规格", "paper size", "周报是否已发送"])
+      expect(factOf(source.revisions, undefined, query).kind).not.toBe("fact");
+  });
+
+  it("keeps five equally matching candidates, newest first", () => {
+    const rows = ["n1", "n2", "n3", "n4", "n5", "n6"].map((doc, index) =>
+      note(doc, 1, "打印纸张选 A4。", { writtenAt: at(index + 1) }),
+    );
+
+    expect(factOf(rows, undefined, "打印纸张")).toEqual({
+      kind: "candidates",
+      evidence: ["n6", "n5", "n4", "n3", "n2"].map((document) => ({
+        document,
+        revision: 1,
+        page: 1,
+        line: "打印纸张选 A4。",
+      })),
+    });
+  });
+
+  it("ranks a line with the rarer term first, as the memory search does", () => {
+    const rows = [
+      note(
+        "mail",
+        1,
+        "快递方式选次日达。\n地址格式用省市路。\n地址前缀加幢号。\n地址门牌按序编。",
+        {
+          writtenAt: at(10),
+        },
+      ),
+    ];
+
+    expect(factOf(rows, undefined, "快递地址")).toEqual({
+      kind: "candidates",
+      evidence: [
+        { document: "mail", revision: 1, page: 1, line: "快递方式选次日达。" },
+        { document: "mail", revision: 1, page: 4, line: "地址门牌按序编。" },
+        { document: "mail", revision: 1, page: 3, line: "地址前缀加幢号。" },
+        { document: "mail", revision: 1, page: 2, line: "地址格式用省市路。" },
+      ],
+    });
+  });
+
+  it("matches a line without its saved date stamp and returns the stored line as written", () => {
+    const rows = [
+      note("doc1", 1, "纸张规格改为 B5，取代 A4。 (saved 2026-01-10)", { writtenAt: at(10) }),
+    ];
+
+    expect(factOf(rows, undefined, "saved 2026")).toEqual({
+      kind: "unknown",
+      reason: "no_evidence",
+    });
+    expect(factOf(rows, undefined, "纸张规格")).toEqual({
+      kind: "candidates",
+      evidence: [
+        {
+          document: "doc1",
+          revision: 1,
+          page: 1,
+          line: "纸张规格改为 B5，取代 A4。 (saved 2026-01-10)",
+        },
+      ],
+    });
+    expect(factOf(rows, { document: "doc1", revision: 1, page: 1 })).toEqual({
+      kind: "fact",
+      evidence: [
+        {
+          document: "doc1",
+          revision: 1,
+          page: 1,
+          line: "纸张规格改为 B5，取代 A4。 (saved 2026-01-10)",
+        },
+      ],
+    });
+  });
+
+  it("keeps why a reference stopped being a fact instead of returning something similar", () => {
+    const oldA4 = note("doc1", 1, "打印纸张选 A4。\n纸张规格 A4。", { writtenAt: at(5) });
+    const current = note("doc1", 2, paper, { writtenAt: at(10) });
+    const reasons: [string, readonly GoalMemoryRevision[], GoalFactReference, string][] = [
+      [
+        "superseded revision",
+        [oldA4, current],
+        { document: "doc1", revision: 1, page: 1 },
+        "reference_superseded",
+      ],
+      [
+        "no such document",
+        [oldA4, current],
+        { document: "doc9", revision: 1, page: 1 },
+        "reference_missing",
+      ],
+      [
+        "another member's document",
+        [note("docM", 1, paper, { member: "m2" }), oldA4, current],
+        { document: "docM", revision: 1, page: 1 },
+        "reference_missing",
+      ],
+      [
+        "another goal's document",
+        [note("docG", 1, paper, { goal: "g2" }), oldA4, current],
+        { document: "docG", revision: 1, page: 1 },
+        "reference_missing",
+      ],
+      [
+        "revision written after the moment",
+        [oldA4, current, note("doc1", 3, "打印纸张改回 A4。", { writtenAt: at(16) })],
+        { document: "doc1", revision: 3, page: 1 },
+        "reference_missing",
+      ],
+      [
+        "deleted",
+        [oldA4, note("doc1", 2, "打印纸张停用。", { status: "deleted" })],
+        { document: "doc1", revision: 2, page: 3 },
+        "reference_deleted",
+      ],
+      [
+        "revoked",
+        [oldA4, note("doc1", 2, "打印纸张停用。", { status: "revoked" })],
+        { document: "doc1", revision: 2, page: 1 },
+        "reference_revoked",
+      ],
+      [
+        "expired status",
+        [oldA4, note("doc1", 2, paper, { status: "expired" })],
+        { document: "doc1", revision: 2, page: 3 },
+        "reference_expired",
+      ],
+      [
+        "expired at a time",
+        [oldA4, note("doc1", 2, paper, { expiresAt: at(14) })],
+        { document: "doc1", revision: 2, page: 3 },
+        "reference_expired",
+      ],
+      [
+        "scope the goal cannot read",
+        [oldA4, note("doc1", 2, paper, { scope: "user" })],
+        { document: "doc1", revision: 2, page: 3 },
+        "reference_not_readable",
+      ],
+      [
+        "page past the end",
+        [oldA4, current],
+        { document: "doc1", revision: 2, page: 5 },
+        "reference_page_missing",
+      ],
+      [
+        "revocation before scope",
+        [oldA4, note("doc1", 2, "打印纸张停用。", { status: "revoked", scope: "user" })],
+        { document: "doc1", revision: 2, page: 1 },
+        "reference_revoked",
+      ],
+      [
+        "scope before expiry",
+        [oldA4, note("doc1", 2, paper, { expiresAt: at(14), scope: "user" })],
+        { document: "doc1", revision: 2, page: 3 },
+        "reference_not_readable",
+      ],
+    ];
+
+    for (const [name, rows, reference, reason] of reasons)
+      expect(factOf(rows, reference), name).toEqual({ kind: "unknown", reason });
+  });
+
+  it("does not revive an older similar revision when the cited one was withdrawn", () => {
+    const rows = [
+      note("doc1", 1, "打印纸张选 A4。\n纸张规格 A4。", { writtenAt: at(5) }),
+      note("doc1", 2, paper, { status: "deleted", writtenAt: at(10) }),
+    ];
+
+    expect(factOf(rows, page3)).toEqual({ kind: "unknown", reason: "reference_deleted" });
+    expect(factOf(rows, undefined, "纸张规格")).toEqual({ kind: "unknown", reason: "no_evidence" });
+    expect(factOf(rows, { document: "doc1", revision: 1, page: 1 })).toEqual({
+      kind: "unknown",
+      reason: "reference_superseded",
+    });
+  });
+
+  it("refuses a malformed reference and a call with nothing to resolve", () => {
+    expect(() => factOf(source.revisions)).toThrow(TypeError);
+    expect(() => factOf(source.revisions, { document: "", revision: 2, page: 3 })).toThrow(
+      TypeError,
+    );
+    expect(() => factOf(source.revisions, { document: "doc1", revision: 1.5, page: 3 })).toThrow(
+      TypeError,
+    );
+    expect(() => factOf(source.revisions, { document: "doc1", revision: -1, page: 3 })).toThrow(
+      TypeError,
+    );
+    expect(() =>
+      factOf(source.revisions, { document: "doc1", revision: Number.NaN, page: 3 }),
+    ).toThrow(TypeError);
+    expect(() => factOf(source.revisions, { document: "doc1", revision: 2, page: 0 })).toThrow(
+      TypeError,
+    );
+    expect(() => factOf(source.revisions, { document: "doc1", revision: 2, page: 2.5 })).toThrow(
+      TypeError,
+    );
+    expect(() => factOf(source.revisions, undefined, 42 as unknown as string)).toThrow(TypeError);
   });
 });
