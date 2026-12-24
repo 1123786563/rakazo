@@ -43,7 +43,7 @@ def run(folder, requests):
 
 if __name__=="__main__":
     if not sys.argv[1:]:
-        raise SystemExit("python lab/models.py MODEL_FOLDER [MODEL_FOLDER...]")
+        raise SystemExit("python lab/evaluation/models.py MODEL_FOLDER [MODEL_FOLDER...]")
     holdout="--holdout" in sys.argv
     inputs=json.loads(subprocess.check_output(["node",str(Path(__file__).with_name("quality.mjs")),"--holdout" if holdout else "--prompts"]))
     for folder in (arg for arg in sys.argv[1:] if arg!="--holdout"):

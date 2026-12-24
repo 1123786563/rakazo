@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createDb } from "../../../../packages/db/src/database/client.ts";
-import { asSystem } from "../../../../packages/db/src/database/row-security.ts";
+import { workspace } from "./workspace.mjs";
+
+const { createDb, asSystem } = await workspace("@rakazo/db");
 
 const { url, file, input, job, atomic } = JSON.parse(readFileSync(0, "utf8"));
 const address = new URL(url);

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-  stableJsonValue,
-  toolEffectIdempotencyKey,
-} from "../../../../packages/core/src/node/approval-effect-key.ts";
 import { tx } from "./postgres.mjs";
 import { withReceiver } from "./receiver.mjs";
 import { goal, one, seed } from "./seed.mjs";
+import { workspace } from "./workspace.mjs";
+
+const { stableJsonValue, toolEffectIdempotencyKey } = await workspace(
+  "@rakazo/core/node/approval-effect-key",
+);
 
 const inputs = {
   outbox: { recipient: "owner", body: "Report ready" },
