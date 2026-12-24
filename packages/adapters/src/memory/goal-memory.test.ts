@@ -191,6 +191,8 @@ describe("memoryCandidates", () => {
       [deleted, active],
       [active, { ...active }],
       [first, { ...first, content: "打印纸张改用 B5。" }, active],
+      // Two copies of revision 1 separated by revision 3: still one revision listed twice.
+      [first, active, { ...first, content: "打印纸张改用 B5。" }],
     ])
       expect(() => memoryCandidates(scope, asOf, rows)).toThrow(TypeError);
     // A copy written after the moment does not qualify, so the revision is listed once.
