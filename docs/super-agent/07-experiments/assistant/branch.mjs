@@ -11,8 +11,11 @@ export async function collect({ dir, source, allowed }) {
 
 if (!isMainThread) {
   parentPort.once("message", async () => {
-    try { parentPort.postMessage({ note: await collect(workerData) }); }
-    catch (error) { parentPort.postMessage({ error: error.code || error.message }); }
+    try {
+      parentPort.postMessage({ note: await collect(workerData) });
+    } catch (error) {
+      parentPort.postMessage({ error: error.code || error.message });
+    }
   });
-  parentPort.postMessage({ ready:workerData.source, scope:workerData.allowed });
+  parentPort.postMessage({ ready: workerData.source, scope: workerData.allowed });
 }

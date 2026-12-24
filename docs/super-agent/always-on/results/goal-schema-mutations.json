@@ -12,9 +12,7 @@
     "variants": 25,
     "testsFailed": 19,
     "includingTimeouts": 2,
-    "cleanupOnly": [
-      "m16_space_fk_setnull"
-    ],
+    "cleanupOnly": ["m16_space_fk_setnull"],
     "survived": [
       "m12_thread_not_member_chat",
       "m15_owner_fk_setnull",

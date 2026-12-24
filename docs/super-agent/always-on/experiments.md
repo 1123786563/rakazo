@@ -174,3 +174,28 @@ pnpm exec tsx "$plan/probe-event-inputs.mjs"
 ```
 
 [精度回归](08-tasks/extensions/X0176/TASK-0176.md)要求拒绝会丢失精度的数值和隐式对象转换，并保留正安全整数与字符串重放兼容性。[信封回归](08-tasks/extensions/X0177/TASK-0177.md)分别验证可信内部参数与外部载荷，保留验签拒绝的优先级。这两项是对原实现的失败复现，修复须分别送验。
+
+## 目标表回归的故障覆盖
+
+[逐项测试摘要](results/goal-schema-mutations.json)摘自 A02 送验第 5 版的独立审核日志。对照为未注入故障的目标表，11 例通过。各变体只改隔离库的一项约束、触发器、默认值或权限。保留 Vitest 5.1.2 原始文件和用例计数、超时及清理失败标志，去掉机器路径和连接信息。本次重新核算已有日志，未重新执行这些 SQL。
+
+共有 25 份不同的卡内套件输出。19 份出现用例失败，其中 2 份还报告超时。m16 的 11 个用例均通过，只在清理时删除组织失败。其余 5 份套件完整通过。独立审核另跑了 12 份探针，其中包括上述 6 个没有触发卡内断言的变体，6 份都有用例失败。台账复核摘要中的 26、20、6 与这组日志不符，原历史保留。开发者自行设计的故障集与本组不同，不能把两边的结果相加。
+
+[X0178](08-tasks/extensions/X0178/TASK-0178.md)等待 A03 交接同一测试文件，补上同一创建者的非私聊线程、删除所有者和空间后的结果、跳过 ORM 默认值的实际写入。m25 删除索引后原行为测试通过，索引存在性由独立探针单独检查。这里没有测查询延迟，不能据此断言性能达标。复算用下列命令。
+
+```sh
+node --input-type=module <<'JS'
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const { summary, variants } = JSON.parse(readFileSync("docs/super-agent/always-on/results/goal-schema-mutations.json"));
+const missed = variants.filter(v => !v.card.tests.includes(" failed"));
+assert.equal(new Set(variants.map(v => v.mutation)).size, summary.variants);
+assert.equal(variants.length - missed.length, summary.testsFailed);
+assert.equal(variants.filter(v => v.card.timeout).length, summary.includingTimeouts);
+assert.deepEqual(missed.filter(v => v.card.cleanupError).map(v => v.mutation), summary.cleanupOnly);
+assert.deepEqual(missed.filter(v => v.card.files.includes(" passed")).map(v => v.mutation), summary.survived);
+assert.equal(variants.filter(v => v.probe).length, summary.probed);
+assert.ok(missed.every(v => v.probe?.tests.includes(" failed")));
+console.log(summary);
+JS
+```

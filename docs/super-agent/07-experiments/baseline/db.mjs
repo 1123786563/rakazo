@@ -23,7 +23,14 @@ const test = spawnSync(
   {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
-    env: { PATH:process.env.PATH, HOME:process.env.HOME, TZ:"UTC", CI: "1", NO_COLOR: "1", VITEST_MAX_WORKERS: "2" },
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      TZ: "UTC",
+      CI: "1",
+      NO_COLOR: "1",
+      VITEST_MAX_WORKERS: "2",
+    },
   },
 );
 if (test.error) throw test.error;

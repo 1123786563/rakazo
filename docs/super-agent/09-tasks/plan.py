@@ -4,6 +4,7 @@ import argparse
 import collections
 from datetime import date,datetime,timedelta
 import graphlib
+import unicodedata
 import json
 from pathlib import Path
 import re
@@ -272,9 +273,14 @@ def words(items):
     return "、".join(items) or "无"
 
 def table(titles,rows):
+    def width(cell):
+        return sum(2 if unicodedata.east_asian_width(c) in ("F","W") else 1 for c in cell)
+    cells=[[str(s).replace("|","\\|").replace("\n"," ") for s in row] for row in [titles,*rows]]
+    sizes=[max(3,*map(width,column)) for column in zip(*cells)]
+    cells.insert(1,["-"*size for size in sizes])
     def line(fields):
-        return "| "+" | ".join(str(s).replace("|","\\|").replace("\n"," ") for s in fields)+" |"
-    return "\n".join([line(titles),line(["---"]*len(titles)),*(line(r) for r in rows)])+"\n"
+        return "| "+" | ".join(field+" "*(size-width(field)) for field,size in zip(fields,sizes))+" |"
+    return "\n".join(map(line,cells))+"\n"
 
 def linked(row,base=""):
     return "["+row["id"]+"]("+base+row["owner"]+"/"+row["id"]+".md)"

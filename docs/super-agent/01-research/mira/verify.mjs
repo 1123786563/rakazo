@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
-const raw = read("AXLAB27.md");
+const raw = read("AXLAB27.md.txt");
 const digest = createHash("sha256").update(raw).digest("hex");
 assert.equal(digest, "1c310634f71481044fa07974cfeef1175c550703736685af8451bfdb8dd67e9c");
 const records = ["A", "B", "C"].map((key) => {

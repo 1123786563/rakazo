@@ -6,10 +6,10 @@
 
 2026-12-24 核对时，两个上游仓库均未归档。运行时主分支当日有提交，SDK 主分支最近提交在 11 月 13 日。[版本、标签、包完整性和维护记录](../07-experiments/connector/evidence/versions.json)
 
-| 组件 | 本轮使用 | 发布与许可 |
-|---|---|---|
-| [Open Connector 运行时](https://github.com/oomol-lab/open-connector/tree/547ce63b89c22b91f08e98742d0bb8e3e7278e1b) | 源码 `547ce63b`，包清单为开发版本 | 12 月 23 日发布的 `v1.13.0` 指向 `2427a2bb`。本轮未运行该发行包。适用[附加条件的 Apache 2.0](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/LICENSE.txt)。 |
-| [自托管客户端](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/src/open.ts#L47) | `@oomol-lab/connector@1.3.0`，使用 `OpenConnector` | 11 月 11 日发布，标签和 npm `gitHead` 均为 `a0733bdf`。[MIT](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/LICENSE)。 |
+| 组件                                                                                                                     | 本轮使用                                           | 发布与许可                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Open Connector 运行时](https://github.com/oomol-lab/open-connector/tree/547ce63b89c22b91f08e98742d0bb8e3e7278e1b)       | 源码 `547ce63b`，包清单为开发版本                  | 12 月 23 日发布的 `v1.13.0` 指向 `2427a2bb`。本轮未运行该发行包。适用[附加条件的 Apache 2.0](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/LICENSE.txt)。 |
+| [自托管客户端](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/src/open.ts#L47) | `@oomol-lab/connector@1.3.0`，使用 `OpenConnector` | 11 月 11 日发布，标签和 npm `gitHead` 均为 `a0733bdf`。[MIT](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/LICENSE)。                                      |
 
 运行时许可允许组织自用、为客户内部使用部署，以及嵌入以其他功能为主要价值的产品。以连接网关能力为主要价值向第三方提供托管服务，需取得 OOMOL 书面商业授权。`v1.9.4` 及更早版本保留原 Apache 2.0。发布前按最终服务形态复核条款。
 
@@ -21,12 +21,12 @@
 
 按现有[共享连接设置](../../../packages/adapters/src/integrations/integration-provider-settings.ts)配置网关。拟在 `packages/adapters/src/providers/integration/open-connector/` 内动态加载 SDK。复用 [ManagedConnectorProvider](../../../packages/adapter-kit/src/interfaces.ts#L345)、[ConnectorProvider](../../../packages/adapter-kit/src/connectors.ts#L130) 和 [ConnectorRegistry](../../../packages/adapters/src/integrations/connector-registry.ts#L19)。
 
-| 步骤 | 网关接口 | Rakazo 边界 |
-|---|---|---|
-| 发现 | `catalog.search` 找候选，`catalog.action` 读取权限、输入输出 schema、操作类型和异步生命周期，`apps.list` 读取连接。 | `discoverTools` 只返回已审查动作与授权账号的交集。固定动作、schema 摘要和连接版本。`resolveCall` 在批准前重查。服务端 `route` 固定连接器、动作和本地连接 ID，禁止回落到默认账号。 |
-| 授权 | `POST /v1/connections/:service/connect` 发起 OAuth，`GET /v1/connection-requests/:connectionRequestId` 查结果。重连按 `/v1/connections/by-id/:appId/connect` 选择。[连接路由](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/api/connection-routes.ts#L35) | `begin/complete/revoke` 绑定发起者、空间、过期时间和尝试号。服务端核验回跳与账号状态，保存本地连接到网关实例、scope、远端稳定 ID 和版本的映射。 |
-| 执行 | `POST /v1/actions/:actionId` 携带 `{input}`、`x-oo-connector-app-id` 和写入所需的 `Idempotency-Key`。 | 在 [审批决策](../../../packages/core/src/runs/action-approval.ts#L165)和已批准效果领取后调用 `execute(call, context)`。按已存绑定重读账号，严格解析响应，保留网关执行号和外部业务回执，输出脱敏的 `ConnectorEvent`。 |
-| 工具 | SDK `executeRaw` 能读执行号。标准选项只提供别名、超时、取消和重试，未提供稳定 ID 与幂等键。[SDK 执行实现](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/src/open.ts#L256) | Mastra `createTool` 只接收严格的业务参数。主体和运行上下文来自服务端 `RequestContext`。稳定账号调用走固定地址的受限 HTTP 适配器。禁止暴露通用 proxy、任意 URL、令牌管理和[通用 MCP 执行器](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/mcp.ts#L158)。 |
+| 步骤 | 网关接口                                                                                                                                                                                                                                                                                                         | Rakazo 边界                                                                                                                                                                                                                                                                                             |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 发现 | `catalog.search` 找候选，`catalog.action` 读取权限、输入输出 schema、操作类型和异步生命周期，`apps.list` 读取连接。                                                                                                                                                                                              | `discoverTools` 只返回已审查动作与授权账号的交集。固定动作、schema 摘要和连接版本。`resolveCall` 在批准前重查。服务端 `route` 固定连接器、动作和本地连接 ID，禁止回落到默认账号。                                                                                                                       |
+| 授权 | `POST /v1/connections/:service/connect` 发起 OAuth，`GET /v1/connection-requests/:connectionRequestId` 查结果。重连按 `/v1/connections/by-id/:appId/connect` 选择。[连接路由](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/api/connection-routes.ts#L35) | `begin/complete/revoke` 绑定发起者、空间、过期时间和尝试号。服务端核验回跳与账号状态，保存本地连接到网关实例、scope、远端稳定 ID 和版本的映射。                                                                                                                                                         |
+| 执行 | `POST /v1/actions/:actionId` 携带 `{input}`、`x-oo-connector-app-id` 和写入所需的 `Idempotency-Key`。                                                                                                                                                                                                            | 在 [审批决策](../../../packages/core/src/runs/action-approval.ts#L165)和已批准效果领取后调用 `execute(call, context)`。按已存绑定重读账号，严格解析响应，保留网关执行号和外部业务回执，输出脱敏的 `ConnectorEvent`。                                                                                    |
+| 工具 | SDK `executeRaw` 能读执行号。标准选项只提供别名、超时、取消和重试，未提供稳定 ID 与幂等键。[SDK 执行实现](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/src/open.ts#L256)                                                                                             | Mastra `createTool` 只接收严格的业务参数。主体和运行上下文来自服务端 `RequestContext`。稳定账号调用走固定地址的受限 HTTP 适配器。禁止暴露通用 proxy、任意 URL、令牌管理和[通用 MCP 执行器](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/mcp.ts#L158)。 |
 
 发现有两处易误判。空白凭据库中 `apps.list` 仍返回 36 个 `no_auth` 公共条目，须区分公共能力和已授权账号。[上游过滤逻辑](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/api/runtime-app-routes.ts#L14)另将免认证服务排除在 `apps.authenticated` 之外。运行时返回的 [`operationType`](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/core/types.ts#L230) 可为 `read`、`write` 或 `destructive`，SDK 的 [`OpenActionMetadata`](https://github.com/oomol-lab/connector-sdk/blob/a0733bdf89632b19bb7ae49c5a900e683927614f/src/open.ts#L86) 未声明该字段。按外部数据解析，缺失、漂移或未知时关闭该动作。只有经过独立审查的描述符才可声明 `vetsToolEffects`。
 
@@ -44,12 +44,12 @@
 
 上游按 scope 隔离键，把动作、连接别名、稳定 ID、规范化输入和持久令牌 ID 纳入请求指纹。初次领取有效 24 小时，完成时重新计算 24 小时。成功和已完成的错误都可重放。SQLite 在下次领取时清除到期记录。实验把一条记录置为过期后，同键再次产生外部效果。[指纹和时限](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/actions/action-idempotency.ts#L7) · [领取与完成](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/api/runtime-execution-routes.ts#L168) · [SQLite 存储](https://github.com/oomol-lab/open-connector/blob/547ce63b89c22b91f08e98742d0bb8e3e7278e1b/src/server/storage/sqlite/runtime-store.ts#L936)
 
-| 返回或异常 | 处理 |
-|---|---|
-| 400、401、403、404 | 核对 `errorCode`。只读令牌试写为 400 `action_not_allowed`，白名单拒绝为 403，跨域不可见为 404，撤销令牌后为 401。区分输入错误、禁止、失效和需重连。 |
-| 409 | `idempotency_key_conflict` 表示指纹变化，换令牌也可能触发。`idempotency_request_in_progress` 表示尚有在途请求。保留原效果，禁止换键重发。 |
-| 429 | 只有确认投递前拒绝，或操作可安全重放时，才按 `Retry-After` 和预算恢复。 |
-| 5xx、超时、断网、发送后取消 | 进入待核对。实测接收方已写入，网关却缓存 500。使用受限只读动作按业务标识查单或请用户核实。未证明原动作未生效前不重发。 |
+| 返回或异常                  | 处理                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400、401、403、404          | 核对 `errorCode`。只读令牌试写为 400 `action_not_allowed`，白名单拒绝为 403，跨域不可见为 404，撤销令牌后为 401。区分输入错误、禁止、失效和需重连。 |
+| 409                         | `idempotency_key_conflict` 表示指纹变化，换令牌也可能触发。`idempotency_request_in_progress` 表示尚有在途请求。保留原效果，禁止换键重发。           |
+| 429                         | 只有确认投递前拒绝，或操作可安全重放时，才按 `Retry-After` 和预算恢复。                                                                             |
+| 5xx、超时、断网、发送后取消 | 进入待核对。实测接收方已写入，网关却缓存 500。使用受限只读动作按业务标识查单或请用户核实。未证明原动作未生效前不重发。                              |
 
 ## Webhook 与跨端交付
 

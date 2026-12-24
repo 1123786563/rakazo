@@ -24,12 +24,12 @@ node "$probe/../verify-json.mjs" "$probe/exp-03-07.json" "$scratch/exp-03-07.jso
 
 ## 证据与边界
 
-| 文件 | 实际调用 | 实验代替的部分 |
-| --- | --- | --- |
-| [运行记录](exp-02.json) | [PiAgentRuntime 与审批函数](rakazo.mjs)、[Mastra Agent、工具、工作流及其存储](mastra.mjs) | 模型只转发合成输入并取工具返回的摘要。存储行、接收端和回执用内存表示。 |
-| [事件和呈现记录](exp-03-07.json) | [EventSchema、EventEncoder、HttpAgent](ag-ui.mjs) 和 [React DOM、assistant-ui](assistant-ui.mjs) | 流数据以 13 字节分块送入注入的 fetch。设备是 jsdom 中两个 React 根，权限、命令和信号由夹具提供。 |
-| [发布记录](registry-checked.json) | [核对脚本](review-versions.mjs)比对 npm 元数据、本地包名、版本和锁文件完整性字段 | 复查日的 `latest` 可变化。实际运行版本由[锁文件](package-lock.json)固定。 |
-| [基线回归](pi-baseline.txt) | 现有两个 Vitest 文件，已去掉机器路径、时间和耗时 | 其中一份替换了 Pi Agent。独立的 `piTurn` 则直接运行 Pi Agent，只有模型传输和工具后端为替身。 |
+| 文件                              | 实际调用                                                                                         | 实验代替的部分                                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| [运行记录](exp-02.json)           | [PiAgentRuntime 与审批函数](rakazo.mjs)、[Mastra Agent、工具、工作流及其存储](mastra.mjs)        | 模型只转发合成输入并取工具返回的摘要。存储行、接收端和回执用内存表示。                           |
+| [事件和呈现记录](exp-03-07.json)  | [EventSchema、EventEncoder、HttpAgent](ag-ui.mjs) 和 [React DOM、assistant-ui](assistant-ui.mjs) | 流数据以 13 字节分块送入注入的 fetch。设备是 jsdom 中两个 React 根，权限、命令和信号由夹具提供。 |
+| [发布记录](registry-checked.json) | [核对脚本](review-versions.mjs)比对 npm 元数据、本地包名、版本和锁文件完整性字段                 | 复查日的 `latest` 可变化。实际运行版本由[锁文件](package-lock.json)固定。                        |
+| [基线回归](pi-baseline.txt)       | 现有两个 Vitest 文件，已去掉机器路径、时间和耗时                                                 | 其中一份替换了 Pi Agent。独立的 `piTurn` 则直接运行 Pi Agent，只有模型传输和工具后端为替身。     |
 
 同一份 [package.json](package.json) 锁定 `@assistant-ui/react@0.15.46`，用 npm 别名 `assistant-ui-react-next` 安装同一包的 `0.16.0`。两者共享 React 19.2.0 和 `@assistant-ui/core@0.3.46`。这是同一传递依赖组合下的兼容性检查。
 

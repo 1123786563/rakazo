@@ -34,12 +34,12 @@ bash "$experiments/connector/replay.sh" "$assets" "$bridge"
 
 [复跑脚本](replay.sh)生成一个新的 `exp09.` 目录。检查以下文件，脚本遇到断言失败即退出。
 
-| 记录 | 运行路径 |
-|---|---|
-| [standalone.json](evidence/standalone.json) | [官方服务入口](standalone.mjs)仅监听 `127.0.0.1`。两个独立进程按顺序使用同一临时 SQLite，检查官方目录、管理权限、重启和撤销。 |
-| [http.json 的本次副本](observed.json) | [SDK 原探针](probe.mjs)和[本地 HTTP 与工具对照](http.mjs)。运行时先在进程内执行，再只监听 `127.0.0.1`。关闭后在同一进程重开 SQLite。只修改一条合成回执的期限。经真实 Mastra 和 Rakazo 注册表重放本地批准记录。 |
-| [refresh.json](evidence/refresh.json) | [凭据刷新](refresh.mjs)。用内存 SQLite 和真实解析器并发访问同一授权。令牌服务替身只接受预定的合成请求。 |
-| [webhook.json](evidence/webhook.json) | [回调验签](webhook.mjs)。真实 Trigger 路由处理本地签名，订阅 API 为替身。单独的 SQLite 表负责去重并检出同一投递号的内容冲突。 |
-| [upstream.log 的本次副本](evidence/upstream.txt) | 刷新、幂等、Trigger 和租户隔离四组上游 Vitest。最多两个 worker。 |
+| 记录                                             | 运行路径                                                                                                                                                                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [standalone.json](evidence/standalone.json)      | [官方服务入口](standalone.mjs)仅监听 `127.0.0.1`。两个独立进程按顺序使用同一临时 SQLite，检查官方目录、管理权限、重启和撤销。                                                                                  |
+| [http.json 的本次副本](observed.json)            | [SDK 原探针](probe.mjs)和[本地 HTTP 与工具对照](http.mjs)。运行时先在进程内执行，再只监听 `127.0.0.1`。关闭后在同一进程重开 SQLite。只修改一条合成回执的期限。经真实 Mastra 和 Rakazo 注册表重放本地批准记录。 |
+| [refresh.json](evidence/refresh.json)            | [凭据刷新](refresh.mjs)。用内存 SQLite 和真实解析器并发访问同一授权。令牌服务替身只接受预定的合成请求。                                                                                                        |
+| [webhook.json](evidence/webhook.json)            | [回调验签](webhook.mjs)。真实 Trigger 路由处理本地签名，订阅 API 为替身。单独的 SQLite 表负责去重并检出同一投递号的内容冲突。                                                                                  |
+| [upstream.log 的本次副本](evidence/upstream.txt) | 刷新、幂等、Trigger 和租户隔离四组上游 Vitest。最多两个 worker。                                                                                                                                               |
 
 仅复跑原有 headless 路径时执行 `node "$experiments/connector/probe.mjs" "$source_dir" "$sdk"`。独立目录中的临时数据库和监听器在退出时关闭和清理。默认重试和过期后的重复写入是刻意保留的反例。
