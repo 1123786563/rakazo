@@ -44,10 +44,18 @@ ALTER TABLE "goals" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "goals_system" ON "goals" USING ((SELECT app_rls_bypass()));
 
 -- threads has no unique (id, "memberUserId"), and building one on the live chat table takes a
--- migration of its own, so a trigger holds the binding instead: the chat is the member chat of
--- the owner, reached through the membership the row names.
+-- migration of its own, so a trigger holds the binding instead: a goal's chat is the member chat
+-- of the owner, reached through the membership the row names. Deleting the chat or its bot
+-- clears the binding through the foreign key and leaves the goal for review, so removing the
+-- chat alone is the one write of these columns that has no chat to check.
 CREATE FUNCTION goal_binding_belongs_to_owner() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW."threadId" IS NULL
+     AND NEW."spaceId" = OLD."spaceId"
+     AND NEW."ownerId" = OLD."ownerId"
+     AND NEW."membershipId" = OLD."membershipId" THEN
+    RETURN NEW;
+  END IF;
   IF NOT EXISTS (
     SELECT 1
     FROM public."space_members" m

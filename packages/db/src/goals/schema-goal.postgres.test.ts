@@ -15,6 +15,7 @@ const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
 
 type Member = { userId: string; membershipId: string; threadId: string };
+type Chat = { botId: string; threadId: string };
 
 // Ada and Bea share one Space and one private bot, and each has her own chat with it.
 describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
@@ -29,14 +30,17 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
   let ada: Member;
   let bea: Member;
   let adaThreadElsewhere = "";
+  let otherSpace = "";
+  const chatToGo: Chat = { botId: "", threadId: "" };
+  const botToGo: Chat = { botId: "", threadId: "" };
 
-  const goalFor = (member: Member, id: string, creationKey = "k1") => ({
+  const goalFor = (member: Member, id: string, creationKey = "k1", chat?: Chat) => ({
     id,
     spaceId: space,
     ownerId: member.userId,
     membershipId: member.membershipId,
-    botId,
-    threadId: member.threadId,
+    botId: chat?.botId ?? botId,
+    threadId: chat?.threadId ?? member.threadId,
     creationKey,
     creationHash: `hash-${id}`,
     instructionRef: `instruction-${id}`,
@@ -44,6 +48,13 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
   });
   const goalsInSpace = () =>
     runAsSystem(reason, () => prisma.goal.count({ where: { spaceId: space } }));
+  // Reads on a second pool, so the read runs on a connection that wrote nothing.
+  const readElsewhere = <T>(read: (client: PrismaClient) => Promise<T>): Promise<T> => {
+    const reader = createDb(databaseUrl!);
+    return runAsSystem(reason, () => read(reader.prisma)).finally(() =>
+      Promise.all([reader.prisma.$disconnect(), reader.pool.end()]),
+    );
+  };
 
   beforeAll(async () => {
     const db = createDb(databaseUrl!);
@@ -105,7 +116,7 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
       member.threadId = thread.id;
     }
     // Ada also belongs to a second Space, where she has her own chat with another bot.
-    const otherSpace = `goals-other-space-${suffix}`;
+    otherSpace = `goals-other-space-${suffix}`;
     await fixture.space.create({
       data: { id: otherSpace, organizationId: organization, name: "Other" },
     });
@@ -132,6 +143,18 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
         },
       })
     ).id;
+
+    // Bots and chats that later cases delete, apart from the ones the other cases bind.
+    for (const chat of [chatToGo, botToGo]) {
+      const own = await fixture.bot.create({
+        data: { spaceId: space, userId: ada.userId, name: "Planner to go", color: "blue" },
+      });
+      const thread = await fixture.thread.create({
+        data: { spaceId: space, userId: ada.userId, memberBotId: own.id, memberUserId: ada.userId },
+      });
+      chat.botId = own.id;
+      chat.threadId = thread.id;
+    }
   });
 
   afterAll(async () => {
@@ -148,27 +171,20 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
     await system.goal.create({ data: goalFor(ada, `goals-own-ada-${suffix}`) });
     await system.goal.create({ data: goalFor(bea, `goals-own-bea-${suffix}`) });
 
-    // A second pool, so the read runs on a connection that wrote nothing.
-    const reader = createDb(databaseUrl!);
-    try {
-      const rows = await runAsSystem(reason, () =>
-        reader.prisma.goal.findMany({ where: { spaceId: space, creationKey: "k1" } }),
-      );
-      expect(rows.map((row) => row.ownerId).sort()).toEqual([ada.userId, bea.userId].sort());
-      for (const row of rows) {
-        expect(row).toMatchObject({
-          phase: "idle",
-          generation: 1n,
-          revision: 1n,
-          grantEpoch: 1n,
-          nextSeq: 1n,
-          checkpointVersion: 0n,
-          readVersion: null,
-        });
-      }
-    } finally {
-      await reader.prisma.$disconnect();
-      await reader.pool.end();
+    const rows = await readElsewhere((client) =>
+      client.goal.findMany({ where: { spaceId: space, creationKey: "k1" } }),
+    );
+    expect(rows.map((row) => row.ownerId).sort()).toEqual([ada.userId, bea.userId].sort());
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        phase: "idle",
+        generation: 1n,
+        revision: 1n,
+        grantEpoch: 1n,
+        nextSeq: 1n,
+        checkpointVersion: 0n,
+        readVersion: null,
+      });
     }
   });
 
@@ -242,6 +258,78 @@ describePostgres("goal creation key and owner binding (PostgreSQL)", () => {
       data: { phase: "ready", policyRef: `policy-${suffix}-2` },
     });
     expect(renamed).toMatchObject({ phase: "ready", threadId: ada.threadId, revision: 1n });
+  });
+
+  it("does not let clearing the chat move the goal to another member or Space", async () => {
+    const goal = await system.goal.create({
+      data: goalFor(ada, `goals-unbind-${suffix}`, `k-unbind-${suffix}`),
+    });
+    const moves = [
+      { spaceId: otherSpace },
+      { ownerId: bea.userId },
+      { membershipId: bea.membershipId },
+    ];
+    for (const move of moves) {
+      const failure: unknown = await system.goal
+        .update({ where: { id: goal.id }, data: { threadId: null, ...move } })
+        .catch((error) => error);
+      expect(isForeignKeyViolation(failure), JSON.stringify(move)).toBe(true);
+    }
+
+    const kept = await readElsewhere((client) =>
+      client.goal.findUniqueOrThrow({ where: { id: goal.id } }),
+    );
+    expect(kept).toMatchObject({
+      spaceId: space,
+      ownerId: ada.userId,
+      membershipId: ada.membershipId,
+      threadId: ada.threadId,
+    });
+  });
+
+  it("keeps the goal when the owner's chat is deleted", async () => {
+    const goal = await system.goal.create({
+      data: goalFor(ada, `goals-chat-gone-${suffix}`, `k-chat-gone-${suffix}`, chatToGo),
+    });
+
+    // Account deletion removes a member's private rows with this statement.
+    const deleted = await system.$transaction((tx) =>
+      tx.thread.deleteMany({
+        where: { id: chatToGo.threadId, memberUserId: ada.userId, spaceId: { notIn: [] } },
+      }),
+    );
+    expect(deleted.count).toBe(1);
+
+    const kept = await readElsewhere((client) =>
+      client.goal.findUniqueOrThrow({ where: { id: goal.id } }),
+    );
+    expect(kept).toMatchObject({
+      threadId: null,
+      botId: chatToGo.botId,
+      ownerId: ada.userId,
+      membershipId: ada.membershipId,
+      phase: "idle",
+    });
+  });
+
+  it("keeps the goal when the bot is deleted", async () => {
+    const goal = await system.goal.create({
+      data: goalFor(ada, `goals-bot-gone-${suffix}`, `k-bot-gone-${suffix}`, botToGo),
+    });
+
+    // Bot deletion takes the member chats with it.
+    await system.bot.delete({ where: { id: botToGo.botId } });
+
+    const kept = await readElsewhere((client) =>
+      client.goal.findUniqueOrThrow({ where: { id: goal.id } }),
+    );
+    expect(kept).toMatchObject({
+      botId: null,
+      threadId: null,
+      ownerId: ada.userId,
+      membershipId: ada.membershipId,
+      phase: "idle",
+    });
   });
 
   it("keeps goals from the request role until the owner policy exists", async () => {
