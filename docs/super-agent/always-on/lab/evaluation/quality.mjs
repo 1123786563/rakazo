@@ -175,7 +175,7 @@ console.log(
       ? holdout
       : process.argv.includes("--prompts")
         ? prompts
-        : { engine: process.version, inputs: "lab/fixtures.mjs", trials },
+        : { engine: process.version, inputs: "lab/evaluation/fixtures.mjs", trials },
     null,
     2,
   ),

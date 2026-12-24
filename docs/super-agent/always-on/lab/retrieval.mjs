@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { searchMemoryNotes } from "../../../../packages/adapters/src/memory/memory-query.ts";
+import { workspace } from "./workspace.mjs";
+
+const { searchMemoryNotes } = await workspace("@rakazo/adapters/testing/always-on");
 
 const day = 180;
 const notes = [

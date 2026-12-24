@@ -1,0 +1,365 @@
+import assert from "node:assert/strict";
+import { globSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
+import { books, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
+import { countPassed, validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
+import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
+import { next, openLedger, transition } from "../../docs/super-agent/always-on/plan/ledger.mjs";
+import {
+  bookPath,
+  compile,
+  dir,
+  extend,
+  graph,
+  hash,
+  lanes,
+  loadPlan,
+  preflight,
+  read,
+  reviewer,
+  schedule,
+} from "../../docs/super-agent/always-on/plan/plan.mjs";
+
+const plan = loadPlan();
+const first = plan.map.get("A01");
+const submission = {
+  minutes: [10, 35, 20, 10, 10],
+  normal: "同意图复用同一收据",
+  fault: "不同预算无法复用",
+  control: "移除预算比较后拒绝测试失败",
+};
+const review = {
+  base: "1".repeat(40),
+  head: "2".repeat(40),
+  ci: "passed",
+  run: "offline-fixture",
+  observed: "独立验证正反输入",
+  surface: "离线模拟样本",
+};
+const result = (card) => ({
+  files: hash(card.id),
+  command: card.command,
+  exit: 0,
+  passed: 2,
+  skipped: 0,
+  output: hash("test output"),
+});
+const note = "隔离检查的回退依据";
+const request = (op, rev, more = {}) => ({ op, id: first.id, actor: "A", rev, ...more });
+const submit = (rev) => request("submit", rev, { proof: submission, run: result(first) });
+const accept = (rev) =>
+  request("accept", rev, { actor: reviewer.A, proof: review, run: result(first) });
+
+test("five lanes start independently and every card reaches the final acceptance", () => {
+  preflight(plan);
+  assert.equal(
+    hash(schedule(plan)),
+    hash(read("schedule.md")),
+    "Run node docs/super-agent/always-on/plan/board.mjs schedule",
+  );
+  assert.equal(new Set(Object.values(reviewer)).size, lanes.length);
+  for (const lane of lanes) assert(lanes.includes(reviewer[lane]) && reviewer[lane] !== lane);
+});
+
+test("unusable or unsafe specifications cannot enter the board", () => {
+  const source = first.spec;
+  for (const patch of [
+    { bad: "TBD" },
+    { costs: [25, 35, 35, 25, 5] },
+    { costs: [-1, 30, 30, 20, 15] },
+    { input: {} },
+    { test: "../wrong.test.ts" },
+    { test: "packages/core/src/../escape.test.ts" },
+    { test: "packages/core/src/a.test.ts --passWithNoTests" },
+    { test: "packages/db/bad.postgres.test.ts" },
+    { command: "true" },
+    { bad: source.good },
+    { symbol: "" },
+    { mutation: "" },
+    { writes: ["=packages/db/src/x.test.ts"] },
+  ])
+    assert.throws(() => compile({ ...source, ...patch }), assert.AssertionError);
+});
+
+test("any two writers of a file need a dependency even in different waves", () => {
+  const second = { ...first, id: "B01", lane: "B" };
+  assert.throws(() => graph([first, second]), /未交接/);
+  assert.doesNotThrow(() => graph([first, { ...second, deps: ["A01"] }]));
+  assert.throws(() => graph([first, { ...second, deps: ["X99"] }]), /前置不存在/);
+  assert.throws(
+    () =>
+      graph([
+        { ...first, deps: ["B01"] },
+        { ...second, deps: ["A01"] },
+      ]),
+    /循环/,
+  );
+  assert.throws(() => graph([first, first]), /卡号重复/);
+});
+
+test("a claim survives reading from SQLite, a rejected change does not unlock dependants", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const take = () => next(plan, db.state(), "A").card;
+  assert.throws(() => db.apply(request("claim", 0, { id: "A02" })));
+  db.apply(request("claim", 0));
+  assert.throws(() => db.apply(request("claim", 0)));
+  assert.throws(() => db.apply(request("claim", 0, { id: "A02" })));
+  for (const bad of [
+    { exit: 1 },
+    { skipped: 1 },
+    { passed: 0 },
+    { command: "true" },
+    { files: "" },
+  ])
+    assert.throws(() => db.apply({ ...submit(1), run: { ...result(first), ...bad } }));
+  assert.throws(() => db.apply({ ...submit(1), proof: {} }));
+  db.apply(submit(1));
+  assert.deepEqual(next(plan, db.state(), reviewer.A).check, ["A01"]);
+  assert.throws(() => db.apply({ ...accept(2), actor: "A" }));
+  assert.throws(() => db.apply({ ...accept(2), proof: { ...review, ci: "pending" } }));
+  assert.throws(() =>
+    db.apply({ ...accept(2), run: { ...result(first), files: hash("changed") } }),
+  );
+  db.apply(request("reject", 2, { actor: reviewer.A, note }));
+  assert.equal(take().id, "A01");
+  assert.equal(take().status, "ready");
+  assert.throws(() => db.apply(accept(2)));
+  db.apply(request("claim", 3));
+  db.apply(submit(4));
+  db.apply(accept(5));
+  assert.equal(take().id, "A02");
+  assert.deepEqual(
+    db.history("A01").map((r) => r.op),
+    ["claim", "submit", "reject", "claim", "submit", "accept"],
+  );
+});
+
+test("a blocked card frees its lane, then takes priority after the current work finishes", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const pick = () => next(plan, db.state(), "C").card;
+  const change = (op, card, actor = "C", proof) =>
+    db.apply({
+      id: card.id,
+      rev: card.rev,
+      actor,
+      op,
+      note,
+      proof,
+      run: result(plan.map.get(card.id)),
+    });
+  change("claim", pick());
+  change("submit", pick(), "C", submission);
+  change("accept", pick(), reviewer.C, review);
+  const waiting = change("block", change("claim", pick()));
+  const other = change("claim", pick());
+  assert.notEqual(other.id, waiting.id);
+  change("resume", waiting);
+  assert.equal(pick().id, other.id);
+  change("release", other, reviewer.C);
+  assert.equal(pick().id, waiting.id);
+  assert.throws(() => change("submit", other, "C", submission), /过期版本/);
+});
+
+test("the reviewer must see one complete test suite and a bounded change", () => {
+  const header = "Test Files  1 passed (1)\nTests  ";
+  assert.equal(countPassed(header + "2 passed (2)"), 2);
+  for (const tail of [
+    "0 passed (0)",
+    "1 passed (1)",
+    "2 passed (3)",
+    "2 passed | 1 skipped (3)",
+    "2 passed (2)\nTests 3 passed (3)",
+  ]) {
+    assert.throws(() => countPassed(header + tail));
+  }
+  validateScope(first, first.files);
+  for (const files of [
+    [first.test],
+    [first.files[0]],
+    [...first.files, "packages/db/src/index.ts"],
+  ]) {
+    assert.throws(() => validateScope(first, files));
+  }
+});
+
+test("independent simulated reviews can unlock the whole graph without early completion", () => {
+  const state = new Map();
+  const apply = (r) => state.set(r.id, transition(plan, state, r));
+  for (const wave of plan.waves) {
+    for (const lane of lanes) {
+      const id = wave[lanes.indexOf(lane)];
+      assert.equal(next(plan, state, lane).card?.id ?? null, id);
+      if (!id) continue;
+      const card = plan.map.get(id);
+      for (const d of card.deps) assert.equal(state.get(d)?.status, "accepted");
+      apply({ op: "claim", actor: lane, id, rev: 0 });
+      apply({ op: "submit", actor: lane, id, rev: 1, proof: submission, run: result(card) });
+    }
+    for (const id of wave.filter(Boolean)) {
+      const card = plan.map.get(id);
+      const r = {
+        op: "accept",
+        actor: reviewer[card.lane],
+        id,
+        rev: 2,
+        proof: review,
+        run: result(card),
+      };
+      if (card.stage === "G7")
+        assert.throws(() => apply({ ...r, proof: { ...review, surface: "" } }));
+      apply(r);
+    }
+  }
+  assert.equal(
+    [...state.values()].filter((x) => x.status === "accepted").length,
+    plan.cards.length,
+  );
+  for (const lane of lanes) assert.equal(next(plan, state, lane).card, null);
+});
+
+function addition(name, deps = []) {
+  const spec = {
+    ...first.spec,
+    deps,
+    title: "补充审批边界 " + name,
+    writes: [],
+    test: "packages/core/src/node/extra-" + name + ".test.ts",
+  };
+  delete spec.id;
+  delete spec.number;
+  return spec;
+}
+
+test("one reproducible task book per stable identifier with real evidence, scope and handoffs", () => {
+  books(plan, true);
+  const withExtra = extend(plan, onDisk(plan));
+  for (const c of withExtra.cards) {
+    const doc = renderCard(withExtra, c);
+    assert.deepEqual(
+      Array.from(doc.matchAll(/^## (\d+)\. /gm), (m) => Number(m[1])),
+      Array.from({ length: 13 }, (_, i) => i + 1),
+    );
+    assert.deepEqual(JSON.parse(doc.split("```json\n")[1].split("\n```")[0]), c.input);
+    for (const file of c.files) assert(doc.includes("`" + file + "`"), c.id + " 文件缺失");
+    assert(doc.includes(c.command) && doc.includes("check " + c.id) && doc.includes(c.mutation));
+    assert(!doc.includes("undefined"));
+    assert((doc.match(/^- \[ \]/gm) ?? []).length >= 5);
+  }
+});
+
+test("new developers and tasks never displace claimed or submitted work, or reopen accepted work", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const pick = (actor) => next(db.plan(), db.state(), actor, db.members());
+  const claim = db.apply(request("claim", 0));
+  const before = db.history("A01");
+  assert.throws(() => db.joinMember("A", ["D"]));
+  assert.throws(() => db.joinMember("new", ["Z"]));
+  assert.equal(db.joinMember("F", ["A", "B"]).added, true);
+  assert.equal(db.joinMember("F", ["B", "A"]).added, false);
+  assert.equal(db.joinMember("G", ["C"]).added, true);
+  assert(!pick("F").ready.includes("A01"));
+  const { id } = db.add(addition("one"));
+  assert.equal(db.add(addition("one")).added, false);
+  assert.throws(() => db.add({ ...addition("bad"), test: first.test }), /未交接/);
+  assert.throws(() => db.add(addition("missing", ["X9999"])), /前置不存在/);
+  assert.throws(() => db.add({ ...addition("bad"), id: "A01" }), /覆盖/);
+  assert.throws(() => db.apply(request("claim", 0, { id, actor: "F", reviewer: "F" })));
+  db.apply(request("claim", 0, { id, actor: "F", reviewer: "G" }));
+  assert.equal(pick("F").card.reviewer, "G");
+  assert.throws(() => db.apply(request("claim", 0, { id: "B01", actor: "F" })), /在办/);
+  assert.deepEqual(db.history("A01"), before);
+  assert.equal(pick("A").card.cardHash, claim.cardHash);
+  db.apply(submit(1));
+  const pending = db.history("A01");
+  const child = db.add(addition("two", ["A01"]));
+  db.joinMember("H", ["A"]);
+  assert(!pick("H").ready.includes(child.id));
+  assert.deepEqual(db.history("A01"), pending);
+  db.apply(accept(2));
+  const done = db.history("A01");
+  assert(pick("H").ready.includes(child.id));
+  assert.equal(pick("A").card.id, "A02");
+  const spec = db.plan().map.get(id).spec;
+  assert.deepEqual(db.sync([spec]), []);
+  assert.throws(() => db.sync([{ ...spec, title: "不可重新定义已登记任务" }]), /同号/);
+  db.add(addition("three", ["A01", child.id]));
+  assert.deepEqual(db.history("A01"), done);
+  assert.equal(db.plan().cards.length, plan.cards.length + 3);
+  assert.deepEqual(db.plan().waves, plan.waves);
+  assert.equal(renderCard(plan, first), renderCard(db.plan(), first));
+});
+
+test("an extension sharing a file must follow every earlier writer, including other extensions", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const original = addition("one");
+  const { id } = db.add(original);
+  const second = { ...addition("two"), test: original.test };
+  assert.throws(() => db.add(second), /未交接/);
+  const after = db.add({ ...second, deps: [id] });
+  assert(!next(db.plan(), db.state(), "A").ready.includes(after.id));
+  const rows = db
+    .plan()
+    .cards.filter((c) => c.extension)
+    .map((c) => c.spec);
+  const fresh = openLedger(plan, ":memory:");
+  t.after(() => fresh.close());
+  assert.throws(() => fresh.sync([rows[1]]), /前置/);
+  assert.deepEqual(fresh.sync(rows), [id, after.id]);
+  assert.deepEqual(fresh.sync(rows), []);
+  assert.deepEqual(fresh.plan().map.get(after.id).deps, [id]);
+});
+
+test("a change submitted before rejection stays in scope on the next attempt", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  db.apply(request("claim", 0, { base: review.base }));
+  db.apply(submit(1));
+  db.apply(request("reject", 2, { actor: reviewer.A, note }));
+  const retry = db.apply(request("claim", 3, { base: review.head }));
+  assert.equal(retry.base, review.base);
+  db.apply(submit(4));
+  assert.throws(
+    () => db.apply({ ...accept(5), proof: { ...review, base: "a".repeat(40) } }),
+    /基线/,
+  );
+  db.apply(accept(5));
+});
+
+test("the published proposal can be enrolled and replayed in an empty ledger", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const proposal = JSON.parse(read("addition-example.json"));
+  const { id, added } = db.add(proposal);
+  assert(added);
+  assert.equal(db.add(proposal).added, false);
+  assert.equal(db.plan().map.get(id).test, proposal.test);
+  assert(next(db.plan(), db.state(), proposal.lane).ready.includes(id));
+});
+
+test("test paths that an offline single-suite run cannot discover are rejected", () => {
+  for (const file of [
+    "packages/core/out/src/missing.postgres.test.ts",
+    "packages/core/tests/missing.test.ts",
+    "apps/mobile/src/missing.test.ts",
+    "apps/api/src/missing.test.tsx",
+    "apps/desktop/src/missing.e2e.test.ts",
+    "packages/adapters/src/missing.canary.test.ts",
+    "packages/db/src/missing.backup.test.ts",
+    "packages/testkit/src/product/journeys.test.ts",
+  ])
+    assert.throws(() => compile({ ...first.spec, test: file }), assert.AssertionError, file);
+});
+
+test("every task book, schedule, guide and local source link resolves", () => {
+  const enrolled = extend(plan, onDisk(plan)).cards;
+  const markdown = globSync("08-tasks/**/TASK-*.md", { cwd: join(dir, "..") });
+  assert.deepEqual(markdown.sort(), enrolled.map((c) => "08-tasks/" + bookPath(c)).sort());
+  const scan = checkLinks(["08-tasks/**/*.md", "plan/**/*.md"]);
+  assert(scan.documents > enrolled.length && scan.anchors >= enrolled.length);
+});

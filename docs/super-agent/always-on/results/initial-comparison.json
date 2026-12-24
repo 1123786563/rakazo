@@ -9,12 +9,7 @@
     "packages/adapters/src/runs/turn/super-agent/model.ts": "a6ffcff320057662abcd5813b62bec57e49099836c6b4bc207f02078126e9da4",
     "packages/adapters/src/tasks/super-agent/fixtures.ts": "d62086d903b35ee3c37f33333fc77955cdbb5343698fd2b67029748797c110fc"
   },
-  "added": [
-    "AgentPlan",
-    "AgentStep",
-    "AgentInbox",
-    "AgentDelivery"
-  ],
+  "added": ["AgentPlan", "AgentStep", "AgentInbox", "AgentDelivery"],
   "variants": [
     {
       "variant": "base",

@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { books, renderCard, writeBook } from "./books.mjs";
+import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
+import { onDisk, publish } from "./extensions.mjs";
+import { current, next, openLedger } from "./ledger.mjs";
+import {
+  bookPath,
+  dir,
+  extend,
+  hash,
+  loadPlan,
+  lookup,
+  preflight,
+  read,
+  reviewer,
+  root,
+  schedule,
+  simulate,
+  taskName,
+} from "./plan.mjs";
+
+const print = (value) => console.log(JSON.stringify(value, null, 2));
+function input(file, max = 8192) {
+  assert(file, "缺少证据文件或规格路径");
+  const raw = readFileSync(file, "utf8");
+  assert(Buffer.byteLength(raw) <= max, "只保存简短、脱敏的数据");
+  return JSON.parse(raw);
+}
+function info(c) {
+  return {
+    id: c.id,
+    number: taskName(c),
+    lane: c.lane,
+    title: c.title,
+    minutes: c.minutes,
+    file: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
+  };
+}
+function main([op = "status", actor, id, version, arg, ...extra]) {
+  const base = loadPlan();
+  if (op === "schedule" || (op === "check" && !actor)) {
+    const stats = preflight(base);
+    const result = schedule(base);
+    if (op === "schedule") writeFileSync(join(dir, "schedule.md"), result);
+    assert.equal(hash(read("schedule.md")), hash(result), "排期已过时，请运行 board.mjs schedule");
+    books(base, op === "check");
+    const extensions = onDisk(base);
+    return print({
+      ...stats,
+      extensions: extensions.length,
+      plan: base.stamp,
+      waves: base.waves.length,
+      byId: simulate(base, "id").length,
+    });
+  }
+  if (op === "template") {
+    const spec = { ...lookup(base, actor ?? "A01").spec };
+    delete spec.id;
+    delete spec.number;
+    return print(spec);
+  }
+  const readOnly = [
+    "status",
+    "next",
+    "history",
+    "list",
+    "show",
+    "verify",
+    "check",
+    "export",
+  ].includes(op);
+  assert(
+    readOnly ||
+      [
+        "claim",
+        "join",
+        "block",
+        "resume",
+        "release",
+        "reject",
+        "submit",
+        "accept",
+        "add",
+        "sync",
+      ].includes(op),
+    "未知命令，请参阅 plan/README.md",
+  );
+  const location = resolve(
+    root,
+    git(root, "rev-parse", "--git-common-dir"),
+    "always-on-plan.sqlite",
+  );
+  const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
+  try {
+    if (op === "join") {
+      assert(actor && id && !version, "用法 join 人员代号 A,B");
+      return print(db.joinMember(actor, id.split(",")));
+    }
+    if (op === "sync") return print({ imported: db.sync(onDisk(base)) });
+    if (op === "add") {
+      assert(actor && !id, "用法 add 规格.json");
+      db.sync(onDisk(base));
+      const saved = db.add(input(actor, 32768));
+      const plan = db.plan(),
+        card = lookup(plan, saved.id);
+      try {
+        publish(plan, card);
+      } catch (error) {
+        throw Error(saved.id + " 已入账。检查目录后执行 export " + saved.id + "。" + error.message);
+      }
+      return print({ ...info(card), added: saved.added, dependencies: card.deps });
+    }
+    const plan = db.plan(),
+      state = db.state(),
+      members = db.members();
+    const live = (code) => lookup(plan, code);
+    if (op === "check") {
+      const available = extend(base, onDisk(base));
+      const c = lookup(available, actor);
+      writeBook(available, c, true);
+      return print({
+        ...info(c),
+        ...preflight(available, c),
+        check: "specification only",
+        afterImplementation: c.command,
+      });
+    }
+    if (op === "show") {
+      const c = live(actor);
+      console.log(renderCard(plan, c));
+      console.log(
+        "实时后继　" +
+          (plan.children.get(c.id).join(" ") || "无") +
+          "\n当前状态　" +
+          JSON.stringify(current(state, c.id)),
+      );
+      return;
+    }
+    if (op === "export") return print({ file: publish(plan, live(actor)) });
+    if (op === "verify") return print(verify(live(actor)));
+    if (op === "history") return print(db.history(live(actor).id));
+    if (op === "list")
+      return print(
+        plan.order.map((c) => {
+          const row = current(state, c.id);
+          const requires = c.deps.filter((d) => state.get(d)?.status !== "accepted");
+          return {
+            ...info(c),
+            rev: row.rev,
+            owner: row.owner,
+            reviewer: row.reviewer,
+            requires,
+            status: requires.length ? "waiting" : row.status,
+            children: plan.children.get(c.id),
+          };
+        }),
+      );
+    const pick = (member) => {
+      const choice = next(plan, state, member, members);
+      const c = choice.card;
+      return {
+        ...choice,
+        card: c
+          ? {
+              ...info(live(c.id)),
+              status: c.status,
+              rev: c.rev,
+              owner: c.status === "ready" ? undefined : c.owner,
+              reviewer: c.status === "ready" ? reviewer[live(c.id).lane] : c.reviewer,
+              note: c.note,
+            }
+          : null,
+      };
+    };
+    if (op === "next") return print(pick(actor));
+    if (op === "status") {
+      const accepted = [...state.values()].filter((c) => c.status === "accepted").length;
+      return print({
+        accepted,
+        total: plan.cards.length,
+        people: members.size,
+        lanes: [...members.keys()].map(pick),
+      });
+    }
+    assert(!extra.length && /^(0|[1-9]\d*)$/.test(version), "每次写入须携带当前 rev");
+    const c = live(id),
+      rev = Number(version),
+      before = current(state, c.id);
+    const request = { op, id: c.id, actor, rev };
+    if (op === "submit" || op === "accept") {
+      assert.equal(actor, op === "submit" ? before.owner : before.reviewer, "非本卡指定人员");
+      assert(
+        before.rev === rev && before.status === (op === "submit" ? "claimed" : "review"),
+        "版本或状态已变化，请先读 history",
+      );
+      assert.equal(before.cardHash, hash(c.text), "任务规格与领取时不同");
+      request.proof = input(arg);
+      if (op === "submit") verifyChanges(c, before.base);
+      else assert.equal(request.proof.base, before.base, "验收基线与领取时不符");
+      const committed = op === "accept" ? verifyRevision(c, request.proof) : null;
+      request.run = verify(c);
+      if (committed) assert.equal(request.run.files, committed, "复验前后文件不一致");
+      const refreshed = loadPlan();
+      for (const key of [c.id, ...plan.ancestors.get(c.id)]) {
+        const frozen = live(key);
+        if (!frozen.extension)
+          assert.equal(
+            hash(lookup(refreshed, key).text),
+            hash(frozen.text),
+            "测试期间本卡或前置已变 " + key,
+          );
+      }
+    } else if (op === "claim") {
+      request.base = git(root, "rev-parse", "HEAD");
+      request.reviewer = arg;
+      if (before.base && before.status === "ready" && before.op !== "release") {
+        assert.equal(
+          git(root, "merge-base", before.base, request.base),
+          before.base,
+          "重新领取时请使用包含原基线的分支",
+        );
+      }
+      for (const d of c.deps) {
+        const accepted = state.get(d);
+        if (accepted?.status === "accepted") {
+          assert.equal(accepted.cardHash, hash(live(d).text), "前置规格已变 " + d);
+          assert.equal(
+            git(root, "merge-base", accepted.proof.head, request.base),
+            accepted.proof.head,
+            "请先集成前置验收提交 " + d,
+          );
+        }
+      }
+    } else request.note = arg;
+    const result = db.apply(request);
+    const after = db.history(c.id).at(-1);
+    assert(after.rev >= result.rev, "未能回读提交");
+    print({
+      saved: result,
+      current: { status: after.status, rev: after.rev },
+      next: next(plan, db.state(), result.owner, members).card?.id ?? null,
+    });
+  } finally {
+    db.close();
+  }
+}
+try {
+  main(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

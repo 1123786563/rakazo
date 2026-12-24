@@ -132,6 +132,8 @@ To follow any other procedure, search for its name in `packages/contracts/src`, 
 
 ## Read next
 
+- [Always-on agent research, prototypes and implementation tasks](./super-agent/always-on/README.md)
+- [Always-on task books and handoffs](./super-agent/always-on/08-tasks/index.md)
 - [Run dispatch and response timing](./run-execution.md)
 - [Computer runtime and isolation](./computer-runtime.md)
 - [Prompts](./prompts.md)

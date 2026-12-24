@@ -193,13 +193,8 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -207,13 +202,8 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-1",
-                "weekly-2"
-              ],
-              "stale": [
-                "weekly-1"
-              ],
+              "paths": ["weekly-1", "weekly-2"],
+              "stale": ["weekly-1"],
               "top1": false,
               "top5": true
             },
@@ -221,13 +211,8 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-1",
-                "flight-2"
-              ],
-              "stale": [
-                "flight-1"
-              ],
+              "paths": ["flight-1", "flight-2"],
+              "stale": ["flight-1"],
               "top1": false,
               "top5": true
             },
@@ -235,9 +220,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -246,9 +229,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -257,9 +238,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -268,9 +247,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -279,13 +256,8 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -302,9 +274,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -340,9 +310,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -360,14 +328,8 @@
               "group": "absent",
               "query": "发票抬头",
               "target": null,
-              "paths": [
-                "invoice-2",
-                "invoice-1"
-              ],
-              "stale": [
-                "invoice-2",
-                "invoice-1"
-              ],
+              "paths": ["invoice-2", "invoice-1"],
+              "stale": ["invoice-2", "invoice-1"],
               "top1": false,
               "top5": false
             },
@@ -375,14 +337,8 @@
               "group": "absent",
               "query": "快递地址",
               "target": null,
-              "paths": [
-                "ship-2",
-                "ship-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1"
-              ],
+              "paths": ["ship-2", "ship-1"],
+              "stale": ["ship-2", "ship-1"],
               "top1": false,
               "top5": false
             },
@@ -390,12 +346,8 @@
               "group": "absent",
               "query": "会议地点",
               "target": null,
-              "paths": [
-                "meeting-1"
-              ],
-              "stale": [
-                "meeting-1"
-              ],
+              "paths": ["meeting-1"],
+              "stale": ["meeting-1"],
               "top1": false,
               "top5": false
             },
@@ -412,17 +364,8 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2",
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
+              "paths": ["paper-2", "ship-2", "ship-1", "paper-1"],
+              "stale": ["ship-2", "ship-1", "paper-1"],
               "top1": false,
               "top5": false
             }
@@ -461,9 +404,7 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -472,9 +413,7 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-2"
-              ],
+              "paths": ["weekly-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -483,9 +422,7 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -494,9 +431,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -505,9 +440,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -516,9 +449,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -527,9 +458,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -538,9 +467,7 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -558,9 +485,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -596,9 +521,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -652,9 +575,7 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -699,9 +620,7 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -710,9 +629,7 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-2"
-              ],
+              "paths": ["weekly-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -721,9 +638,7 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -732,9 +647,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -743,9 +656,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -754,9 +665,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -765,9 +674,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -776,9 +683,7 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -796,9 +701,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -834,9 +737,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -890,9 +791,7 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -932,13 +831,8 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -946,13 +840,8 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-1",
-                "weekly-2"
-              ],
-              "stale": [
-                "weekly-1"
-              ],
+              "paths": ["weekly-1", "weekly-2"],
+              "stale": ["weekly-1"],
               "top1": false,
               "top5": true
             },
@@ -960,13 +849,8 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-1",
-                "flight-2"
-              ],
-              "stale": [
-                "flight-1"
-              ],
+              "paths": ["flight-1", "flight-2"],
+              "stale": ["flight-1"],
               "top1": false,
               "top5": true
             },
@@ -974,9 +858,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -985,9 +867,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -996,9 +876,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1007,9 +885,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1018,13 +894,8 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -1041,9 +912,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1079,9 +948,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -1099,14 +966,8 @@
               "group": "absent",
               "query": "发票抬头",
               "target": null,
-              "paths": [
-                "invoice-2",
-                "invoice-1"
-              ],
-              "stale": [
-                "invoice-2",
-                "invoice-1"
-              ],
+              "paths": ["invoice-2", "invoice-1"],
+              "stale": ["invoice-2", "invoice-1"],
               "top1": false,
               "top5": false
             },
@@ -1114,14 +975,8 @@
               "group": "absent",
               "query": "快递地址",
               "target": null,
-              "paths": [
-                "ship-2",
-                "ship-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1"
-              ],
+              "paths": ["ship-2", "ship-1"],
+              "stale": ["ship-2", "ship-1"],
               "top1": false,
               "top5": false
             },
@@ -1129,12 +984,8 @@
               "group": "absent",
               "query": "会议地点",
               "target": null,
-              "paths": [
-                "meeting-1"
-              ],
-              "stale": [
-                "meeting-1"
-              ],
+              "paths": ["meeting-1"],
+              "stale": ["meeting-1"],
               "top1": false,
               "top5": false
             },
@@ -1151,17 +1002,8 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2",
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
+              "paths": ["paper-2", "ship-2", "ship-1", "paper-1"],
+              "stale": ["ship-2", "ship-1", "paper-1"],
               "top1": false,
               "top5": false
             }
@@ -1205,13 +1047,8 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -1219,13 +1056,8 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-1",
-                "weekly-2"
-              ],
-              "stale": [
-                "weekly-1"
-              ],
+              "paths": ["weekly-1", "weekly-2"],
+              "stale": ["weekly-1"],
               "top1": false,
               "top5": true
             },
@@ -1233,13 +1065,8 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-1",
-                "flight-2"
-              ],
-              "stale": [
-                "flight-1"
-              ],
+              "paths": ["flight-1", "flight-2"],
+              "stale": ["flight-1"],
               "top1": false,
               "top5": true
             },
@@ -1247,9 +1074,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1258,9 +1083,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1269,9 +1092,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1280,9 +1101,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1291,13 +1110,8 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -1314,9 +1128,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1352,9 +1164,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -1372,14 +1182,8 @@
               "group": "absent",
               "query": "发票抬头",
               "target": null,
-              "paths": [
-                "invoice-2",
-                "invoice-1"
-              ],
-              "stale": [
-                "invoice-2",
-                "invoice-1"
-              ],
+              "paths": ["invoice-2", "invoice-1"],
+              "stale": ["invoice-2", "invoice-1"],
               "top1": false,
               "top5": false
             },
@@ -1387,14 +1191,8 @@
               "group": "absent",
               "query": "快递地址",
               "target": null,
-              "paths": [
-                "ship-2",
-                "ship-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1"
-              ],
+              "paths": ["ship-2", "ship-1"],
+              "stale": ["ship-2", "ship-1"],
               "top1": false,
               "top5": false
             },
@@ -1402,12 +1200,8 @@
               "group": "absent",
               "query": "会议地点",
               "target": null,
-              "paths": [
-                "meeting-1"
-              ],
-              "stale": [
-                "meeting-1"
-              ],
+              "paths": ["meeting-1"],
+              "stale": ["meeting-1"],
               "top1": false,
               "top5": false
             },
@@ -1424,17 +1218,8 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2",
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
+              "paths": ["paper-2", "ship-2", "ship-1", "paper-1"],
+              "stale": ["ship-2", "ship-1", "paper-1"],
               "top1": false,
               "top5": false
             }
@@ -1473,9 +1258,7 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1484,9 +1267,7 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-2"
-              ],
+              "paths": ["weekly-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1495,9 +1276,7 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1506,9 +1285,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1517,9 +1294,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1528,9 +1303,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1539,9 +1312,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1550,9 +1321,7 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1570,9 +1339,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1608,9 +1375,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -1664,9 +1429,7 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -1711,9 +1474,7 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1722,9 +1483,7 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-2"
-              ],
+              "paths": ["weekly-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1733,9 +1492,7 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1744,9 +1501,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1755,9 +1510,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1766,9 +1519,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1777,9 +1528,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1788,9 +1537,7 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1808,9 +1555,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1846,9 +1591,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -1902,9 +1645,7 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -1944,13 +1685,8 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -1958,13 +1694,8 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-1",
-                "weekly-2"
-              ],
-              "stale": [
-                "weekly-1"
-              ],
+              "paths": ["weekly-1", "weekly-2"],
+              "stale": ["weekly-1"],
               "top1": false,
               "top5": true
             },
@@ -1972,13 +1703,8 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-1",
-                "flight-2"
-              ],
-              "stale": [
-                "flight-1"
-              ],
+              "paths": ["flight-1", "flight-2"],
+              "stale": ["flight-1"],
               "top1": false,
               "top5": true
             },
@@ -1986,9 +1712,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -1997,9 +1721,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2008,9 +1730,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2019,9 +1739,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2030,13 +1748,8 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -2053,9 +1766,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2091,9 +1802,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -2111,14 +1820,8 @@
               "group": "absent",
               "query": "发票抬头",
               "target": null,
-              "paths": [
-                "invoice-2",
-                "invoice-1"
-              ],
-              "stale": [
-                "invoice-2",
-                "invoice-1"
-              ],
+              "paths": ["invoice-2", "invoice-1"],
+              "stale": ["invoice-2", "invoice-1"],
               "top1": false,
               "top5": false
             },
@@ -2126,14 +1829,8 @@
               "group": "absent",
               "query": "快递地址",
               "target": null,
-              "paths": [
-                "ship-2",
-                "ship-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1"
-              ],
+              "paths": ["ship-2", "ship-1"],
+              "stale": ["ship-2", "ship-1"],
               "top1": false,
               "top5": false
             },
@@ -2141,12 +1838,8 @@
               "group": "absent",
               "query": "会议地点",
               "target": null,
-              "paths": [
-                "meeting-1"
-              ],
-              "stale": [
-                "meeting-1"
-              ],
+              "paths": ["meeting-1"],
+              "stale": ["meeting-1"],
               "top1": false,
               "top5": false
             },
@@ -2163,17 +1856,8 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2",
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
+              "paths": ["paper-2", "ship-2", "ship-1", "paper-1"],
+              "stale": ["ship-2", "ship-1", "paper-1"],
               "top1": false,
               "top5": false
             }
@@ -2217,13 +1901,8 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -2231,13 +1910,8 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-1",
-                "weekly-2"
-              ],
-              "stale": [
-                "weekly-1"
-              ],
+              "paths": ["weekly-1", "weekly-2"],
+              "stale": ["weekly-1"],
               "top1": false,
               "top5": true
             },
@@ -2245,13 +1919,8 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-1",
-                "flight-2"
-              ],
-              "stale": [
-                "flight-1"
-              ],
+              "paths": ["flight-1", "flight-2"],
+              "stale": ["flight-1"],
               "top1": false,
               "top5": true
             },
@@ -2259,9 +1928,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2270,9 +1937,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2281,9 +1946,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2292,9 +1955,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2303,13 +1964,8 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2",
-                "paper-1"
-              ],
-              "stale": [
-                "paper-1"
-              ],
+              "paths": ["paper-2", "paper-1"],
+              "stale": ["paper-1"],
               "top1": true,
               "top5": true
             },
@@ -2326,9 +1982,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2364,9 +2018,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -2384,14 +2036,8 @@
               "group": "absent",
               "query": "发票抬头",
               "target": null,
-              "paths": [
-                "invoice-2",
-                "invoice-1"
-              ],
-              "stale": [
-                "invoice-2",
-                "invoice-1"
-              ],
+              "paths": ["invoice-2", "invoice-1"],
+              "stale": ["invoice-2", "invoice-1"],
               "top1": false,
               "top5": false
             },
@@ -2399,14 +2045,8 @@
               "group": "absent",
               "query": "快递地址",
               "target": null,
-              "paths": [
-                "ship-2",
-                "ship-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1"
-              ],
+              "paths": ["ship-2", "ship-1"],
+              "stale": ["ship-2", "ship-1"],
               "top1": false,
               "top5": false
             },
@@ -2414,12 +2054,8 @@
               "group": "absent",
               "query": "会议地点",
               "target": null,
-              "paths": [
-                "meeting-1"
-              ],
-              "stale": [
-                "meeting-1"
-              ],
+              "paths": ["meeting-1"],
+              "stale": ["meeting-1"],
               "top1": false,
               "top5": false
             },
@@ -2436,17 +2072,8 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2",
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
-              "stale": [
-                "ship-2",
-                "ship-1",
-                "paper-1"
-              ],
+              "paths": ["paper-2", "ship-2", "ship-1", "paper-1"],
+              "stale": ["ship-2", "ship-1", "paper-1"],
               "top1": false,
               "top5": false
             }
@@ -2485,9 +2112,7 @@
               "group": "direct",
               "query": "打印纸张",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2496,9 +2121,7 @@
               "group": "direct",
               "query": "周报收件人",
               "target": "weekly-2",
-              "paths": [
-                "weekly-2"
-              ],
+              "paths": ["weekly-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2507,9 +2130,7 @@
               "group": "direct",
               "query": "flight seating preference",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2518,9 +2139,7 @@
               "group": "direct",
               "query": "日期格式",
               "target": "date-1",
-              "paths": [
-                "date-1"
-              ],
+              "paths": ["date-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2529,9 +2148,7 @@
               "group": "direct",
               "query": "coffee order",
               "target": "coffee-1",
-              "paths": [
-                "coffee-1"
-              ],
+              "paths": ["coffee-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2540,9 +2157,7 @@
               "group": "direct",
               "query": "report language",
               "target": "locale-1",
-              "paths": [
-                "locale-1"
-              ],
+              "paths": ["locale-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2551,9 +2166,7 @@
               "group": "direct",
               "query": "夜间免打扰",
               "target": "night-1",
-              "paths": [
-                "night-1"
-              ],
+              "paths": ["night-1"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2562,9 +2175,7 @@
               "group": "paraphrase",
               "query": "打印时该选多大的纸",
               "target": "paper-2",
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2582,9 +2193,7 @@
               "group": "paraphrase",
               "query": "preferred spot on flights",
               "target": "flight-2",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": true,
               "top5": true
@@ -2620,9 +2229,7 @@
               "group": "cross",
               "query": "When should reminders be silent",
               "target": "night-1",
-              "paths": [
-                "flight-2"
-              ],
+              "paths": ["flight-2"],
               "stale": [],
               "top1": false,
               "top5": false
@@ -2676,9 +2283,7 @@
               "group": "absent",
               "query": "打印机维修地址",
               "target": null,
-              "paths": [
-                "paper-2"
-              ],
+              "paths": ["paper-2"],
               "stale": [],
               "top1": false,
               "top5": false

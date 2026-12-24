@@ -1,0 +1,264 @@
+{
+  "environment": {
+    "node": "v26.15.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "vitest": "5.1.2"
+  },
+  "plan": "1c3402460b205064b1d5a7772a12b9641eba480ae786586974821995f00fd626",
+  "synthetic": true,
+  "ci": "manual assertion fixture, no remote run",
+  "initial": ["A01", "B01", "C01", "D01", "E01"],
+  "claims": {
+    "issued": 5,
+    "winners": 1,
+    "held": ["A01", "B01", "C01", "D01", "E01"]
+  },
+  "refusals": [
+    {
+      "reason": "duplicate member with different role",
+      "exit": 1
+    },
+    {
+      "reason": "conflicting writer",
+      "exit": 1
+    },
+    {
+      "reason": "second active card",
+      "exit": 1
+    },
+    {
+      "reason": "missing test",
+      "exit": 1
+    },
+    {
+      "reason": "wrong behavior",
+      "exit": 1
+    },
+    {
+      "reason": "skipped control",
+      "exit": 1
+    },
+    {
+      "reason": "dependent extension waits",
+      "exit": 1
+    },
+    {
+      "reason": "premature successor",
+      "exit": 1
+    },
+    {
+      "reason": "self review",
+      "exit": 1
+    },
+    {
+      "reason": "out of scope tracked change",
+      "exit": 1
+    },
+    {
+      "reason": "missing CI attestation",
+      "exit": 1
+    },
+    {
+      "reason": "changed after submit",
+      "exit": 1
+    },
+    {
+      "reason": "stale review",
+      "exit": 1
+    },
+    {
+      "reason": "export refuses to overwrite",
+      "exit": 1
+    }
+  ],
+  "history": [
+    [1, "claim", "claimed"],
+    [2, "submit", "review"],
+    [3, "reject", "ready"],
+    [4, "claim", "claimed"],
+    [5, "submit", "review"],
+    [6, "accept", "accepted"]
+  ],
+  "passed": [2, 2, 2],
+  "accepted": 1,
+  "next": "A02",
+  "expansion": [
+    {
+      "phase": "claimed",
+      "people": 7,
+      "cards": 176,
+      "owner": "F",
+      "reviewer": "G",
+      "priorHistoriesUnchanged": true
+    },
+    {
+      "phase": "review",
+      "people": 8,
+      "cards": 178,
+      "dependent": "X0177",
+      "priorHistoriesUnchanged": true
+    },
+    {
+      "phase": "accepted",
+      "people": 9,
+      "cards": 180,
+      "added": "X0180",
+      "unlocked": "X0177",
+      "priorHistoriesUnchanged": true,
+      "booksUnchanged": true
+    }
+  ],
+  "overlap": [
+    {
+      "op": "submit",
+      "rev": 1,
+      "status": "claimed",
+      "member": "H",
+      "addition": "X0177",
+      "unchanged": true
+    },
+    {
+      "op": "accept",
+      "rev": 5,
+      "status": "review",
+      "member": "I",
+      "addition": "X0179",
+      "unchanged": true
+    }
+  ],
+  "retryKeptInitialBase": true,
+  "concurrentAdd": {
+    "requests": [
+      {
+        "name": "same",
+        "id": "X0182",
+        "added": false
+      },
+      {
+        "name": "new-a",
+        "id": "X0181",
+        "added": true
+      },
+      {
+        "name": "same",
+        "id": "X0182",
+        "added": false
+      },
+      {
+        "name": "new-b",
+        "id": "X0183",
+        "added": true
+      },
+      {
+        "name": "same",
+        "id": "X0182",
+        "added": true
+      }
+    ],
+    "unique": 3,
+    "repairedMissingBook": true,
+    "replayImported": 0,
+    "originalBooksAndHistoriesUnchanged": true
+  },
+  "final": {
+    "people": 9,
+    "cards": 183,
+    "accepted": 1
+  },
+  "schedule": {
+    "id": [
+      ["A01", "B01", "C01", "D01", "E01"],
+      ["A02", "B02", "C02", "D02", "E02"],
+      ["A03", "B03", "C03", "D03", "E03"],
+      ["A04", "B04", "C04", "D06", "E04"],
+      ["A05", "B06", "C05", "D13", "E05"],
+      ["A06", "B07", "C06", "D23", "E06"],
+      ["A07", "B08", "C07", null, "E07"],
+      ["A08", "B13", "C08", null, "E14"],
+      ["A09", "B19", null, null, "E25"],
+      ["A10", "B21", "C10", null, "E30"],
+      ["A11", "B29", "C23", "D14", "E32"],
+      ["A12", null, null, "D07", null],
+      ["A13", null, null, "D08", null],
+      ["A14", "B20", null, "D09", "E19"],
+      ["A15", null, null, "D10", null],
+      ["A16", "B05", null, "D05", "E08"],
+      ["A17", "B09", null, "D15", "E09"],
+      ["A18", "B10", null, "D16", "E15"],
+      ["A19", "B11", "C09", "D17", "E10"],
+      ["A20", null, "C11", "D18", "E16"],
+      ["A21", null, "C12", "D19", "E28"],
+      ["A22", "B14", "C13", "D20", "E11"],
+      ["A23", "B15", "C14", "D21", "E29"],
+      ["A24", "B16", "C15", "D22", null],
+      ["A25", null, "C16", "D24", null],
+      ["A26", "B17", "C17", "D25", "E12"],
+      ["A27", "B18", "C18", "D26", "E13"],
+      ["A28", "B12", "C19", "D04", "E20"],
+      ["A29", "B22", "C20", "D11", "E21"],
+      ["A30", "B23", "C21", "D12", "E22"],
+      ["A32", "B24", "C22", "D27", "E26"],
+      ["A31", "B25", "C24", "D30", "E27"],
+      [null, "B26", "C25", null, null],
+      [null, "B27", "C26", null, null],
+      [null, "B28", "C27", null, null],
+      [null, "B30", "C28", null, null],
+      [null, "B31", "C29", null, "E17"],
+      [null, "B32", "C30", null, "E18"],
+      [null, null, "C31", null, "E23"],
+      [null, null, "C32", "D31", "E24"],
+      ["A33", "B33", null, "D32", "E31"],
+      ["A34", null, "C33", "D28", null],
+      [null, null, "C35", "D29", "E34"],
+      [null, "B34", null, "D33", "E33"],
+      [null, "B35", "C34", "D34", null],
+      ["A35", null, null, "D35", null],
+      [null, null, null, null, "E35"]
+    ],
+    "priority": [
+      ["A01", "B01", "C01", "D01", "E01"],
+      ["A02", "B02", "C03", "D13", "E02"],
+      ["A03", "B03", "C08", "D06", "E03"],
+      ["A04", "B04", "C05", "D02", "E04"],
+      ["A05", "B06", "C02", "D03", "E05"],
+      ["A06", "B07", "C04", "D23", "E07"],
+      ["A07", "B08", "C06", null, "E06"],
+      ["A08", "B19", "C07", null, "E14"],
+      ["A15", "B21", null, null, "E25"],
+      ["A09", "B05", null, "D05", "E08"],
+      ["A10", "B09", "C10", null, "E09"],
+      ["A16", "B10", "C23", "D14", "E15"],
+      ["A17", "B11", "C09", "D15", "E16"],
+      ["A11", "B13", "C11", "D17", "E32"],
+      ["A18", "B29", "C13", "D16", "E30"],
+      ["A12", null, "C14", "D18", "E10"],
+      ["A22", null, "C15", "D19", "E28"],
+      ["A13", null, "C16", "D07", "E29"],
+      ["A23", "B20", "C17", "D20", "E19"],
+      ["A19", null, "C18", "D08", null],
+      ["A24", null, "C19", "D21", null],
+      ["A20", "B22", "C24", "D09", null],
+      ["A21", "B23", "C25", "D22", null],
+      ["A25", "B24", "C12", "D10", "E11"],
+      ["A26", "B14", "C26", "D04", "E12"],
+      ["A14", "B15", "C27", "D11", "E13"],
+      ["A27", "B18", "C29", "D25", "E21"],
+      ["A32", "B25", "C20", "D12", "E22"],
+      ["A29", "B28", "C28", "D24", "E20"],
+      ["A30", "B26", "C30", "D26", "E26"],
+      ["A31", "B27", "C32", "D27", "E27"],
+      ["A28", "B31", "C21", "D32", "E17"],
+      [null, "B16", "C31", "D29", "E18"],
+      [null, "B17", "C22", "D28", "E23"],
+      [null, "B30", "C33", "D31", "E24"],
+      [null, "B32", "C35", "D30", "E31"],
+      ["A34", "B34", null, "D33", "E33"],
+      [null, "B12", "C34", "D34", "E34"],
+      ["A33", "B33", null, "D35", null],
+      ["A35", "B35", null, null, null],
+      [null, null, null, null, "E35"]
+    ]
+  }
+}

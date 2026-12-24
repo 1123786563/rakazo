@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const folder = new URL("../results/", import.meta.url);
+const folder = new URL("../../results/", import.meta.url);
 const generator = fileURLToPath(new URL("quality.mjs", import.meta.url));
 const distributions = (values) => {
   const sorted = values.toSorted((a, b) => a - b);

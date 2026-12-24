@@ -43,6 +43,12 @@ try {
     "packages",
     "apps",
     "AGENTS.md",
+    ".github",
+    ".depot",
+    "package.json",
+    "vitest.config.ts",
+    "vitest.processes.json",
+    "scripts",
     "node_modules",
     "docs/super-agent/architecture",
   ])

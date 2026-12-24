@@ -1,0 +1,142 @@
+{
+  "node": "v26.15.1",
+  "os": "darwin",
+  "arch": "arm64",
+  "sqlite": "3.55.0",
+  "scale": {
+    "previousMembers": 5,
+    "fixedAllowsF": false,
+    "registeredAllowsF": true,
+    "fullPlanMatches": false,
+    "claimedSpecMatches": true,
+    "unchangedHistory": true
+  },
+  "schedule": {
+    "plan": "1c3402460b205064b1d5a7772a12b9641eba480ae786586974821995f00fd626",
+    "numeric": 47,
+    "priority": 41
+  },
+  "rows": [
+    {
+      "round": 1,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "tx": true,
+      "votes": [0, 1, 0, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tx": true,
+      "votes": [0, 0, 1, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tx": true,
+      "votes": [0, 1, 0, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": true,
+      "votes": [0, 0, 0, 0, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 4
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": true,
+      "votes": [0, 0, 1, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
+        }
+      ]
+    }
+  ],
+  "skip": {
+    "deps": {
+      "A01": [],
+      "A02": ["B01"],
+      "A03": ["A01"],
+      "B01": []
+    },
+    "control": null,
+    "candidate": "A03",
+    "catchUp": "A02"
+  }
+}
