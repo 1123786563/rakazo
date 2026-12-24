@@ -1,47 +1,51 @@
-# EXP-08 · 沙箱终端、文件与桌面
+# 复跑 EXP-08
 
-2026-12-24 在 Rakazo 基线 a29605e413 上运行。宿主为 Darwin arm64，Docker 为 Linux arm64。镜像 rakazo/computer:local 的 ID 为 sha256:5e42d68eaf91cb98cc0ce9962e1ceaed28808415ac95056fe1209376bedf11f2。仓库测试用 Node 26.15.1，镜像内探针用 Node 20.19.2。
+[实验结论、分层证据和未验项目](../EXP-08.md) · [接入决策](../../04-integrations/cubesandbox.md)
 
-## 复现
+在仓库根目录用 Bash、项目 Node 26.15.1 和已有仓库依赖执行。构建阶段只获取公开源码、镜像与包。实验进程使用 Docker 断网容器，不挂载宿主工作区、Docker 套接字或虚拟化设备。桌面和 SDK 以 UID 1000 运行。Rust 客体守护进程在容器内切换用户、发信号和修改所有者，保留 `SETUID`、`SETGID`、`KILL` 和 `CHOWN`。不使用特权模式。
 
-在仓库根目录运行。首次安装需要访问 npm registry，锁文件校验包完整性，安装跳过依赖脚本。运行阶段仅使用现有镜像，容器禁用网络，以 UID 1000 启动。容器内的 HTTP 测试服务只绑定回环地址，挂载的探针目录为只读。
+## 准备
 
-~~~sh
-experiment=docs/super-agent/07-experiments/computer
-stage=.tmp/super-agent-design/computer/probe
-mkdir -p "$stage"
-cp "$experiment"/package.json "$experiment"/package-lock.json "$experiment"/probe.mjs "$stage"/
-npm ci --prefix "$stage" --ignore-scripts --no-audit --no-fund
-docker run --rm --pull=never --network=none --user=1000:1000 \
-  --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=256m --cpus=1 \
-  --mount "type=bind,source=$PWD/$stage,target=/probe,readonly" \
-  --entrypoint=/usr/bin/env rakazo/computer:local -u LD_PRELOAD timeout 30s node /probe/probe.mjs
-~~~
+每次首次构建使用独立目录和镜像名。已有同一提交的干净上游检出时，可直接设置 `cube` 并跳过初始化、获取和切换三行。
 
-继续运行仓库已有桌面与接口测试。桌面测试在隔离的 Docker 容器中启动本地网页和浏览器。运行前确认 PATH 使用项目要求的 Node 版本。
+```bash
+set -euo pipefail
+probe="$PWD/docs/super-agent/07-experiments/computer"
+mkdir -p .tmp/sa-audit/providers
+assets="$(mktemp -d "$PWD/.tmp/sa-audit/providers/build08.XXXXXXXX")"
+cube="$assets/upstream"
+sha=0313a2b9c4af114e8f3492b0d87ef76618145883
+git init -q "$cube"
+git -C "$cube" fetch --depth=1 https://github.com/TencentCloud/CubeSandbox.git "$sha"
+git -C "$cube" checkout -q --detach FETCH_HEAD
+test "$(git -C "$cube" rev-parse HEAD)" = "$sha"
+mkdir "$assets/computer" "$assets/src"
+cp "$probe"/package*.json "$assets/computer/"
+npm ci --prefix "$assets/computer" --ignore-scripts --no-audit --no-fund
+git -C "$cube" archive "$sha" CubeAPI/src CubeAPI/Cargo.toml CubeAPI/Cargo.lock \
+  CubeAPI/build.rs openapi.yml CubeProxy/lua CubeProxy/tests CubeEgress/lua \
+  CubeEgress/tests cube-envd | tar -xf - -C "$assets/src"
+docker build -f "$probe/api.Dockerfile" --output "type=local,dest=$assets/compiled-api" "$assets/src"
+docker build -f "$probe/envd.Dockerfile" --output "type=local,dest=$assets/compiled" "$assets/src/cube-envd"
+docker build -f "$probe/policy.Dockerfile" --output "type=local,dest=$assets/compiled-policy" "$assets/src"
+image="sa-exp08:$(basename "$assets" | tr '[:upper:]' '[:lower:]')"
+docker build -t "$image" infra/sandboxes/computer
+```
 
-~~~sh
-VERIFY_DOCKER_TEAM_SCREENS=1 RAKAZO_COMPUTER_IMAGE=rakazo/computer:local \
-  pnpm exec vitest run infra/sandboxes/supervisor/src/team-desktops.docker.test.ts
+[CubeAPI 构建](api.Dockerfile)和[客体构建](envd.Dockerfile)用各自的 Cargo 锁文件和固定 Rust 基础镜像。依赖下载后断网编译。[策略测试](policy.Dockerfile)使用 LuaJIT，运行五份上游脚本。桌面镜像中的 Debian 软件包随软件源更新，比较结果时记录本次镜像 ID。
 
-pnpm exec vitest run \
-  packages/core/src/node/screen-capability.test.ts \
-  apps/api/src/computers/screen-proxy.test.ts \
-  packages/adapters/src/storage/workspace-archive.test.ts \
-  packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts
-~~~
+## 执行与回收
 
-## 观察
+```bash
+bash "$probe/replay.sh" "$assets" "$image"
+docker ps -a --filter "ancestor=$image" --format '{{.ID}}'
+docker image rm "$image"
+```
 
-| 路径 | 本次观测 |
-|---|---|
-| 官方 Node SDK 的命令接口 | 真实 bash 返回退出码 7，stdout 和 stderr 分别通过 Connect 帧返回，两个输出均逐字比较。 |
-| 官方 Node SDK 的 PTY 接口 | 测试服务启动 Linux PTY，检查 stdin 是终端。SDK 收到 READY 后发送一行输入，读取 ACK 后确认退出码为 0。 |
-| 官方 Node SDK 的文件接口 | 测试服务把含非 UTF-8 字节的内容写到容器的临时文件。SDK 重连后用流下载，逐字节相等。读取缺失文件失败，缺少测试令牌返回 403。 |
-| 官方 Node SDK 的控制接口 | 测试服务检查创建参数里的公网入站与互联网出站关闭标志，检查更新 TTL 请求。删除后旧引用重连得到 SandboxNotFoundError。 |
-| Rakazo Linux 桌面 | 现有测试两条均通过。两个 Chromium 实例访问本地网页，浏览器状态相互隔离，浏览器配置在释放后保留，回收显示槽前撤销旧的 view/control 能力。 |
-| Rakazo 接口回归 | 四个测试文件通过。136 条通过，6 条按原有条件跳过。覆盖屏幕能力、代理、工作区归档和现有沙箱提供者契约。 |
+[复跑脚本](replay.sh)逐项执行 SDK 协议、真实 API、客体、附件、屏幕和仓库回归。各容器以 `--rm` 或仓库测试的 `finally` 清理。检查容器列表为空后，只移除本次创建的镜像。[本次回收记录](evidence/cleanup.txt)包含核对过的镜像摘要和结果。编译产物和记录保留在 `$assets`。再次运行时复用构建产物，若删了镜像则重新构建。
 
-SDK 固定为 @cubesandbox/sdk@0.9.1，对应 node-sdk-v0.9.1 的提交 0313a2b9c4af114e8f3492b0d87ef76618145883。SDK 发出真实请求。控制面、envd 和代理路由由容器内测试服务按固定数据响应。命令、PTY 和文件落盘发生在同一个 Docker 容器内。删除和超时用例只覆盖 SDK 请求及错误映射。文件探针覆盖原始工作区文件的读取，跨端产品附件交付由后续部署验收验证。
+## 如何判读
 
-本机探针容器中没有 /dev/kvm。真实微虚拟机、模板启动、CubeProxy WebSocket、跨节点恢复、过期行为、出站策略和三端真机仍待部署验证。环境与接入边界见 [CubeSandbox 接入](../../04-integrations/cubesandbox.md)。
+输出目录名以 `exp08.` 开头。[原始记录](evidence/)提供可对照的输入和结果。[无 KILL 对照](evidence/no-kill.json)会出现 `killDenied=500`，随后发送 `exit` 清理进程。[有 KILL 对照](evidence/envd.json)应能终止进程。两组均检查已断开的旧句柄在进程存活时能否继续输入。`newPath.status=403` 和 `sdkCreated=false` 分别记录原始上传及 SDK 新建失败。`unshareControl=EPERM` 是独立进程在同一容器中测得的结果。脚本通过表示成功检出了该限制或已逐字验证新文件。`screens.json` 的标题应为 `readya` 和 `readyab`。`delivery.json` 的摘要应对应客体生成的 19 字节 CSV。真正的微虚拟机、默认 Go envd、第三方网络和用户三端未包含在该脚本中。
+
+旧镜像和首次断网构建均不可用。重建只在下载依赖时联网。首次离线测试把 `COPY_TEST_DATABASE=0` 解释成开启，准备阶段因无数据库 URL 退出。去掉变量后，放在仓库内的临时脚本又继承了 ES 模块语义。脚本现已取消数据库变量，并只在临时目录声明 CommonJS。没有连接或启动 PostgreSQL。

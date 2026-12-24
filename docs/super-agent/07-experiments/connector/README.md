@@ -1,47 +1,45 @@
-# EXP-09 Open Connector
+# 复跑 EXP-09
 
-用官方 SDK 调用自托管 Open Connector 的真实路由与 SQLite 存储。用合成账号和一个可计数的本地写入观察发现、隔离、幂等和未知结果。探针使用 headless `runtime.fetch`，通过 SDK 的 `fetch` 选项接入同一个运行时。供应商执行器在内存中写回执。探针禁止外部 fetch，使用临时数据库并退出清理。
+[实验结论与证据边界](../EXP-09.md) · [接入决策](../../04-integrations/open-connector.md)
 
-## 复跑
+从仓库根目录使用 Bash、Node 26.15.1 和仓库已有依赖。真实注册表由项目的 `tsx` 加载。准备阶段会下载公开源码与 npm 包。上游测试可能重建生成目录，须使用独立检出。探针只使用合成账号、进程内请求、回环 HTTP 和临时 SQLite。没有真实的 OAuth 账号、订阅或外发目标。
 
-从 Rakazo 根目录运行。验证环境是 Rakazo `a29605e4132b60d540d21d586c4d268e8b4e30ea`、Node 26.15.1、SDK `@oomol-lab/connector@1.3.0`，其源码提交为 `a0733bdf89632b19bb7ae49c5a900e683927614f`。安装步骤需要下载公开源码和 npm 包。第二次跑可复用已准备好的目录。
-
-```bash
-export PATH="/opt/homebrew/bin:$PATH"
-scratch=.tmp/super-agent-design/connector
-mkdir -p "$scratch/sdk"
-git init "$scratch/upstream"
-git -C "$scratch/upstream" fetch --depth=1 https://github.com/oomol-lab/open-connector 547ce63b89c22b91f08e98742d0bb8e3e7278e1b
-git -C "$scratch/upstream" checkout --detach FETCH_HEAD
-npm --prefix "$scratch/upstream" ci --ignore-scripts --no-audit --no-fund
-npm --prefix "$scratch/upstream" run generate:catalog
-npm --prefix "$scratch/sdk" install --save-exact --ignore-scripts --no-audit --no-fund @oomol-lab/connector@1.3.0
-node docs/super-agent/07-experiments/connector/probe.mjs "$scratch/upstream" "$scratch/sdk"
-```
-
-SDK 发布包的 npm 完整性值为 `sha512-rPKgtrBRNjuzm8z2J5ahXXsu8hWh4eNuftMPSqXyA1nGS35SKOK+e/yJWk2vqfHjxwhjXYKlS//6RK8e2N5sZw==`。
-
-## 观测
-
-| 对照 | 实测 |
-| --- | --- |
-| `catalog.action`、`catalog.actions`、`catalog.search`、`apps.list`、`executeRaw` | 找到 `fixture.record` 的写操作与输入 schema。SDK 只列出当前 scope 的连接。用该连接执行返回 executionId 与回执 1，执行器只观察到租户 A 的凭证。 |
-| 非法输入、未知 Action、无令牌 | 分别为 400、404、401。SDK 的输入和未知 Action 返回 `ConnectorError` 和机器可读错误码。 |
-| 租户 A 指定未许可的 B 连接。移除具体连接白名单的 B 指定 A 连接。 | 分别为 403 `connection_not_allowed` 和 404。两次均未执行供应商写入。 |
-| HTTP 稳定连接 ID，原参数同键重放，改参数同键重放，跨 scope 同键 | 原参数重放同一 200 及回执，供应商写入一次。改参数返回 409 `idempotency_key_conflict`。另一 scope 同键可执行并只使用自己的凭证。 |
-| 模拟供应商写入后抛错，使用原请求和同一幂等键重复调用 | 运行时返回并重放 500 `internal_error`。执行器仍只有一条写入。500 无法表达供应商写入状态。 |
-| SDK 默认重试。网关完成写入后，传输层丢弃第一次成功响应。 | SDK 第二次返回成功。执行器记录两条写入。 |
-| 撤销运行时令牌，再请求此前成功的同键回执 | 401。执行器无新增写入。 |
-
-探针能证明网关一侧的去重行为和 SDK 重试风险。它使用本地合成执行器，未覆盖供应商真实 OAuth、容器/PostgreSQL、多副本、MCP 会话或真实事件投递。刷新、Trigger 权限、丢回执恢复和回调验证的补充测试见下节。接入决定见 [Open Connector 接入](../../04-integrations/open-connector.md)。
-
-## 补充上游测试
-
-Node 26.15.1 上三个测试文件共 83 项通过。第一次用默认五秒上限运行时，一个 Feishu 测试在首次加载供应商模块时超时。将上限改为 30 秒后，三组完整重跑通过。
+## 准备
 
 ```bash
-npm --prefix "$scratch/upstream" test -- --testTimeout 30000 \
-  src/oauth/oauth-credential-refresh-service.test.ts \
-  src/server/actions/action-idempotency.test.ts \
-  src/server/trigger-runtime.test.ts
+set -euo pipefail
+experiments="$PWD/docs/super-agent/07-experiments"
+mkdir -p .tmp/sa-audit/providers
+assets="$(mktemp -d "$PWD/.tmp/sa-audit/providers/build09.XXXXXXXX")"
+source_dir="$assets/connector/upstream"
+sdk="$assets/connector/sdk"
+bridge="$assets/bridge"
+mkdir -p "$sdk" "$bridge"
+git init -q "$source_dir"
+git -C "$source_dir" fetch --depth=1 https://github.com/oomol-lab/open-connector.git 547ce63b89c22b91f08e98742d0bb8e3e7278e1b
+git -C "$source_dir" checkout -q --detach FETCH_HEAD
+npm ci --prefix "$source_dir" --ignore-scripts --no-audit --no-fund
+npm --prefix "$source_dir" run generate:catalog
+npm install --prefix "$sdk" --ignore-scripts --no-audit --no-fund --save-exact @oomol-lab/connector@1.3.0
+npm install --prefix "$bridge" --ignore-scripts --no-audit --no-fund --save-exact @mastra/core@1.91.0 zod@4.3.6
 ```
+
+也可复用已有的隔离 Mastra 实验目录。脚本检查主包版本。SDK 的 npm 完整性和源码提交见[版本记录](evidence/versions.json)。上游运行时的依赖由其锁文件约束。
+
+## 执行
+
+```bash
+bash "$experiments/connector/replay.sh" "$assets" "$bridge"
+```
+
+[复跑脚本](replay.sh)生成一个新的 `exp09.` 目录。检查以下文件，脚本遇到断言失败即退出。
+
+| 记录 | 运行路径 |
+|---|---|
+| [standalone.json](evidence/standalone.json) | [官方服务入口](standalone.mjs)仅监听 `127.0.0.1`。两个独立进程按顺序使用同一临时 SQLite，检查官方目录、管理权限、重启和撤销。 |
+| [http.json 的本次副本](observed.json) | [SDK 原探针](probe.mjs)和[本地 HTTP 与工具对照](http.mjs)。运行时先在进程内执行，再只监听 `127.0.0.1`。关闭后在同一进程重开 SQLite。只修改一条合成回执的期限。经真实 Mastra 和 Rakazo 注册表重放本地批准记录。 |
+| [refresh.json](evidence/refresh.json) | [凭据刷新](refresh.mjs)。用内存 SQLite 和真实解析器并发访问同一授权。令牌服务替身只接受预定的合成请求。 |
+| [webhook.json](evidence/webhook.json) | [回调验签](webhook.mjs)。真实 Trigger 路由处理本地签名，订阅 API 为替身。单独的 SQLite 表负责去重并检出同一投递号的内容冲突。 |
+| [upstream.log 的本次副本](evidence/upstream.txt) | 刷新、幂等、Trigger 和租户隔离四组上游 Vitest。最多两个 worker。 |
+
+仅复跑原有 headless 路径时执行 `node "$experiments/connector/probe.mjs" "$source_dir" "$sdk"`。独立目录中的临时数据库和监听器在退出时关闭和清理。默认重试和过期后的重复写入是刻意保留的反例。

@@ -53,7 +53,7 @@ const apiUrl = "http://127.0.0.1:3000";
 const masterUrl = "http://127.0.0.1:" + master.address().port;
 const key = "synthetic-api";
 const child = spawn("/opt/cube-api", ["--bind", "127.0.0.1:3000", "--cubemaster-url", masterUrl,
-  "--sandbox-domain", "cube.test"], { env: { CUBE_API_KEY: key }, stdio: "ignore" });
+  "--sandbox-domain", "cube.test"], { env: { CUBE_API_KEY: key, CUBE_API_LOG_CONSOLE: "true" }, stdio: "ignore" });
 const clients = [];
 const config = new Config({ apiUrl, apiKey: key, templateId: "fixture", requestTimeoutMs: 6000 });
 const internal = (path, method, value) => fetch(apiUrl + path, {
@@ -76,8 +76,10 @@ try {
   clients.push(box);
   assert.equal(box.sandboxId, id);
   assert.equal(box.trafficAccessToken, "synthetic-traffic");
+  report.createTokens = { traffic: !!box.trafficAccessToken, envd: !!box.envdAccessToken };
+  assert.equal(report.createTokens.envd, false);
   assert.equal(observed[0].timeout, 60);
-  assert.deepEqual(observed[0].network, { allowInternetAccess: false, allowPublicTraffic: false });
+  assert.deepEqual(observed[0].network, { allowInternetAccess: false, allowPublicTraffic: false, rules_present: null });
   const current = await Sandbox.connect(id, { config });
   clients.push(current);
   assert.equal(current.sandboxId, id);
@@ -92,14 +94,14 @@ try {
   assert.equal(observed.length, before);
   const closed = { allowPublicTraffic: false, allowInternetAccess: false };
   await current.updateNetwork({ ...closed, allowOut: ["example.invalid"] });
-  assert.deepEqual(observed.at(-1).network, { ...closed, allowOut: ["example.invalid"] });
+  assert.deepEqual(observed.at(-1).network, { ...closed, rules_present: null, allowOut: ["example.invalid"] });
   await current.updateNetwork({});
   const reset = observed.at(-1).network;
   assert.equal(reset.allowInternetAccess, undefined);
   assert.equal(reset.allowPublicTraffic, undefined);
   assert.equal(reset.allowOut, undefined);
   await current.updateNetwork(closed);
-  assert.deepEqual(observed.at(-1).network, closed);
+  assert.deepEqual(observed.at(-1).network, { ...closed, rules_present: null });
   const busyDelete = await internal("/sandboxes/" + id, "DELETE");
   report.deleteBusy = { status: busyDelete.status, retryAfter: busyDelete.headers.get("retry-after") };
   assert.deepEqual(report.deleteBusy, { status: 503, retryAfter: "2" });

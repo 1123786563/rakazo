@@ -1,43 +1,47 @@
 # CubeSandbox 接入
 
-把 TencentCloud/CubeSandbox 接成可选的远程 SandboxProvider。Rakazo 保有助手运行、权限、接管和文件交付。未配置 CubeSandbox 的部署继续使用现有计算提供者。首轮证据支持编写适配器，启用条件见下文。[EXP-08 复现记录](../07-experiments/computer/README.md)
+用户把一项工作交给主助手，在另一台设备接管浏览器，交还控制后仍能打开产物。建议把 TencentCloud/CubeSandbox 放在可选的远程 `SandboxProvider` 后面。默认关闭。未配置时使用已有电脑提供者，缺少对应能力时保留任务进度并明确告知需要电脑。[EXP-08](../07-experiments/EXP-08.md) 的判定为 **ISSUES**。
 
-## 产品与部署
+## 选型、维护和部署
 
-选型对象是 TencentCloud/CubeSandbox 开源项目。npm 包 @cubesandbox/sdk 的仓库字段和发布标签都指向该项目。CubeSandbox 采用 RustVMM 与 KVM 提供 Linux 微虚拟机。Node SDK 及主项目采用 Apache-2.0。主仓 LICENSE 另列第三方组件，包括 kata-containers 和 cloud-hypervisor。镜像分发时随构建物核对第三方许可证及声明。[主仓](https://github.com/TencentCloud/CubeSandbox) · [许可证](https://github.com/TencentCloud/CubeSandbox/blob/node-sdk-v0.9.1/LICENSE) · [SDK 发布源码](https://github.com/TencentCloud/CubeSandbox/tree/node-sdk-v0.9.1/sdk/node)
+2026-12-24 查得项目未归档，当日主分支有提交。服务端 `v0.9.1` 于 12 月 23 日发布。Node 包 `@cubesandbox/sdk@0.9.1` 的 `gitHead` 为 `0313a2b9`，服务端同号标签为 `b8cf6d32`。本轮将 SDK、CubeAPI、Rust 客体服务和代理测试统一固定在前者。部署时还要锁定模板镜像摘要、内核和节点架构。[版本原始记录](../07-experiments/computer/evidence/versions.json) · [发布页](https://github.com/TencentCloud/CubeSandbox/releases/tag/v0.9.1) · [Node 包源码](https://github.com/TencentCloud/CubeSandbox/tree/0313a2b9c4af114e8f3492b0d87ef76618145883/sdk/node)
 
-SDK 容器探针固定 Node 包 0.9.1，对应提交 0313a2b9c4af114e8f3492b0d87ef76618145883。首次部署同时固定服务端发行版、模板镜像 digest 和节点架构。官方提供有 KVM 的 x86_64 与 AArch64 Linux 安装路径。PVM 是 x86_64 Linux 的另一条路径，需要切换到具有 PVM 支持的内核。部署可使用自管 Linux 机器，扩容可用官方 Kubernetes 方案。当前 Darwin arm64 的探针容器未暴露 /dev/kvm。[裸机部署](https://cubesandbox.com/guide/bare-metal-deploy) · [PVM 部署](https://cubesandbox.com/guide/pvm-deploy) · [Kubernetes 部署](https://cubesandbox.com/guide/kubernetes)
+[主仓许可](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/LICENSE)为 Apache-2.0 并列出单独授权的第三方组件。Node 包声明 Apache-2.0。交付运行时镜像时逐项核对第三方许可、版权和声明。
 
-## 适配边界
+可在支持 KVM 的 x86_64 或 aarch64 Linux 节点自托管。官方另提供 PVM 内核和 Kubernetes 部署路径。先用单节点验证模板，再验证跨节点。默认模板使用的 Go envd 与本次编译的可选 Rust `cube-envd` 是两套实现。使用哪一套取决于模板。[裸机](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/docs/guide/bare-metal-deploy.md) · [PVM](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/docs/guide/pvm-deploy.md) · [客体服务说明](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/cube-envd/README.md)
 
-| 操作 | Rakazo 接入 |
-|---|---|
-| 创建、重连、删除 | 由 packages/adapters/src/providers/computer/cubesandbox/ 中的适配器封装 Sandbox.create、Sandbox.connect、Sandbox.kill。通过共享连接设置提供端点、凭证、模板与能力，配置后动态加载 SDK。将实例 ID 存为带提供者类型的 opaque providerRef。 |
-| 命令和终端 | 复用 SandboxProvider.execute 与 LinuxDesktopSandbox。明确指定模板内非 root 工作区用户。SDK 的命令和 PTY 用 Connect 流。提供者能力验证后，仍由 Rakazo 的 computer.terminalUrl 和控制租约授予人类终端。 |
-| 文件与交付 | 文件流经 SandboxProvider 传输。工作区路径和归档走现有校验，运行产物由 attach_file 进入 Rakazo 附件接口。三端凭业务权限读取附件，API 校验文件大小并保留同一附件 ID。 |
-| 浏览器和画面 | 用来自同一构建的 Rakazo Linux 镜像制作 Cube OCI 模板，先验证 init、envd、工作目录、端口就绪和 Chrome profile。官方桌面模板示范了 noVNC 的 HTTP 和 WebSocket，Rakazo 继续用共享桌面运行时来分配显示、抓图和接管，CDP 只监听客体回环。 |
-| 桌面和移动客户端 | Web 和 Electron 复用 Rakazo 的屏幕代理和现有终端界面。Expo 用现有 WebView 读取屏幕和进行接管，文件走原生预览和下载。移动端先交付有界的命令活动与附件，交互 PTY 只在具备对应界面的客户端开放。 |
+## 服务端适配
 
-复用 [SandboxProvider](../../../packages/adapter-kit/src/interfaces.ts)、[LinuxDesktopSandbox](../../../packages/adapters/src/computers/screens/linux-desktop.ts)、[现有屏幕和终端路由](../../../apps/api/src/routes/computer.ts) 与 [attach_file 工具](../../../packages/adapters/src/runs/tools/run-tools-files.ts)。官方接口见 [Node SDK](https://cubesandbox.com/guide/tutorials/sdk/nodejs) · [OCI 模板](https://cubesandbox.com/guide/tutorials/template-from-image) · [桌面模板](https://cubesandbox.com/guide/integrations/ubuntu-desktop)。
+拟在 `packages/adapters/src/providers/computer/cubesandbox/` 内按配置动态加载 SDK。共享连接设置保存服务地址、认证引用和模板。能力由描述符声明。业务层持有 Rakazo 电脑 ID，适配器保存受空间和工作区版本约束的 `providerRef`。主助手沿用现有 Run、Attempt 和交付流程。
 
-## 接管、权限和资源限制
+| 意图 | 上游接口与已知行为 | Rakazo 的责任 |
+|---|---|---|
+| 开机与重连 | `Sandbox.create` 调用 `POST /sandboxes`。`Sandbox.connect` 调用 `POST /sandboxes/{id}/connect`，可恢复暂停实例。 | 创建前记录本次分配意图，未知结果先按已登记的实例或受控标签核对。重连前重验权限。只读查状态不能隐式恢复或续期。 |
+| 命令与终端 | `commands.run` 和 `pty.create/connect/resize` 通过 Connect 流到客体 49983 端口。[实测](../07-experiments/computer/evidence/envd.json)断开后旧句柄仍可输入。 | 指定非 root 工作用户。区分退出码、超时和结果未知。每次输入都要校验当前租约。撤权时关闭已有通道，终止或隔离剩余会话并确认结果。 |
+| 屏幕与浏览器 | `getHost(port)` 只生成主机名。模板须运行图形服务和浏览器。 | 复用 [LinuxDesktopSandbox](../../../packages/adapters/src/computers/screens/linux-desktop.ts)、[桌面命令](../../../packages/core/src/node/desktop-runtime.ts#L1023)和[屏幕路由](../../../apps/api/src/routes/computer.ts)。CDP 限于客体回环。 |
+| 工作区文件 | `files.write`、`files.read` 走 `/files`，支持字节和流。受限环境中写入新路径失败，已有文件可写。 | 使用已有工作区路径约束，限制字节数，拒绝路径越界、链接逃逸和特殊文件。失败时保留原文件和明确错误。 |
+| 交付结果 | [实测](../07-experiments/computer/evidence/delivery.json)从命令生成的 CSV 到本地附件存储可读回相同内容。 | 使用 [attach_file](../../../packages/adapters/src/runs/tools/run-tools-files.ts#L600) 与[附件版本事务](../../../packages/adapters/src/storage/thread-artifacts.ts#L44)。后台运行需另行提交目标结果和投递记录。不得把客体路径或临时 URL 当作最终交付。 |
+| 续期与回收 | `setTimeout` 使用秒，命令超时选项为毫秒。`kill` 发出 `DELETE /sandboxes/{id}`。忙状态可能返回 503 和 `Retry-After`。 | 有效运行租约才能续期。先检查点再关机。删除未确认时保留引用与恢复任务，防止重复分配和遗留资源。 |
 
-- Rakazo 的 Postgres 控制记录决定谁可以输入。模型或用户每次取得控制时绑定当前 computer、bot、run、输出显示和租约世代。人类输入只由活跃控制租约授权。切换、释放或到期时，服务端撤销旧能力并终止现有控制 WebSocket 和 PTY。旧帧以旧世代拒绝，显示槽复用前确认旧通道已关闭。只读观看可使用独立凭据。接管前暂停相应代理输入，释放后检查当前页面再续跑，避免重复执行结果不明的动作。[控制处理](../../../apps/api/src/computers/computer-control.ts) · [接管事务](../../../packages/db/src/threads/thread-takeover.ts)
-- Cube 入站默认可凭沙箱地址访问。创建时明确设置 network.allowPublicTraffic=false。Cube 凭据、流量令牌和 envd 令牌保留在服务端。屏幕代理只连接当前实例对应且已授权的固定服务端口，使用 Rakazo 的可撤销能力处理 HTTP 与 WebSocket。重连使用当前租约和短期能力。浏览器地址、客户端和日志不包含提供者访问令牌。[公网访问控制](https://cubesandbox.com/guide/restrict-public-access) · [Rakazo 屏幕能力](../../../packages/core/src/node/screen-capability.ts)
-- 默认关闭互联网出站。需要出网时，由 Rakazo 根据任务许可下发完整规则，限制批准的目标、协议和端口。Cube 的 updateNetwork 是全量替换，省略 allowInternetAccess 或 denyOut 会清除相应限制。验收覆盖 DNS、重定向、IPv4/IPv6、同节点沙箱和节点私网访问，以及撤销后旧连接的行为。禁止元数据、内部管理服务、宿主挂载与密钥注入。跨信任域用户使用独立微虚拟机，Team Computer 屏幕租约只协调已经共享工作区的进程。[出站策略](https://cubesandbox.com/guide/network-policy)
-- 通过已验证的模板限制 vCPU、内存、可写根盘以及可用的进程限制，并按部署限制活跃电脑和屏幕数量。Rakazo 另外限制单次命令时长、日志与 PTY 缓冲、文件与归档体积及条目数。超过上限返回明确的失败状态。归档拒绝越界路径、软链接和特殊文件。保存通过 AgentHomeStore，任务和客户端只读取已授权的附件元数据和内容。[资源设置](https://cubesandbox.com/guide/dynamic-cpu-memory-resize) · [工作区持久化](../../computer-runtime.md#persistence)
+依据 [Node 生命周期实现](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/sdk/node/src/sandbox.ts#L515)、[PTY 接口](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/sdk/node/src/pty.ts#L257)、[文件接口](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/sdk/node/src/filesystem.ts#L109)与 [SandboxProvider](../../../packages/adapter-kit/src/interfaces.ts#L133)。
 
-## 过期与恢复
+## 从观看到交还控制
 
-Cube 的 TTL 和 Rakazo 的 run／控制租约独立。SDK 创建和 setTimeout 使用秒，命令超时参数使用毫秒。Rakazo 只在持有效运行租约时续 TTL，读取状态不续期。先存 Rakazo 工作区，再由 Rakazo 决定停机。默认限时使用，首轮关闭来流量自动唤醒。Cube 暂停快照用于同提供者的快速恢复。长时间暂停实例仍需显式清理，不能把 TTL 当作已暂停实例的清理机制。[生命周期](https://cubesandbox.com/guide/lifecycle)
+1. 由 [Rakazo 电脑控制](../../../apps/api/src/computers/computer-control.ts)核对成员、空间、电脑、运行、显示和控制租约。模型输入和人工输入互斥。初次观看只发只读权限。
+2. 接管时暂停助手对该显示的输入。事务更新持有者和世代后才签发短期能力。另一设备看到同一任务及接管状态。旧审批不得借接管扩大操作范围。
+3. 到期、交还、换设备或成员失权时撤销旧能力，关闭旧 WebSocket 和终端。确认旧目标不可达后才复用显示槽。恢复助手前重读页面，已产生外部效果的动作进入查单。
+4. Web 和 Electron 通过同一[屏幕代理](../../../apps/api/src/computers/screen-proxy.ts)获取视图与控制。Expo 使用受控屏幕视图和原生附件打开方式。移动端若无交互终端，只提供活动、暂停、审批和附件。禁用能力不能转成任意宿主命令。变更提交后用窄主题通知，前台和重连重新授权读取。
 
-恢复时先检查实例和工作区版本。暂停或迁移期间的 503 按 Retry-After 有界重试，unknown 需读取故障原因。已确认的 404 才将原引用视为消失。存在可用检查点时，启动隔离的新实例，恢复和核对版本，再通过当前 fence 切换 providerRef。旧实例返回的结果不得覆盖新工作区。对执行结果不明的外部写操作，先确认状态再行动。若唯一工作区丢失且没有检查点，明确告知用户文件不可恢复。用户在任务尚未完成时仍能访问已提交的附件。[Rakazo 的工作区恢复约定](../../computer-runtime.md#persistence)
+本地[真实浏览器按键结果](../07-experiments/computer/evidence/screens.json)与[双桌面测试](../07-experiments/computer/evidence/desktop.txt)只验证 Rakazo 容器。控制权的多端竞争和真机交接仍需联合验收。
 
-## 启用前验证
+## 网络和凭据
 
-1. 在独立 KVM Linux 节点部署固定版本。用同一 OCI 模板验证未授权的入站被拒绝、服务端代理可升级 WebSocket、屏幕与终端可在浏览器和真机连接、CDP 未发布、禁止目标不可达。
-2. 用本地合成网页触发可核对的变更。用 shell 生成二进制文件，走真实 attach_file，在 Web、Electron 和 Expo 上读取并比对内容。删除临时机器后从检查点恢复，再核对文件版本。
-3. 两客户端争用控制时只接受当前租约。释放或到期后，已建立的旧屏幕输入和 PTY 必须停止。旧令牌、跨租户附件、路径越界、超配额输出和失效的实例引用均须失败。
-4. 注入停止、节点不可达和 TTL 到期。记录冷启、恢复和附件到达的耗时。核对确认过的外部动作没有被重复执行，并检查过期及未被数据库引用的机器是否清理。
+- CubeAPI 在无回调且未设 API 密钥时可放行。部署时开启管理鉴权并隔离管理端口。创建时显式传 `allowInternetAccess: false` 和 `network.allowPublicTraffic: false`。流量令牌限制代理入站。客体令牌另行验证。本轮真实 API 返回前者，未返回后者。[管理鉴权](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/CubeAPI/src/middleware/auth.rs#L79) · [创建响应](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/CubeAPI/src/services/sandboxes.rs#L1111)
+- 仅服务端访问固定实例和允许的服务端口。管理、流量和客体令牌不进模型、客户端 URL 或日志。禁用宿主挂载、任意 metadata 和敏感环境注入。跨信任域使用独立实例。按模板限制 CPU、内存、根盘，并在应用层限制输出、归档和 PTY 缓冲。
+- `updateNetwork` 使用 `PUT /sandboxes/{id}/network`，顶层传完整期望策略。传空对象会清除出站规则。应从授权重新计算所有字段，不能拼补丁。节点层放行项和 DNS 可能在关闭公网后仍然有效。[网络更新实现](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/CubeAPI/src/services/sandboxes.rs#L1029) · [网络优先级](https://github.com/TencentCloud/CubeSandbox/blob/0313a2b9c4af114e8f3492b0d87ef76618145883/docs/guide/network-policy.md#L55)
 
-EXP-08 已通过 SDK 线协议探针和现有 Rakazo Docker 桌面测试。上述 CubeSandbox 部署路径留待具备 KVM 的环境验证。
+## 恢复与启用条件
+
+沿用[工作区恢复](../../computer-runtime.md#persistence)。暂停快照只做同提供者的恢复优化。暂停实例要独立清理。停机或迁移中的 503 按预算处理，状态未知时先查因。确认原实例不存在且有检查点后，按当前运行写权限和工作区版本切换到新实例。迟到的旧结果不能覆盖新工作区。无检查点时明确报告丢失内容，已提交的附件保持可访问。
+
+正式启用前，在固定模板上复测真实创建、崩溃后认领、TTL、跨节点恢复、暂停清理、删除和无主实例回收。核实新路径写入、客体令牌、代理 WebSocket、旧通道断开、同节点隔离、DNS、IPv4 和 IPv6、重定向、管理网和元数据访问拒绝。最后在三端核对同一目标、控制权和附件摘要。任何一项未经验证的能力保持关闭。

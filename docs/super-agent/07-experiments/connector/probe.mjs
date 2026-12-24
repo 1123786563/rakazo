@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
 const [sourcePath, sdkPath, mastraPath] = process.argv.slice(2);
@@ -33,6 +34,13 @@ const action = defineProviderAction(service, {
   inputSchema: s.requiredObject("Receipt", { label: s.nonEmptyString("Synthetic label") }),
   outputSchema: s.object("Record response", { receipt: s.number("Synthetic receipt") }),
 });
+const lookup = defineProviderAction(service, {
+  name: "lookup",
+  description: "Look up a synthetic receipt.",
+  operationType: "read",
+  inputSchema: action.inputSchema,
+  outputSchema: s.object("Receipt lookup", { count: s.number("Matching receipts") }),
+});
 
 try {
   globalThis.fetch = async () => {
@@ -56,11 +64,17 @@ try {
         categories: ["Productivity"],
         authTypes: ["api_key"],
         auth: [{ type: "api_key", label: "Fixture key" }],
-        actions: [action],
+        actions: [action, lookup],
       },
       load: async () => ({
         credentialValidators: { async apiKey() {} },
         executors: {
+          [lookup.id]: async (input, context) => {
+            const credential = await context.getCredential(service);
+            const count = effects.filter(({ key, label }) =>
+              key === credential.apiKey && input.label === label).length;
+            return { ok: true, output: { count } };
+          },
           [actionId]: async (input, context) => {
             const credential = await context.getCredential(service);
             assert.equal(credential.authType, "api_key");
@@ -189,15 +203,27 @@ try {
   const advanced = mastraPath && await (await import("./http.mjs")).exercise({
     source, mastraPath, OpenConnector, actionId, a, b, effects, originalFetch, entered, release,
     dispatch: (request) => runtime.fetch(request),
-    async reopen() {
+    async reopen(expireKey) {
       await runtime.close();
+      if (expireKey) {
+        // 只把临时库中指定回执的过期时间移到过去，验证真实网关下次认领的行为。
+        const { hashIdempotencyKey } = await import(pathToFileURL(join(source, "src/server/actions/action-idempotency.ts")));
+        const db = new DatabaseSync(join(root, "state", "connect.sqlite"));
+        try {
+          const changed = db.prepare("UPDATE idempotency_records SET expires_at = ? WHERE key_hash = ? AND state = 'completed'")
+            .run("2000-01-01T00:00:00.000Z", hashIdempotencyKey(expireKey, "tenant-a"));
+          assert.equal(changed.changes, 1);
+        } finally {
+          db.close();
+        }
+      }
       runtime = await createConnectorRuntime(options);
     },
-    async replaceToken() {
+    async replaceToken(allowedActions = [actionId]) {
       const res = await request("/api/runtime-tokens", {
         token: adminToken,
         body: {
-          name: "replacement", scope: "tenant-a", allowedActions: [actionId],
+          name: "replacement", scope: "tenant-a", allowedActions,
           blockedActions: [], allowedProxies: [], allowedConnections: [a.id],
         },
       });

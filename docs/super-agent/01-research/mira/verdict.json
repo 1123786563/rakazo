@@ -1,0 +1,27 @@
+{
+  "digest": "1c310634f71481044fa07974cfeef1175c550703736685af8451bfdb8dd67e9c",
+  "bytes": 836,
+  "records": [
+    {
+      "key": "A",
+      "date": "2026-12-01"
+    },
+    {
+      "key": "B",
+      "date": "2026-12-08"
+    },
+    {
+      "key": "C",
+      "date": "2026-12-16"
+    }
+  ],
+  "days": [
+    7,
+    8
+  ],
+  "claimed": 7,
+  "violations": [
+    "B-C"
+  ],
+  "verdict": "needs_correction"
+}

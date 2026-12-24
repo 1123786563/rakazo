@@ -1,0 +1,77 @@
+{
+  "master": [
+    {
+      "route": "POST /cube/sandbox",
+      "timeout": 60,
+      "network": {
+        "allowInternetAccess": false,
+        "allowPublicTraffic": false,
+        "rules_present": null
+      },
+      "code": 0
+    },
+    {
+      "route": "GET /cube/sandbox/info",
+      "code": 0
+    },
+    {
+      "route": "POST /cube/sandbox/timeout",
+      "timeout": 90,
+      "code": 0
+    },
+    {
+      "route": "POST /cube/sandbox/network",
+      "network": {
+        "allowInternetAccess": false,
+        "allowPublicTraffic": false,
+        "allowOut": [
+          "example.invalid"
+        ],
+        "rules_present": null
+      },
+      "code": 0
+    },
+    {
+      "route": "POST /cube/sandbox/network",
+      "network": {
+        "rules_present": null
+      },
+      "code": 0
+    },
+    {
+      "route": "POST /cube/sandbox/network",
+      "network": {
+        "allowInternetAccess": false,
+        "allowPublicTraffic": false,
+        "rules_present": null
+      },
+      "code": 0
+    },
+    {
+      "route": "DELETE /cube/sandbox",
+      "sync": true,
+      "code": 130490
+    },
+    {
+      "route": "DELETE /cube/sandbox",
+      "sync": true,
+      "code": 0
+    },
+    {
+      "route": "GET /cube/sandbox/info",
+      "code": 130404
+    }
+  ],
+  "missingKey": 401,
+  "createTokens": {
+    "traffic": true,
+    "envd": false
+  },
+  "reconnected": true,
+  "invalidDomainPolicy": 400,
+  "deleteBusy": {
+    "status": 503,
+    "retryAfter": "2"
+  },
+  "staleRefused": true
+}

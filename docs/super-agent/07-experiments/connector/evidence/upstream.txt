@@ -1,0 +1,109 @@
+
+ RUN  v5.1.2 <repo>
+
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > retains Trigger OAuth refresh with a boolean-only custom connection store and admission configured 424ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > preserves admission denial through native Trigger proxy and integration error mapping 204ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > runs Trigger-only grants against the stable non-default connection and denies Action and public proxy 37ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > lets a scoped token see and run only the connections of its own scope 692ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > defaults legacy tokens to no Trigger grant and rejects caller-supplied grants and stateful environment tokens 159ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > reads Gmail and Linear options without a proxy grant and rejects malformed checkpoints 213ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > recovers a lost create response idempotently and rejects immutable callback changes and cross-token ownership 97ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > fails closed for an unscoped token: it cannot use scoped connections 474ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > preserves pre-upgrade webhook URLs through reconciliation and cleanup 148ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > confines the static runtime token, which has no scope, to unscoped connections 248ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > verifies nonce and signature, exposes opaque state, and retires old callbacks after recreation 81ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > uses its runtime policy for private egress during background trigger cleanup 29ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > retains failed cleanup after revocation, allows same-account recovery, and supports explicit abandonment 93ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > does not let an empty allowedConnections list widen a scoped token 190ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > executes shared source initialization and preparation through the authenticated runtime endpoint 350ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > routes managed resources with their own config and persists state through cleanup 29ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > rejects an invalid or empty scope and refuses to change the scope of an existing token 317ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > shares Feishu resources per account and cleans only after the final owner's demand is released 79ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > shares Feishu demand across aliases and tokens through release 115ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > shares Feishu demand across aliases and tokens through abandon 62ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > refuses to adopt a connection that exists in another scope 271ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > keeps the same Feishu resource separate for different provider accounts 53ms
+ ✓ src/server/trigger-runtime.test.ts > Trigger runtime HTTP boundary > rebuilds a released Feishu binding after same-account reauthorization with the current revision 72ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > namespaces idempotency keys per scope so one tenant cannot collide with or replay another's key 187ms
+ ✓ src/server/trigger-runtime.test.ts > runs Zoom source operations without relying on a scope snapshot: [] 50ms
+ ✓ src/server/trigger-runtime.test.ts > runs Zoom source operations without relying on a scope snapshot: ["cloud_recording:read:recording"] 30ms
+ ✓ src/server/trigger-runtime.test.ts > runs Zoom source operations without relying on a scope snapshot: ["cloud_recording:read:recording:admin"] 44ms
+ ✓ src/server/trigger-runtime.test.ts > requires a persistent runtime token for shared source deliveries 59ms
+ ✓ src/server/trigger-runtime.test.ts > uses a matching Jira client fallback without mixing OAuth applications: undefined app 58ms
+ ✓ src/server/trigger-runtime.test.ts > uses a matching Jira client fallback without mixing OAuth applications:  app 28ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > records the scope on runs, lists them per scope, and purges one scope without touching another 206ms
+ ✓ src/server/trigger-runtime.test.ts > uses a matching Jira client fallback without mixing OAuth applications: undefined different-app 62ms
+ ✓ src/server/trigger-runtime.test.ts > uses a matching Jira client fallback without mixing OAuth applications: connection-secret different-app 148ms
+ ✓ src/server/trigger-runtime.test.ts > rejects case-insensitive duplicate headers in shared source requests 71ms
+ ✓ src/server/trigger-runtime.test.ts > resolves Source resources regardless of missing scope snapshots: active=true 201ms
+ ✓ src/server/trigger-runtime.test.ts > resolves Source resources regardless of missing scope snapshots: active=false 57ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > serves a scoped transit file only to its own scope, and keeps unscoped files downloadable 370ms
+ ✓ src/server/trigger-runtime.test.ts > resolves later Box signing keys only from the same OAuth client: app 136ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > deletes a scope: tokens, connections, runs and files go, other scopes stay 352ms
+ ✓ src/server/trigger-runtime.test.ts > resolves later Box signing keys only from the same OAuth client: different-app 29ms
+ ✓ src/server/trigger-runtime.test.ts > forwards structured upstream errors from the proxy to trigger reconciliation 26ms
+ ✓ src/server/trigger-runtime.test.ts > binds TikTok Shop webhook signing to the issuing app (stored=true) 175ms
+ ✓ src/server/trigger-runtime.test.ts > binds TikTok Shop webhook signing to the issuing app (stored=false) 31ms
+ ✓ src/server/scope-isolation.test.ts > scope isolation > deletes only the scope's stored connections, never a shared default, and the console keeps a scope 219ms
+ ✓ src/server/scope-isolation.test.ts > tenant connect tokens > lets a token with allowConnect connect and read only inside its own scope 251ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > updates displayed grants from refresh scope read 90ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > updates displayed grants from refresh scope read write new 2ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > updates displayed grants from refresh scope  2ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > updates displayed grants from refresh scope undefined 3ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > requires reconnect for GitHub bad_refresh_token on HTTP 200 5ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > requires reconnect for GitHub bad_refresh_token on HTTP 400 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > requires reconnect for GitHub bad_refresh_token on HTTP 401 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > does not misclassify transient HTTP 429 for example as expired authorization 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > does not misclassify transient HTTP 429 for github as expired authorization 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > keeps another provider's bad_refresh_token classification generic 2ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > keeps the stored provenance when a provider runtime returns its own 2ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > does not let a refresh invent provenance for a credential that has none 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > keeps an expiry when the refresh response omits expires_in 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > keeps the stored lifetime when a provider runtime reports only an expiry 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > prefers the lifetime a provider runtime reports without an expiry 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > refreshes through a provider OAuth runtime and preserves connection identity 2ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > uses a connection-scoped OAuth client config before the global config 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > never carries the lapsed expiry forward, which would refresh on every call 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > prefers the expiry the refresh response reports 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > leaves the expiry unset when no lifetime was ever reported 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > carries a reported lifetime through a later refresh that omits it 7ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > keeps the last usable lifetime when a refresh reports an unusable value 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > keeps stored refresh tokens and provider secrets when the response omits them 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService > forwards stored provider parameters during refresh 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > dispatches GitHub singular-token revocation through the provider runtime 3ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > refreshes an expired credential before revoking its individual access token 4ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > revokes a still-valid token without depending on an early refresh 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > does not report successful revocation when renewal and revocation both fail 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > does not expose GitHub revocation response or transport credential data 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > answers unsupported, without a request, when the definition names no revocation endpoint 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > resolves a templated endpoint through the client configuration the credential was minted under 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > rejects HTTP endpoints even when no client configuration is stored 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > OAuthCredentialRefreshService revoke > refuses a templated endpoint it cannot fill in, so the caller records a failure 1ms
+ ✓ src/server/scope-isolation.test.ts > tenant connect tokens > keeps everything else administrator-only and fails closed without allowConnect 259ms
+ ✓ src/server/scope-isolation.test.ts > tenant connect tokens > scopes OAuth connection requests to the tenant that started them 186ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Feishu refresh override integration > preserves the provider classification for error 20037 through the loader 182ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Feishu refresh override integration > preserves the provider classification for error undefined through the loader 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Feishu refresh override integration > retains refresh token, scopes and expiry when Feishu rotates only the access token 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Notion template metadata during refresh > preserves the original duplicated template when refresh returns undefined 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Notion template metadata during refresh > preserves the original duplicated template when refresh returns null 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Notion template metadata during refresh > preserves the original duplicated template when refresh returns "" 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Notion template metadata during refresh > preserves the original duplicated template when refresh returns "different-page-id" 0ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Notion template metadata during refresh > keeps a missing template absent 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > Notion template metadata during refresh > preserves normal metadata merging for other providers 1ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > standard provider revocation endpoints > revokes an expired jira credential directly through its standard endpoint 32ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > standard provider revocation endpoints > revokes an expired linear_mcp credential directly through its standard endpoint 122ms
+ ✓ src/oauth/oauth-credential-refresh-service.test.ts > still revokes a QuickBooks refresh token when renewal is unavailable 1ms
+ ✓ src/server/scope-isolation.test.ts > tenant connect tokens > gives a console OAuth start the scope of the connection it replaces, so deleting the scope cancels it 126ms
+ ✓ src/server/actions/action-idempotency.test.ts > action idempotency > reads optional keys within the public byte limit 2ms
+ ✓ src/server/actions/action-idempotency.test.ts > action idempotency > canonicalizes action requests before hashing 1ms
+ ✓ src/server/actions/action-idempotency.test.ts > action idempotency > binds stored-token requests without changing unscoped fingerprints 0ms
+ ✓ src/server/actions/action-idempotency.test.ts > action idempotency > rejects action inputs beyond the fingerprint depth limit 1ms
+ ✓ src/server/actions/action-idempotency.test.ts > action idempotency > expires records 24 hours after the supplied time 1ms
+
+ Test Files  4 passed (4)
+      Tests  98 passed (98)
+   Start at  21:26:48
+   Duration  9.08s (tests 65%, transform 22%, import 10%, setup 3%)
+
+    Isolate  4 workers spawned · ~983ms startup each (spawn + environment, per file)
+             at least ~983ms faster with isolate: false — reuses workers across files instead of one per file

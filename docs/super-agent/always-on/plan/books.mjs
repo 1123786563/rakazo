@@ -128,6 +128,9 @@ const command = "node docs/super-agent/always-on/plan/board.mjs";
 const rootLink = (prefix, path, text) => "[" + text + "](" + prefix + path + ")";
 const bookRoot = join(dir, "../08-tasks");
 function fileChange(c, file) {
+  if (c.id === "B07" && file === c.path) return "在共享登记表加入 goal.recover 恢复项。";
+  if (c.id === "B07" && file === "packages/adapter-kit/src/jobs/goal-job.ts")
+    return "实现载荷校验、GoalJobHandlers 和 dispatchGoalJob。";
   if (c.id === "C01")
     return file === c.path
       ? "在共享 RUN_TRIGGERS 中加入 goal，保留既有触发类型。"

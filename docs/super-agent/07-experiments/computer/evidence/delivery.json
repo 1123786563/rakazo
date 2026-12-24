@@ -1,0 +1,12 @@
+{
+  "trigger": "tickets",
+  "rows": 1,
+  "bytes": 19,
+  "sha256": "e0bd1b49ad0a10b27d47beb48dc7a0d2cecde9eb6aece78244eae781879dc264",
+  "name": "delivery.csv",
+  "contentSignal": "artifacts",
+  "reopenedAfterGuestExit": true,
+  "otherSpace": "ENOENT",
+  "oversizeRejected": true,
+  "outsideRejected": true
+}

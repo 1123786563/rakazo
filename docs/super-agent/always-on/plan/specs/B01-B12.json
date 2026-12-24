@@ -235,6 +235,7 @@
     "evidence": "recovery",
     "writes": [
       "=packages/adapter-kit/src/background-jobs.ts",
+      "+packages/adapter-kit/src/jobs/goal-job.ts",
       "=packages/adapter-kit/src/index.ts",
       "=packages/adapters/src/runs/wakeups/background-job-handlers.ts"
     ],
@@ -253,7 +254,7 @@
       }
     },
     "expected": "有效 timer 分支触发一次重读，普通 Routine 的处理结果保持原状。",
-    "method": "在共享登记表加入恢复判别分支并从公共入口导出。处理端先解析版本和阶段，再调用对应重读器，未装配时显式返回可重试失败。",
+    "method": "在 background-jobs.ts 的共享登记表加入恢复判别分支，在 jobs/goal-job.ts 实现载荷校验、处理器类型和分派，从公共入口导出。处理端先解析版本和阶段，再调用对应重读器，未装配时显式返回可重试失败。",
     "mutation": "传 version=2 或未知阶段，计数器保持零。单独移除 timer 处理器，断言合法作业没有被错误确认。",
     "limit": "此处不从载荷执行任意指令。API 与 Worker 使用同一分派表。",
     "existingTest": false

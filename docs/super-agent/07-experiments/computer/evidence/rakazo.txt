@@ -1,0 +1,219 @@
+
+ RUN  v5.1.2 <repo>
+
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > does not turn an unconfirmed stop's nested provider error into automatic replacement 2ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > returns redacted text from the stopped disk without claiming the computer 5ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > discards saved bytes if the computer changes before the read returns 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > uses the live reader when the provider's optional snapshot read fails 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > does not wake the computer if the run is cancelled during the snapshot read 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > reports a verified oversized file without waking, and retries if the computer changed 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > uses the live computer to materialize attachments before reading 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > lists files from the stopped disk without waking the computer 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > read_file with a suspended computer > falls back to live list_files when stopped listing returns undefined 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > attach_file with a path it cannot read > says an absolute path outside the home cannot be attached 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > attach_file with a path it cannot read > says a missing relative path starts at the bot's own home 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > drops unsafe URLs before publishing 3ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a product left with no safe photo and keeps the rest as given 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > keeps the good products when another is left unusable by cleaning 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > keeps linked stays without photos and drops listings with neither 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > refuses products when none is left with a safe photo 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > shows each photo once, however the bot wrote its address 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > redacts registered secrets in text and removes secret-bearing URLs 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the path 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the query 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the hash 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the host 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the double encoding 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the a malformed escape beside it 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > leaves out a photo and a link that hold the secret percent-encoded in the a truncated escape beside it 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > keeps an ordered item's order page, and leaves out one that holds a secret 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > keeps a URL with a malformed escape that holds no secret 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > redacts a secret even when directional controls split it 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > redacts a secret that readers would rejoin by collapsing whitespace 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > redacts a secret written verbatim that collapsing whitespace would change 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > drops a URL whose normalized form exposes a secret 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > omits a rating or review count that matches a secret 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > drops an item whose fields join into a secret in its text line 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > refuses products whose joined text forms a secret 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > refuses more than ten supplied products and never publishes invalid items 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > show_products > reports nothing shown when the run posts no message 0ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > computer file helpers without a computer > connectorFileReader fails without starting a computer when none is configured 1ms
+ ✓ |isolated| packages/adapters/src/runs/tools/run-tools-files.test.ts > computer file helpers without a computer > readWorkspaceFile returns an error without starting a computer when none is configured 0ms
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > persists recovery across independent API/worker adapters and never resumes on a heartbeat or read 808ms
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > refuses implicit handles for state paused 1ms
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > refuses implicit handles for state starting 0ms
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > refuses implicit handles for state unknown 0ms
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > refuses implicit handles for state undefined 0ms
+ ✓ |isolated| packages/adapters/src/computers/sandbox/sandbox-safety-stop.test.ts > unsafe computer stop > constructs a running handle with a GET and no connect/resume request 12ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > fake sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 4ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > fake sandbox conformance > offers the shared observation, action and workspace contract 13ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > fake sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > boat sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 33ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > boat sandbox conformance > offers the shared observation, action and workspace contract 55ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > boat sandbox conformance > lets explicit unsets win over inherited and request variables 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > boxd sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 3ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > boxd sandbox conformance > offers the shared observation, action and workspace contract 5ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > boxd sandbox conformance > lets explicit unsets win over inherited and request variables 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > novita sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > novita sandbox conformance > offers the shared observation, action and workspace contract 5ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > novita sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > instabox sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 21ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > instabox sandbox conformance > offers the shared observation, action and workspace contract 38ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > instabox sandbox conformance > lets explicit unsets win over inherited and request variables 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 7ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox conformance > offers the shared observation, action and workspace contract 14ms
+ ✓ |isolated| apps/api/src/computers/computer-control.test.ts > expireStaleComputerControl > ends a lapsed lease and asks the caller to read the computer again 3ms
+ ✓ |isolated| apps/api/src/computers/computer-control.test.ts > expireStaleComputerControl > warns with the computer and lease on each read that fails to expire a stuck lease 9ms
+ ✓ |isolated| apps/api/src/computers/computer-control.test.ts > expireStaleComputerControl > warns the same way for a failed retry of a revoke that stopped half way 1ms
+ ✓ |isolated| apps/api/src/computers/computer-control.test.ts > expireStaleComputerControl > clears control left without a lease 0ms
+ ✓ |isolated| apps/api/src/computers/computer-control.test.ts > expireStaleComputerControl > reports a failed clear instead of answering that nothing changed 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox conformance > lets explicit unsets win over inherited and request variables 4ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > wuying sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > wuying sandbox conformance > offers the shared observation, action and workspace contract 3ms
+ ↓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > wuying sandbox conformance > lets explicit unsets win over inherited and request variables
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > e2b sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > e2b sandbox conformance > offers the shared observation, action and workspace contract 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > e2b sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > incus sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 3ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > incus sandbox conformance > offers the shared observation, action and workspace contract 6ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > incus sandbox conformance > lets explicit unsets win over inherited and request variables 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > exe sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > exe sandbox conformance > offers the shared observation, action and workspace contract 3ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > exe sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > kubernetes sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 493ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > kubernetes sandbox conformance > offers the shared observation, action and workspace contract 4ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > kubernetes sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > createos sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 2ms
+ ↓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > createos sandbox conformance > offers the shared observation, action and workspace contract
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > createos sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > docker sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 23ms
+ ↓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > docker sandbox conformance > offers the shared observation, action and workspace contract
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > docker sandbox conformance > lets explicit unsets win over inherited and request variables 3ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > daytona sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 25ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > daytona sandbox conformance > offers the shared observation, action and workspace contract 25ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > daytona sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > railway sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 1ms
+ ↓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > railway sandbox conformance > offers the shared observation, action and workspace contract
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > railway sandbox conformance > lets explicit unsets win over inherited and request variables 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > digitalocean sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 7ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > digitalocean sandbox conformance > offers the shared observation, action and workspace contract 9ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > digitalocean sandbox conformance > lets explicit unsets win over inherited and request variables 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > requires every persisted lease boundary to authorize control 3ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > only claims an abandoned suspending row whose control was parked 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > takes over a parked error lease left by a failed destroy, but not live or unparked control 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > leaves the spent lease to the Start that owns the boot stamp 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > leaves a parked lease to repair without suppressing ordinary expiry during suspension 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > leaves an abandoned parked suspending lease for reclaim without moving its stamp 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > reschedules an early delivery without revoking control 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > denies control, revokes the stream, and clears the lease without resuming a run 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > keeps a lease a heartbeat renewed after the expiry job read it 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > keeps the denied lease retryable when provider revocation fails 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > releases the lease and drops the dead ref when the sandbox is already gone 1ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > clears an orphaned lease instead of rescheduling when the sandbox is gone 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > retries atomic lease cleanup when release-event persistence fails 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > does not revoke a replacement lease 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > revokes screen control, counting a gone sandbox as released 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > rethrows a live-sandbox revoke failure and leaves the ref alone 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > keeps the dead ref for a mid-replacement revoke on a gone sandbox 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > skips the provider entirely when the computer has no ref 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > clears user control left without a lease, and never a lease awaiting revocation 0ms
+ ✓ |shared| packages/adapters/src/computers/screens/computer-control.test.ts > computer control leases > revokes then clears orphaned user control when expiry has no control bot id 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > seals provider credentials for page, asset, and websocket requests 2ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > includes provider credentials in the remote capability identity 1ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > keeps issued remote links compatible with existing viewers 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > seals the tunnel a screen is reached through, and refuses a plain one off this machine 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects unsafe upstream headers {"cookie":"fake\r\nInjected: value"} 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects unsafe upstream headers {"host":"other.example"} 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects unsafe upstream headers {"connection":"upgrade"} 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > connects the shipped embed through one capability prefix (control=false) 2ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > connects the shipped embed through one capability prefix (control=true) 1ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > hides provider credentials and binds scope and destination 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > keeps noVNC routing public and nested provider socket credentials sealed 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > randomizes issuance even at the same timestamp 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects wrong keys, modified policy, expiry and ciphertext 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects truncated capability tokens before decryption 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > enforces view policy and still serves relative assets 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects disallowed local target http://public.example:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects disallowed local target http://127.0.0.1:80/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > allows private IPv6 screen sockets (::1) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > allows private IPv6 screen sockets (fc00::1) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > allows private IPv6 screen sockets (fd50::8) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects other IPv6 HTTP screen targets (2001:db8::1) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects other IPv6 HTTP screen targets (fe80::1) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects other IPv6 HTTP screen targets (::ffff:127.0.0.1) 1ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects other IPv6 HTTP screen targets (::) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects other IPv6 HTTP screen targets (fc::1) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects other IPv6 HTTP screen targets (fd00:ec2::254) 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > allows CGNAT 100.64/10 screen targets http://100.64.0.1:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > allows CGNAT 100.64/10 screen targets http://100.127.255.254:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects addresses outside the private network, and metadata inside it http://100.63.255.255:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects addresses outside the private network, and metadata inside it http://100.128.0.1:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects addresses outside the private network, and metadata inside it http://100.100.100.200:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects addresses outside the private network, and metadata inside it http://169.254.169.254:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > sealed screen capabilities > rejects addresses outside the private network, and metadata inside it http://0.0.0.0:49152/embed.html 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > remote screen capability reuse > reuses one remote seal across polls that a slow handshake can still be using 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > remote screen capability reuse > gives a later read on another server the same seal and expiry 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > remote screen capability reuse > mints again before the held seal has less than the minimum left, without extending it 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > remote screen capability reuse > rotates when the upstream token, scope, secret, or origin changes 0ms
+ ✓ |shared| packages/core/src/node/screen-capability.test.ts > remote screen capability reuse > keeps minting a fresh capability for loopback screens 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > reads every file a real tar archived, with names and bytes intact 54ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > reads the archive the Boat fake writes, so adapter tests see real tar framing 20ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > streams files too large to hold, in order, and skips what the caller leaves unread 111ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > skips directories, symbolic links and devices without following them 1ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > keeps absolute names inside the workspace 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses a path with a parent segment 1ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses a path with a nested parent segment 1ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses a path with a parent segment in an extended header 1ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses hard links instead of dropping their content 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses the GNU L extension 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses the GNU S extension 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses an archive without its end marker 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses an archive whose last file is cut short 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses a gzip stream cut short, even after the files it held 2ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses a corrupt header 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses an archive that is not gzipped tar 0ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > takes sizes from extended headers and base-256 fields 1ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > refuses data hidden after the end marker 9ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > never decompresses past the save limits, even for entries it skips 28ms
+ ✓ |shared| packages/adapters/src/storage/workspace-archive.test.ts > readWorkspaceArchive > stops reading the download when the caller stops early 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > returns sealed provider headers only after lifecycle authorization 11ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > allows repeat assets and reconnects during the same active lifecycle 2ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > requires the proxy credential before looking up a capability 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > rejects stopped computers and old URLs after restart at the same address 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > serves a booting or saving computer and rejects one with no sandbox 2ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > rejects a computer in suspended 0ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > rejects a computer in stopped 0ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > rejects a computer in error 0ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > still checks generation while saving 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > still checks control lease while saving 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > stops a link from the bot's shared days once its chats turn private 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > revokes archived, reassigned, and restored bots 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > revokes control on lease expiry 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > revokes control on lease release 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > revokes control on lease replacement 0ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > revokes control on lease holder 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > revokes control on lease bot 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > rejects legacy stateless capabilities 0ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > refuses tampered capabilities with 403, never a server error 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > refuses a body that isn't a path with 403 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > reuses one remote capability across polls and still revokes it 1ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > keeps minting a new capability for loopback screens 0ms
+ ✓ |shared| apps/api/src/computers/screen-proxy.test.ts > screen capability lifecycle authorization > passes desktop and other non-http screen URLs through unsealed 0ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > local-vm sandbox conformance > provisions, runs a command, and treats a repeated destroy as success 1787ms
+ ↓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > local-vm sandbox conformance > offers the shared observation, action and workspace contract
+ ↓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > local-vm sandbox conformance > lets explicit unsets win over inherited and request variables
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > refuses computers on a provider that has none 1ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop executor passes request env to the command 114ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop executor refuses paths outside the computer home 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop executor times out and kills descendants that inherited its pipes 346ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop executor yields stdout before a command that keeps running exits 72ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop executor aborts and kills a running command 28ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > reuses one desktop machine per bot 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > reports a desktop machine running through the reference the computer row stores 5ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop file writes do not follow a final symlink outside the workspace 2ms
+ ✓ |shared| packages/adapters/src/computers/sandbox/sandbox-conformance.test.ts > desktop sandbox > desktop file listings skip links that dangle or leave the workspace 3ms
+
+ Test Files  8 passed (8)
+      Tests  205 passed | 6 skipped (211)
+   Start at  21:32:22
+   Duration  7.17s (import 47%, tests 33%, transform 19%)

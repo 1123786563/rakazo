@@ -1,0 +1,53 @@
+{
+  "base": "16b0fdafb452cc99d1d1a88a6212f21c837873c0",
+  "B19": "a6ca721901279e8490cd3f3168be79df5347b82d",
+  "E01": "61ea66d23345ae96fb967e3466f37d9d9a2c6b9b",
+  "node": "v26.15.1",
+  "mastra": "1.91.0",
+  "rakazo": {
+    "calls": 1,
+    "effects": 1,
+    "afterRevoke": 0,
+    "revoked": true,
+    "onReconnect": "uncertain",
+    "final": "accepted"
+  },
+  "noLookup": {
+    "calls": 1,
+    "effects": 1,
+    "afterRevoke": 0,
+    "revoked": true,
+    "onReconnect": "uncertain",
+    "final": "uncertain"
+  },
+  "snapshotRunKey": {
+    "calls": 2,
+    "effects": 2,
+    "afterRevoke": 1,
+    "workflow": "success",
+    "decision": "accepted"
+  },
+  "snapshotStableKey": {
+    "calls": 2,
+    "effects": 1,
+    "afterRevoke": 1,
+    "workflow": "success",
+    "decision": "accepted"
+  },
+  "snapshotLiveCheck": {
+    "calls": 1,
+    "effects": 1,
+    "afterRevoke": 0,
+    "workflow": "success",
+    "decision": "blocked"
+  },
+  "restricted": {
+    "calls": 1,
+    "effects": 1,
+    "afterRevoke": 0,
+    "revoked": true,
+    "onReconnect": "uncertain",
+    "final": "accepted"
+  },
+  "status": "PASS"
+}

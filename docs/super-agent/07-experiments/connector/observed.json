@@ -26,5 +26,59 @@
   "sdkDefaultRetry": {
     "attempts": 2,
     "providerEffects": 2
+  },
+  "advanced": {
+    "transport": {
+      "protocol": "loopback-http",
+      "ready": true,
+      "crossTenant": 403
+    },
+    "concurrent": {
+      "duplicate": 409,
+      "code": "idempotency_request_in_progress",
+      "writes": 1
+    },
+    "retryDisabled": {
+      "attempts": 1,
+      "writes": 1,
+      "clientState": "unknown"
+    },
+    "reopened": {
+      "status": 200,
+      "sameExecution": true,
+      "changed": 409,
+      "rotated": 409,
+      "writes": 1
+    },
+    "readOnly": {
+      "matches": 1,
+      "write": 400,
+      "code": "action_not_allowed",
+      "writes": 0
+    },
+    "expiryInjected": {
+      "newExecution": true,
+      "writes": 2
+    },
+    "registry": {
+      "approvalRequired": true,
+      "untrustedReadFlagStripped": true,
+      "missingAccount": "denied",
+      "scopedAccounts": 1,
+      "providerCalls": 2
+    },
+    "mastra": {
+      "result": "confirmed",
+      "output": [
+        "receipt",
+        "state"
+      ],
+      "rejectedExtraInput": true,
+      "missingSubject": "denied",
+      "changedContent": "denied",
+      "changedRevision": "denied",
+      "disabled": "denied",
+      "writesAfterReplay": 1
+    }
   }
 }

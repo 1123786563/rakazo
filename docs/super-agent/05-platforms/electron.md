@@ -1,12 +1,18 @@
-# Electron
+# Electron 宿主
 
-Electron 复用 Web bundle。宿主负责窗口、深链、本机栈启动和受控附件打开。`apps/desktop/src/main/this-computer/native-stack.ts` 继续管理本地服务生命周期，Super Agent 不能通过 renderer 获得任意 shell 通道或长期 token。
+复用 Web 路由、组件、消息投影、认证 API 和样式构建。现有[主进程](../../../apps/desktop/src/main)、[preload](../../../apps/desktop/src/preload/preload.cjs)和[本地栈](../../../apps/desktop/src/main/this-computer/native-stack.ts)负责操作系统边界。应用程序窗口关闭不触发 goals.command(stop)。连接远端时服务继续，本机服务随系统休眠或退出时不能承诺离线继续。下次启动重新鉴权、读取进度和核对租约。
 
+## 最小桥契约
 
-## Mira-derived Electron behavior
+```ts
+interface AssistantBridge {
+  chooseFiles(): Promise<Array<{handle:string;name:string;bytes:number}>>;
+  saveArtifact(input:{artifactId:string;version:string}):Promise<"saved"|"cancelled">;
+  focusGoal(input:{goalId:string}):Promise<void>;
+  requestNotifications():Promise<"granted"|"denied">;
+}
+```
 
-Electron 复用 Web 的三栏布局，保留工作区、文件、Git、记忆和本机应用入口。创建会话时可选择本地目录、检出分支和 worktree。宿主只提供经过授权的本机能力，不能把 renderer 的普通聊天输入升级为任意 shell 权限。
+桥是提案，只扩展现有原生能力缺项。renderer 只能提交窄请求，主进程校验 sender frame、允许的来源、schema、用户手势和当前账号。文件选择结果为短期句柄。原生保存对话框确认覆盖，规范化路径、权限和符号链接，流式写临时文件后验摘要再原子替换。取消、拒绝和断网不产生成功回执。系统通知只携带路由引用。深链重新授权，不能直接批准。
 
-- 本机运行上下文由主进程创建并返回受限 `sandboxRef`，renderer 只看到稳定引用和能力标签。
-- 停止、关闭窗口和重启都先向服务端写入 cancel 或 checkpoint，再恢复 projection。窗口消失不等于 Run 已完成。
-- 自动化详情显示 schedule、运行记录、结果投递和工作区，但创建、暂停、恢复和立即运行都必须经过后端授权和幂等检查。
+启用 contextIsolation、进程 sandbox 和 CSP，禁 nodeIntegration、任意 IPC、shell、raw path、长期密钥及外部窗口随意导航。本机能力必须单独授权。远端 ComputerTicket 不是本地文件权限，用户接管远端浏览器也不能自动授予操控本机的能力。系统权限缺失时退回 Web 文件和站内提醒。[已运行原型](../07-experiments/EXP-10.md)是独立 Electron 窗口，真实签名、升级及系统权限仍需发布验证。

@@ -1,0 +1,23 @@
+{
+  "oneResolver": {
+    "requests": 1,
+    "consumers": 2,
+    "rotated": true,
+    "scopes": [
+      "read"
+    ]
+  },
+  "twoResolvers": {
+    "requests": 2,
+    "persisted": 1,
+    "staleResult": "connection_not_found"
+  },
+  "concurrentReconnect": {
+    "requests": 1,
+    "replacementPreserved": true
+  },
+  "refused": {
+    "requests": 1,
+    "reconnectRequired": true
+  }
+}
