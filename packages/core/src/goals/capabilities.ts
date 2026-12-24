@@ -2,10 +2,13 @@
  * Where goals may start: only in a Space opened for a trial, and only for the goal contract
  * version it names. Production has no such scope.
  */
-export type GoalTrialScope = { trial?: boolean; required?: number } | null | undefined;
+export type GoalTrialScope =
+  | { trial?: boolean | null; required?: number | null }
+  | null
+  | undefined;
 
 /** The goal contract versions a process speaks, as the server reported it. */
-export type GoalCapability = { supported?: readonly number[] } | null | undefined;
+export type GoalCapability = { supported?: readonly number[] | null } | null | undefined;
 
 /**
  * Why a goal cannot start. Only starting asks: a goal that exists is read and stopped whatever

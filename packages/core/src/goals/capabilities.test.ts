@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { GoalCapability, GoalTrialScope } from "./capabilities.js";
+import type {
+  GoalCapability,
+  GoalStartDecision,
+  GoalStartRefusal,
+  GoalTrialScope,
+} from "./capabilities.js";
 import { canStartGoal } from "./capabilities.js";
 
 const trial = { trial: true, required: 1 };
 const speaks = (...supported: number[]): GoalCapability => ({ supported });
 const sides = (...groups: number[][]) => groups.map((supported) => speaks(...supported));
-const closed = (reason: string) => ({ allowed: false, reason });
+const closed = (reason: GoalStartRefusal): GoalStartDecision => ({ allowed: false, reason });
 
 describe("goal start capability", () => {
   it("starts in a trial Space once the producer and both processors speak its version", () => {
@@ -52,6 +57,7 @@ describe("goal start capability", () => {
     ["a Space nobody opened for a trial", {}],
     ["a missing scope", undefined],
     ["a null scope", null],
+    ["a trial flag that is null", { trial: null, required: 1 }],
   ])("stays closed by default in %s, whatever every side speaks", (_, scope) => {
     expect(canStartGoal(scope, sides([1]), sides([1], [1]))).toEqual(closed("not_trial"));
   });
@@ -71,8 +77,28 @@ describe("goal start capability", () => {
     ["no processor reported", trial, sides([1]), null],
     ["a producer nobody asked about", trial, [undefined], sides([1], [1])],
     ["a processor nobody asked about", trial, sides([1]), [speaks(1), {}]],
+    [
+      "a trial whose required version is null",
+      { trial: true, required: null },
+      sides([1]),
+      sides([1], [1]),
+    ],
+    ["a processor with no version list", trial, sides([1]), [speaks(1), { supported: null }]],
   ])("stays closed as unconfigured when %s", (_, scope, producers, consumers) => {
     expect(canStartGoal(scope, producers, consumers)).toEqual(closed("unconfigured"));
+  });
+
+  it("stays closed when one of several producers or processors is behind", () => {
+    // Two writers, one speaks the version.
+    expect(canStartGoal(trial, sides([1], [0]), sides([1], [1]))).toEqual(
+      closed("version_mismatch"),
+    );
+    // Two processors, the middle one is the old build.
+    expect(canStartGoal(trial, sides([1]), sides([1], [0], [1]))).toEqual(
+      closed("version_mismatch"),
+    );
+    // Every slot up to date opens it.
+    expect(canStartGoal(trial, sides([1], [1]), sides([1], [1], [1]))).toEqual({ allowed: true });
   });
 
   it("opens only when the last processor has upgraded, and never throws on missing reports", () => {
