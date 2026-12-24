@@ -357,6 +357,27 @@ describe("resolveGoalFact", () => {
     });
   });
 
+  it("finds candidates only among the notes the goal holds and may read at the moment", () => {
+    const rows = [
+      note("doc1", 2, paper, { writtenAt: at(10) }),
+      note("doc1", 3, "打印纸张改回 A4。", { writtenAt: at(16) }),
+      note("gone", 1, "纸张规格选 A4。", { status: "deleted" }),
+      note("shared", 1, "纸张规格选 A4。", { scope: "user" }),
+      note("foreign", 1, "纸张规格选 A4。", { member: "m2" }),
+      note("other-goal", 1, "纸张规格选 A4。", { goal: "g2" }),
+      note("expired", 1, "纸张规格选 A4。", { expiresAt: at(14) }),
+    ];
+
+    expect(factOf(rows, undefined, "纸张规格")).toEqual({
+      kind: "candidates",
+      evidence: [
+        { document: "doc1", revision: 2, page: 3, line: "纸张规格改为 B5，取代 A4。" },
+        { document: "doc1", revision: 2, page: 4, line: "旧规格 A4 停用。" },
+        { document: "doc1", revision: 2, page: 1, line: "打印纸张由行政统一采购。" },
+      ],
+    });
+  });
+
   it("ranks a line with the rarer term first, as the memory search does", () => {
     const rows = [
       note(
