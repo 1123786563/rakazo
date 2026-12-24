@@ -5,29 +5,15 @@
   "otherMember": "0|0|0|0",
   "otherSpace": "0|0|0|0",
   "membershipReplaced": "0|0|0|0",
-  "invalidWritesRejected": [
-    "orphan",
-    "self",
-    "secondBatch",
-    "secondPlan"
-  ],
-  "unsafeReadThenWritePermits": [
-    "1",
-    "1"
-  ],
-  "claimWins": [
-    "1",
-    "0"
-  ],
+  "invalidWritesRejected": ["orphan", "self", "secondBatch", "secondPlan"],
+  "unsafeReadThenWritePermits": ["1", "1"],
+  "claimWins": ["1", "0"],
   "rolledBackSender": "sending|",
   "notReplayed": "0",
   "revokedDispatch": "0",
   "unguardedWouldSend": "1",
   "wrongReceipt": "0",
-  "lateReceiptAppliedOnce": [
-    "1",
-    "0"
-  ],
+  "lateReceiptAppliedOnce": ["1", "0"],
   "lateChild": "0",
   "independentFacts": "paused|accepted|1",
   "databaseRemoved": true

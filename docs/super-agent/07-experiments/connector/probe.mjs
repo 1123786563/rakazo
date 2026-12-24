@@ -10,9 +10,15 @@ const [sourcePath, sdkPath, mastraPath] = process.argv.slice(2);
 assert.ok(sourcePath && sdkPath, "Pass the pinned upstream and SDK install directories");
 const source = resolve(sourcePath);
 const sdk = createRequire(join(resolve(sdkPath), "package.json"));
-const { ConnectorError, OpenConnector } = await import(pathToFileURL(sdk.resolve("@oomol-lab/connector")));
-const { createConnectorRuntime } = await import(pathToFileURL(join(source, "src/server/connector-runtime.ts")));
-const { defineProviderAction } = await import(pathToFileURL(join(source, "src/core/provider-definition.ts")));
+const { ConnectorError, OpenConnector } = await import(
+  pathToFileURL(sdk.resolve("@oomol-lab/connector"))
+);
+const { createConnectorRuntime } = await import(
+  pathToFileURL(join(source, "src/server/connector-runtime.ts"))
+);
+const { defineProviderAction } = await import(
+  pathToFileURL(join(source, "src/core/provider-definition.ts"))
+);
 const { s } = await import(pathToFileURL(join(source, "src/core/json-schema.ts")));
 
 const root = await mkdtemp(join(tmpdir(), "connector-exp09-"));
@@ -57,53 +63,58 @@ try {
     runtimeToken: "synthetic-unscoped",
     encryptionKey: "synthetic-encryption-key",
     assets: { catalogDir, migrationDirectory: join(source, "migrations") },
-    customProviders: [{
-      definition: {
-        service,
-        displayName: "Fixture",
-        categories: ["Productivity"],
-        authTypes: ["api_key"],
-        auth: [{ type: "api_key", label: "Fixture key" }],
-        actions: [action, lookup],
-      },
-      load: async () => ({
-        credentialValidators: { async apiKey() {} },
-        executors: {
-          [lookup.id]: async (input, context) => {
-            const credential = await context.getCredential(service);
-            const count = effects.filter(({ key, label }) =>
-              key === credential.apiKey && input.label === label).length;
-            return { ok: true, output: { count } };
-          },
-          [actionId]: async (input, context) => {
-            const credential = await context.getCredential(service);
-            assert.equal(credential.authType, "api_key");
-            if (input.label === "overlap") {
-              entered.resolve();
-              await release.promise;
-            }
-            effects.push({ label: input.label, key: credential.apiKey });
-            if (failAfterEffect) {
-              failAfterEffect = false;
-              throw new Error("Synthetic provider applied the write and lost the response");
-            }
-            return { ok: true, output: { receipt: effects.length } };
-          },
+    customProviders: [
+      {
+        definition: {
+          service,
+          displayName: "Fixture",
+          categories: ["Productivity"],
+          authTypes: ["api_key"],
+          auth: [{ type: "api_key", label: "Fixture key" }],
+          actions: [action, lookup],
         },
-      }),
-    }],
+        load: async () => ({
+          credentialValidators: { async apiKey() {} },
+          executors: {
+            [lookup.id]: async (input, context) => {
+              const credential = await context.getCredential(service);
+              const count = effects.filter(
+                ({ key, label }) => key === credential.apiKey && input.label === label,
+              ).length;
+              return { ok: true, output: { count } };
+            },
+            [actionId]: async (input, context) => {
+              const credential = await context.getCredential(service);
+              assert.equal(credential.authType, "api_key");
+              if (input.label === "overlap") {
+                entered.resolve();
+                await release.promise;
+              }
+              effects.push({ label: input.label, key: credential.apiKey });
+              if (failAfterEffect) {
+                failAfterEffect = false;
+                throw new Error("Synthetic provider applied the write and lost the response");
+              }
+              return { ok: true, output: { receipt: effects.length } };
+            },
+          },
+        }),
+      },
+    ],
   };
   runtime = await createConnectorRuntime(options);
   const request = async (path, { token, body, method = body ? "POST" : "GET", headers } = {}) => {
-    const response = await runtime.fetch(new Request(origin + path, {
-      method,
-      headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        "content-type": "application/json",
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }));
+    const response = await runtime.fetch(
+      new Request(origin + path, {
+        method,
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          "content-type": "application/json",
+          ...headers,
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
     return { status: response.status, json: await response.json() };
   };
   const tenant = async (scope, extra = {}) => {
@@ -116,12 +127,22 @@ try {
     const creation = await request("/api/runtime-tokens", {
       token: adminToken,
       body: {
-        name: scope, scope, allowedActions: [actionId], blockedActions: [],
-        allowedProxies: [], allowedConnections: [data.id], ...extra,
+        name: scope,
+        scope,
+        allowedActions: [actionId],
+        blockedActions: [],
+        allowedProxies: [],
+        allowedConnections: [data.id],
+        ...extra,
       },
     });
     assert.equal(creation.status, 200, JSON.stringify(creation.json));
-    return { token: creation.json.token, tokenId: creation.json.record.id, id: data.id, alias: data.alias };
+    return {
+      token: creation.json.token,
+      tokenId: creation.json.record.id,
+      id: data.id,
+      alias: data.alias,
+    };
   };
   const localFetch = (url, init) => {
     assert.equal(new URL(url).origin, origin);
@@ -129,8 +150,16 @@ try {
   };
   const a = await tenant("tenant-a");
   const b = await tenant("tenant-b", { allowedConnections: [] });
-  const open = new OpenConnector({ baseUrl: origin, runtimeToken: a.token, fetch: localFetch, maxRetries: 0 });
-  assert.deepEqual((await open.apps.list()).map(({ id }) => id), [a.id]);
+  const open = new OpenConnector({
+    baseUrl: origin,
+    runtimeToken: a.token,
+    fetch: localFetch,
+    maxRetries: 0,
+  });
+  assert.deepEqual(
+    (await open.apps.list()).map(({ id }) => id),
+    [a.id],
+  );
   const metadata = await open.catalog.action(actionId);
   assert.equal(metadata.inputSchema.properties.label.type, "string");
   assert.equal(metadata.operationType, "write");
@@ -141,10 +170,14 @@ try {
   assert.ok(sdkWrite.executionId);
   assert.deepEqual(effects, [{ label: "sdk", key: "synthetic-tenant-a" }]);
   await assert.rejects(open.execute(actionId, {}), (error) => {
-    return error instanceof ConnectorError && error.status === 400 && error.code === "invalid_input";
+    return (
+      error instanceof ConnectorError && error.status === 400 && error.code === "invalid_input"
+    );
   });
   await assert.rejects(open.catalog.action("fixture.missing"), (error) => {
-    return error instanceof ConnectorError && error.status === 404 && error.code === "unknown_action";
+    return (
+      error instanceof ConnectorError && error.status === 404 && error.code === "unknown_action"
+    );
   });
 
   const stableCall = (tenant, key, label = "stable", connectionId = tenant.id) =>
@@ -200,53 +233,97 @@ try {
   assert.equal(effects.filter(({ label }) => label === "without-idempotency").length, 2);
 
   assert.equal(effects.length, 6);
-  const advanced = mastraPath && await (await import("./http.mjs")).exercise({
-    source, mastraPath, OpenConnector, actionId, a, b, effects, originalFetch, entered, release,
-    dispatch: (request) => runtime.fetch(request),
-    async reopen(expireKey) {
-      await runtime.close();
-      if (expireKey) {
-        // 只把临时库中指定回执的过期时间移到过去，验证真实网关下次认领的行为。
-        const { hashIdempotencyKey } = await import(pathToFileURL(join(source, "src/server/actions/action-idempotency.ts")));
-        const db = new DatabaseSync(join(root, "state", "connect.sqlite"));
-        try {
-          const changed = db.prepare("UPDATE idempotency_records SET expires_at = ? WHERE key_hash = ? AND state = 'completed'")
-            .run("2000-01-01T00:00:00.000Z", hashIdempotencyKey(expireKey, "tenant-a"));
-          assert.equal(changed.changes, 1);
-        } finally {
-          db.close();
+  const advanced =
+    mastraPath &&
+    (await (
+      await import("./http.mjs")
+    ).exercise({
+      source,
+      mastraPath,
+      OpenConnector,
+      actionId,
+      a,
+      b,
+      effects,
+      originalFetch,
+      entered,
+      release,
+      dispatch: (request) => runtime.fetch(request),
+      async reopen(expireKey) {
+        await runtime.close();
+        if (expireKey) {
+          // 只把临时库中指定回执的过期时间移到过去，验证真实网关下次认领的行为。
+          const { hashIdempotencyKey } = await import(
+            pathToFileURL(join(source, "src/server/actions/action-idempotency.ts"))
+          );
+          const db = new DatabaseSync(join(root, "state", "connect.sqlite"));
+          try {
+            const changed = db
+              .prepare(
+                "UPDATE idempotency_records SET expires_at = ? WHERE key_hash = ? AND state = 'completed'",
+              )
+              .run("2000-01-01T00:00:00.000Z", hashIdempotencyKey(expireKey, "tenant-a"));
+            assert.equal(changed.changes, 1);
+          } finally {
+            db.close();
+          }
         }
-      }
-      runtime = await createConnectorRuntime(options);
-    },
-    async replaceToken(allowedActions = [actionId]) {
-      const res = await request("/api/runtime-tokens", {
-        token: adminToken,
-        body: {
-          name: "replacement", scope: "tenant-a", allowedActions,
-          blockedActions: [], allowedProxies: [], allowedConnections: [a.id],
-        },
-      });
-      assert.equal(res.status, 200);
-      return res.json.token;
-    },
-  });
+        runtime = await createConnectorRuntime(options);
+      },
+      async replaceToken(allowedActions = [actionId]) {
+        const res = await request("/api/runtime-tokens", {
+          token: adminToken,
+          body: {
+            name: "replacement",
+            scope: "tenant-a",
+            allowedActions,
+            blockedActions: [],
+            allowedProxies: [],
+            allowedConnections: [a.id],
+          },
+        });
+        assert.equal(res.status, 200);
+        return res.json.token;
+      },
+    }));
   const beforeRevoke = effects.length;
-  const revoked = await request(`/api/runtime-tokens/${a.tokenId}`, { token: adminToken, method: "DELETE" });
+  const revoked = await request(`/api/runtime-tokens/${a.tokenId}`, {
+    token: adminToken,
+    method: "DELETE",
+  });
   assert.equal(revoked.status, 200);
   assert.equal((await stableCall(a, "shared")).status, 401);
   assert.equal(effects.length, beforeRevoke);
-  console.log(JSON.stringify({
-    sdk: { catalog: "fixture.record", operationType: metadata.operationType, scopedApps: 1, receipt: 1 },
-    denials: {
-      badInput: 400, unknownAction: 404, connectionNotAllowed: blockedConnection.status,
-      crossScope: cross.status, missingToken: noAuth.status,
-    },
-    idempotency: { replay: first.status, conflict: conflict.status, otherScope: otherScope.status, revokedToken: 401 },
-    ambiguous: { status: ambiguous.status, code: ambiguous.json.errorCode, providerEffects: 1 },
-    sdkDefaultRetry: { attempts, providerEffects: 2 },
-    advanced,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        sdk: {
+          catalog: "fixture.record",
+          operationType: metadata.operationType,
+          scopedApps: 1,
+          receipt: 1,
+        },
+        denials: {
+          badInput: 400,
+          unknownAction: 404,
+          connectionNotAllowed: blockedConnection.status,
+          crossScope: cross.status,
+          missingToken: noAuth.status,
+        },
+        idempotency: {
+          replay: first.status,
+          conflict: conflict.status,
+          otherScope: otherScope.status,
+          revokedToken: 401,
+        },
+        ambiguous: { status: ambiguous.status, code: ambiguous.json.errorCode, providerEffects: 1 },
+        sdkDefaultRetry: { attempts, providerEffects: 2 },
+        advanced,
+      },
+      null,
+      2,
+    ),
+  );
 } finally {
   release.resolve();
   await runtime?.close();

@@ -1,0 +1,91 @@
+{
+  "rounds": 2,
+  "results": {
+    "first": {
+      "mode": "first",
+      "vite": "8.4.4",
+      "stylexLayout": true,
+      "tailwind": true,
+      "localized": true,
+      "reactPart": true,
+      "observations": "7374f81c96dc474b0e26a7a932755e590fd0360acbb9e9080b19da7f7167b321",
+      "cases": [
+        {
+          "name": "wide-reject",
+          "effects": 0
+        },
+        {
+          "name": "narrow-approve",
+          "effects": 1
+        },
+        {
+          "name": "stale",
+          "effects": 1
+        },
+        {
+          "name": "uncertain",
+          "effects": 1
+        },
+        {
+          "name": "revoked",
+          "effects": 0
+        },
+        {
+          "name": "electron-approve",
+          "effects": 1
+        },
+        {
+          "name": "electron-reject",
+          "effects": 0
+        }
+      ]
+    },
+    "last": {
+      "mode": "last",
+      "vite": "8.4.4",
+      "stylexLayout": true,
+      "tailwind": true,
+      "localized": true,
+      "reactPart": true,
+      "observations": "7374f81c96dc474b0e26a7a932755e590fd0360acbb9e9080b19da7f7167b321",
+      "cases": [
+        {
+          "name": "wide-reject",
+          "effects": 0
+        },
+        {
+          "name": "narrow-approve",
+          "effects": 1
+        },
+        {
+          "name": "stale",
+          "effects": 1
+        },
+        {
+          "name": "uncertain",
+          "effects": 1
+        },
+        {
+          "name": "revoked",
+          "effects": 0
+        },
+        {
+          "name": "electron-approve",
+          "effects": 1
+        },
+        {
+          "name": "electron-reject",
+          "effects": 0
+        }
+      ]
+    },
+    "disabled": {
+      "mode": "disabled",
+      "vite": "8.4.4",
+      "stylexLayout": false,
+      "tailwind": true,
+      "localized": true,
+      "reactPart": true
+    }
+  }
+}

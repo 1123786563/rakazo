@@ -9,16 +9,9 @@
       "route": "pi",
       "faultAfterTool": false,
       "receiverDedup": false,
-      "states": [
-        "approved",
-        "completed"
-      ],
-      "calls": [
-        "[\"pi-tool\",\"main\",\"model-call-1\"]"
-      ],
-      "returned": [
-        "ack-1"
-      ],
+      "states": ["approved", "completed"],
+      "calls": ["[\"pi-tool\",\"main\",\"model-call-1\"]"],
+      "returned": ["ack-1"],
       "effects": [
         {
           "actionId": "action-1",
@@ -42,43 +35,17 @@
           "summary": "周报已存档"
         },
         "text": "周报已存档",
-        "wire": [
-          [
-            "system",
-            "user"
-          ],
-          [
-            "system",
-            "user",
-            "assistant",
-            "tool"
-          ]
-        ],
-        "events": [
-          "usage",
-          "progress",
-          "tool",
-          "progress",
-          "usage",
-          "text",
-          "done"
-        ]
+        "wire": [["system", "user"], ["system", "user", "assistant", "tool"]],
+        "events": ["usage", "progress", "tool", "progress", "usage", "text", "done"]
       }
     },
     {
       "route": "workflow",
       "faultAfterTool": false,
       "receiverDedup": false,
-      "states": [
-        "suspended",
-        "success"
-      ],
-      "calls": [
-        "model-call-1"
-      ],
-      "returned": [
-        "ack-1"
-      ],
+      "states": ["suspended", "success"],
+      "calls": ["model-call-1"],
+      "returned": ["ack-1"],
       "effects": [
         {
           "actionId": "action-1",
@@ -108,16 +75,9 @@
       "route": "hybrid",
       "faultAfterTool": false,
       "receiverDedup": false,
-      "states": [
-        "approved",
-        "completed"
-      ],
-      "calls": [
-        "model-call-1"
-      ],
-      "returned": [
-        "ack-1"
-      ],
+      "states": ["approved", "completed"],
+      "calls": ["model-call-1"],
+      "returned": ["ack-1"],
       "effects": [
         {
           "actionId": "action-1",
@@ -147,18 +107,12 @@
       "route": "pi",
       "faultAfterTool": true,
       "receiverDedup": false,
-      "states": [
-        "approved",
-        "completed"
-      ],
+      "states": ["approved", "completed"],
       "calls": [
         "[\"pi-tool\",\"main\",\"model-call-1\"]",
         "[\"pi-tool\",\"main\",\"model-call-2\"]"
       ],
-      "returned": [
-        "ack-1",
-        "ack-1"
-      ],
+      "returned": ["ack-1", "ack-1"],
       "effects": [
         {
           "actionId": "action-1",
@@ -182,45 +136,17 @@
           "summary": "周报已存档"
         },
         "text": "周报已存档",
-        "wire": [
-          [
-            "system",
-            "user"
-          ],
-          [
-            "system",
-            "user",
-            "assistant",
-            "tool"
-          ]
-        ],
-        "events": [
-          "usage",
-          "progress",
-          "tool",
-          "progress",
-          "usage",
-          "text",
-          "done"
-        ]
+        "wire": [["system", "user"], ["system", "user", "assistant", "tool"]],
+        "events": ["usage", "progress", "tool", "progress", "usage", "text", "done"]
       }
     },
     {
       "route": "workflow",
       "faultAfterTool": true,
       "receiverDedup": false,
-      "states": [
-        "suspended",
-        "success"
-      ],
-      "calls": [
-        "model-call-1",
-        "model-call-2"
-      ],
-      "returned": [
-        "ack-1",
-        "ack-2"
-      ],
+      "states": ["suspended", "success"],
+      "calls": ["model-call-1", "model-call-2"],
+      "returned": ["ack-1", "ack-2"],
       "effects": [
         {
           "actionId": "action-1",
@@ -257,18 +183,9 @@
       "route": "hybrid",
       "faultAfterTool": true,
       "receiverDedup": false,
-      "states": [
-        "approved",
-        "completed"
-      ],
-      "calls": [
-        "model-call-1",
-        "model-call-2"
-      ],
-      "returned": [
-        "ack-1",
-        "ack-1"
-      ],
+      "states": ["approved", "completed"],
+      "calls": ["model-call-1", "model-call-2"],
+      "returned": ["ack-1", "ack-1"],
       "effects": [
         {
           "actionId": "action-1",
@@ -298,18 +215,9 @@
       "route": "workflow",
       "faultAfterTool": true,
       "receiverDedup": true,
-      "states": [
-        "suspended",
-        "success"
-      ],
-      "calls": [
-        "model-call-1",
-        "model-call-2"
-      ],
-      "returned": [
-        "ack-1",
-        "ack-1"
-      ],
+      "states": ["suspended", "success"],
+      "calls": ["model-call-1", "model-call-2"],
+      "returned": ["ack-1", "ack-1"],
       "effects": [
         {
           "actionId": "action-1",
@@ -340,9 +248,7 @@
     "before": "executing",
     "after": "uncertain",
     "stillUncertain": true,
-    "accepted": [
-      "action-1"
-    ]
+    "accepted": ["action-1"]
   },
   "cancellation": {
     "race": {
@@ -352,9 +258,7 @@
       },
       "outcome": "canceled",
       "stored": "canceled",
-      "effects": [
-        "action-1"
-      ]
+      "effects": ["action-1"]
     },
     "waited": {
       "signals": {
@@ -367,15 +271,9 @@
     }
   },
   "parallel": {
-    "entered": [
-      "a",
-      "b"
-    ],
+    "entered": ["a", "b"],
     "peak": 2,
-    "completion": [
-      "b",
-      "a"
-    ],
+    "completion": ["b", "a"],
     "turns": {
       "a": {
         "call": {

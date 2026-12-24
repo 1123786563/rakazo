@@ -4,13 +4,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
 import { validateDatabase } from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
-import { books, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
+import { books, comparable, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
 import { countPassed, validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
 import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
 import {
   next,
   openLedger,
+  remainingWork,
   teamPreview,
   transition,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
@@ -541,7 +542,11 @@ test("ten seats finish the dependency graph without an early claim, double assig
   const schedule = simulateTeam(plan, members);
   assert.equal(schedule.actors.length, 10);
   assert.deepEqual(simulateTeam(plan, initialMembers()).waves, plan.waves);
-  assert.equal(tenPersonSchedule(plan), read("ten.md"), "Run board.mjs schedule");
+  assert.equal(
+    comparable(tenPersonSchedule(plan)),
+    comparable(read("ten.md")),
+    "Run board.mjs schedule",
+  );
   assert.equal(schedule.waves.length, plan.critical.length);
   assert.equal(schedule.peak, 10);
   assert.equal(new Set(schedule.waves.flat().filter(Boolean)).size, plan.cards.length);
@@ -699,4 +704,66 @@ test("shared Postgres accepts the developer's temporary database and rejects fal
     temp.slice(0, -33),
   ])
     assert.throws(() => validateDatabase(invalid, "A"), assert.AssertionError);
+});
+
+test("the remaining split excludes work in progress and withholds a blocked dependency chain", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const preview = () => teamPreview(db.snapshot());
+  const original = preview();
+  db.apply(request("claim", 0));
+  assert.notEqual(original.token, preview().token);
+  const active = remainingWork(db.snapshot());
+  assert.equal(active.pinned, 1);
+  assert.deepEqual(active.assumePass, ["A01"]);
+  assert(!active.people.some((p) => p.ids.includes("A01")));
+  assert.equal(active.people.filter((p) => p.registered).length, 5);
+  const held = preview().token;
+  db.apply(request("block", 1, { note }));
+  const stopped = remainingWork(db.snapshot());
+  assert.notEqual(held, preview().token);
+  assert.deepEqual(stopped.stops, ["A01"]);
+  assert(stopped.withheld.includes("E35") && stopped.withheld.includes("A02"));
+  const all = [...stopped.withheld, ...stopped.people.flatMap((p) => p.ids)];
+  assert.equal(new Set(all).size, plan.cards.length);
+  assert.equal(all.length, plan.cards.length);
+  const before = preview().token;
+  db.joinMember("G", expansion.get("G"));
+  assert.notEqual(before, preview().token);
+  db.apply(request("resume", 2, { note }));
+  const extension = db.add(addition("forecast", ["A01"]));
+  const resumed = remainingWork(db.snapshot());
+  assert.equal(resumed.people.find((p) => p.actor === "A").ids[0], "A01");
+  assert(resumed.people.some((p) => p.ids.includes(extension.id)));
+  assert.equal(resumed.withheld.length, 0);
+  assert.equal(preview().token, preview().token);
+  assert.equal(db.history("A01").length, 3);
+});
+
+test("a stale in-flight branch is never forecast as successful after its input changes", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const local = (rev, head) =>
+    db.apply(
+      request("review-local", rev, {
+        actor: reviewer.A,
+        run: result(first),
+        proof: { base: review.base, head, context: "fresh", observed: review.observed },
+      }),
+    );
+  db.apply(request("claim", 0, { base: review.base }));
+  db.apply(submit(1));
+  local(2, review.head);
+  db.joinMember("G", expansion.get("G"));
+  db.apply(request("claim", 0, { id: "A02", actor: "G", base: review.head }));
+  db.apply(request("reject", 3, { actor: reviewer.A, note }));
+  assert(remainingWork(db.snapshot()).stops.includes("A02"));
+  db.apply(request("claim", 4, { base: review.head }));
+  db.apply(submit(5));
+  local(6, "3".repeat(40));
+  assert(remainingWork(db.snapshot()).stops.includes("A02"));
+  db.apply(request("release", 1, { id: "A02", actor: reviewer.A, note }));
+  const forecast = remainingWork(db.snapshot());
+  assert.equal(forecast.stops.length, 0);
+  assert(forecast.people.some((p) => p.ids.includes("A02")));
 });

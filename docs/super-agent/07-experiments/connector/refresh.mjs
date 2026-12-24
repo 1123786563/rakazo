@@ -13,7 +13,10 @@ const store = database.connectionStore;
 const endpoint = "https://issuer.invalid/token";
 const oauthCredentials = new OAuthCredentialRefreshService({
   getOAuthDefinition: () => ({
-    type: "oauth2", tokenUrl: endpoint, tokenEndpointAuthMethod: "client_secret_post", scopes: [],
+    type: "oauth2",
+    tokenUrl: endpoint,
+    tokenEndpointAuthMethod: "client_secret_post",
+    scopes: [],
   }),
   getConfig: async () => ({ clientId: "fixture", clientSecret: "fixture", extra: {} }),
   resolveEndpointUrl: (_, url) => url,
@@ -31,10 +34,13 @@ const credential = (label) => ({
 });
 const start = (label) => store.set("example", "work", credential(label));
 const current = () => store.get("example", "work");
-const response = (label) => Response.json({
-  access_token: "active-" + label, refresh_token: "rotated-" + label,
-  expires_in: 3600, scope: "read",
-});
+const response = (label) =>
+  Response.json({
+    access_token: "active-" + label,
+    refresh_token: "rotated-" + label,
+    expires_in: 3600,
+    scope: "read",
+  });
 const original = globalThis.fetch;
 let respond;
 let calls = 0;
@@ -60,7 +66,12 @@ try {
   assert.deepEqual(persisted.credential.profile.grantedScopes, ["read"]);
   await resolver.resolve(persisted);
   assert.equal(calls, 1);
-  result.oneResolver = { requests: calls, consumers: pair.length, rotated: true, scopes: persisted.credential.profile.grantedScopes };
+  result.oneResolver = {
+    requests: calls,
+    consumers: pair.length,
+    rotated: true,
+    scopes: persisted.credential.profile.grantedScopes,
+  };
 
   // 两个独立实例都越过读取点之后才放行，确定性地模拟并发刷新。
   const shared = await start("two");
@@ -97,7 +108,10 @@ try {
   assert.equal(stored.credential.metadata.oauthReauthRequired, true);
   await assert.rejects(resolver.resolve(stored), { code: "oauth_reauth_required" });
   assert.equal(calls, 1);
-  result.refused = { requests: calls, reconnectRequired: stored.credential.metadata.oauthReauthRequired };
+  result.refused = {
+    requests: calls,
+    reconnectRequired: stored.credential.metadata.oauthReauthRequired,
+  };
   console.log(JSON.stringify(result, null, 2));
 } finally {
   database.close();

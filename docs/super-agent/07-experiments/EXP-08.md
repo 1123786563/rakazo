@@ -44,3 +44,9 @@ bash docs/super-agent/07-experiments/computer/replay.sh "$assets" "$image"
 ## 待验证
 
 按 [CubeSandbox 接入条件](../04-integrations/cubesandbox.md)在有 KVM 的独立节点核对真实创建、销毁和 TTL，实测跨节点恢复、模板内默认 Go envd、CubeProxy 长连接撤权、网络包拦截。再让 Web、Electron、Expo 分别接管并打开同一已授权附件。当前没有证明这些行为，也没有把 Docker 回环、合成审批或本地存储当作真机交付。
+
+## 再次完整复跑
+
+重新构建断网试验用的桌面镜像，第一次在 SDK 上传新文件时收到 EPIPE，原探针只接受带 Failed to write 的异常，失败退出并清理镜像。原始 HTTP 已返回 403。修正判据后仅在原始请求明确被拒、两条新路径均不存在且预建文件随后可逐字节读写时接受该传输错误。第二次复跑的无 KILL 组再次观察到 [EPIPE](computer/evidence/transport.json)，有 KILL 组为 SDK 写失败。不能用其中任何一种情况证明上传能力可用。
+
+同次复跑，原有 8 份文件中 205 项通过，6 项跳过，独立团队桌面 2 项通过。实际浏览器标题分别为 readya 和 readyab。生成屏幕用的配置与前次配置逐字节一致，浏览器的观察结果另与 screens 记录比较。19 字节 CSV 可在客体退出后回读，未改变先前判定。CubeAPI 和策略脚本在这次复跑读取先前构建测试输出，不重复计算测试数量。

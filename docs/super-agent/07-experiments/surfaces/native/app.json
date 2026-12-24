@@ -1,1 +1,9 @@
-{"expo":{"name":"交付验证","slug":"exp10-local","version":"1.0.0","platforms":["ios","android"],"userInterfaceStyle":"automatic"}}
+{
+  "expo": {
+    "name": "交付验证",
+    "slug": "exp10-local",
+    "version": "1.0.0",
+    "platforms": ["ios", "android"],
+    "userInterfaceStyle": "automatic"
+  }
+}

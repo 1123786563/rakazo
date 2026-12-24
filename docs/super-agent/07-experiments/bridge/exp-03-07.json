@@ -1,8 +1,5 @@
 {
-  "experiments": [
-    "EXP-03",
-    "EXP-07"
-  ],
+  "experiments": ["EXP-03", "EXP-07"],
   "protocol": {
     "bytesPerChunk": 13,
     "clean": [
@@ -168,31 +165,8 @@
     ],
     "duplicateDeltaText": "周报周报已存档",
     "outOfOrderText": "已存档周报",
-    "replayedSeq": [
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "7",
-      "7",
-      "8",
-      "9",
-      "10"
-    ],
-    "reorderedSeq": [
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "8",
-      "7",
-      "9",
-      "10"
-    ],
+    "replayedSeq": ["1", "2", "3", "4", "5", "6", "7", "7", "8", "9", "10"],
+    "reorderedSeq": ["1", "2", "3", "4", "5", "6", "8", "7", "9", "10"],
     "repairedText": "周报已存档",
     "controls": {
       "reversed": "gap",
@@ -738,34 +712,19 @@
         "pi": {
           "version": "0",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "workflow": {
           "version": "0",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "hybrid": {
           "version": "0",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         }
       },
@@ -773,16 +732,7 @@
       "parallel": {
         "version": "0",
         "text": "已收回执附表已核对已收回执正文已核对",
-        "cards": [
-          [
-            "附表",
-            "read-b"
-          ],
-          [
-            "正文",
-            "read-a"
-          ]
-        ],
+        "cards": [["附表", "read-b"], ["正文", "read-a"]],
         "buttons": 0
       },
       "stop": {
@@ -859,13 +809,8 @@
           "buttons": 1
         },
         "round": {
-          "states": [
-            "suspended",
-            "success"
-          ],
-          "effects": [
-            "action-1"
-          ],
+          "states": ["suspended", "success"],
+          "effects": ["action-1"],
           "turn": {
             "call": {
               "id": "model-call-1",
@@ -885,12 +830,7 @@
         "stream": {
           "version": "9007199254740992",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "signal": {
@@ -906,23 +846,13 @@
         "reconnected": {
           "version": "9007199254740993",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "replayed": {
           "version": "9007199254740993",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "duplicate": "discard",
@@ -943,34 +873,19 @@
         "pi": {
           "version": "0",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "workflow": {
           "version": "0",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "hybrid": {
           "version": "0",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         }
       },
@@ -978,16 +893,7 @@
       "parallel": {
         "version": "0",
         "text": "已收回执附表已核对已收回执正文已核对",
-        "cards": [
-          [
-            "附表",
-            "read-b"
-          ],
-          [
-            "正文",
-            "read-a"
-          ]
-        ],
+        "cards": [["附表", "read-b"], ["正文", "read-a"]],
         "buttons": 0
       },
       "stop": {
@@ -1064,13 +970,8 @@
           "buttons": 1
         },
         "round": {
-          "states": [
-            "suspended",
-            "success"
-          ],
-          "effects": [
-            "action-1"
-          ],
+          "states": ["suspended", "success"],
+          "effects": ["action-1"],
           "turn": {
             "call": {
               "id": "model-call-1",
@@ -1090,12 +991,7 @@
         "stream": {
           "version": "9007199254740992",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "signal": {
@@ -1111,23 +1007,13 @@
         "reconnected": {
           "version": "9007199254740993",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "replayed": {
           "version": "9007199254740993",
           "text": "已收回执周报已存档",
-          "cards": [
-            [
-              "周报",
-              "ack-1"
-            ]
-          ],
+          "cards": [["周报", "ack-1"]],
           "buttons": 0
         },
         "duplicate": "discard",

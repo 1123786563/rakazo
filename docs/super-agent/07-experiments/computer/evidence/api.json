@@ -24,9 +24,7 @@
       "network": {
         "allowInternetAccess": false,
         "allowPublicTraffic": false,
-        "allowOut": [
-          "example.invalid"
-        ],
+        "allowOut": ["example.invalid"],
         "rules_present": null
       },
       "code": 0

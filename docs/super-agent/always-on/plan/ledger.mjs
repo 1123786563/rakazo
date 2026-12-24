@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { compile, extend, hash, lanes, preflight, reviewer } from "./plan.mjs";
-import { expansion, initialMembers, matchCards } from "./team.mjs";
+import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
 
 const own = (plan, id) => {
   const card = plan.map.get(id);
@@ -70,6 +70,14 @@ export function teamPreview({ plan, state, members }) {
       [...picks].map(([actor, c]) => [actor, { id: c.id, rev: current(state, c.id).rev }]),
     );
   return {
+    token: hash(
+      JSON.stringify([
+        plan.stamp,
+        plan.cards.length,
+        [...members],
+        rows.map((r) => [r.id, r.rev]).sort(),
+      ]),
+    ),
     total: plan.cards.length,
     registered: Object.fromEntries(members),
     claimed: Object.fromEntries(
@@ -84,6 +92,58 @@ export function teamPreview({ plan, state, members }) {
     projected: describe(preview.picks),
     extra: preview.picks.size - live.picks.size,
     invite: [...expanded.keys()].filter((a) => !members.has(a)),
+  };
+}
+
+export function remainingWork({ plan, state, members }) {
+  const roster = new Map([...initialMembers(), ...expansion, ...members]);
+  const stops = new Set();
+  for (const row of state.values()) {
+    if (
+      row.status === "blocked" ||
+      (row.status !== "ready" && missingDependencies(plan, state, own(plan, row.id)).length) ||
+      (row.status !== "ready" &&
+        Object.entries(row.inputs ?? {}).some(
+          ([key, head]) => developmentHead(state.get(key)) !== head,
+        ))
+    )
+      stops.add(row.id);
+  }
+  const withheld = new Set(
+    plan.cards
+      .filter((c) => stops.has(c.id) || [...plan.ancestors.get(c.id)].some((id) => stops.has(id)))
+      .map((c) => c.id),
+  );
+  const pinned = new Map(),
+    reserved = new Map(),
+    assumePass = [];
+  for (const row of state.values()) {
+    if (row.op === "release" || withheld.has(row.id)) continue;
+    if (row.status === "ready") reserved.set(row.id, row.owner);
+    else {
+      pinned.set(row.id, row.owner);
+      if (!developmentHead(row)) assumePass.push(row.id);
+    }
+  }
+  const { actors, waves } = simulateTeam(plan, roster, { pinned, reserved, withheld });
+  const people = actors.map((actor, i) => {
+    const ids = waves.map((w) => w[i]).filter(Boolean);
+    return {
+      actor,
+      registered: members.has(actor),
+      roles: roster.get(actor),
+      minutes: ids.reduce((n, id) => n + own(plan, id).minutes, 0),
+      ids,
+    };
+  });
+  return {
+    total: plan.cards.length,
+    pinned: pinned.size,
+    assumePass,
+    stops: [...stops],
+    withheld: [...withheld],
+    batches: waves.length,
+    people,
   };
 }
 

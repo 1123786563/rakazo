@@ -6,10 +6,12 @@ app.setPath("userData", process.env.LAB_PROFILE);
 app.whenReady().then(async () => {
   nativeTheme.themeSource = "dark";
   const view = new BrowserWindow({
-    show: false, width: 1280, height: 840,
+    show: false,
+    width: 1280,
+    height: 840,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  view.webContents.on("will-navigate", event => event.preventDefault());
+  view.webContents.on("will-navigate", (event) => event.preventDefault());
   await view.loadURL(origin.href);
 });

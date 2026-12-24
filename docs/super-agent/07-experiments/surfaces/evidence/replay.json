@@ -52,10 +52,7 @@
     "platform": "iOS 27.2",
     "tool": "T3 device_open / bound agent-device install",
     "package": "Expo Go 58.0.9",
-    "attempts": [
-      "Artifact transfer finalize timed out",
-      "Artifact transfer finalize timed out"
-    ],
+    "attempts": ["Artifact transfer finalize timed out", "Artifact transfer finalize timed out"],
     "observedAppUI": false
   }
 }

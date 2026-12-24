@@ -7,7 +7,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Config, Sandbox, SandboxNotFoundError } from "@cubesandbox/sdk";
 
 assert.equal(process.getuid(), 1000);
-assert.ok(Object.values(networkInterfaces()).flat().every((address) => address.internal));
+assert.ok(
+  Object.values(networkInterfaces())
+    .flat()
+    .every((address) => address.internal),
+);
 const observed = [];
 let live = false;
 let busy = true;
@@ -21,7 +25,9 @@ const master = createServer(async (req, res) => {
   const entry = { route };
   observed.push(entry);
   const response = { requestID: "fixture", ret: { ret_code: 0, ret_msg: "" } };
-  const reject = (code) => { response.ret = { ret_code: code, ret_msg: "fixture" }; };
+  const reject = (code) => {
+    response.ret = { ret_code: code, ret_msg: "fixture" };
+  };
   if (route === "POST /cube/sandbox") {
     live = true;
     entry.timeout = body.timeout;
@@ -31,7 +37,14 @@ const master = createServer(async (req, res) => {
   } else if (!live) {
     reject(130404);
   } else if (route === "GET /cube/sandbox/info") {
-    response.data = [{ sandbox_id: id, template_id: "fixture", status: 1, traffic_access_token: "synthetic-traffic" }];
+    response.data = [
+      {
+        sandbox_id: id,
+        template_id: "fixture",
+        status: 1,
+        traffic_access_token: "synthetic-traffic",
+      },
+    ];
   } else if (route === "POST /cube/sandbox/network") {
     entry.network = body.cube_network_config;
   } else if (route === "POST /cube/sandbox/timeout") {
@@ -52,14 +65,19 @@ await once(master, "listening");
 const apiUrl = "http://127.0.0.1:3000";
 const masterUrl = "http://127.0.0.1:" + master.address().port;
 const key = "synthetic-api";
-const child = spawn("/opt/cube-api", ["--bind", "127.0.0.1:3000", "--cubemaster-url", masterUrl,
-  "--sandbox-domain", "cube.test"], { env: { CUBE_API_KEY: key, CUBE_API_LOG_CONSOLE: "true" }, stdio: "ignore" });
+const child = spawn(
+  "/opt/cube-api",
+  ["--bind", "127.0.0.1:3000", "--cubemaster-url", masterUrl, "--sandbox-domain", "cube.test"],
+  { env: { CUBE_API_KEY: key, CUBE_API_LOG_CONSOLE: "true" }, stdio: "ignore" },
+);
 const clients = [];
 const config = new Config({ apiUrl, apiKey: key, templateId: "fixture", requestTimeoutMs: 6000 });
-const internal = (path, method, value) => fetch(apiUrl + path, {
-  method, headers: { authorization: "Bearer " + key, "content-type": "application/json" },
-  body: value === undefined ? undefined : JSON.stringify(value),
-});
+const internal = (path, method, value) =>
+  fetch(apiUrl + path, {
+    method,
+    headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+    body: value === undefined ? undefined : JSON.stringify(value),
+  });
 const report = { master: observed };
 try {
   for (let i = 0; i < 100; i++) {
@@ -71,7 +89,10 @@ try {
   assert.equal(report.missingKey, 401);
   assert.equal(observed.length, 0);
   const box = await Sandbox.create({
-    config, timeout: 60, allowInternetAccess: false, network: { allowPublicTraffic: false },
+    config,
+    timeout: 60,
+    allowInternetAccess: false,
+    network: { allowPublicTraffic: false },
   });
   clients.push(box);
   assert.equal(box.sandboxId, id);
@@ -79,7 +100,11 @@ try {
   report.createTokens = { traffic: !!box.trafficAccessToken, envd: !!box.envdAccessToken };
   assert.equal(report.createTokens.envd, false);
   assert.equal(observed[0].timeout, 60);
-  assert.deepEqual(observed[0].network, { allowInternetAccess: false, allowPublicTraffic: false, rules_present: null });
+  assert.deepEqual(observed[0].network, {
+    allowInternetAccess: false,
+    allowPublicTraffic: false,
+    rules_present: null,
+  });
   const current = await Sandbox.connect(id, { config });
   clients.push(current);
   assert.equal(current.sandboxId, id);
@@ -87,14 +112,22 @@ try {
   await current.setTimeout(89.5);
   assert.equal(observed.at(-1).timeout, 90);
   const before = observed.length;
-  await assert.rejects(current.updateNetwork({ allowOut: ["example.invalid"] }), { statusCode: 400 });
+  await assert.rejects(current.updateNetwork({ allowOut: ["example.invalid"] }), {
+    statusCode: 400,
+  });
   const route = "/sandboxes/" + id + "/network";
-  report.invalidDomainPolicy = (await internal(route, "PUT", { allowOut: ["example.invalid"] })).status;
+  report.invalidDomainPolicy = (
+    await internal(route, "PUT", { allowOut: ["example.invalid"] })
+  ).status;
   assert.equal(report.invalidDomainPolicy, 400);
   assert.equal(observed.length, before);
   const closed = { allowPublicTraffic: false, allowInternetAccess: false };
   await current.updateNetwork({ ...closed, allowOut: ["example.invalid"] });
-  assert.deepEqual(observed.at(-1).network, { ...closed, rules_present: null, allowOut: ["example.invalid"] });
+  assert.deepEqual(observed.at(-1).network, {
+    ...closed,
+    rules_present: null,
+    allowOut: ["example.invalid"],
+  });
   await current.updateNetwork({});
   const reset = observed.at(-1).network;
   assert.equal(reset.allowInternetAccess, undefined);
@@ -103,7 +136,10 @@ try {
   await current.updateNetwork(closed);
   assert.deepEqual(observed.at(-1).network, { ...closed, rules_present: null });
   const busyDelete = await internal("/sandboxes/" + id, "DELETE");
-  report.deleteBusy = { status: busyDelete.status, retryAfter: busyDelete.headers.get("retry-after") };
+  report.deleteBusy = {
+    status: busyDelete.status,
+    retryAfter: busyDelete.headers.get("retry-after"),
+  };
   assert.deepEqual(report.deleteBusy, { status: 503, retryAfter: "2" });
   assert.ok(live);
   await current.kill();

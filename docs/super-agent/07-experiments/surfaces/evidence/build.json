@@ -80,9 +80,7 @@
       }
     }
   },
-  "missingInput": [
-    "  [UNRESOLVED_IMPORT] Could not resolve './sources.json' in state.mjs"
-  ],
+  "missingInput": ["  [UNRESOLVED_IMPORT] Could not resolve './sources.json' in state.mjs"],
   "cli": [
     "[ok] AI agent docs: AGENTS.md created (Astryx 0.7.33)",
     "name:        ai-chat",
@@ -112,16 +110,10 @@
     "_expo/static/js/ios/index-9c3e386ba96b5ac82d42f5b2bb9853ff.hbc (1.5MB)",
     "_expo/static/js/android/index-c7e5fbb52aa45fa67a9153f4fe9075d5.hbc (1.5MB)"
   ],
-  "domBundle": [
-    "iOS Bundled 59270ms dom-control.js (780 modules)",
-    "Done writing bundle output"
-  ],
+  "domBundle": ["iOS Bundled 59270ms dom-control.js (780 modules)", "Done writing bundle output"],
   "domMount": [
     "    ReferenceError: document is not defined",
     "      at document (node_modules/@astryxdesign/core/dist/hooks/useAnnounceRenderedText.js:129:60)"
   ],
-  "negativeCheck": [
-    "Test Suites: 1 passed, 1 total",
-    "Tests:       1 passed, 1 total"
-  ]
+  "negativeCheck": ["Test Suites: 1 passed, 1 total", "Tests:       1 passed, 1 total"]
 }

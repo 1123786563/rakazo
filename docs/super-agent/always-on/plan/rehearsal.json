@@ -95,6 +95,9 @@
     [7, "accept", "accepted"]
   ],
   "handoff": {
+    "teamNotified": true,
+    "projected": 10,
+    "pinned": 5,
     "notified": true,
     "reviewerQueue": [],
     "missedEventRecovered": true,
@@ -156,8 +159,8 @@
     "requests": [
       {
         "name": "same",
-        "id": "X0181",
-        "added": false
+        "id": "X0183",
+        "added": true
       },
       {
         "name": "new-a",
@@ -166,17 +169,17 @@
       },
       {
         "name": "same",
-        "id": "X0181",
-        "added": true
+        "id": "X0183",
+        "added": false
       },
       {
         "name": "new-b",
-        "id": "X0183",
+        "id": "X0181",
         "added": true
       },
       {
         "name": "same",
-        "id": "X0181",
+        "id": "X0183",
         "added": false
       }
     ],

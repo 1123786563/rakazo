@@ -50,14 +50,22 @@ export function matchCards(ready, members, minutes, reserved = new Map()) {
   return picks;
 }
 
-export function simulateTeam(plan, members) {
+export function simulateTeam(
+  plan,
+  members,
+  { pinned = new Map(), reserved = new Map(), withheld = new Set() } = {},
+) {
   const actors = [...members.keys()];
   const minutes = new Map(actors.map((a) => [a, 0]));
-  const done = new Set(),
+  for (const [id, actor] of pinned)
+    minutes.set(actor, minutes.get(actor) + plan.map.get(id).minutes);
+  const done = new Set(pinned.keys()),
     waves = [];
-  while (done.size < plan.cards.length) {
-    const ready = plan.ordered.filter((c) => !done.has(c.id) && c.deps.every((d) => done.has(d)));
-    const picks = matchCards(ready, members, minutes);
+  const pending = plan.ordered.filter((c) => !withheld.has(c.id) && !done.has(c.id));
+  while (done.size < pinned.size + pending.length) {
+    const ready = pending.filter((c) => !done.has(c.id) && c.deps.every((d) => done.has(d)));
+    ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
+    const picks = matchCards(ready, members, minutes, reserved);
     assert(picks.size, "排程停滞，检查工作组覆盖和依赖");
     waves.push(actors.map((a) => picks.get(a)?.id ?? null));
     for (const [actor, card] of picks) {
@@ -70,7 +78,7 @@ export function simulateTeam(plan, members) {
     actors,
     waves,
     minutes: Object.fromEntries(minutes),
-    peak: Math.max(...widths),
+    peak: Math.max(0, ...widths),
     full: widths.filter((n) => n === actors.length).length,
   };
 }
@@ -99,7 +107,7 @@ export function tenPersonSchedule(plan) {
     "",
     "按人员查建议分工。卡号链接到原任务书。实时运行以 `board.mjs team` 和 `handoff` 为准。已领取、退回和审核中的记录保留原责任人。增补卡自动进入实时队列。",
     "",
-    "| 开发者 | 可领组 | 张数 | 预计分钟 | 建议顺序 |",
+    "| 开发者 | 可领组 | 张数 | 预计分钟 | 任务清单 |",
     "| --- | --- | --- | --- | --- |",
   ];
   for (const [i, actor] of actors.entries()) {
@@ -116,7 +124,9 @@ export function tenPersonSchedule(plan) {
         " | " +
         minutes[actor] +
         " | " +
-        ids.map((id) => link(id)).join("、") +
+        "[按批次查看](#" +
+        actor.toLowerCase() +
+        ")" +
         " |",
     );
   }

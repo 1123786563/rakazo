@@ -16,11 +16,11 @@ scratch=$(mktemp -d .tmp/sa-audit/bridge/run.XXXXXXXX)
 cp "$probe/"*.mjs "$probe/package.json" "$probe/package-lock.json" "$scratch/"
 npm ci --prefix "$scratch" --ignore-scripts --no-audit --no-fund --maxsockets=2
 env -i PATH="$PATH" HOME="$PWD/$scratch" TMPDIR="$PWD/$scratch" node --import tsx "$scratch/run.mjs"
-diff -u "$probe/exp-02.json" "$scratch/exp-02.json"
-diff -u "$probe/exp-03-07.json" "$scratch/exp-03-07.json"
+node "$probe/../verify-json.mjs" "$probe/exp-02.json" "$scratch/exp-02.json"
+node "$probe/../verify-json.mjs" "$probe/exp-03-07.json" "$scratch/exp-03-07.json"
 ```
 
-[主程序](run.mjs)按顺序运行所有正反例。应看到 `PASS EXP-02 EXP-03 EXP-07`，两次 `diff` 为空。若执行提前退出，以进程退出码和本次生成的两份文件为准。不要将上一次的文件当成本次结果。
+[主程序](run.mjs)按顺序运行所有正反例。应看到 `PASS EXP-02 EXP-03 EXP-07`，两次 JSON 比对一致。若执行提前退出，以进程退出码和本次生成的两份文件为准。不要将上一次的文件当成本次结果。
 
 ## 证据与边界
 

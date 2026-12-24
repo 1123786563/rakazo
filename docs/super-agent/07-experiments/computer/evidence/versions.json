@@ -35,11 +35,7 @@
     "b8cf6d32cc2ee586f3a2ffad29df6879fb989932\trefs/tags/v0.9.1"
   ],
   "dockerServer": "29.8.2",
-  "guest": [
-    "v20.19.2",
-    "Linux aarch64",
-    "no-kvm-device"
-  ],
+  "guest": ["v20.19.2", "Linux aarch64", "no-kvm-device"],
   "image": "sha256:dd7870c7a75b8ea38c12b50a755b19de7ec7ff575622c290a5cc841b907551a1 linux arm64 1000:1000",
   "sha256": {
     "cube-envd": "bceb75fa034dbbe428819d3de501a0bf4f0ef345a11cf79113343f377911c8cc",

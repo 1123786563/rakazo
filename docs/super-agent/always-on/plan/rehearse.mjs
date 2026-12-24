@@ -112,6 +112,8 @@ try {
       ),
     );
   const beforeBooks = baseline();
+  const teamToken = run("team").token;
+  const changed = start("team", "wait", teamToken, "30");
   const races = await Promise.allSettled(
     Array.from({ length: 5 }, () =>
       promisify(execFile)(process.execPath, [cli, "claim", "A", "A01", "0"], options),
@@ -121,6 +123,12 @@ try {
   assert.equal(winners, 1);
   for (const r of races) if (r.status === "rejected") assert.match(r.reason.stderr, /过期版本/);
   for (const lane of lanes.slice(1)) run("claim", lane, lane + "01", "0");
+  const observed = await changed;
+  assert(observed.changed && observed.claimed.A === "A01");
+  const projected = run("team", "remaining");
+  assert.equal(projected.people.length, 10);
+  assert.equal(projected.pinned, 5);
+  assert.equal(projected.people.flatMap((p) => p.ids).length, plan.cards.length - 5);
   const all = run("status");
   assert(all.lanes.every((l) => l.card.status === "claimed"));
   const five = () => lanes.map((l) => run("history", l + "01"));
@@ -383,6 +391,9 @@ it("rejects a different cap or thread",()=>{
         refusals,
         history,
         handoff: {
+          teamNotified: observed.changed,
+          projected: projected.people.length,
+          pinned: projected.pinned,
           notified: notified.changed,
           reviewerQueue: notified.check,
           missedEventRecovered: missed.changed,
