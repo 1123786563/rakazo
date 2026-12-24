@@ -1,0 +1,510 @@
+{
+  "plan": {
+    "model": "Qwen2.5-0.5B-Instruct-4bit",
+    "trial": 1,
+    "id": "compare",
+    "arm": "constrained",
+    "input": 124,
+    "output": 2,
+    "value": "P",
+    "stop": "stop"
+  },
+  "report": [
+    {
+      "mode": "serial",
+      "cut": "none",
+      "outcome": "delivered",
+      "peak": 1,
+      "inbox": 1,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "send",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "exit",
+          "detail": "delivered"
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "cut": "none",
+      "outcome": "delivered",
+      "peak": 3,
+      "inbox": 1,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "send",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "exit",
+          "detail": "delivered"
+        }
+      ]
+    },
+    {
+      "mode": "workers",
+      "cut": "none",
+      "outcome": "delivered",
+      "peak": 3,
+      "inbox": 1,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "send",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "exit",
+          "detail": "delivered"
+        }
+      ]
+    },
+    {
+      "mode": "workers",
+      "cut": "missing",
+      "outcome": "partial",
+      "peak": 3,
+      "inbox": 0,
+      "proof": null,
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "blocked",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "exit",
+          "detail": "partial"
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "cut": "altered",
+      "outcome": "review",
+      "peak": 3,
+      "inbox": 0,
+      "proof": null,
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "exit",
+          "detail": "review"
+        }
+      ]
+    },
+    {
+      "mode": "workers",
+      "cut": "save",
+      "outcome": "delivered",
+      "peak": 3,
+      "inbox": 1,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "send",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "exit",
+          "detail": "delivered"
+        }
+      ]
+    },
+    {
+      "mode": "workers",
+      "cut": "receipt",
+      "outcome": "delivered",
+      "peak": 3,
+      "inbox": 1,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "send",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "lookup",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "exit",
+          "detail": "delivered"
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "cut": "unqueryable",
+      "outcome": "uncertain",
+      "peak": 3,
+      "inbox": 1,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "send",
+          "detail": "g:1:inbox"
+        },
+        {
+          "event": "exit",
+          "detail": "uncertain"
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "cut": "stop",
+      "outcome": "superseded",
+      "peak": 3,
+      "inbox": 0,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "exit",
+          "detail": "superseded"
+        }
+      ]
+    },
+    {
+      "mode": "workers",
+      "cut": "revise",
+      "outcome": "superseded",
+      "peak": 3,
+      "inbox": 0,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "exit",
+          "detail": "superseded"
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "cut": "corrupt",
+      "outcome": "review",
+      "peak": 3,
+      "inbox": 0,
+      "proof": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129",
+      "trace": [
+        {
+          "event": "start",
+          "detail": "A"
+        },
+        {
+          "event": "start",
+          "detail": "B"
+        },
+        {
+          "event": "start",
+          "detail": "C"
+        },
+        {
+          "event": "finish",
+          "detail": "A"
+        },
+        {
+          "event": "finish",
+          "detail": "B"
+        },
+        {
+          "event": "finish",
+          "detail": "C"
+        },
+        {
+          "event": "saved",
+          "detail": "143ad391e279f4b9462f067fabeb7776a8bf5779af7f52ce4b183acbddc2e129"
+        },
+        {
+          "event": "exit",
+          "detail": "review"
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "cut": "bad-plan",
+      "outcome": "clarify",
+      "peak": 0,
+      "inbox": 0,
+      "proof": null,
+      "trace": [
+        {
+          "event": "exit",
+          "detail": "clarify"
+        }
+      ]
+    }
+  ]
+}

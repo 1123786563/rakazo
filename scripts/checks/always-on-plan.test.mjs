@@ -161,8 +161,8 @@ test("a blocked card frees its lane, then takes priority after the current work 
       run: result(plan.map.get(card.id)),
     });
   change("claim", pick());
-  change("submit", pick(), "C", submission);
-  change("accept", pick(), reviewer.C, review);
+  const submitted = change("submit", pick(), "C", submission);
+  change("accept", submitted, reviewer.C, review);
   const waiting = change("block", change("claim", pick()));
   const other = change("claim", pick());
   assert.notEqual(other.id, waiting.id);
@@ -497,4 +497,25 @@ test("a rejected parent stops downstream submission and local evidence cannot gr
   );
   db.apply(request("reject", 3, { actor: reviewer.A, note }));
   assert.throws(() => db.apply(request("submit", 1, { id: "A02" })), /前置已退回/);
+});
+
+test("a submitted revision uses its own reviewer without occupying a developer", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const independent = db.add(addition("parallel")).id;
+  db.apply(request("claim", 0, { base: review.base }));
+  const record = db.apply({
+    ...submit(1),
+    asyncReview: true,
+    proof: { ...submission, head: review.head },
+  });
+  assert.equal(record.reviewer, "review-A01-r2");
+  assert.deepEqual(handoff(db.snapshot(), reviewer.A).check, []);
+  assert.equal(handoff(db.snapshot(), "A").items[0].action, "dispatch-review");
+  assert.deepEqual(next(db.plan(), db.state(), "A").ready, [independent]);
+  db.apply(request("claim", 0, { id: independent, base: review.base }));
+  for (const actor of ["A", reviewer.A, "review-A01-r1"])
+    assert.throws(() => db.apply(request("reject", 2, { actor, note })), /非本卡指定人员/);
+  db.apply(request("reject", 2, { actor: record.reviewer, note }));
+  assert.equal(next(db.plan(), db.state(), "A").card.id, independent);
 });

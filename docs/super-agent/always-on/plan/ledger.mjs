@@ -3,7 +3,6 @@ import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { compile, extend, hash, lanes, preflight, reviewer } from "./plan.mjs";
 
-const active = new Set(["claimed", "review"]);
 const own = (plan, id) => {
   const card = plan.map.get(id);
   assert(card, "没有这张卡 " + id);
@@ -40,9 +39,7 @@ export function missingDependencies(plan, state, c) {
 export function next(plan, state, actor, members = initialMembers()) {
   const roles = members.get(actor);
   assert(roles, "人员未登记，请先用 join 注册组别");
-  const mine = [...state.values()].find(
-    (row) => row.owner === actor && active.has(row.status) && !row.local,
-  );
+  const mine = [...state.values()].find((row) => row.owner === actor && row.status === "claimed");
   const pendingCI = [...state.values()]
     .filter((row) => row.local && (row.owner === actor || row.reviewer === actor))
     .map((row) => row.id);
@@ -107,6 +104,7 @@ export function transition(plan, state, request, members = initialMembers()) {
   assert.equal(prev.rev, rev, "过期版本，请先查看 history " + id);
   const cardHash = hash(card.text);
   const claiming = op === "claim";
+  if (prev.fallback) assert(op !== "accept", "独立审核只负责本地复核");
   if (["submit", "review-local", "accept"].includes(op)) {
     assert(!missingDependencies(plan, state, card).length, "前置已退回或提交变化");
     for (const key of plan.ancestors.get(id)) {
@@ -181,7 +179,15 @@ export function transition(plan, state, request, members = initialMembers()) {
           proof.minutes[2] > 0,
         "如实记录五段分钟数，测试用时不可为零",
       );
-      return { ...event, status: "review", proof, run };
+      return {
+        ...event,
+        status: "review",
+        proof,
+        run,
+        ...(request.asyncReview && proof.head
+          ? { reviewer: "review-" + id + "-r" + event.rev, fallback: inspector }
+          : {}),
+      };
     case "review-local":
     case "accept": {
       assert.equal(prev.status, "review", "需先提交复核");
@@ -204,6 +210,7 @@ export function transition(plan, state, request, members = initialMembers()) {
           status: "review",
           run: prev.run,
           proof: prev.proof,
+          reviewer: prev.fallback ?? inspector,
           local: proof,
           localRun: run,
         };

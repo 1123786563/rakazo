@@ -1,0 +1,98 @@
+{
+  "experiments": [
+    "EXP-03",
+    "EXP-07"
+  ],
+  "protocol": {
+    "clean": {
+      "eventTypes": [
+        "RUN_STARTED",
+        "TEXT_MESSAGE_START",
+        "TEXT_MESSAGE_CONTENT",
+        "TEXT_MESSAGE_CONTENT",
+        "TEXT_MESSAGE_END",
+        "TOOL_CALL_START",
+        "TOOL_CALL_ARGS",
+        "TOOL_CALL_END",
+        "TOOL_CALL_RESULT",
+        "RUN_FINISHED"
+      ],
+      "text": "更新完成",
+      "toolCalls": [
+        {
+          "id": "tool-1",
+          "type": "function",
+          "function": {
+            "name": "record_effect",
+            "arguments": "{\"actionId\":\"fixture-action\"}"
+          }
+        }
+      ],
+      "toolResult": "{\"receipt\":\"effect-1\"}"
+    },
+    "duplicateDeltaText": "更新更新完成",
+    "outOfOrderText": "完成更新"
+  },
+  "approvalView": {
+    "version": 1,
+    "text": "请批准更新等待批准",
+    "toolCards": [
+      "等待批准"
+    ]
+  },
+  "signal": {
+    "topic": "goal.changed"
+  },
+  "beforeReconnect": {
+    "version": 1,
+    "text": "请批准更新等待批准",
+    "toolCards": [
+      "等待批准"
+    ]
+  },
+  "afterReconnect": {
+    "version": 2,
+    "text": "更新完成effect-1",
+    "toolCards": [
+      "effect-1"
+    ]
+  },
+  "duplicateSignalView": {
+    "version": 2,
+    "text": "更新完成effect-1",
+    "toolCards": [
+      "effect-1"
+    ]
+  },
+  "revokedView": {
+    "version": 0,
+    "text": "",
+    "toolCards": []
+  },
+  "authorizedReads": [
+    {
+      "device": "device-a",
+      "status": 200
+    },
+    {
+      "device": "device-b",
+      "status": 200
+    },
+    {
+      "device": "device-a",
+      "status": 200
+    },
+    {
+      "device": "device-b",
+      "status": 200
+    },
+    {
+      "device": "device-a",
+      "status": 200
+    },
+    {
+      "device": "device-b",
+      "status": 403
+    }
+  ]
+}

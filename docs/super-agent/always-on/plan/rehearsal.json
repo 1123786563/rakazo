@@ -96,7 +96,7 @@
   ],
   "handoff": {
     "notified": true,
-    "reviewerQueue": ["A01"],
+    "reviewerQueue": [],
     "missedEventRecovered": true,
     "quietTimeout": true,
     "localPassed": 2,

@@ -14,9 +14,11 @@ export function handoff({ plan, state, members }, actor) {
     const action = row.local
       ? "await-ci"
       : row.status === "review"
-        ? row.reviewer === actor
-          ? "review"
-          : "await-review"
+        ? row.fallback
+          ? "dispatch-review"
+          : row.reviewer === actor
+            ? "review"
+            : "await-review"
         : row.status === "blocked"
           ? "blocked"
           : row.status === "ready"

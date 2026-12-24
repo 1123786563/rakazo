@@ -1,0 +1,30 @@
+{
+  "sdk": {
+    "catalog": "fixture.record",
+    "operationType": "write",
+    "scopedApps": 1,
+    "receipt": 1
+  },
+  "denials": {
+    "badInput": 400,
+    "unknownAction": 404,
+    "connectionNotAllowed": 403,
+    "crossScope": 404,
+    "missingToken": 401
+  },
+  "idempotency": {
+    "replay": 200,
+    "conflict": 409,
+    "otherScope": 200,
+    "revokedToken": 401
+  },
+  "ambiguous": {
+    "status": 500,
+    "code": "internal_error",
+    "providerEffects": 1
+  },
+  "sdkDefaultRetry": {
+    "attempts": 2,
+    "providerEffects": 2
+  }
+}

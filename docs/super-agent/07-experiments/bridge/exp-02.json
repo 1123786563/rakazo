@@ -1,0 +1,31 @@
+{
+  "experiment": "EXP-02",
+  "rakazoBaseline": "See the separate real Pi executor and checkpoint test command in README.md",
+  "mastraSnapshotOwner": {
+    "suspendedSnapshot": "suspended",
+    "resumedStatus": "success",
+    "postEffectFaults": 1,
+    "toolCalls": [
+      "fixture-action",
+      "fixture-action"
+    ],
+    "downstreamEffects": [
+      "fixture-action",
+      "fixture-action"
+    ]
+  },
+  "rakazoSingleOwnerWithMastraCandidate": {
+    "postEffectFaults": 1,
+    "toolCalls": [
+      "fixture-action",
+      "fixture-action"
+    ],
+    "downstreamEffects": [
+      "fixture-action"
+    ],
+    "storedReceipt": {
+      "receipt": "effect-1"
+    },
+    "scope": "fixture idempotent effect sink and receipt; no Mastra workflow state"
+  }
+}

@@ -1,0 +1,378 @@
+[
+  {
+    "id": "A01",
+    "milestone": "M0",
+    "area": "contracts",
+    "title": "定义 Goal、Batch、Task、Run、Attempt、Action 的共享类型",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/contracts/src/runs/runs.ts",
+    "symbol": "RunSchema",
+    "writes": [
+      "packages/contracts/src/super-agent/domain.ts",
+      "packages/contracts/src/super-agent/domain.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/domain.test.ts",
+    "contract": "parseSuperAgentEntity(input) → Entity",
+    "input": "{\"kind\":\"goal\",\"id\":\"g1\",\"status\":\"active\"}",
+    "deliver": "建立所有后续任务复用的领域联合类型。",
+    "steps": [
+      "先阅读现有 Id、RunStatus、RunSchema。",
+      "为六种实体声明不可变字段和状态联合。",
+      "导出解析函数并拒绝未知状态。"
+    ],
+    "good": "合法实体能解析且保留时间字段。",
+    "bad": "未知 kind、空 id 或非法状态被拒绝。",
+    "mutation": "将状态校验改成 string 接受，反例必须失败。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A02",
+    "milestone": "M0",
+    "area": "database",
+    "title": "为 Goal 和 Batch 增加数据库模型草案",
+    "minutes": 45,
+    "deps": [
+      "A01"
+    ],
+    "ref": "packages/db/prisma/schema.prisma",
+    "symbol": "Goal",
+    "writes": [
+      "packages/db/prisma/schema.prisma",
+      "packages/db/prisma/migrations/202612240001_super_agent_goal/migration.sql",
+      "packages/db/src/super-agent/goal-schema.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/goal-schema.postgres.test.ts",
+    "contract": "insertGoalBatch(tx, input) → {goalId,batchId}",
+    "input": "{\"goalId\":\"g1\",\"batchId\":\"b1\",\"spaceId\":\"s1\"}",
+    "deliver": "持久化委托的根记录并保持旧版本可读。",
+    "steps": [
+      "沿用现有 Space、User、Thread 外键模式。",
+      "添加状态、版本、截止时间和唯一键。",
+      "写迁移和回读测试，失败时无孤立行。"
+    ],
+    "good": "重复批次键返回同一记录。",
+    "bad": "跨 Space 写入、过期时间倒置或空目标失败。",
+    "mutation": "删除唯一约束，重复插入测试必须转红。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A03",
+    "milestone": "M0",
+    "area": "contracts",
+    "title": "定义任务状态机和拒绝原因码",
+    "minutes": 45,
+    "deps": [
+      "A01"
+    ],
+    "ref": "packages/contracts/src/ids.ts",
+    "symbol": "RunStatus",
+    "writes": [
+      "packages/contracts/src/super-agent/task-state.ts",
+      "packages/contracts/src/super-agent/task-state.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/task-state.test.ts",
+    "contract": "transitionTask(state, event) → state | ClientError",
+    "input": "{\"state\":\"ready\",\"event\":\"claim\"}",
+    "deliver": "让状态转换集中且可解释。",
+    "steps": [
+      "列出 planned、ready、running、waiting、succeeded、failed、cancelled。",
+      "为每个非法转换返回 ClientError 和原因码。",
+      "导出可序列化状态表。"
+    ],
+    "good": "所有合法边转移一次且原因码稳定。",
+    "bad": "running 直接到 succeeded 之外的非法事件被拒绝。",
+    "mutation": "放开 cancelled→running，故障用例必须失败。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A04",
+    "milestone": "M1",
+    "area": "database",
+    "title": "为 Attempt 和 lease fence 增加存储契约",
+    "minutes": 45,
+    "deps": [
+      "A03"
+    ],
+    "ref": "packages/adapters/src/runs/lifecycle/run-attempt.ts",
+    "symbol": "claimRunAttempt",
+    "writes": [
+      "packages/db/src/super-agent/attempt-lease.ts",
+      "packages/db/src/super-agent/attempt-lease.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/attempt-lease.postgres.test.ts",
+    "contract": "claimAttempt(tx, runId, workerId) → AttemptLease | null",
+    "input": "{\"runId\":\"r1\",\"workerId\":\"w1\",\"fence\":3}",
+    "deliver": "复用现有 Run 认领语义并暴露 fence。",
+    "steps": [
+      "读取 claimRunAttempt 的 fence 行为。",
+      "写一次性认领和租约过期字段。",
+      "用两个 worker 并发验证只有一个成功。"
+    ],
+    "good": "第二个 worker 得到 null，旧 fence 不能续租。",
+    "bad": "停止中的 worker 或过期 fence 不能写 running。",
+    "mutation": "移除 fence 条件，并发测试必须发现双认领。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A05",
+    "milestone": "M1",
+    "area": "contracts",
+    "title": "定义 Action 幂等键和请求摘要",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A03"
+    ],
+    "ref": "packages/adapter-kit/src/connector-errors.ts",
+    "symbol": "ConnectorError",
+    "writes": [
+      "packages/contracts/src/super-agent/action-key.ts",
+      "packages/contracts/src/super-agent/action-key.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/action-key.test.ts",
+    "contract": "makeActionKey(input) → {actionId, requestHash}",
+    "input": "{\"goalId\":\"g1\",\"taskId\":\"t1\",\"tool\":\"calendar.event.create\",\"args\":{\"x\":1}}",
+    "deliver": "固定外部动作身份和参数摘要。",
+    "steps": [
+      "规范化对象键顺序和 Unicode。",
+      "使用域、目标、动作序号组成 key。",
+      "拒绝超过大小限制的参数。"
+    ],
+    "good": "键顺序变化仍得到同一摘要。",
+    "bad": "改变任一业务字段会得到不同 key。",
+    "mutation": "删除排序步骤，同构对象测试必须转红。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A06",
+    "milestone": "M1",
+    "area": "contracts",
+    "title": "定义统一错误和恢复分类",
+    "minutes": 45,
+    "deps": [
+      "A01"
+    ],
+    "ref": "apps/api/src/client-error-status.ts",
+    "symbol": "clientErrorStatus",
+    "writes": [
+      "packages/contracts/src/super-agent/errors.ts",
+      "packages/contracts/src/super-agent/errors.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/errors.test.ts",
+    "contract": "classifySuperAgentError(error) → ErrorEnvelope",
+    "input": "{\"kind\":\"permission\",\"code\":\"GOAL_REVOKED\"}",
+    "deliver": "让 API、worker、客户端共享错误语义。",
+    "steps": [
+      "映射权限、连接、沙箱、模型、未知效果。",
+      "保留 safeToRetry 和 userAction。",
+      "禁止将内部堆栈放入 envelope。"
+    ],
+    "good": "同类错误输出稳定 code 和可重试标记。",
+    "bad": "未知异常不泄露堆栈且 safeToRetry=False。",
+    "mutation": "把未知异常标成可重试，控制用例必须失败。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A07",
+    "milestone": "M2",
+    "area": "database",
+    "title": "实现目标和成员授权查询",
+    "minutes": 45,
+    "deps": [
+      "A02",
+      "A06"
+    ],
+    "ref": "packages/auth/src/directory.ts",
+    "symbol": "directory",
+    "writes": [
+      "packages/db/src/super-agent/authorization.ts",
+      "packages/db/src/super-agent/authorization.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/authorization.postgres.test.ts",
+    "contract": "authorizeGoalRead(tx, actor, goalId) → Projection | ClientError",
+    "input": "{\"actorId\":\"u1\",\"goalId\":\"g1\",\"role\":\"member\"}",
+    "deliver": "服务端返回最小可见投影。",
+    "steps": [
+      "沿用组织、Space 成员检查。",
+      "在查询层过滤撤销和删除目标。",
+      "测试 owner、member、outsider 三种身份。"
+    ],
+    "good": "owner/member 读取同一脱敏投影。",
+    "bad": "outsider 和已撤销成员都得到 403。",
+    "mutation": "移除 revoked 条件，撤销用例必须转红。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A08",
+    "milestone": "M2",
+    "area": "database",
+    "title": "实现状态投影和版本游标",
+    "minutes": 45,
+    "deps": [
+      "A07"
+    ],
+    "ref": "packages/contracts/src/repository.ts",
+    "symbol": "Repository",
+    "writes": [
+      "packages/db/src/super-agent/projection.ts",
+      "packages/db/src/super-agent/projection.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/projection.postgres.test.ts",
+    "contract": "readGoalProjection(tx, scope, cursor) → ProjectionPage",
+    "input": "{\"scope\":\"thread:t1\",\"cursor\":null}",
+    "deliver": "为三端提供可重读的共享投影。",
+    "steps": [
+      "按 seq 排序并返回 nextCursor。",
+      "只输出用户可见字段。",
+      "用删除和撤销夹具验证不泄露。"
+    ],
+    "good": "重复读取同一 cursor 稳定。",
+    "bad": "越权 cursor 或内部凭据字段被拒绝。",
+    "mutation": "把内部 providerToken 放进 projection，字段测试必须转红。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A09",
+    "milestone": "M3",
+    "area": "contracts",
+    "title": "定义 provider-neutral capability descriptor",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A06"
+    ],
+    "ref": "packages/adapter-kit/src/registry.ts",
+    "symbol": "AdapterRegistry",
+    "writes": [
+      "packages/contracts/src/super-agent/capabilities.ts",
+      "packages/contracts/src/super-agent/capabilities.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/capabilities.test.ts",
+    "contract": "parseCapabilityDescriptor(value) → CapabilityDescriptor",
+    "input": "{\"family\":\"connector\",\"id\":\"open-connector\",\"enabled\":False,\"operations\":[\"calendar.event.read\"]}",
+    "deliver": "统一连接器、电脑、模型能力声明。",
+    "steps": [
+      "限制 family、id、operation 字符集。",
+      "记录 requiresApproval、readOnly、provider-neutral labels。",
+      "默认 enabled=False。"
+    ],
+    "good": "合法 descriptor 可序列化和展示标签。",
+    "bad": "缺 family、空 operation 或 enabled 默认 True 被拒绝。",
+    "mutation": "将默认 enabled 改成 True，默认关闭测试必须失败。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A10",
+    "milestone": "M3",
+    "area": "database",
+    "title": "实现事务内 outbox 记录接口",
+    "minutes": 45,
+    "deps": [
+      "A02",
+      "A08"
+    ],
+    "ref": "packages/adapter-kit/src/background-jobs.ts",
+    "symbol": "createBackgroundJob",
+    "writes": [
+      "packages/db/src/super-agent/outbox.ts",
+      "packages/db/src/super-agent/outbox.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/outbox.postgres.test.ts",
+    "contract": "appendOutboxIn(tx, event) → outboxId",
+    "input": "{\"topic\":\"thread:t1\",\"seq\":4,\"kind\":\"goal.changed\"}",
+    "deliver": "为提交后通知和恢复提供至少一次出箱。",
+    "steps": [
+      "用唯一 eventKey 去重。",
+      "在同一事务写业务行和 outbox。",
+      "失败事务验证无 outbox 残留。"
+    ],
+    "good": "重试相同 eventKey 返回原 id。",
+    "bad": "回滚不发布信号，跨 topic 不能读取。",
+    "mutation": "移除唯一索引，重复提交测试必须转红。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A11",
+    "milestone": "M4",
+    "area": "contracts",
+    "title": "定义 API 输入输出和分页契约",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A06",
+      "A08"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "packages/contracts/src/super-agent/api.ts",
+      "packages/contracts/src/super-agent/api.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/api.test.ts",
+    "contract": "parseGoalCommand(input) → GoalCommand",
+    "input": "{\"text\":\"整理本周会议并发摘要\",\"threadId\":\"t1\"}",
+    "deliver": "让 web、desktop、mobile 调用同一契约。",
+    "steps": [
+      "限制正文大小和 thread scope。",
+      "区分 submit、approve、cancel、resume。",
+      "为游标和错误 envelope 写 schema。"
+    ],
+    "good": "相同输入跨客户端得到相同 schema。",
+    "bad": "缺 thread、超过大小或伪造 actor 被拒绝。",
+    "mutation": "删除 actor scope 校验，越权 fixture 必须失败。",
+    "line": "A",
+    "owner": "Dev A"
+  },
+  {
+    "id": "A12",
+    "milestone": "M7",
+    "area": "contracts",
+    "title": "发布领域契约和兼容性检查",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A02",
+      "A03",
+      "A04",
+      "A05",
+      "A06",
+      "A07",
+      "A08",
+      "A09",
+      "A10",
+      "A11"
+    ],
+    "ref": "packages/contracts/src/index.ts",
+    "symbol": "index",
+    "writes": [
+      "packages/contracts/src/super-agent/index.ts",
+      "packages/contracts/src/super-agent/compatibility.test.ts",
+      "docs/super-agent/09-tasks/contracts-check.md"
+    ],
+    "test": "packages/contracts/src/super-agent/compatibility.test.ts",
+    "contract": "checkSuperAgentContracts() → pass | failures",
+    "input": "{\"previous\":\"current\",\"fixtures\":[\"goal\",\"action\",\"projection\"]}",
+    "deliver": "给十条开发线一个可执行的共享契约闸门。",
+    "steps": [
+      "导出 A01–A11 的入口。",
+      "生成 JSON fixture 并对旧版本字段做向后读取。",
+      "记录破坏性变化并让检查命令可在 CI 运行。"
+    ],
+    "good": "fixture 通过且旧 payload 仍可读取。",
+    "bad": "删除字段或改变 enum 时检查明确失败。",
+    "mutation": "跳过旧 payload 检查，兼容性突变必须漏出。",
+    "line": "A",
+    "owner": "Dev A"
+  }
+]

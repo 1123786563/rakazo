@@ -265,19 +265,20 @@ it("rejects a different cap or thread",()=>{
   deny("out of scope tracked change", /超出卡片写入范围/, "submit", "A", "A01", "4", "proof.json");
   writeFileSync(join(cwd, first.path), original);
   const head = commit();
-  const previous = run("handoff", "C");
+  const previous = run("handoff", "A");
   put("proof.json", { ...proof, base, head: rejectedHead, suite: first.test });
   deny("wrong submission revision", /被验收提交/, "submit", "A", "A01", "4", "proof.json");
   put("proof.json", { ...proof, base, head, suite: first.test });
-  const notification = start("wait", "C", previous.token, "60");
+  const notification = start("wait", "A", previous.token, "60");
   const resubmitted = run("submit", "A", "A01", "4", "proof.json");
   const notified = await notification;
   assert(notified.changed);
-  assert.deepEqual(notified.check, ["A01"]);
+  assert.deepEqual(notified.check, []);
+  assert.equal(notified.items.find((i) => i.id === "A01").action, "dispatch-review");
   assert.equal(notified.items.find((item) => item.id === "A01").head, head);
-  const missed = run("wait", "C", previous.token, "1");
+  const missed = run("wait", "A", previous.token, "1");
   assert(missed.changed && missed.token === notified.token);
-  const quiet = run("wait", "C", notified.token, "1");
+  const quiet = run("wait", "A", notified.token, "1");
   assert(!quiet.changed);
   const review = {
     base,
@@ -286,12 +287,13 @@ it("rejects a different cap or thread",()=>{
     run: "fixture-only",
     observed: "加入重复来源后仍复用，预算不同不复用",
   };
-  const local = ["review-local", "C", "A01", "5", "review.json"];
+  const local = ["review-local", "review-A01-r5", "A01", "5", "review.json"];
   put("review.json", { ...review, context: "fresh" });
   deny("CI passed off as local review", /不能登记 CI/, ...local);
-  const brief = run("review-brief", "C", "A01");
+  const brief = run("review-brief", "A", "A01");
   assert.equal(brief.head, head);
   assert.equal(brief.rev, 5);
+  assert.equal(brief.reviewer, "review-A01-r5");
   put("review.json", { base, head, observed: review.observed });
   deny("missing fresh review context", /独立新上下文/, ...local);
   put("review.json", { base, head, observed: review.observed, context: "fresh" });

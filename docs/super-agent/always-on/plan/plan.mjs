@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, matchesGlob, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const dir = dirname(fileURLToPath(import.meta.url));
-export const root = resolve(dir, "../../../..");
+const source = resolve(dir, "../../../..");
+function worktreeRoot() {
+  if (process.env.RAKAZO_BOARD_WORKTREE !== "1") return source;
+  const gitPath = (cwd, key) =>
+    execFileSync("git", ["rev-parse", "--path-format=absolute", key], {
+      cwd,
+      encoding: "utf8",
+    }).trim();
+  const target = gitPath(process.cwd(), "--show-toplevel");
+  assert.equal(
+    gitPath(target, "--git-common-dir"),
+    gitPath(source, "--git-common-dir"),
+    "必须使用同一 Git 仓库",
+  );
+  return target;
+}
+export const root = worktreeRoot();
 export const lanes = [..."ABCDE"];
 export const reviewer = { A: "C", B: "D", C: "E", D: "A", E: "B" };
 export const hash = (value) => createHash("sha256").update(value).digest("hex");

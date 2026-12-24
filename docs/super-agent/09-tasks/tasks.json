@@ -1,0 +1,5925 @@
+[
+  {
+    "id": "A01",
+    "milestone": "M0",
+    "area": "contracts",
+    "title": "定义 Goal、Batch、Task、Run、Attempt、Action 的共享类型",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/contracts/src/runs/runs.ts",
+    "symbol": "RunSchema",
+    "writes": [
+      "packages/contracts/src/super-agent/domain.ts",
+      "packages/contracts/src/super-agent/domain.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/domain.test.ts",
+    "contract": "parseSuperAgentEntity(input) → Entity",
+    "input": "{\"kind\":\"goal\",\"id\":\"g1\",\"status\":\"active\"}",
+    "deliver": "建立所有后续任务复用的领域联合类型。",
+    "steps": [
+      "先阅读现有 Id、RunStatus、RunSchema。",
+      "为六种实体声明不可变字段和状态联合。",
+      "导出解析函数并拒绝未知状态。"
+    ],
+    "good": "合法实体能解析且保留时间字段。",
+    "bad": "未知 kind、空 id 或非法状态被拒绝。",
+    "mutation": "将状态校验改成 string 接受，反例必须失败。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:45"
+  },
+  {
+    "id": "A02",
+    "milestone": "M0",
+    "area": "database",
+    "title": "为 Goal 和 Batch 增加数据库模型草案",
+    "minutes": 45,
+    "deps": [
+      "A01"
+    ],
+    "ref": "packages/db/prisma/schema.prisma",
+    "symbol": "Goal",
+    "writes": [
+      "packages/db/prisma/schema.prisma",
+      "packages/db/prisma/migrations/202612240001_super_agent_goal/migration.sql",
+      "packages/db/src/super-agent/goal-schema.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/goal-schema.postgres.test.ts",
+    "contract": "insertGoalBatch(tx, input) → {goalId,batchId}",
+    "input": "{\"goalId\":\"g1\",\"batchId\":\"b1\",\"spaceId\":\"s1\"}",
+    "deliver": "持久化委托的根记录并保持旧版本可读。",
+    "steps": [
+      "沿用现有 Space、User、Thread 外键模式。",
+      "添加状态、版本、截止时间和唯一键。",
+      "写迁移和回读测试，失败时无孤立行。"
+    ],
+    "good": "重复批次键返回同一记录。",
+    "bad": "跨 Space 写入、过期时间倒置或空目标失败。",
+    "mutation": "删除唯一约束，重复插入测试必须转红。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T09:45",
+    "scheduled_end": "2026-12-28T10:30"
+  },
+  {
+    "id": "A03",
+    "milestone": "M0",
+    "area": "contracts",
+    "title": "定义任务状态机和拒绝原因码",
+    "minutes": 45,
+    "deps": [
+      "A01"
+    ],
+    "ref": "packages/contracts/src/ids.ts",
+    "symbol": "RunStatus",
+    "writes": [
+      "packages/contracts/src/super-agent/task-state.ts",
+      "packages/contracts/src/super-agent/task-state.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/task-state.test.ts",
+    "contract": "transitionTask(state, event) → state | ClientError",
+    "input": "{\"state\":\"ready\",\"event\":\"claim\"}",
+    "deliver": "让状态转换集中且可解释。",
+    "steps": [
+      "列出 planned、ready、running、waiting、succeeded、failed、cancelled。",
+      "为每个非法转换返回 ClientError 和原因码。",
+      "导出可序列化状态表。"
+    ],
+    "good": "所有合法边转移一次且原因码稳定。",
+    "bad": "running 直接到 succeeded 之外的非法事件被拒绝。",
+    "mutation": "放开 cancelled→running，故障用例必须失败。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T10:30",
+    "scheduled_end": "2026-12-28T11:15"
+  },
+  {
+    "id": "A04",
+    "milestone": "M1",
+    "area": "database",
+    "title": "为 Attempt 和 lease fence 增加存储契约",
+    "minutes": 45,
+    "deps": [
+      "A03"
+    ],
+    "ref": "packages/adapters/src/runs/lifecycle/run-attempt.ts",
+    "symbol": "claimRunAttempt",
+    "writes": [
+      "packages/db/src/super-agent/attempt-lease.ts",
+      "packages/db/src/super-agent/attempt-lease.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/attempt-lease.postgres.test.ts",
+    "contract": "claimAttempt(tx, runId, workerId) → AttemptLease | null",
+    "input": "{\"runId\":\"r1\",\"workerId\":\"w1\",\"fence\":3}",
+    "deliver": "复用现有 Run 认领语义并暴露 fence。",
+    "steps": [
+      "读取 claimRunAttempt 的 fence 行为。",
+      "写一次性认领和租约过期字段。",
+      "用两个 worker 并发验证只有一个成功。"
+    ],
+    "good": "第二个 worker 得到 null，旧 fence 不能续租。",
+    "bad": "停止中的 worker 或过期 fence 不能写 running。",
+    "mutation": "移除 fence 条件，并发测试必须发现双认领。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T11:15",
+    "scheduled_end": "2026-12-28T12:00"
+  },
+  {
+    "id": "A05",
+    "milestone": "M1",
+    "area": "contracts",
+    "title": "定义 Action 幂等键和请求摘要",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A03"
+    ],
+    "ref": "packages/adapter-kit/src/connector-errors.ts",
+    "symbol": "ConnectorError",
+    "writes": [
+      "packages/contracts/src/super-agent/action-key.ts",
+      "packages/contracts/src/super-agent/action-key.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/action-key.test.ts",
+    "contract": "makeActionKey(input) → {actionId, requestHash}",
+    "input": "{\"goalId\":\"g1\",\"taskId\":\"t1\",\"tool\":\"calendar.event.create\",\"args\":{\"x\":1}}",
+    "deliver": "固定外部动作身份和参数摘要。",
+    "steps": [
+      "规范化对象键顺序和 Unicode。",
+      "使用域、目标、动作序号组成 key。",
+      "拒绝超过大小限制的参数。"
+    ],
+    "good": "键顺序变化仍得到同一摘要。",
+    "bad": "改变任一业务字段会得到不同 key。",
+    "mutation": "删除排序步骤，同构对象测试必须转红。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T12:00",
+    "scheduled_end": "2026-12-28T12:45"
+  },
+  {
+    "id": "A06",
+    "milestone": "M1",
+    "area": "contracts",
+    "title": "定义统一错误和恢复分类",
+    "minutes": 45,
+    "deps": [
+      "A01"
+    ],
+    "ref": "apps/api/src/client-error-status.ts",
+    "symbol": "clientErrorStatus",
+    "writes": [
+      "packages/contracts/src/super-agent/errors.ts",
+      "packages/contracts/src/super-agent/errors.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/errors.test.ts",
+    "contract": "classifySuperAgentError(error) → ErrorEnvelope",
+    "input": "{\"kind\":\"permission\",\"code\":\"GOAL_REVOKED\"}",
+    "deliver": "让 API、worker、客户端共享错误语义。",
+    "steps": [
+      "映射权限、连接、沙箱、模型、未知效果。",
+      "保留 safeToRetry 和 userAction。",
+      "禁止将内部堆栈放入 envelope。"
+    ],
+    "good": "同类错误输出稳定 code 和可重试标记。",
+    "bad": "未知异常不泄露堆栈且 safeToRetry=False。",
+    "mutation": "把未知异常标成可重试，控制用例必须失败。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T12:45",
+    "scheduled_end": "2026-12-28T13:30"
+  },
+  {
+    "id": "A07",
+    "milestone": "M2",
+    "area": "database",
+    "title": "实现目标和成员授权查询",
+    "minutes": 45,
+    "deps": [
+      "A02",
+      "A06"
+    ],
+    "ref": "packages/auth/src/directory.ts",
+    "symbol": "directory",
+    "writes": [
+      "packages/db/src/super-agent/authorization.ts",
+      "packages/db/src/super-agent/authorization.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/authorization.postgres.test.ts",
+    "contract": "authorizeGoalRead(tx, actor, goalId) → Projection | ClientError",
+    "input": "{\"actorId\":\"u1\",\"goalId\":\"g1\",\"role\":\"member\"}",
+    "deliver": "服务端返回最小可见投影。",
+    "steps": [
+      "沿用组织、Space 成员检查。",
+      "在查询层过滤撤销和删除目标。",
+      "测试 owner、member、outsider 三种身份。"
+    ],
+    "good": "owner/member 读取同一脱敏投影。",
+    "bad": "outsider 和已撤销成员都得到 403。",
+    "mutation": "移除 revoked 条件，撤销用例必须转红。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T13:30",
+    "scheduled_end": "2026-12-28T14:15"
+  },
+  {
+    "id": "A08",
+    "milestone": "M2",
+    "area": "database",
+    "title": "实现状态投影和版本游标",
+    "minutes": 45,
+    "deps": [
+      "A07"
+    ],
+    "ref": "packages/contracts/src/repository.ts",
+    "symbol": "Repository",
+    "writes": [
+      "packages/db/src/super-agent/projection.ts",
+      "packages/db/src/super-agent/projection.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/projection.postgres.test.ts",
+    "contract": "readGoalProjection(tx, scope, cursor) → ProjectionPage",
+    "input": "{\"scope\":\"thread:t1\",\"cursor\":null}",
+    "deliver": "为三端提供可重读的共享投影。",
+    "steps": [
+      "按 seq 排序并返回 nextCursor。",
+      "只输出用户可见字段。",
+      "用删除和撤销夹具验证不泄露。"
+    ],
+    "good": "重复读取同一 cursor 稳定。",
+    "bad": "越权 cursor 或内部凭据字段被拒绝。",
+    "mutation": "把内部 providerToken 放进 projection，字段测试必须转红。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T14:15",
+    "scheduled_end": "2026-12-28T15:00"
+  },
+  {
+    "id": "A09",
+    "milestone": "M3",
+    "area": "contracts",
+    "title": "定义 provider-neutral capability descriptor",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A06"
+    ],
+    "ref": "packages/adapter-kit/src/registry.ts",
+    "symbol": "AdapterRegistry",
+    "writes": [
+      "packages/contracts/src/super-agent/capabilities.ts",
+      "packages/contracts/src/super-agent/capabilities.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/capabilities.test.ts",
+    "contract": "parseCapabilityDescriptor(value) → CapabilityDescriptor",
+    "input": "{\"family\":\"connector\",\"id\":\"open-connector\",\"enabled\":False,\"operations\":[\"calendar.event.read\"]}",
+    "deliver": "统一连接器、电脑、模型能力声明。",
+    "steps": [
+      "限制 family、id、operation 字符集。",
+      "记录 requiresApproval、readOnly、provider-neutral labels。",
+      "默认 enabled=False。"
+    ],
+    "good": "合法 descriptor 可序列化和展示标签。",
+    "bad": "缺 family、空 operation 或 enabled 默认 True 被拒绝。",
+    "mutation": "将默认 enabled 改成 True，默认关闭测试必须失败。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T15:00",
+    "scheduled_end": "2026-12-28T15:45"
+  },
+  {
+    "id": "A10",
+    "milestone": "M3",
+    "area": "database",
+    "title": "实现事务内 outbox 记录接口",
+    "minutes": 45,
+    "deps": [
+      "A02",
+      "A08"
+    ],
+    "ref": "packages/adapter-kit/src/background-jobs.ts",
+    "symbol": "createBackgroundJob",
+    "writes": [
+      "packages/db/src/super-agent/outbox.ts",
+      "packages/db/src/super-agent/outbox.postgres.test.ts"
+    ],
+    "test": "packages/db/src/super-agent/outbox.postgres.test.ts",
+    "contract": "appendOutboxIn(tx, event) → outboxId",
+    "input": "{\"topic\":\"thread:t1\",\"seq\":4,\"kind\":\"goal.changed\"}",
+    "deliver": "为提交后通知和恢复提供至少一次出箱。",
+    "steps": [
+      "用唯一 eventKey 去重。",
+      "在同一事务写业务行和 outbox。",
+      "失败事务验证无 outbox 残留。"
+    ],
+    "good": "重试相同 eventKey 返回原 id。",
+    "bad": "回滚不发布信号，跨 topic 不能读取。",
+    "mutation": "移除唯一索引，重复提交测试必须转红。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T15:45",
+    "scheduled_end": "2026-12-28T16:30"
+  },
+  {
+    "id": "A11",
+    "milestone": "M4",
+    "area": "contracts",
+    "title": "定义 API 输入输出和分页契约",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A06",
+      "A08"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "packages/contracts/src/super-agent/api.ts",
+      "packages/contracts/src/super-agent/api.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/api.test.ts",
+    "contract": "parseGoalCommand(input) → GoalCommand",
+    "input": "{\"text\":\"整理本周会议并发摘要\",\"threadId\":\"t1\"}",
+    "deliver": "让 web、desktop、mobile 调用同一契约。",
+    "steps": [
+      "限制正文大小和 thread scope。",
+      "区分 submit、approve、cancel、resume。",
+      "为游标和错误 envelope 写 schema。"
+    ],
+    "good": "相同输入跨客户端得到相同 schema。",
+    "bad": "缺 thread、超过大小或伪造 actor 被拒绝。",
+    "mutation": "删除 actor scope 校验，越权 fixture 必须失败。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T16:30",
+    "scheduled_end": "2026-12-28T17:15"
+  },
+  {
+    "id": "A12",
+    "milestone": "M7",
+    "area": "contracts",
+    "title": "发布领域契约和兼容性检查",
+    "minutes": 45,
+    "deps": [
+      "A01",
+      "A02",
+      "A03",
+      "A04",
+      "A05",
+      "A06",
+      "A07",
+      "A08",
+      "A09",
+      "A10",
+      "A11"
+    ],
+    "ref": "packages/contracts/src/index.ts",
+    "symbol": "index",
+    "writes": [
+      "packages/contracts/src/super-agent/index.ts",
+      "packages/contracts/src/super-agent/compatibility.test.ts",
+      "docs/super-agent/09-tasks/contracts-check.md"
+    ],
+    "test": "packages/contracts/src/super-agent/compatibility.test.ts",
+    "contract": "checkSuperAgentContracts() → pass | failures",
+    "input": "{\"previous\":\"current\",\"fixtures\":[\"goal\",\"action\",\"projection\"]}",
+    "deliver": "给十条开发线一个可执行的共享契约闸门。",
+    "steps": [
+      "导出 A01–A11 的入口。",
+      "生成 JSON fixture 并对旧版本字段做向后读取。",
+      "记录破坏性变化并让检查命令可在 CI 运行。"
+    ],
+    "good": "fixture 通过且旧 payload 仍可读取。",
+    "bad": "删除字段或改变 enum 时检查明确失败。",
+    "mutation": "跳过旧 payload 检查，兼容性突变必须漏出。",
+    "line": "A",
+    "owner": "Dev A",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "B01",
+    "milestone": "M0",
+    "area": "orchestration",
+    "title": "把用户消息创建 Goal 和 Batch",
+    "minutes": 45,
+    "deps": [
+      "A11"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "packages/adapters/src/super-agent/commands/create-goal.ts",
+      "packages/adapters/src/super-agent/commands/create-goal.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/commands/create-goal.test.ts",
+    "contract": "createGoalFromMessage(ctx, command) → GoalReceipt",
+    "input": "{\"threadId\":\"t1\",\"text\":\"调研三种方案并给结论\"}",
+    "deliver": "从单条消息建立长期委托入口。",
+    "steps": [
+      "调用 A 契约和授权。",
+      "在一个事务中写 Goal、Batch、初始 Task。",
+      "回传 receipt 而不是内部数据库行。"
+    ],
+    "good": "提交后可读取 active Goal 和一条 batch。",
+    "bad": "空文本、撤销线程或越权空间拒绝。",
+    "mutation": "拆成两个事务制造孤立 batch，事务测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "B02",
+    "milestone": "M0",
+    "area": "orchestration",
+    "title": "把自然语言意图转成受限计划请求",
+    "minutes": 45,
+    "deps": [
+      "B01",
+      "A09"
+    ],
+    "ref": "packages/page-kit/src/guide.prompt.ts",
+    "symbol": "guidePrompt",
+    "writes": [
+      "packages/adapters/src/super-agent/planning/plan-request.ts",
+      "packages/adapters/src/super-agent/planning/plan-request.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/planning/plan-request.test.ts",
+    "contract": "buildPlanRequest(goal, context) → PlanRequest",
+    "input": "{\"goal\":\"整理会议\",\"budget\":{\"minutes\":20},\"allowed\":[\"search\",\"read\"]}",
+    "deliver": "只产生可审查的计划请求。",
+    "steps": [
+      "把 per-run 数据放在动态段。",
+      "固定安全前缀和能力列表。",
+      "禁止模型直接提交外部动作。"
+    ],
+    "good": "计划请求包含目标、预算和能力白名单。",
+    "bad": "提示词注入不能扩大 allowed。",
+    "mutation": "把用户文本直接拼入系统规则，注入 fixture 必须转红。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T18:00",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "B03",
+    "milestone": "M1",
+    "area": "orchestration",
+    "title": "实现计划解析和结构化校验",
+    "minutes": 45,
+    "deps": [
+      "B02",
+      "A03"
+    ],
+    "ref": "packages/contracts/src/index.ts",
+    "symbol": "Entity",
+    "writes": [
+      "packages/adapters/src/super-agent/planning/plan-parser.ts",
+      "packages/adapters/src/super-agent/planning/plan-parser.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/planning/plan-parser.test.ts",
+    "contract": "parsePlan(output) → Plan | ClientError",
+    "input": "{\"steps\":[{\"title\":\"收集资料\",\"kind\":\"research\"}]}",
+    "deliver": "将模型输出转换为可执行计划。",
+    "steps": [
+      "使用 zod 或现有 schema，不信任自由文本。",
+      "限制步骤数量、深度和 tool family。",
+      "保留原始摘要用于审计。"
+    ],
+    "good": "合法计划按顺序返回并带稳定 stepId。",
+    "bad": "未知 tool、循环依赖、超过预算拒绝。",
+    "mutation": "删除循环检测，环形计划测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "B04",
+    "milestone": "M1",
+    "area": "orchestration",
+    "title": "实现计划审批门和用户确认投影",
+    "minutes": 45,
+    "deps": [
+      "B03",
+      "A09"
+    ],
+    "ref": "packages/adapter-kit/src/decisions.ts",
+    "symbol": "decisions",
+    "writes": [
+      "packages/adapters/src/super-agent/planning/approval-gate.ts",
+      "packages/adapters/src/super-agent/planning/approval-gate.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/planning/approval-gate.test.ts",
+    "contract": "evaluatePlanApproval(plan, policy) → approved | pending | denied",
+    "input": "{\"writes\":[\"calendar.event.create\"],\"policy\":\"confirm-writes\"}",
+    "deliver": "把危险步骤变成显式待确认项。",
+    "steps": [
+      "读取 capability.requiresApproval。",
+      "聚合最小权限交集。",
+      "输出可读卡片字段，隐藏内部键。"
+    ],
+    "good": "只读计划自动 approved，写操作 pending。",
+    "bad": "历史批准不能覆盖强制 confirm。",
+    "mutation": "用历史批准绕过强制 confirm，测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:15"
+  },
+  {
+    "id": "B05",
+    "milestone": "M2",
+    "area": "orchestration",
+    "title": "实现任务依赖图和可运行节点选择",
+    "minutes": 45,
+    "deps": [
+      "B03",
+      "A03"
+    ],
+    "ref": "packages/adapters/src/runs/executor/executor.ts",
+    "symbol": "parsePlan",
+    "writes": [
+      "packages/adapters/src/super-agent/orchestration/task-graph.ts",
+      "packages/adapters/src/super-agent/orchestration/task-graph.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/orchestration/task-graph.test.ts",
+    "contract": "readyTasks(graph, state) → TaskNode[]",
+    "input": "{\"nodes\":[{\"id\":\"a\",\"deps\":[]},{\"id\":\"b\",\"deps\":[\"a\"]}]}",
+    "deliver": "让并行研究与串行副作用可分别执行。",
+    "steps": [
+      "检测重复 id 和环。",
+      "按稳定排序返回所有 ready 节点。",
+      "不把未完成的外部动作标成 ready。"
+    ],
+    "good": "a ready 时返回 a，完成后返回 b。",
+    "bad": "未知依赖、环和 cancelled 前置阻止执行。",
+    "mutation": "忽略 cancelled 前置，阻断测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T20:15",
+    "scheduled_end": "2026-12-28T21:00"
+  },
+  {
+    "id": "B06",
+    "milestone": "M2",
+    "area": "orchestration",
+    "title": "实现子助手委派请求和返回摘要",
+    "minutes": 45,
+    "deps": [
+      "B05",
+      "A07"
+    ],
+    "ref": "packages/adapter-kit/src/agent-runtime.ts",
+    "symbol": "AgentRuntime",
+    "writes": [
+      "packages/adapters/src/super-agent/delegation/delegate.ts",
+      "packages/adapters/src/super-agent/delegation/delegate.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/delegation/delegate.test.ts",
+    "contract": "delegateTask(ctx, spec) → DelegationReceipt",
+    "input": "{\"taskId\":\"t1\",\"role\":\"researcher\",\"scope\":\"docs\",\"budget\":10}",
+    "deliver": "让主助手把独立工作交给受限子助手。",
+    "steps": [
+      "复制最小上下文，不共享隐藏凭据。",
+      "设置预算、deadline 和输出 schema。",
+      "失败返回结构化摘要给主任务。"
+    ],
+    "good": "子助手只能访问声明的 scope。",
+    "bad": "越权 scope、预算为零或返回超长文本被拒绝。",
+    "mutation": "删除 scope 检查，越权 fixture 必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T21:00",
+    "scheduled_end": "2026-12-28T21:45"
+  },
+  {
+    "id": "B07",
+    "milestone": "M3",
+    "area": "orchestration",
+    "title": "实现计划变更和用户追加要求",
+    "minutes": 45,
+    "deps": [
+      "B01",
+      "A10"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "createGoalFromMessage",
+    "writes": [
+      "packages/adapters/src/super-agent/commands/amend-goal.ts",
+      "packages/adapters/src/super-agent/commands/amend-goal.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/commands/amend-goal.test.ts",
+    "contract": "amendGoal(ctx, goalId, command) → GoalReceipt",
+    "input": "{\"goalId\":\"g1\",\"text\":\"再补充成本比较\"}",
+    "deliver": "支持同一协调助手持续接收新要求。",
+    "steps": [
+      "锁定 Goal 版本。",
+      "追加 batch，不修改已完成 action。",
+      "发送 content-free change signal。"
+    ],
+    "good": "追加产生新 batch 并保留旧历史。",
+    "bad": "已取消 Goal、旧版本命令或跨 Space 被拒绝。",
+    "mutation": "覆盖旧 batch 版本，历史回读测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T21:45",
+    "scheduled_end": "2026-12-28T22:30"
+  },
+  {
+    "id": "B08",
+    "milestone": "M4",
+    "area": "orchestration",
+    "title": "实现暂停、恢复和取消命令",
+    "minutes": 45,
+    "deps": [
+      "B07",
+      "A03",
+      "A08"
+    ],
+    "ref": "packages/adapters/src/runs/lifecycle/run-attempt.ts",
+    "symbol": "claimRunAttempt",
+    "writes": [
+      "packages/adapters/src/super-agent/commands/control-goal.ts",
+      "packages/adapters/src/super-agent/commands/control-goal.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/commands/control-goal.test.ts",
+    "contract": "controlGoal(ctx, command) → GoalStatus",
+    "input": "{\"goalId\":\"g1\",\"command\":\"pause\"}",
+    "deliver": "让用户控制长期任务而不杀死历史。",
+    "steps": [
+      "用状态机执行 pause、resume、cancel。",
+      "取消时冻结未开始任务，保留 uncertain action。",
+      "写恢复事件和最新投影。"
+    ],
+    "good": "pause 后无新 task 被 claim，resume 后恢复 ready。",
+    "bad": "cancel 后重复 resume 被拒绝。",
+    "mutation": "允许 cancelled→running，状态机测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T22:30",
+    "scheduled_end": "2026-12-28T23:15"
+  },
+  {
+    "id": "B09",
+    "milestone": "M5",
+    "area": "orchestration",
+    "title": "实现预算分配和超限降级策略",
+    "minutes": 45,
+    "deps": [
+      "B03",
+      "A05",
+      "A06"
+    ],
+    "ref": "packages/adapter-kit/src/background-jobs.ts",
+    "symbol": "createBackgroundJob",
+    "writes": [
+      "packages/adapters/src/super-agent/orchestration/budget.ts",
+      "packages/adapters/src/super-agent/orchestration/budget.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/orchestration/budget.test.ts",
+    "contract": "allocateBudget(goal, usage) → BudgetDecision",
+    "input": "{\"limit\":100,\"used\":90,\"next\":20}",
+    "deliver": "在计划和执行之间守住成本边界。",
+    "steps": [
+      "分别计算模型、沙箱、连接器预算。",
+      "超限时返回 wait、ask 或 deny。",
+      "记录决定版本。"
+    ],
+    "good": "剩余 10 时申请 20 进入 ask。",
+    "bad": "负数 usage、绕过分类或超限继续写入被拒绝。",
+    "mutation": "删除 connector bucket，写操作超限测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-28T23:15",
+    "scheduled_end": "2026-12-29T00:00"
+  },
+  {
+    "id": "B10",
+    "milestone": "M6",
+    "area": "orchestration",
+    "title": "把计划结果投影为 Mira 风格详情卡",
+    "minutes": 45,
+    "deps": [
+      "B05",
+      "B08",
+      "A08"
+    ],
+    "ref": "packages/contracts/src/index.ts",
+    "symbol": "parseGoalCommand",
+    "writes": [
+      "packages/adapters/src/super-agent/projections/plan-card.ts",
+      "packages/adapters/src/super-agent/projections/plan-card.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/projections/plan-card.test.ts",
+    "contract": "buildPlanCard(plan, state) → PlanCard",
+    "input": "{\"title\":\"本周会议摘要\",\"progress\":2,\"total\":5}",
+    "deliver": "为聊天界面提供可收起的步骤卡。",
+    "steps": [
+      "只输出用户文案和状态。",
+      "对 pending approval 显示行动按钮描述。",
+      "按重要性排序步骤。"
+    ],
+    "good": "卡片能显示进度、下一步和阻塞原因。",
+    "bad": "原始 task id、token 或 provider 名称不出现。",
+    "mutation": "把 task id 直接渲染，隐私字段测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-29T00:00",
+    "scheduled_end": "2026-12-29T00:45"
+  },
+  {
+    "id": "B11",
+    "milestone": "M7",
+    "area": "orchestration",
+    "title": "端到端验证单助手协调四类任务",
+    "minutes": 45,
+    "deps": [
+      "B04",
+      "B06",
+      "B09",
+      "B10"
+    ],
+    "ref": "packages/testkit/src/evals/cases.ts",
+    "symbol": "runFlow",
+    "writes": [
+      "packages/testkit/src/super-agent/flows/coordination.test.ts",
+      "docs/super-agent/11-acceptance/coordination.md"
+    ],
+    "test": "packages/testkit/src/super-agent/flows/coordination.test.ts",
+    "contract": "runCoordinationFlow(fixture) → Evidence",
+    "input": "{\"input\":\"查资料、比较、请示后发送\",\"approvals\":[\"calendar.event.create\"]}",
+    "deliver": "证明一个助手可安排研究、澄清、审批和交付。",
+    "steps": [
+      "用固定替身模型。",
+      "收集外部效果计数、审批卡和最终投影。",
+      "记录一次失败恢复。"
+    ],
+    "good": "四种分支均有证据且外部写入一次。",
+    "bad": "缺批准、重复恢复或撤权仍写入则失败。",
+    "mutation": "把外部效果计数改为日志计数，接收端副作用测试必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-29T00:45",
+    "scheduled_end": "2026-12-29T01:30"
+  },
+  {
+    "id": "B12",
+    "milestone": "M7",
+    "area": "orchestration",
+    "title": "发布编排操作手册和回滚开关",
+    "minutes": 45,
+    "deps": [
+      "B11",
+      "A12"
+    ],
+    "ref": "apps/api/src/env.ts",
+    "symbol": "env",
+    "writes": [
+      "docs/super-agent/10-plan/orchestration-rollout.md",
+      "packages/adapters/src/super-agent/orchestration/rollout.ts",
+      "packages/adapters/src/super-agent/orchestration/rollout.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/orchestration/rollout.test.ts",
+    "contract": "evaluateOrchestrationRollout(config) → enabled | blocked",
+    "input": "{\"config\":{\"goalWrites\":False,\"readOnly\":True}}",
+    "deliver": "让新编排默认关闭并能逐步放量。",
+    "steps": [
+      "声明只读、审批、写操作三个独立开关。",
+      "禁止 provider-specific 环境变量。",
+      "写回滚到旧消息路径的条件。"
+    ],
+    "good": "默认配置 blocked，显式审查后只读 enabled。",
+    "bad": "缺少证据或写开关误开时 blocked。",
+    "mutation": "把默认 goalWrites 改 True，默认关闭用例必须失败。",
+    "line": "B",
+    "owner": "Dev B",
+    "scheduled_start": "2026-12-29T01:30",
+    "scheduled_end": "2026-12-29T02:15"
+  },
+  {
+    "id": "C01",
+    "milestone": "M0",
+    "area": "runtime",
+    "title": "定义受限 Mastra bridge 输入输出",
+    "minutes": 45,
+    "deps": [
+      "A09",
+      "A11"
+    ],
+    "ref": "packages/adapter-kit/src/agent-runtime.ts",
+    "symbol": "AgentRuntime",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/mastra-bridge.ts",
+      "packages/adapters/src/super-agent/runtime/mastra-bridge.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/mastra-bridge.test.ts",
+    "contract": "runMastraBridge(input) → CandidateOutput",
+    "input": "{\"version\":\"1.91.0\",\"tools\":[\"search\"],\"maxSteps\":3}",
+    "deliver": "让 Mastra 只在一次 Run 内生成候选计划。",
+    "steps": [
+      "固定 @mastra/core 版本。",
+      "输入只含授权能力和预算。",
+      "输出必须通过 A 契约。"
+    ],
+    "good": "bridge 输出可解析候选且无持久状态。",
+    "bad": "bridge 试图写数据库或未知 tool 被拒绝。",
+    "mutation": "绕过 parser 直接返回工具调用，边界测试必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "C02",
+    "milestone": "M0",
+    "area": "runtime",
+    "title": "实现一次 Run 的上下文组装",
+    "minutes": 45,
+    "deps": [
+      "C01",
+      "A08"
+    ],
+    "ref": "packages/adapters/src/runs/assembly/run-assembly.ts",
+    "symbol": "runAssembly",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/run-context.ts",
+      "packages/adapters/src/super-agent/runtime/run-context.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/run-context.test.ts",
+    "contract": "buildSuperAgentRunContext(runId) → Context",
+    "input": "{\"runId\":\"r1\",\"goalId\":\"g1\",\"maxTokens\":4000}",
+    "deliver": "复用现有 run assembly，不引入第二套 executor。",
+    "steps": [
+      "读取最小 projection、memory 摘要和能力 descriptor。",
+      "为每次 Run 重新计算动态段。",
+      "不将全量历史放入 prompt。"
+    ],
+    "good": "上下文包含目标、当前任务和预算。",
+    "bad": "跨 Goal、已撤销资料或超 token 上限被拒绝。",
+    "mutation": "删除 token 截断，超长 fixture 必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T18:00",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "C03",
+    "milestone": "M1",
+    "area": "runtime",
+    "title": "把模型工具调用转换为候选 Action",
+    "minutes": 45,
+    "deps": [
+      "C02",
+      "A05"
+    ],
+    "ref": "packages/adapters/src/runs/tools/run-tools.ts",
+    "symbol": "RunContext",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/action-candidate.ts",
+      "packages/adapters/src/super-agent/runtime/action-candidate.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/action-candidate.test.ts",
+    "contract": "toActionCandidate(call, context) → CandidateAction",
+    "input": "{\"tool\":\"calendar.event.create\",\"args\":{\"title\":\"评审\"}}",
+    "deliver": "在模型边界校验结构化工具调用。",
+    "steps": [
+      "解析工具名、参数、scope 和 requiresApproval。",
+      "生成 A05 action key。",
+      "不执行副作用。"
+    ],
+    "good": "同一 call 得到稳定 candidate。",
+    "bad": "未知工具、跨 scope 参数和缺字段拒绝。",
+    "mutation": "把未知工具降级成通用执行，测试必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "C04",
+    "milestone": "M1",
+    "area": "runtime",
+    "title": "实现 Mastra workflow 的非持久恢复包装",
+    "minutes": 45,
+    "deps": [
+      "C03",
+      "A05",
+      "A10"
+    ],
+    "ref": "packages/adapter-kit/src/agent-runtime.ts",
+    "symbol": "runMastraBridge",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/mastra-runner.ts",
+      "packages/adapters/src/super-agent/runtime/mastra-runner.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/mastra-runner.test.ts",
+    "contract": "executeMastraStep(input, checkpoint) → CandidateOutput",
+    "input": "{\"checkpoint\":{\"step\":1},\"failure\":\"after-tool-effect\"}",
+    "deliver": "证明恢复状态属于 Rakazo Attempt 而非 Mastra。",
+    "steps": [
+      "在工具前保存 candidate。",
+      "故障后由稳定 action receipt 查重。",
+      "只允许同一 Run 重算。"
+    ],
+    "good": "恢复后外部效果计数为一次。",
+    "bad": "Mastra 内存状态丢失时不能重新写外部动作。",
+    "mutation": "移除查 receipt，注入故障测试必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:15"
+  },
+  {
+    "id": "C05",
+    "milestone": "M2",
+    "area": "runtime",
+    "title": "实现委派子助手的 runtime adapter",
+    "minutes": 45,
+    "deps": [
+      "C02",
+      "B06"
+    ],
+    "ref": "packages/adapter-kit/src/agent-runtime.ts",
+    "symbol": "AgentRuntime",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/delegation-runtime.ts",
+      "packages/adapters/src/super-agent/runtime/delegation-runtime.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/delegation-runtime.test.ts",
+    "contract": "runDelegatedAgent(spec) → DelegatedResult",
+    "input": "{\"role\":\"researcher\",\"allowed\":\"docs\",\"deadlineMs\":2000}",
+    "deliver": "把子助手作为受限短 Run。",
+    "steps": [
+      "为子 Run 生成独立 runId。",
+      "继承 scope 和预算，禁止凭据继承。",
+      "输出摘要和 evidenceRefs。"
+    ],
+    "good": "子助手结束后主 Run 收到一条摘要。",
+    "bad": "子助手不能创建外部 Action 或修改 Goal。",
+    "mutation": "给子助手写工具，安全测试必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T21:45",
+    "scheduled_end": "2026-12-28T22:30"
+  },
+  {
+    "id": "C06",
+    "milestone": "M2",
+    "area": "runtime",
+    "title": "实现模型输出的澄清判定接口",
+    "minutes": 45,
+    "deps": [
+      "C03",
+      "A06"
+    ],
+    "ref": "packages/testkit/src/evals/cases.ts",
+    "symbol": "check",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/clarification.ts",
+      "packages/adapters/src/super-agent/runtime/clarification.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/clarification.test.ts",
+    "contract": "classifyNeedForClarification(output) → direct | ask | proceed",
+    "input": "{\"output\":\"请问使用哪个时区？\",\"missing\":[\"timezone\"]}",
+    "deliver": "保留小模型不可靠时的显式澄清分支。",
+    "steps": [
+      "只依据结构化 missing fields 和 policy。",
+      "不使用用户短语 regex。",
+      "生成可回答的澄清卡。"
+    ],
+    "good": "缺少必填字段时 ask。",
+    "bad": "模型说“可以”但 policy 缺字段仍 ask。",
+    "mutation": "用字符串匹配替代 policy，反例必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T22:30",
+    "scheduled_end": "2026-12-28T23:15"
+  },
+  {
+    "id": "C07",
+    "milestone": "M3",
+    "area": "runtime",
+    "title": "实现工具描述和 prompt 文件约束",
+    "minutes": 45,
+    "deps": [
+      "C01",
+      "C02"
+    ],
+    "ref": "docs/prompts.md",
+    "symbol": "prompts",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/super-agent.prompt.ts",
+      "packages/adapters/src/super-agent/runtime/super-agent.tool-definition.ts",
+      "packages/adapters/src/super-agent/runtime/prompt-lint.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/prompt-lint.test.ts",
+    "contract": "lintSuperAgentPrompts(files) → Report",
+    "input": "{\"files\":[\"super-agent.prompt.ts\",\"super-agent.tool-definition.ts\"]}",
+    "deliver": "把模型-facing 文本集中到约定文件。",
+    "steps": [
+      "检查 prompt 与 tool definition 后缀。",
+      "拒绝将 per-run 数据写进缓存前缀。",
+      "输出可定位错误。"
+    ],
+    "good": "合规文件通过，动态数据被发现时失败。",
+    "bad": "散落在 tsx 或 router 的 prompt 被拒绝。",
+    "mutation": "关闭路径检查，违规文件 fixture 必须转红。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-28T23:15",
+    "scheduled_end": "2026-12-29T00:00"
+  },
+  {
+    "id": "C08",
+    "milestone": "M4",
+    "area": "runtime",
+    "title": "实现模型失败分类与重试建议",
+    "minutes": 45,
+    "deps": [
+      "A06",
+      "C01"
+    ],
+    "ref": "packages/contracts/src/runs/runs.ts",
+    "symbol": "providerRateLimitResetAt",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/model-failure.ts",
+      "packages/adapters/src/super-agent/runtime/model-failure.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/model-failure.test.ts",
+    "contract": "classifyModelFailure(error) → RetryDecision",
+    "input": "{\"message\":\"429 retry-after: 30\"}",
+    "deliver": "复用现有 provider error 语义。",
+    "steps": [
+      "区分 rate、quota、context、output。",
+      "返回 retryAt 和用户可见文案 key。",
+      "未知失败不自动重试。"
+    ],
+    "good": "429 返回延迟建议，context 返回 ask。",
+    "bad": "未知异常或撤权错误不 retry。",
+    "mutation": "把 auth 归为 rate，凭据测试必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-29T00:00",
+    "scheduled_end": "2026-12-29T00:45"
+  },
+  {
+    "id": "C09",
+    "milestone": "M5",
+    "area": "runtime",
+    "title": "实现运行时能力路由和默认关闭",
+    "minutes": 45,
+    "deps": [
+      "A09",
+      "H01",
+      "G01"
+    ],
+    "ref": "packages/adapter-kit/src/registry.ts",
+    "symbol": "AdapterRegistry",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/capability-router.ts",
+      "packages/adapters/src/super-agent/runtime/capability-router.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/capability-router.test.ts",
+    "contract": "routeCapability(descriptor, request) → Adapter | ClientError",
+    "input": "{\"family\":\"connector\",\"id\":\"open-connector\",\"enabled\":False}",
+    "deliver": "运行时只选择已启用且匹配的 provider-neutral capability。",
+    "steps": [
+      "读取 descriptor。",
+      "检查 enabled、scope 和 approval。",
+      "未启用时返回明确错误。"
+    ],
+    "good": "已启用只读能力路由到 adapter。",
+    "bad": "默认关闭、未知 family、越权 scope 拒绝。",
+    "mutation": "默认返回第一个 adapter，关闭用例必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-29T00:45",
+    "scheduled_end": "2026-12-29T01:30"
+  },
+  {
+    "id": "C10",
+    "milestone": "M6",
+    "area": "runtime",
+    "title": "实现 Run 级 event sink 到 AG-UI mapper",
+    "minutes": 45,
+    "deps": [
+      "C03",
+      "E01"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/adapters/src/super-agent/runtime/agui-mapper.ts",
+      "packages/adapters/src/super-agent/runtime/agui-mapper.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/agui-mapper.test.ts",
+    "contract": "mapRunEvent(event) → AgUiEvent",
+    "input": "{\"type\":\"tool_call\",\"tool\":\"search\",\"status\":\"started\"}",
+    "deliver": "让 runtime 事件可被 AG-UI 传输。",
+    "steps": [
+      "映射 text、tool、approval、error、done。",
+      "保持 eventId 和 sequence。",
+      "拒绝越权正文。"
+    ],
+    "good": "同一 event 映射稳定且含 sequence。",
+    "bad": "重复 id 或内部 token 不可输出。",
+    "mutation": "删掉 sequence 检查，乱序 fixture 必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-29T01:30",
+    "scheduled_end": "2026-12-29T02:15"
+  },
+  {
+    "id": "C11",
+    "milestone": "M7",
+    "area": "runtime",
+    "title": "验证 Mastra 与 Rakazo 恢复边界",
+    "minutes": 45,
+    "deps": [
+      "C04",
+      "C10",
+      "A10"
+    ],
+    "ref": "docs/super-agent/07-experiments/bridge/mastra.mjs",
+    "symbol": "runMastraBridge",
+    "writes": [
+      "packages/testkit/src/super-agent/flows/mastra-recovery.ts",
+      "packages/testkit/src/super-agent/flows/mastra-recovery.test.ts",
+      "docs/super-agent/11-acceptance/mastra-recovery.md"
+    ],
+    "test": "packages/testkit/src/super-agent/flows/mastra-recovery.test.ts",
+    "contract": "runMastraRecovery(fixture) → Evidence",
+    "input": "{\"failurePoint\":\"after-effect\",\"effectCount\":1}",
+    "deliver": "把已测实验升级成可重复验收。",
+    "steps": [
+      "运行 Mastra memory failure 和 Rakazo receipt recovery。",
+      "记录两者的副作用计数。",
+      "标注跨进程生产恢复未验证。"
+    ],
+    "good": "Rakazo 路径一次效果，Mastra 直接路径可能两次并被记录。",
+    "bad": "把内存替身证据写成生产保证则验收失败。",
+    "mutation": "改成只检查日志，不检查接收端计数，mutation 必须转红。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-29T02:15",
+    "scheduled_end": "2026-12-29T03:00"
+  },
+  {
+    "id": "C12",
+    "milestone": "M7",
+    "area": "runtime",
+    "title": "发布 Agent Runtime 接入闸门",
+    "minutes": 45,
+    "deps": [
+      "C11",
+      "A12"
+    ],
+    "ref": "packages/adapters/src/runs/executor/executor.ts",
+    "symbol": "execute",
+    "writes": [
+      "docs/super-agent/10-plan/runtime-rollout.md",
+      "packages/adapters/src/super-agent/runtime/rollout.ts",
+      "packages/adapters/src/super-agent/runtime/rollout.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/runtime/rollout.test.ts",
+    "contract": "evaluateRuntimeRollout(evidence) → enabled | blocked",
+    "input": "{\"mastra\":\"1.91.0\",\"agui\":\"1.0.7\",\"receiptRecovery\":True}",
+    "deliver": "用证据控制 runtime 放量。",
+    "steps": [
+      "聚合 C01–C11 结果。",
+      "默认只读和人工批准。",
+      "缺正式跨进程证据保持 blocked。"
+    ],
+    "good": "全部本地探针通过时生成待验收清单。",
+    "bad": "版本漂移、缺 receipt 或缺权限证据阻止启用。",
+    "mutation": "忽略版本字段，漂移 fixture 必须失败。",
+    "line": "C",
+    "owner": "Dev C",
+    "scheduled_start": "2026-12-29T03:00",
+    "scheduled_end": "2026-12-29T03:45"
+  },
+  {
+    "id": "D01",
+    "milestone": "M0",
+    "area": "execution",
+    "title": "把短任务接入现有 executor",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/adapters/src/runs/executor/executor.ts",
+    "symbol": "execute",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/task-executor.ts",
+      "packages/adapters/src/super-agent/execution/task-executor.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/task-executor.test.ts",
+    "contract": "executeTask(run, task) → AttemptReceipt",
+    "input": {
+      "runId": "r1",
+      "taskId": "t1"
+    },
+    "deliver": "复用现有 Run 执行器执行一个 task。",
+    "steps": [
+      "调用 claimRunAttempt。",
+      "在 task 完成前不发布 done。",
+      "保留 attempt receipt。"
+    ],
+    "good": "成功 task 产生一次 attempt。",
+    "bad": "停止信号或撤权不产生外部动作。",
+    "mutation": "绕过 claim 直接执行，双 worker 测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:45"
+  },
+  {
+    "id": "D02",
+    "milestone": "M0",
+    "area": "execution",
+    "title": "实现租约心跳和失联接管",
+    "minutes": 45,
+    "deps": [
+      "D01",
+      "A10"
+    ],
+    "ref": "packages/adapters/src/runs/lifecycle/run-attempt.ts",
+    "symbol": "claimRunAttempt",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/lease.ts",
+      "packages/adapters/src/super-agent/execution/lease.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/lease.test.ts",
+    "contract": "renewOrTakeoverLease(tx, lease) → renewed | takeover",
+    "input": {
+      "leaseMs": 30000,
+      "workerA": "w1",
+      "workerB": "w2"
+    },
+    "deliver": "避免 worker 失联后永久阻塞。",
+    "steps": [
+      "按 fence 更新 expiresAt。",
+      "旧 owner 只能被新 fence 接管。",
+      "记录 takeover reason。"
+    ],
+    "good": "过期 lease 可由新 worker 接管。",
+    "bad": "未过期 lease 不能被抢占。",
+    "mutation": "去掉 expiresAt 条件，抢占测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T16:30",
+    "scheduled_end": "2026-12-28T17:15"
+  },
+  {
+    "id": "D03",
+    "milestone": "M1",
+    "area": "execution",
+    "title": "实现后台备份 job 的同事务登记",
+    "minutes": 45,
+    "deps": [
+      "D02"
+    ],
+    "ref": "packages/adapter-kit/src/background-jobs.ts",
+    "symbol": "createBackgroundJob",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/backup-job.ts",
+      "packages/adapters/src/super-agent/execution/backup-job.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/backup-job.test.ts",
+    "contract": "scheduleBackupIn(tx, task, timeout) → jobId",
+    "input": {
+      "attemptTimeoutMs": 10000,
+      "marginMs": 5000
+    },
+    "deliver": "让崩溃后有耐久恢复入口。",
+    "steps": [
+      "run-at 为 timeout+margin。",
+      "成功后删除 keyed job。",
+      "失败 move 到 now。"
+    ],
+    "good": "提交后可见唯一 backup job。",
+    "bad": "回滚无 job，成功重复删除安全。",
+    "mutation": "用随机 job key，重复恢复会产生两条，测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "D04",
+    "milestone": "M1",
+    "area": "execution",
+    "title": "实现取消传播和安全停止",
+    "minutes": 45,
+    "deps": [
+      "D03",
+      "A10"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/cancel.ts",
+      "packages/adapters/src/super-agent/execution/cancel.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/cancel.test.ts",
+    "contract": "cancelTask(ctx, taskId) → CancelReceipt",
+    "input": {
+      "taskId": "t1",
+      "reason": "user_cancel"
+    },
+    "deliver": "让取消在 API、worker、沙箱之间可观察。",
+    "steps": [
+      "写 cancelled 状态和 signal。",
+      "等待当前安全点。",
+      "不撤销已完成 Action。"
+    ],
+    "good": "queued task 立即 cancelled，running task 安全收尾。",
+    "bad": "取消后新工具调用被拒绝。",
+    "mutation": "在工具边界不查 signal，mutation 必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T18:00",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "D05",
+    "milestone": "M2",
+    "area": "execution",
+    "title": "实现 Action dispatch 和 receipt 查单",
+    "minutes": 45,
+    "deps": [
+      "D04"
+    ],
+    "ref": "packages/adapters/src/runs/tools/run-tools.ts",
+    "symbol": "RunContext",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/action-dispatch.ts",
+      "packages/adapters/src/super-agent/execution/action-dispatch.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/action-dispatch.test.ts",
+    "contract": "dispatchAction(action) → Receipt",
+    "input": {
+      "actionId": "a1",
+      "connector": "fixture",
+      "idempotencyKey": "a1"
+    },
+    "deliver": "把外部副作用集中到服务端派发器。",
+    "steps": [
+      "先查 receipt。",
+      "无 receipt 才调用 adapter。",
+      "写入结果和 raw evidence 引用。"
+    ],
+    "good": "重复调用 adapter 次数为一次。",
+    "bad": "不同参数复用同 actionId 被拒绝。",
+    "mutation": "跳过查 receipt，恢复测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "D06",
+    "milestone": "M2",
+    "area": "execution",
+    "title": "实现 uncertain 状态和查证流程",
+    "minutes": 45,
+    "deps": [
+      "D05"
+    ],
+    "ref": "packages/adapter-kit/src/connector-errors.ts",
+    "symbol": "ConnectorError",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/uncertain.ts",
+      "packages/adapters/src/super-agent/execution/uncertain.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/uncertain.test.ts",
+    "contract": "resolveUncertain(action, evidence) → resolved | uncertain",
+    "input": {
+      "actionId": "a1",
+      "receipt": "missing"
+    },
+    "deliver": "防止回执丢失时盲目重发。",
+    "steps": [
+      "先查供应商回执。",
+      "查不到且无幂等能力则保留 uncertain。",
+      "生成用户核对卡。"
+    ],
+    "good": "可靠回执将 action resolved。",
+    "bad": "只见 timeout 不能标 succeeded。",
+    "mutation": "把 timeout 当成功，控制测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:15"
+  },
+  {
+    "id": "D07",
+    "milestone": "M3",
+    "area": "execution",
+    "title": "实现重试预算和退避",
+    "minutes": 45,
+    "deps": [
+      "D06",
+      "A10"
+    ],
+    "ref": "packages/adapters/src/runs/executor/executor.ts",
+    "symbol": "execute",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/retry.ts",
+      "packages/adapters/src/super-agent/execution/retry.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/retry.test.ts",
+    "contract": "nextAttempt(policy, history) → retry | stop",
+    "input": {
+      "attempts": 2,
+      "kind": "rate"
+    },
+    "deliver": "为模型、连接器、沙箱分开控制重试。",
+    "steps": [
+      "使用错误分类和 resetAt。",
+      "指数退避有上限。",
+      "外部写入没有稳定幂等时 stop。"
+    ],
+    "good": "rate 可在预算内 retry。",
+    "bad": "permission、uncertain write、cancelled 不 retry。",
+    "mutation": "把 uncertain write 归 retry，测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T20:15",
+    "scheduled_end": "2026-12-28T21:00"
+  },
+  {
+    "id": "D08",
+    "milestone": "M4",
+    "area": "execution",
+    "title": "实现恢复扫描和无轮询唤醒",
+    "minutes": 45,
+    "deps": [
+      "D07"
+    ],
+    "ref": "apps/worker/src/index.ts",
+    "symbol": "worker",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/recovery-scan.ts",
+      "packages/adapters/src/super-agent/execution/recovery-scan.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/recovery-scan.test.ts",
+    "contract": "recoverDueWork(tx, asOf) → RecoveryBatch",
+    "input": {
+      "asOf": "2026-12-24T10:00:00Z"
+    },
+    "deliver": "为重启和迟到工作提供慢速安全网。",
+    "steps": [
+      "扫描 lease 到期和 backup job。",
+      "用数据库锁防双恢复。",
+      "提交后发布 content-free signal。"
+    ],
+    "good": "每个 task 只被恢复一次。",
+    "bad": "未来 job 不被提前执行，已取消不恢复。",
+    "mutation": "移除状态过滤，cancelled fixture 必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T21:00",
+    "scheduled_end": "2026-12-28T21:45"
+  },
+  {
+    "id": "D09",
+    "milestone": "M5",
+    "area": "execution",
+    "title": "实现预算和并发限制",
+    "minutes": 45,
+    "deps": [
+      "D08"
+    ],
+    "ref": "packages/adapter-kit/src/background-jobs.ts",
+    "symbol": "allocateBudget",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/limits.ts",
+      "packages/adapters/src/super-agent/execution/limits.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/limits.test.ts",
+    "contract": "acquireExecutionLimit(resource, scope) → permit | denied",
+    "input": {
+      "resource": "cubesandbox",
+      "scope": "goal:g1",
+      "limit": 2
+    },
+    "deliver": "只限制具体资源，不阻塞整个进程。",
+    "steps": [
+      "按 resource key 计数。",
+      "跨进程使用事务或 lease。",
+      "释放必须幂等。"
+    ],
+    "good": "第三个同资源请求 denied。",
+    "bad": "另一资源仍可运行，释放后可重试。",
+    "mutation": "改成全局锁，独立资源测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T21:45",
+    "scheduled_end": "2026-12-28T22:30"
+  },
+  {
+    "id": "D10",
+    "milestone": "M6",
+    "area": "execution",
+    "title": "实现执行日志和审计字段",
+    "minutes": 45,
+    "deps": [
+      "D09"
+    ],
+    "ref": "packages/logging/src/bounded-event.ts",
+    "symbol": "boundedEvent",
+    "writes": [
+      "packages/adapters/src/super-agent/execution/audit.ts",
+      "packages/adapters/src/super-agent/execution/audit.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/execution/audit.test.ts",
+    "contract": "recordExecutionEvent(event) → void",
+    "input": {
+      "actionId": "a1",
+      "kind": "started"
+    },
+    "deliver": "保留可查的生命周期证据且不写秘密。",
+    "steps": [
+      "限制字段大小。",
+      "hash 外部正文。",
+      "关联 goal、task、run、attempt。"
+    ],
+    "good": "审计事件可按 actionId 查回。",
+    "bad": "token、cookie、原始文件内容不落日志。",
+    "mutation": "把 token 原文写入事件，敏感字段测试必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T22:30",
+    "scheduled_end": "2026-12-28T23:15"
+  },
+  {
+    "id": "D11",
+    "milestone": "M7",
+    "area": "execution",
+    "title": "做崩溃、重启和接管联合验收",
+    "minutes": 45,
+    "deps": [
+      "D10"
+    ],
+    "ref": "docs/super-agent/always-on/lab/verify.mjs",
+    "symbol": "verify",
+    "writes": [
+      "packages/testkit/src/super-agent/flows/recovery.ts",
+      "packages/testkit/src/super-agent/flows/recovery.test.ts",
+      "docs/super-agent/11-acceptance/recovery.md"
+    ],
+    "test": "packages/testkit/src/super-agent/flows/recovery.test.ts",
+    "contract": "runRecoveryFlow(fixture) → Evidence",
+    "input": {
+      "failurePoints": [
+        "after-claim",
+        "after-action",
+        "after-commit"
+      ]
+    },
+    "deliver": "把 D01–D11 组合为可重复故障验收。",
+    "steps": [
+      "注入三个故障点。",
+      "统计外部效果和 claim 数。",
+      "回读最终投影与 uncertain。"
+    ],
+    "good": "恢复后每个 action 最多一次效果。",
+    "bad": "双 claim、盲目重发或丢失审计则失败。",
+    "mutation": "只断言最终状态，不统计效果计数，mutation 必须失败。",
+    "line": "D",
+    "owner": "Dev D",
+    "scheduled_start": "2026-12-28T23:15",
+    "scheduled_end": "2026-12-29T00:00"
+  },
+  {
+    "id": "E01",
+    "milestone": "M0",
+    "area": "events",
+    "title": "定义 AG-UI 事件 envelope",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/contracts/src/super-agent/events.ts",
+      "packages/contracts/src/super-agent/events.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/events.test.ts",
+    "contract": "parseAgUiEvent(value) → AgUiEvent",
+    "input": {
+      "type": "text",
+      "eventId": "e1",
+      "seq": 1
+    },
+    "deliver": "统一 runtime 到三端的事件契约。",
+    "steps": [
+      "定义 text、tool、approval、error、done。",
+      "包含 eventId、seq、scope。",
+      "禁止正文外泄到 signal。"
+    ],
+    "good": "合法事件可序列化。",
+    "bad": "缺 seq、未知 scope 或超长正文拒绝。",
+    "mutation": "把 eventId 改可选，重复事件测试必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:45"
+  },
+  {
+    "id": "E02",
+    "milestone": "M1",
+    "area": "events",
+    "title": "实现 SSE/AG-UI 事件流桥",
+    "minutes": 45,
+    "deps": [
+      "E01",
+      "A10"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "apps/api/src/super-agent/agui-stream.ts",
+      "apps/api/src/super-agent/agui-stream.test.ts"
+    ],
+    "test": "apps/api/src/super-agent/agui-stream.test.ts",
+    "contract": "streamGoalEvents(ctx, goalId) → AsyncIterable<AgUiEvent>",
+    "input": {
+      "goalId": "g1",
+      "transport": "sse"
+    },
+    "deliver": "把服务端事件流映射为 AG-UI。",
+    "steps": [
+      "订阅窄 topic。",
+      "按 seq 写事件。",
+      "断开时释放订阅。"
+    ],
+    "good": "客户端收到完整 SSE 顺序。",
+    "bad": "越权 goal、重复连接泄漏或内部字段失败。",
+    "mutation": "移除 scope 校验，越权 stream 测试必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T16:30",
+    "scheduled_end": "2026-12-28T17:15"
+  },
+  {
+    "id": "E03",
+    "milestone": "M2",
+    "area": "events",
+    "title": "实现 content-free change signal",
+    "minutes": 45,
+    "deps": [
+      "E02",
+      "E01"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/adapters/src/super-agent/events/change-signal.ts",
+      "packages/adapters/src/super-agent/events/change-signal.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/change-signal.test.ts",
+    "contract": "publishGoalChanged(scope, version) → Signal",
+    "input": {
+      "scope": "thread:t1",
+      "version": 4
+    },
+    "deliver": "跨设备通知只提示变更，不携带内容。",
+    "steps": [
+      "提交后发布。",
+      "signal 只含 scope、version 和 topic。",
+      "客户端重读需重新授权。"
+    ],
+    "good": "重复 signal 可合并。",
+    "bad": "signal 中无正文、token 或 action args。",
+    "mutation": "加入 body 字段，泄露检查必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "E04",
+    "milestone": "M3",
+    "area": "events",
+    "title": "实现投影重读和游标追赶",
+    "minutes": 45,
+    "deps": [
+      "E03",
+      "E02",
+      "A08",
+      "A10"
+    ],
+    "ref": "packages/contracts/src/repository.ts",
+    "symbol": "Repository",
+    "writes": [
+      "packages/adapters/src/super-agent/events/projection-reader.ts",
+      "packages/adapters/src/super-agent/events/projection-reader.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/projection-reader.test.ts",
+    "contract": "readAfterSignal(client, signal) → ProjectionPage",
+    "input": {
+      "signal": {
+        "version": 4
+      },
+      "cursor": 2
+    },
+    "deliver": "避免客户端轮询并处理断线追赶。",
+    "steps": [
+      "收到 signal 后一次授权读取。",
+      "重连、focus、foreground 触发 catch-up。",
+      "保持 cursor 单调。"
+    ],
+    "good": "两次 signal 只产生一次读取卡。",
+    "bad": "撤权后读取 403 并清除受保护视图。",
+    "mutation": "把 403 忽略并保留旧数据，撤权测试必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T18:00",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "E05",
+    "milestone": "M4",
+    "area": "events",
+    "title": "实现重复和乱序事件处理策略",
+    "minutes": 45,
+    "deps": [
+      "E04",
+      "E01",
+      "E03"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "eventBuffer",
+    "writes": [
+      "packages/adapters/src/super-agent/events/event-buffer.ts",
+      "packages/adapters/src/super-agent/events/event-buffer.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/event-buffer.test.ts",
+    "contract": "applyEvent(buffer, event) → BufferState",
+    "input": {
+      "events": [
+        {
+          "seq": 2
+        },
+        {
+          "seq": 1
+        },
+        {
+          "seq": 2
+        }
+      ]
+    },
+    "deliver": "显式记录乱序并避免重复 UI 卡片。",
+    "steps": [
+      "按 eventId 去重。",
+      "发现 seq gap 时标记需要重读。",
+      "不自行猜测语义顺序。"
+    ],
+    "good": "重复 tool event 只显示一次卡片。",
+    "bad": "乱序会保留告警并触发重读。",
+    "mutation": "把乱序静默排序，gap 测试必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "E06",
+    "milestone": "M5",
+    "area": "events",
+    "title": "实现审批事件和回执同步",
+    "minutes": 45,
+    "deps": [
+      "E05",
+      "E03",
+      "A10"
+    ],
+    "ref": "packages/adapter-kit/src/decisions.ts",
+    "symbol": "decisions",
+    "writes": [
+      "packages/adapters/src/super-agent/events/approval-events.ts",
+      "packages/adapters/src/super-agent/events/approval-events.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/approval-events.test.ts",
+    "contract": "mapApprovalDecision(decision) → AgUiEvent",
+    "input": {
+      "approvalId": "ap1",
+      "decision": "approved"
+    },
+    "deliver": "让审批卡在三端收敛。",
+    "steps": [
+      "提交决策后写 outbox。",
+      "事件含用户可读摘要。",
+      "撤销后发布 revoked。"
+    ],
+    "good": "web、desktop、mobile 读到同一 decision。",
+    "bad": "无权限决策或过期 approval 不发布 approved。",
+    "mutation": "跳过 expiry 检查，过期批准测试必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:15"
+  },
+  {
+    "id": "E07",
+    "milestone": "M6",
+    "area": "events",
+    "title": "实现通知偏好和敏感内容策略",
+    "minutes": 45,
+    "deps": [
+      "E06",
+      "E01",
+      "A07",
+      "A10"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/adapters/src/super-agent/events/notification-policy.ts",
+      "packages/adapters/src/super-agent/events/notification-policy.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/notification-policy.test.ts",
+    "contract": "notificationPayload(event, prefs) → SafeNotification",
+    "input": {
+      "prefs": {
+        "enabled": true
+      },
+      "event": "goal.completed"
+    },
+    "deliver": "将推送和站内通知与正文分离。",
+    "steps": [
+      "只发送摘要和深链。",
+      "按用户、Space、设备偏好裁剪。",
+      "不在 push 放审批按钮参数。"
+    ],
+    "good": "通知包含摘要和打开动作。",
+    "bad": "关闭通知或敏感事件不含正文。",
+    "mutation": "把原文放入 push，敏感 payload 测试必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T20:15",
+    "scheduled_end": "2026-12-28T21:00"
+  },
+  {
+    "id": "E08",
+    "milestone": "M7",
+    "area": "events",
+    "title": "跨三端同步联合验收",
+    "minutes": 45,
+    "deps": [
+      "E07",
+      "E04",
+      "E05",
+      "E06"
+    ],
+    "ref": "packages/testkit/src/evals/cases.ts",
+    "symbol": "runFlow",
+    "writes": [
+      "packages/testkit/src/super-agent/flows/sync.test.ts",
+      "docs/super-agent/11-acceptance/sync.md"
+    ],
+    "test": "packages/testkit/src/super-agent/flows/sync.test.ts",
+    "contract": "runSyncFlow(fixture) → Evidence",
+    "input": {
+      "clients": [
+        "web",
+        "electron",
+        "mobile"
+      ],
+      "signals": 3
+    },
+    "deliver": "证明共享投影和无内容信号可收敛。",
+    "steps": [
+      "两个客户端并发读。",
+      "重复、乱序、撤权各注入一次。",
+      "记录最终投影 hash。"
+    ],
+    "good": "三端最终 hash 相同且撤权清除。",
+    "bad": "任一端保留越权旧视图或重复卡片则失败。",
+    "mutation": "只比较事件数而不比投影 hash，mutation 必须失败。",
+    "line": "E",
+    "owner": "Dev E",
+    "scheduled_start": "2026-12-28T21:00",
+    "scheduled_end": "2026-12-28T21:45"
+  },
+  {
+    "id": "F01",
+    "milestone": "M0",
+    "area": "conversation",
+    "title": "由服务端选择对话呈现能力",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/api/src/routes/account.ts",
+    "symbol": "accountRoutes",
+    "writes": [
+      "packages/contracts/src/experiments.ts",
+      "packages/contracts/src/account/me.ts",
+      "apps/api/src/routes/shared.ts"
+    ],
+    "test": "apps/api/src/routes/conversation-capability.test.ts",
+    "contract": "me.conversationPresentation → optional { liveEvents: true }",
+    "input": {
+      "experiment": "conversation-projection",
+      "variants": [
+        "control",
+        "projection"
+      ],
+      "space": "fixture-space"
+    },
+    "deliver": "新旧客户端从当前登录身份的响应判定是否开启试用。",
+    "steps": [
+      "在现有 EXPERIMENTS 登记 control 和 projection，交给现有部署配置和按账号的实验选择。",
+      "在 meDto 为命中试用的账号返回可选能力，旧响应缺字段按关闭处理。",
+      "让实时路由复用同一个选择函数，继续执行当前会话与线程鉴权。"
+    ],
+    "good": "me 和 bootstrap 读到一致的能力，未配置实验的部署缺省关闭。",
+    "bad": "更换 URL 或在请求体传 true 不能为对照组开启能力。",
+    "mutation": "移除实验控制分支，未配置实验的登录 RPC 用例失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:45"
+  },
+  {
+    "id": "F02",
+    "milestone": "M0",
+    "area": "conversation",
+    "title": "声明 AG-UI 只读事件适配端口",
+    "minutes": 40,
+    "deps": [
+      "H01"
+    ],
+    "ref": "packages/adapters/src/memory/memory-provider-factory.ts",
+    "symbol": "memoryProviderDescriptors",
+    "writes": [
+      "packages/adapters/package.json",
+      "packages/adapters/src/conversation/event-projection.ts",
+      "packages/adapters/src/providers/conversation/ag-ui/descriptor.ts",
+      "pnpm-lock.yaml"
+    ],
+    "test": "packages/adapters/src/conversation/event-projection.test.ts",
+    "contract": "conversationEventProjection(enabled) → Promise<ConversationEventProjection | null>",
+    "input": {
+      "enabled": [
+        false,
+        true
+      ],
+      "protocolVersion": "1.0.7"
+    },
+    "deliver": "让 API 在允许试用时才加载 AG-UI，产品代码只依赖会话事件适配端口。",
+    "steps": [
+      "固定 @ag-ui/core 1.0.7 并更新锁文件。",
+      "声明端口，输入是服务端筛选的事件，输出是投影帧。",
+      "关闭时返回 null，开启时用动态 import 返回只识别 run.started 的实现。"
+    ],
+    "good": "开启能力后 run.started 经过 EventSchema 校验得到 RUN_STARTED，关闭时不解析 SDK。",
+    "bad": "默认进程静态加载 SDK，或通过新的供应商环境变量决定开关。",
+    "mutation": "把动态 import 改成顶层 import，禁用 provider 的加载检查失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T09:45",
+    "scheduled_end": "2026-12-28T10:25"
+  },
+  {
+    "id": "F03",
+    "milestone": "M0",
+    "area": "conversation",
+    "title": "把 assistant-ui 放进 Web 懒加载入口",
+    "minutes": 45,
+    "deps": [
+      "G03"
+    ],
+    "ref": "packages/chat-ui/src/markdown.web.tsx",
+    "symbol": "ChatMarkdown",
+    "writes": [
+      "packages/chat-ui/package.json",
+      "packages/chat-ui/src/conversation.web.tsx",
+      "packages/chat-ui/src/conversation/providers/assistant-ui/runtime.web.tsx",
+      "pnpm-lock.yaml"
+    ],
+    "test": "packages/chat-ui/src/conversation.web.test.tsx",
+    "contract": "loadConversationRuntime(enabled) → Promise<Renderer | null>",
+    "input": {
+      "assistantUi": "0.15.46",
+      "enabled": [
+        false,
+        true
+      ],
+      "message": "请总结"
+    },
+    "deliver": "给 Web 和 Electron 一个共用的可选入口，避免 Expo 加载 Web SDK。",
+    "steps": [
+      "固定 @assistant-ui/react 0.15.46，新增明确的 Web 子路径导出。",
+      "动态 import provider 实现，关闭时返回 null，用真实 React DOM 挂载一条文本。",
+      "检查 native 导出仍可加载，且不会拉入 Web 入口。"
+    ],
+    "good": "开启时真实 assistant-ui runtime 渲染“请总结”，关闭时 native 冒烟通过。",
+    "bad": "开启加载失败让普通聊天消失，或 native 入口加载了 Web SDK。",
+    "mutation": "把 provider 静态导入到 native 导出，native 加载检查失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T11:05",
+    "scheduled_end": "2026-12-28T11:50"
+  },
+  {
+    "id": "F04",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "转换旧消息并保留稳定消息 ID",
+    "minutes": 45,
+    "deps": [
+      "F03"
+    ],
+    "ref": "packages/contracts/src/threads/thread-message.ts",
+    "symbol": "ThreadMessageSchema",
+    "writes": [
+      "packages/chat-ui/src/conversation/providers/assistant-ui/messages.web.ts"
+    ],
+    "test": "packages/chat-ui/src/conversation/providers/assistant-ui/messages.web.test.tsx",
+    "contract": "convertConversationMessage(message: ThreadMessage) → ThreadMessageLike",
+    "input": {
+      "ids": [
+        "old-u1",
+        "old-a1"
+      ],
+      "blocks": [
+        "text",
+        "image",
+        "ask"
+      ],
+      "missing": [
+        "replyPreview",
+        "runId"
+      ]
+    },
+    "deliver": "把授权历史交给 assistant-ui，保留旧消息、附件、引用和卡片入口。",
+    "steps": [
+      "按稳定 id、role、createdAt 生成 SDK 消息。",
+      "保留引用和附件原行，保留只有卡片没有文本的消息。",
+      "用缺少可选字段的旧 fixture 验证兼容读取。"
+    ],
+    "good": "两条旧消息的 id 和顺序保持，附件和待答卡仍可呈现。",
+    "bad": "插入更早一页后消息 id 改变，或待答卡消失。",
+    "mutation": "把 id 改成数组下标，向前翻页测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T11:50",
+    "scheduled_end": "2026-12-28T12:35"
+  },
+  {
+    "id": "F05",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "从外部快照驱动只读 assistant-ui runtime",
+    "minutes": 45,
+    "deps": [
+      "F04"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/use-thread-state.ts",
+    "symbol": "useThreadState",
+    "writes": [
+      "packages/chat-ui/src/conversation/providers/assistant-ui/runtime.web.tsx"
+    ],
+    "test": "packages/chat-ui/src/conversation/providers/assistant-ui/runtime.web.test.tsx",
+    "contract": "ConversationRuntime({ messages, running, children }) → ReactNode",
+    "input": {
+      "snapshot": [
+        "m1",
+        "m2"
+      ],
+      "running": true,
+      "next": [
+        "m1",
+        "m2",
+        "m3"
+      ]
+    },
+    "deliver": "让 runtime 随当前聊天快照变化，保持只读并禁止生成本地消息。",
+    "steps": [
+      "用 useExternalStoreRuntime 使用 F04 的 convertMessage。",
+      "把现有线程运行状态传入，拒绝 onNew 写入。",
+      "渲染两个外部快照并检查第二次渲染出现 m3。"
+    ],
+    "good": "第二次渲染后 m3 出现，m1 和 m2 各一条，没有发送命令。",
+    "bad": "runtime 使用初始化静态副本，或触发控件后产生本地假消息。",
+    "mutation": "改为只保留初始化 messages，第二个快照测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T12:35",
+    "scheduled_end": "2026-12-28T13:20"
+  },
+  {
+    "id": "F06",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "在普通会话用现有消息行呈现只读 runtime",
+    "minutes": 45,
+    "deps": [
+      "F01",
+      "F05"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/transcript.tsx",
+    "symbol": "Transcript",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-transcript.tsx",
+      "apps/web/src/pages/Shell.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-transcript.test.tsx",
+    "contract": "ConversationTranscript({ enabled, threadId, transcriptProps }) → ReactNode",
+    "input": {
+      "enabled": true,
+      "threadId": "thread-a",
+      "messages": [
+        "m1",
+        "m2"
+      ],
+      "target": "bot"
+    },
+    "deliver": "让普通 Bot 主线程使用 assistant-ui 读取消息，并沿用 Rakazo 的 MessageView 和滚动布局。",
+    "steps": [
+      "按服务端 capability 和 threadId 选择可选入口，群聊和侧聊沿用现有实现。",
+      "将稳定消息交给现有 MessageView，保留时间分隔、引用、锚点和滚动。",
+      "加载失败时只回退一次，并按 ui-design 检查暗色、亮色和键盘操作。"
+    ],
+    "good": "开启后 m1、m2 各显示一次，回信和选择文本仍可用。",
+    "bad": "旧服务器或 SDK 拒绝时消息区空白，或 fallback 与 provider 重复挂载。",
+    "mutation": "同时挂载 fallback 和 provider，m1 出现两次的断言失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T13:20",
+    "scheduled_end": "2026-12-28T14:05"
+  },
+  {
+    "id": "F07",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "接通普通消息发送与同键重试",
+    "minutes": 45,
+    "deps": [
+      "F06"
+    ],
+    "ref": "apps/web/src/pages/shell/composer/use-composer-actions.ts",
+    "symbol": "useComposerActions",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-transcript.test-support.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-send.test.tsx",
+    "contract": "ChatComposerArea.onSend → threads.send(threadSendInput) → ThreadSnapshot",
+    "input": {
+      "text": "下午三点提醒我",
+      "botId": "bot-a",
+      "clientNonce": "conversation-send-1",
+      "expectedThreadId": "thread-a"
+    },
+    "deliver": "验证只读 runtime 不改变现有输入框，普通线程仍通过 threads.send 发送。",
+    "steps": [
+      "挂载真实输入框、会话和查询同步，注入可观察的 oRPC link。",
+      "模拟发送响应丢失后重试，未编辑草稿沿用 clientNonce。",
+      "回读线程，确认发送回执只对应一个 threadId。"
+    ],
+    "good": "用户消息只出现一次，丢回执后的同键重试不造第二条记录。",
+    "bad": "每次重试生成新 nonce，或切换聊天后旧回执污染新线程。",
+    "mutation": "让重试 clientNonce 每次重生，丢回执测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T14:05",
+    "scheduled_end": "2026-12-28T14:50"
+  },
+  {
+    "id": "F08",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "停止用户正在查看的普通运行",
+    "minutes": 45,
+    "deps": [
+      "F07"
+    ],
+    "ref": "apps/web/src/pages/shell/composer/use-composer-actions.ts",
+    "symbol": "stopRun",
+    "writes": [
+      "packages/contracts/src/threads/threads-rpc.ts",
+      "apps/api/src/routes/threads.ts"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stop.test.tsx",
+    "contract": "stopRun() → threads.stop({ target, expectedThreadId })",
+    "input": {
+      "botId": "bot-a",
+      "shown": "thread-original",
+      "resolved": "thread-moved",
+      "run": "run-original"
+    },
+    "deliver": "让 Stop 通过现有命令停止当前普通聊天，并为迁移后的迟到点击保留冲突错误。",
+    "steps": [
+      "给 stop 输入增加可选 expectedThreadId，服务端调用 assertShownThread。",
+      "前端提交当前快照 threadId，保留 stoppingThreads 去重和刷新。",
+      "覆盖按钮到达时同一 Bot 已指向另一线程的情况。"
+    ],
+    "good": "同一 threadId 停止一次，迁移后旧请求返回 CHAT_MOVED。",
+    "bad": "仅按 botId 停止，旧页面取消新线程运行。",
+    "mutation": "移除 assertShownThread，旧线程停止新线程测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T14:50",
+    "scheduled_end": "2026-12-28T15:35"
+  },
+  {
+    "id": "F09",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "以真实 RPC 验证普通对话",
+    "minutes": 50,
+    "deps": [
+      "F07",
+      "F08"
+    ],
+    "ref": "apps/api/src/router-test-support.ts",
+    "symbol": "appHandler",
+    "writes": [
+      "apps/api/src/threads/conversation-journey.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "contract": "thread get → send → saved reply → stop → get",
+    "input": {
+      "thread": "fixture-dm",
+      "reply": "下午三点",
+      "actor": "owner-a",
+      "goalTablesUsed": false
+    },
+    "deliver": "在 M1 用真实数据库验收普通聊天，确保不依赖 Goal 支持。",
+    "steps": [
+      "沿用 Postgres 线程夹具和 scripted runtime，通过 appHandler 读取同一线程。",
+      "调用 threads.get、threads.send、threads.get，再启动可控运行调用 threads.stop。",
+      "检查消息、run 终态和 send receipt，确认没有 Goal 表写入。"
+    ],
+    "good": "普通线程可发送、回读和停止，Goal 开关关闭不影响路径。",
+    "bad": "普通发送路由到 Goal 创建，或关闭 Goal capability 后聊天失败。",
+    "mutation": "在 send 处理器加入 Goal capability 检查，真实 RPC 测试失败。",
+    "cmd": "pnpm exec vitest run apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T15:35",
+    "scheduled_end": "2026-12-28T16:25"
+  },
+  {
+    "id": "F10",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "让协议投影和原线程流共享授权过滤",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "threadsRoutes",
+    "writes": [
+      "apps/api/src/threads/authorized-thread-events.ts"
+    ],
+    "test": "apps/api/src/threads/authorized-thread-events.postgres.test.ts",
+    "contract": "followAuthorizedThreadEvents(context, chatTarget, cursor, signal) → AsyncIterable<ProductEvent | Heartbeat>",
+    "input": {
+      "actor": "member-a",
+      "thread": "fixture-chat",
+      "events": [
+        "ordinary",
+        "peer-private",
+        "background-private"
+      ]
+    },
+    "deliver": "新投影和现有线程读取共享租户权限与敏感消息过滤。",
+    "steps": [
+      "抽出现有 resolveThreadTarget、withHeartbeats、canReadThreadBlocks 和运行分类流程。",
+      "建立和继续输出前都使用 stillAuthorized，abort 时关闭底层迭代器。",
+      "用 Postgres fixture 覆盖权限撤销和私有同行事件。"
+    ],
+    "good": "有权用户看到普通事件和 heartbeat，撤权后终止且没有正文。",
+    "bad": "私有块进入协议流，或撤权后流继续输出。",
+    "mutation": "删除 canReadThreadBlocks 过滤，私有块 fixture 失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T16:25",
+    "scheduled_end": "2026-12-28T17:10"
+  },
+  {
+    "id": "F11",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "将线程事件映射成有序 AG-UI 文本流",
+    "minutes": 45,
+    "deps": [
+      "F10"
+    ],
+    "ref": "packages/contracts/src/threads/events.ts",
+    "symbol": "ProductEventSchema",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/project-events.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/project-events.test.ts",
+    "contract": "projectProductEvent(event, state) → AGUIEvent[]",
+    "input": {
+      "events": [
+        [
+          "run.started",
+          "r1"
+        ],
+        [
+          "thread.progress",
+          "回答"
+        ],
+        [
+          "run.completed",
+          "r1"
+        ]
+      ],
+      "messageId": "progress:r1"
+    },
+    "deliver": "把允许的普通运行事件变成 AG-UI 事件，保留稳定 run 和消息标识。",
+    "steps": [
+      "只映射 run.started、thread.progress、agent.tool.called/completed 和 run.completed/failed/cancelled。",
+      "首个文本增量发 TEXT_MESSAGE_START，后续发 CONTENT，终态发 END。",
+      "未知事件和非 shown progress 返回空数组，每帧经过 EventSchema。"
+    ],
+    "good": "一轮事件得到 RUN_STARTED、文本开始和内容、TEXT_MESSAGE_END、RUN_FINISHED。",
+    "bad": "内部栈、凭证和未展示思考文本进入协议帧。",
+    "mutation": "把 agent.tool.called payload 直接序列化，secret fixture 测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T17:10",
+    "scheduled_end": "2026-12-28T17:55"
+  },
+  {
+    "id": "F12",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "以授权线程订阅提供 AG-UI SSE",
+    "minutes": 50,
+    "deps": [
+      "F08",
+      "F10",
+      "F11"
+    ],
+    "ref": "apps/api/src/http/rpc-route.ts",
+    "symbol": "mountRpcRoute",
+    "writes": [
+      "apps/api/src/routes/conversation.ts",
+      "apps/api/src/router.ts",
+      "packages/contracts/src/threads/threads-rpc.ts"
+    ],
+    "test": "apps/api/src/routes/conversation.postgres.test.ts",
+    "contract": "conversation.stream({ target, cursor }) → AsyncIterable<SSE AGUIEvent>",
+    "input": {
+      "target": {
+        "botId": "bot-a"
+      },
+      "cursor": -1,
+      "events": [
+        "run.started",
+        "thread.progress",
+        "run.completed"
+      ],
+      "auth": "member-a"
+    },
+    "deliver": "把协议流挂到现有 RPC 会话认证，供 Web 和 Electron 读取同一授权事件。",
+    "steps": [
+      "在 threadsRpc 增加 capability 保护的 conversation.stream。",
+      "用 EventEncoder 写 SSE，heartbeat 只保活，断开时传播 AbortSignal。",
+      "复用 session actor、space header、stillAuthorized 和错误处理，不添加 bearer 或环境变量。"
+    ],
+    "good": "有权成员收到可解析 SSE 和 heartbeat，跨 Space target 被拒绝。",
+    "bad": "跨 Space 或撤权后仍有正文，或请求增加第二套鉴权。",
+    "mutation": "直接把 ProductEvent JSON 写进 SSE，EventSchema 解析测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T17:55",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "F13",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "给 Web 会话接入临时增量",
+    "minutes": 45,
+    "deps": [
+      "F12"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/use-thread-sync.ts",
+    "symbol": "useThreadSync",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-stream.web.ts"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stream.web.test.tsx",
+    "contract": "useConversationStream({ rpc, target, snapshot, enabled }) → { live, reconnect }",
+    "input": {
+      "enabled": true,
+      "thread": "thread-a",
+      "events": [
+        "TEXT_MESSAGE_CONTENT",
+        "RUN_FINISHED"
+      ],
+      "snapshotVersion": 4
+    },
+    "deliver": "让 Web 在试用能力下显示临时文本，最终以现有快照覆盖。",
+    "steps": [
+      "用现有 rpc client 读取 SSE，为每个 run 维护事件 id、cursor 和消息版本。",
+      "收到缺口、迟到包或解析错误时丢弃 live 文本并调用 threads.get 一次。",
+      "收到 RUN_FINISHED 或 reconnect/focus 后回读当前快照，只更新 active thread。"
+    ],
+    "good": "增量显示一段助手文本，结束后稳定消息只出现一次。",
+    "bad": "交换增量拼成“完成更新”，或断线后沿用旧临时文本。",
+    "mutation": "删除缺口检测，乱序事件测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "F14",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "在 Web 开启失败时保留现有 Transcript",
+    "minutes": 40,
+    "deps": [
+      "F13",
+      "F07"
+    ],
+    "ref": "apps/web/src/pages/Shell.tsx",
+    "symbol": "ShellPage",
+    "writes": [
+      "apps/web/src/pages/Shell.tsx",
+      "apps/web/src/pages/shell/chat/conversation-stream.web.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stream-fallback.test.tsx",
+    "contract": "renderChatPresentation({ capability, loader, transcriptProps }) → ReactNode",
+    "input": {
+      "capability": "projection",
+      "loader": "reject",
+      "threadId": "thread-a"
+    },
+    "deliver": "试用协议加载失败时普通用户仍能发送、停止和回信。",
+    "steps": [
+      "把 runtime 和 stream import 放在可捕获边界。",
+      "加载拒绝、旧服务缺字段或非 Bot 主线程时保持当前 Transcript 和 composer。",
+      "记录一次本地诊断事件，不在界面添加解释文本。"
+    ],
+    "good": "模拟拒绝后消息、发送、停止和回信仍可用，页面不空白。",
+    "bad": "异常向上冒泡导致聊天列消失。",
+    "mutation": "移除 fallback，模块拒绝测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:10"
+  },
+  {
+    "id": "F15",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "把工具调用映射成安全 AG-UI 工具卡",
+    "minutes": 45,
+    "deps": [
+      "F11",
+      "E05"
+    ],
+    "ref": "packages/core/src/messages/events.ts",
+    "symbol": "visibleTranscriptBlock",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/project-tool.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/project-tool.test.ts",
+    "contract": "projectToolBlock(block, viewer) → AGUIEvent[]",
+    "input": {
+      "block": {
+        "kind": "steps",
+        "name": "calendar.create",
+        "args": {
+          "title": "会议"
+        },
+        "result": {
+          "secret": "x"
+        },
+        "status": "succeeded"
+      },
+      "viewer": "member-a"
+    },
+    "deliver": "只投影现有可见工具步骤，避免协议流泄露参数、结果和审批细节。",
+    "steps": [
+      "复用 visibleTranscriptBlock 与工具历史可见性规则。",
+      "允许名称、脱敏参数摘要、结果状态和稳定 message/run id。",
+      "截断长字段，移除 token、cookie、堆栈和未确认结果。"
+    ],
+    "good": "可见步骤生成工具调用和结果卡，secret 不在任何字段中。",
+    "bad": "隐藏块、旧消息未确认回执和内部参数生成工具卡。",
+    "mutation": "把原始 result 放入 TOOL_CALL_RESULT，secret 搜索测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T20:10",
+    "scheduled_end": "2026-12-28T20:55"
+  },
+  {
+    "id": "F16",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "为旧客户端定义审批降级",
+    "minutes": 40,
+    "deps": [
+      "F15",
+      "E05"
+    ],
+    "ref": "packages/contracts/src/threads/threads-rpc.ts",
+    "symbol": "threadsRpc",
+    "writes": [
+      "packages/contracts/src/threads/conversation.ts",
+      "packages/contracts/src/index.ts"
+    ],
+    "test": "packages/contracts/src/threads/conversation.test.ts",
+    "contract": "conversationCapabilityFor(client) → { stream, approval }",
+    "input": {
+      "client": "old-2026-12",
+      "capabilities": [],
+      "approvalState": "waiting_input"
+    },
+    "deliver": "旧客户端只收到可解释的普通线程状态，审批继续走现有命令。",
+    "steps": [
+      "定义可选 capability DTO，默认 stream 和 approval 关闭。",
+      "旧客户端缺能力时保留现有 ask 卡或稳定 waiting_input 状态。",
+      "所有批准继续调用 threads.answer 或 answerToolQuestion，客户端不能自报支持。"
+    ],
+    "good": "旧响应仍可解析，待答卡可见，不产生协议正文。",
+    "bad": "waiting_input 被映射成 RUN_FINISHED 或 approved。",
+    "mutation": "移除默认关闭，旧客户端 fixture 解析失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T20:55",
+    "scheduled_end": "2026-12-28T21:35"
+  },
+  {
+    "id": "F17",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "让现有审批卡提交原子回答",
+    "minutes": 45,
+    "deps": [
+      "F16",
+      "E06"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/message-cards.tsx",
+    "symbol": "McpApprovalCard",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-approval.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-approval.test.tsx",
+    "contract": "ConversationApproval({ block, rpc, target }) → Promise<CardAnswerResult>",
+    "input": {
+      "block": {
+        "approvalId": "a1",
+        "version": 2,
+        "preview": "允许日历"
+      },
+      "target": {
+        "botId": "bot-a"
+      },
+      "decision": "deny"
+    },
+    "deliver": "把批准和拒绝按钮接到当前服务端命令，两个设备只提交一个决定。",
+    "steps": [
+      "读取 approvalId、messageId、version 和 preview digest，形成冻结输入。",
+      "调用现有 answer 或 answerToolQuestion，保留 pending、错误和已处理状态。",
+      "成功后失效 thread.get，等待稳定 ask 卡回读，不在前端声明工具成功。"
+    ],
+    "good": "一端批准、另一端拒绝只落一个决定，另一端收到已处理并回读。",
+    "bad": "替换 preview、版本或消息号仍能批准。",
+    "mutation": "移除版本校验，旧预览批准测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T21:35",
+    "scheduled_end": "2026-12-28T22:20"
+  },
+  {
+    "id": "F18",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "验证审批界面遵循共享 UI 规则",
+    "minutes": 35,
+    "deps": [
+      "F17"
+    ],
+    "ref": "apps/web/src/App.tsx",
+    "symbol": "ConversationApproval",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-approval.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-approval.test.tsx",
+    "contract": "ConversationApproval({ state }) → ReactNode",
+    "input": {
+      "state": "waiting_input",
+      "actions": [
+        "approve",
+        "deny"
+      ],
+      "theme": [
+        "dark",
+        "light"
+      ]
+    },
+    "deliver": "让审批卡在 Web 和 Electron 保持单一主动作、可读状态和键盘可达。",
+    "steps": [
+      "沿用 Card、Button、Notice 和 useSave，只显示服务端标题、范围和动作标签。",
+      "保持待答、处理中、已处理和错误状态，不显示内部 id。",
+      "按 ui-design 检查两种主题，拒绝确认使用共享 destructive 语义。"
+    ],
+    "good": "两种主题都有清晰待答状态，键盘可以触发动作，成功后变为已处理。",
+    "bad": "重复点击发两次 RPC、裸 id 显示或多个主色按钮。",
+    "mutation": "删除 pending 禁用，重复点击测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T22:20",
+    "scheduled_end": "2026-12-28T22:55"
+  },
+  {
+    "id": "F19",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "以真实数据库验收审批竞态",
+    "minutes": 50,
+    "deps": [
+      "F17",
+      "E06"
+    ],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "threadsRoutes",
+    "writes": [
+      "apps/api/src/threads/conversation-approval.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-approval.postgres.test.ts",
+    "contract": "threads.answer(input) × 2 → one committed decision",
+    "input": {
+      "run": "run-a",
+      "approvalVersion": 2,
+      "previewDigest": "sha256:fixture",
+      "decisions": [
+        "approve",
+        "deny"
+      ]
+    },
+    "deliver": "用真实线程审批夹具证明批准路径保持原子。",
+    "steps": [
+      "使用现有 ask 或 mcp approval 夹具，两个登录 actor 对同一消息提交相反决定。",
+      "在数据库屏障并行调用 answer，检查只有一个 answer 和一个 continuation。",
+      "检查另一请求得到已处理错误，撤权和错误输入不能改变审批记录。"
+    ],
+    "good": "数据库只有一个决定，原 run 只继续一次。",
+    "bad": "无关消息号、旧 preview 或他人账号可以批准。",
+    "mutation": "去掉唯一键或版本条件，双提交夹具出现两个决定。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T22:55",
+    "scheduled_end": "2026-12-28T23:45"
+  },
+  {
+    "id": "F20",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "阻止重复和乱序事件污染临时文本",
+    "minutes": 45,
+    "deps": [
+      "F11",
+      "F13"
+    ],
+    "ref": "packages/core/src/threads/thread-snapshot-events.ts",
+    "symbol": "reduceThreadSnapshot",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/event-order.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/event-order.test.ts",
+    "contract": "acceptConversationEvent(state, event) → accepted | duplicate | gap | refresh",
+    "input": {
+      "cursor": 7,
+      "events": [
+        {
+          "id": "e9",
+          "seq": 9
+        },
+        {
+          "id": "e8",
+          "seq": 8
+        },
+        {
+          "id": "e8",
+          "seq": 8
+        }
+      ]
+    },
+    "deliver": "把 AG-UI 临时事件按 Rakazo 游标和稳定消息 id 接入现有快照顺序规则。",
+    "steps": [
+      "复用 reduceThreadSnapshot 的连续游标判断，不用到达时间判断新旧。",
+      "重复 id 返回 duplicate，跳过重复文本。高于下一游标的事件返回 gap 并要求回读。",
+      "覆盖大于安全整数的序号比较。"
+    ],
+    "good": "7 后到 9 先要求回读，8 到达后只接受一次，文本顺序稳定。",
+    "bad": "交换两个增量得到“完成更新”或重复正文。",
+    "mutation": "临时改成 Number 比较，9007199254740992 连续性测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-28T23:45",
+    "scheduled_end": "2026-12-29T00:30"
+  },
+  {
+    "id": "F21",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "验证 13 字节切片仍能恢复 AG-UI SSE",
+    "minutes": 40,
+    "deps": [
+      "F12",
+      "F20"
+    ],
+    "ref": "docs/super-agent/07-experiments/bridge/ag-ui.mjs",
+    "symbol": "EventEncoder",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/sse-decoder.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/sse-decoder.test.ts",
+    "contract": "decodeConversationSse(chunks: Uint8Array[]) → AGUIEvent[]",
+    "input": {
+      "splitBytes": 13,
+      "text": "更新",
+      "events": [
+        "RUN_STARTED",
+        "TEXT_MESSAGE_CONTENT",
+        "RUN_FINISHED"
+      ]
+    },
+    "deliver": "按 UTF-8 字节流解析完整事件，避免代理分块截断中文或 JSON。",
+    "steps": [
+      "用 TextDecoder streaming 累积跨块字符，按 SSE 空行解析 data。",
+      "每条事件运行 @ag-ui/core EventSchema，畸形帧停止当前流。",
+      "用 13 字节切片、中文文本、连续事件和尾部无空行 fixture 验证。"
+    ],
+    "good": "三条事件恢复正确，中文不乱码。",
+    "bad": "按 chunk 直接 JSON.parse 导致切片中间抛错。",
+    "mutation": "移除 TextDecoder stream:true，中文切片测试失败。",
+    "cmd": "pnpm exec vitest run packages/adapters/src/providers/conversation/ag-ui/sse-decoder.test.ts",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T00:30",
+    "scheduled_end": "2026-12-29T01:10"
+  },
+  {
+    "id": "F22",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "撤权后清除会话投影缓存",
+    "minutes": 40,
+    "deps": [
+      "F13",
+      "F10",
+      "E04"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/use-thread-sync.ts",
+    "symbol": "useThreadSync",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-stream.web.ts"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stream-auth.test.tsx",
+    "contract": "handleConversationStreamError(error, queryClient, target) → cleared | retried",
+    "input": {
+      "status": 403,
+      "target": {
+        "botId": "bot-a"
+      },
+      "cached": [
+        "m1",
+        "m2"
+      ]
+    },
+    "deliver": "流或回读收到 403 时移除当前授权范围的临时内容，并沿用登录恢复路径。",
+    "steps": [
+      "把 403、session revocation 和跨 Space 错误归入清理分支。",
+      "清理 active target 的 thread.get、messages 和 live runtime 查询，不触碰其他 Space。",
+      "回到前台或重连时由现有 session 逻辑重新读取。"
+    ],
+    "good": "撤权后当前聊天不再显示受保护内容，另一 Space 缓存保持。",
+    "bad": "旧消息仍可读，或清理全局缓存造成其他 Space 闪烁。",
+    "mutation": "删除 thread.get 缓存清理，403 fixture 仍看到 m1。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T01:10",
+    "scheduled_end": "2026-12-29T01:50"
+  },
+  {
+    "id": "F23",
+    "milestone": "M5",
+    "area": "conversation",
+    "title": "冻结所见线程后再停止运行",
+    "minutes": 45,
+    "deps": [
+      "F08",
+      "F20"
+    ],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "threadsRoutes",
+    "writes": [
+      "packages/contracts/src/threads/threads-rpc.ts",
+      "apps/web/src/pages/shell/composer/use-composer-actions.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-stop-race.postgres.test.ts",
+    "contract": "threads.stop({ target, expectedThreadId }) → { ok: true } | CHAT_MOVED",
+    "input": {
+      "botId": "bot-a",
+      "expectedThreadId": "thread-a",
+      "resolvedThreadId": "thread-b",
+      "activeRuns": [
+        "run-b"
+      ]
+    },
+    "deliver": "停止操作只影响用户当前看到的线程，迁移后的迟到点击返回冲突错误。",
+    "steps": [
+      "在 stop 输入增加 expectedThreadId，服务端调用 assertShownThread。",
+      "前端提交当前快照 threadId，保留 stoppingThreads 去重。",
+      "在 Postgres 屏障下先迁移 Bot 再停止，检查 thread-b 不会被取消。"
+    ],
+    "good": "匹配 thread-a 时停止一次，迁移到 thread-b 后旧请求得到 CHAT_MOVED。",
+    "bad": "仅按 botId 停止，旧页面取消新线程运行。",
+    "mutation": "移除 assertShownThread，迁移竞态测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T01:50",
+    "scheduled_end": "2026-12-29T02:35"
+  },
+  {
+    "id": "F24",
+    "milestone": "M5",
+    "area": "conversation",
+    "title": "撤权和过期批准卡不产生副作用",
+    "minutes": 45,
+    "deps": [
+      "E06",
+      "F17",
+      "F18",
+      "F19"
+    ],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "answerCard",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-approval.tsx"
+    ],
+    "test": "apps/api/src/threads/conversation-approval-revocation.postgres.test.ts",
+    "contract": "answerCard(actor, target, frozenDecision) → receipt | refused",
+    "input": {
+      "actor": "member-a",
+      "messageId": "m1",
+      "approvalVersion": 2,
+      "previewDigest": "sha256:old",
+      "revoked": true
+    },
+    "deliver": "审批提交重新验证会话、线程、消息和版本，撤权后保持待答状态。",
+    "steps": [
+      "复用 answerCard 的目标解析和 answerRunInput，要求 decision 含版本与摘要。",
+      "写事务前重新检查 actor 可读 thread 和 approval block，撤权或版本变化返回 ClientError。",
+      "前端保留错误和回读入口，不显示临时成功。"
+    ],
+    "good": "撤权提交被拒绝，数据库没有 answer、continuation 或通知副作用。",
+    "bad": "客户端声明 approved 后服务端只看按钮值，旧卡批准新版本。",
+    "mutation": "跳过 previewDigest 比较，替换预览 fixture 仍批准成功。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T02:35",
+    "scheduled_end": "2026-12-29T03:20"
+  },
+  {
+    "id": "F25",
+    "milestone": "M4",
+    "area": "conversation",
+    "title": "把会话提供者接到中立描述符",
+    "minutes": 45,
+    "deps": [
+      "F02",
+      "F12"
+    ],
+    "ref": "packages/adapters/src/memory/memory-provider-descriptor.ts",
+    "symbol": "MemoryProviderDefinition",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/descriptor.ts",
+      "packages/adapters/src/conversation/event-projection.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/descriptor.test.ts",
+    "contract": "conversationProviderDescriptor() → ProviderDescriptor",
+    "input": {
+      "id": "ag-ui",
+      "capabilities": [
+        "read_stream",
+        "tool_projection"
+      ],
+      "configured": false,
+      "settings": []
+    },
+    "deliver": "用 provider-neutral descriptor 暴露会话能力，关闭时不加载实现。",
+    "steps": [
+      "定义只含 id、协议版本、能力和共享 settings 字段的描述符。",
+      "registry 返回 descriptor，运行时按 capability 动态 import provider。",
+      "未配置时保持 read-only disabled，不能创建发送、批准或工具权限。"
+    ],
+    "good": "catalog 返回 ag-ui 描述和关闭状态，启用后动态加载同一接口。",
+    "bad": "descriptor 读取 AG_UI_API_KEY 或默认启动要求供应商配置。",
+    "mutation": "把动态 import 改成顶层 import，禁用 provider 加载测试失败。",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T03:20",
+    "scheduled_end": "2026-12-29T04:05"
+  },
+  {
+    "id": "F26",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "在能力关闭时验收普通聊天完整路径",
+    "minutes": 50,
+    "deps": [
+      "F07",
+      "F08",
+      "F09"
+    ],
+    "ref": "apps/api/src/router-test-support.ts",
+    "symbol": "appHandler",
+    "writes": [
+      "apps/api/src/threads/conversation-journey.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "contract": "ordinaryConversationJourney(actor, target) → { sent, snapshot, stopped }",
+    "input": {
+      "capability": "off",
+      "thread": "fixture-dm",
+      "text": "只测试普通聊天",
+      "goalTablesUsed": false
+    },
+    "deliver": "证明 M1 普通线程使用既有 contracts 和 RPC，关闭试用不会改变发送、回读和停止。",
+    "steps": [
+      "沿用 Postgres 线程夹具和 scripted runtime，通过 appHandler 读取同一 thread。",
+      "调用 threads.get、threads.send、threads.get，再启动可控运行调用 threads.stop。",
+      "检查消息、run 终态和 send receipt，确认没有 Goal 表写入。"
+    ],
+    "good": "能力关闭时普通消息只写 thread、message、run，发送幂等，停止后 run 为 cancelled。",
+    "bad": "普通发送依赖 Goal capability，关闭能力后已有聊天失败。",
+    "mutation": "在 send 处理器加入 Goal capability 检查，真实 RPC 测试失败。",
+    "cmd": "pnpm exec vitest run apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T04:05",
+    "scheduled_end": "2026-12-29T04:55"
+  },
+  {
+    "id": "F27",
+    "milestone": "M7",
+    "area": "conversation",
+    "title": "跑 Web 会话桥接的真实集成验收",
+    "minutes": 50,
+    "deps": [
+      "F09",
+      "F12",
+      "F13",
+      "F19",
+      "E02",
+      "E04"
+    ],
+    "ref": "apps/api/src/http/rpc-route.ts",
+    "symbol": "mountRpcRoute",
+    "writes": [
+      "apps/api/src/threads/conversation-integration.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-integration.postgres.test.ts",
+    "contract": "conversationIntegration() → { ordinary, stream, approval, recovery }",
+    "input": {
+      "clients": [
+        "web",
+        "electron"
+      ],
+      "thread": "fixture-chat",
+      "events": [
+        "send",
+        "stream",
+        "approve",
+        "reconnect"
+      ],
+      "externalNetwork": false
+    },
+    "deliver": "用真实 API、数据库和前端协议夹具串起普通发送、流式回读、审批和断线恢复。",
+    "steps": [
+      "启动现有测试 app 和 Postgres fixture，不调用外部服务。",
+      "客户端 A 发送普通消息，客户端 B 读取 SSE，验证稳定消息与临时事件关联。",
+      "让审批卡待答，客户端 B 断线重连，执行一次合法回答并回读最终状态。"
+    ],
+    "good": "真实 RPC 返回普通消息和协议流，重连后只有一张稳定卡，审批只提交一次。",
+    "bad": "集成测试依赖 Goal 支持、轮询或新的 provider 环境变量。",
+    "mutation": "把断线恢复改成不回读，集成中的重复或旧文本断言失败。",
+    "cmd": "pnpm exec vitest run apps/api/src/threads/conversation-integration.postgres.test.ts",
+    "line": "F",
+    "owner": "Dev F",
+    "scheduled_start": "2026-12-29T04:55",
+    "scheduled_end": "2026-12-29T05:45"
+  },
+  {
+    "id": "G01",
+    "milestone": "M0",
+    "area": "computer",
+    "title": "在准备真实验收前检测 KVM",
+    "minutes": 40,
+    "deps": [],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "infra/sandboxes/cubesandbox/preflight.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/preflight.test.mjs",
+    "contract": "checkKvm(platform, arch, openDevice) → ready | blocked",
+    "input": {
+      "platform": "linux",
+      "arch": "arm64",
+      "device": "/dev/kvm",
+      "error": "EACCES"
+    },
+    "deliver": "提供只读预检，开发者可以在准备模板前确认宿主能运行微虚拟机。",
+    "steps": [
+      "检测 Linux 和 x86_64 或 AArch64 架构。",
+      "用当前运行服务的用户打开 /dev/kvm 并关闭描述符。",
+      "在直接运行脚本时输出结构化状态，缺失、权限失败或其他架构使用非零退出码。"
+    ],
+    "good": "注入可打开设备的 Linux arm64 返回 ready。",
+    "bad": "EACCES 和 Darwin arm64 分别报告权限不足和宿主不支持。",
+    "mutation": "删掉打开设备的步骤，EACCES 测试转红。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/preflight.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:40"
+  },
+  {
+    "id": "G02",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "从共享设置读取必填字段和解析器",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/adapters/src/computers/computer-provider-registry.ts",
+    "symbol": "settingsProvider",
+    "writes": [
+      "packages/adapters/src/computers/computer-provider-descriptor.ts",
+      "packages/adapters/src/computers/computer-provider-registry.ts"
+    ],
+    "test": "packages/adapters/src/computers/computer-provider-registry.test.ts",
+    "contract": "settingsProvider(id, definition).verify(values) → SandboxProviderOptions",
+    "input": {
+      "definitionField": "template",
+      "required": true,
+      "value": "   "
+    },
+    "deliver": "允许只从设置获取必填字段和解析规则的提供者注册配置。",
+    "steps": [
+      "给 ComputerSettingsField 增加可选 required 与 read，缺省时沿用目前的 env 映射。给 ComputerProviderDefinition 增加由 settings 提供配置的标记。",
+      "把 required 发给公开描述符，在 verify 内先拒绝空值，再调用设置字段解析器。",
+      "保留现有 URL 校验、长度限制和 publicUrlsOnly。"
+    ],
+    "good": "测试用描述符没有 env，设置里的模板名被去空格并解析，公开字段标为必填。",
+    "bad": "空模板、未知键和携带身份的 URL 都失败。",
+    "mutation": "去掉设置字段的 required 合并，空模板测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T11:05",
+    "scheduled_end": "2026-12-28T11:50"
+  },
+  {
+    "id": "G03",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "固定 Cube SDK 版本并检查惰性加载",
+    "minutes": 40,
+    "deps": [
+      "F02"
+    ],
+    "ref": "packages/adapters/src/computers/computer-providers.ts",
+    "symbol": "computerProviders",
+    "writes": [
+      "packages/adapters/package.json",
+      "pnpm-lock.yaml"
+    ],
+    "test": "scripts/lazy-vendors.test.mjs",
+    "contract": "静态导入检查 → SDK 只能通过提供者动态入口加载",
+    "input": {
+      "sdk": "@cubesandbox/sdk",
+      "version": "0.9.1",
+      "release": "node-sdk-v0.9.1"
+    },
+    "deliver": "给适配器锁定 EXP-08 验过的 SDK 及完整性信息。",
+    "steps": [
+      "按 EXP-08 的 package-lock.json 与仓库锁文件惯例固定 0.9.1。",
+      "把 SDK 加入现有惰性依赖检查，沿用仓库测试入口。",
+      "后续只在 Cube 适配器中使用运行时 import()。"
+    ],
+    "good": "node 测试通过且现有服务入口的加载图不含 Cube SDK。",
+    "bad": "在 computer-providers.ts 临时静态导入 SDK 会触发检查。",
+    "mutation": "取消 SDK 的动态导入检查后，同一反例能通过，恢复时它重新失败。",
+    "cmd": "node --test scripts/lazy-vendors.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T10:25",
+    "scheduled_end": "2026-12-28T11:05"
+  },
+  {
+    "id": "G04",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "构造默认断网与完整替换的创建策略",
+    "minutes": 45,
+    "deps": [],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-network.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-network.test.ts",
+    "contract": "closedCubeCreateNetwork() → SDK create fields; closedCubeReplacement() → SDK updateNetwork fields",
+    "input": {
+      "fixture": "closed",
+      "previousAllowInternetAccess": true
+    },
+    "deliver": "首版统一关闭互联网出站和公网入站，保留给受信服务端代理使用的私有通道。",
+    "steps": [
+      "按固定 SDK 位置构造参数。Create 请求在顶层写 allowInternetAccess=false，在 network 中写 allowPublicTraffic=false。用单独的映射构造全量 updateNetwork。",
+      "把同节点沙箱、节点私网、链路本地、元数据和未批准 DNS 包含在部署隔离要求中，保留 IPv4 和 IPv6 拒绝覆盖。",
+      "将关闭策略作为唯一可配置状态。批准目标出网留给后续验证后的能力。"
+    ],
+    "good": "即使旧策略允许互联网，提交的数据也显式包含关闭标志和完整拒绝规则。",
+    "bad": "调用方提供任意出站规则无法覆盖关闭策略。",
+    "mutation": "删掉替换请求的 allowInternetAccess，测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T11:50",
+    "scheduled_end": "2026-12-28T12:35"
+  },
+  {
+    "id": "G05",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "校验端点并为沙箱引用绑定配置",
+    "minutes": 50,
+    "deps": [
+      "G02"
+    ],
+    "ref": "packages/adapters/src/computers/computer-provider-registry.ts",
+    "symbol": "computerProviderDescriptor",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-config.ts",
+      "packages/adapters/src/computers/computer-provider-descriptor.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-config.test.ts",
+    "contract": "readCubeConnection(values) → CubeConnection; readCubeRef(ref, connectionId) → sandboxId",
+    "input": {
+      "endpoint": "https://cube.example.test",
+      "template": "linux-20261224",
+      "connectionId": "deployment-1",
+      "providerRef": "cube:v1:deployment-1:vm-42"
+    },
+    "deliver": "让控制面调用只使用本次配置的端点和实例。",
+    "steps": [
+      "在 SandboxProviderOptions 添加部署端点、API 密钥、模板与配置标识字段。在 Cube 适配器把它们收窄成服务端配置。",
+      "复用设置 HTTPS URL 校验。SDK 发送请求时使用现有安全网络边界校验 DNS 结果，并禁止重定向。自管节点通过隔离的公网 HTTPS 控制面接入。",
+      "验证 providerRef 版本和当前配置标识。引用里只放非密钥标识和沙箱 ID。"
+    ],
+    "good": "相同的 deployment-1 引用返回 vm-42，持久化内容不含 apiKey。",
+    "bad": "换为 deployment-2 或端点带身份字段时拒绝。",
+    "mutation": "移除配置标识比较，错配置引用测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T12:35",
+    "scheduled_end": "2026-12-28T13:25"
+  },
+  {
+    "id": "G06",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "用固定模板创建、重连和删除沙箱",
+    "minutes": 50,
+    "deps": [
+      "G03",
+      "G04",
+      "G05"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "RemoteDesktopSandboxProvider",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.test.ts",
+    "contract": "createCubeLifecycle(connection) → { create, connect, kill }",
+    "input": {
+      "sandboxId": "vm-42",
+      "template": "linux-20261224",
+      "ttlSeconds": 600
+    },
+    "deliver": "包装 SDK 控制面调用，把租户范围限制在当前连接持有的实例。",
+    "steps": [
+      "接入 Sandbox.create、Sandbox.connect 和已连接实例的 kill，Create 使用 G04。",
+      "给 SDK 调用传部署端点、模板与短超时，实例返回后编码 G05 引用。",
+      "在 fake SDK 检验精确请求。已确认实例缺失的二次删除返回成功。"
+    ],
+    "good": "创建返回 vm-42，重连只访问 vm-42，删除两次终态均为已删除。",
+    "bad": "403 经现有错误边界返回，其他连接的引用不发 SDK 请求。",
+    "mutation": "把任何 HTTP 错误都当成已删除，403 测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T13:25",
+    "scheduled_end": "2026-12-28T14:15"
+  },
+  {
+    "id": "G07",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "以非 root 用户运行命令并限制输出",
+    "minutes": 50,
+    "deps": [
+      "G03",
+      "G05"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "sandboxCommandArgv",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-command.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-command.test.ts",
+    "contract": "runCubeCommand(sandbox, request, signal) → AsyncIterable<ProcessEvent>",
+    "input": {
+      "code": "printf sample",
+      "user": "user",
+      "cwd": "/home/user/rakazo-home",
+      "maxBytes": 16
+    },
+    "deliver": "把命令、输出和结束状态接入共享 SandboxProvider。",
+    "steps": [
+      "沿用 boundedSandboxCommandTimeoutMs 和 sandboxCommandArgv 的语义，SDK 命令明确使用模板 user。",
+      "流式映射 stdout、stderr 和退出码，沿用仓库的命令日志上限。",
+      "超时或取消关闭源流，超配额产生明确信号，不以成功退出。"
+    ],
+    "good": "stdout 中有 sample，stderr 可独立读取，SDK 收到毫秒超时和 user。",
+    "bad": "流超出 16 字节时结束且不保留多余数据。",
+    "mutation": "去掉逐块累计上限，分片超限测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T14:15",
+    "scheduled_end": "2026-12-28T15:05"
+  },
+  {
+    "id": "G08",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "读写二进制工作区文件并校验边界",
+    "minutes": 50,
+    "deps": [
+      "G03",
+      "G05"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "normalizeWorkspacePath",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-files.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-files.test.ts",
+    "contract": "createCubeFiles(sandbox) → { listFiles, readFile, writeFile }",
+    "input": {
+      "relativePath": "exports/report.bin",
+      "bytes": [
+        0,
+        255,
+        195,
+        40
+      ],
+      "maxBytes": 8
+    },
+    "deliver": "保留文件原始字节并复用工作区文件权限语义。",
+    "steps": [
+      "沿用 normalizeWorkspacePath 与 workspacePath，限制非 root 用户可读写的工作区，拒绝解析后越界的软链接。",
+      "使用 SDK 二进制读写，下载按流累计并校验上限。",
+      "缺失文件与拒绝错误沿用现有 SandboxProvider 语义，列表剔除特殊文件。"
+    ],
+    "good": "写入并重连后读取 00 FF C3 28，保留每个字节。",
+    "bad": "拒绝 ../private.bin、指向工作区外的链接以及分片累计超出 8 字节的数据。",
+    "mutation": "将 SDK 读取切换成文本模式，二进制比较失败。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T15:05",
+    "scheduled_end": "2026-12-28T15:55"
+  },
+  {
+    "id": "G09",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "经已有归档流导出和导入工作区",
+    "minutes": 45,
+    "deps": [
+      "G07",
+      "G08"
+    ],
+    "ref": "packages/adapters/src/storage/workspace-archive.ts",
+    "symbol": "readWorkspaceArchive",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-workspace.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-workspace.test.ts",
+    "contract": "exportWorkspace(ref, context, limits) → AsyncIterable<PortableFile | StreamedPortableFile>",
+    "input": {
+      "entry": "exports/report.bin",
+      "maxEntries": 2,
+      "bytes": [
+        0,
+        255
+      ]
+    },
+    "deliver": "让现有 AgentHomeStore 可以保存和恢复 Cube 工作区。",
+    "steps": [
+      "复用 archiveRemoteWorkspaceCommand、readWorkspaceArchive、workspaceArchiveBudget 和工作区保存策略。",
+      "通过命令与文件下载完成导出。完成、取消或失败都清理临时归档。",
+      "导入复用 writePortableFilesInBatches，拒绝越界、链接、特殊条目及超限归档。"
+    ],
+    "good": "导出一份合成文件并导入新实例，路径与原始字节一致。",
+    "bad": "第三个条目、越界归档头和软链接各自失败，不产生工作区外文件。",
+    "mutation": "删除条目数上限，三条归档测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T15:55",
+    "scheduled_end": "2026-12-28T16:40"
+  },
+  {
+    "id": "G10",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "以模板和部署上限约束沙箱创建",
+    "minutes": 45,
+    "deps": [
+      "G06"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "remoteDesktopCreateOptions",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.test.ts",
+    "contract": "create(refContext, requestedSize) → providerRef | SandboxSizeUnavailableError",
+    "input": {
+      "templateLimit": {
+        "vcpu": 2,
+        "memoryMiB": 2048,
+        "rootDiskMiB": 4096
+      },
+      "requestedVcpu": 4
+    },
+    "deliver": "在共享配额下，Cube 只运行部署验证过的模板规格。",
+    "steps": [
+      "从部署的模板配置读取验证过的规格，使用仓库已有 ComputerSize 对不支持规格返回错误。",
+      "由现有电脑配额处理活跃电脑和屏幕上限，Cube 的模板限制 vCPU、内存、根盘和进程数。",
+      "创建请求使用固定模板和限制。部署配置缺少验证过的模板则拒绝创建。"
+    ],
+    "good": "2 vCPU 请求可创建，适配器记录固定模板和部署允许的规格。",
+    "bad": "4 vCPU 请求失败，且 fake SDK create 未调用。",
+    "mutation": "把不支持的规格静默降到默认值，拒绝测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T16:40",
+    "scheduled_end": "2026-12-28T17:25"
+  },
+  {
+    "id": "G11",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "为同一 Rakazo 镜像准备 Cube 的 OCI 模板",
+    "minutes": 50,
+    "deps": [
+      "G01"
+    ],
+    "ref": "packages/adapters/src/computers/screens/linux-desktop.ts",
+    "symbol": "PREPARE_LINUX_DESKTOP",
+    "writes": [
+      "infra/sandboxes/cubesandbox/template.Dockerfile",
+      "infra/sandboxes/cubesandbox/template-smoke.sh"
+    ],
+    "test": "infra/sandboxes/cubesandbox/template.test.mjs",
+    "contract": "template-smoke.sh → exit 0 only if guest ready",
+    "input": {
+      "image": "rakazo/computer@sha256:<fixture-digest>",
+      "platform": "linux/arm64",
+      "user": "user"
+    },
+    "deliver": "让微虚拟机使用与现有桌面相同的镜像内容，验清启动入口和住留进程。",
+    "steps": [
+      "以固定 digest 的现有 Rakazo Linux computer 镜像为基础。记录 Cube 服务端固定标签、目标架构和模板 digest。",
+      "配置与固定 Cube 版本相容的 init 和 envd 探针，检查 /home/user/rakazo-home 可写、用户非 root、Chrome profile 可创建。",
+      "为合成镜像元数据测试拒绝漂移。第三方声明随模板产物核对。"
+    ],
+    "good": "完整模板元数据被接受，探针输出 init、envd、工作目录和 profile 的独立结果。",
+    "bad": "缺 envd 或镜像只提供 latest 标签时本地测试失败。",
+    "mutation": "删掉 digest 必填检查，漂移输入测试转红。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/template.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T17:25",
+    "scheduled_end": "2026-12-28T18:15"
+  },
+  {
+    "id": "G12",
+    "milestone": "M4",
+    "area": "computer",
+    "title": "把组件组合成可调用的 SandboxProvider",
+    "minutes": 50,
+    "deps": [
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10",
+      "G11"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "RemoteDesktopSandboxProvider",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.test.ts",
+    "contract": "CubeSandboxProvider implements SandboxProvider",
+    "input": {
+      "botId": "bot-7",
+      "runId": "run-01",
+      "ref": "cube:v1:deployment-1:vm-42"
+    },
+    "deliver": "让电脑生命周期通过同一个 provider 实例访问控制面和工作区。",
+    "steps": [
+      "实现 SandboxProvider 并让 ownsReference 查验 G05 的配置标识。复用共享 RemoteDesktopSandboxProvider 中适用的流程。",
+      "将 G06 至 G10 接入 provision、execute、文件和工作区入口。",
+      "使用本地 SDK fixture 执行创建、写文件、运行命令、导出、删除，测试走公开接口。"
+    ],
+    "good": "同一个引用完成五个动作，删除后读取以已确认的缺失结束。",
+    "bad": "用另一配置的 ref 执行命令会被拒绝。",
+    "mutation": "把文件入口移回默认 provider，集成测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T18:15",
+    "scheduled_end": "2026-12-28T19:05"
+  },
+  {
+    "id": "G13",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "用运行租约给活跃实例续 TTL",
+    "minutes": 45,
+    "deps": [
+      "G12"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "keepingAwake",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.test.ts",
+    "contract": "keepAlive(ref, activeRunLease) → refreshed | skipped",
+    "input": {
+      "runLease": "run-lease-9",
+      "nowMs": 100000,
+      "limitMs": 600000,
+      "ttlSeconds": 600
+    },
+    "deliver": "保持正在运行的工作，同时让只读查询自然过期。",
+    "steps": [
+      "从现有执行租约路径触发续期。仅为当前引用和有效运行租约调用 setTimeout。",
+      "边界统一 milliseconds 到 seconds，命令超时保持毫秒。显式关闭流量自动唤醒。",
+      "暂停之前沿用 AgentHomeStore 保存顺序。"
+    ],
+    "good": "有效租约发送 600 秒，查询状态和过期租约不发送续期。",
+    "bad": "过期的 run-lease-8 和陈旧引用不可复活实例。",
+    "mutation": "从只读状态路径触发续期，零调用断言转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T19:05",
+    "scheduled_end": "2026-12-28T19:50"
+  },
+  {
+    "id": "G14",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "通过共享 Linux 桌面创建隔离的浏览器会话",
+    "minutes": 45,
+    "deps": [
+      "G13"
+    ],
+    "ref": "packages/adapters/src/computers/screens/linux-desktop.ts",
+    "symbol": "LinuxDesktopSandbox",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-desktop.test.ts",
+    "contract": "observe(ref, context) → ComputerObservation; pageBrowser(ref, request, context) → PageBrowserResult",
+    "input": {
+      "botId": "bot-7",
+      "fixtureUrl": "http://127.0.0.1:8765/fixture",
+      "profile": "bot-7"
+    },
+    "deliver": "让浏览器动作和截图使用 Rakazo 现有桌面分配与浏览器 profile。",
+    "steps": [
+      "走 LinuxDesktopSandbox 已有显示分配、截图、输入与浏览器流程。",
+      "使用同一工作区保留浏览器 profile，CDP 只绑定客体回环。",
+      "为两个合成 bot 验证显示和 profile 各自绑定。"
+    ],
+    "good": "打开本地测试网页后取得截图与页面状态，两份 profile 隔离。",
+    "bad": "代理拒绝将 CDP 端口当屏幕端口发布。",
+    "mutation": "去掉 bot 的 profile 隔离，双会话测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T19:50",
+    "scheduled_end": "2026-12-28T20:35"
+  },
+  {
+    "id": "G15",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "用服务器专用目标转发屏幕 HTTP 和 WebSocket",
+    "minutes": 50,
+    "deps": [
+      "G14"
+    ],
+    "ref": "apps/api/src/computers/screen-proxy.ts",
+    "symbol": "mountScreenTarget",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-screen.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "apps/api/src/computers/cube-screen-target.test.ts",
+    "contract": "connectScreen(ref, request, context) → ScreenSession",
+    "input": {
+      "port": 6100,
+      "display": 20,
+      "controlFence": 3,
+      "syntheticToken": "token-fixture-never-return"
+    },
+    "deliver": "让 Web、Electron 与 Expo 通过 Rakazo 同源屏幕代理看同一个桌面。",
+    "steps": [
+      "仅由实际分配的 display 和固定端口计算上游。绑定已授权 computer、bot、run、用途和世代。",
+      "访问 Cube 私有代理所需凭证留在短期的服务端目标。禁止外发到浏览器可见 URL、响应头、重定向和日志。",
+      "用本地代理测试 HTTP 以及 WebSocket upgrade，拒绝 CDP、envd 与任意用户端口。"
+    ],
+    "good": "合成 HTTP 和 upgrade 成功，浏览器响应没出现 token-fixture-never-return。",
+    "bad": "指定 9222 和旧 controlFence 时代理拒绝。",
+    "mutation": "把私有凭证追加到浏览器 URL，泄露断言转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T20:35",
+    "scheduled_end": "2026-12-28T21:25"
+  },
+  {
+    "id": "G16",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "把交互终端绑定到电脑控制租约",
+    "minutes": 50,
+    "deps": [
+      "G15"
+    ],
+    "ref": "apps/api/src/routes/computer.ts",
+    "symbol": "computerRoutes",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-terminal.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "apps/api/src/computers/cube-terminal-control.test.ts",
+    "contract": "computer.terminalUrl(input) → RakazoTerminalSession",
+    "input": {
+      "computerId": "computer-1",
+      "leaseId": "lease-9",
+      "user": "user",
+      "input": "probe"
+    },
+    "deliver": "在支持交互终端的客户端提供现有终端体验。",
+    "steps": [
+      "复用 computer.terminalUrl 的持租校验、LinuxDesktop.connectTerminal 和已有服务端终端代理。",
+      "明确要求非 root 的 PTY。为合成 PTY 设缓冲上限，超限终止会话并释放资源。",
+      "通过真实路由测试当前租约、只读请求、租约缺失和缓冲区上限。"
+    ],
+    "good": "当前持租用户输入 probe，收到相应 ACK，SDK 访问令牌不进入客户端 URL。",
+    "bad": "只读用户和旧租约得到拒绝，缓冲超限按有界失败关闭。",
+    "mutation": "去掉租约核对，旧租约测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T21:25",
+    "scheduled_end": "2026-12-28T22:15"
+  },
+  {
+    "id": "G17",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "让接管撤销已经建立的控制和终端连接",
+    "minutes": 50,
+    "deps": [
+      "G16"
+    ],
+    "ref": "apps/api/src/computers/computer-control.ts",
+    "symbol": "expireComputerControl",
+    "writes": [
+      "apps/api/src/computers/computer-control.ts",
+      "apps/web/server/screen-proxy.ts"
+    ],
+    "test": "apps/api/src/computers/cube-control-revocation.test.ts",
+    "contract": "expireComputerControl(deps, computerId, leaseId) → old channels closed",
+    "input": {
+      "holder": "user-1",
+      "leaseId": "lease-9",
+      "oldFence": 3,
+      "newFence": 4,
+      "display": 20
+    },
+    "deliver": "确保接管结束后，旧连接无法继续发送输入。",
+    "steps": [
+      "沿用 Postgres controlFence、现有控制撤销和 screen authorization 的关闭信号。",
+      "让释放、到期和换持有人都关闭旧输入流和 PTY，关闭确认后才允许复用 display。保持独立的只读流。",
+      "断开上游与旧租约的绑定，拒绝世代 3 的迟到帧。"
+    ],
+    "good": "两客户端争用时只接受世代 4 的输入，世代 3 的已建立连接关闭。",
+    "bad": "过期后已连接 PTY 发送一行也不能执行，旧世代不能重新握手。",
+    "mutation": "把撤销限定在未来的握手，已连接终端测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T22:15",
+    "scheduled_end": "2026-12-28T23:05"
+  },
+  {
+    "id": "G18",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "接管前暂停代理输入并在释放后重新观察",
+    "minutes": 45,
+    "deps": [
+      "G17"
+    ],
+    "ref": "packages/db/src/threads/thread-takeover.ts",
+    "symbol": "pauseRunForTakeover",
+    "writes": [
+      "packages/db/src/threads/thread-takeover.ts",
+      "apps/api/src/computers/computer-control.ts"
+    ],
+    "test": "apps/api/src/computers/cube-takeover-resume.test.ts",
+    "contract": "pauseRunForTakeover(tx, input) → paused; releaseUserControl(tx, input) → requires fresh observation",
+    "input": {
+      "botId": "bot-7",
+      "runId": "run-01",
+      "pageStateBefore": "form",
+      "pageStateAfter": "receipt"
+    },
+    "deliver": "用户手动完成某一步后，助手用当前画面继续。",
+    "steps": [
+      "用现有接管事务在授权人类输入前暂停代理的写入动作。",
+      "对于仍在途且结果不明的写操作记录待确认状态，释放以后先观察当前页面。",
+      "用合成表单验证人工提交只发生一次。"
+    ],
+    "good": "页面变为 receipt，恢复后的代理观察回执并继续，提交计数为 1。",
+    "bad": "释放前到达的旧代理写操作被拒绝，未知结果不会重放。",
+    "mutation": "去掉重新观察直接执行旧计划，提交次数断言转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T23:05",
+    "scheduled_end": "2026-12-28T23:50"
+  },
+  {
+    "id": "G19",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "区分迁移、暂停、缺失与未知实例状态",
+    "minutes": 45,
+    "deps": [
+      "G13"
+    ],
+    "ref": "packages/adapters/src/computers/sandbox/remote-desktop-sandbox.ts",
+    "symbol": "sandboxNotFoundError",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-recovery.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-recovery.test.ts",
+    "contract": "connectForRecovery(ref, signal) → running | paused | gone | retryable | unknown",
+    "input": {
+      "statuses": [
+        503,
+        503,
+        200
+      ],
+      "retryAfter": "1",
+      "deadlineMs": 3500
+    },
+    "deliver": "保留短暂不可达或可恢复暂停实例的原引用。",
+    "steps": [
+      "将暂停或迁移中的 503 按有限 Retry-After 及现有截止时间重试。",
+      "状态 unknown 时读取故障原因，错误输出保留类别并清除凭证。",
+      "只把已确认的 provider 404 映射为 gone。"
+    ],
+    "good": "两个 503 后恢复到 running，虚拟时间在 3500 毫秒以内。",
+    "bad": "网络断开、未知原因或 403 不会进入 gone，也不触发创建。",
+    "mutation": "把所有 Connect 异常归成 gone，403 测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-28T23:50",
+    "scheduled_end": "2026-12-29T00:35"
+  },
+  {
+    "id": "G20",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "恢复检查点后按当前世代切换电脑引用",
+    "minutes": 50,
+    "deps": [
+      "G18",
+      "G19"
+    ],
+    "ref": "packages/adapters/src/computers/computer-recovery.ts",
+    "symbol": "needsWorkspaceRestore",
+    "writes": [
+      "packages/adapters/src/computers/computer-lifecycle.ts"
+    ],
+    "test": "packages/adapters/src/computers/cube-workspace-recovery.test.ts",
+    "contract": "recoverComputer(ref, expectedFence, checkpointVersion) → recovered | superseded | missingWorkspace",
+    "input": {
+      "oldRef": "vm-42",
+      "newRef": "vm-43",
+      "checkpointVersion": 12,
+      "fence": 4
+    },
+    "deliver": "在实例确认丢失后替换电脑，并拒绝旧实例返回的工作区结果。",
+    "steps": [
+      "复用已有生命周期恢复和 AgentHomeStore。旧实例确认消失时，新建隔离实例并恢复指定版本。",
+      "校验恢复版本后，事务条件匹配旧 providerRef 与 fence，再提交新引用。失败时清理新实例。",
+      "缺检查点时沿用已有工作区恢复错误。已提交的附件仍走附件存储读取。"
+    ],
+    "good": "恢复版本 12 后存储引用 vm-43，世代 3 的迟到写入无效。",
+    "bad": "版本 11、丢失的检查点和更新后的 fence 都不会提交新引用。",
+    "mutation": "删掉旧引用或 fence 条件，并发替换用例转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T00:35",
+    "scheduled_end": "2026-12-29T01:25"
+  },
+  {
+    "id": "G21",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "用已有维护任务清理过期和孤立实例",
+    "minutes": 45,
+    "deps": [
+      "G20"
+    ],
+    "ref": "packages/adapters/src/computers/computer-replacement.ts",
+    "symbol": "retireComputer",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-cleanup.ts",
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-sandbox.ts"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-cleanup.test.ts",
+    "contract": "cleanupCubeInstances(connection, cutoff, referenced) → removedIds",
+    "input": {
+      "instances": [
+        {
+          "id": "vm-paused",
+          "ageHours": 48
+        },
+        {
+          "id": "vm-current",
+          "ageHours": 48
+        }
+      ],
+      "referenced": [
+        "vm-current"
+      ]
+    },
+    "deliver": "显式清理已暂停的过期实例和中断创建遗留的实例。",
+    "steps": [
+      "通过已有 unreferencedMachines 和 referenceInUse 回调消费该适配器，限定为同一部署发出的稳定标记。",
+      "按结束时间或失引用宽限期判断，删除前重读数据库引用，尊重在建实例。",
+      "确认 404 后把重复清理视为成功，403 和 503 保留记录供重试。"
+    ],
+    "good": "清理 vm-paused 后再次执行无新增动作，vm-current 保留。",
+    "bad": "不匹配部署标记或刚被重新绑定的电脑不会删除。",
+    "mutation": "删掉最后读取引用的检查，模拟并发重新绑定时测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T01:25",
+    "scheduled_end": "2026-12-29T02:10"
+  },
+  {
+    "id": "G22",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "从 Cube 工作区把二进制产物交给真实附件接口",
+    "minutes": 45,
+    "deps": [
+      "G12"
+    ],
+    "ref": "packages/adapters/src/runs/tools/run-tools-files.ts",
+    "symbol": "fileTools",
+    "writes": [
+      "packages/adapters/src/runs/tools/cube-attach-file.ts"
+    ],
+    "test": "packages/adapters/src/runs/tools/cube-attach-file.postgres.test.ts",
+    "contract": "fileTools.attach_file(ctx, call) → attachmentId",
+    "input": {
+      "path": "exports/report.bin",
+      "bytes": [
+        0,
+        255,
+        1,
+        128
+      ],
+      "owner": "space-a",
+      "other": "space-b"
+    },
+    "deliver": "让三端沿用同一个附件标识与租户授权，并保留工作区的原始字节。",
+    "steps": [
+      "用 Cube 适配器的本地 SDK fixture 加真实 attach_file 和 Postgres 记录。",
+      "用成员的附件接口读取内容，比较二进制和 attachmentId。",
+      "验证同一附件被其他租户拒绝，并验证工作区归档或实例删除后仍可读取已提交的附件。"
+    ],
+    "good": "space-a 持有同一 ID 且返回 00 FF 01 80，电脑删除后附件可读。",
+    "bad": "space-b 读取返回拒绝，文件超限时没有成功的附件记录。",
+    "mutation": "把字节作为文本重新编码，下载逐字节测试转红。",
+    "cmd": "VERIFY_DATABASE=1 pnpm exec vitest run packages/adapters/src/runs/tools/cube-attach-file.postgres.test.ts",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T02:10",
+    "scheduled_end": "2026-12-29T02:55"
+  },
+  {
+    "id": "G23",
+    "milestone": "M5",
+    "area": "computer",
+    "title": "默认关闭并通过共享设置注册提供者",
+    "minutes": 50,
+    "deps": [
+      "G10",
+      "G17",
+      "G19",
+      "G21"
+    ],
+    "ref": "packages/adapters/src/computers/computer-providers.ts",
+    "symbol": "computerProviders",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-computer.ts",
+      "packages/adapters/src/computers/computer-providers.ts",
+      "packages/adapters/src/computers/sandbox/sandbox-provider-env.ts"
+    ],
+    "test": "apps/api/src/computers/computer-provider-config.test.ts",
+    "contract": "createSandboxProvider(kind, options) → current configured provider",
+    "input": {
+      "existingProvider": "docker",
+      "candidate": "cubesandbox",
+      "credential": "fixture-secret",
+      "connectOptIn": false
+    },
+    "deliver": "让部署管理员通过现有设置显式启用 Cube，保留未配置部署的现有计算路径。",
+    "steps": [
+      "注册 settings-only descriptor 和惰性工厂。通过设置选中 Cube，创建前所需的端点、凭证与模板缺一即拒绝。",
+      "让 resolveSandboxProvider 对仅能从设置读取配置的提供者返回原默认提供者。使用设置及隔离验收环境标记允许 G26 测试，生产启用入口由 G30 补齐。",
+      "复用现有服务端秘密字段存储和读取 API，普通成员无权更换部署设置。"
+    ],
+    "good": "初始部署继续返回 docker，完整合成设置在测试环境启用时才动态加载 Cube。",
+    "bad": "缺端点、凭证或模板，或普通成员提交设置，都无法切换 provider。",
+    "mutation": "取消设置检查模拟 SDK 直接加载，未配置用例转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T02:55",
+    "scheduled_end": "2026-12-29T03:45"
+  },
+  {
+    "id": "G24",
+    "milestone": "M6",
+    "area": "computer",
+    "title": "确认 Web 和 Electron 共用屏幕、终端与附件入口",
+    "minutes": 40,
+    "deps": [
+      "G16",
+      "G22",
+      "G23"
+    ],
+    "ref": "apps/web/server/screen-proxy.ts",
+    "symbol": "resolveNovncTarget",
+    "writes": [
+      "infra/sandboxes/cubesandbox/desktop-acceptance.md"
+    ],
+    "test": "apps/web/server/cube-screen-proxy.test.ts",
+    "contract": "resolveNovncTarget(url) → scoped server target",
+    "input": {
+      "surfaces": [
+        "web",
+        "electron"
+      ],
+      "route": "same-origin",
+      "attachmentBytes": [
+        0,
+        255
+      ]
+    },
+    "deliver": "验证 Electron 托管的同一 Web 界面可用，不再开第二套计算接口。",
+    "steps": [
+      "写本地代理测试覆盖同源屏幕、终端地址和独立附件下载。",
+      "在验收说明写明用 CI 的 Web 与 Electron 入口打开同一合成 bot，截图、PTY 输出和附件对照同一个服务端记录。",
+      "通过已有显式能力避免在未验证的部署呈现操作。"
+    ],
+    "good": "同源路径可升级 WebSocket；终端和附件同用一份电脑与附件记录。",
+    "bad": "任何客户端看到供应商凭证或地址中的鉴权参数，验收即失败。",
+    "mutation": "构造重定向给供应商 URL，代理测试必须失败。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T03:45",
+    "scheduled_end": "2026-12-29T04:25"
+  },
+  {
+    "id": "G25",
+    "milestone": "M6",
+    "area": "computer",
+    "title": "核对 Expo 屏幕接管、命令活动与文件交付",
+    "minutes": 45,
+    "deps": [
+      "G16",
+      "G22",
+      "G23"
+    ],
+    "ref": "apps/api/src/routes/computer.ts",
+    "symbol": "computerRoutes",
+    "writes": [
+      "infra/sandboxes/cubesandbox/expo-acceptance.md"
+    ],
+    "test": "apps/mobile/components/computers/cube-device-acceptance.test.tsx",
+    "contract": "Expo computer view → ScreenWebView + command activity + existing attachment",
+    "input": {
+      "runId": "run-01",
+      "supportsInteractivePty": false,
+      "attachment": "artifact-7"
+    },
+    "deliver": "让手机可观看和接管可用屏幕、查看有界命令活动并预览下载附件。",
+    "steps": [
+      "复用当前 ScreenWebView、接管动作和原生附件行为，测试由真实产品查询构造的导航和能力。",
+      "交互 PTY 只在具备该界面的客户端开放。Expo 无该界面时保留命令活动和文件交付。",
+      "把真机上屏幕、接管、预览、下载和同附件 ID 检查写成短验收步骤。"
+    ],
+    "good": "Expo 进入同源屏幕并打开 artifact-7 原生预览，命令活动可见。",
+    "bad": "关闭 PTY 能力后没有终端入口，也不尝试打开 PTY。",
+    "mutation": "给无界面的设备返回 PTY 动作，原生视图测试转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T04:25",
+    "scheduled_end": "2026-12-29T05:10"
+  },
+  {
+    "id": "G26",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "在 KVM 节点验证真实模板和首次运行",
+    "minutes": 50,
+    "deps": [
+      "G01",
+      "G11",
+      "G22",
+      "G23"
+    ],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-smoke.md",
+      "infra/sandboxes/cubesandbox/kvm-smoke.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-smoke.test.mjs",
+    "contract": "runKvmSmoke(input) → verified | blocked",
+    "input": {
+      "expectedPlatform": "linux/arm64",
+      "templateDigest": "sha256:<fixed-digest>",
+      "fixture": "printf rakazo-cube"
+    },
+    "deliver": "用固定版本和模板实际启动微虚拟机，验证 SDK 探针覆盖不到的启动路径。",
+    "steps": [
+      "在已配备 KVM 的隔离 Linux 节点运行 node infra/sandboxes/cubesandbox/preflight.mjs。通过 G11 固定服务端版本和模板 digest。",
+      "通过共享设置配置一次性部署，并在同一节点用 node infra/sandboxes/cubesandbox/kvm-smoke.mjs 启动专用合成电脑。",
+      "复用设置注入凭证，记录创建、非 root 命令、浏览器启动、截图和删除是否成功。报告只存时长、退出状态及非敏感版本标识。",
+      "没有 KVM、权限或预置节点时返回 blocked 并保留默认关闭。测试只本地运行，实际节点按验收说明执行。"
+    ],
+    "good": "真实微虚拟机返回 UID 1000 和 rakazo-cube，模板 digest 对应记录，删后确认 404。",
+    "bad": "Darwin 或缺失 /dev/kvm 时报告 blocked，不能把容器证据写成 verified。",
+    "mutation": "把真实环境改成仅 Connect 测试服务，缺真实启动证据应使验收失败。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T05:10",
+    "scheduled_end": "2026-12-29T06:00"
+  },
+  {
+    "id": "G27",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "验证真实节点的私有入站与关闭出站策略",
+    "minutes": 45,
+    "deps": [
+      "G26",
+      "G15"
+    ],
+    "ref": "docs/super-agent/07-experiments/computer/probe.mjs",
+    "symbol": "serve",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-network-smoke.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-network-smoke.test.mjs",
+    "contract": "checkCubeIsolation(fixtures) → report per traffic class",
+    "input": {
+      "targets": [
+        "dns",
+        "redirect",
+        "ipv4",
+        "ipv6",
+        "node-private",
+        "peer-sandbox",
+        "metadata-fixture"
+      ]
+    },
+    "deliver": "确认默认隔离在实际节点和 CubeProxy 上生效。",
+    "steps": [
+      "用授权的合成监听器准备 DNS、重定向、IPv4、IPv6、同节点实例、节点私网和元数据替身。仅访问隔离测试节点内的地址。",
+      "检查访客从节点外走公网地址被拒绝。验证经 Rakazo 同源代理进行 HTTP 和 WebSocket 连接，直接 CDP 端口不可用。",
+      "通过 node infra/sandboxes/cubesandbox/kvm-network-smoke.mjs 验证完整替换后旧连接关闭。任一网络类别未执行或失败，报告不得标 verified。"
+    ],
+    "good": "禁止的目标都没有收到流量，Rakazo 授权代理的 HTTP 和 WebSocket 均成功。",
+    "bad": "只测 IPv4 或任一测试地址收到请求，验收失败。",
+    "mutation": "在隔离节点的模拟输入中把 allowInternetAccess 置 true，出站验证必须失败。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-network-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T06:00",
+    "scheduled_end": "2026-12-29T06:45"
+  },
+  {
+    "id": "G28",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "在 Web、Electron 和 Expo 实测接管和附件",
+    "minutes": 50,
+    "deps": [
+      "G24",
+      "G25",
+      "G26",
+      "G27",
+      "G18"
+    ],
+    "ref": "apps/api/src/routes/computer.ts",
+    "symbol": "computerRoutes",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-clients-smoke.md"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-clients-smoke.test.mjs",
+    "contract": "collectClientSmoke(inputs) → report for web | electron | expo",
+    "input": {
+      "scenario": "one local form submission",
+      "attachmentBytes": [
+        0,
+        255,
+        195,
+        40
+      ],
+      "leaseIds": [
+        "old",
+        "current"
+      ]
+    },
+    "deliver": "通过真实节点和真实产品客户端验证使用者可完成工作。",
+    "steps": [
+      "让现有 CI 跑 Web 与 Electron 界面路径，Expo 用实际设备执行 G25 步骤，均打开同一合成表单。",
+      "从任一支持客户端接管并提交一次。两客户端同时争用，释放或到期后验证旧屏幕输入和 PTY 关闭。",
+      "生成工作区二进制文件经 attach_file 交付，记录三端的附件 ID 和下载内容哈希。记录附件到达耗时。"
+    ],
+    "good": "Web、Electron 和 Expo 的附件 ID 与合成内容一致，合成表单计数为 1，旧输入连接关闭。",
+    "bad": "缺设备结果、旧 PTY 仍打开、附件越权或路径越界，验收失败。",
+    "mutation": "删一端的实际结果，报告组装测试必须拒绝 verified。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-clients-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T06:45",
+    "scheduled_end": "2026-12-29T07:35"
+  },
+  {
+    "id": "G29",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "在真实节点演练掉线、到期和检查点恢复",
+    "minutes": 50,
+    "deps": [
+      "G26",
+      "G28",
+      "G20",
+      "G21"
+    ],
+    "ref": "packages/adapters/src/computers/computer-recovery.ts",
+    "symbol": "needsWorkspaceRestore",
+    "writes": [
+      "infra/sandboxes/cubesandbox/kvm-recovery-smoke.mjs"
+    ],
+    "test": "infra/sandboxes/cubesandbox/kvm-recovery-smoke.test.mjs",
+    "contract": "runRecoverySmoke(scenarios) → report per fault",
+    "input": {
+      "faults": [
+        "guest-stop",
+        "node-unreachable",
+        "ttl-expiry"
+      ],
+      "checkpointVersion": 12,
+      "externalActionCount": 1
+    },
+    "deliver": "证明实例损坏后可以恢复工作区，且不会重复结果不明的动作。",
+    "steps": [
+      "通过 node infra/sandboxes/cubesandbox/kvm-recovery-smoke.mjs 写入合成文件并确认 AgentHomeStore 版本 12。注入停止、节点不可达和 TTL 到期，逐个恢复。",
+      "检查旧实例延迟结果、相同动作计数、孤立与暂停实例清理。保留空检查点分支的显式失败记录。",
+      "记录恢复时间与恢复后文件的哈希。操作只作用于本次烟测创建的实例。"
+    ],
+    "good": "有检查点的三种故障恢复版本 12，表单计数维持 1；结束时没有本次孤立实例。",
+    "bad": "版本不匹配、旧实例写入生效或缺恢复记录，验收失败。",
+    "mutation": "跳过确认旧引用已消失，节点不可达用例必须识别错误替换。",
+    "cmd": "node --test infra/sandboxes/cubesandbox/kvm-recovery-smoke.test.mjs",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T07:35",
+    "scheduled_end": "2026-12-29T08:25"
+  },
+  {
+    "id": "G30",
+    "milestone": "M7",
+    "area": "computer",
+    "title": "启用前读取同一版本的完整 Cube 验收记录",
+    "minutes": 45,
+    "deps": [
+      "G26",
+      "G27",
+      "G28",
+      "G29"
+    ],
+    "ref": "apps/api/src/computers/computer-provider-config.ts",
+    "symbol": "updateComputerProviderSettings",
+    "writes": [
+      "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-computer.ts",
+      "infra/sandboxes/cubesandbox/release-check.md",
+      "packages/adapters/src/providers/computer/cubesandbox/release-evidence.json"
+    ],
+    "test": "packages/adapters/src/providers/computer/cubesandbox/cubesandbox-release-check.test.ts",
+    "contract": "verifyCubeActivation(connection, evidence) → enabled | denied",
+    "input": {
+      "release": "fixture-release-1",
+      "arch": "linux/arm64",
+      "templateDigest": "sha256:<fixed-digest>",
+      "actualChecks": [
+        "startup",
+        "network",
+        "clients",
+        "recovery"
+      ]
+    },
+    "deliver": "让生产启用取决于实际 KVM 结果和用户配置。",
+    "steps": [
+      "把 G26 至 G29 的通过状态与服务端版本、架构、模板 digest 写成发布产物里的脱敏记录。配置保存与工厂创建复用同一个配置验证入口，按该记录校验版本。",
+      "拒绝把验收证据当作设置字段由客户端提交。只记录通过状态、非敏感版本与运行耗时。",
+      "切换回现有 provider 时保留已有电脑记录的恢复与清理入口，不迁移 workspace。"
+    ],
+    "good": "四项真实结果均通过且版本匹配时，部署管理员可在共享设置启用。",
+    "bad": "本地模拟报告、缺任何一项或模板版本漂移时维持关闭。",
+    "mutation": "允许 blocked 结果计入通过，缺 KVM 的用例转红。",
+    "line": "G",
+    "owner": "Dev G",
+    "scheduled_start": "2026-12-29T08:25",
+    "scheduled_end": "2026-12-29T09:10"
+  },
+  {
+    "id": "H01",
+    "milestone": "M0",
+    "area": "connector",
+    "title": "固定 Open Connector SDK 版本",
+    "minutes": 40,
+    "deps": [],
+    "ref": "packages/adapters/src/integrations/integration-provider-settings.ts",
+    "symbol": "IntegrationProviderSettings",
+    "writes": [
+      "packages/adapters/package.json",
+      "pnpm-lock.yaml",
+      "packages/adapters/src/providers/integration/open-connector/sdk.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/sdk-loading.test.ts",
+    "contract": "loadOpenConnectorSdk() → Promise<OpenConnectorConstructor>",
+    "input": {
+      "version": "1.3.0",
+      "gateway": "https://connector.example.test"
+    },
+    "deliver": "固定 EXP-09 已验证的 SDK 并为适配器保留按需装载入口。",
+    "steps": [
+      "在 adapters 固定 @oomol-lab/connector@1.3.0 并更新锁文件。",
+      "在适配器测试中通过动态 import 取得构造器并用本地 fetch 读取一个目录响应。"
+    ],
+    "good": "锁文件记录 1.3.0，目录请求只进入替身 fetch。",
+    "bad": "替换成不导出 OpenConnector 的版本时，加载测试失败。",
+    "mutation": "将 import 指向生产代码未使用的另一包，目录测试须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:40"
+  },
+  {
+    "id": "H02",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "校验网关配置与能力开关",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/contracts/src/integrations/integration-settings.ts",
+    "symbol": "IntegrationProviderConfigSchema",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/config.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/config.test.ts",
+    "contract": "parseOpenConnectorConfig(input: unknown) → OpenConnectorConfig",
+    "input": {
+      "provider": "open-connector",
+      "gatewayUrl": "https://connector.example.test",
+      "gatewayInstanceId": "gateway-a",
+      "capabilityIds": [
+        "calendar.event.read"
+      ]
+    },
+    "deliver": "共享连接设置接收部署实例配置。能力名单默认空，写入和 Trigger 各有独立名单。",
+    "steps": [
+      "沿用共享设置接受通用字符串字段的 RPC。由适配器解析 gatewayUrl、gatewayInstanceId 及显式能力名单。",
+      "拒绝带用户信息、查询、片段及非 HTTPS 的地址。",
+      "将运行凭据引用同 OAuth 管理凭据隔离，模型与设置回读只看到公开字段。"
+    ],
+    "good": "新配置缺少能力名单时读取、写入和 Trigger 均为禁用。",
+    "bad": "填入 https://a:b@connector.example.test/ 返回输入错误，错误不回显用户信息。",
+    "mutation": "给写入名单填入默认能力，默认关闭测试须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T09:40",
+    "scheduled_end": "2026-12-28T10:25"
+  },
+  {
+    "id": "H03",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "约束网关请求的目标地址",
+    "minutes": 45,
+    "deps": [
+      "H02"
+    ],
+    "ref": "packages/adapters/src/network/network-address.ts",
+    "symbol": "withPinnedDnsLookup",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/transport.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/transport.test.ts",
+    "contract": "createGatewayFetch(config: OpenConnectorConfig) → typeof fetch",
+    "input": {
+      "gatewayUrl": "https://connector.example.test",
+      "redirect": "https://other.example.test/path"
+    },
+    "deliver": "SDK 与 HTTP 请求共享同一网关地址限制，避免转发访问令牌。",
+    "steps": [
+      "连接部署配置的固定 HTTPS origin。",
+      "复用地址校验策略及受信部署的出网配置，禁止自动跟随重定向。",
+      "把调用的 AbortSignal 传给传输并限制响应体大小。"
+    ],
+    "good": "向配置源发出一次请求，收到 302 后结束且替身未收到第二个请求。",
+    "bad": "调用方传入跨源地址或返回超限响应时拒绝请求，错误不含 Authorization。",
+    "mutation": "允许重定向后，第二个 fetch 计数使测试失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T10:25",
+    "scheduled_end": "2026-12-28T11:10"
+  },
+  {
+    "id": "H04",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "通过共享设置注册默认关闭的适配器",
+    "minutes": 45,
+    "deps": [
+      "H01",
+      "H02",
+      "H03"
+    ],
+    "ref": "packages/adapters/src/integrations/integration-provider-settings.ts",
+    "symbol": "IntegrationProviderSettings",
+    "writes": [
+      "packages/adapters/src/integrations/integration-provider-settings.ts",
+      "packages/adapters/src/providers/integration/open-connector/open-connector.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/provider-settings.test.ts",
+    "contract": "IntegrationProviderSettings.resolve(id: string) → Promise<ManagedConnectorProvider | undefined>",
+    "input": {
+      "id": "open-connector",
+      "savedConfig": false
+    },
+    "deliver": "把 Open Connector 放入现有 ManagedConnectorProvider 设置和注册表。",
+    "steps": [
+      "用共享配置 schema 解析并沿用现有 SecretStore 写入路径。",
+      "在 descriptor 声明发现及审查读取能力。实现未接入方法的拒绝行为，只有有效配置才动态加载 provider。",
+      "设置保存验证使用带作用域的只读网关检查。"
+    ],
+    "good": "空部署启动后可识别 provider 配置类型，工具目录为空，SDK 加载次数为零。",
+    "bad": "配置删除或令牌失效后未从缓存继续发现工具。",
+    "mutation": "跳过 configured 检查时，未启用加载计数断言须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T11:10",
+    "scheduled_end": "2026-12-28T11:55"
+  },
+  {
+    "id": "H05",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "用 SDK 获取网关目录候选",
+    "minutes": 45,
+    "deps": [
+      "H01",
+      "H03"
+    ],
+    "ref": "packages/adapters/src/providers/integration/digitalocean/digitalocean-connector.ts",
+    "symbol": "DigitalOceanConnector",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/catalog.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/catalog.test.ts",
+    "contract": "findActionCandidates(input: CatalogQuery) → Promise<CatalogCandidate[]>",
+    "input": {
+      "query": "calendar",
+      "scope": "org-fixture-a",
+      "actionId": "feishu.get_calendar_event"
+    },
+    "deliver": "从上游目录取得候选及 Action 的 schema、权限、类型和生命周期。",
+    "steps": [
+      "设置 SDK maxRetries 为 0 并注入受限 transport。",
+      "先用 catalog.search，再按候选 ID 读取 catalog.action。",
+      "限制候选数量和文本长度，保留原始描述为外部数据。"
+    ],
+    "good": "合成目录返回一条候选及其 operationType 和 requiredScopes。",
+    "bad": "搜索候选的 Action 详情缺少 schema 时剔除该候选。",
+    "mutation": "改为只读取 search 数据时，权限详情断言须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T11:55",
+    "scheduled_end": "2026-12-28T12:40"
+  },
+  {
+    "id": "H06",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "固定首个只读能力的 Action 和 schema",
+    "minutes": 45,
+    "deps": [
+      "H05"
+    ],
+    "ref": "packages/adapters/src/integrations/connector-registry.ts",
+    "symbol": "ConnectorRegistry",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/reviewed-actions.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/reviewed-actions.test.ts",
+    "contract": "selectReviewedRead(candidate: CatalogCandidate) → ReviewedRead | undefined",
+    "input": {
+      "capabilityId": "calendar.event.read",
+      "actionId": "feishu.get_calendar_event",
+      "scope": "calendar:calendar.event:read",
+      "calendarId": "calendar-fixture",
+      "eventId": "event-fixture"
+    },
+    "deliver": "引入可用的日历事件读取能力，目录变动需要重新审查。",
+    "steps": [
+      "对照 EXP-09 固定的上游提交，记录 Action ID、权限、同步生命周期和规范化 schema 摘要。",
+      "实现严格校验 calendarId 和 eventId 的本地 schema。",
+      "为工具写本地说明，按 Action 精确匹配。"
+    ],
+    "good": "固定 catalog.action 的合成详情获得一个可验证读取能力。",
+    "bad": "Action 同名改为 write 或输入 schema 改动时隐藏能力。",
+    "mutation": "移除摘要比较后，schema 漂移样本须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T12:40",
+    "scheduled_end": "2026-12-28T13:25"
+  },
+  {
+    "id": "H07",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "核对 Rakazo 连接与网关账号的绑定",
+    "minutes": 45,
+    "deps": [
+      "H02",
+      "H03"
+    ],
+    "ref": "packages/adapters/src/integrations/connection-context.ts",
+    "symbol": "connectedContextFor",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/binding.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/binding.test.ts",
+    "contract": "resolveOpenConnectorBinding(input: LiveBindingRequest) → Promise<OpenConnectorBinding>",
+    "input": {
+      "connectionId": "conn-rakazo-a",
+      "version": 2,
+      "gatewayInstanceId": "gateway-a",
+      "upstreamConnectionId": "gw-conn-7",
+      "scope": "org-fixture-a"
+    },
+    "deliver": "将服务端连接引用解析成指定网关账号并校验当前版本。",
+    "steps": [
+      "用 Connection.secretId 引用经 SecretStore 保护的绑定。保留现有 ID 和归属列，按账号、凭据或权限变更推进绑定版本。",
+      "绑定包含网关实例、服务端 scope、上游稳定连接 ID 和连接版本。",
+      "用 apps.list 对照当前 scope 的已授权连接和稳定 ID。"
+    ],
+    "good": "版本 2 的连接解析为 gw-conn-7，丢弃同名的 gw-conn-8。",
+    "bad": "传入离开组织的成员、另一 scope 或版本 1 时返回域错误且请求不走执行路由。",
+    "mutation": "按显示名取首条账号时，同名双账号样本须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T13:25",
+    "scheduled_end": "2026-12-28T14:10"
+  },
+  {
+    "id": "H08",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "为 OAuth 开始请求绑定用户和空间",
+    "minutes": 45,
+    "deps": [
+      "H04",
+      "H07"
+    ],
+    "ref": "apps/api/src/integrations/connection-flows.ts",
+    "symbol": "beginConnection",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/oauth.ts",
+      "packages/adapters/src/providers/integration/open-connector/open-connector.ts"
+    ],
+    "test": "apps/api/src/integrations/open-connector-oauth-begin.test.ts",
+    "contract": "OpenConnectorProvider.begin(request: ManagedConnectorBegin) → Promise<AuthorizationAttempt>",
+    "input": {
+      "userId": "user-a",
+      "organizationId": "org-a",
+      "connectionId": "conn-a",
+      "attemptExpiresAt": "2027-01-01T00:05:00Z"
+    },
+    "deliver": "从现有连接开始入口向网关申请 OAuth 授权并生成短期关联。",
+    "steps": [
+      "用现有连接 attempt 保存发起人、空间、绑定连接、网关实例和过期时间。",
+      "用专用带 scope 的 allowConnect 令牌通过固定上游连接入口请求授权。",
+      "输出授权 URL 与现有回跳令牌。"
+    ],
+    "good": "同一空间两次发起会取得两个独立 attempt，日志和客户端不出现执行令牌。",
+    "bad": "另一成员提交 attempt state 时拒绝且未调用网关。",
+    "mutation": "将 attempt 只绑定空间时，同组织换用户反例须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T14:10",
+    "scheduled_end": "2026-12-28T14:55"
+  },
+  {
+    "id": "H09",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "核验回跳并发布连接状态变更",
+    "minutes": 45,
+    "deps": [
+      "H08"
+    ],
+    "ref": "apps/api/src/integrations/connection-complete.ts",
+    "symbol": "completeConnection",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/oauth.ts",
+      "apps/api/src/integrations/connection-complete.ts"
+    ],
+    "test": "apps/api/src/integrations/open-connector-oauth-complete.test.ts",
+    "contract": "OpenConnectorProvider.complete(request: ManagedConnectorComplete) → Promise<{connectionRef: string}>",
+    "input": {
+      "attempt": "attempt-fixture-1",
+      "scope": "org-fixture-a",
+      "expectedUpstream": "gw-conn-7",
+      "observedUpstream": "gw-conn-7"
+    },
+    "deliver": "已授权连接提交后让 Web、Electron 和移动端通过连接状态通知回读。",
+    "steps": [
+      "通过可信回跳读取服务端网关状态并核对 scope、账号及 active 状态。",
+      "消费未过期的 attempt 后提交绑定和连接版本。",
+      "复用已提交连接的通知信号。"
+    ],
+    "good": "同一 attempt 回跳两次只保存一次绑定和一次通知。",
+    "bad": "冒用回跳 URL 的账号 ID 或网关状态 inactive 时不给出可用连接。",
+    "mutation": "将通知移到提交前，事务回滚样本须观察到错误信号。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T14:55",
+    "scheduled_end": "2026-12-28T15:40"
+  },
+  {
+    "id": "H10",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "把 OAuth 失效接入现有重新连接状态",
+    "minutes": 45,
+    "deps": [
+      "H09"
+    ],
+    "ref": "packages/adapters/src/integrations/connection-context.ts",
+    "symbol": "loadOrganizationReconnectCheck",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/open-connector.ts",
+      "packages/adapters/src/providers/integration/open-connector/oauth.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/reconnect.test.ts",
+    "contract": "OpenConnectorProvider.needsReconnect(context: AdapterContext, ref: string) → Promise<boolean>",
+    "input": {
+      "scope": "org-fixture-a",
+      "oauthState": "invalid_grant",
+      "providerFixture": "gw-conn-7"
+    },
+    "deliver": "网关处理刷新，Rakazo 从经授权的状态或明确错误更新连接状态。",
+    "steps": [
+      "在既有 reconnect 检查中区分 invalid_grant 和暂时不可达。",
+      "撤销时使旧连接版本失效。",
+      "保持专用执行令牌和 OAuth 管理权限隔离。"
+    ],
+    "good": "失效授权进入需重连，重连完成后新版本可运行。",
+    "bad": "网关 503 时连接保持暂时不可用，原连接凭据不被破坏。",
+    "mutation": "将未知错误都标记为需重连，503 对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T15:40",
+    "scheduled_end": "2026-12-28T16:25"
+  },
+  {
+    "id": "H11",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "登记与已授权账号相交的读取工具",
+    "minutes": 45,
+    "deps": [
+      "H04",
+      "H06",
+      "H09",
+      "H10"
+    ],
+    "ref": "packages/adapters/src/integrations/connector-accounts.ts",
+    "symbol": "scopeConnectorTools",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/open-connector.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/discover-tools.test.ts",
+    "contract": "OpenConnectorProvider.discoverTools(context: AdapterContext) → Promise<ConnectorTool[]>",
+    "input": {
+      "granted": [
+        "calendar.event.read"
+      ],
+      "candidate": [
+        "feishu.get_calendar_event",
+        "feishu.create_calendar_event"
+      ],
+      "connections": [
+        "conn-a"
+      ]
+    },
+    "deliver": "注册表只展示现有主体可用的审查读取能力。",
+    "steps": [
+      "交集计算同时检查共享配置名单、审查 Action 和当前活动绑定。",
+      "使用 Rakazo 工具和连接标识登记 route。",
+      "仅通过 provider descriptor 将确认的读取标为 readOnlyVetted。"
+    ],
+    "good": "有活动 conn-a 的成员发现一个读取工具，工具 schema 仅有两个业务字段。",
+    "bad": "目录伪造 readOnlyVetted 或成员没有能力授权时工具列表为空。",
+    "mutation": "略去连接交集时，无授权场景的工具个数断言须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T16:25",
+    "scheduled_end": "2026-12-28T17:10"
+  },
+  {
+    "id": "H12",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "通过稳定账号读取日历事件",
+    "minutes": 45,
+    "deps": [
+      "H03",
+      "H07",
+      "H11"
+    ],
+    "ref": "packages/adapters/src/integrations/connector-registry.ts",
+    "symbol": "ConnectorRegistry",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/read.ts",
+      "packages/adapters/src/providers/integration/open-connector/response.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/read.test.ts",
+    "contract": "executeReviewedRead(input: AuthorizedRead) → Promise<CalendarEventReadResult>",
+    "input": {
+      "calendarId": "calendar-fixture",
+      "eventId": "event-fixture",
+      "upstreamConnectionId": "gw-conn-7"
+    },
+    "deliver": "让首个读取工具取得实际响应并输出有界外部数据。",
+    "steps": [
+      "使用固定的 POST /v1/actions/feishu.get_calendar_event 并在头中传稳定连接 ID。",
+      "后端严格校验业务参数并忽略上游冗余响应字段。",
+      "返回校验后的事件字段和必要执行引用。"
+    ],
+    "good": "合成网关返回 fixture-event，捕获请求头只绑定 gw-conn-7。",
+    "bad": "客户端额外传入 connectionId 或上游回包结构损坏时返回结构化拒绝。",
+    "mutation": "将 stable id 换成可变 alias 时，同名账号对照请求须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T17:10",
+    "scheduled_end": "2026-12-28T17:55"
+  },
+  {
+    "id": "H13",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "在运行入口重读读取权限",
+    "minutes": 45,
+    "deps": [
+      "D01",
+      "D05",
+      "H11",
+      "H12"
+    ],
+    "ref": "packages/adapters/src/runs/tools/run-tool-request.ts",
+    "symbol": "prepareToolRequest",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/open-connector.ts",
+      "packages/adapters/src/runs/tools/run-tool-request.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/read-authorization.test.ts",
+    "contract": "OpenConnectorProvider.execute(call: ConnectorCall, context: AdapterContext) → AsyncIterable<ConnectorEvent>",
+    "input": {
+      "runId": "run-a",
+      "connectionVersion": 2,
+      "capabilityId": "calendar.event.read",
+      "membership": "revoked-after-discovery"
+    },
+    "deliver": "读取执行重验成员、Run 能力范围和连接版本，阻止旧目录绕过。",
+    "steps": [
+      "从已认证运行上下文取得主体及连接选择。",
+      "在真实工具入口复用现有权限判定与最新绑定。",
+      "验证后再进入读取发送路径，外部文本按不可信内容返回。"
+    ],
+    "good": "活跃成员从 registry 执行并得到 fixture-event。",
+    "bad": "发现后撤销成员，调用得到拒绝且网关请求数为零。",
+    "mutation": "直接复用发现快照执行时，撤销对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:15"
+  },
+  {
+    "id": "H14",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "让 Mastra 通过现有入口调用审查读取",
+    "minutes": 45,
+    "deps": [
+      "H13",
+      "C01"
+    ],
+    "ref": "packages/adapters/src/runs/assembly/run-runtime.ts",
+    "symbol": "createRunRuntime",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/mastra-tools.ts",
+      "packages/adapters/src/runs/assembly/run-runtime.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/mastra-tools.test.ts",
+    "contract": "buildOpenConnectorReadTools(context: RunRequestContext) → ReviewedMastraTools",
+    "input": {
+      "runId": "run-a",
+      "tool": "calendar.event.read",
+      "args": {
+        "calendarId": "calendar-fixture",
+        "eventId": "event-fixture"
+      }
+    },
+    "deliver": "把审查读取接到 P08 工具适配。Mastra 执行从 Run 请求上下文走 Rakazo 权限入口。",
+    "steps": [
+      "向 P08 注册本地工具说明与 schema。",
+      "createTool 的 execute 用可信请求上下文执行 H13。",
+      "拒绝模型参数中的 URL、scope、连接选择器、令牌和幂等键。"
+    ],
+    "good": "从合成 Run 执行工具时向网关发出一次读取并返回事件对象。",
+    "bad": "无可信 Run 上下文时返回拒绝，模型提交的伪造主体无效。",
+    "mutation": "改从模型参数读取连接版本，版本注入样本须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T20:15",
+    "scheduled_end": "2026-12-28T21:00"
+  },
+  {
+    "id": "H15",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "跑通真实注册表的默认关闭与读取对照",
+    "minutes": 45,
+    "deps": [
+      "H10",
+      "H14"
+    ],
+    "ref": "packages/adapters/src/runs/assembly/run-runtime.ts",
+    "symbol": "createConnectorRuntime",
+    "writes": [
+      "packages/testkit/src/super-agent/open-connector-read.fixture.ts"
+    ],
+    "test": "packages/testkit/src/super-agent/open-connector-read.test.ts",
+    "contract": "runOpenConnectorReadFixture(config: FixtureConfig) → Promise<ReadFixtureEvidence>",
+    "input": {
+      "gateway": "https://connector.example.test",
+      "mode": "read-only",
+      "action": "feishu.get_calendar_event",
+      "otherOrganization": "org-b"
+    },
+    "deliver": "用本地网关替身经 API 的运行注册表和工具入口走一遍关闭、读取及隔离。",
+    "steps": [
+      "禁用时记录网关调用计数为零。",
+      "启用合成账号 A 并经工具执行读取。",
+      "尝试跨组织和未知 Action，断言无额外网关调用。"
+    ],
+    "good": "启用后一次只读执行成功，写入和 Trigger 路径调用均为零。",
+    "bad": "从 org-b 指定 org-a 的连接返回拒绝。",
+    "mutation": "绕开工具入口直接测 SDK 时无法产生 Run 授权证据，验收失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T21:00",
+    "scheduled_end": "2026-12-28T21:45"
+  },
+  {
+    "id": "H16",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "将日历写入登记为独立批准能力",
+    "minutes": 45,
+    "deps": [
+      "H06",
+      "H13",
+      "D05"
+    ],
+    "ref": "packages/adapters/src/runs/tools/run-tool-request.ts",
+    "symbol": "prepareToolRequest",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/reviewed-actions.ts",
+      "packages/adapters/src/providers/integration/open-connector/write-proposal.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/write-proposal.test.ts",
+    "contract": "createCalendarWriteProposal(input: ApprovedActionCandidate) → EffectProposal",
+    "input": {
+      "actionId": "feishu.create_calendar_event",
+      "capabilityId": "calendar.event.create",
+      "summary": "Fixture only",
+      "approved": false
+    },
+    "deliver": "仅通过后端批准入口提出首个写入，写入名单默认关闭。",
+    "steps": [
+      "记录上游 Action 的版本、操作分类、输入摘要及必需权限。",
+      "将能力匹配到现有待批准操作，预览展示绑定账号与冻结业务字段。",
+      "禁止向工具注册表或 Mastra 提供写入执行器。"
+    ],
+    "good": "独立启用该 Action 后合成请求产生待批准预览，网关执行次数为零。",
+    "bad": "只启用读取名单时提交同一请求直接拒绝。",
+    "mutation": "把读取名单当成写入许可，关闭写入的对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T21:45",
+    "scheduled_end": "2026-12-28T22:30"
+  },
+  {
+    "id": "H17",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "冻结审批版本和网关投递键",
+    "minutes": 45,
+    "deps": [
+      "H16",
+      "A05",
+      "D03"
+    ],
+    "ref": "packages/adapters/src/approvals/approval-effect.ts",
+    "symbol": "catalogApprovalDetails",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/write-proposal.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/write-freeze.postgres.test.ts",
+    "contract": "freezeOpenConnectorEffect(input: ApprovedProposal) → Promise<FrozenOpenConnectorEffect>",
+    "input": {
+      "approvalVersion": "approval-v3",
+      "effectId": "effect-demo-1",
+      "policyVersion": "policy-v2",
+      "connectionVersion": 2
+    },
+    "deliver": "在既有效果事务中保存原请求及一次生成的幂等键。",
+    "steps": [
+      "复用冻结动作存储，记录网关实例、能力、Action/schema 版本及请求摘要。",
+      "以服务端随机值生成网关键并随效果持久化。",
+      "重复读取得到同一键和请求字节。"
+    ],
+    "good": "两次读取 effect-demo-1 都返回已提交的同一个键和同一份输入。",
+    "bad": "在批准版本或连接版本切换后提交旧批准时拒绝执行。",
+    "mutation": "每次派发重新生成键，重放对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T22:30",
+    "scheduled_end": "2026-12-28T23:15"
+  },
+  {
+    "id": "H18",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "用固定 HTTP 路由派发已批准写入",
+    "minutes": 45,
+    "deps": [
+      "H03",
+      "H17",
+      "D05",
+      "D06"
+    ],
+    "ref": "packages/adapters/src/approvals/approval-effect.ts",
+    "symbol": "claimApprovedEffect",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/write-http.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/write-http.test.ts",
+    "contract": "dispatchOpenConnectorWrite(input: ClaimedEffect) → Promise<GatewayWriteResult>",
+    "input": {
+      "upstreamConnectionId": "gw-conn-7",
+      "effectId": "effect-demo-1",
+      "idempotencyKey": "fixture-idem-1",
+      "actionId": "feishu.create_calendar_event"
+    },
+    "deliver": "把冻结效果送到固定 HTTP 路由，并把执行标识和供应商回执交给 Rakazo。",
+    "steps": [
+      "在效果入口完成最新授权校验和认领后发请求。",
+      "取固定 Action 路由并设置 x-oo-connector-app-id 与 Idempotency-Key。",
+      "单次发送，严格校验响应并提取 executionId 与事件 ID。"
+    ],
+    "good": "合成网关观察一次固定 POST、两个约定请求头和冻结业务参数。",
+    "bad": "已撤销或未批准的请求得到域错误，fetch 计数为零。",
+    "mutation": "删除幂等头或允许模型参数覆盖连接时，网关捕获断言须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-28T23:15",
+    "scheduled_end": "2026-12-29T00:00"
+  },
+  {
+    "id": "H19",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "把网关错误映射到效果状态",
+    "minutes": 45,
+    "deps": [
+      "H18",
+      "C08"
+    ],
+    "ref": "packages/adapters/src/approvals/approval-effect.ts",
+    "symbol": "uncertainEffectResult",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/write-http.ts",
+      "packages/adapters/src/providers/integration/open-connector/response.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/write-errors.test.ts",
+    "contract": "classifyGatewayWrite(input: GatewayWriteFailure) → DispatchDisposition",
+    "input": {
+      "status": 409,
+      "errorCode": "idempotency_request_in_progress",
+      "retryAfter": "4",
+      "executionId": "execution-fixture"
+    },
+    "deliver": "写入基于已知投递阶段决定拒绝、等待预算或待核对。",
+    "steps": [
+      "解析明确的 400 至 404 错误码和两类 409。",
+      "仅在确认发送前拒绝的 429 保留 Retry-After 并交给运行预算。",
+      "将超时、5xx、断网、歧义 429 和取消后未知状态转成待核对。"
+    ],
+    "good": "409 in-progress 和写入后 500 都记录为待核对，保留已知 executionId。",
+    "bad": "有副作用的 429 缺少发送前拒绝证据时不得安排重试。",
+    "mutation": "将所有 429 映射为可重试，合成模糊 429 对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T00:45",
+    "scheduled_end": "2026-12-29T01:30"
+  },
+  {
+    "id": "H20",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "沿用已批准查询核对外部写入",
+    "minutes": 45,
+    "deps": [
+      "H19",
+      "D06"
+    ],
+    "ref": "packages/adapters/src/approvals/approval-effect.ts",
+    "symbol": "settleUncertainEffect",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/reconcile.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/reconcile.test.ts",
+    "contract": "reconcileOpenConnectorEffect(input: PendingEffect) → Promise<ReconcileResult>",
+    "input": {
+      "effectId": "effect-demo-1",
+      "receiptEventId": "event-fixture-1",
+      "connectionVersion": 2
+    },
+    "deliver": "用已知事件 ID 核对同账号写入。缺少可靠匹配时保留待人工确认。",
+    "steps": [
+      "存在可信事件 ID 时调用已审查的获取事件能力核对绑定和回执。",
+      "缺失唯一 ID、连接或权限变化时保持未知并保留证据。",
+      "仅以可证明未执行的结论进入现有效果重试策略，沿用同一冻结请求和键。"
+    ],
+    "good": "已知事件 ID 对应相同账号和已有回执时，效果更新为已确认。",
+    "bad": "只查到同名事件时，效果保持未知，无新增写入。",
+    "mutation": "按事件标题确认现有写入时，同名事件反例须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T01:30",
+    "scheduled_end": "2026-12-29T02:15"
+  },
+  {
+    "id": "H21",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "撤销连接后阻止未投递的写入",
+    "minutes": 45,
+    "deps": [
+      "A07",
+      "H10",
+      "H18",
+      "H19"
+    ],
+    "ref": "apps/api/src/integrations/connection-flows.ts",
+    "symbol": "revokeConnection",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/open-connector.ts",
+      "packages/adapters/src/providers/integration/open-connector/write-http.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/revoke-effects.postgres.test.ts",
+    "contract": "stopOpenConnectorEffects(input: RevokedConnection) → Promise<RevokedEffects>",
+    "input": {
+      "connectionId": "conn-a",
+      "oldVersion": 2,
+      "newVersion": 3,
+      "queued": "effect-one",
+      "dispatched": "effect-two"
+    },
+    "deliver": "沿用停止和撤销事务，区分待投递动作与已经发出的请求。",
+    "steps": [
+      "撤销提交时作废旧版本及排队效果。",
+      "提交后通知客户端并向正在等待的请求传 AbortSignal。",
+      "已发出且结果未知时记录待核对，保留执行引用。"
+    ],
+    "good": "effect-one 无发送，effect-two 收到取消并保持待核对。",
+    "bad": "取消等待后迟到成功回执仍可进入核对。",
+    "mutation": "把已发送的效果直接标记未执行时，迟到回执对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T02:15",
+    "scheduled_end": "2026-12-29T03:00"
+  },
+  {
+    "id": "H22",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "回放网关丢回执、同键与跨账号对照",
+    "minutes": 45,
+    "deps": [
+      "H20",
+      "H21"
+    ],
+    "ref": "packages/adapters/src/approvals/approval-effect.ts",
+    "symbol": "completeExternalEffect",
+    "writes": [
+      "packages/testkit/src/super-agent/open-connector-write.fixture.ts"
+    ],
+    "test": "packages/testkit/src/super-agent/open-connector-write.test.ts",
+    "contract": "runOpenConnectorWriteFixture(input: Scenario) → Promise<WriteFixtureEvidence>",
+    "input": {
+      "scenario": "response-lost-after-write",
+      "attempts": 2,
+      "action": "feishu.create_calendar_event"
+    },
+    "deliver": "沿真实效果入口验证 EXP-09 观测在 Rakazo 中的落点。",
+    "steps": [
+      "复用 EXP-09 的本地合成执行器模型，模拟供应商已经接收但网关响应丢失。",
+      "同键同请求重放原回执，关联变化、换令牌冲突或超过窗口保持待核对。",
+      "同时覆盖读取能力打开而独立写入名单关闭的配置。"
+    ],
+    "good": "供应商计数为一，Rakazo 保留原键、未知状态及可用执行引用。",
+    "bad": "换键重发、用旧批准改账号或跨 scope 复用回执均不得成功。",
+    "mutation": "打开 SDK 默认重试或在超窗后直接发出请求，重复写入计数须使验收失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T03:00",
+    "scheduled_end": "2026-12-29T03:45"
+  },
+  {
+    "id": "H23",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "登记独立授权的 GitHub 仓库事件 Trigger",
+    "minutes": 45,
+    "deps": [
+      "H07",
+      "H10"
+    ],
+    "ref": "packages/adapters/src/mcp/events/event-client.ts",
+    "symbol": "McpEventClient",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/trigger-subscription.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/trigger-subscription.test.ts",
+    "contract": "reconcileOpenConnectorTrigger(input: AuthorizedTrigger) → Promise<TriggerSubscription>",
+    "input": {
+      "service": "github",
+      "triggerId": "github.on_repo_event",
+      "owner": "fixture-org",
+      "repo": "fixture-repo",
+      "events": [
+        "issues"
+      ],
+      "connectionId": "conn-github-a",
+      "version": 2
+    },
+    "deliver": "登记首个签名 webhook 的账号绑定、回调及订阅清理引用。",
+    "steps": [
+      "通过固定 POST /v1/providers/github/triggers/github.on_repo_event/execute 调用 reconcile。选择稳定连接 ID 和专用 Trigger 令牌。",
+      "保存同一 requestKey、回调地址、连接版本和返回的 subscription.id。生产地址来自部署配置。",
+      "撤销或停止后用同一绑定调用 active false。保留清理未完成的状态供重试。"
+    ],
+    "good": "指定连接且独立名单启用时登记一条可重放的订阅。",
+    "bad": "普通执行令牌或未配置 Trigger 名单时拒绝，订阅数为零。",
+    "mutation": "复用读取能力开关时，Trigger 默认关闭对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T03:45",
+    "scheduled_end": "2026-12-29T04:30"
+  },
+  {
+    "id": "H24",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "验证 GitHub 回调签名和订阅归属",
+    "minutes": 45,
+    "deps": [
+      "H23"
+    ],
+    "ref": "apps/api/src/webhooks/webhook-inbound.ts",
+    "symbol": "webhookDeliveryResponse",
+    "writes": [
+      "packages/adapters/src/providers/integration/open-connector/trigger-verification.ts"
+    ],
+    "test": "packages/adapters/src/providers/integration/open-connector/trigger-verification.test.ts",
+    "contract": "verifyOpenConnectorEvent(input: RawCallback) → Promise<VerifiedConnectorEvent | undefined>",
+    "input": {
+      "deliveryId": "delivery-fixture-1",
+      "event": "issues",
+      "subscriptionId": "sub-fixture-a",
+      "nonce": "nonce-fixture-a",
+      "rawBody": "{\"action\":\"opened\",\"issue\":{\"number\":42}}"
+    },
+    "deliver": "由已登记的 Trigger 接收原始 GitHub 回调并返回验证后的业务事件。",
+    "steps": [
+      "从服务端查询本地订阅绑定。限制 body 为 64 KiB，并将原始字节编码为 base64。",
+      "用 github.on_repo_event 的 receive 转发已登记 subscriptionId、回调 nonce 和三个 GitHub 头。选择原绑定的稳定连接 ID。",
+      "仅在 outcome 为 event 且包含稳定 deliveryId 时构造业务事件。ping、ignored 与 respond 只返回上游允许的确认。"
+    ],
+    "good": "签名有效、nonce 和连接版本正确时返回 delivery-fixture-1。",
+    "bad": "错误签名、另一订阅的 nonce、缺少 deliveryId 或 ping 不产生业务事件。",
+    "mutation": "改用解析后重新序列化的请求体时，保留空白的签名对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T04:30",
+    "scheduled_end": "2026-12-29T05:15"
+  },
+  {
+    "id": "H25",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "把已验证 Trigger 事务化写入收件箱",
+    "minutes": 45,
+    "deps": [
+      "H24",
+      "A08",
+      "C12"
+    ],
+    "ref": "apps/api/src/webhooks/webhook-inbound.ts",
+    "symbol": "webhookDeliveryResponse",
+    "writes": [
+      "apps/api/src/webhooks/open-connector-inbound.ts"
+    ],
+    "test": "apps/api/src/webhooks/open-connector-inbound.postgres.test.ts",
+    "contract": "receiveOpenConnectorEvent(input: RawCallback) → Promise<ConnectorWebhookResponse>",
+    "input": {
+      "eventId": "delivery-fixture-1",
+      "connectionVersion": 2,
+      "duplicates": 2,
+      "match": "issues"
+    },
+    "deliver": "接到 API 回调入口，用目标收件箱去重并在提交后启动 Run。",
+    "steps": [
+      "验证成功后使用当前连接版本和供应商事件 ID 构造去重键。",
+      "在现有入箱事务中复核绑定并保存允许的业务字段。",
+      "只对首次提交调用 C12 启动路径及通知。"
+    ],
+    "good": "两个并发相同回调得到一个收件项、一个 Run 和一次信号。",
+    "bad": "断开后迟到回调或事务回滚均不启动 Run。",
+    "mutation": "将启动放到提交前，回滚反例须观察到错误 Run。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T05:15",
+    "scheduled_end": "2026-12-29T06:00"
+  },
+  {
+    "id": "H26",
+    "milestone": "M5",
+    "area": "connector",
+    "title": "在 API 挂载关闭即无路由的回调",
+    "minutes": 45,
+    "deps": [
+      "H25"
+    ],
+    "ref": "apps/api/src/app.ts",
+    "symbol": "createApp",
+    "writes": [
+      "apps/api/src/app.ts"
+    ],
+    "test": "apps/api/src/webhooks/open-connector-callback.test.ts",
+    "contract": "handleOpenConnectorCallback(request: Request) → Promise<Response>",
+    "input": {
+      "path": "/api/v1/integrations/open-connector/callback",
+      "triggerEnabled": false,
+      "payload": "fixture"
+    },
+    "deliver": "在 API 入口注册受配置限制的回调，并返回上游协议定义的确认。",
+    "steps": [
+      "挂载专用 POST 路由，先限制体积且保留原始 bytes。",
+      "未启用该 Trigger 时令该路径返回 404。",
+      "启用后调用验证和收件，仅在事务提交后确认业务事件。按上游语义处理 ping。"
+    ],
+    "good": "本地签名 fixture 请求经真实路由到达验证、去重与收件。",
+    "bad": "未配置时任意请求不会尝试加载 SDK、网关或收件箱。",
+    "mutation": "默认挂载可用路由时，未配置 404 对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T06:00",
+    "scheduled_end": "2026-12-29T06:45"
+  },
+  {
+    "id": "H27",
+    "milestone": "M7",
+    "area": "connector",
+    "title": "用固定本地网关复核 OAuth 刷新和撤销边界",
+    "minutes": 45,
+    "deps": [
+      "H10",
+      "H15"
+    ],
+    "ref": "packages/adapters/src/providers/integration/digitalocean/digitalocean-connector.ts",
+    "symbol": "DigitalOceanConnector",
+    "writes": [
+      "packages/testkit/src/super-agent/open-connector-oauth.fixture.ts"
+    ],
+    "test": "packages/testkit/src/super-agent/open-connector-oauth.test.ts",
+    "contract": "runOpenConnectorOAuthFixture(input: RotationScenario) → Promise<OAuthFixtureEvidence>",
+    "input": {
+      "runtime": "headless-sqlite",
+      "gatewayReplicas": 1,
+      "scenario": "same-grant-concurrent-refresh",
+      "credentials": "fixture-only"
+    },
+    "deliver": "验证已准备的 headless 网关和合成授权，明确单实例上线边界。",
+    "steps": [
+      "使用 EXP-09 固定提交、临时 SQLite 和本地 OAuth 响应替身。",
+      "复跑上游刷新服务测试并记录同一授权的并行刷新与撤销结果。",
+      "模拟撤销后从 Rakazo 最新绑定执行读取，确认不产生供应商请求。"
+    ],
+    "good": "同一实例内同授权刷新合并，失效授权进入需重连。",
+    "bad": "本地单实例证据不能把多副本或第三方 OAuth 标为验证完成。",
+    "mutation": "在撤销后恢复旧绑定的探针须捕获一次异常网关调用。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T06:45",
+    "scheduled_end": "2026-12-29T07:30"
+  },
+  {
+    "id": "H28",
+    "milestone": "M4",
+    "area": "connector",
+    "title": "在管理员命令中启用与撤销网关配置",
+    "minutes": 45,
+    "deps": [
+      "H04"
+    ],
+    "ref": "apps/api/src/cli/admin/commands.ts",
+    "symbol": "parseAdminArgs",
+    "writes": [
+      "apps/api/src/cli/admin/commands.ts",
+      "apps/api/src/cli/admin/integration-commands.ts"
+    ],
+    "test": "apps/api/src/cli/admin/integration-commands.test.ts",
+    "contract": "parseAdminArgs(argv: readonly string[]) → AdminInvocation | null",
+    "input": {
+      "argv": [
+        "integration",
+        "set",
+        "open-connector"
+      ],
+      "stdin": {
+        "gatewayUrl": "https://connector.example.test",
+        "readCapabilities": "calendar.event.read"
+      }
+    },
+    "deliver": "让部署管理员使用已有运维入口保存、关闭及删除共享连接设置。",
+    "steps": [
+      "沿用已部署管理员命令注册 integration set 与 integration remove。凭据和名单仅从限长 stdin 读取。",
+      "调用 IntegrationProviderSettings 的既有保存和删除方法。凭据写入 SecretStore，输出仅包含配置状态。",
+      "保留客户端 integrationSetup 权限，避免开放向公众提交网关配置的入口。"
+    ],
+    "good": "正常 CLI 入口保存合成配置，再删除后实际注册表返回零个网关工具。",
+    "bad": "凭据无效时改动被拒绝，既有配置保持可用，输出不含提交值。",
+    "mutation": "绕过配置验证写入配置行时，错误替换对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T07:30",
+    "scheduled_end": "2026-12-29T08:15"
+  },
+  {
+    "id": "H29",
+    "milestone": "M7",
+    "area": "connector",
+    "title": "记录只读上线顺序和实际环境验收",
+    "minutes": 45,
+    "deps": [
+      "H15",
+      "H22",
+      "H26",
+      "H27",
+      "H28"
+    ],
+    "ref": "packages/adapters/src/runs/assembly/run-runtime.ts",
+    "symbol": "createConnectorRuntime",
+    "writes": [
+      "docs/super-agent/04-integrations/open-connector-rollout.md",
+      "packages/testkit/src/super-agent/open-connector-rollout.ts"
+    ],
+    "test": "packages/testkit/src/super-agent/open-connector-rollout.test.ts",
+    "contract": "checkOpenConnectorRollout(input: RolloutManifest) → RolloutReadiness",
+    "input": {
+      "runtimeCommit": "547ce63b89c22b91f08e98742d0bb8e3e7278e1b",
+      "gatewayReplicas": 1,
+      "enabledCapabilities": [
+        "calendar.event.read"
+      ],
+      "verification": "local-headless"
+    },
+    "deliver": "给首发提供可校验的部署模板和本地验收。真实环境检查依照运维流程另行记录。",
+    "steps": [
+      "记录固定运行时和 SDK、HTTPS 回调、可信出网、专用权限、数据库及密钥备份策略。",
+      "用 H28 的管理员命令验证关闭，再启用审查读取。写入与 Trigger 独立开启并用同一名单立即关闭。",
+      "列出容器、真实 OAuth、第三方权限、许可证及多实例 PostgreSQL 并发验证的证据位置。"
+    ],
+    "good": "合成单实例只读清单通过本地验收，缺少真实环境证据时保留待验证状态。",
+    "bad": "清单配置两个网关副本且缺少目标数据库的旋转、撤销、重连证据时拒绝标为可上线。",
+    "mutation": "把 headless SQLite 当成容器或多副本证据时，证据等级对照须失败。",
+    "line": "H",
+    "owner": "Dev H",
+    "scheduled_start": "2026-12-29T08:15",
+    "scheduled_end": "2026-12-29T09:00"
+  },
+  {
+    "id": "I01",
+    "milestone": "M0",
+    "area": "web-electron",
+    "title": "建立 Astryx 页面壳和中性色主题",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/web/src/App.tsx",
+    "symbol": "App",
+    "writes": [
+      "apps/web/src/super-agent/layout/SuperAgentShell.tsx",
+      "apps/web/src/super-agent/layout/SuperAgentShell.test.tsx",
+      ".tmp/super-agent-design/ui/theme.ts"
+    ],
+    "test": "apps/web/src/super-agent/layout/SuperAgentShell.test.tsx",
+    "contract": "renderSuperAgentShell(state) → JSX",
+    "input": {
+      "route": "/assistant",
+      "theme": "neutral"
+    },
+    "deliver": "用 Astryx 组件和 StyleX 建立 Mira 风格三栏壳。",
+    "steps": [
+      "保留侧栏、聊天区、可收起详情。",
+      "主题 token 走 StyleX。",
+      "不改现有页面路由。"
+    ],
+    "good": "桌面宽度显示三栏，窄屏收起详情。",
+    "bad": "原始 id、token 或 vendor 名不渲染。",
+    "mutation": "把 provider id 直接渲染，字段测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:45"
+  },
+  {
+    "id": "I02",
+    "milestone": "M0",
+    "area": "web-electron",
+    "title": "实现聊天消息列表和输入区",
+    "minutes": 45,
+    "deps": [
+      "I01",
+      "A11"
+    ],
+    "ref": "packages/chat-ui/src/markdown.ts",
+    "symbol": "Markdown",
+    "writes": [
+      "apps/web/src/super-agent/chat/ChatSurface.tsx",
+      "apps/web/src/super-agent/chat/ChatSurface.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/chat/ChatSurface.test.tsx",
+    "contract": "renderChatSurface(model) → JSX",
+    "input": {
+      "messages": 2,
+      "composer": "整理会议"
+    },
+    "deliver": "接入 assistant-ui 风格消息体验并复用 markdown。",
+    "steps": [
+      "显示发送、停止、重试状态。",
+      "输入框有 label。",
+      "不在组件里执行业务。"
+    ],
+    "good": "发送后显示用户消息和流式助手消息。",
+    "bad": "空消息、撤权 thread 或过长文本有受控错误。",
+    "mutation": "移除停止按钮状态，running 测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "I03",
+    "milestone": "M1",
+    "area": "web-electron",
+    "title": "实现可收起的计划详情面板",
+    "minutes": 45,
+    "deps": [
+      "I02"
+    ],
+    "ref": "packages/ui-web/src/section-heading.tsx",
+    "symbol": "SectionHeading",
+    "writes": [
+      "apps/web/src/super-agent/details/PlanDetails.tsx",
+      "apps/web/src/super-agent/details/PlanDetails.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/details/PlanDetails.test.tsx",
+    "contract": "renderPlanDetails(card) → JSX",
+    "input": {
+      "steps": 3,
+      "expanded": false
+    },
+    "deliver": "把计划、审批、结果放入同一详情区域。",
+    "steps": [
+      "默认折叠高级信息。",
+      "按重要性排序。",
+      "显示用户可操作按钮。"
+    ],
+    "good": "点击展开显示步骤和阻塞原因。",
+    "bad": "内部 task id、policy version 不出现。",
+    "mutation": "渲染内部 id，隐私测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T18:00",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "I04",
+    "milestone": "M2",
+    "area": "web-electron",
+    "title": "实现 AG-UI 客户端事件绑定",
+    "minutes": 45,
+    "deps": [
+      "I03",
+      "A11"
+    ],
+    "ref": "apps/web/src/main.tsx",
+    "symbol": "main",
+    "writes": [
+      "apps/web/src/super-agent/events/useAgUiGoal.ts",
+      "apps/web/src/super-agent/events/useAgUiGoal.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/events/useAgUiGoal.test.tsx",
+    "contract": "useAgUiGoal(goalId) → GoalViewModel",
+    "input": {
+      "goalId": "g1",
+      "events": [
+        "text",
+        "tool",
+        "done"
+      ]
+    },
+    "deliver": "把 E 线事件转成共享 UI 状态。",
+    "steps": [
+      "处理 reconnect 和 seq gap。",
+      "收到 signal 后授权重读。",
+      "清理 SSE。"
+    ],
+    "good": "流式文本和工具卡正确更新。",
+    "bad": "重复 event 不产生重复卡片，403 清空。",
+    "mutation": "忽略 seq gap，重读测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "I05",
+    "milestone": "M3",
+    "area": "web-electron",
+    "title": "实现提交、审批、取消交互",
+    "minutes": 45,
+    "deps": [
+      "I04"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "apps/web/src/super-agent/chat/goal-actions.ts",
+      "apps/web/src/super-agent/chat/goal-actions.test.ts"
+    ],
+    "test": "apps/web/src/super-agent/chat/goal-actions.test.ts",
+    "contract": "submitGoalAction(action) → Promise<Receipt>",
+    "input": {
+      "action": "approve",
+      "approvalId": "ap1"
+    },
+    "deliver": "将 UI 意图映射到统一 API。",
+    "steps": [
+      "按钮显示确认语义。",
+      "乐观状态可回滚。",
+      "错误使用 shared envelope。"
+    ],
+    "good": "审批成功后卡片更新。",
+    "bad": "撤销、过期或越权显示错误并不假成功。",
+    "mutation": "在 403 后保留 approved 状态，测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T19:30",
+    "scheduled_end": "2026-12-28T20:15"
+  },
+  {
+    "id": "I06",
+    "milestone": "M4",
+    "area": "web-electron",
+    "title": "实现 web 路由和深链恢复",
+    "minutes": 45,
+    "deps": [
+      "I05"
+    ],
+    "ref": "apps/web/server/index-page.ts",
+    "symbol": "indexPage",
+    "writes": [
+      "apps/web/src/super-agent/routing.ts",
+      "apps/web/src/super-agent/routing.test.ts"
+    ],
+    "test": "apps/web/src/super-agent/routing.test.ts",
+    "contract": "parseAssistantRoute(url) → RouteState",
+    "input": {
+      "url": "/assistant/g1?focus=approval"
+    },
+    "deliver": "支持刷新、深链和回到助手。",
+    "steps": [
+      "只接受授权后的 goal id。",
+      "focus 只影响 UI。",
+      "未知路由回退已有首页。"
+    ],
+    "good": "深链加载正确目标并重读投影。",
+    "bad": "伪造 focus 或跨 Space 目标不显示。",
+    "mutation": "直接信任 URL goal id，越权路由测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T20:15",
+    "scheduled_end": "2026-12-28T21:00"
+  },
+  {
+    "id": "I07",
+    "milestone": "M5",
+    "area": "web-electron",
+    "title": "实现 Electron 复用 web UI 的桥接",
+    "minutes": 45,
+    "deps": [
+      "I06",
+      "A11"
+    ],
+    "ref": "apps/desktop/src/electron-test-stub.ts",
+    "symbol": "stub",
+    "writes": [
+      "apps/desktop/src/main/super-agent/bridge.ts",
+      "apps/desktop/src/main/super-agent/bridge.test.ts"
+    ],
+    "test": "apps/desktop/src/main/super-agent/bridge.test.ts",
+    "contract": "createSuperAgentBridge(deps) → Bridge",
+    "input": {
+      "platform": "darwin",
+      "webUrl": "http://127.0.0.1:3000"
+    },
+    "deliver": "让 Electron 宿主只负责窗口、深链和安全权限。",
+    "steps": [
+      "复用 web bundle。",
+      "桥接只暴露受控 API。",
+      "拒绝任意 shell 命令。"
+    ],
+    "good": "窗口打开助手路由并能接收 signal。",
+    "bad": "renderer 不能获得本地 token 或任意 exec。",
+    "mutation": "添加 eval/exec 通道，安全测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-28T21:00",
+    "scheduled_end": "2026-12-28T21:45"
+  },
+  {
+    "id": "I08",
+    "milestone": "M6",
+    "area": "web-electron",
+    "title": "实现桌面附件和电脑卡片入口",
+    "minutes": 45,
+    "deps": [
+      "I07",
+      "G01",
+      "G30"
+    ],
+    "ref": "apps/desktop/src/main/this-computer/native-stack.ts",
+    "symbol": "attempt",
+    "writes": [
+      "apps/web/src/super-agent/computer/ComputerCard.tsx",
+      "apps/web/src/super-agent/computer/ComputerCard.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/computer/ComputerCard.test.tsx",
+    "contract": "renderComputerCard(state) → JSX",
+    "input": {
+      "state": "running",
+      "workspace": "Project"
+    },
+    "deliver": "把 CubeSandbox 电脑使用显示为可理解卡片。",
+    "steps": [
+      "显示准备、运行、失败、恢复。",
+      "附件通过服务端受控 URL。",
+      "不暴露 sandbox token。"
+    ],
+    "good": "电脑运行中显示实时状态和停止操作。",
+    "bad": "expired token 或跨 goal 附件拒绝。",
+    "mutation": "直接拼接下载 URL，安全测试必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-29T09:10",
+    "scheduled_end": "2026-12-29T09:55"
+  },
+  {
+    "id": "I09",
+    "milestone": "M7",
+    "area": "web-electron",
+    "title": "执行 web + Electron 视觉与无障碍验收",
+    "minutes": 45,
+    "deps": [
+      "I08"
+    ],
+    "ref": "apps/web/e2e/golden.spec.ts",
+    "symbol": "test",
+    "writes": [
+      "apps/web/e2e/super-agent.spec.ts",
+      "apps/desktop/e2e/super-agent.spec.ts",
+      "docs/super-agent/11-acceptance/web-electron.md"
+    ],
+    "test": "apps/web/e2e/super-agent.spec.ts",
+    "contract": "runWebElectronAcceptance() → Evidence",
+    "input": {
+      "journeys": [
+        "chat",
+        "approval",
+        "resume",
+        "computer"
+      ]
+    },
+    "deliver": "验证主要路径在 web 和 Electron 一致。",
+    "steps": [
+      "运行键盘导航和窄屏检查。",
+      "截图记录布局差异。",
+      "保留失败样本。"
+    ],
+    "good": "四条旅程在两端通过且无敏感字段。",
+    "bad": "页面轮询、重复卡片或深链越权则失败。",
+    "mutation": "只做截图不做行为断言，mutation 必须失败。",
+    "line": "I",
+    "owner": "Dev I",
+    "scheduled_start": "2026-12-29T09:55",
+    "scheduled_end": "2026-12-29T10:40"
+  },
+  {
+    "id": "J01",
+    "milestone": "M0",
+    "area": "mobile",
+    "title": "建立 Expo 助手导航入口",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/mobile/app/_layout.tsx",
+    "symbol": "RootLayout",
+    "writes": [
+      "apps/mobile/app/assistant.tsx",
+      "apps/mobile/app/assistant.test.tsx"
+    ],
+    "test": "apps/mobile/app/assistant.test.tsx",
+    "contract": "AssistantRoute() → Screen",
+    "input": {
+      "route": "/assistant"
+    },
+    "deliver": "加入移动端助手入口，沿用原生导航。",
+    "steps": [
+      "使用 native header item。",
+      "保留已有 tabs 和 deep link。",
+      "不复制 web router 业务。"
+    ],
+    "good": "从首页可进入助手并返回。",
+    "bad": "未授权或未知 goal 不显示内容。",
+    "mutation": "跳过 auth guard，导航测试必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-28T09:00",
+    "scheduled_end": "2026-12-28T09:45"
+  },
+  {
+    "id": "J02",
+    "milestone": "M1",
+    "area": "mobile",
+    "title": "实现移动聊天界面和原生 composer",
+    "minutes": 45,
+    "deps": [
+      "J01",
+      "A11"
+    ],
+    "ref": "apps/mobile/app/thread.tsx",
+    "symbol": "ThreadScreen",
+    "writes": [
+      "apps/mobile/app/assistant-chat.tsx",
+      "apps/mobile/app/assistant-chat.test.tsx"
+    ],
+    "test": "apps/mobile/app/assistant-chat.test.tsx",
+    "contract": "AssistantChatScreen(props) → JSX",
+    "input": {
+      "keyboard": "visible",
+      "message": "整理会议"
+    },
+    "deliver": "移动端使用原生输入、键盘和列表。",
+    "steps": [
+      "复用 shared projection。",
+      "使用 KeyboardAvoidingView 或原生等价物。",
+      "支持停止、重试和语音入口占位。"
+    ],
+    "good": "键盘弹起时 composer 可见。",
+    "bad": "输入为空、撤权和长文本安全处理。",
+    "mutation": "把 web div 样式复制到 RN，lint/测试必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-28T17:15",
+    "scheduled_end": "2026-12-28T18:00"
+  },
+  {
+    "id": "J03",
+    "milestone": "M2",
+    "area": "mobile",
+    "title": "实现移动计划卡和审批按钮",
+    "minutes": 45,
+    "deps": [
+      "J02"
+    ],
+    "ref": "apps/mobile/app/bot-profile.tsx",
+    "symbol": "BotProfile",
+    "writes": [
+      "apps/mobile/app/assistant-plan-card.tsx",
+      "apps/mobile/app/assistant-plan-card.test.tsx"
+    ],
+    "test": "apps/mobile/app/assistant-plan-card.test.tsx",
+    "contract": "PlanCard(props) → JSX",
+    "input": {
+      "approval": "pending",
+      "steps": 2
+    },
+    "deliver": "让重要操作适配原生按钮和 alert。",
+    "steps": [
+      "使用 native Button/Menu/Alert。",
+      "显示一句清晰确认文案。",
+      "审批前读取最新 projection。"
+    ],
+    "good": "pending 卡显示批准和拒绝。",
+    "bad": "过期 approval 先弹错误，不能乐观批准。",
+    "mutation": "直接调用 action 不重读，过期 fixture 必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-28T18:00",
+    "scheduled_end": "2026-12-28T18:45"
+  },
+  {
+    "id": "J04",
+    "milestone": "M3",
+    "area": "mobile",
+    "title": "实现移动信号订阅和前台追赶",
+    "minutes": 45,
+    "deps": [
+      "J03",
+      "E03",
+      "E04",
+      "A11"
+    ],
+    "ref": "apps/mobile/app/_layout.tsx",
+    "symbol": "RootLayout",
+    "writes": [
+      "apps/mobile/src/super-agent/useGoalSignal.ts",
+      "apps/mobile/src/super-agent/useGoalSignal.test.ts"
+    ],
+    "test": "apps/mobile/src/super-agent/useGoalSignal.test.ts",
+    "contract": "useGoalSignal(scope) → Projection",
+    "input": {
+      "foreground": true,
+      "signalVersion": 5
+    },
+    "deliver": "让移动端收到无内容 signal 后授权重读。",
+    "steps": [
+      "监听 AppState foreground。",
+      "合并重复 signal。",
+      "403 清除受保护状态。"
+    ],
+    "good": "后台回来后显示最新计划。",
+    "bad": "撤权后不保留旧正文。",
+    "mutation": "保留旧正文，撤权测试必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-28T18:45",
+    "scheduled_end": "2026-12-28T19:30"
+  },
+  {
+    "id": "J05",
+    "milestone": "M4",
+    "area": "mobile",
+    "title": "实现移动电脑状态和附件下载",
+    "minutes": 45,
+    "deps": [
+      "J04",
+      "G01",
+      "G30"
+    ],
+    "ref": "apps/mobile/app/computer.tsx",
+    "symbol": "ComputerScreen",
+    "writes": [
+      "apps/mobile/app/assistant-computer.tsx",
+      "apps/mobile/app/assistant-computer.test.tsx"
+    ],
+    "test": "apps/mobile/app/assistant-computer.test.tsx",
+    "contract": "ComputerPanel(state) → JSX",
+    "input": {
+      "state": "waiting",
+      "attachment": "a1"
+    },
+    "deliver": "显示电脑等待、运行、失败和受控附件。",
+    "steps": [
+      "使用安全 deep link。",
+      "下载前请求临时授权 URL。",
+      "处理网络中断。"
+    ],
+    "good": "点击附件触发一次授权下载。",
+    "bad": "过期 url、错误 goal 或后台权限失败可恢复。",
+    "mutation": "直接用长期 token 下载，测试必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-29T09:10",
+    "scheduled_end": "2026-12-29T09:55"
+  },
+  {
+    "id": "J06",
+    "milestone": "M5",
+    "area": "mobile",
+    "title": "实现移动通知深链和未读状态",
+    "minutes": 45,
+    "deps": [
+      "J05",
+      "E06",
+      "J03"
+    ],
+    "ref": "apps/mobile/app/index.tsx",
+    "symbol": "IndexScreen",
+    "writes": [
+      "apps/mobile/src/super-agent/notifications.ts",
+      "apps/mobile/src/super-agent/notifications.test.ts"
+    ],
+    "test": "apps/mobile/src/super-agent/notifications.test.ts",
+    "contract": "openGoalFromNotification(payload) → Route",
+    "input": {
+      "payload": {
+        "scope": "thread:t1",
+        "version": 4
+      }
+    },
+    "deliver": "把推送安全地打开到助手详情。",
+    "steps": [
+      "只使用 opaque scope。",
+      "打开后重新授权。",
+      "不在通知 payload 放正文。"
+    ],
+    "good": "通知点击进入最新 goal。",
+    "bad": "伪造 scope 或撤权后清空。",
+    "mutation": "直接信任 payload goal id，安全测试必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-29T09:55",
+    "scheduled_end": "2026-12-29T10:40"
+  },
+  {
+    "id": "J07",
+    "milestone": "M6",
+    "area": "mobile",
+    "title": "实现移动设置中的能力开关",
+    "minutes": 45,
+    "deps": [
+      "J06",
+      "A09",
+      "H01",
+      "G30",
+      "A11"
+    ],
+    "ref": "apps/mobile/app/bot-settings.tsx",
+    "symbol": "BotSettings",
+    "writes": [
+      "apps/mobile/app/assistant-capabilities.tsx",
+      "apps/mobile/app/assistant-capabilities.test.tsx"
+    ],
+    "test": "apps/mobile/app/assistant-capabilities.test.tsx",
+    "contract": "CapabilitySettings(props) → JSX",
+    "input": {
+      "capabilities": [
+        {
+          "id": "calendar.event.read",
+          "enabled": false
+        }
+      ]
+    },
+    "deliver": "让用户查看并关闭连接器、电脑能力。",
+    "steps": [
+      "使用 native Switch/Picker。",
+      "显示服务端 labels 和 defaults。",
+      "写入走统一 settings API。"
+    ],
+    "good": "默认能力关闭，用户可明确开启只读。",
+    "bad": "provider-specific env 或隐藏写能力不显示。",
+    "mutation": "把写能力默认 True，默认关闭测试必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-29T10:40",
+    "scheduled_end": "2026-12-29T11:25"
+  },
+  {
+    "id": "J08",
+    "milestone": "M7",
+    "area": "mobile",
+    "title": "移动端端到端验收和降级",
+    "minutes": 45,
+    "deps": [
+      "J07",
+      "J01",
+      "J02",
+      "J03",
+      "J04",
+      "J05",
+      "J06",
+      "E07"
+    ],
+    "ref": "apps/mobile/app/thread.tsx",
+    "symbol": "ThreadScreen",
+    "writes": [
+      "apps/mobile/e2e/super-agent.spec.ts",
+      "docs/super-agent/11-acceptance/mobile.md"
+    ],
+    "test": "apps/mobile/e2e/super-agent.spec.ts",
+    "contract": "runMobileAcceptance() → Evidence",
+    "input": {
+      "journeys": [
+        "submit",
+        "approval",
+        "background",
+        "revoke"
+      ]
+    },
+    "deliver": "验证移动端核心旅程和安全降级。",
+    "steps": [
+      "模拟断网、后台恢复、撤权和过期审批。",
+      "记录原生控件可操作性。",
+      "与 web projection hash 对比。"
+    ],
+    "good": "四条旅程通过，断网后恢复到最新 projection。",
+    "bad": "不能轮询、不能越权、不能重复提交。",
+    "mutation": "只断言屏幕文字，不比投影和副作用，mutation 必须失败。",
+    "line": "J",
+    "owner": "Dev J",
+    "scheduled_start": "2026-12-29T11:25",
+    "scheduled_end": "2026-12-29T12:10"
+  }
+]

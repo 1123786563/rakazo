@@ -1,0 +1,311 @@
+[
+  {
+    "id": "I01",
+    "milestone": "M0",
+    "area": "web-electron",
+    "title": "建立 Astryx 页面壳和中性色主题",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/web/src/App.tsx",
+    "symbol": "App",
+    "writes": [
+      "apps/web/src/super-agent/layout/SuperAgentShell.tsx",
+      "apps/web/src/super-agent/layout/SuperAgentShell.test.tsx",
+      ".tmp/super-agent-design/ui/theme.ts"
+    ],
+    "test": "apps/web/src/super-agent/layout/SuperAgentShell.test.tsx",
+    "contract": "renderSuperAgentShell(state) → JSX",
+    "input": {
+      "route": "/assistant",
+      "theme": "neutral"
+    },
+    "deliver": "用 Astryx 组件和 StyleX 建立 Mira 风格三栏壳。",
+    "steps": [
+      "保留侧栏、聊天区、可收起详情。",
+      "主题 token 走 StyleX。",
+      "不改现有页面路由。"
+    ],
+    "good": "桌面宽度显示三栏，窄屏收起详情。",
+    "bad": "原始 id、token 或 vendor 名不渲染。",
+    "mutation": "把 provider id 直接渲染，字段测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I02",
+    "milestone": "M0",
+    "area": "web-electron",
+    "title": "实现聊天消息列表和输入区",
+    "minutes": 45,
+    "deps": [
+      "I01",
+      "A11"
+    ],
+    "ref": "packages/chat-ui/src/markdown.ts",
+    "symbol": "Markdown",
+    "writes": [
+      "apps/web/src/super-agent/chat/ChatSurface.tsx",
+      "apps/web/src/super-agent/chat/ChatSurface.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/chat/ChatSurface.test.tsx",
+    "contract": "renderChatSurface(model) → JSX",
+    "input": {
+      "messages": 2,
+      "composer": "整理会议"
+    },
+    "deliver": "接入 assistant-ui 风格消息体验并复用 markdown。",
+    "steps": [
+      "显示发送、停止、重试状态。",
+      "输入框有 label。",
+      "不在组件里执行业务。"
+    ],
+    "good": "发送后显示用户消息和流式助手消息。",
+    "bad": "空消息、撤权 thread 或过长文本有受控错误。",
+    "mutation": "移除停止按钮状态，running 测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I03",
+    "milestone": "M1",
+    "area": "web-electron",
+    "title": "实现可收起的计划详情面板",
+    "minutes": 45,
+    "deps": [
+      "I02"
+    ],
+    "ref": "packages/ui-web/src/section-heading.tsx",
+    "symbol": "SectionHeading",
+    "writes": [
+      "apps/web/src/super-agent/details/PlanDetails.tsx",
+      "apps/web/src/super-agent/details/PlanDetails.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/details/PlanDetails.test.tsx",
+    "contract": "renderPlanDetails(card) → JSX",
+    "input": {
+      "steps": 3,
+      "expanded": false
+    },
+    "deliver": "把计划、审批、结果放入同一详情区域。",
+    "steps": [
+      "默认折叠高级信息。",
+      "按重要性排序。",
+      "显示用户可操作按钮。"
+    ],
+    "good": "点击展开显示步骤和阻塞原因。",
+    "bad": "内部 task id、policy version 不出现。",
+    "mutation": "渲染内部 id，隐私测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I04",
+    "milestone": "M2",
+    "area": "web-electron",
+    "title": "实现 AG-UI 客户端事件绑定",
+    "minutes": 45,
+    "deps": [
+      "I03",
+      "A11"
+    ],
+    "ref": "apps/web/src/main.tsx",
+    "symbol": "main",
+    "writes": [
+      "apps/web/src/super-agent/events/useAgUiGoal.ts",
+      "apps/web/src/super-agent/events/useAgUiGoal.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/events/useAgUiGoal.test.tsx",
+    "contract": "useAgUiGoal(goalId) → GoalViewModel",
+    "input": {
+      "goalId": "g1",
+      "events": [
+        "text",
+        "tool",
+        "done"
+      ]
+    },
+    "deliver": "把 E 线事件转成共享 UI 状态。",
+    "steps": [
+      "处理 reconnect 和 seq gap。",
+      "收到 signal 后授权重读。",
+      "清理 SSE。"
+    ],
+    "good": "流式文本和工具卡正确更新。",
+    "bad": "重复 event 不产生重复卡片，403 清空。",
+    "mutation": "忽略 seq gap，重读测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I05",
+    "milestone": "M3",
+    "area": "web-electron",
+    "title": "实现提交、审批、取消交互",
+    "minutes": 45,
+    "deps": [
+      "I04"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "apps/web/src/super-agent/chat/goal-actions.ts",
+      "apps/web/src/super-agent/chat/goal-actions.test.ts"
+    ],
+    "test": "apps/web/src/super-agent/chat/goal-actions.test.ts",
+    "contract": "submitGoalAction(action) → Promise<Receipt>",
+    "input": {
+      "action": "approve",
+      "approvalId": "ap1"
+    },
+    "deliver": "将 UI 意图映射到统一 API。",
+    "steps": [
+      "按钮显示确认语义。",
+      "乐观状态可回滚。",
+      "错误使用 shared envelope。"
+    ],
+    "good": "审批成功后卡片更新。",
+    "bad": "撤销、过期或越权显示错误并不假成功。",
+    "mutation": "在 403 后保留 approved 状态，测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I06",
+    "milestone": "M4",
+    "area": "web-electron",
+    "title": "实现 web 路由和深链恢复",
+    "minutes": 45,
+    "deps": [
+      "I05"
+    ],
+    "ref": "apps/web/server/index-page.ts",
+    "symbol": "indexPage",
+    "writes": [
+      "apps/web/src/super-agent/routing.ts",
+      "apps/web/src/super-agent/routing.test.ts"
+    ],
+    "test": "apps/web/src/super-agent/routing.test.ts",
+    "contract": "parseAssistantRoute(url) → RouteState",
+    "input": {
+      "url": "/assistant/g1?focus=approval"
+    },
+    "deliver": "支持刷新、深链和回到助手。",
+    "steps": [
+      "只接受授权后的 goal id。",
+      "focus 只影响 UI。",
+      "未知路由回退已有首页。"
+    ],
+    "good": "深链加载正确目标并重读投影。",
+    "bad": "伪造 focus 或跨 Space 目标不显示。",
+    "mutation": "直接信任 URL goal id，越权路由测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I07",
+    "milestone": "M5",
+    "area": "web-electron",
+    "title": "实现 Electron 复用 web UI 的桥接",
+    "minutes": 45,
+    "deps": [
+      "I06",
+      "A11"
+    ],
+    "ref": "apps/desktop/src/electron-test-stub.ts",
+    "symbol": "stub",
+    "writes": [
+      "apps/desktop/src/main/super-agent/bridge.ts",
+      "apps/desktop/src/main/super-agent/bridge.test.ts"
+    ],
+    "test": "apps/desktop/src/main/super-agent/bridge.test.ts",
+    "contract": "createSuperAgentBridge(deps) → Bridge",
+    "input": {
+      "platform": "darwin",
+      "webUrl": "http://127.0.0.1:3000"
+    },
+    "deliver": "让 Electron 宿主只负责窗口、深链和安全权限。",
+    "steps": [
+      "复用 web bundle。",
+      "桥接只暴露受控 API。",
+      "拒绝任意 shell 命令。"
+    ],
+    "good": "窗口打开助手路由并能接收 signal。",
+    "bad": "renderer 不能获得本地 token 或任意 exec。",
+    "mutation": "添加 eval/exec 通道，安全测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I08",
+    "milestone": "M6",
+    "area": "web-electron",
+    "title": "实现桌面附件和电脑卡片入口",
+    "minutes": 45,
+    "deps": [
+      "I07",
+      "G01",
+      "G30"
+    ],
+    "ref": "apps/desktop/src/main/this-computer/native-stack.ts",
+    "symbol": "attempt",
+    "writes": [
+      "apps/web/src/super-agent/computer/ComputerCard.tsx",
+      "apps/web/src/super-agent/computer/ComputerCard.test.tsx"
+    ],
+    "test": "apps/web/src/super-agent/computer/ComputerCard.test.tsx",
+    "contract": "renderComputerCard(state) → JSX",
+    "input": {
+      "state": "running",
+      "workspace": "Project"
+    },
+    "deliver": "把 CubeSandbox 电脑使用显示为可理解卡片。",
+    "steps": [
+      "显示准备、运行、失败、恢复。",
+      "附件通过服务端受控 URL。",
+      "不暴露 sandbox token。"
+    ],
+    "good": "电脑运行中显示实时状态和停止操作。",
+    "bad": "expired token 或跨 goal 附件拒绝。",
+    "mutation": "直接拼接下载 URL，安全测试必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  },
+  {
+    "id": "I09",
+    "milestone": "M7",
+    "area": "web-electron",
+    "title": "执行 web + Electron 视觉与无障碍验收",
+    "minutes": 45,
+    "deps": [
+      "I08"
+    ],
+    "ref": "apps/web/e2e/golden.spec.ts",
+    "symbol": "test",
+    "writes": [
+      "apps/web/e2e/super-agent.spec.ts",
+      "apps/desktop/e2e/super-agent.spec.ts",
+      "docs/super-agent/11-acceptance/web-electron.md"
+    ],
+    "test": "apps/web/e2e/super-agent.spec.ts",
+    "contract": "runWebElectronAcceptance() → Evidence",
+    "input": {
+      "journeys": [
+        "chat",
+        "approval",
+        "resume",
+        "computer"
+      ]
+    },
+    "deliver": "验证主要路径在 web 和 Electron 一致。",
+    "steps": [
+      "运行键盘导航和窄屏检查。",
+      "截图记录布局差异。",
+      "保留失败样本。"
+    ],
+    "good": "四条旅程在两端通过且无敏感字段。",
+    "bad": "页面轮询、重复卡片或深链越权则失败。",
+    "mutation": "只做截图不做行为断言，mutation 必须失败。",
+    "line": "I",
+    "owner": "Dev I"
+  }
+]

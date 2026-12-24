@@ -159,12 +159,15 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const card = live(id),
         row = current(state, card.id);
       assert(
-        row.status === "review" && !row.local && row.reviewer === actor && row.owner !== actor,
+        row.status === "review" &&
+          !row.local &&
+          (row.reviewer === actor || (row.fallback && row.owner === actor)) &&
+          row.owner !== row.reviewer,
         "不在本人待复核队列",
       );
       assert(row.proof.head, "旧记录缺少提交号，请先核实并重新送验");
       return print({
-        reviewer: actor,
+        reviewer: row.reviewer,
         id: card.id,
         rev: row.rev,
         base: row.base,
@@ -174,7 +177,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         regression: card.regression,
         task: renderCard(plan, card),
         instruction:
-          "仅审此版本。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码、读开发对话或写台账。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          "仅审此版本。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
     if (op === "show") {
@@ -249,6 +252,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       assert.equal(before.cardHash, hash(c.text), "任务规格与领取时不同");
       request.proof = input(arg);
       if (op === "submit") {
+        request.asyncReview = true;
         verifyChanges(c, before.base);
         if (request.proof.base !== undefined)
           assert.equal(request.proof.base, before.base, "送验基线不符");

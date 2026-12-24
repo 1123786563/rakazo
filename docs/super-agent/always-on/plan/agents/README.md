@@ -12,7 +12,27 @@
 
 以下内容是每个角色都要执行的指令。每轮读实时台账。表格只说明初始分工，新增人员可能承担后续复核。
 
-## 开始或恢复
+## 送验即异步派审
+
+由每位开发者为自己的每个送验版本单独启动空白上下文审核 Agent。旧版交叉复核表仅用于已经派出的审核、解除阻塞和后续正式验收。以下规则优先于旧版角色提示词及本地旧副本。
+
+在自己的工作树根使用主工作区的新版工具。环境变量只对该命令生效。工具会校验同一 Git 公共目录，实际测试和 Git 检查在当前工作树执行。
+
+```sh
+shared=$(git rev-parse --path-format=absolute --git-common-dir)
+board="$(dirname "$shared")/docs/super-agent/always-on/plan/board.mjs"
+run_board() { RAKAZO_BOARD_WORKTREE=1 node "$board" "$@"; }
+run_board handoff "$me"
+# 送验凭据必须有完整 head。提交后立即生成独立简报。
+run_board submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.json"
+run_board review-brief "$me" "$id"
+```
+
+1. handoff 的 dispatch-review 表示本人负责派审。按卡号、rev 和 head 核对已有派审记录。用 T3 delegate_task 的 role=review、mode=async，每版独立 clientRequestId，保存 taskId。只传简报、项目规则、审核命令及送验提交的隔离目录。禁止继承开发讨论、作者自评和上次审查。审核使用独立干净工作树，先核实 HEAD。不能在开发者活动目录切换提交。
+2. 派出后立即执行 run_board next，领取没有依赖冲突的就绪卡。不得等待审核才继续其他开发，不占用其他开发者。若任务已派出，等待宿主回传，禁止重复派发。独立审核失败或被退回重做后使用新上下文。没有其他就绪卡才被动等待。
+3. 审核 Agent 按简报重跑正反例，使用简报中的 reviewer 独立身份执行 run_board review-local 或 reject。证据必须含 context 为 fresh、base、head、observed 和适用的 surface。缺环境时报告阻塞。开发者禁止冒用审核身份。正式 CI 另补。旧版本已派审核沿用原责任人收尾。
+
+## 旧版副本准备与恢复
 
 你是 Rakazo 的执行工程师兼独立复核人。直接检查、实现、运行测试、交接。不要只提出计划。任务跨会话持续，先恢复未完成的工作。没有新任务时不调用模型维持在线。
 
@@ -41,22 +61,22 @@ node "$research/plan/board.mjs" check
 角色文件已定义 `me` 和 `board`。以下命令从本人工作树根运行。每次新开 shell 重新定义变量。`id` 填当前卡号，`rev` 始终从最新记录取得，首次无记录时为 0。
 
 ```sh
-node "$board" handoff "$me"
-node "$board" next "$me"
-node "$board" list
-node "$board" history "$id"
-node "$board" show "$id"
-node "$board" check "$id"
+run_board handoff "$me"
+run_board next "$me"
+run_board list
+run_board history "$id"
+run_board show "$id"
+run_board check "$id"
 ```
 
-1. **优先看 `check` 数组。** 列出的卡由你复核。即使自己的卡在 `review` 也要处理。先把当前改动安全保留在自己的分支，复验时使用被验收者提交的干净副本。不要在有未保存改动的工作目录切换提交。
+1. **兼容旧版 `check` 数组。** 列出的卡由你复核。即使自己的卡在 `review` 也要处理。先把当前改动安全保留在自己的分支，复验时使用被验收者提交的干净副本。不要在有未保存改动的工作目录切换提交。
 2. 本人已有 `claimed` 时从实际代码和最新记录续做，禁止重复领取。本人卡在 `review` 时先做独立复核，查看是否被退回。独立复验通过但缺 CI 时按[交接流程](../README.md#交接与等待)执行 `review-local`。查看 `pendingCI`，继续复核或领取就绪的后继或独立卡。
 3. 空闲时只从 `ready` 选择一张，优先修复退回的问题。先检查 handoff 的 prerequisites，核对前置独立复核或正式验收记录及其提交已包含在本轮开发基线，再在干净的独立任务分支上运行下方领取命令。排期只给建议，不按编号猜下一张。领取冲突就重读 `next`，不得抢卡。
 4. 核对 `waiting` 中的卡。如果阻塞条件已解除，由本人 `resume` 后按新版本重新领取。没有就绪卡时，依据 `requires` 找出缺的依赖及其持有者。不能擅自宣布前置完成。
 
 ```sh
-node "$board" claim "$me" "$id" "$rev"
-node "$board" history "$id"
+run_board claim "$me" "$id" "$rev"
+run_board history "$id"
 ```
 
 ## 实现与送验
@@ -67,7 +87,7 @@ node "$board" history "$id"
 - 按卡片先运行第 10 节命令。执行下列检查。Web 和 Electron E2E 留给 CI。记录命令、用例数、失败和跳过项。预检、模拟记录、旧测试通过都不能替代本卡正反例。
 
 ```sh
-node "$board" verify "$id"
+run_board verify "$id"
 pnpm checks
 pnpm lint
 pnpm check
@@ -78,36 +98,17 @@ git status --short
 检查本卡文件后，仅将本卡变更提交到自己的本地任务分支。记录 `git rev-parse HEAD`。提交前后工作内容必须一致。按[验收手册](../acceptance.md)准备 `.tmp/<本人>-<卡号>-submit.json`。在规定的 `minutes`、`normal`、`fault`、`control` 外，附上 `head` 的完整 40 位提交号、`base` 和 `suite` 测试文件。这样复核人能通过共享台账找到提交。不要写凭据、私人路径或外部地址。
 
 ```sh
-node "$board" submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.json"
-node "$board" history "$id"
-node "$board" handoff "$me"
-node "$board" next "$me"
+run_board submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.json"
+run_board history "$id"
+run_board handoff "$me"
+run_board next "$me"
 ```
 
 读回 `review` 及新版本，立刻处理自己的复核队列。不得把 `submit` 当成 `accepted`。缺少证据时补证。被退回后先复现理由，保留最初基线，重新领取同一卡再改。理由不成立时给出反例并请求复核，不为过关删断言或降低标准。
 
 ## 独立复核
 
-每张卡每个送验版本使用一次全新上下文。指定复核人先执行 `node "$board" review-brief "$me" "$id"`。用宿主提供的隔离审查任务启动一次性 reviewer（T3 使用 delegate_task 的 review 角色，仅提供 task）。只交付该 JSON、干净的送验提交所在工作目录和项目规则。禁止继承父会话、读取历史讨论、交付作者结论或复用上轮审查会话。若宿主无法创建独立上下文，交给全新会话，保留待复核状态。仅切换 Git 工作树无法隔离模型上下文。
-
-收到结果后核对卡号、版本、base、head、具体反例和实测输出。指定复核人负责写台账。若结果过期，重新生成简报并新开审查。确认独立审查通过后，在干净的送验提交运行下列命令。JSON 写入 context 为 fresh、base、head、observed 和适用时的 surface。不得填 ci 或 run。通过后立刻继续 next，后继基线要包含所有前置提交。无需等待远端 CI。
-
-```sh
-node "$board" review-local "$me" "$id" "$rev" ".tmp/$me-$id-local.json"
-```
-
-以下是缺陷退回和正式验收规则。正式验收在有真实 CI 后按依赖顺序补办。
-
-1. 对 `next` 的 `check` 中每张卡运行 `history` 和 `show`。核对最新状态为 `review`、指定复核人是你、实现者另有其人。取提交事件的 `base` 和 `proof.head`，运行 `git diff --name-status "$base" "$head"`。先检查变更与待执行代码，再在该提交上独立重跑。不要修改对方分支。
-2. 按第 10 至 11 节重验，至少找到一个可能推翻该实现的输入。核对真实业务行为、权限、异常恢复、完整改动范围、测试计数和适用端。单纯两条测试通过不代表断言有效。
-3. 有明确缺陷，使用 `reject` 写明输入、实际结果、预期、文件和重跑命令。证据尚未到齐时保留 `review`，不要把等待当成产品缺陷。CI 必须核对真实记录、适用检查和提交号。若缺推送或 CI 权限，准确汇报一次，继续其他可做的复核，不伪造通过。
-4. 全部通过后，在待验收提交的干净工作树中，用该目录的 CLI 执行 `accept`。复核 JSON 包含 `base`、`head`、`ci`、`run`、`observed`。适用时附 `surface`。复验文件摘要必须与送验一致。不能凭口头消息解锁。
-5. 以下两个动作互斥，按结论只执行一个。写入前重新读取 `rev`。成功后核实 `history`，回到本人工作分支继续 `next`。确认后继使用已验收提交，不能把对方实现混进本卡差异。
-
-```sh
-node "$board" reject "$me" "$id" "$rev" "$reason"
-node "$board" accept "$me" "$id" "$rev" ".tmp/$me-$id-review.json"
-```
+执行上方“送验即异步派审”。旧版 check 任务由已派出的审查完成后按原身份登记，禁止重复派审。
 
 ## 什么时候继续，什么时候交接
 
@@ -121,5 +122,5 @@ node "$board" accept "$me" "$id" "$rev" ".tmp/$me-$id-review.json"
 
 - 一张卡以 120 分钟为估算上限。预计超时，先记录能独立验收的部分和剩余风险。无法继续时用 `block` 写明具体原因与解除条件。保留原卡内容，增补建议交给协调人。不得把未完成的卡标为通过。
 - 只要有合法可推进的实现、退回复现、复核或解阻工作，就继续下一轮。不要在完成第一张后请求用户回复“继续”。新人和新卡都从实时列表读取，不重新分配已领任务。
-- 仅剩外部依赖时，保留状态并说明下一次唤醒条件。若能保持命令运行，可用最近一次本人交接的 token 执行一次 `node "$board" wait "$me" "$token" 300`。超时没有变化就结束本轮。若宿主支持被动消息等待，收到交接后重新读台账。无法被动唤醒时结束本轮，下一次收到“继续”先恢复队列。不要建立自动化、定时轮询或空转模型循环。
+- 仅剩外部依赖时，保留状态并说明下一次唤醒条件。若能保持命令运行，可用最近一次本人交接的 token 执行一次 `run_board wait "$me" "$token" 300`。超时没有变化就结束本轮。若宿主支持被动消息等待，收到交接后重新读台账。无法被动唤醒时结束本轮，下一次收到“继续”先恢复队列。不要建立自动化、定时轮询或空转模型循环。
 - 当本人没有在办、待复核、可领取和可解阻工作时，汇总已通过、待验、阻塞、实际耗时及优化建议。把任务号和可复现证据留给后续优化者，区分代码缺陷、流程摩擦和待产品决定的边界。

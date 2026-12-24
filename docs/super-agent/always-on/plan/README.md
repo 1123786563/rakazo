@@ -1,5 +1,7 @@
 # Always-on 任务领取与扩编
 
+新版送验由开发者本人异步派出空白上下文审核 Agent。按[派审协议](agents/README.md#送验即异步派审)执行。本文原有跨人复核示例仅用于旧记录和正式验收。
+
 从[全部任务书](../08-tasks/index.md)选题。开发者看第 4 至 10 节，复核者看第 10 至 13 节。每张卡都是一份能单独交接的 Markdown。初始五个人可以各取一张。后续按已复核的依赖领取，不必等同批其他人。
 
 使用五个 Code Agent 时，将 [A](agents/A.md)、[B](agents/B.md)、[C](agents/C.md)、[D](agents/D.md)、[E](agents/E.md) 分别发给五个独立会话。它们共用[交接与复核规则](agents/README.md)。
