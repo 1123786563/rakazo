@@ -4,7 +4,8 @@ import { join, resolve } from "node:path";
 import { books, renderCard, writeBook } from "./books.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
-import { current, next, openLedger } from "./ledger.mjs";
+import { handoff, waitForChange } from "./handoff.mjs";
+import { current, next, openLedger, validateReview } from "./ledger.mjs";
 import {
   bookPath,
   dir,
@@ -36,9 +37,10 @@ function info(c) {
     title: c.title,
     minutes: c.minutes,
     file: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
+    ...(c.regression ? { requiredRegression: c.regression } : {}),
   };
 }
-function main([op = "status", actor, id, version, arg, ...extra]) {
+async function main([op = "status", actor, id, version, arg, ...extra]) {
   const base = loadPlan();
   if (op === "schedule" || (op === "check" && !actor)) {
     const stats = preflight(base);
@@ -63,6 +65,8 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
   }
   const readOnly = [
     "status",
+    "handoff",
+    "wait",
     "next",
     "history",
     "list",
@@ -82,6 +86,7 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
         "reject",
         "submit",
         "accept",
+        "review-local",
         "add",
         "sync",
       ].includes(op),
@@ -92,6 +97,18 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
     git(root, "rev-parse", "--git-common-dir"),
     "always-on-plan.sqlite",
   );
+  if (op === "wait") {
+    assert(actor && id && !arg, "用法 wait 人员 token 秒数");
+    const readQueue = () => {
+      const reader = openLedger(base, existsSync(location) ? location : ":memory:");
+      try {
+        return handoff(reader.snapshot(), actor);
+      } finally {
+        reader.close();
+      }
+    };
+    return print(await waitForChange(location, readQueue, id, Number(version ?? 300)));
+  }
   const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
   try {
     if (op === "join") {
@@ -112,9 +129,12 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
       }
       return print({ ...info(card), added: saved.added, dependencies: card.deps });
     }
-    const plan = db.plan(),
-      state = db.state(),
-      members = db.members();
+    const snapshot = db.snapshot();
+    const { plan, state, members } = snapshot;
+    if (op === "handoff")
+      return print(
+        actor ? handoff(snapshot, actor) : [...members.keys()].map((a) => handoff(snapshot, a)),
+      );
     const live = (code) => lookup(plan, code);
     if (op === "check") {
       const available = extend(base, onDisk(base));
@@ -153,6 +173,7 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
             reviewer: row.reviewer,
             requires,
             status: requires.length ? "waiting" : row.status,
+            pendingCI: Boolean(row.local),
             children: plan.children.get(c.id),
           };
         }),
@@ -189,7 +210,7 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
       rev = Number(version),
       before = current(state, c.id);
     const request = { op, id: c.id, actor, rev };
-    if (op === "submit" || op === "accept") {
+    if (op === "submit" || op === "accept" || op === "review-local") {
       assert.equal(actor, op === "submit" ? before.owner : before.reviewer, "非本卡指定人员");
       assert(
         before.rev === rev && before.status === (op === "submit" ? "claimed" : "review"),
@@ -197,11 +218,28 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
       );
       assert.equal(before.cardHash, hash(c.text), "任务规格与领取时不同");
       request.proof = input(arg);
-      if (op === "submit") verifyChanges(c, before.base);
-      else assert.equal(request.proof.base, before.base, "验收基线与领取时不符");
-      const committed = op === "accept" ? verifyRevision(c, request.proof) : null;
+      if (op === "submit") {
+        verifyChanges(c, before.base);
+        if (request.proof.base !== undefined)
+          assert.equal(request.proof.base, before.base, "送验基线不符");
+        if (request.proof.suite !== undefined)
+          assert.equal(request.proof.suite, c.test, "测试文件不符");
+      } else {
+        validateReview(c, request.proof, op === "review-local");
+        assert.equal(request.proof.base, before.base, "验收基线与领取时不符");
+        const pinned = before.local?.head ?? before.proof.head;
+        if (pinned) assert.equal(request.proof.head, pinned, "复核提交与送验不符");
+        if (op === "review-local") assert(!before.local, "本版本已本地复核，等待真实 CI");
+      }
+      const committed =
+        op !== "submit" || request.proof.head !== undefined
+          ? verifyRevision(c, { ...request.proof, base: before.base })
+          : null;
       request.run = verify(c);
-      if (committed) assert.equal(request.run.files, committed, "复验前后文件不一致");
+      if (committed) {
+        assert.equal(request.run.files, committed, "复验前后文件不一致");
+        assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
+      }
       const refreshed = loadPlan();
       for (const key of [c.id, ...plan.ancestors.get(c.id)]) {
         const frozen = live(key);
@@ -247,7 +285,7 @@ function main([op = "status", actor, id, version, arg, ...extra]) {
   }
 }
 try {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { validateReview } from "./ledger.mjs";
 import { hash, root } from "./plan.mjs";
 
 function snapshot(card, read) {
@@ -52,6 +51,16 @@ export function verify(card, cwd = root) {
     throw Error("自测未通过，保留原领取状态");
   }
   const passed = countPassed(result.stdout);
+  const regression = card.regression
+    ? verify(
+        {
+          files: [card.regression],
+          test: card.regression,
+          command: "pnpm exec vitest run " + card.regression,
+        },
+        cwd,
+      )
+    : null;
   assert.equal(files, workspaceFiles(card, cwd), "测试期间卡内文件发生变化");
   return {
     command: card.command,
@@ -60,6 +69,7 @@ export function verify(card, cwd = root) {
     skipped: 0,
     files,
     output: hash(result.stdout + result.stderr),
+    ...(regression ? { regression } : {}),
   };
 }
 
@@ -73,6 +83,7 @@ export function git(cwd, ...args) {
 
 export function validateScope(card, files) {
   assert(files.includes(card.test), "差异中缺少本卡测试");
+  if (card.regression) assert(files.includes(card.regression), "缺少触发器隐私穷举测试变更");
   if (card.scope.length)
     assert(
       card.scope.some((s) => files.includes(s.file)),
@@ -90,8 +101,8 @@ export function verifyChanges(card, base, cwd = root) {
 }
 
 export function verifyRevision(card, proof, cwd = root) {
-  validateReview(card, proof);
   const { base, head } = proof;
+  assert(/^[a-f0-9]{40}$/.test(base) && /^[a-f0-9]{40}$/.test(head) && base !== head, "提交号无效");
   assert.equal(git(cwd, "rev-parse", "HEAD"), head, "请在被验收提交上复验");
   assert.equal(
     git(cwd, "status", "--porcelain", "--untracked-files=no"),

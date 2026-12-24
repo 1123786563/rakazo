@@ -6,6 +6,7 @@ import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
 import { books, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
 import { countPassed, validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
+import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
 import { next, openLedger, transition } from "../../docs/super-agent/always-on/plan/ledger.mjs";
 import {
   bookPath,
@@ -45,6 +46,14 @@ const result = (card) => ({
   passed: 2,
   skipped: 0,
   output: hash("test output"),
+  ...(card.regression
+    ? {
+        regression: result({
+          id: card.regression,
+          command: "pnpm exec vitest run " + card.regression,
+        }),
+      }
+    : {}),
 });
 const note = "隔离检查的回退依据";
 const request = (op, rev, more = {}) => ({ op, id: first.id, actor: "A", rev, ...more });
@@ -362,4 +371,104 @@ test("every task book, schedule, guide and local source link resolves", () => {
   assert.deepEqual(markdown.sort(), enrolled.map((c) => "08-tasks/" + bookPath(c)).sort());
   const scan = checkLinks(["08-tasks/**/*.md", "plan/**/*.md"]);
   assert(scan.documents > enrolled.length && scan.anchors >= enrolled.length);
+});
+
+test("independent local review records evidence without pretending CI passed or unlocking dependants", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const independent = db.add(addition("independent")).id;
+  db.apply(request("claim", 0, { base: review.base }));
+  db.apply({ ...submit(1), proof: { ...submission, head: review.head } });
+  const local = request("review-local", 2, {
+    actor: reviewer.A,
+    proof: { base: review.base, head: review.head, observed: review.observed },
+    run: result(first),
+  });
+  for (const bad of [
+    { actor: "A" },
+    { proof: { ...local.proof, head: "b".repeat(40) } },
+    { proof: { ...local.proof, observed: "" } },
+    { proof: { ...local.proof, ci: "passed" } },
+    { run: { ...local.run, files: hash("changed") } },
+  ])
+    assert.throws(() => db.apply({ ...local, ...bad }));
+  const saved = db.apply(local);
+  assert.equal(saved.status, "review");
+  assert.equal(saved.proof.normal, submission.normal);
+  assert.equal(saved.local.observed, review.observed);
+  assert.throws(() => db.apply({ ...local, rev: 3 }));
+  for (const actor of ["A", reviewer.A]) {
+    const queue = next(db.plan(), db.state(), actor);
+    assert.deepEqual(queue.pendingCI, ["A01"]);
+    assert.deepEqual(queue.check, []);
+  }
+  assert.deepEqual(next(db.plan(), db.state(), "A").ready, [independent]);
+  assert.throws(() => db.apply(request("claim", 0, { id: "A02" })));
+  assert.throws(() => db.apply({ ...accept(3), proof: { ...review, head: "3".repeat(40) } }));
+  assert.throws(() => db.apply({ ...accept(3), proof: { ...review, ci: "pending" } }));
+  db.apply(accept(3));
+  assert.deepEqual(next(db.plan(), db.state(), "A").pendingCI, []);
+  assert(next(db.plan(), db.state(), "A").ready.includes("A02"));
+});
+
+test("the trigger change must update and pass the exhaustive tool history policy", () => {
+  const card = plan.map.get("C01");
+  assert.throws(
+    () =>
+      validateScope(
+        card,
+        card.files.filter((f) => f !== card.regression),
+      ),
+    /穷举/,
+  );
+  const state = new Map();
+  const claim = transition(plan, state, { op: "claim", actor: "C", id: "C01", rev: 0 });
+  state.set(claim.id, claim);
+  const submit = {
+    op: "submit",
+    actor: "C",
+    id: "C01",
+    rev: 1,
+    proof: submission,
+    run: result(card),
+  };
+  assert.throws(
+    () => transition(plan, state, { ...submit, run: { ...submit.run, regression: undefined } }),
+    /正反例/,
+  );
+  assert.throws(
+    () =>
+      transition(plan, state, {
+        ...submit,
+        run: { ...submit.run, regression: { ...submit.run.regression, skipped: 1 } },
+      }),
+    /正反例/,
+  );
+  assert.equal(transition(plan, state, submit).status, "review");
+});
+
+test("handoff ignores unrelated claims and preserves rejection details after local review", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const mine = () => handoff(db.snapshot(), "A");
+  const before = mine();
+  db.apply(request("claim", 0, { id: "B01", actor: "B", base: review.base }));
+  assert.equal(mine().token, before.token);
+  db.apply(request("claim", 0, { base: review.base }));
+  db.apply(submit(1));
+  db.apply(
+    request("review-local", 2, {
+      actor: reviewer.A,
+      proof: { base: review.base, head: review.head, observed: review.observed },
+      run: result(first),
+    }),
+  );
+  const waiting = mine();
+  assert.equal(waiting.items[0].action, "await-ci");
+  db.apply(request("reject", 3, { actor: reviewer.A, note }));
+  const returned = mine();
+  assert.notEqual(returned.token, waiting.token);
+  assert.deepEqual(returned.pendingCI, []);
+  assert.equal(returned.items[0].note, note);
+  assert.equal(returned.items[0].action, "reclaim");
 });

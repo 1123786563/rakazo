@@ -57,6 +57,18 @@
       "exit": 1
     },
     {
+      "reason": "wrong submission revision",
+      "exit": 1
+    },
+    {
+      "reason": "CI passed off as local review",
+      "exit": 1
+    },
+    {
+      "reason": "local review cannot unlock successor",
+      "exit": 1
+    },
+    {
       "reason": "missing CI attestation",
       "exit": 1
     },
@@ -79,8 +91,19 @@
     [3, "reject", "ready"],
     [4, "claim", "claimed"],
     [5, "submit", "review"],
-    [6, "accept", "accepted"]
+    [6, "review-local", "review"],
+    [7, "accept", "accepted"]
   ],
+  "handoff": {
+    "notified": true,
+    "reviewerQueue": ["A01"],
+    "missedEventRecovered": true,
+    "quietTimeout": true,
+    "localPassed": 2,
+    "localStatus": "review",
+    "unlockedBeforeCI": false,
+    "acceptedAfterCI": "accepted"
+  },
   "passed": [2, 2, 2],
   "accepted": 1,
   "next": "A02",
@@ -121,7 +144,7 @@
     },
     {
       "op": "accept",
-      "rev": 5,
+      "rev": 6,
       "status": "review",
       "member": "I",
       "addition": "X0179",
@@ -133,28 +156,28 @@
     "requests": [
       {
         "name": "same",
-        "id": "X0182",
+        "id": "X0181",
         "added": false
       },
       {
         "name": "new-a",
-        "id": "X0181",
-        "added": true
-      },
-      {
-        "name": "same",
-        "id": "X0182",
-        "added": false
-      },
-      {
-        "name": "new-b",
         "id": "X0183",
         "added": true
       },
       {
         "name": "same",
+        "id": "X0181",
+        "added": true
+      },
+      {
+        "name": "new-b",
         "id": "X0182",
         "added": true
+      },
+      {
+        "name": "same",
+        "id": "X0181",
+        "added": false
       }
     ],
     "unique": 3,

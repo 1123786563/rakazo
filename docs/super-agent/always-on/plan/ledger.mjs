@@ -18,9 +18,14 @@ const initialMembers = () => new Map(lanes.map((l) => [l, [l]]));
 export function next(plan, state, actor, members = initialMembers()) {
   const roles = members.get(actor);
   assert(roles, "人员未登记，请先用 join 注册组别");
-  const mine = [...state.values()].find((row) => row.owner === actor && active.has(row.status));
+  const mine = [...state.values()].find(
+    (row) => row.owner === actor && active.has(row.status) && !row.local,
+  );
+  const pendingCI = [...state.values()]
+    .filter((row) => row.local && (row.owner === actor || row.reviewer === actor))
+    .map((row) => row.id);
   const check = [...state.values()]
-    .filter((row) => row.reviewer === actor && row.status === "review")
+    .filter((row) => row.reviewer === actor && row.status === "review" && !row.local)
     .map((row) => row.id);
   const waiting = [...state.values()]
     .filter((row) => row.owner === actor && row.status === "blocked")
@@ -35,6 +40,7 @@ export function next(plan, state, actor, members = initialMembers()) {
     actor,
     roles,
     check,
+    pendingCI,
     waiting,
     ready: mine ? [] : ready,
     card: item,
@@ -52,17 +58,18 @@ export function validateRun(card, run) {
     "必须通过本卡正反例，失败、漏跑、跳过均不能交付",
   );
   assert(digest(run.files) && digest(run.output), "缺少文件或测试输出摘要");
+  if (card.regression)
+    validateRun({ command: "pnpm exec vitest run " + card.regression }, run.regression);
 }
 
-export function validateReview(card, review) {
+export function validateReview(card, review, local = false) {
   assert(
     review && commit(review.base) && commit(review.head) && review.base !== review.head,
     "提供不同的基线与被验收提交",
   );
-  assert(
-    review.ci === "passed" && detail(review.run) && detail(review.observed),
-    "缺少 CI 通过记录或复验观察",
-  );
+  assert(detail(review.observed), "缺少复验观察");
+  if (local) assert(!("ci" in review || "run" in review), "本地复核不能登记 CI");
+  else assert(review.ci === "passed" && detail(review.run), "缺少 CI 通过记录");
   if (
     card.stage === "G7" ||
     card.files.some((f) => f.endsWith(".tsx") || /^apps\/(desktop|mobile|web)\//.test(f))
@@ -79,7 +86,7 @@ export function transition(plan, state, request, members = initialMembers()) {
   const claiming = op === "claim";
   if (!claiming) {
     assert.equal(prev.cardHash, cardHash, id + " 卡片已变，请用原规格核对");
-    const reviewing = ["accept", "reject", "release"].includes(op);
+    const reviewing = ["accept", "review-local", "reject", "release"].includes(op);
     assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");
   }
   const owner = claiming ? actor : prev.owner;
@@ -138,14 +145,34 @@ export function transition(plan, state, request, members = initialMembers()) {
         "如实记录五段分钟数，测试用时不可为零",
       );
       return { ...event, status: "review", proof, run };
-    case "accept":
+    case "review-local":
+    case "accept": {
       assert.equal(prev.status, "review", "需先提交复核");
       validateRun(card, run);
       assert.equal(run.files, prev.run.files, "文件已变，退回重验");
       assert.equal(run.passed, prev.run.passed, "复验用例数量变化，退回重验");
-      validateReview(card, proof);
+      if (card.regression) {
+        assert.equal(run.regression.passed, prev.run.regression?.passed, "配套回归用例数已变化");
+        assert.equal(run.regression.files, prev.run.regression?.files, "配套回归文件已变化");
+      }
+      const local = op === "review-local";
+      validateReview(card, proof, local);
       if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
+      const head = prev.local?.head ?? prev.proof.head;
+      if (head) assert.equal(proof.head, head, "复核提交与送验不符");
+      if (local) {
+        assert(!prev.local, "本版本已本地复核，等待真实 CI");
+        return {
+          ...event,
+          status: "review",
+          run: prev.run,
+          proof: prev.proof,
+          local: proof,
+          localRun: run,
+        };
+      }
       return { ...event, status: "accepted", run, proof };
+    }
     default:
       throw Error("未知操作 " + op);
   }
@@ -293,5 +320,24 @@ export function openLedger(base, file) {
       return event;
     });
   }
-  return { state, history, apply, plan, members, joinMember, add, sync, close: () => db.close() };
+  function snapshot() {
+    db.exec("BEGIN");
+    try {
+      return { plan: plan(), state: state(), members: members() };
+    } finally {
+      db.exec("ROLLBACK");
+    }
+  }
+  return {
+    state,
+    history,
+    apply,
+    plan,
+    members,
+    joinMember,
+    add,
+    sync,
+    snapshot,
+    close: () => db.close(),
+  };
 }

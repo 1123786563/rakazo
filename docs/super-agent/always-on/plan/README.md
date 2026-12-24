@@ -64,7 +64,7 @@ node "$board" history A01
 node "$board" next A
 ```
 
-只有 `history` 中最新记录为 `accepted` 才解锁后继。A01 通过后，A02 才可领取。开下游之前须把前置验收的提交纳入当前 HEAD。若采用压缩合并，复核会验证实际纳入后续开发基线的那个提交，提交内容必须与送验摘要一致。不要用空提交代替通过证据。
+只有 `history` 中最新记录为 `accepted` 才解锁后继。A01 通过后，A02 才可领取。开下游之前须把前置验收的提交纳入当前 HEAD。已绑定 head 的提交须原样纳入下游历史。压缩或改写提交后应重新送验。不要用空提交代替通过证据。
 
 ## 退回、暂停和失联
 
@@ -79,6 +79,7 @@ stateDiagram-v2
     blocked --> ready: 复核人交还
     claimed --> review: 真实测试通过并提交证据
     review --> ready: 独立退回
+    review --> review: review-local 独立复验通过，等待 CI
     review --> accepted: 同版本复验及 CI 凭据通过
     accepted --> [*]
 ```
@@ -146,3 +147,20 @@ pnpm checks
 - 多台独立机器各有自己的 Git 目录。团队应在同一受控主机的仓库执行领卡与验收，开发者可从其他机器提交代码供该主机复验。不要把 SQLite 放在网络共享盘或多端各领一遍。这里的代号和 CI 记录由团队核实。服务端身份认证、自动查询远程 CI 和跨主机强一致派工仍需另行接入。
 
 [任务拆解方法](brief.md) · [五进程隔离演练](rehearse.mjs) · [原始结果](rehearsal.json)
+
+## 交接与等待
+
+在本人工作树根运行。省略 handoff 的人员代号可一次查看所有人的队列。先看 check，再看 items、ready 和 depends。待验收的提交由实现者和复核人共同看到，汇总时按卡号去重。
+
+```sh
+board=docs/super-agent/always-on/plan/board.mjs
+node "$board" handoff A
+# token 取自上一次 handoff A。只有没有其他可做的工作时才等待一次。
+node "$board" wait A "$token" 300
+# C 在 A01 的送验提交独立复验，rev 取自 history A01。
+node "$board" review-local C A01 "$rev" .tmp/C-A01-local.json
+```
+
+等待命令先注册文件监听再读取快照，只有个人队列发生变化才提前返回。超时前重读，changed 为 false 时结束本轮。等待范围 1 到 3600 秒。监听不订阅远端 CI，也不会重启已退出的会话。重启后重新读 handoff。
+
+本地复核保留 review，版本加一。双方看到 pendingCI，开发者可再领独立卡。缺陷用 reject 退回。真实 CI 通过后，指定复核人读取最新 rev，用 accept 在同一提交重新验证。只有 accepted 能解锁依赖。若已有完整证据可直接 accept。

@@ -153,7 +153,11 @@ export function compile(input, extension = false) {
     );
     return { file: value.slice(1), add: value[0] === "+" };
   });
-  const files = [...scope.map((s) => s.file), test];
+  // A new RunTrigger must be classified by the existing exhaustive privacy test.
+  // Retain the original claim identity. The extra suite is pinned by the submission snapshot.
+  const regression =
+    id === "C01" ? "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts" : undefined;
+  const files = [...scope.map((s) => s.file), test, ...(regression ? [regression] : [])];
   assert(new Set(files).size === files.length, id + " 重复的文件路径");
   const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
   return {
@@ -165,6 +169,7 @@ export function compile(input, extension = false) {
     files,
     pg,
     command,
+    regression,
     extension,
   };
 }
@@ -295,6 +300,7 @@ export function preflight(plan, only) {
       assert(Object.keys(record).length, c.id + " 缺少对照结果");
       evidence.add(c.evidence);
     }
+    if (c.regression) assert(existsSync(join(root, c.regression)), c.id + " 缺少配套回归文件");
     for (const { file, add } of c.scope) {
       const upstream = [...plan.ancestors.get(c.id)].some((d) =>
         plan.map.get(d).scope.some((s) => s.add && s.file === file),

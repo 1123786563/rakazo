@@ -128,6 +128,10 @@ const command = "node docs/super-agent/always-on/plan/board.mjs";
 const rootLink = (prefix, path, text) => "[" + text + "](" + prefix + path + ")";
 const bookRoot = join(dir, "../08-tasks");
 function fileChange(c, file) {
+  if (c.id === "C01")
+    return file === c.path
+      ? "在共享 RUN_TRIGGERS 中加入 goal，保留既有触发类型。"
+      : "在 BACKGROUND_RUN_TRIGGERS 中加入 goal，保留 tickets 分类。";
   if (file.endsWith("schema.prisma"))
     return "声明 " + code(ddl[c.id]?.[1] ?? c.title) + " 模型、关系和可空性。";
   if (file.endsWith("row-security.ts"))
@@ -293,6 +297,13 @@ export function renderCard(plan, c) {
       " | " +
       (existing ? "扩展" : "新增") +
       " | 保留原用例，覆盖第 10 节的成功和失败路径。 |",
+    ...(c.regression
+      ? [
+          "| " +
+            code(c.regression) +
+            " | 扩展 | 在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。 |",
+        ]
+      : []),
     "",
     "只改表内文件。禁止修改 " +
       joinList(forbidden.filter((file) => !c.files.includes(file)).slice(0, 2), code) +
@@ -311,6 +322,15 @@ export function renderCard(plan, c) {
       code(c.test) +
       " 写出能反映本卡风险的失败断言。",
     ...todo.map((sentence, i) => i + 2 + ". " + sentence + "。"),
+    ...(c.regression
+      ? [
+          "   - 范围补遗　检查 " +
+            rootLink(repo, c.regression + "#L265", "触发器穷举表") +
+            " 与 " +
+            rootLink(repo, "packages/adapters/src/runs/turn/tool-step-calls.ts#L136", "回放规则") +
+            "。只增加 goal 的拒绝预期，保留未知触发器默认拒绝。不得给 goal 开放历史工具调用或删除穷举断言。",
+        ]
+      : []),
     todo.length +
       2 +
       ". " +
@@ -378,8 +398,11 @@ export function renderCard(plan, c) {
     "实现后再运行以下命令。预检不能代替这些行为测试。",
     "",
     "```sh",
-    ...(migration ? ["(cd packages/db && node node_modules/prisma/build/index.js generate)"] : []),
+    ...(migration || c.regression
+      ? ["(cd packages/db && node node_modules/prisma/build/index.js generate)"]
+      : []),
     c.command,
+    ...(c.regression ? ["pnpm exec vitest run " + c.regression] : []),
     command + " verify " + c.id,
     "```",
     "",
@@ -388,6 +411,9 @@ export function renderCard(plan, c) {
     "- [ ] " + c.good,
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
+    ...(c.regression
+      ? ["- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。"]
+      : []),
     "- [ ] 故障对照能复现错误，恢复后指定文件至少两条行为用例通过，无跳过，无范围外变更。",
     "- [ ] " +
       (migration

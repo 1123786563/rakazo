@@ -70,6 +70,7 @@ try {
     "books.mjs",
     "extensions.mjs",
     "board.mjs",
+    "handoff.mjs",
     "plan.mjs",
     "ledger.mjs",
     "evidence.mjs",
@@ -81,6 +82,7 @@ try {
   const inputs = new Set(
     plan.cards.flatMap((c) => [
       c.path,
+      ...(c.regression ? [c.regression] : []),
       ...c.scope.filter((s) => !s.add).map((s) => s.file),
       join(lab, "../results/" + c.evidence + ".json"),
     ]),
@@ -262,8 +264,21 @@ it("rejects a different cap or thread",()=>{
   put(first.path, original.toString() + "\n");
   deny("out of scope tracked change", /超出卡片写入范围/, "submit", "A", "A01", "4", "proof.json");
   writeFileSync(join(cwd, first.path), original);
-  const resubmitted = run("submit", "A", "A01", "4", "proof.json");
   const head = commit();
+  const previous = run("handoff", "C");
+  put("proof.json", { ...proof, base, head: rejectedHead, suite: first.test });
+  deny("wrong submission revision", /被验收提交/, "submit", "A", "A01", "4", "proof.json");
+  put("proof.json", { ...proof, base, head, suite: first.test });
+  const notification = start("wait", "C", previous.token, "60");
+  const resubmitted = run("submit", "A", "A01", "4", "proof.json");
+  const notified = await notification;
+  assert(notified.changed);
+  assert.deepEqual(notified.check, ["A01"]);
+  assert.equal(notified.items.find((item) => item.id === "A01").head, head);
+  const missed = run("wait", "C", previous.token, "1");
+  assert(missed.changed && missed.token === notified.token);
+  const quiet = run("wait", "C", notified.token, "1");
+  assert(!quiet.changed);
   const review = {
     base,
     head,
@@ -271,7 +286,18 @@ it("rejects a different cap or thread",()=>{
     run: "fixture-only",
     observed: "加入重复来源后仍复用，预算不同不复用",
   };
-  const accept = ["accept", "C", "A01", "5", "review.json"];
+  const local = ["review-local", "C", "A01", "5", "review.json"];
+  put("review.json", review);
+  deny("CI passed off as local review", /不能登记 CI/, ...local);
+  put("review.json", { base, head, observed: review.observed });
+  const checked = run(...local);
+  assert.equal(checked.saved.status, "review");
+  assert.equal(checked.saved.localRun.passed, 2);
+  assert.deepEqual(run("handoff", "C").check, []);
+  assert.deepEqual(run("handoff", "A").pendingCI, ["A01"]);
+  assert(!run("next", "H").ready.includes(follow.id));
+  deny("local review cannot unlock successor", /非当前就绪卡/, "claim", "A", "A02", "0");
+  const accept = ["accept", "C", "A01", "6", "review.json"];
   put("review.json", { ...review, ci: "pending" });
   deny("missing CI attestation", /CI/, ...accept);
   put("review.json", review);
@@ -323,7 +349,7 @@ it("rejects a different cap or thread",()=>{
   assert.deepEqual(five(), existing);
   assert.equal(baseline(), beforeBooks);
   const history = run("history", "A01").map((r) => [r.rev, r.op, r.status]);
-  assert.equal(history.length, 6);
+  assert.equal(history.length, 7);
   console.log(
     JSON.stringify(
       {
@@ -347,6 +373,16 @@ it("rejects a different cap or thread",()=>{
         claims: { issued: 5, winners, held: all.lanes.map((l) => l.card.id) },
         refusals,
         history,
+        handoff: {
+          notified: notified.changed,
+          reviewerQueue: notified.check,
+          missedEventRecovered: missed.changed,
+          quietTimeout: !quiet.changed,
+          localPassed: checked.saved.localRun.passed,
+          localStatus: checked.saved.status,
+          unlockedBeforeCI: false,
+          acceptedAfterCI: accepted.saved.status,
+        },
         passed: [submitted, resubmitted, accepted].map((r) => r.saved.run.passed),
         accepted: run("status").accepted,
         next: run("next", "A").card.id,
