@@ -11,6 +11,7 @@ import {
   PageSourceTickSchema,
   SpaceChangeKind,
 } from "@rakazo/contracts";
+import type { GoalRefreshScope, GoalRefreshTrigger } from "@rakazo/core";
 import {
   cancelResponseBody,
   displayIdentityEvent,
@@ -20,6 +21,7 @@ import {
   MAX_RPC_RESPONSE_BYTES,
   newClientId,
   readBoundedJsonResponse,
+  refreshAfterSignal,
   requestDeadline,
 } from "@rakazo/core";
 import { identityLabels } from "@rakazo/i18n/identity-display";
@@ -93,30 +95,188 @@ export async function subscribeIncomingCallEvents(
   );
 }
 /**
- * Calls `onSignal` for each roster signal, `onSpaceChange` for each Space change signal and
- * `onOrganizationsChange` when the user's organizations or their members may have changed: each
- * kind once when the stream opens, then once per change. Kinds this build does not know are skipped.
+ * Calls `onSignal` for each roster signal, `onSpaceChange` for each Space change signal,
+ * `onOrganizationsChange` when the user's organizations or their members may have changed, and
+ * `onGoalSignal` for each negotiated goal signal: each kind once when the stream opens, then once
+ * per change. Kinds this build does not know are skipped.
  */
 export async function subscribeRosterSignals(
   onSignal: (chatOnly: boolean) => void,
   signal: AbortSignal,
   onSpaceChange: (kind: SpaceChangeKind) => void = () => {},
   onOrganizationsChange: () => void = () => {},
+  onGoalSignal: (goal: MobileGoalSignal) => void = () => {},
 ) {
   const context = await captureApiRequestContext();
+  // The server opens each connection with one goal frame; that one stands for the connection's catch-up.
+  let opening = true;
   return subscribeRpcEvents(
     "notifications/subscribe",
-    {},
+    { capabilities: { version: 1, goals: true } },
     (event) => {
       if (event.type === "roster") onSignal(event.chatOnly === true);
       if (event.type === "organizations") onOrganizationsChange();
       const kind = SpaceChangeKind.safeParse(event.type);
       if (kind.success) onSpaceChange(kind.data);
+      if (event.type === "goals") {
+        onGoalSignal({ type: "goals", opening });
+        opening = false;
+      }
     },
     signal,
     context,
   );
 }
+/** The identity a mobile goal read runs for: server, login and Space. Null when no Space is open. */
+export type MobileGoalSession = {
+  readonly server: string;
+  readonly login: string;
+  readonly space: string;
+} | null;
+
+/** The server's content-free goal change frame. `opening` marks the one each connection starts with. */
+export type MobileGoalSignal = { readonly type: "goals"; readonly opening: boolean };
+
+/** What the caller does now: read once, only clear a projection, or nothing. No timers, no polling. */
+export type MobileGoalRefresh =
+  | {
+      readonly kind: "read";
+      readonly scope: GoalRefreshScope;
+      readonly trigger: GoalRefreshTrigger;
+      /** Whose stale projection must be cleared before this read renders; null for a trailing read. */
+      readonly replaces: GoalRefreshScope | null;
+      /** Aborted when this read may no longer render: its identity was left or the app came back. */
+      readonly signal: AbortSignal;
+      /** Ends the read. Returns the trailing read a change asked for meanwhile, or null. */
+      readonly done: () => MobileGoalRefresh;
+    }
+  | { readonly kind: "clear"; readonly scope: GoalRefreshScope }
+  | null;
+
+/** The read one identity has in flight, until its caller reports the reply. */
+type GoalFlight = {
+  readonly scope: GoalRefreshScope;
+  dirty: boolean;
+  readonly controller: AbortController;
+  /** Begun by an initial or foreground trigger, so it already covers a connection's opening frame. */
+  readonly fresh: boolean;
+};
+
+// One identity is served at a time; the module keeps its state between calls.
+let goalIdentity: GoalRefreshScope | null = null;
+let goalFlight: GoalFlight | null = null;
+let lastAppState: string | null | undefined;
+
+/**
+ * Whether goal work may read. Mirrors `isForegroundState` in ../platform/app-foreground, which this
+ * file cannot import: it reads `react-native`, and tests of this transport do not load it. Only a
+ * real background pauses work; iOS passes through "inactive" for system overlays.
+ */
+function isForeground(appState: string | null | undefined): boolean {
+  return appState !== "background";
+}
+
+function sameScope(a: GoalRefreshScope | null, b: GoalRefreshScope | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function goalScope(session: MobileGoalSession): GoalRefreshScope | null {
+  if (!session?.server || !session.login || !session.space) return null;
+  return [session.server, session.login, session.space];
+}
+
+/** The read may no longer render: its identity was left, or the app came back meanwhile. */
+function abandonGoalRead(): void {
+  goalFlight?.controller.abort();
+  goalFlight = null;
+}
+
+function startGoalRead(
+  scope: GoalRefreshScope,
+  trigger: GoalRefreshTrigger,
+  replaces: GoalRefreshScope | null,
+): MobileGoalRefresh {
+  const controller = new AbortController();
+  const flight: GoalFlight = {
+    scope,
+    dirty: false,
+    controller,
+    fresh: trigger === "initial" || trigger === "foreground",
+  };
+  goalFlight = flight;
+  return {
+    kind: "read",
+    scope,
+    trigger,
+    replaces,
+    signal: controller.signal,
+    done: () => {
+      // A reply to a read that was left behind says nothing about the read in flight now.
+      if (goalFlight !== flight) return null;
+      goalFlight = null;
+      const trailing = refreshAfterSignal(scope, { kind: "reply", scope }, flight);
+      return trailing === "read" && isForeground(lastAppState)
+        ? startGoalRead(scope, "signal", null)
+        : null;
+    },
+  };
+}
+
+/**
+ * Lets the shared policy apply one negotiated signal to `scope`: a read while none is in flight,
+ * a dirty bit on the read in flight, or nothing.
+ */
+function afterGoalSignal(
+  scope: GoalRefreshScope,
+  signal: MobileGoalSignal | null,
+): MobileGoalRefresh {
+  if (signal?.type !== "goals") return null;
+  const kind: GoalRefreshTrigger = signal.opening ? "reconnect" : "signal";
+  // A connection's opening frame repeats what a read begun on entry already covers.
+  if (kind === "reconnect" && goalFlight?.fresh && !goalFlight.dirty) return null;
+  const action = refreshAfterSignal(scope, { kind, scope }, goalFlight);
+  if (action === "markDirty" && goalFlight) goalFlight.dirty = true;
+  return action === "read" ? startGoalRead(scope, kind, null) : null;
+}
+
+/**
+ * Decides what the caller does for goal data now: the one read an identity needs, the clearing of a
+ * projection it must no longer show, or nothing. Nothing reads while the app is backgrounded and a
+ * signal missed there costs nothing: the connection reopens on return and one foreground read covers
+ * everything. At most one refresh leaves per call.
+ */
+export function syncMobileGoals(
+  session: MobileGoalSession,
+  appState: string | null,
+  signal: MobileGoalSignal | null,
+): MobileGoalRefresh {
+  const scope = goalScope(session);
+  if (!sameScope(scope, goalIdentity)) {
+    // Another server, login or Space: the previous read may not render, and the app state seen
+    // for it says nothing about this one.
+    const previous = goalIdentity;
+    abandonGoalRead();
+    goalIdentity = scope;
+    lastAppState = appState;
+    const clear: MobileGoalRefresh = previous && { kind: "clear", scope: previous };
+    if (scope === null || !isForeground(appState)) return clear;
+    return startGoalRead(scope, "initial", previous ?? scope);
+  }
+  const returned = lastAppState === "background";
+  lastAppState = appState;
+  if (scope === null || !isForeground(appState)) return null;
+  if (returned) {
+    // A read begun before the app left cannot be trusted to finish; read again. A signal that
+    // arrives with the return is remembered for that read's end, so one refresh leaves here.
+    abandonGoalRead();
+    const read = startGoalRead(scope, "foreground", scope);
+    afterGoalSignal(scope, signal);
+    return read;
+  }
+  return afterGoalSignal(scope, signal);
+}
+
 /** A page's question to its bot: the text of the bot's reply, or null when there is none. */
 export async function askPage(
   pageId: string,
