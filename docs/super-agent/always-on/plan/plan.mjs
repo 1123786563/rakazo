@@ -318,6 +318,10 @@ export function extend(base, specs) {
 // Apply later public entry points only in the live graph. The published task
 // text and the proof of a claim made before the entry point stay immutable.
 const consumers = new Map([
+  ["packages/db/src/goals/read-position-entry.postgres.test.ts", ["E20"]],
+  ["packages/core/src/goals/recovery-entry.test.ts", ["D22"]],
+  ["packages/core/src/goals/runtime-entry.test.ts", ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"]],
+  ["packages/core/src/node/action-entry.test.ts", ["D14"]],
   ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
   ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
   ["packages/core/src/goals/refresh-entry.test.ts", ["E15", "E16"]],
@@ -327,6 +331,7 @@ const consumers = new Map([
 
 export function livePlan(plan) {
   const required = new Map();
+  if (plan.map.has("E12") && plan.map.has("A26")) required.set("E12", "A26");
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);

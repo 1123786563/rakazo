@@ -24,10 +24,12 @@
   "line": 7,
   "evidence": "commands",
   "writes": [
-    "=packages/core/package.json"
+    "=packages/core/package.json",
+    "+packages/core/src/node/goal-stream-order.ts",
+    "+packages/core/src/node/goal-event-key.ts"
   ],
   "test": "packages/core/src/node/goal-event-entry.test.ts",
-  "deliver": "为 B09 增加两个 Node 子路径，直接指向现有 stream-order.ts 和 event-key.ts，保留已有出口。",
+  "deliver": "两个 Node 子路径分别指向 src/node 下同名转发文件，具名复用 goals/stream-order 和 goals/event-key 的实现及类型。",
   "good": "通过包自引用验证三个函数与原实现引用一致，EventFingerprint 可作为类型导入。",
   "bad": "分别移除任意一个子路径后，对应消费者导入必须失败。",
   "contract": "@rakazo/core/node/goal-stream-order → classifyEvent，@rakazo/core/node/goal-event-key → eventIdentity、classifyEventDelivery、EventFingerprint",
@@ -38,8 +40,8 @@
     ]
   },
   "expected": "复用 B01、B02 实现，入口不复制事件判定逻辑。",
-  "method": "使用包自引用验证引用相同，并运行 core 类型检查和 import-boundaries 检查。",
+  "method": "使用包自引用验证引用相同，并运行 core 类型检查和 import-boundaries 检查。 运行 node --test scripts/checks/core-node-modules.test.mjs 并确保通过。",
   "mutation": "在隔离检出逐个删除两个出口并复跑测试，分别确认失败，恢复后全绿。",
-  "limit": "仅改包出口与入口测试，避免将 Node 模块加入跨端根入口。",
+  "limit": "只改包出口、两个纯转发模块和入口测试。禁止复制逻辑或扩大根入口。",
   "existingTest": false
 }

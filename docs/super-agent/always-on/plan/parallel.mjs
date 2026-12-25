@@ -3,6 +3,13 @@ import { hash } from "./plan.mjs";
 
 // Original dependencies and card hashes still govern integration and acceptance.
 const slices = new Map([
+  ["A31", [["E02", "E30"], "仅做 CreateGoal 和测试。用真实 E02 契约验证确认、越权、取消和重试键。E30 摘要作为输入，不复制算法。集成时接入真实摘要和提交。 不修改 GoalList，不连真实服务。", "module"]],
+  ["B31", [["E02", "E30"], "仅做 CreateGoal 和测试。用真实 E02 契约验证确认、越权、取消和重试键。E30 摘要作为输入，不复制算法。集成时接入真实摘要和提交。 不修改 GoalList，不连真实服务。", "module"]],
+  ["E23", [["E04", "E05"], "仅做 GoalDecision 和测试。用 E04、E05 的投影及决定契约验证版本失效、双击、撤权和取消。集成时接入真实答复和收据。 不修改 GoalList，不连真实服务。", "module"]],
+  ["E24", [["E04", "E05"], "仅做 GoalDecision 和测试。用 E04、E05 的投影及决定契约验证版本失效、双击、撤权和取消。集成时接入真实答复和收据。 不修改 GoalList，不连真实服务。", "module"]],
+  ["D31", [["E05"], "仅做 GoalResult 和测试。用已授权投影验证未知回执、已读、撤权清空及账号切换。集成时复验 C31 及实际读位、查单和下载权限。 不修改 GoalList，不连真实服务。", "module"]],
+  ["E31", [["E05"], "仅做 GoalResult 和测试。用已授权投影验证未知回执、已读、撤权清空及账号切换。集成时复验 C31 及实际读位、查单和下载权限。 不修改 GoalList，不连真实服务。", "module"]],
+
   [
     "A09",
     [

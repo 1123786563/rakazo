@@ -1,0 +1,44 @@
+{
+  "number": 186,
+  "module": "backend",
+  "id": "X0186",
+  "lane": "D",
+  "title": "公开动作幂等键的 Node 子路径",
+  "stage": "G4",
+  "mechanism": "M05",
+  "journey": "J01",
+  "costs": [
+    10,
+    20,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "D13",
+    "X0183"
+  ],
+  "symbol": "exports",
+  "path": "packages/core/package.json",
+  "line": 343,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/package.json"
+  ],
+  "test": "packages/core/src/node/action-entry.test.ts",
+  "deliver": "通过 @rakazo/core/node/goal-action-key 公开已有实现 goalActionKey goalActionRequestDigest。只提供具名入口和所需类型，保留已有出口。",
+  "good": "以包自引用导入并逐项核对函数引用和真实类型。",
+  "bad": "逐个撤销出口后对应测试或消费者编译必须失败。",
+  "contract": "@rakazo/core/node/goal-action-key → goalActionKey goalActionRequestDigest",
+  "input": {
+    "names": [
+      "goalActionKey",
+      "goalActionRequestDigest"
+    ]
+  },
+  "expected": "入口引用与源模块一致，无第二份实现。",
+  "method": "核对生产者过审版本，复跑原模块测试及 core 类型检查、导入边界检查。",
+  "mutation": "在隔离检出逐个移除出口并复跑，记录每个失败与恢复后的全绿结果。",
+  "limit": "禁止重写算法或把 Node 依赖引入跨端根入口。",
+  "existingTest": false
+}
