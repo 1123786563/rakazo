@@ -1213,6 +1213,7 @@ model Goal {
   journals GoalJournal[]
   /// A connection that one of them names cannot change its Space.
   sources  GoalSource[]
+  batches  GoalBatch[]
 
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
@@ -1913,6 +1914,7 @@ model Run {
   nativeCalendarRequests NativeCalendarRequest[]
   steeringMessages     SteeringMessage[]
   externalMessage      ExternalMessage?
+  batch                GoalBatch?
 
   @@unique([spaceId, clientNonce])
   @@index([status, wakeAt])
@@ -4481,4 +4483,21 @@ model GoalTimer {
   @@id([goalId, timerId])
   // Partial index goal_timers_armed_due_idx (dueAt, goalId) WHERE state = 'armed' is created in SQL.
   @@map("goal_timers")
+}
+
+model GoalBatch {
+  goalId     String
+  batchId    String
+  runId      String?  @unique
+  /// The goal generation the batch was opened in.
+  generation BigInt
+  /// open | closed | aborted
+  state      String
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  run  Run? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@id([goalId, batchId])
+  // Partial unique index goal_batches_one_open_idx (goalId) WHERE state = 'open' is created in SQL.
+  @@map("goal_batches")
 }
