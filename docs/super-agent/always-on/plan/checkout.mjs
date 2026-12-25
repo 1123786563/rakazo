@@ -156,6 +156,21 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
   return { op, actor, id, rev, base, inputs, checkout: { ...tree, branch, start } };
 }
 
+export function verifyCheckout(cwd, row) {
+  if (row.workspace) assert.equal(workspace(cwd).key, row.workspace, "请回领取工作树继续");
+  if (row.checkout) {
+    const { branch, start } = row.checkout;
+    assert.equal(git(cwd, "branch", "--show-current"), branch, "请在本卡领取分支继续");
+    assert.equal(git(cwd, "merge-base", sha(start), "HEAD"), start, "任务分支已偏离领取提交");
+  } else if (row.base) {
+    assert.equal(
+      git(cwd, "merge-base", sha(row.base), "HEAD"),
+      row.base,
+      "请回手工领取的原分支继续",
+    );
+  }
+}
+
 export function activate(cwd, row) {
   const checkout = row.checkout;
   if (!checkout) return;
@@ -174,6 +189,5 @@ export function activate(cwd, row) {
       ...(existing ? [branch] : ["-c", branch, sha(start)]),
     );
   }
-  assert.equal(git(cwd, "branch", "--show-current"), branch, "未能切换至领取分支");
-  assert.equal(git(cwd, "merge-base", sha(start), "HEAD"), start, "任务分支已偏离领取提交");
+  verifyCheckout(cwd, row);
 }

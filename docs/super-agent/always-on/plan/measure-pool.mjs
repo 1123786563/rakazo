@@ -80,8 +80,8 @@ function approve(db, row) {
 async function race(folder, trees, ids) {
   const file = join(folder, "race-" + ids.length + ".sqlite");
   const db = openLedger(focus(...ids), file);
-  const actors = [..."ABCDEFGHIJ"];
-  for (const a of actors.slice(5)) db.joinMember(a, ["B"]);
+  const actors = [..."ABCDEFGHIJ"].map((letter) => "race" + ids.length + "-" + letter);
+  for (const [i, actor] of actors.entries()) db.joinMember(actor, ["ABCDE"[i] ?? "B"]);
   const children = actors.map((actor, i) =>
     fork(fileURLToPath(import.meta.url), [file, trees[i], actor, ...ids], {
       execArgv: [],
@@ -90,8 +90,9 @@ async function race(folder, trees, ids) {
   );
   try {
     const closed = children.map((child) => once(child, "exit"));
-    await Promise.all(children.map((child) => once(child, "message")));
-    const responses = children.map((child) => once(child, "message"));
+    const signal = AbortSignal.timeout(25000);
+    await Promise.all(children.map((child) => once(child, "message", { signal })));
+    const responses = children.map((child) => once(child, "message", { signal }));
     for (const child of children) child.send("go");
     const votes = (await Promise.all(responses)).map(([message]) => message);
     for (const result of await Promise.all(closed)) assert.deepEqual(result, [0, null]);
@@ -163,9 +164,17 @@ async function run() {
     const before = db.snapshot();
     const offer = handoff(before, "B").ready[0];
     const request = prepareClaim(a, db, before, "B", offer, "claim", idleTree(a));
-    db.apply(request); // Simulate an exit after COMMIT, before switching branches.
+    // A separate process exits immediately after COMMIT and never switches.
+    const exited = fork(
+      fileURLToPath(import.meta.url),
+      ["after-claim", file, JSON.stringify(request)],
+      { execArgv: [], timeout: 15000 },
+    );
+    assert.deepEqual(await once(exited, "exit"), [17, null]);
+    assert.equal(db.history("A01").length, 1);
     assert.equal(git(a, "rev-parse", "HEAD"), prior);
     await assert.rejects(take(db, file, "B", b), /工作树/);
+    git(a, "branch", request.checkout.branch, request.checkout.start);
     const again = await take(db, file, "B", a);
     assert(!again.claimed);
     assert.equal(again.id, "A01");
@@ -201,6 +210,8 @@ async function run() {
     const final = save(a);
     const secondReview = submit(db, "A01", final);
     const waiting = take(db, file, "D", b, true);
+    assert.deepEqual(db.snapshot().standby, ["D"]);
+    await assert.rejects(take(db, file, "D", b, true), /已有自动领取/);
     const other = openLedger(focus("A01", "A02"), file);
     try {
       approve(other, secondReview);
@@ -209,6 +220,8 @@ async function run() {
     }
     const next = await waiting;
     assert.equal(next.id, "A02");
+    assert.deepEqual(db.snapshot().standby, []);
+    out.checks.push("duplicate listener refused", "standby cleared after claim");
     assert.equal(next.swarm.inputs.A01, final);
     assert.equal(git(b, "merge-base", final, "HEAD"), final);
     assert.equal(git(b, "show", "HEAD:" + first.files[0]), "reviewed code");
@@ -261,13 +274,39 @@ async function run() {
     assert.equal(git(b, "show", "HEAD:" + base.map.get("D27").test), "isolated");
     assert.equal(git(b, "diff", "--name-only", right, "HEAD"), base.map.get("D27").test);
     out.checks.push("prepare does not release", "only approved slice carried");
+    // An occupied branch and a workspace edit must not create ghost claims.
+    const fallback = ledger(["C01", "D01"], "fallback");
+    git(a, "branch", "always-on/pool-C-C01-r1", original);
+    const otherCard = await take(fallback.db, fallback.file, "C", a);
+    assert.equal(otherCard.id, "D01");
+    assert.equal(otherCard.skipped[0].id, "C01");
+    assert.equal(fallback.db.history("C01").length, 0);
+    const safe = ledger(["A01", "A02"], "edited");
+    safe.db.apply({ id: "A01", op: "claim", actor: "B", rev: 0, base: original });
+    const done = submit(safe.db, "A01", left);
+    const pending = take(safe.db, safe.file, "E", b, true);
+    write(b, "source", "edited during event wait");
+    approve(safe.db, done);
+    await assert.rejects(pending, /有改动/);
+    assert.equal(readFileSync(join(b, "source"), "utf8"), "edited during event wait");
+    assert.equal(safe.db.history("A02").length, 0);
+    assert.deepEqual(safe.db.snapshot().standby, []);
+    out.checks.push(
+      "cross-author integration",
+      "occupied branch skipped",
+      "edit while waiting preserved",
+    );
     return out;
   } finally {
     for (const db of dbs) db.close();
     rmSync(folder, { recursive: true, force: true });
   }
 }
-if (process.send) {
+if (process.send && process.argv[2] === "after-claim") {
+  const db = openLedger(focus("A01", "A02"), process.argv[3]);
+  db.apply(JSON.parse(process.argv[4]));
+  process.exit(17);
+} else if (process.send) {
   const [file, cwd, actor, ...ids] = process.argv.slice(2);
   const db = openLedger(focus(...ids), file);
   const go = once(process, "message");

@@ -9,6 +9,8 @@
     "wrong workspace refused",
     "prior branch preserved",
     "resume keeps edits",
+    "duplicate listener refused",
+    "standby cleared after claim",
     "return to author",
     "review event wake",
     "reviewed SHA present",
@@ -17,9 +19,12 @@
     "missing object refused",
     "main untouched",
     "prepare does not release",
-    "only approved slice carried"
+    "only approved slice carried",
+    "cross-author integration",
+    "occupied branch skipped",
+    "edit while waiting preserved"
   ],
   "git": "git version 2.54.0 (Apple Git-157)",
-  "oneCard": ["idle", "idle", "idle", "idle", "idle", "A01", "idle", "idle", "idle", "idle"],
-  "moreCards": ["idle", "B01", "C01", "D01", "E01", "idle", "idle", "idle", "idle", "idle"]
+  "oneCard": ["idle", "idle", "idle", "idle", "idle", "idle", "idle", "A01", "idle", "idle"],
+  "moreCards": ["B01", "idle", "idle", "idle", "C01", "idle", "idle", "idle", "D01", "E01"]
 }

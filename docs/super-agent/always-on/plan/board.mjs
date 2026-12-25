@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
-import { workspace } from "./checkout.mjs";
+import { verifyCheckout, workspace } from "./checkout.mjs";
 import { checkBaseline } from "./claim.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
@@ -337,6 +337,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const work = workCard(plan, c, before);
       request.proof = input(arg);
       if (op === "submit") {
+        if (before.checkout) {
+          verifyCheckout(root, before);
+          assert(request.proof.head, "自动领取的任务需要完整送验提交和独立派审");
+        }
         request.asyncReview = true;
         verifyChanges(work, before);
         if (request.proof.base !== undefined)

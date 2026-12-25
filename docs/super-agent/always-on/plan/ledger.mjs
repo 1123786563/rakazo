@@ -627,8 +627,11 @@ export function transition(plan, state, request, members = initialMembers()) {
     }
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
-      if (preparing || preparedHead)
-        assert(request.asyncReview && commit(proof?.head), "预做和集成须绑定提交并派出独立审核");
+      if (preparing || preparedHead || prev.checkout)
+        assert(
+          request.asyncReview && commit(proof?.head),
+          "预做、集成和自动领取须绑定提交并派出独立审核",
+        );
       if (preparedHead)
         assert.notEqual(proof.head, preparedHead, "集成须重新送验，不能复用预做提交");
       validateRun(card, run);

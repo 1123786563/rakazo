@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { activate, idleTree, prepareClaim, workspace } from "./checkout.mjs";
+import { activate, idleTree, prepareClaim, verifyCheckout } from "./checkout.mjs";
 import { git } from "./evidence.mjs";
 import { handoff, waitForChange } from "./handoff.mjs";
 import { developmentHead, missingDependencies } from "./ledger.mjs";
@@ -31,10 +31,8 @@ function resume(snapshot, row, cwd, claimed, skipped) {
   assert(!missingDependencies(plan, state, card, row.preparing).length, "前置已退回，保留在办卡");
   for (const [id, head] of Object.entries(row.inputs ?? {}))
     assert.equal(developmentHead(state.get(id)), head, "前置已更新，请先核对 " + id);
-  if (row.workspace) assert.equal(workspace(cwd).key, row.workspace, "请回领取工作树继续");
   if (row.checkout) activate(cwd, row);
-  else if (row.base)
-    assert.equal(git(cwd, "merge-base", row.base, "HEAD"), row.base, "请回手工领取的原分支继续");
+  else verifyCheckout(cwd, row);
   return {
     ...task,
     claimed,
