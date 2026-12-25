@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
+import { workspace } from "./checkout.mjs";
+import { checkBaseline } from "./claim.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, waitForChange } from "./handoff.mjs";
 import {
   current,
-  developmentHead,
   missingDependencies,
   next,
   openLedger,
@@ -16,13 +17,7 @@ import {
   teamPreview,
   validateReview,
 } from "./ledger.mjs";
-import {
-  activePreparation,
-  preparation,
-  preparationAncestors,
-  preparationInputs,
-  workCard,
-} from "./parallel.mjs";
+import { activePreparation, preparation, preparationAncestors, workCard } from "./parallel.mjs";
 import {
   bookPath,
   dir,
@@ -37,6 +32,7 @@ import {
   simulate,
   taskName,
 } from "./plan.mjs";
+import { take } from "./take.mjs";
 import { expansion, tenPersonSchedule } from "./team.mjs";
 
 const print = (value) => console.log(JSON.stringify(value, null, 2));
@@ -112,6 +108,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   assert(
     readOnly ||
       [
+        "take",
         "claim",
         "prepare",
         "join",
@@ -148,6 +145,24 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
   const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
   try {
+    if (op === "take") {
+      assert(
+        actor && (!id || id === "--wait") && !version && !arg && !extra.length,
+        "用法 take 人员 [--wait]",
+      );
+      const primary = realpathSync(resolve(location, "../.."));
+      assert.equal(
+        realpathSync(resolve(dir, "../../../..")),
+        primary,
+        "请使用主工作区的 board.mjs",
+      );
+      assert.notEqual(
+        realpathSync(root),
+        primary,
+        "请在本人独立工作树用 RAKAZO_BOARD_WORKTREE=1 调用主工作区的 board.mjs",
+      );
+      return print(await take(db, location, actor, root, id === "--wait"));
+    }
     if (op === "join") {
       const groups = id?.split(",") ?? expansion.get(actor);
       assert(actor && groups && !version, "用法 join F 至 J，其他代号用 join 人员代号 A,B");
@@ -289,7 +304,8 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
               status: c.status,
               rev: c.rev,
               owner: c.status === "ready" ? undefined : c.owner,
-              reviewer: c.status === "ready" ? reviewerFor(live(c.id), member, members) : c.reviewer,
+              reviewer:
+                c.status === "ready" ? reviewerFor(live(c.id), member, members, c) : c.reviewer,
               note: c.note,
               ...(c.preparing ? { preparing: true } : {}),
             }
@@ -359,48 +375,8 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     } else if (op === "claim" || op === "prepare") {
       request.base = git(root, "rev-parse", "HEAD");
       request.reviewer = arg;
-      const integrating = op === "claim" && (before.preparing || before.prepared);
-      if (integrating || (op === "prepare" && !before.preparing)) {
-        const slice = workCard(plan, c, { preparing: true });
-        const added = [...slice.scope.filter((s) => s.add).map((s) => s.file), slice.test];
-        assert(
-          !git(root, "ls-tree", "--name-only", request.base, "--", ...added),
-          "须使用未包含预做文件的干净新基线，领取后再移植改动",
-        );
-        for (const s of slice.scope) {
-          if (s.add) continue;
-          assert(
-            git(root, "ls-tree", "--name-only", request.base, "--", s.file),
-            "缺少已有文件 " + s.file,
-          );
-          if (integrating)
-            assert(
-              !git(root, "diff", "--name-only", before.base, request.base, "--", s.file),
-              "预做基线文件已变，请核实上游改动 " + s.file,
-            );
-        }
-      }
-      if (!integrating && before.base && before.status === "ready" && before.op !== "release") {
-        assert.equal(
-          git(root, "merge-base", before.base, request.base),
-          before.base,
-          "重新领取时请使用包含原基线的分支",
-        );
-      }
-      request.inputs = {};
-      for (const d of op === "prepare" ? preparationInputs(plan, c) : c.deps) {
-        const accepted = state.get(d);
-        const head = developmentHead(accepted);
-        if (head) {
-          request.inputs[d] = head;
-          assert.equal(accepted.cardHash, hash(live(d).text), "前置规格已变 " + d);
-          assert.equal(
-            git(root, "merge-base", head, request.base),
-            head,
-            "请先集成前置验收提交 " + d,
-          );
-        }
-      }
+      request.workspace = workspace(root).key;
+      request.inputs = checkBaseline(snapshot, c, op, request.base, root);
     } else request.note = arg;
     const result = db.apply(request);
     const after = db.history(c.id).at(-1);

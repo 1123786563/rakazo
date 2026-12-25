@@ -141,7 +141,7 @@ export function preparation(plan, c) {
     )
   )
     return;
-  return { needs, scope, files };
+  return { needs: c.entry ? [...needs, c.entry] : needs, scope, files };
 }
 
 export const preparationHash = (slice) => slice && hash(JSON.stringify(slice));
@@ -150,7 +150,16 @@ export const preparationHash = (slice) => slice && hash(JSON.stringify(slice));
 export function activePreparation(plan, card, row) {
   const slice = preparation(plan, card);
   if (!slice) return;
-  if (row.preparationHash && row.preparationHash !== preparationHash(slice)) return;
+  if (row.preparationHash && row.preparationHash !== preparationHash(slice)) {
+    // Before the export was declared, the two active slices started on that
+    // exact export commit. No other old scope or file set is transferable.
+    if (
+      !card.entry ||
+      row.inputs?.[card.entry] !== row.base ||
+      row.preparationHash !== preparationHash({ ...slice, needs: slice.needs.slice(0, -1) })
+    )
+      return;
+  }
   if (row.inputs && !isDeepStrictEqual(Object.keys(row.inputs), slice.needs)) return;
   return slice;
 }

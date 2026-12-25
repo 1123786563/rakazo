@@ -108,7 +108,8 @@ function render() {
     row.append(node("span",agent.id,"badge"),content);
     const active = agent.items.filter((item) => item.action !== "await-integration");
     if (active.length) content.append(...active.map((item) => taskButton(item.id,item.action)));
-    else if (!agent.suggested) content.append(node("small","无在办任务 · " + agent.roles.join(" / ") + " 组"));
+    if (flow.standby.includes(agent.id)) content.append(node("small","自动领卡中 · 等待可执行任务"));
+    else if (!active.length && !agent.suggested) content.append(node("small","无在办任务 · 未在等领卡"));
     if (agent.suggested && !active.some((item) => item.id === agent.suggested)) content.append(taskButton(agent.suggested));
     const parked = agent.items.filter((item) => item.action === "await-integration");
     if (parked.length) {

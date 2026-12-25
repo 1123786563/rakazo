@@ -315,6 +315,29 @@ export function extend(base, specs) {
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
 }
+// Apply later public entry points only in the live graph. The published task
+// text and the proof of a claim made before the entry point stay immutable.
+const consumers = new Map([
+  ["packages/core/src/goals/refresh-entry.test.ts", ["E15", "E16"]],
+  ["packages/core/src/node/goal-intent-entry.test.ts", ["A18"]],
+  ["packages/core/src/goals/client-command-entry.test.ts", ["E26", "E27"]],
+]);
+
+export function livePlan(plan) {
+  const required = new Map();
+  for (const extra of plan.cards) {
+    if (!extra.extension) continue;
+    for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
+  }
+  if (!required.size) return plan;
+  const cards = plan.cards.map((c) => {
+    const entry = required.get(c.id);
+    return entry && !c.deps.includes(entry) ? { ...c, entry, deps: [...c.deps, entry] } : c;
+  });
+  const live = graph(cards);
+  return { ...plan, ...live, order: plan.order.map((c) => live.map.get(c.id)) };
+}
+
 export function lookup(plan, code) {
   const c = plan.map.get(code) ?? plan.cards.find((x) => taskName(x) === code);
   assert(c, "没有这张卡 " + code);

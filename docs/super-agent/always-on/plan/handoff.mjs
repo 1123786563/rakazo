@@ -55,9 +55,10 @@ export function handoff({ plan, state, members }, actor) {
       owner: row.owner,
       reviewer: row.reviewer,
       base: row.base,
+      ...(row.checkout ? { branch: row.checkout.branch, start: row.checkout.start } : {}),
       head: row.prepared?.head ?? row.local?.head ?? row.proof?.head,
       ...(row.preparing ? { preparing: true } : {}),
-      ...(row.preparedHead ? { preparedHead: row.preparedHead } : {}),
+      ...(row.preparedHead ? { preparedHead: row.preparedHead, preparedBy: row.preparedBy } : {}),
       note: row.note,
       passed: row.run?.passed,
       at: row.at,
@@ -82,7 +83,9 @@ export function handoff({ plan, state, members }, actor) {
   const ready = queue.ready.map((id) => ({
     id,
     rev: state.get(id)?.rev ?? 0,
-    ...(state.get(id)?.prepared ? { preparedHead: state.get(id).prepared.head } : {}),
+    ...(state.get(id)?.prepared
+      ? { preparedHead: state.get(id).prepared.head, preparedBy: state.get(id).owner }
+      : {}),
     prerequisites: plan.map.get(id).deps.map(prerequisite),
   }));
   const depends = queue.requires.map((id) => {
@@ -111,7 +114,8 @@ export function handoff({ plan, state, members }, actor) {
 // Register before reading. A commit between the caller's snapshot and this watch is visible immediately.
 export async function waitForChange(location, read, token, seconds) {
   assert(
-    /^[a-f0-9]{64}$/.test(token) && Number.isInteger(seconds) && seconds >= 1 && seconds <= 3600,
+    /^[a-f0-9]{64}$/.test(token) &&
+      (seconds === undefined || (Number.isInteger(seconds) && seconds >= 1 && seconds <= 3600)),
     "用法 wait 人员 handoff返回的token 秒数(1至3600)",
   );
   let watcher, timer, flush;
@@ -135,7 +139,7 @@ export async function waitForChange(location, read, token, seconds) {
           }, 30);
       });
       watcher.on("error", reject);
-      timer = setTimeout(() => refresh(true), seconds * 1000);
+      if (seconds !== undefined) timer = setTimeout(() => refresh(true), seconds * 1000);
       refresh();
     });
   } finally {

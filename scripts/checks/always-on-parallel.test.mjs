@@ -36,11 +36,11 @@ const proof = {
   minutes: [2, 10, 12, 3, 2],
 };
 const audit = { head, base, context: "fresh", observed: "独立验证样本隔离" };
-function fixture() {
+function fixture(parkFull = false) {
   const state = new Map();
   function pass(key, sha = base) {
     const card = plan.map.get(key);
-    for (const dep of card.deps) if (!state.has(dep)) pass(dep);
+    for (const dep of card.deps) if (state.get(dep)?.status !== "accepted") pass(dep);
     state.set(key, {
       id: key,
       rev: 3,
@@ -52,6 +52,11 @@ function fixture() {
   }
   for (const key of ["D03", "D06", "D13", "D05", "D23", "B29", "C05", "C08", "E05"]) pass(key);
   const snapshot = { plan, state, members };
+  if (parkFull) {
+    for (const key of teamPreview(snapshot).ready) {
+      state.set(key, { id: key, owner: plan.map.get(key).lane, status: "review", rev: 2 });
+    }
+  }
   function apply(op, rev, more = {}) {
     const row = transition(plan, state, { id, actor: "D", op, rev, ...more }, members);
     state.set(row.id, row);
@@ -61,7 +66,7 @@ function fixture() {
 }
 
 test("only isolated implementation work fills unused seats, without changing normal readiness", () => {
-  const { state, snapshot, apply } = fixture();
+  const { state, snapshot, apply } = fixture(true);
   const view = teamPreview(snapshot);
   assert(!view.ready.includes(id));
   assert(view.parallel.ready.includes(id));
@@ -84,7 +89,9 @@ test("only isolated implementation work fills unused seats, without changing nor
   }
   assert.throws(() => apply("claim", 0, { base }));
   assert.throws(() => apply("prepare", 0, { base, id: "A06", actor: "A" }));
-  assert.throws(() => apply("prepare", 0, { base, actor: "C" }));
+  assert.throws(() => apply("prepare", 0, { base, actor: "unknown" }), /未登记/);
+  assert(next(plan, state, "C", members).parallel.ready.includes(id));
+  assert.throws(() => apply("prepare", 0, { base, actor: "C", reviewer: "C" }), /复核者/);
   assert.throws(() => apply("prepare", 0, { base, inputs: { D03: head } }));
   const claimed = apply("prepare", 0, { base });
   assert.deepEqual(claimed.inputs, { D03: base });
@@ -96,7 +103,7 @@ test("only isolated implementation work fills unused seats, without changing nor
 });
 
 test("a changed preparation rule stops only its card without breaking the live handoff", () => {
-  const { snapshot, state, apply } = fixture();
+  const { snapshot, state, apply } = fixture(true);
   const row = apply("prepare", 0, { base });
   const card = plan.map.get(id);
   const writes = new Map(plan.writes);
@@ -243,15 +250,23 @@ test("unassigned work distinguishes an occupied group, recommendations and a res
     state.set(id, { id, owner, rev: 1, status: "claimed" });
   }
   const waiting = () => teamPreview(snapshot).flow.uncovered.find((c) => c.id === "E26");
-  assert.deepEqual(waiting(), {
-    id: "E26",
-    preparing: true,
-    candidates: [
-      { actor: "E", claimed: "E21" },
-      { actor: "F", claimed: "E22" },
-      { actor: "H", claimed: "E10" },
-    ],
-  });
+  assert.deepEqual(
+    waiting().candidates.map((c) => c.actor),
+    [...members.keys()],
+  );
+  assert(waiting().candidates.every((c) => c.claimed || c.suggested));
+  assert.deepEqual(
+    { ...waiting(), candidates: waiting().candidates.filter((c) => c.claimed) },
+    {
+      id: "E26",
+      preparing: true,
+      candidates: [
+        { actor: "E", claimed: "E21" },
+        { actor: "F", claimed: "E22" },
+        { actor: "H", claimed: "E10" },
+      ],
+    },
+  );
   state.set("E26", {
     id: "E26",
     owner: "F",
@@ -342,7 +357,7 @@ test("dependency impact separates shared ancestors from cards ready after just o
 });
 
 test("independent review parks work without unlocking it, then the owner integrates on a new base", () => {
-  const { apply, pass, state, snapshot } = fixture();
+  const { apply, pass, state, snapshot } = fixture(true);
   apply("prepare", 0, { base });
   const item = handoff(snapshot, "D").items.find((x) => x.id === id);
   assert.equal(item.swarm.scope, preparation(plan, plan.map.get(id)).scope);
@@ -371,7 +386,11 @@ test("independent review parks work without unlocking it, then the owner integra
   pass("D04", integrated);
   assert(teamPreview(snapshot).ready.includes(id));
   assert(missingDependencies(plan, state, plan.map.get("A34")).includes(id));
+  assert(handoff(snapshot, "I").ready.some((item) => item.id === id && item.preparedBy === "D"));
+  pass("D03", "f".repeat(40));
+  assert(!teamPreview(snapshot).ready.includes(id));
   assert.throws(() => apply("claim", 3, { base: integrated, actor: "I" }));
+  pass("D03");
   const queued = handoff(snapshot, "D").ready.find((x) => x.id === id);
   assert.equal(queued.preparedHead, head);
   const integratedClaim = apply("claim", 3, { base: integrated });
@@ -394,7 +413,7 @@ test("independent review parks work without unlocking it, then the owner integra
 });
 
 test("a changed or rejected input invalidates preparation and the next claim respects the author", () => {
-  const { apply, pass, state, snapshot } = fixture();
+  const { apply, pass, state, snapshot } = fixture(true);
   apply("prepare", 0, { base });
   pass("D03", head);
   assert.throws(() => apply("submit", 1, { proof, run, asyncReview: true }), /前置/);
@@ -430,7 +449,7 @@ test("the preparation gate closes for a shared writer, an ordinary edit, or a da
   const writes = new Map(plan.writes);
   writes.set(c.test, ["D03", id]);
   assert.equal(preparation({ ...plan, writes }, c), undefined);
-  const { apply, snapshot } = fixture();
+  const { apply, snapshot } = fixture(true);
   apply("prepare", 0, { base });
   apply("block", 1, { note: "复现后暂时阻塞" });
   assert(!teamPreview(snapshot).parallel.ready.includes(id));

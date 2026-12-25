@@ -221,12 +221,15 @@ test("independent simulated reviews can unlock the whole graph without early com
     for (const lane of lanes) {
       const id = wave[lanes.indexOf(lane)];
       const offer = next(plan, state, lane);
-      if (!id && offer.continuation) {
-        assert(plan.map.get(offer.card.id).deps.includes(offer.continuation));
-      } else {
-        assert.equal(offer.card?.id ?? null, id);
+      if (offer.continuation) assert(plan.map.get(offer.card.id).deps.includes(offer.continuation));
+      if (offer.suggested) {
+        assert.equal(offer.ready[0], offer.suggested);
+        assert(
+          plan.map.get(offer.suggested).deps.every((d) => state.get(d)?.status === "accepted"),
+        );
       }
       if (!id) continue;
+      assert(offer.ready.includes(id));
       const card = plan.map.get(id);
       for (const d of card.deps) assert.equal(state.get(d)?.status, "accepted");
       apply({ op: "claim", actor: lane, id, rev: 0 });
@@ -500,13 +503,16 @@ test("owner read policy must update and rerun the preceding schema suite on Post
   );
 });
 
-test("handoff ignores unrelated claims and preserves rejection details after local review", (t) => {
+test("handoff reflects shared claims and preserves rejection details after local review", (t) => {
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
   const mine = () => handoff(db.snapshot(), "A");
   const before = mine();
   db.apply(request("claim", 0, { id: "B01", actor: "B", base: review.base }));
-  assert.equal(mine().token, before.token);
+  assert(before.ready.some((c) => c.id === "B01"));
+  assert(!mine().ready.some((c) => c.id === "B01"));
+  assert.notEqual(mine().token, before.token);
+  assert.equal(mine().suggested, before.suggested);
   db.apply(request("claim", 0, { base: review.base }));
   assert.deepEqual(mine().items[0].swarm.files, first.files);
   db.apply(submit(1));
@@ -564,7 +570,9 @@ test("a submitted revision uses its own reviewer without occupying a developer",
   assert.equal(record.reviewer, "review-A01-r2");
   assert.deepEqual(handoff(db.snapshot(), reviewer.A).check, []);
   assert.equal(handoff(db.snapshot(), "A").items[0].action, "dispatch-review");
-  assert.deepEqual(next(db.plan(), db.state(), "A").ready, [independent]);
+  const idle = next(db.plan(), db.state(), "A");
+  assert.equal(idle.ready[0], independent);
+  assert(!idle.ready.includes(first.id));
   db.apply(request("claim", 0, { id: independent, base: review.base }));
   for (const actor of ["A", reviewer.A, "review-A01-r1"])
     assert.throws(() => db.apply(request("reject", 2, { actor, note })), /非本卡指定人员/);
@@ -595,10 +603,11 @@ test("ten seats finish the dependency graph without an early claim, double assig
     // All full cards in the static schedule must still have a seat.
     const live = Object.values(preview.suggested).map((item) => item.id);
     assert.equal(live.length, new Set(live).size);
-    assert.deepEqual(live.toSorted(), wave.filter(Boolean).toSorted());
+    assert(wave.filter(Boolean).every((id) => live.includes(id)));
+    assert(live.every((id) => preview.ready.includes(id)));
     for (const [actor, { id }] of Object.entries(preview.suggested)) {
       assert.equal(handoff(snapshot, actor).suggested, id);
-      assert(members.get(actor).includes(plan.map.get(id).lane) || preview.continuations[actor]);
+      assert(handoff(snapshot, actor).ready.some((item) => item.id === id));
       assert(!(actor in preview.parallel.suggested));
     }
     const files = new Set();
@@ -739,7 +748,7 @@ test("return and resume keep the implementation with its author until an explici
   assert.equal(next.owner, "G");
 });
 
-test("when a whole group is occupied only the previous writer can continue on the same files", () => {
+test("the previous writer gets priority while every free developer can pick up unreserved work", () => {
   const members = initialMembers();
   const state = new Map(
     plan.cards.map((card) => [
@@ -756,11 +765,11 @@ test("when a whole group is occupied only the previous writer can continue on th
   state.delete("E32");
   const pick = (actor) => next(plan, state, actor, members);
   assert.equal(pick("E").suggested, "E32");
-  assert.deepEqual(pick("C").ready, []);
+  assert.deepEqual(pick("C").ready, ["E32"]);
   state.set("E06", { id: "E06", owner: "E", status: "claimed", rev: 1 });
   assert.equal(pick("C").suggested, "E32");
   assert.equal(pick("C").continuation, "C07");
-  assert.deepEqual(pick("D").ready, []);
+  assert.deepEqual(pick("D").ready, ["E32"]);
   const prior = state.get("C07");
   state.set("C07", { ...prior, status: "review" });
   assert.deepEqual(pick("C").ready, []);
@@ -775,7 +784,7 @@ test("when a whole group is occupied only the previous writer can continue on th
     state.set(row.id, row);
     return row;
   };
-  assert.throws(() => save("claim", 0, "D"));
+  assert.throws(() => save("claim", 0, "B"), /就绪卡/);
   assert.equal(save("claim", 0, "C").continuation, "C07");
   save("block", 1, "C");
   save("resume", 2, "C");
@@ -783,7 +792,7 @@ test("when a whole group is occupied only the previous writer can continue on th
   assert(!pick("E").ready.includes("E32"));
   assert.equal(pick("C").suggested, "E32");
   save("release", 3, "B");
-  assert(!pick("C").ready.includes("E32"));
+  assert(pick("C").ready.includes("E32"));
   assert(pick("E").ready.includes("E32"));
 });
 

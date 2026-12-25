@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -8,7 +9,17 @@ import {
   preparationHash,
   preparationInputs,
 } from "./parallel.mjs";
-import { compile, extend, hash, isDeveloper, lanes, preflight, reviewer } from "./plan.mjs";
+import {
+  compile,
+  extend,
+  hash,
+  isDeveloper,
+  lanes,
+  livePlan,
+  preflight,
+  reviewer,
+  root,
+} from "./plan.mjs";
 import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
 
 const own = (plan, id) => {
@@ -44,10 +55,30 @@ export function missingDependencies(plan, state, c, preparing = false) {
     );
   });
 }
-export function reviewerFor(card, actor, members) {
+export function reviewerFor(card, actor, members, row) {
   const role = reviewer[card.lane];
-  if (actor !== role) return role;
-  return [...members].find(([name, roles]) => name !== actor && roles.includes(role))?.[0];
+  const author = row?.prepared ? row.owner : row?.preparedBy;
+  if (actor !== role && author !== role) return role;
+  return [...members].find(
+    ([name, roles]) => name !== actor && name !== author && roles.includes(role),
+  )?.[0];
+}
+
+function approvedSlice(plan, state, row) {
+  const c = own(plan, row.id);
+  return (
+    row.prepared?.context === "fresh" &&
+    row.prepared.head === row.proof?.head &&
+    row.prepared.base === row.base &&
+    commit(row.base) &&
+    commit(row.prepared.head) &&
+    row.cardHash === hash(c.text) &&
+    row.inputs &&
+    activePreparation(plan, c, row) &&
+    Object.entries(row.inputs).every(
+      ([id, head]) => head && developmentHead(state.get(id)) === head,
+    )
+  );
 }
 
 function assignments(plan, state, members) {
@@ -57,12 +88,17 @@ function assignments(plan, state, members) {
   for (const row of state.values()) {
     if (row.status === "claimed") free.delete(row.owner);
     if (row.op === "release") continue;
-    if (row.status === "ready") reserved.set(row.id, row.owner);
+    if (row.status === "ready" && !row.prepared) reserved.set(row.id, row.owner);
     minutes.set(row.owner, (minutes.get(row.owner) ?? 0) + own(plan, row.id).minutes);
   }
-  const ready = plan.ordered.filter(
-    (c) => current(state, c.id).status === "ready" && !missingDependencies(plan, state, c).length,
-  );
+  const ready = plan.ordered.filter((c) => {
+    const row = current(state, c.id);
+    return (
+      row.status === "ready" &&
+      !missingDependencies(plan, state, c).length &&
+      (!row.prepared || approvedSlice(plan, state, row))
+    );
+  });
   ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
   const normal = matchCards(ready, free, minutes, reserved);
   const assigned = new Set(normal.values());
@@ -127,9 +163,18 @@ function assignments(plan, state, members) {
     const seats = new Map();
     for (const actor of free.keys()) {
       if (picks.has(actor) || (target === parallelPicks && parallelPicks.has(actor))) continue;
-      seats.set(actor, lanes.filter((lane) => reviewerFor({ lane }, actor, members)));
+      seats.set(actor, lanes);
     }
-    for (const [actor, card] of matchCards(unmatched, seats, minutes)) {
+    const eligible = (actor, card) =>
+      Boolean(reviewerFor(card, actor, members, state.get(card.id)));
+    for (const [actor, card] of matchCards(
+      unmatched,
+      seats,
+      minutes,
+      undefined,
+      undefined,
+      eligible,
+    )) {
       parallelPicks.delete(actor);
       target.set(actor, card);
     }
@@ -180,7 +225,7 @@ function dependencyFlow(plan, state) {
   return { waiting, bottlenecks };
 }
 
-export function teamPreview({ plan, state, members }) {
+export function teamPreview({ plan, state, members, standby = [] }) {
   const rows = [...state.values()];
   const live = assignments(plan, state, members);
   const expanded = new Map(members);
@@ -207,7 +252,9 @@ export function teamPreview({ plan, state, members }) {
     .map((card) => {
       const reserved = live.reserved.get(card.id);
       const candidates = [...members]
-        .filter(([actor]) => (reserved ? actor === reserved : reviewerFor(card, actor, members)))
+        .filter(([actor]) =>
+          reserved ? actor === reserved : reviewerFor(card, actor, members, state.get(card.id)),
+        )
         .map(([actor]) => ({
           actor,
           ...(claimed[actor] ? { claimed: claimed[actor] } : {}),
@@ -217,7 +264,11 @@ export function teamPreview({ plan, state, members }) {
     });
   const refresh = new Set(
     rows
-      .filter((r) => r.preparing && !activePreparation(plan, own(plan, r.id), r))
+      .filter(
+        (r) =>
+          (r.preparing && !activePreparation(plan, own(plan, r.id), r)) ||
+          (r.prepared && !approvedSlice(plan, state, r)),
+      )
       .map((r) => r.id),
   );
   const free = [...members.keys()].filter((actor) => !Object.hasOwn(claimed, actor));
@@ -252,6 +303,7 @@ export function teamPreview({ plan, state, members }) {
         live.parallel.map((c) => c.id),
         plan.cards.length,
         [...members],
+        standby,
         rows.map((r) => [r.id, r.rev]).sort(),
       ]),
     ),
@@ -262,6 +314,7 @@ export function teamPreview({ plan, state, members }) {
       ...flow,
       uncovered,
       free,
+      standby: standby.filter((a) => free.includes(a)),
       unassigned: free.filter((actor) => !offers.has(actor)),
     },
     attention,
@@ -319,6 +372,7 @@ export function remainingWork({ plan, state, members }) {
     assumePass = [];
   for (const row of state.values()) {
     if (row.op === "release" || withheld.has(row.id)) continue;
+    if (row.prepared) continue;
     if (row.status === "ready" || row.preparing) reserved.set(row.id, row.owner);
     else {
       pinned.set(row.id, row.owner);
@@ -371,13 +425,16 @@ export function next(plan, state, actor, members = initialMembers()) {
   const eligible = (c) =>
     reserved.has(c.id)
       ? reserved.get(c.id) === actor
-      : Boolean(reviewerFor(c, actor, members));
+      : Boolean(reviewerFor(c, actor, members, state.get(c.id)));
   const ready = available.filter(eligible).map((c) => c.id);
   const suggested = picks.get(actor)?.id ?? null;
   if (suggested) ready.unshift(...ready.splice(ready.indexOf(suggested), 1));
   const item = mine ?? (suggested ? current(state, suggested) : null);
   const waitingOn =
-    !item && plan.order.find((c) => roles.includes(c.lane) && eligible(c) && current(state, c.id).status === "ready");
+    !item &&
+    plan.order.find(
+      (c) => roles.includes(c.lane) && eligible(c) && current(state, c.id).status === "ready",
+    );
   return {
     actor,
     roles,
@@ -389,7 +446,7 @@ export function next(plan, state, actor, members = initialMembers()) {
     ready: mine ? [] : ready,
     parallel: {
       suggested: parallelPicks.get(actor)?.id ?? null,
-      ready: mine || suggested ? [] : parallel.filter(eligible).map((c) => c.id),
+      ready: mine ? [] : parallel.filter(eligible).map((c) => c.id),
     },
     card: item,
     requires: waitingOn ? missingDependencies(plan, state, waitingOn) : [],
@@ -463,7 +520,9 @@ export function transition(plan, state, request, members = initialMembers()) {
   }
   const owner = claiming ? actor : prev.owner;
   const inspector = claiming
-    ? (request.reviewer ?? (prev.op === "release" ? undefined : prev.reviewer) ?? reviewerFor(card, owner, members))
+    ? (request.reviewer ??
+      (prev.op === "release" || prev.prepared ? undefined : prev.reviewer) ??
+      reviewerFor(card, owner, members, prev))
     : prev.reviewer;
   const event = {
     id,
@@ -480,7 +539,9 @@ export function transition(plan, state, request, members = initialMembers()) {
               : prev.preparationHash,
         }
       : {}),
-    ...(preparedHead ? { preparedHead } : {}),
+    ...(preparedHead
+      ? { preparedHead, preparedBy: prev.prepared ? prev.owner : prev.preparedBy }
+      : {}),
     inputs: claiming
       ? Object.fromEntries(
           (preparing ? preparationInputs(plan, card) : card.deps).map((key) => [
@@ -506,9 +567,38 @@ export function transition(plan, state, request, members = initialMembers()) {
       if (preparing || integrating) assert(commit(request.base), "预做或集成须绑定提交基线");
       if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
       assert(
-        owner !== inspector && members.get(inspector)?.includes(reviewer[card.lane]),
+        owner !== inspector &&
+          event.preparedBy !== inspector &&
+          members.get(inspector)?.includes(reviewer[card.lane]),
         "复核者须独立且已登记对应复核组",
       );
+      const workspace = request.checkout?.workspace ?? request.workspace;
+      if (workspace) {
+        assert(digest(workspace), "无效工作树");
+        assert(
+          ![...state.values()].some((r) => r.status === "claimed" && r.workspace === workspace),
+          "此工作树已有在办卡",
+        );
+        event.workspace = workspace;
+      }
+      if (request.checkout) {
+        const { branch, prior, start } = request.checkout;
+        assert(
+          commit(start) && digest(prior) && workspace && commit(request.base),
+          "缺少工作树交接信息",
+        );
+        assert.equal(
+          branch,
+          "always-on/pool-" + actor + "-" + id + "-r" + (rev + 1),
+          "任务分支不符",
+        );
+        if (preparing)
+          assert(
+            options.ready.every((id) => request.skipped?.includes(id)),
+            "已有完整任务可领",
+          );
+        event.checkout = request.checkout;
+      }
       const continuation = options.suggested === id ? options.continuation : undefined;
       return { ...event, status: "claimed", ...(continuation ? { continuation } : {}) };
     }
@@ -584,11 +674,11 @@ export function transition(plan, state, request, members = initialMembers()) {
       if (local) {
         assert(!prev.local, "本版本已本地复核，等待真实 CI");
         if (preparing) {
-          // The patch has been reviewed in isolation. Reserve the full card for its author.
+          // An independently reviewed patch can travel. It cannot satisfy a dependency.
           return {
             ...event,
             preparing: undefined,
-            preparationHash: undefined,
+            preparationHash: prev.preparationHash,
             status: "ready",
             reviewer: prev.fallback,
             prepared: proof,
@@ -625,6 +715,9 @@ export function openLedger(base, file, { readOnly = false } = {}) {
  CREATE TABLE IF NOT EXISTS members(
  actor TEXT PRIMARY KEY,roles TEXT NOT NULL,joined TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  ) STRICT;
+ CREATE TABLE IF NOT EXISTS standby(
+ actor TEXT PRIMARY KEY,workspace TEXT UNIQUE NOT NULL,pid INTEGER NOT NULL
+ ) STRICT;
  CREATE TABLE IF NOT EXISTS additions(
  number INTEGER PRIMARY KEY,spec TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
  ) STRICT;`);
@@ -638,6 +731,42 @@ export function openLedger(base, file, { readOnly = false } = {}) {
       db.exec("ROLLBACK");
       throw error;
     }
+  }
+  // Presence is ephemeral, unlike a claim. A killed waiter must never strand a card.
+  function waiters() {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='standby'").get())
+      return [];
+    return db
+      .prepare("SELECT actor,workspace,pid FROM standby ORDER BY actor")
+      .all()
+      .filter(({ pid }) => {
+        if (!Number.isSafeInteger(pid) || pid < 1) return false;
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch (error) {
+          return error.code !== "ESRCH";
+        }
+      });
+  }
+  function standBy(actor, workspace) {
+    assert(digest(workspace) && members().has(actor), "等待须绑定人员和工作树");
+    atomic(() => {
+      assert(
+        !waiters().some((w) => w.actor === actor || w.workspace === workspace),
+        "该人员或工作树已有自动领取命令，请沿用原命令",
+      );
+      db.prepare("DELETE FROM standby WHERE actor=? OR workspace=?").run(actor, workspace);
+      db.prepare("INSERT INTO standby(actor,workspace,pid) VALUES(?,?,?)").run(
+        actor,
+        workspace,
+        process.pid,
+      );
+    });
+    return () =>
+      db
+        .prepare("DELETE FROM standby WHERE actor=? AND workspace=? AND pid=?")
+        .run(actor, workspace, process.pid);
   }
   function members() {
     const result = initialMembers();
@@ -668,7 +797,7 @@ export function openLedger(base, file, { readOnly = false } = {}) {
       .prepare("SELECT spec FROM additions ORDER BY number")
       .all()
       .map((r) => JSON.parse(r.spec));
-  const plan = () => extend(base, specs());
+  const plan = () => livePlan(extend(base, specs()));
   function insert(spec) {
     db.prepare("INSERT INTO additions(number,spec) VALUES(?,?)").run(
       spec.number,
@@ -688,7 +817,7 @@ export function openLedger(base, file, { readOnly = false } = {}) {
           pending.push(s);
         }
       }
-      const draft = extend(base, [...rows, ...pending]);
+      const draft = livePlan(extend(base, [...rows, ...pending]));
       for (const s of pending) {
         preflight(draft, own(draft, s.id), { allowPlannedSource: true });
         insert(s);
@@ -718,13 +847,13 @@ export function openLedger(base, file, { readOnly = false } = {}) {
         )
           return { id: existing.id, added: false };
       }
-      const draft = extend(base, [...rows, candidate.spec]);
+      const draft = livePlan(extend(base, [...rows, candidate.spec]));
       preflight(draft, candidate);
       insert(candidate.spec);
       return { id, added: true };
     });
   }
-  function state() {
+  function rowsByCard() {
     const rows = db
       .prepare(`SELECT e.data,e.recorded FROM events e
     JOIN (SELECT card,max(rev) rev FROM events GROUP BY card) AS latest USING(card,rev)`)
@@ -736,6 +865,33 @@ export function openLedger(base, file, { readOnly = false } = {}) {
       }),
     );
   }
+  // Read-through only for legacy claims. Verify once outside write transactions
+  // and never silently bind a newer version of the producer to an old base.
+  const legacy = new Map();
+  if (db.prepare("SELECT 1 FROM additions LIMIT 1").get()) {
+    const old = rowsByCard();
+    for (const { id, entry } of plan().cards) {
+      const row = old.get(id);
+      if (!entry || !row?.base || row.inputs?.[entry] || row.op === "release") continue;
+      const head = developmentHead(old.get(entry));
+      const included =
+        commit(head) &&
+        commit(row.base) &&
+        (head === row.base ||
+          spawnSync("git", ["merge-base", "--is-ancestor", head, row.base], { cwd: root })
+            .status === 0);
+      legacy.set(id, { base: row.base, entry, head: included ? head : null });
+    }
+  }
+  function state() {
+    const rows = rowsByCard();
+    for (const [id, { base, entry, head }] of legacy) {
+      const row = rows.get(id);
+      if (row?.base === base && !Object.hasOwn(row.inputs ?? {}, entry))
+        row.inputs = { ...row.inputs, [entry]: head };
+    }
+    return rows;
+  }
   function history(id) {
     own(plan(), id);
     return db
@@ -746,6 +902,19 @@ export function openLedger(base, file, { readOnly = false } = {}) {
   function apply(request) {
     return atomic(() => {
       const event = transition(plan(), state(), request, members());
+      if (event.status === "claimed" && event.workspace) {
+        for (const w of waiters()) {
+          if (w.actor === event.owner || w.workspace === event.workspace)
+            assert(
+              w.pid === process.pid && w.actor === event.owner && w.workspace === event.workspace,
+              "该人员或工作树正在自动领取，请先结束原等待",
+            );
+        }
+        db.prepare("DELETE FROM standby WHERE actor=? OR workspace=?").run(
+          event.owner,
+          event.workspace,
+        );
+      }
       db.prepare("INSERT INTO events(card,rev,data) VALUES(?,?,?)").run(
         event.id,
         event.rev,
@@ -757,7 +926,12 @@ export function openLedger(base, file, { readOnly = false } = {}) {
   function snapshot() {
     db.exec("BEGIN");
     try {
-      return { plan: plan(), state: state(), members: members() };
+      return {
+        plan: plan(),
+        state: state(),
+        members: members(),
+        standby: waiters().map((w) => w.actor),
+      };
     } finally {
       db.exec("ROLLBACK");
     }
@@ -769,6 +943,7 @@ export function openLedger(base, file, { readOnly = false } = {}) {
     plan,
     members,
     joinMember,
+    standBy,
     add,
     sync,
     snapshot,

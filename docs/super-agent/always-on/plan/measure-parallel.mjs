@@ -63,7 +63,7 @@ for (const [actor, { id, rev }] of Object.entries(before.parallel.suggested)) {
 }
 const after = preview();
 assert.equal(after.parallel.active.length, Object.keys(before.parallel.suggested).length);
-assert.equal(after.parallel.active.length, 6);
+assert.equal(after.parallel.active.length, 9);
 assert.equal(after.pendingCI, before.pendingCI);
 assert.equal(after.accepted, 0);
 assert.deepEqual(after.ready, []);
@@ -71,7 +71,13 @@ approve("A05", "J");
 approve("E09", "F");
 const released = preview();
 assert.deepEqual(released.ready.toSorted(), ["A06", "B05", "E15", "E16"]);
-assert.equal(Object.keys(released.suggested).length, 4);
+assert.equal(Object.keys(released.suggested).length, 1);
+assert.equal(released.flow.uncovered.filter((c) => !c.preparing).length, 3);
+const sent = new Map(state);
+for (const id of after.parallel.active)
+  sent.set(id, { ...sent.get(id), status: "review", op: "submit", rev: 2 });
+const afterHandoff = teamPreview({ plan, state: sent, members });
+assert.equal(Object.keys(afterHandoff.suggested).length, 4);
 
 // A second checkpoint. Replay owners and phases only, never source contents or real approvals.
 function replayBatches() {
@@ -141,11 +147,11 @@ function replayBatches() {
     state.set(id, row);
   }
   const active = teamPreview(snapshot);
-  assert.equal(active.parallel.active.length, 6);
+  assert.equal(active.parallel.active.length, 7);
   assert.equal(active.pendingCI, 58);
   assert.equal(active.accepted, 0);
   assert.deepEqual(active.ready, []);
-  assert.deepEqual(active.parallel.ready.toSorted(), ["E26", "E27"]);
+  assert.deepEqual(active.parallel.ready, ["E27"]);
   const later = new Map(state);
   let afterMobile;
   for (const key of ["E22", "E21"]) {
@@ -161,7 +167,7 @@ function replayBatches() {
     Object.values(nextSlices)
       .map((c) => c.id)
       .toSorted(),
-    ["E26", "E27"],
+    ["E27"],
   );
   for (const [actor, { id, rev }] of Object.entries(nextSlices)) {
     const row = transition(
@@ -180,8 +186,14 @@ function replayBatches() {
   approve("A07", "G");
   const reopened = teamPreview(snapshot);
   assert.deepEqual(reopened.ready, ["A08"]);
-  assert.equal(reopened.suggested.G.id, "A08");
-  assert.deepEqual(reopened.parallel.ready.toSorted(), ["A09", "A10", "E26", "E27"]);
+  assert.deepEqual(reopened.suggested, {});
+  assert.equal(reopened.flow.free.length, 0);
+  assert.deepEqual(reopened.parallel.ready.toSorted(), ["A09", "A10", "E27"]);
+  const firstFree = new Map(state);
+  firstFree.set("C16", { ...firstFree.get("C16"), status: "review", op: "submit", rev: 2 });
+  const dispatch = teamPreview({ ...snapshot, state: firstFree });
+  assert.equal(dispatch.suggested.C.id, "A08");
+  assert(!dispatch.parallel.suggested.C);
   return {
     total: plan.cards.length,
     inputs,
@@ -198,6 +210,7 @@ function replayBatches() {
     accepted: active.accepted,
     afterA07: {
       ready: reopened.ready,
+      firstFree: dispatch.suggested,
       suggested: reopened.suggested,
       parallel: reopened.parallel.ready,
     },
@@ -218,6 +231,7 @@ console.log(
       pendingCI: after.pendingCI,
       accepted: after.accepted,
       afterBothReviewed: { ready: released.ready, suggested: released.suggested },
+      afterHandoff: afterHandoff.suggested,
       batchCheckpoint: replayBatches(),
     },
     null,

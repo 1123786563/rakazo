@@ -11,13 +11,22 @@ export const expansion = new Map([
 ]);
 
 // Augment earlier matches so choosing a generalist first cannot strand a specialist.
-export function matchCards(ready, members, minutes, reserved = new Map(), slices = new Map()) {
+export function matchCards(
+  ready,
+  members,
+  minutes,
+  reserved = new Map(),
+  slices = new Map(),
+  eligibleFor,
+) {
   const picks = new Map();
   const actors = [...members.keys()].sort((a, b) => minutes.get(a) - minutes.get(b));
   function place(card, seen) {
     const owner = reserved.get(card.id);
     const eligible = actors.filter((a) =>
-      owner ? a === owner : members.get(a).includes(card.lane),
+      owner
+        ? a === owner
+        : members.get(a).includes(card.lane) && (!eligibleFor || eligibleFor(a, card)),
     );
     // Leave multi-role members available for arriving full cards where possible.
     if (slices.has(card)) {
