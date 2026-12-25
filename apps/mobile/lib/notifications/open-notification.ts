@@ -1,14 +1,22 @@
+import { bestEffort } from "@rakazo/logging/best-effort";
 import * as Notifications from "expo-notifications";
 import { router, useNavigationContainerRef } from "expo-router";
 import { CommonActions } from "expo-router/react-navigation";
 import { useEffect } from "react";
-import { currentSessionGeneration, snapshotSessionToken } from "../api/session";
+import {
+  clearSessionToken,
+  currentSessionGeneration,
+  loadVerifiedScope,
+  snapshotSessionToken,
+} from "../api/session";
+import { replaceWithSignIn } from "../auth/auth-routing";
 import { findChatStack } from "../navigation/chat-stack";
 import { closeSettingsSheet } from "../settings/settings-sheet";
 import type { NotificationRoute } from "./notification-open";
 import {
   notificationResponseRoute,
   notifyNotificationThreadOpened,
+  openGoalNotification,
   threadRouteId,
 } from "./notification-open";
 
@@ -55,6 +63,13 @@ function openNotificationThread(navigation: NotificationNavigation, target: Noti
   notifyNotificationThreadOpened(target);
 }
 
+// Loaded on demand: the API client pulls in the native notification module, which these tests
+// and the sign-in routes do not load.
+async function selectedSpaceIdForNotification(): Promise<string | null> {
+  const { selectedSpaceId } = await import("../api/api");
+  return selectedSpaceId();
+}
+
 /** Expo's request identifier is the scheduled request. These pushes use the
  * thread id for that value, so a later delivery of the same thread shares it.
  * Legacy pushes without a delivery id can still be distinguished by their Expo delivery date. */
@@ -88,7 +103,11 @@ export async function openNotificationResponse(
   const previous = responseStates.get(key);
   if (previous === "claimed") return false;
   const target = notificationResponseRoute(response, Notifications.DEFAULT_ACTION_IDENTIFIER);
-  if (!target) return false;
+  const data = response.notification.request.content.data;
+  const isGoalTap =
+    response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER &&
+    openGoalNotification(data, null).action !== "ignore";
+  if (!target && !isGoalTap) return false;
   // Claim before the session read so a cold-start hook and the tap listener
   // cannot both open the same response.
   const currentGeneration = currentSessionGeneration();
@@ -112,6 +131,7 @@ export async function openNotificationResponse(
     if (!session.ok || !session.value) {
       // Only a confirmed sign-out clears the tap. An unreadable session can retry.
       if (session.ok) {
+        if (isGoalTap) replaceWithSignIn();
         clearNotificationResponseIfCurrent(key);
         responseStates.delete(key);
       } else {
@@ -120,7 +140,42 @@ export async function openNotificationResponse(
       }
       return false;
     }
-    openNotificationThread(navigation, target);
+    if (isGoalTap) {
+      const scope =
+        (await bestEffort(
+          "read the verified scope for a goal notification",
+          loadVerifiedScope(),
+        )) ?? null;
+      // The Space the app is in now, not the one a saved scope last saw: a switch writes the
+      // live selection before the saved scope follows it.
+      const spaceId = scope
+        ? ((await bestEffort(
+            "read the selected Space for a goal notification",
+            selectedSpaceIdForNotification(),
+          )) ?? null)
+        : null;
+      const decision = openGoalNotification(data, { spaceId });
+      if (decision.action === "navigate") {
+        router.navigate({
+          pathname: "/",
+          params: { goalId: decision.goalId, spaceId: decision.spaceId },
+        });
+      } else if (decision.action === "reauthenticate") {
+        // The sign-in screen sends a live session straight home, so ending it lets the screen
+        // ask who is here before the goal is opened.
+        await bestEffort("end the session for a goal notification", clearSessionToken());
+        replaceWithSignIn();
+        clearNotificationResponseIfCurrent(key);
+        responseStates.delete(key);
+        return false;
+      } else {
+        return false;
+      }
+    } else if (target) {
+      openNotificationThread(navigation, target);
+    } else {
+      return false;
+    }
   } catch {
     if (generation === currentSessionGeneration()) responseStates.set(key, generation);
     return false;
