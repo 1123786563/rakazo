@@ -2158,6 +2158,7 @@ model ExternalEffect {
   approvedEmailRecipients String[] @default([])
   id             String   @id @default(cuid())
   deviceInvocation DeviceInvocation?
+  goalActions    GoalAction[]
   spaceId        String
   space          Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   runId          String
@@ -4502,6 +4503,7 @@ model GoalBatch {
   run         Run?             @relation(fields: [runId], references: [id], onDelete: SetNull)
   inbox       GoalInbox[]      @relation
   checkpoints GoalCheckpoint[] @relation
+  actions     GoalAction[]     @relation
 
   @@id([goalId, batchId])
   // Partial unique index goal_batches_one_open_idx (goalId) WHERE state = 'open' is created in SQL.
@@ -4533,6 +4535,39 @@ model GoalCheckpoint {
   // (a JSON object of at most 16 KiB) are created in SQL, as is the trigger that refuses an UPDATE
   // and the restrictive policy that refuses a DELETE.
   @@map("goal_checkpoints")
+}
+
+/// One frozen approval action: the content a member answers on through a card, the effect it
+/// binds once sent and the receipt that confirms it. An action names a real batch of its own
+/// goal, so the goal is reached through the batch. One effect belongs to at most one action, and
+/// one card waits on one action.
+model GoalAction {
+  goalId            String
+  actionId          String
+  batchId           String
+  effectId          String?   @unique
+  requestHash       String
+  intentRef         String?
+  grantEpoch        BigInt
+  connectionVersion BigInt
+  expiresAt         DateTime  @db.Timestamptz(3)
+  waitMessageId     String?   @unique
+  /// pending | approved | denied | expired | invalidated | sending | confirmed | uncertain | failed
+  state             String
+  attempt           BigInt    @default(0)
+  receiptRef        String?
+
+  // The goal is reached through the batch: the table has no key of its own to goals.
+  batch  GoalBatch       @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: Cascade, onUpdate: Cascade)
+  effect ExternalEffect? @relation(fields: [effectId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@id([goalId, actionId])
+  // CHECK goal_actions_state_check (the nine states), goal_actions_pending_check (a pending
+  // action waits on a card and a preview), goal_actions_confirmed_check (a confirmed action
+  // carries a receipt), goal_actions_attempt_check (attempt >= 0) and the four non-blank text
+  // checks are created in SQL, as are the partial index goal_actions_pending_expiry_idx
+  // (expiresAt) WHERE state = 'pending', the two triggers and the policies.
+  @@map("goal_actions")
 }
 
 /// One received event of a goal's source, in the order it arrived. The sequence says when an event

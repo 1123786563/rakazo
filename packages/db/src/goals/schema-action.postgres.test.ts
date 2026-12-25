@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PrismaClient } from "../database/client.js";
+import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
+import { isForeignKeyViolation, isUniqueViolation } from "../database/prisma-errors.js";
+import {
+  asSystem,
+  drainUnscopedDatabaseAccess,
+  ROW_SECURITY_MODELS,
+  runAsSystem,
+  runAsTenant,
+} from "../database/row-security.js";
 
 // Needs DATABASE_URL as the runtime login and DATABASE_MIGRATION_URL as the table owner,
 // as `pnpm test:integration` provides after `pnpm db:migrate`.
@@ -662,6 +669,36 @@ describePostgres("goal actions (PostgreSQL)", () => {
     expect(await byEffect(ownEffect)).toEqual([{ goalId, actionId: "own" }]);
   });
 
+  it("refuses through UPDATE to bind an effect of another goal, of another run, or none at all", async () => {
+    const goalId = await addGoal("rebind");
+    const otherGoal = await addGoal("rebind-other");
+    const firstRun = await addRun("rebind-first");
+    const batchId = await addBatch(goalId, "b1", firstRun);
+    const otherRun = await addRun("rebind-other");
+    await addBatch(otherGoal, "b1", otherRun);
+    const otherEffect = await addEffect("rebind-other", otherRun);
+    const looseRun = await addRun("rebind-loose");
+    const looseEffect = await addEffect("rebind-loose", looseRun);
+    await insert(action(goalId, "rebind", batchId));
+    const before = await stored(goalId);
+    expect(before).toEqual([
+      expect.objectContaining({ actionId: "rebind", effectId: null, state: "pending" }),
+    ]);
+    const bind = (effectId: string) =>
+      system.$executeRaw`UPDATE "goal_actions" SET "effectId" = ${effectId}
+        WHERE "goalId" = ${goalId} AND "actionId" = 'rebind'`;
+
+    // An effect of another goal's run, an effect of another run of the same chat, and an id that
+    // exists nowhere are each refused by the run trigger when the bind comes in through UPDATE.
+    for (const effectId of [otherEffect, looseEffect, "no-such-effect"]) {
+      await expect(bind(effectId)).rejects.toSatisfy(
+        rawRefused("23503", /may bind only an effect of its own batch's run/),
+      );
+      expect(await stored(goalId)).toEqual(before);
+      expect(await byEffect(effectId)).toEqual([]);
+    }
+  });
+
   it("refuses binding one effect to a second action and replaying an action id with other content", async () => {
     const goalId = await addGoal("replay");
     const batchId = await addBatch(goalId, "b1", await addRun("replay"));
@@ -718,8 +755,12 @@ describePostgres("goal actions (PostgreSQL)", () => {
 
   it("freezes the binding once written and lets only the outcome change", async () => {
     const goalId = await addGoal("frozen");
+    const otherGoal = await addGoal("frozen-other");
     const firstRun = await addRun("frozen-first");
     const batchId = await addBatch(goalId, "b1", firstRun);
+    // A batch of another goal under the same batchId: the composite key alone would let the
+    // action move there.
+    await addBatch(otherGoal, "b1", await addRun("frozen-other"));
     const firstEffect = await addEffect("frozen-first", firstRun);
     const secondEffect = await addEffect("frozen-second", firstRun);
     const thirdEffect = await addEffect("frozen-third", firstRun);
@@ -734,6 +775,7 @@ describePostgres("goal actions (PostgreSQL)", () => {
       ["expiresAt", "expiresAt", new Date("2026-02-01T00:00:00.000Z")],
       ["batchId", "batchId", "another-batch"],
       ["actionId", "actionId", "another-action"],
+      ["goalId", "goalId", otherGoal],
     ];
     for (const [name, column, value] of changes) {
       await expect(
@@ -745,6 +787,11 @@ describePostgres("goal actions (PostgreSQL)", () => {
         name,
       ).rejects.toSatisfy(rawRefused("P0001", /keeps the binding it was written with/));
     }
+    expect(await stored(goalId)).toEqual([
+      expect.objectContaining({ actionId: "a1", effectId: firstEffect }),
+    ]);
+    expect(await stored(otherGoal)).toEqual([]);
+    expect(await byEffect(firstEffect)).toEqual([{ goalId, actionId: "a1" }]);
     // The effect named cannot be swapped for another of the same run.
     await expect(
       system.$executeRaw`UPDATE "goal_actions" SET "effectId" = ${secondEffect} WHERE "goalId" = ${goalId} AND "actionId" = 'a1'`,
@@ -1242,8 +1289,17 @@ describePostgres("goal actions (PostgreSQL)", () => {
         settings: ["search_path=pg_catalog, pg_temp"],
       },
     ]);
-    // GoalAction joins ROW_SECURITY_MODELS with its Prisma model at integration (after A09);
-    // the table is already protected here and the row-security suite names it until then.
+    // A definer function runs from its trigger, which checks no EXECUTE: neither PUBLIC nor the
+    // runtime login may call it directly.
+    const publicExecute = await owner.prisma.$queryRawUnsafe<Array<{ allowed: boolean }>>(
+      `SELECT has_function_privilege('public', 'public.goal_action_effect_in_batch_run()', 'EXECUTE') AS allowed`,
+    );
+    expect(publicExecute).toEqual([{ allowed: false }]);
+    const runtimeExecute = await runtime.prisma.$queryRawUnsafe<Array<{ allowed: boolean }>>(
+      `SELECT has_function_privilege(current_user, 'public.goal_action_effect_in_batch_run()', 'EXECUTE') AS allowed`,
+    );
+    expect(runtimeExecute).toEqual([{ allowed: false }]);
+    // GoalAction is registered in ROW_SECURITY_MODELS with its Prisma model.
   });
 
   it("creates only goal_actions and its own objects in its migration", async () => {
@@ -1339,5 +1395,292 @@ describePostgres("goal actions (PostgreSQL)", () => {
     ]) {
       expect(code, name).toMatch(new RegExp(String.raw`\b${name}\b`));
     }
+  });
+
+  // The tests below reach the table through the model; the ones above use raw SQL only, as the
+  // model did not exist when they were written.
+
+  // The same action as the model takes it: every column the raw builder fills, with its defaults.
+  const createInput = (a: ActionInput): Prisma.GoalActionUncheckedCreateInput => ({
+    goalId: a.goalId,
+    actionId: a.actionId,
+    batchId: a.batchId,
+    effectId: a.effectId ?? null,
+    requestHash: a.requestHash ?? `hash-${a.actionId}`,
+    intentRef: a.intentRef === undefined ? `preview-${a.actionId}` : a.intentRef,
+    grantEpoch: a.grantEpoch ?? 1n,
+    connectionVersion: a.connectionVersion ?? 3n,
+    expiresAt: a.expiresAt ?? EXPIRES,
+    waitMessageId: a.waitMessageId === undefined ? card(a.goalId, a.actionId) : a.waitMessageId,
+    state: a.state ?? "pending",
+    attempt: a.attempt ?? 0n,
+    receiptRef: a.receiptRef ?? null,
+  });
+
+  it("reaches the table through the model from a system context and reads its rows back by card, goal, batch and effect", async () => {
+    const goalId = await addGoal("model-reach");
+    const runId = await addRun("model-reach");
+    const batchId = await addBatch(goalId, "b1", runId);
+    const effectId = await addEffect("model-reach", runId);
+    // A pending action names no effect until it is sent; a confirmed one carries its effect and
+    // its receipt. The card and the preview are required only while an action waits.
+    const pending = action(goalId, "a1", batchId);
+    const confirmed = action(goalId, "a2", batchId, {
+      effectId,
+      intentRef: null,
+      waitMessageId: null,
+      state: "confirmed",
+      attempt: 1n,
+      receiptRef: "receipt-a2",
+    });
+    await system.goalAction.create({ data: createInput(pending) });
+    await system.goalAction.create({ data: createInput(confirmed) });
+    const realBatch = await runAsSystem(reason, () =>
+      owner.prisma.goalBatch.findUniqueOrThrow({
+        where: { goalId_batchId: { goalId, batchId } },
+      }),
+    );
+    const realEffect = await runAsSystem(reason, () =>
+      owner.prisma.externalEffect.findUniqueOrThrow({ where: { id: effectId } }),
+    );
+
+    // The table owner's second pool reads both committed rows in action order, each naming the
+    // batch it belongs to and, once sent, the effect it binds.
+    const rows = await runAsSystem(reason, () =>
+      owner.prisma.goalAction.findMany({
+        where: { goalId },
+        orderBy: { actionId: "asc" },
+        include: { batch: true, effect: true },
+      }),
+    );
+    expect(rows).toEqual([
+      { ...pending, batch: realBatch, effect: null },
+      { ...confirmed, batch: realBatch, effect: realEffect },
+    ]);
+    // The card a member answers finds its pending action by the unique card key, with no effect
+    // yet, and reads every column as it was written.
+    expect(
+      await runAsSystem(reason, () =>
+        owner.prisma.goalAction.findUnique({ where: { waitMessageId: card(goalId, "a1") } }),
+      ),
+    ).toEqual(pending);
+    // From the goal's side the actions read through its batches: the table has no key of its own
+    // to the goal.
+    expect(
+      await system.goal.findUnique({
+        where: { id: goalId },
+        select: {
+          batches: {
+            select: {
+              actions: {
+                orderBy: { actionId: "asc" },
+                select: { actionId: true, state: true, effectId: true, receiptRef: true },
+              },
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      batches: [
+        {
+          actions: [
+            { actionId: "a1", state: "pending", effectId: null, receiptRef: null },
+            { actionId: "a2", state: "confirmed", effectId, receiptRef: "receipt-a2" },
+          ],
+        },
+      ],
+    });
+    // From the batch's side the same two actions read, and the bound effect reads back the one
+    // action that names it.
+    expect(
+      await system.goalBatch.findUnique({
+        where: { goalId_batchId: { goalId, batchId } },
+        select: {
+          actions: {
+            orderBy: { actionId: "asc" },
+            select: { actionId: true, state: true },
+          },
+        },
+      }),
+    ).toEqual({
+      actions: [
+        { actionId: "a1", state: "pending" },
+        { actionId: "a2", state: "confirmed" },
+      ],
+    });
+    expect(
+      await system.externalEffect.findUnique({
+        where: { id: effectId },
+        select: {
+          id: true,
+          goalActions: {
+            select: { goalId: true, actionId: true, state: true, effectId: true, receiptRef: true },
+          },
+        },
+      }),
+    ).toEqual({
+      id: effectId,
+      goalActions: [
+        { goalId, actionId: "a2", state: "confirmed", effectId, receiptRef: "receipt-a2" },
+      ],
+    });
+  });
+
+  it("treats the model as a protected table: a read without a context reaches nothing and is logged", async () => {
+    const goalId = await addGoal("model-unscoped");
+    const runId = await addRun("model-unscoped");
+    const batchId = await addBatch(goalId, "b1", runId);
+    await system.goalAction.create({ data: createInput(action(goalId, "a1", batchId)) });
+    expect(ROW_SECURITY_MODELS.has("GoalAction")).toBe(true);
+
+    // No context reaches the stored row, and the call is logged for the run to fail on.
+    expect(await prisma.goalAction.findMany({ where: { goalId } })).toEqual([]);
+    expect(drainUnscopedDatabaseAccess()).toContainEqual(
+      expect.stringMatching(/^GoalAction\.findMany\n/),
+    );
+  });
+
+  it("maps the table's refusals through the model and leaves the stored rows as they were", async () => {
+    const goalId = await addGoal("model-refusals");
+    const other = await addGoal("model-refusals-other");
+    const runId = await addRun("model-refusals");
+    const otherRun = await addRun("model-refusals-other");
+    const looseRun = await addRun("model-refusals-loose");
+    const batchId = await addBatch(goalId, "b1", runId);
+    await addBatch(other, "theirs", otherRun);
+    const ownEffect = await addEffect("model-refusals-own", runId);
+    const otherEffect = await addEffect("model-refusals-other", otherRun);
+    const looseEffect = await addEffect("model-refusals-loose", looseRun);
+    await system.goalAction.create({ data: createInput(action(goalId, "a1", batchId)) });
+    await system.goalAction.create({ data: createInput(action(goalId, "a2", batchId)) });
+    await system.goalAction.create({
+      data: createInput(action(goalId, "a3", batchId, { effectId: ownEffect, state: "sending" })),
+    });
+    const before = await stored(goalId);
+
+    // A pending action without its card or its preview, a state outside the nine, a confirmed
+    // action without a receipt and a blank input digest are all refused by the table's checks.
+    const refused: Array<[string, ActionInput, RegExp]> = [
+      [
+        "a pending action without its card",
+        action(goalId, "no-card", batchId, { waitMessageId: null }),
+        /violates check constraint "goal_actions_pending_check"/,
+      ],
+      [
+        "a pending action without its preview",
+        action(goalId, "no-preview", batchId, { intentRef: null }),
+        /goal_actions_pending_check/,
+      ],
+      [
+        "a state outside the nine",
+        action(goalId, "bad-state", batchId, { state: "unknown" }),
+        /violates check constraint "goal_actions_state_check"/,
+      ],
+      [
+        "a confirmed action without a receipt",
+        action(goalId, "no-receipt", batchId, { state: "confirmed", receiptRef: null }),
+        /violates check constraint "goal_actions_confirmed_check"/,
+      ],
+      [
+        "a blank input digest",
+        action(goalId, "blank-hash", batchId, { requestHash: "   " }),
+        /violates check constraint "goal_actions_request_hash_check"/,
+      ],
+    ];
+    for (const [name, data, words] of refused) {
+      await expect(system.goalAction.create({ data: createInput(data) }), name).rejects.toThrow(
+        words,
+      );
+    }
+    // A batch of another goal cannot carry an action: the composite key refuses it. One effect
+    // belongs to one action and one card waits on one action.
+    await expect(
+      system.goalAction.create({ data: createInput(action(goalId, "other-batch", "theirs")) }),
+    ).rejects.toSatisfy(isForeignKeyViolation);
+    await expect(
+      system.goalAction.create({
+        data: createInput(action(goalId, "dup-effect", batchId, { effectId: ownEffect })),
+      }),
+    ).rejects.toSatisfy(isUniqueViolation);
+    await expect(
+      system.goalAction.create({
+        data: createInput(
+          action(goalId, "dup-card", batchId, { waitMessageId: card(goalId, "a2") }),
+        ),
+      }),
+    ).rejects.toSatisfy(isUniqueViolation);
+    // A system context reaches the row, and the freeze trigger still refuses a rewritten binding.
+    await expect(
+      system.goalAction.update({
+        where: { goalId_actionId: { goalId, actionId: "a1" } },
+        data: { requestHash: "rewritten" },
+      }),
+    ).rejects.toThrow(/keeps the binding it was written with/);
+    // An action with no effect yet may bind only an effect of its own batch's run: the run
+    // trigger refuses an effect of another run of the chat or of another goal's run.
+    for (const [name, effectId] of [
+      ["another run of the chat", looseEffect],
+      ["another goal's run", otherEffect],
+    ] as const) {
+      await expect(
+        system.goalAction.update({
+          where: { goalId_actionId: { goalId, actionId: "a2" } },
+          data: { effectId },
+        }),
+        name,
+      ).rejects.toSatisfy(rawRefused("23503", /may bind only an effect of its own batch's run/));
+    }
+    expect(await stored(goalId)).toEqual(before);
+  });
+
+  it("lets the request role read her own goal's actions through the model and take no write", async () => {
+    const ownGoal = await addGoal("model-rls-own");
+    const mateGoal = await addGoal("model-rls-mate", beaChat, bea);
+    const ownRun = await addRun("model-rls-own");
+    const mateRun = await addRun("model-rls-mate", beaChat);
+    await addBatch(ownGoal, "b1", ownRun);
+    await addBatch(mateGoal, "b1", mateRun);
+    await system.goalAction.create({ data: createInput(action(ownGoal, "a1", "b1")) });
+    await system.goalAction.create({
+      data: createInput(action(ownGoal, "a2", "b1", { requestHash: "hash-a2-own" })),
+    });
+    await system.goalAction.create({ data: createInput(action(mateGoal, "a1", "b1")) });
+    const before = await stored(ownGoal);
+
+    // A member reads the actions of her own goal through the model, and none of another
+    // member's.
+    const visible = (goalId: string) =>
+      runAsTenant(as(ada), () =>
+        prisma.goalAction.findMany({
+          where: { goalId },
+          orderBy: { actionId: "asc" },
+          select: { actionId: true, state: true, requestHash: true },
+        }),
+      );
+    expect(await visible(ownGoal)).toEqual([
+      { actionId: "a1", state: "pending", requestHash: "hash-a1" },
+      { actionId: "a2", state: "pending", requestHash: "hash-a2-own" },
+    ]);
+    expect(await visible(mateGoal)).toEqual([]);
+
+    // The request role has no policy for a write: its insert is refused, and an update or a
+    // delete reaches no row.
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalAction.create({ data: createInput(action(ownGoal, "a3", "b1")) }),
+      ),
+    ).rejects.toThrow(/violates row-level security/);
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalAction.updateMany({
+          where: { goalId: ownGoal },
+          data: { state: "denied" },
+        }),
+      ),
+    ).resolves.toEqual({ count: 0 });
+    await expect(
+      runAsTenant(as(ada), () => prisma.goalAction.deleteMany({ where: { goalId: ownGoal } })),
+    ).resolves.toEqual({ count: 0 });
+    expect(await stored(ownGoal)).toEqual(before);
   });
 });
