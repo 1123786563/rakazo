@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1107" height="1027" viewBox="0 0 1107 1027" role="img" aria-labelledby="title description">
+<title id="title">Rakazo 工作区直接依赖</title>
+<desc id="description">每行一个声明者，每列一个被依赖的工作区包。实心圆为 dependencies，空心方块为 devDependencies。逐边数据见 dependencies.tsv。</desc>
+<style>text{font-family:Arial,"PingFang SC",sans-serif;font-size:15px;fill:#1b3340}.muted{fill:#476271;font-size:13px}.bold{font-weight:bold}</style>
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="24" y="34" class="bold" style="font-size:22px">Rakazo 工作区直接依赖</text>
+<circle cx="626" cy="28" r="7" fill="#006c68"/><text x="641" y="33">dependencies</text>
+<rect x="796" y="22" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/><text x="818" y="33">devDependencies</text>
+<text x="24" y="66" class="muted">每行读取一份 package.json</text>
+<text x="24" y="85" class="muted">各列按被引用次数排序</text>
+<text x="24" y="201" class="muted">目录</text><text x="105" y="201" class="muted">声明者</text>
+<text x="268" y="201" class="muted">合计</text>
+<text transform="translate(327,203) rotate(-57)" class="bold">contracts</text>
+<text transform="translate(374,203) rotate(-57)" class="bold">core</text>
+<text transform="translate(421,203) rotate(-57)" class="bold">logging</text>
+<text transform="translate(468,203) rotate(-57)" class="bold">ui-tokens</text>
+<text transform="translate(515,203) rotate(-57)" class="bold">adapter-kit</text>
+<text transform="translate(562,203) rotate(-57)" class="bold">db</text>
+<text transform="translate(609,203) rotate(-57)" class="bold">adapters</text>
+<text transform="translate(656,203) rotate(-57)" class="bold">page-kit</text>
+<text transform="translate(703,203) rotate(-57)" class="bold">i18n</text>
+<text transform="translate(750,203) rotate(-57)" class="bold">ui-web</text>
+<text transform="translate(797,203) rotate(-57)" class="bold">api</text>
+<text transform="translate(844,203) rotate(-57)" class="bold">auth</text>
+<text transform="translate(891,203) rotate(-57)" class="bold">chat-ui</text>
+<text transform="translate(938,203) rotate(-57)" class="bold">memory</text>
+<text transform="translate(985,203) rotate(-57)" class="bold">sandbox-supervisor</text>
+<rect x="16" y="213" width="1075" height="29" fill="#f2f6f7"/>
+<path d="M16 213H1091" stroke="#adc3c7"/>
+<text x="24" y="232" class="muted">apps</text>
+<text x="105" y="232">api</text>
+<text x="282" y="232" text-anchor="middle" class="muted">10</text>
+<g><title>@rakazo/api dependencies @rakazo/contracts</title><circle cx="327" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/core</title><circle cx="374" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/logging</title><circle cx="421" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/ui-tokens</title><circle cx="468" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/adapter-kit</title><circle cx="515" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/db</title><circle cx="562" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/adapters</title><circle cx="609" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/page-kit</title><circle cx="656" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/auth</title><circle cx="844" cy="227" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/api dependencies @rakazo/memory</title><circle cx="938" cy="227" r="7" fill="#006c68"/></g>
+<text x="105" y="261">cli</text>
+<text x="282" y="261" text-anchor="middle" class="muted">2</text>
+<g><title>@rakazo/cli dependencies @rakazo/contracts</title><circle cx="327" cy="256" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/cli dependencies @rakazo/core</title><circle cx="374" cy="256" r="7" fill="#006c68"/></g>
+<rect x="16" y="271" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="290">desktop</text>
+<text x="282" y="290" text-anchor="middle" class="muted">5</text>
+<g><title>@rakazo/desktop devDependencies @rakazo/contracts</title><rect x="321" y="279" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/desktop devDependencies @rakazo/core</title><rect x="368" y="279" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/desktop devDependencies @rakazo/logging</title><rect x="415" y="279" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/desktop devDependencies @rakazo/ui-tokens</title><rect x="462" y="279" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/desktop devDependencies @rakazo/adapters</title><rect x="603" y="279" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<text x="105" y="319">exact</text>
+<text x="282" y="319" text-anchor="middle" class="muted">5</text>
+<g><title>@rakazo/exact dependencies @rakazo/contracts</title><circle cx="327" cy="314" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/exact dependencies @rakazo/core</title><circle cx="374" cy="314" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/exact dependencies @rakazo/logging</title><circle cx="421" cy="314" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/exact dependencies @rakazo/ui-tokens</title><circle cx="468" cy="314" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/exact dependencies @rakazo/i18n</title><circle cx="703" cy="314" r="7" fill="#006c68"/></g>
+<rect x="16" y="329" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="348">mobile</text>
+<text x="282" y="348" text-anchor="middle" class="muted">6</text>
+<g><title>@rakazo/mobile dependencies @rakazo/contracts</title><circle cx="327" cy="343" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/mobile dependencies @rakazo/core</title><circle cx="374" cy="343" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/mobile dependencies @rakazo/logging</title><circle cx="421" cy="343" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/mobile dependencies @rakazo/ui-tokens</title><circle cx="468" cy="343" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/mobile dependencies @rakazo/i18n</title><circle cx="703" cy="343" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/mobile dependencies @rakazo/chat-ui</title><circle cx="891" cy="343" r="7" fill="#006c68"/></g>
+<text x="105" y="377">web</text>
+<text x="282" y="377" text-anchor="middle" class="muted">11</text>
+<g><title>@rakazo/web dependencies @rakazo/contracts</title><circle cx="327" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/core</title><circle cx="374" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/logging</title><circle cx="421" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/ui-tokens</title><circle cx="468" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/db</title><circle cx="562" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/adapters</title><circle cx="609" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/page-kit</title><circle cx="656" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/i18n</title><circle cx="703" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web dependencies @rakazo/ui-web</title><circle cx="750" cy="372" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/web devDependencies @rakazo/api</title><rect x="791" y="366" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/web dependencies @rakazo/chat-ui</title><circle cx="891" cy="372" r="7" fill="#006c68"/></g>
+<rect x="16" y="387" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="406">worker</text>
+<text x="282" y="406" text-anchor="middle" class="muted">8</text>
+<g><title>@rakazo/worker dependencies @rakazo/contracts</title><circle cx="327" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/core</title><circle cx="374" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/logging</title><circle cx="421" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/adapter-kit</title><circle cx="515" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/db</title><circle cx="562" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/adapters</title><circle cx="609" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/auth</title><circle cx="844" cy="401" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/worker dependencies @rakazo/memory</title><circle cx="938" cy="401" r="7" fill="#006c68"/></g>
+<text x="105" y="435">www</text>
+<text x="282" y="435" text-anchor="middle" class="muted">3</text>
+<g><title>@rakazo/www dependencies @rakazo/contracts</title><circle cx="327" cy="430" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/www dependencies @rakazo/core</title><circle cx="374" cy="430" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/www dependencies @rakazo/ui-web</title><circle cx="750" cy="430" r="7" fill="#006c68"/></g>
+<rect x="16" y="445" width="1075" height="29" fill="#f2f6f7"/>
+<path d="M16 445H1091" stroke="#adc3c7"/>
+<text x="24" y="464" class="muted">infra</text>
+<text x="105" y="464">protected-browser</text>
+<text x="282" y="464" text-anchor="middle" class="muted">0</text>
+<text x="105" y="493">sandbox-supervisor</text>
+<text x="282" y="493" text-anchor="middle" class="muted">2</text>
+<g><title>@rakazo/sandbox-supervisor dependencies @rakazo/core</title><circle cx="374" cy="488" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/sandbox-supervisor dependencies @rakazo/logging</title><circle cx="421" cy="488" r="7" fill="#006c68"/></g>
+<rect x="16" y="503" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="522">updater</text>
+<text x="282" y="522" text-anchor="middle" class="muted">3</text>
+<g><title>@rakazo/updater dependencies @rakazo/contracts</title><circle cx="327" cy="517" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/updater dependencies @rakazo/core</title><circle cx="374" cy="517" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/updater dependencies @rakazo/logging</title><circle cx="421" cy="517" r="7" fill="#006c68"/></g>
+<path d="M16 532H1091" stroke="#adc3c7"/>
+<text x="24" y="551" class="muted">root</text>
+<text x="105" y="551">rakazo</text>
+<text x="282" y="551" text-anchor="middle" class="muted">0</text>
+<rect x="16" y="561" width="1075" height="29" fill="#f2f6f7"/>
+<path d="M16 561H1091" stroke="#adc3c7"/>
+<text x="24" y="580" class="muted">packages</text>
+<text x="105" y="580">adapter-kit</text>
+<text x="282" y="580" text-anchor="middle" class="muted">1</text>
+<g><title>@rakazo/adapter-kit dependencies @rakazo/contracts</title><circle cx="327" cy="575" r="7" fill="#006c68"/></g>
+<text x="105" y="609">adapters</text>
+<text x="282" y="609" text-anchor="middle" class="muted">6</text>
+<g><title>@rakazo/adapters dependencies @rakazo/contracts</title><circle cx="327" cy="604" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/adapters dependencies @rakazo/core</title><circle cx="374" cy="604" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/adapters dependencies @rakazo/logging</title><circle cx="421" cy="604" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/adapters dependencies @rakazo/adapter-kit</title><circle cx="515" cy="604" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/adapters dependencies @rakazo/db</title><circle cx="562" cy="604" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/adapters dependencies @rakazo/page-kit</title><circle cx="656" cy="604" r="7" fill="#006c68"/></g>
+<rect x="16" y="619" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="638">auth</text>
+<text x="282" y="638" text-anchor="middle" class="muted">6</text>
+<g><title>@rakazo/auth dependencies @rakazo/contracts</title><circle cx="327" cy="633" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/auth dependencies @rakazo/core</title><circle cx="374" cy="633" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/auth dependencies @rakazo/logging</title><circle cx="421" cy="633" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/auth dependencies @rakazo/ui-tokens</title><circle cx="468" cy="633" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/auth dependencies @rakazo/adapter-kit</title><circle cx="515" cy="633" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/auth dependencies @rakazo/db</title><circle cx="562" cy="633" r="7" fill="#006c68"/></g>
+<text x="105" y="667">chat-ui</text>
+<text x="282" y="667" text-anchor="middle" class="muted">5</text>
+<g><title>@rakazo/chat-ui dependencies @rakazo/contracts</title><circle cx="327" cy="662" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/chat-ui dependencies @rakazo/core</title><circle cx="374" cy="662" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/chat-ui dependencies @rakazo/logging</title><circle cx="421" cy="662" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/chat-ui dependencies @rakazo/ui-tokens</title><circle cx="468" cy="662" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/chat-ui dependencies @rakazo/ui-web</title><circle cx="750" cy="662" r="7" fill="#006c68"/></g>
+<rect x="16" y="677" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="696">contracts</text>
+<text x="282" y="696" text-anchor="middle" class="muted">0</text>
+<text x="105" y="725">core</text>
+<text x="282" y="725" text-anchor="middle" class="muted">2</text>
+<g><title>@rakazo/core dependencies @rakazo/contracts</title><circle cx="327" cy="720" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/core dependencies @rakazo/ui-tokens</title><circle cx="468" cy="720" r="7" fill="#006c68"/></g>
+<rect x="16" y="735" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="754">db</text>
+<text x="282" y="754" text-anchor="middle" class="muted">4</text>
+<g><title>@rakazo/db dependencies @rakazo/contracts</title><circle cx="327" cy="749" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/db dependencies @rakazo/core</title><circle cx="374" cy="749" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/db dependencies @rakazo/logging</title><circle cx="421" cy="749" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/db dependencies @rakazo/adapter-kit</title><circle cx="515" cy="749" r="7" fill="#006c68"/></g>
+<text x="105" y="783">i18n</text>
+<text x="282" y="783" text-anchor="middle" class="muted">2</text>
+<g><title>@rakazo/i18n dependencies @rakazo/contracts</title><circle cx="327" cy="778" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/i18n dependencies @rakazo/core</title><circle cx="374" cy="778" r="7" fill="#006c68"/></g>
+<rect x="16" y="793" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="812">logging</text>
+<text x="282" y="812" text-anchor="middle" class="muted">0</text>
+<text x="105" y="841">memory</text>
+<text x="282" y="841" text-anchor="middle" class="muted">3</text>
+<g><title>@rakazo/memory devDependencies @rakazo/core</title><rect x="368" y="830" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/memory dependencies @rakazo/adapter-kit</title><circle cx="515" cy="836" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/memory dependencies @rakazo/db</title><circle cx="562" cy="836" r="7" fill="#006c68"/></g>
+<rect x="16" y="851" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="870">page-kit</text>
+<text x="282" y="870" text-anchor="middle" class="muted">3</text>
+<g><title>@rakazo/page-kit dependencies @rakazo/contracts</title><circle cx="327" cy="865" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/page-kit dependencies @rakazo/core</title><circle cx="374" cy="865" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/page-kit dependencies @rakazo/ui-tokens</title><circle cx="468" cy="865" r="7" fill="#006c68"/></g>
+<text x="105" y="899">testkit</text>
+<text x="282" y="899" text-anchor="middle" class="muted">9</text>
+<g><title>@rakazo/testkit dependencies @rakazo/contracts</title><circle cx="327" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit dependencies @rakazo/core</title><circle cx="374" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit dependencies @rakazo/logging</title><circle cx="421" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit dependencies @rakazo/adapter-kit</title><circle cx="515" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit dependencies @rakazo/db</title><circle cx="562" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit dependencies @rakazo/adapters</title><circle cx="609" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit dependencies @rakazo/page-kit</title><circle cx="656" cy="894" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/testkit devDependencies @rakazo/api</title><rect x="791" y="888" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<g><title>@rakazo/testkit devDependencies @rakazo/sandbox-supervisor</title><rect x="979" y="888" width="12" height="12" fill="none" stroke="#ac4d12" stroke-width="3"/></g>
+<rect x="16" y="909" width="1075" height="29" fill="#f2f6f7"/>
+<text x="105" y="928">ui-tokens</text>
+<text x="282" y="928" text-anchor="middle" class="muted">0</text>
+<text x="105" y="957">ui-web</text>
+<text x="282" y="957" text-anchor="middle" class="muted">3</text>
+<g><title>@rakazo/ui-web dependencies @rakazo/contracts</title><circle cx="327" cy="952" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/ui-web dependencies @rakazo/core</title><circle cx="374" cy="952" r="7" fill="#006c68"/></g>
+<g><title>@rakazo/ui-web dependencies @rakazo/ui-tokens</title><circle cx="468" cy="952" r="7" fill="#006c68"/></g>
+<text x="24" y="1007" class="muted">作为工作区目标被引用的次数</text>
+<text x="327" y="1007" text-anchor="middle" class="bold">19</text>
+<text x="374" y="1007" text-anchor="middle" class="bold">19</text>
+<text x="421" y="1007" text-anchor="middle" class="bold">13</text>
+<text x="468" y="1007" text-anchor="middle" class="bold">10</text>
+<text x="515" y="1007" text-anchor="middle" class="bold">7</text>
+<text x="562" y="1007" text-anchor="middle" class="bold">7</text>
+<text x="609" y="1007" text-anchor="middle" class="bold">5</text>
+<text x="656" y="1007" text-anchor="middle" class="bold">4</text>
+<text x="703" y="1007" text-anchor="middle" class="bold">3</text>
+<text x="750" y="1007" text-anchor="middle" class="bold">3</text>
+<text x="797" y="1007" text-anchor="middle" class="bold">2</text>
+<text x="844" y="1007" text-anchor="middle" class="bold">2</text>
+<text x="891" y="1007" text-anchor="middle" class="bold">2</text>
+<text x="938" y="1007" text-anchor="middle" class="bold">2</text>
+<text x="985" y="1007" text-anchor="middle" class="bold">1</text>
+</svg>

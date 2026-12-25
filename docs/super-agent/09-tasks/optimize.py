@@ -27,7 +27,7 @@ def priority_schedule(rows, deps, successors):
     return chosen
 
 def resources(row):
-    return ['owner/' + row['owner'], 'review/' + row['reviewer'], *row['writes']]
+    return ['owner/' + row['owner'], *row['writes']]
 
 def solve(rows, sec):
     model = cp_model.CpModel()

@@ -1,0 +1,32 @@
+{
+  "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "before": true,
+  "legacy": ["23503", "23503"],
+  "active": "active",
+  "step": "step",
+  "uncertain": "action",
+  "pending": "outbox",
+  "unsettled": "funds",
+  "rollback": {
+    "plans": 1,
+    "steps": 2,
+    "edges": 1,
+    "evidence": 1,
+    "parent": 1,
+    "child": 1,
+    "receipts": 1
+  },
+  "concurrent": "55P03",
+  "first": "removed",
+  "repeated": "absent",
+  "after": {
+    "plans": 0,
+    "steps": 0,
+    "edges": 0,
+    "evidence": 0,
+    "parent": 0,
+    "child": 0,
+    "receipts": 1
+  },
+  "receiptRetained": true
+}

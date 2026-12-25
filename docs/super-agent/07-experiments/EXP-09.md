@@ -77,3 +77,13 @@ out=$(mktemp -d .tmp/sa-gateway.XXXXXXXX)
 node "$p/postgres/shared.mjs" H node --import tsx "$p/connector/gateways.mjs" "$source_dir" > "$out/result.json"
 node "$p/verify-json.mjs" "$p/connector/evidence/gateways.json" "$out/result.json"
 ```
+
+## 发布标签的独立复核
+
+按[双版本命令](connector/README.md)将检出固定到 v1.13.0 的 2427a2bb，再次运行两轮。每轮四份上游测试文件 98 项成功。每轮独立服务、受限工具、刷新、Webhook、双进程 HTTP、双解析器均实际执行。两轮结果相同。与开发快照比较，仅独立服务公开应用数从 36 变为 35。SDK 默认重试的两次效果、过期后的可重做、未协调时的两次刷新和已撤销请求的 401 均复现。两个版本的 LICENSE.txt 内容相同。见[结果与指纹](connector/evidence/tag.json)及[服务记录](connector/evidence/tag-standalone.json)。
+
+建议将下一次可复查部署固定到通过上述场景的发布标签及构建摘要。业务只按已审核的 actionId、schema 和 grant 配置能力。不把目录条目数量写成稳定契约。实测对象是标签的源代码编译和运行环境，未验证官方预构建二进制、生产镜像或第三方账号。该结果不解除写操作限制。
+
+## 本地 OAuth 签发、撤销与再次授权
+
+[真实协议服务补验](connector/issuer.md)使用上游 v1.13.0 和独立的本机颁发端。两轮实际交换、令牌轮换、撤销、重连一致。连接更新时省略或改变租户范围均被拒。生产 SaaS 和跨副本真实颁发端仍未验证。

@@ -32,3 +32,20 @@ node "$d/../verify-json.mjs" "$d/result.json" "$out/result.json"
 首次构建的生产宏只留下消息 id，直接访问描述符的 message 得到 undefined。同时只导入 utilities.css 时 min-w-0 未出现在产物里。改为显式加载合成词典并调用 i18n._，在仅有工具类的对照中使用明确的零像素值。源码格式化又令初版替换器未命中，随后让它容忍包裹空白并保留未命中即失败的保护。三项调整后完成第二次全量复跑。
 
 推荐先将 StyleX 放在插件链前，在单独页面按需加载。选择顺序依据是沿用已验证的样例，未观察到顺序优势。保留已有应用主题和组件作为退出路径。主块超过 500 kB，实验没有测整站包增量、产品 PWA、线上 CSP、真实翻译目录、系统阅读器或原生设备。正式启用仍须完成 I、F 两线的产品集成。
+
+## 在相同依赖下替换 Astryx 补丁
+
+2026-12-25 上海时间。仅将 Astryx 的三个直接依赖改为 0.7.34，插件顺序和 UI 脚本保持原样。用同一个桥接目录，两轮各跑三个构建。启用的四组交互摘要与原先 0.7.33 相同。禁用对照仍然丢失所需布局。CLI 随包安装，未运行 doctor。主项目依赖没有变化。[结果与完整性](patch.json)记录两个 Web 包与 CLI 的实际版本。比较适用于这七种交互，未验证全部组件。
+
+```sh
+set -eu
+lab="$PWD/docs/super-agent/07-experiments"
+ui=$(mktemp -d "$PWD/.tmp/sa-audit/astryx-patch.XXXXXXXX")
+cp "$lab/surfaces/package.json" "$ui/"
+(cd "$ui" && npm install --prefix . --ignore-scripts --no-audit --no-fund --save-exact @astryxdesign/core@0.7.34 @astryxdesign/cli@0.7.34 @astryxdesign/theme-neutral@0.7.34)
+for name in one two
+do
+  bash "$lab/fusion/check.sh" "$ui" "$PWD/$scratch" > "$ui/$name"
+done
+python3 "$lab/fusion/summarize.py" "$(head -1 "$ui/one")" "$(head -1 "$ui/two")"
+```

@@ -1,0 +1,199 @@
+{
+  "base": "884741e882d84edc8deecb49c66a3de045816034",
+  "sourceSha256": {
+    "client.jsx": "be8263628f129f0266d18a89f27ecfb0f93f02fa0ccacecd2a5d982da28d23fc",
+    "store.mjs": "f760798f0dd3d06d9052e461232ffb5c9b7148166ed7bc15d4ee05499440f9f7",
+    "official.jsx": "3823c4c8d9b7f9cfe86f62d9a045b2ff3715ac2f3216b697768965c9e4983709",
+    "external.jsx": "781426e834364c217a55360679ea57d55b2415fcc92bc99ae884ce19f94f7ff4",
+    "server.mjs": "04253c1c9d608c7f1321dc422440fd0ae9cc81681fb64ce4da3346f6fb8dc3b4",
+    "events.mjs": "11701aa4beae891cb42e4232a85dbab052487c065608f848a550dd67b7180ca1",
+    "mastra.mjs": "d57ff0077ecb249edd193968472f0dd1ef340994acf05a39e6c38e3f159401ba",
+    "run.mjs": "ffe0a4283c025689e9d500ef4df9098f3b214b06a7b1ddde7e95ed39c305ecbd",
+    "repeat.mjs": "8184abfd0704b50fcd440cb907db7eaeef6c56c9b32adc3dafa629e2dd304ad5",
+    "package.json": "be884634fffdcc9f5441dd7f82a3dc6c394f44cc0a1cdae501e223d3f3939c46",
+    "package-lock.json": "ed4d55e0aa8c2e54f67d7c4fca3cfec0a14373bab2b414b0d52dec38af6ae9c4",
+    "prior.json": "f4e4b45766c37b954f9d8a695a09610612f27a80bf69005ee2e20e3317e8b023",
+    "../bridge/exp-02.json": "e3023e48339d167d00cadc8693696d611c5e60abd411a092178c415aaf76ef57",
+    "../bridge/exp-03-07.json": "8f6d702b688f66f09f26964b1da4a0835ffb272bba4246cfa44ab07e51f322ab",
+    "../fusion/result.json": "4dc219771ebc24fa9fcc60f48385fa5e53c47d74fba3d7ac91dacb44cc7edc54"
+  },
+  "npm": "11.21.3",
+  "runs": [
+    {
+      "name": "primary-1",
+      "node": "v26.15.1",
+      "chrome": "159.0.8154.113",
+      "platform": "darwin",
+      "arch": "arm64",
+      "versions": {
+        "@assistant-ui/generative-ui": "0.0.20",
+        "@assistant-ui/tap": "0.9.29",
+        "@assistant-ui/store": "0.3.26",
+        "@ag-ui/client": "1.0.7",
+        "@ag-ui/core": "1.0.7",
+        "@ag-ui/encoder": "1.0.7",
+        "@assistant-ui/core": "0.3.47",
+        "@assistant-ui/react": "0.16.0",
+        "@assistant-ui/react-ag-ui": "0.1.21",
+        "@mastra/core": "1.91.0",
+        "esbuild": "0.28.2",
+        "playwright": "1.66.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "rxjs": "7.8.1",
+        "zod": "4.6.7"
+      },
+      "lockSha256": "ed4d55e0aa8c2e54f67d7c4fca3cfec0a14373bab2b414b0d52dec38af6ae9c4",
+      "sizes": [
+        {
+          "entry": "official.jsx",
+          "official": true,
+          "nonblankLines": 37,
+          "minifiedBytes": 1132424,
+          "gzipBytes": 319683
+        },
+        {
+          "entry": "external.jsx",
+          "official": false,
+          "nonblankLines": 110,
+          "minifiedBytes": 943871,
+          "gzipBytes": 265276
+        }
+      ],
+      "cases": 24,
+      "traceSha256": "6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b"
+    },
+    {
+      "name": "prior-1",
+      "node": "v26.15.1",
+      "chrome": "159.0.8154.113",
+      "platform": "darwin",
+      "arch": "arm64",
+      "versions": {
+        "@assistant-ui/generative-ui": "0.0.19",
+        "@assistant-ui/tap": "0.9.29",
+        "@assistant-ui/store": "0.3.26",
+        "@ag-ui/client": "1.0.7",
+        "@ag-ui/core": "1.0.7",
+        "@ag-ui/encoder": "1.0.7",
+        "@assistant-ui/core": "0.3.46",
+        "@assistant-ui/react": "0.16.0",
+        "@assistant-ui/react-ag-ui": "0.1.20",
+        "@mastra/core": "1.91.0",
+        "esbuild": "0.28.2",
+        "playwright": "1.66.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "rxjs": "7.8.1",
+        "zod": "4.6.7"
+      },
+      "lockSha256": "a115d79e1c9b905145452192851ffe77a6da7dc86f4221b764e6ac504d1d1728",
+      "sizes": [
+        {
+          "entry": "official.jsx",
+          "official": true,
+          "nonblankLines": 37,
+          "minifiedBytes": 1132424,
+          "gzipBytes": 319683
+        },
+        {
+          "entry": "external.jsx",
+          "official": false,
+          "nonblankLines": 110,
+          "minifiedBytes": 943871,
+          "gzipBytes": 265276
+        }
+      ],
+      "cases": 24,
+      "traceSha256": "6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b"
+    },
+    {
+      "name": "prior-2",
+      "node": "v26.15.1",
+      "chrome": "159.0.8154.113",
+      "platform": "darwin",
+      "arch": "arm64",
+      "versions": {
+        "@assistant-ui/generative-ui": "0.0.19",
+        "@assistant-ui/tap": "0.9.29",
+        "@assistant-ui/store": "0.3.26",
+        "@ag-ui/client": "1.0.7",
+        "@ag-ui/core": "1.0.7",
+        "@ag-ui/encoder": "1.0.7",
+        "@assistant-ui/core": "0.3.46",
+        "@assistant-ui/react": "0.16.0",
+        "@assistant-ui/react-ag-ui": "0.1.20",
+        "@mastra/core": "1.91.0",
+        "esbuild": "0.28.2",
+        "playwright": "1.66.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "rxjs": "7.8.1",
+        "zod": "4.6.7"
+      },
+      "lockSha256": "a115d79e1c9b905145452192851ffe77a6da7dc86f4221b764e6ac504d1d1728",
+      "sizes": [
+        {
+          "entry": "official.jsx",
+          "official": true,
+          "nonblankLines": 37,
+          "minifiedBytes": 1132424,
+          "gzipBytes": 319683
+        },
+        {
+          "entry": "external.jsx",
+          "official": false,
+          "nonblankLines": 110,
+          "minifiedBytes": 943871,
+          "gzipBytes": 265276
+        }
+      ],
+      "cases": 24,
+      "traceSha256": "6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b"
+    },
+    {
+      "name": "primary-2",
+      "node": "v26.15.1",
+      "chrome": "159.0.8154.113",
+      "platform": "darwin",
+      "arch": "arm64",
+      "versions": {
+        "@assistant-ui/generative-ui": "0.0.20",
+        "@assistant-ui/tap": "0.9.29",
+        "@assistant-ui/store": "0.3.26",
+        "@ag-ui/client": "1.0.7",
+        "@ag-ui/core": "1.0.7",
+        "@ag-ui/encoder": "1.0.7",
+        "@assistant-ui/core": "0.3.47",
+        "@assistant-ui/react": "0.16.0",
+        "@assistant-ui/react-ag-ui": "0.1.21",
+        "@mastra/core": "1.91.0",
+        "esbuild": "0.28.2",
+        "playwright": "1.66.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "rxjs": "7.8.1",
+        "zod": "4.6.7"
+      },
+      "lockSha256": "ed4d55e0aa8c2e54f67d7c4fca3cfec0a14373bab2b414b0d52dec38af6ae9c4",
+      "sizes": [
+        {
+          "entry": "official.jsx",
+          "official": true,
+          "nonblankLines": 37,
+          "minifiedBytes": 1132424,
+          "gzipBytes": 319683
+        },
+        {
+          "entry": "external.jsx",
+          "official": false,
+          "nonblankLines": 110,
+          "minifiedBytes": 943871,
+          "gzipBytes": 265276
+        }
+      ],
+      "cases": 24,
+      "traceSha256": "6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b"
+    }
+  ]
+}

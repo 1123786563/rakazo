@@ -1,0 +1,7 @@
+首次观测误把历史 pending 块计作仍能答复的审批。取消成功后原块仍在，原答复已经返回 409。
+SA_DIAG ordinary {"taskDelta":1,"runDelta":1,"tools":0,"assistantReplies":1,"helperRuns":0}
+SA_DIAG progress [["user","waiting_input"],["helper","running"],["helper","running"]]
+SA_DIAG stopped [["user","cancelled"],["helper","cancelled"],["helper","cancelled"]]
+SA_DIAG cancel {"began":["running","running","waiting_input"],"foreign":[404,404],"stop":200,"repeat":200,"lateApproval":409,"ended":["cancelled","cancelled","cancelled"],"effects":0,"pendingAfter":1,"callbacks":0,"turns":["approval","helper","helper","parent"]}
+SA_DIAG other {"differentUsers":true,"differentSpaces":true,"sameNonce":true,"terminal":"completed","attachments":1,"ownDownload":200,"foreignDownload":404}
+1 !== 0

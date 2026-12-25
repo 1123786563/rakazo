@@ -1,0 +1,26 @@
+{
+  "pool": "PG2",
+  "signal": "SIGKILL",
+  "whileRunning": {
+    "owner": "D09",
+    "pool": "PG2",
+    "active": 1,
+    "removed": 0
+  },
+  "afterExit": {
+    "owner": "D09",
+    "pool": "PG2",
+    "active": 0,
+    "removed": 1
+  },
+  "replay": {
+    "owner": "D09",
+    "pool": "PG2",
+    "active": 0,
+    "removed": 0
+  },
+  "remaining": {
+    "databases": 0,
+    "roles": 0
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "rows": [
+    {
+      "channel": "rn-component",
+      "outcome": "allow",
+      "firstResponse": 1554,
+      "overlap": 4669,
+      "elapsed": 12479,
+      "approvalWait": 3855,
+      "logicalRequests": 13,
+      "tokenInput": 669,
+      "tokenOutput": 139,
+      "reads": 4,
+      "failures": 1,
+      "effects": 1,
+      "bytes": 395
+    },
+    {
+      "channel": "rn-component",
+      "outcome": "deny",
+      "firstResponse": 1799,
+      "overlap": 4703,
+      "elapsed": 13622,
+      "approvalWait": 3848,
+      "logicalRequests": 13,
+      "tokenInput": 669,
+      "tokenOutput": 139,
+      "reads": 4,
+      "failures": 1,
+      "effects": 0,
+      "bytes": 395
+    },
+    {
+      "channel": "rn-component",
+      "outcome": "allow",
+      "firstResponse": 1924,
+      "overlap": 5480,
+      "elapsed": 13352,
+      "approvalWait": 3186,
+      "logicalRequests": 13,
+      "tokenInput": 684,
+      "tokenOutput": 141,
+      "reads": 4,
+      "failures": 1,
+      "effects": 1,
+      "bytes": 395
+    }
+  ],
+  "rejected": 8,
+  "gaps": [7, 8],
+  "digest": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87"
+}

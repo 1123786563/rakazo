@@ -1,0 +1,224 @@
+{
+  "arg": "all",
+  "results": [
+    {
+      "id": "E01",
+      "status": "PARTIAL",
+      "evidence": {
+        "simpleTurn": {
+          "taskDelta": 1,
+          "runDelta": 1,
+          "tools": 0,
+          "assistantReplies": 1,
+          "helperRuns": 0
+        }
+      },
+      "facts": {
+        "replies": 1,
+        "toolCalls": 0
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E02",
+      "status": "OBSERVED",
+      "evidence": {},
+      "facts": {
+        "sources": 3,
+        "gap1": 7,
+        "gap2": 8
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E03",
+      "status": "OBSERVED",
+      "evidence": {},
+      "facts": {
+        "branches": 2,
+        "overlap": true,
+        "joins": 1
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E04",
+      "status": "ISSUES",
+      "evidence": {
+        "resourceRelease": 0
+      },
+      "facts": {
+        "viewerBlocked": true,
+        "newFile": 403,
+        "staleInput": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E05",
+      "status": "ISSUES",
+      "evidence": {
+        "noLockRefreshes": 2
+      },
+      "facts": {
+        "otherAccount": 403,
+        "refresh": 1,
+        "reconnect": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E06",
+      "status": "OBSERVED",
+      "evidence": {},
+      "facts": {
+        "winners": 1,
+        "preEffects": 0,
+        "doubleWrites": 0
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E07",
+      "status": "PARTIAL",
+      "evidence": {},
+      "facts": {
+        "retries": 1,
+        "extraReads": 0,
+        "recovered": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E08",
+      "status": "PARTIAL",
+      "evidence": {
+        "apiAtApproval": 4
+      },
+      "facts": {
+        "effects": 1,
+        "idleInference": 0,
+        "recovered": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E09",
+      "status": "PARTIAL",
+      "evidence": {
+        "stop": {
+          "began": ["running", "running", "waiting_input"],
+          "foreign": [404, 404],
+          "stop": 200,
+          "repeat": 200,
+          "lateApproval": 409,
+          "ended": ["cancelled", "cancelled", "cancelled"],
+          "effects": 0,
+          "answerableBefore": 1,
+          "answerableAfter": 0,
+          "pendingAfter": 1,
+          "callbacks": 0,
+          "turns": ["approval", "helper", "helper", "parent"]
+        }
+      },
+      "facts": {
+        "stopped": true,
+        "lateClaims": 0
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E10",
+      "status": "PARTIAL",
+      "evidence": {},
+      "facts": {
+        "sameRun": true,
+        "mobileRead": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E11",
+      "status": "PARTIAL",
+      "evidence": {},
+      "facts": {
+        "realDevice": false,
+        "mobileRead": true,
+        "answered": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E12",
+      "status": "OBSERVED",
+      "evidence": {
+        "bytes": 395
+      },
+      "facts": {
+        "bytesEqual": true,
+        "otherCache": 404
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E13",
+      "status": "PARTIAL",
+      "evidence": {},
+      "facts": {
+        "offline": true,
+        "resumed": true,
+        "effects": 1
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E14",
+      "status": "OBSERVED",
+      "evidence": {},
+      "facts": {
+        "sameRun": true,
+        "effects": 1,
+        "changedBody": 409
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E15",
+      "status": "PARTIAL",
+      "evidence": {
+        "independent": {
+          "differentUsers": true,
+          "differentSpaces": true,
+          "sameNonce": true,
+          "terminal": "completed",
+          "attachments": 1,
+          "ownDownload": 200,
+          "foreignDownload": 404
+        }
+      },
+      "facts": {
+        "otherRows": 0,
+        "otherCache": 404,
+        "independent": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    }
+  ],
+  "observationsOnly": true,
+  "production": "NOT_VERIFIED"
+}

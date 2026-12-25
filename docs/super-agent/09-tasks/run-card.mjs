@@ -11,8 +11,25 @@ const data = JSON.parse(readFileSync(resolve(dir, "tasks.json"), "utf8"));
 const task = data.tasks.find((item) => item.id === process.argv[2]);
 assert(task, "请提供 tasks.json 中存在的 TASK 编号");
 if (process.argv.includes("--fixture")) {
-  const trial=task.sample ?? { given: JSON.parse(task.input), then: task.example };
-  console.log(JSON.stringify({id:task.id,contract:task.contract,...trial,negative:task.negative,requires:task.requires||null,production:"NOT_VERIFIED"},null,2));
+  const trial = task.sample ?? {
+    given: JSON.parse(task.input),
+    // biome-ignore lint/suspicious/noThenProperty: A serialized expectation string, never a callable.
+    then: task.example,
+  };
+  console.log(
+    JSON.stringify(
+      {
+        id: task.id,
+        contract: task.contract,
+        ...trial,
+        negative: task.negative,
+        requires: task.requires || null,
+        production: "NOT_VERIFIED",
+      },
+      null,
+      2,
+    ),
+  );
   process.exit(0);
 }
 const pg = task.commandKind === "postgres";

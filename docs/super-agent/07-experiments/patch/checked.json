@@ -1,0 +1,24 @@
+{
+  "trace": "6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b",
+  "casesPerRun": 24,
+  "shared": 31,
+  "summary": {
+    "rounds": 2,
+    "scenariosPerRound": 10,
+    "framesPerRound": 24,
+    "receipts": {
+      "wide-reject": 0,
+      "responsive": 0,
+      "stale": 1,
+      "uncertain": 1,
+      "revoked": 0,
+      "cascade": 0,
+      "electron-save": 1,
+      "electron-reject": 0,
+      "native-save": 1,
+      "native-reject": 0
+    },
+    "host": "shared typography changed",
+    "status": "PASS"
+  }
+}

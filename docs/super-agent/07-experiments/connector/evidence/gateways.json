@@ -11,14 +11,5 @@
   "wrongBinding": 403,
   "separateScope": 200,
   "afterRevoke": 401,
-  "effects": [
-    [
-      "one",
-      "a"
-    ],
-    [
-      "one",
-      "b"
-    ]
-  ]
+  "effects": [["one", "a"], ["one", "b"]]
 }

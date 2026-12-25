@@ -42,3 +42,7 @@ node "$p/verify-json.mjs" "$p/baseline/serial.json" "$out/serial.json"
 node "$p/baseline/db.mjs" > "$out/db.json"
 node "$p/verify-json.mjs" "$p/baseline/db.json" "$out/db.json"
 ```
+
+## 产品接口的单独验证
+
+[真实 RPC 联合试验](product/README.md)通过现有 createApp 注册合成用户，打开本地模型连接，每次向 threads.send 提交两遍相同的 nonce。两个独立数据库各三例，全部回到原 Run，threads.get 均只有一条非空回复。实模型的一次拒写判断错误由测试授权边界阻断。不能把这组三例追加到 150 项历史清单的覆盖数。

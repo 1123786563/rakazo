@@ -13,3 +13,7 @@ node docs/super-agent/07-experiments/assistant/run.mjs
 ## 追加证伪
 
 见[撤权与重试的五路对照](authority/README.md)和[PostgreSQL 双连接竞争](postgres/README.md)。分开统计重复请求、实际效果和撤权后请求。这两组实验分别复跑两轮。
+
+## 双会话批准与拒绝
+
+[两轮真实接口并发答复](product/approval.md)各有一个 200 和一个 409。第一轮拒绝先提交，合成接收端零份。第二轮批准先提交，接收端一份。每次以服务器重新读取的决定为准，不能凭客户端最后一次点击判断效果。

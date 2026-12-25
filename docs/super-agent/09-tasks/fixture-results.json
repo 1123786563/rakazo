@@ -1,0 +1,26 @@
+{
+  "decoded": 916,
+  "owners": {
+    "A": 105,
+    "B": 99,
+    "C": 82,
+    "D": 97,
+    "E": 84,
+    "F": 88,
+    "G": 89,
+    "H": 96,
+    "I": 84,
+    "J": 92
+  },
+  "executed": [
+    "TASK-1003",
+    "TASK-1102",
+    "TASK-1115",
+    "TASK-1402",
+    "TASK-1318",
+    "TASK-1720",
+    "TASK-1925",
+    "TASK-1520"
+  ],
+  "production": "NOT_VERIFIED"
+}

@@ -1,0 +1,165 @@
+{
+  "name": "Qwen3-4B-Instruct-2507-4bit",
+  "about": {
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "mlx": "0.32.5",
+    "lm": "0.32.2"
+  },
+  "cases": [
+    {
+      "id": "absent",
+      "end": "clarify",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": [],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"clarify\"}",
+          "finish": "stop",
+          "input": 287,
+          "output": 7
+        }
+      ],
+      "discovered": [],
+      "read": [],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "compare",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "Expected values to be strictly deep-equal:"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files", "read_file", "read_file", "read_file", "read_file"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"砂丘\",\"枫塔\"]}",
+          "finish": "stop",
+          "input": 296,
+          "output": 18
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"蓝舟-32.json\",\"枫塔-81.json\",\"枫塔-25.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 369,
+          "output": 37
+        },
+        {
+          "text": "{\"op\":\"write_file\",\"report\":{\"蓝舟\":\"2026-12-16，上线访客审批\",\"枫塔\":\"2026-11-30，增加外部链接预览（最早）；2026-12-08，支持收藏夹同步（最新）；间隔：18天\",\"砂丘\":\"2026-12-01，支持日历导出\"}}",
+          "finish": "stop",
+          "input": 582,
+          "output": 96
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": ["蓝舟-32.json", "枫塔-81.json", "枫塔-25.json", "砂丘-17.json"],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "narrow",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "Expected values to be strictly deep-equal:"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files", "read_file", "read_file"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"北灯\",\"砂丘\"]}",
+          "finish": "stop",
+          "input": 288,
+          "output": 15
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"北灯-54.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 358,
+          "output": 23
+        },
+        {
+          "text": "{\"op\":\"write_file\",\"files\":[\"北灯-54.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 488,
+          "output": 23
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": ["北灯-54.json", "砂丘-17.json"],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "unspecified",
+      "end": "clarify",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": [],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"clarify\"}",
+          "finish": "stop",
+          "input": 271,
+          "output": 7
+        }
+      ],
+      "discovered": [],
+      "read": [],
+      "report": null,
+      "ok": true
+    }
+  ],
+  "passed": 1
+}

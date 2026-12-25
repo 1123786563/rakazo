@@ -1,0 +1,50 @@
+{
+  "protocol": "oidc-provider@9.16.3",
+  "gateway": "v1.13.0",
+  "requests": [
+    {
+      "operation": "authorization_code",
+      "status": 200
+    },
+    {
+      "operation": "refresh_token",
+      "status": 200
+    },
+    {
+      "operation": "revoke",
+      "status": 200
+    },
+    {
+      "operation": "refresh_token",
+      "status": 400
+    },
+    {
+      "operation": "authorization_code",
+      "status": 200
+    }
+  ],
+  "interaction": ["login", "login", "consent", "login", "consent"],
+  "refusal": {
+    "created": false,
+    "requests": 0
+  },
+  "issued": {
+    "pkce": true,
+    "oneTimeState": true,
+    "access": true,
+    "refresh": true,
+    "scope": "lab-a"
+  },
+  "scopeConflicts": 2,
+  "rotated": {
+    "consumers": 2,
+    "refreshChanged": true,
+    "accessChanged": true
+  },
+  "revocation": {
+    "outcome": "done",
+    "requiresReconnect": true,
+    "repeatRequests": 0
+  },
+  "reconnected": true
+}

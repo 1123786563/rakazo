@@ -1,0 +1,36 @@
+{
+  "simulated": true,
+  "held": "TASK-1004",
+  "initiator": "D01",
+  "concurrent": {
+    "D01": "TASK-1011",
+    "D02": "TASK-1301",
+    "D03": "TASK-1201",
+    "D04": "TASK-1105",
+    "D05": "TASK-1401",
+    "D06": "TASK-2010",
+    "D07": "TASK-2015",
+    "D08": "TASK-2005",
+    "D09": "TASK-2020",
+    "D10": "TASK-1902"
+  },
+  "afterReview": "ci",
+  "rejected": [
+    "stale",
+    "reuse",
+    "separation",
+    "separation",
+    "separation",
+    "separation",
+    "separation",
+    "assignment",
+    "identity",
+    "separation",
+    "stale",
+    "reuse",
+    "evidence"
+  ],
+  "requests": 975,
+  "foreignInitiatorsRejected": 8775,
+  "proof": "e610d7ecd856f054e02a789c2ad630f7140c6e796cc69891361d37b6c1b6acae"
+}

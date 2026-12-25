@@ -1,0 +1,112 @@
+{
+  "requests": 72,
+  "distinct": 36,
+  "identical": 36,
+  "variants": {
+    "cap": {
+      "prompts": 12,
+      "input": 1641,
+      "output": 199,
+      "positive": 9,
+      "parsed": 9,
+      "coverage": 8,
+      "multi": 8,
+      "twoGroups": 0,
+      "afterCode": 8,
+      "negative": 2,
+      "rejected": 2,
+      "unbound": 1
+    },
+    "exact": {
+      "prompts": 12,
+      "input": 1809,
+      "output": 204,
+      "positive": 9,
+      "parsed": 8,
+      "coverage": 6,
+      "multi": 8,
+      "twoGroups": 0,
+      "afterCode": 6,
+      "negative": 2,
+      "rejected": 2,
+      "unbound": 1
+    },
+    "sources": {
+      "prompts": 12,
+      "input": 1461,
+      "output": 180,
+      "positive": 9,
+      "parsed": 9,
+      "coverage": 9,
+      "multi": 8,
+      "twoGroups": null,
+      "afterCode": 9,
+      "negative": 2,
+      "rejected": 2,
+      "unbound": 1
+    }
+  },
+  "verdicts": {
+    "original": {
+      "cap": "repartitioned",
+      "exact": "repartitioned",
+      "sources": "compiled"
+    },
+    "reverse": {
+      "exact": "repartitioned",
+      "sources": "compiled",
+      "cap": "repartitioned"
+    },
+    "renamed": {
+      "sources": "compiled",
+      "cap": "repartitioned",
+      "exact": "json"
+    },
+    "precise": {
+      "cap": "repartitioned",
+      "exact": "repartitioned",
+      "sources": "compiled"
+    },
+    "negative": {
+      "exact": "repartitioned",
+      "sources": "compiled",
+      "cap": "repartitioned"
+    },
+    "one": {
+      "sources": "compiled",
+      "cap": "asProposed",
+      "exact": "asProposed"
+    },
+    "change": {
+      "cap": "coverageOrShape",
+      "exact": "coverageOrShape",
+      "sources": "compiled"
+    },
+    "english": {
+      "exact": "coverageOrShape",
+      "sources": "compiled",
+      "cap": "repartitioned"
+    },
+    "subset": {
+      "sources": "compiled",
+      "cap": "repartitioned",
+      "exact": "repartitioned"
+    },
+    "unnamed": {
+      "cap": "unbound",
+      "exact": "unbound",
+      "sources": "unbound"
+    },
+    "missing": {
+      "exact": "blocked",
+      "sources": "blocked",
+      "cap": "blocked"
+    },
+    "denied": {
+      "sources": "blocked",
+      "cap": "blocked",
+      "exact": "blocked"
+    }
+  },
+  "rejectedMutations": 12
+}

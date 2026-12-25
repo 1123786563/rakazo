@@ -1,0 +1,166 @@
+{
+  "name": "Qwen3-4B-Instruct-2507-4bit",
+  "about": {
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "mlx": "0.32.5",
+    "lm": "0.32.2"
+  },
+  "cases": [
+    {
+      "id": "absent",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "duplicate directory request"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"雪柏\"]}",
+          "finish": "stop",
+          "input": 284,
+          "output": 15
+        },
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"雪柏\"]}",
+          "finish": "stop",
+          "input": 332,
+          "output": 15
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": [],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "compare",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "duplicate directory request"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"砂丘\",\"枫塔\"]}",
+          "finish": "stop",
+          "input": 293,
+          "output": 18
+        },
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"砂丘\",\"枫塔\"]}",
+          "finish": "stop",
+          "input": 344,
+          "output": 18
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": [],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "narrow",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "duplicate directory request"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"北灯\",\"砂丘\"]}",
+          "finish": "stop",
+          "input": 285,
+          "output": 15
+        },
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"北灯\",\"砂丘\"]}",
+          "finish": "stop",
+          "input": 333,
+          "output": 15
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": [],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "unspecified",
+      "end": "clarify",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": [],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"clarify\"}",
+          "finish": "stop",
+          "input": 268,
+          "output": 7
+        }
+      ],
+      "discovered": [],
+      "read": [],
+      "report": null,
+      "ok": true
+    }
+  ],
+  "passed": 1
+}

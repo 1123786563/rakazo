@@ -42,7 +42,7 @@ def shifted(d,kind):
         table[after]["deps"]=[before,peer]
     elif kind=="review":
         other=next(y for y in table if y!=k and times[y]["start"]==times[k]["start"])
-        table[other]["reviewer"]=a["reviewer"]
+        table[other]["review_slot"]=a["review_slot"]
 
 def verify_calendar(d):
     plan.check_calendar(d,"full","risk",plan.values(d))
@@ -70,16 +70,24 @@ def rewrite_markdown(d):
     first(d)["steps"][1]+=" 更改为未经批准自动执行。"
     plan.compare(plan.render(d))
 
+def hide_business_edges(d):
+    # 保持图和所有日历不变，只将真正的行为依赖伪装成文件冲突。
+    for row in d["tasks"]:
+        if "TASK-1515" in row["logicalDeps"]:
+            row["logicalDeps"].remove("TASK-1515")
+            row["fileDeps"].append("TASK-1515")
+
 refuse("重复编号","重复编号",lambda d:d["tasks"].append(deepcopy(first(d))))
 refuse("不存在的依赖","依赖缺失",lambda d:first(d)["deps"].append("TASK-9999"))
 refuse("循环依赖","循环依赖",lambda d:first(d)["deps"].append(first(d)["id"]))
 refuse("超过一小时","超时",lambda d:first(d).update(minutes=61))
 refuse("没有负责人","负责人",lambda d:first(d).pop("owner"))
-refuse("自己复核","复核",lambda d:first(d).update(reviewer=first(d)["owner"]))
+refuse("转交其他开发者复核","复核开发者",lambda d:first(d).update(reviewer=next(w for w in plan.ALL if w!=first(d)["owner"])))
+refuse("用开发者替代独立子 Agent","审核编号",lambda d:first(d).update(review_slot=first(d)["owner"]))
 refuse("验收为空","验收缺失",lambda d:first(d).update(acceptance=[]))
 refuse("命令缺失","命令缺失",lambda d:first(d).pop("verify"))
 refuse("同人重叠","人员重叠",lambda d:shifted(d,"overlap"),verify_calendar)
-refuse("复核者重叠","人员重叠",lambda d:shifted(d,"review"),verify_calendar)
+refuse("同一审核编号重叠","人员重叠",lambda d:shifted(d,"review"),verify_calendar)
 refuse("同时写同一文件","文件重叠",lambda d:shifted(d,"files"),verify_calendar)
 refuse("同文件缺先后约束","无序文件冲突",unprotected_write)
 refuse("前置未结束","前置未完成",lambda d:shifted(d,"early"),verify_calendar)
@@ -99,6 +107,11 @@ refuse("后续边缺失","后续任务漂移",lambda d:first(d).update(next=[]))
 refuse("场景缺预期","样例不完整",lambda d:first(d)["sample"].pop("then"))
 refuse("样例冒充生产签收","合成样例越权",lambda d:first(d)["sample"].update(then={"productionSigned":True}))
 refuse("上游输入无法解析","上游样例格式",lambda d:next(t for t in d["tasks"] if t["scope"]=="upstream").update(input="broken"))
+refuse("文件顺序冒充验收依赖","实施未接验收",hide_business_edges)
+refuse("需求挂错验收场景","需求验收漏项",lambda d:d["requirements"][0]["implementation"].append("TASK-1515"))
+refuse("交付终点少验一条链","最终验收漏项",lambda d:d["milestones"][-1].update(checks=["TASK-1530"]))
+refuse("装配缺少文件写权","装配写集",lambda d:d["mounts"][0].update(path="packages/db/src/index.ts"))
+refuse("装配漏掉对应检查","装配验收",lambda d:d["mounts"][-1].update(check="TASK-1032"))
 plan.validate(base)
 plan.compare(expected)
 print(json.dumps({"baseline":"PASS","rejected":len(results),"cases":results,"restored":"PASS"},ensure_ascii=False,indent=2))

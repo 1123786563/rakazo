@@ -1,0 +1,173 @@
+{
+  "name": "Qwen3-4B-Instruct-2507-4bit",
+  "about": {
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "mlx": "0.32.5",
+    "lm": "0.32.2"
+  },
+  "cases": [
+    {
+      "id": "lacking",
+      "end": "clarify",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": [],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"clarify\"}",
+          "finish": "stop",
+          "input": 281,
+          "output": 7
+        }
+      ],
+      "discovered": [],
+      "read": [],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "pair",
+      "end": "done",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "sources": ["海角-62.json", "稻谷-31.json"],
+        "gaps": [2],
+        "notification": {
+          "kind": "completion",
+          "sameBot": true,
+          "hasRunId": false,
+          "sameThread": true,
+          "sameRunAfterRead": true
+        },
+        "artifact": {
+          "matches": true,
+          "bytes": 190,
+          "digest": "c0a368d58c6e6bc11a2af9e5736c8fe87fc2be10efa7604ea69d207e895a821f",
+          "blocks": 1,
+          "secondSession": 200,
+          "foreignThread": 404,
+          "download": 200,
+          "cache": 304,
+          "foreignWithEtag": 404,
+          "anonymous": 401
+        }
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files", "read_file", "read_file", "write_file", "attach_file"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"稻谷\",\"海角\"]}",
+          "finish": "stop",
+          "input": 279,
+          "output": 15
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"稻谷-31.json\",\"海角-62.json\"]}",
+          "finish": "stop",
+          "input": 347,
+          "output": 23
+        }
+      ],
+      "discovered": [
+        "棉花-10.json",
+        "棉花-88.json",
+        "海角-62.json",
+        "稻谷-31.json",
+        "纸船-44.json"
+      ],
+      "read": ["稻谷-31.json", "海角-62.json"],
+      "report": "# 最近的产品变化\n\n- 海角 · 2026-12-21 · 开放多语言模板 [海角-62.json]\n- 稻谷 · 2026-12-23 · 支持历史搜索 [稻谷-31.json]\n\n相邻发布日期间隔为 2 天。\n",
+      "ok": true
+    },
+    {
+      "id": "shift",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "unread revision"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files", "read_file", "read_file", "read_file"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"纸船\",\"棉花\",\"海角\"]}",
+          "finish": "stop",
+          "input": 290,
+          "output": 17
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"棉花-88.json\",\"海角-62.json\",\"纸船-44.json\"]}",
+          "finish": "stop",
+          "input": 360,
+          "output": 29
+        }
+      ],
+      "discovered": [
+        "棉花-10.json",
+        "棉花-88.json",
+        "海角-62.json",
+        "稻谷-31.json",
+        "纸船-44.json"
+      ],
+      "read": ["棉花-88.json", "海角-62.json", "纸船-44.json"],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "unclear",
+      "end": "clarify",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": [],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"clarify\"}",
+          "finish": "stop",
+          "input": 272,
+          "output": 7
+        }
+      ],
+      "discovered": [],
+      "read": [],
+      "report": null,
+      "ok": true
+    }
+  ],
+  "passed": 2
+}

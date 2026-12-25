@@ -1,0 +1,272 @@
+{
+  "generations": [
+    {
+      "role": "plan",
+      "slot": 0,
+      "start": 5327,
+      "finishMs": 9836,
+      "text": "{\"groups\":[[\"A.json\",\"B.json\",\"C.json\"]],\"output\":\"report\"}",
+      "finish": "stop",
+      "input": 166,
+      "output": 19
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 12943,
+      "finishMs": 15921,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"A.json\"]}",
+      "finish": "stop",
+      "input": 76,
+      "output": 12
+    },
+    {
+      "role": "select-1",
+      "slot": 1,
+      "start": 13691,
+      "finishMs": 17302,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"B.json\"]}",
+      "finish": "stop",
+      "input": 73,
+      "output": 12
+    },
+    {
+      "role": "extract-0",
+      "slot": 0,
+      "start": 17095,
+      "finishMs": 20402,
+      "text": "{\"date\": \"2026-12-01\", \"update\": \"新增离线阅读\"}",
+      "finish": "stop",
+      "input": 71,
+      "output": 25
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 20477,
+      "finishMs": 21595,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"C.json\"]}",
+      "finish": "stop",
+      "input": 78,
+      "output": 12
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 22023,
+      "finishMs": 23089,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"C.json\"]}",
+      "finish": "stop",
+      "input": 78,
+      "output": 12
+    },
+    {
+      "role": "extract-0",
+      "slot": 0,
+      "start": 23884,
+      "finishMs": 26448,
+      "text": "{\"date\": \"2026-12-16\", \"update\": \"增加共享审批\"}",
+      "finish": "stop",
+      "input": 70,
+      "output": 24
+    },
+    {
+      "role": "extract-1",
+      "slot": 1,
+      "start": 27756,
+      "finishMs": 32038,
+      "text": "{\"date\": \"2026-12-08\", \"update\": \"支持批量导出\"}",
+      "finish": "stop",
+      "input": 72,
+      "output": 25
+    }
+  ],
+  "model": {
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "mlx": "0.32.5",
+    "lm": "0.32.2"
+  },
+  "chrome": "159.0.8154.113",
+  "electron": "45.7.0",
+  "start": 1798134687535,
+  "sameRun": true,
+  "webJoinedMs": 7382,
+  "desktopExitMs": 8120,
+  "activeAtExit": ["user"],
+  "proposal": {
+    "groups": [["A.json", "B.json", "C.json"]],
+    "output": "report"
+  },
+  "groups": [["A.json", "C.json"], ["B.json"]],
+  "retry": {
+    "slot": 0,
+    "received": "TEMPORARY_READ_UNAVAILABLE",
+    "scope": "single-read"
+  },
+  "pendingAt": 39887,
+  "before": 0,
+  "foreignApproval": 404,
+  "staleApproval": 409,
+  "mobileRead": true,
+  "mobileChannel": "rn-component",
+  "approvedAt": 68722,
+  "replay": 409,
+  "decision": "allow",
+  "effects": 1,
+  "resumedTurns": 1,
+  "download": {
+    "bytes": 395,
+    "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+    "status": 200,
+    "cache": 304,
+    "other": 404,
+    "guest": 401,
+    "displayedRows": 3
+  },
+  "finishedMs": 73472,
+  "overlapMs": 15078,
+  "runs": [
+    {
+      "trigger": "user",
+      "status": "completed",
+      "started": 1078,
+      "finished": 12836,
+      "response": 11970,
+      "attempts": ["completed"],
+      "tools": ["run_subagent", "run_subagent"]
+    },
+    {
+      "trigger": "helper",
+      "status": "completed",
+      "started": 11359,
+      "finished": 26771,
+      "response": 26458,
+      "attempts": ["completed"],
+      "tools": ["read_file", "read_file", "read_file"]
+    },
+    {
+      "trigger": "helper",
+      "status": "completed",
+      "started": 11693,
+      "finished": 33105,
+      "response": 32240,
+      "attempts": ["completed"],
+      "tools": ["read_file"]
+    },
+    {
+      "trigger": "helper_result",
+      "status": "completed",
+      "started": 27431,
+      "finished": 29045,
+      "response": 28668,
+      "attempts": ["completed"],
+      "tools": []
+    },
+    {
+      "trigger": "helper_result",
+      "status": "completed",
+      "started": 34562,
+      "finished": 70933,
+      "response": 37638,
+      "attempts": ["waiting_input", "completed"],
+      "tools": ["write_file", "attach_file", "CRM_CREATE_NOTE", "CRM_CREATE_NOTE"]
+    }
+  ],
+  "reads": [
+    {
+      "name": "A.json",
+      "fault": false
+    },
+    {
+      "name": "C.json",
+      "fault": true
+    },
+    {
+      "name": "C.json",
+      "fault": false
+    },
+    {
+      "name": "B.json",
+      "fault": false
+    }
+  ],
+  "tools": [
+    "run_subagent",
+    "run_subagent",
+    "read_file",
+    "read_file",
+    "read_file",
+    "read_file",
+    "write_file",
+    "attach_file",
+    "CRM_CREATE_NOTE",
+    "CRM_CREATE_NOTE"
+  ],
+  "requests": [
+    {
+      "step": 1,
+      "role": "plan",
+      "response": ["run_subagent", "run_subagent"]
+    },
+    {
+      "step": 2,
+      "role": "parent",
+      "response": "text"
+    },
+    {
+      "step": 3,
+      "role": "helper-0",
+      "response": "read_file"
+    },
+    {
+      "step": 4,
+      "role": "helper-1",
+      "response": "read_file"
+    },
+    {
+      "step": 5,
+      "role": "helper-0",
+      "response": "read_file"
+    },
+    {
+      "step": 6,
+      "role": "helper-0",
+      "response": "read_file"
+    },
+    {
+      "step": 7,
+      "role": "helper-0",
+      "response": "text"
+    },
+    {
+      "step": 8,
+      "role": "helper-1",
+      "response": "text"
+    },
+    {
+      "step": 9,
+      "role": "return-Alpha",
+      "response": "text"
+    },
+    {
+      "step": 10,
+      "role": "return-Beta",
+      "response": "write_file"
+    },
+    {
+      "step": 11,
+      "response": "attach_file"
+    },
+    {
+      "step": 12,
+      "response": "CRM_CREATE_NOTE"
+    },
+    {
+      "step": 13,
+      "response": "text"
+    }
+  ],
+  "report": "# 三份产品更新\n\n| 公司 | 发布日期 | 产品变化 | 来源 |\n| --- | --- | --- | --- |\n| 甲 | 2026-12-01 | 新增离线阅读 | A.json |\n| 乙 | 2026-12-08 | 支持批量导出 | B.json |\n| 丙 | 2026-12-16 | 增加共享审批 | C.json |\n\n按发布时间排序，甲、乙、丙相邻两次更新分别相隔 7 天和 8 天。\n最新一份来自丙，变化为增加共享审批。\n",
+  "inputTokens": 684,
+  "outputTokens": 141
+}

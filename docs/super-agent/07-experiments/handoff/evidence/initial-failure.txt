@@ -1,0 +1,4 @@
+SA_DIAG model Unexpected token 'T', "TEMPORARY_"... is not valid JSON     at dispatch (file://./docs/super-agent/07-experiments/handoff/start.mjs:26:21)
+SA_DIAG runs [["created","cancelled"],["user","completed"],["helper","failed"],["helper_result","failed"],["helper","completed"],["helper_result","completed"]]
+SA_DIAG blocks [[["text",null]],[["subagent","completed"]],[["subagent","failed"]],[["steps",null],["text",null]],[["text",null]]]
+SA_DIAG tools run_subagent,run_subagent,read_file,read_file,read_file [{"name":"A.json","fault":false},{"name":"C.json","fault":true},{"name":"B.json","fault":false}]

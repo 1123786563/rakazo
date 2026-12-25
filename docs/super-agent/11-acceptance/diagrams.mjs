@@ -37,6 +37,8 @@ for (const f of readdirSync(base, { recursive: true }).filter(
     total++;
   }
 }
+const manifestGraph = readFileSync(path.join(base, "01-research/evidence/workspace.mmd"), "utf8");
+assert.ok(await mermaid.parse(manifestGraph));
 assert.equal(formal, 17);
-console.log(JSON.stringify({ formal, total }));
+console.log(JSON.stringify({ formal, total: total + 1, manifestGraphs: 1 }));
 window.close();

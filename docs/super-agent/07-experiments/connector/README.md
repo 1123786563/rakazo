@@ -45,3 +45,24 @@ bash "$experiments/connector/replay.sh" "$assets" "$bridge"
 仅复跑原有 headless 路径时执行 `node "$experiments/connector/probe.mjs" "$source_dir" "$sdk"`。独立目录中的临时数据库和监听器在退出时关闭和清理。默认重试和过期后的重复写入是刻意保留的反例。
 
 [双进程令牌刷新与双 HTTP 网关](../EXP-09.md)另用同一个 source_dir 和每次独立的临时 PostgreSQL 库。前者验证绑定锁，后者验证共享数据库时的请求、幂等冲突、作用域与跨副本撤销。它们不依赖外部真实授权。
+
+## 同一试验对照正式发布标签
+
+2026 年 12 月 24 日至 25 日，使用独立检出对照主分支快照和正式标签源码。按照上方准备过程为新的 assets 目录安装依赖，fetch 和 checkout 使用下行的标签和提交，再从安装步骤继续。不在原目录切换版本。上游运行时采用各自的锁文件，SDK 和 Mastra 两组依赖版本固定。
+
+```sh
+set -eu
+git init -q "$source_dir"
+git -C "$source_dir" fetch --depth=1 https://github.com/oomol-lab/open-connector.git refs/tags/v1.13.0
+git -C "$source_dir" checkout -q --detach FETCH_HEAD
+test "$(git -C "$source_dir" rev-parse HEAD)" = 2427a2bbaef6a1bb9d283dd15c9ae5278934c381
+npm ci --prefix "$source_dir" --ignore-scripts --no-audit --no-fund
+npm --prefix "$source_dir" run generate:catalog
+bash "$experiments/connector/replay.sh" "$assets" "$bridge"
+for trial in gateways replicas; do
+  node "$experiments/postgres/shared.mjs" H node --import tsx "$experiments/connector/$trial.mjs" "$source_dir" > "$assets/$trial.json"
+  node "$experiments/verify-json.mjs" "$experiments/connector/evidence/$trial.json" "$assets/$trial.json"
+done
+```
+
+[发布标签两轮记录](evidence/tag.json)中的摘要采用 Python json.dumps，按键排序、不转义中文，分隔符为逗号及冒号，不加空格。计算 UTF-8 字节的 SHA-256。检查时分别比对 standalone、http、refresh、webhook、gateways、replicas 六份记录。前四份由 replay.sh 输出到独立目录。仅 [standalone 的 apps.public](evidence/tag-standalone.json) 与[开发分支快照](evidence/standalone.json)不同。标签源码为 35，开发分支为 36。两者 credentialed 同为 0，不能通过目录大小猜用户实际可用的连接数。

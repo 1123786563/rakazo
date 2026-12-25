@@ -1,0 +1,287 @@
+{
+  "production": "NOT_VERIFIED",
+  "research": {
+    "anonymousChecksPerRound": 16,
+    "assets": 29,
+    "edges": 99,
+    "features": 20,
+    "lines": 313,
+    "local": 468,
+    "manifests": 26,
+    "minutes": 20980,
+    "mira": "needs_correction",
+    "public": 19,
+    "recordedRaces": 2,
+    "recordedReportBytes": 210,
+    "recordedUnitPassesPerCleanRound": 339,
+    "routing": 15
+  },
+  "evidence": {
+    "uiJourneys": 7,
+    "singleGroupProposals": 7,
+    "proposalComparison": {
+      "inputs": 36,
+      "inferences": 72,
+      "accepted": {
+        "cap": 8,
+        "exact": 6,
+        "sources": 9
+      },
+      "rejections": 12,
+      "additionalJourneys": 3
+    },
+    "artifact": {
+      "bytes": 395,
+      "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+      "codes": [200, 304, 404, 401]
+    },
+    "joinInterruptions": 2,
+    "apiInterruptions": 4,
+    "apiMutations": 14,
+    "modelRuns": {
+      "A": 12,
+      "B": 12,
+      "C": 12
+    },
+    "layout": {
+      "rounds": 2,
+      "scenariosPerRound": 10,
+      "framesPerRound": 24,
+      "receipts": {
+        "wide-reject": 0,
+        "responsive": 0,
+        "stale": 1,
+        "uncertain": 1,
+        "revoked": 0,
+        "cascade": 0,
+        "electron-save": 1,
+        "electron-reject": 0,
+        "native-save": 1,
+        "native-reject": 0
+      },
+      "host": "shared typography changed",
+      "status": "PASS"
+    },
+    "transport": "PASS PoC-01 PoC-03 24 cases 4 runs 6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b",
+    "control": "loopback-fixture"
+  },
+  "contracts": {
+    "contracts": "PASS 14 operations × 5 cases + counterexamples",
+    "operationalDatabase": true,
+    "bridge": true,
+    "checks": 49152,
+    "edges": 13,
+    "migrationArchives": 2,
+    "types": true
+  },
+  "acceptance": {
+    "coverage": {
+      "PARTIAL": 8,
+      "OBSERVED": 5,
+      "ISSUES": 2
+    },
+    "milestones": 11,
+    "mutations": 60,
+    "strictExit": 3,
+    "productionExit": 2,
+    "devicePreflight": {
+      "sample": "SYNTHETIC",
+      "pairs": 1,
+      "rejected": 29,
+      "physicalDevicesVerified": 0,
+      "production": "NOT_VERIFIED"
+    },
+    "reviewRows": 17
+  },
+  "agents": {
+    "sources": 10,
+    "reviews": 11,
+    "revisions": 1,
+    "reviewBriefs": 975,
+    "foreignInitiatorsRejected": 8775,
+    "pools": 2,
+    "concurrency": 20,
+    "blockedAccess": 40,
+    "crashRecovery": true,
+    "independentJobs": 19,
+    "product": "NOT_VERIFIED"
+  },
+  "plan": {
+    "verified": {
+      "review_policy": {
+        "spawned_by": "owner",
+        "mode": "async",
+        "context": "fresh",
+        "role": "review",
+        "access": "read-only",
+        "key": ["id", "revision", "head"],
+        "blocking": "dependents-and-shared-writes",
+        "reuse": false
+      },
+      "owner_reviewers": 975,
+      "review_slots": 975,
+      "pools": {
+        "PG1": ["D01", "D02", "D03", "D04", "D05"],
+        "PG2": ["D06", "D07", "D08", "D09", "D10"]
+      },
+      "postgres_routes": {
+        "PG1": 225,
+        "PG2": 177
+      },
+      "tasks": 975,
+      "increment": 422,
+      "conditional": 553,
+      "upstream": 179,
+      "edges": 2113,
+      "file_edges": 154,
+      "files": 1063,
+      "owners": 10,
+      "modules": 20,
+      "mounts": 61,
+      "requirements": 43,
+      "mvp_requirements": 24,
+      "scenarios": 15,
+      "milestones": 11,
+      "appointments": 203,
+      "card_bookings": 4191,
+      "max_minutes": {
+        "increment-optimistic": 360,
+        "increment-normal": 390,
+        "increment-conservative": 375,
+        "full-optimistic": 360,
+        "full-normal": 390,
+        "full-conservative": 375
+      },
+      "allocations": {
+        "increment": [76, 76],
+        "full": [147, 147]
+      },
+      "typed_additions": 56,
+      "rejected_mutations": [
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "database-pools",
+        "database-pools",
+        "database-pools",
+        "task-pool",
+        "duplicate-id",
+        "owner-reviewer",
+        "owner-reviewer",
+        "review-slot",
+        "senior",
+        "unknown-dependency",
+        "cycle",
+        "duration",
+        "duration",
+        "empty-deliverables",
+        "empty-acceptance_criteria",
+        "empty-verification",
+        "read-first",
+        "command",
+        "reverse-edge",
+        "test-path",
+        "module",
+        "time-split",
+        "example-types",
+        "example-void",
+        "example-types",
+        "modules",
+        "coverage-types",
+        "coverage-types",
+        "scene-observation",
+        "scene-data",
+        "milestone",
+        "mount",
+        "pilot-gate",
+        "mvp-missing",
+        "input-version",
+        "slot-conflict",
+        "slot-conflict",
+        "slot-conflict",
+        "precedence",
+        "signoff-minutes",
+        "signoff-time",
+        "calendar-date",
+        "leader-hours",
+        "daily-slots",
+        "budget"
+      ],
+      "fixtures": {
+        "executed": 975,
+        "digest": "33f76952bffd7d03505f1d41b1a779bfa5270f4d9f878d90ca804377ea06874f",
+        "mode": "NOT_VERIFIED"
+      },
+      "derived": {
+        ".md": 1003,
+        ".csv": 3
+      },
+      "csv_fields": 49,
+      "source": "399675ab7a2720d8fedad5e549e8796fb877031440633b59c991181e646e5336",
+      "xlsx": {
+        "formulas": 108,
+        "checked_cells": 100426,
+        "worksheets": 8,
+        "data_rows": 7574,
+        "filtered_tables": 7
+      }
+    },
+    "dates": {
+      "increment-optimistic": {
+        "days": 19,
+        "mvp": "2027-01-20",
+        "finish": "2027-01-22"
+      },
+      "increment-normal": {
+        "days": 26,
+        "mvp": "2027-01-26",
+        "finish": "2027-02-02"
+      },
+      "increment-conservative": {
+        "days": 36,
+        "mvp": "2027-02-02",
+        "finish": "2027-02-24"
+      },
+      "full-optimistic": {
+        "days": 30,
+        "mvp": "2027-02-04",
+        "finish": "2027-02-16"
+      },
+      "full-normal": {
+        "days": 40,
+        "mvp": "2027-02-23",
+        "finish": "2027-03-02"
+      },
+      "full-conservative": {
+        "days": 52,
+        "mvp": "2027-03-04",
+        "finish": "2027-03-18"
+      }
+    },
+    "workbookSha256": "75d340bf19319ff41e4740efccb42216fc7b3b8d6a4d1d347595360a03d1207f"
+  },
+  "documentation": {
+    "diagrams": {
+      "formal": 17,
+      "total": 46,
+      "manifestGraphs": 1
+    },
+    "links": {
+      "documents": 2101,
+      "localLinks": 55921,
+      "anchors": 2478,
+      "externalReferences": 108,
+      "errors": 0
+    },
+    "records": 72,
+    "decisions": 20
+  },
+  "history": {
+    "tasks": 916,
+    "dispatch": false
+  }
+}

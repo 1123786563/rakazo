@@ -10,26 +10,17 @@
     "retainedFailLines": 5
   },
   "env-pi": {
-    "counts": [
-      "Test Files  2 failed (2)",
-      "Tests  5 failed (5)"
-    ],
+    "counts": ["Test Files  2 failed (2)", "Tests  5 failed (5)"],
     "failure": "AssertionError: Not all model fixture steps were consumed",
     "deniedBeforeModel": null
   },
   "env-scripted": {
-    "counts": [
-      "Test Files  2 failed (2)",
-      "Tests  5 failed (5)"
-    ],
+    "counts": ["Test Files  2 failed (2)", "Tests  5 failed (5)"],
     "failure": "AssertionError: Not all model fixture steps were consumed",
     "deniedBeforeModel": null
   },
   "traced": {
-    "counts": [
-      "Test Files  2 failed (2)",
-      "Tests  5 failed (5)"
-    ],
+    "counts": ["Test Files  2 failed (2)", "Tests  5 failed (5)"],
     "failure": "AssertionError: Not all model fixture steps were consumed",
     "deniedBeforeModel": 5,
     "reason": "Subscribe in Billing to keep running bots."

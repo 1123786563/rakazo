@@ -1,0 +1,47 @@
+{
+  "runs": [
+    {
+      "decision": "allow",
+      "overlapMs": 10994,
+      "fiveCompleted": true,
+      "effects": 1,
+      "waitingCalls": 0,
+      "attempts": [1, 1, 2],
+      "codes": [404, 409, 200, 409]
+    },
+    {
+      "decision": "deny",
+      "overlapMs": 9455,
+      "fiveCompleted": true,
+      "effects": 0,
+      "waitingCalls": 0,
+      "attempts": [1, 1, 2],
+      "codes": [404, 409, 200, 409]
+    },
+    {
+      "decision": "allow",
+      "overlapMs": 5066,
+      "fiveCompleted": true,
+      "effects": 1,
+      "waitingCalls": 0,
+      "attempts": [1, 1, 2],
+      "codes": [404, 409, 200, 409]
+    },
+    {
+      "decision": "deny",
+      "overlapMs": 8277,
+      "fiveCompleted": true,
+      "effects": 0,
+      "waitingCalls": 0,
+      "attempts": [1, 1, 2],
+      "codes": [404, 409, 200, 409]
+    }
+  ],
+  "rejected": 14,
+  "download": {
+    "bytes": 395,
+    "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+    "codes": [200, 304, 404, 401]
+  },
+  "production": "NOT_VERIFIED"
+}

@@ -1,0 +1,387 @@
+{
+  "base": "884741e882d84edc8deecb49c66a3de045816034",
+  "date": "2026-12-24T17:59:40.652Z",
+  "os": "darwin",
+  "arch": "arm64",
+  "node": "v26.15.1",
+  "browser": "159.0.8154.113",
+  "electron": {
+    "version": "45.7.0",
+    "chromium": "156.0.8078.129",
+    "windows": 1,
+    "sandbox": true,
+    "contextIsolation": true,
+    "nodeIntegration": false,
+    "dark": true
+  },
+  "web": {
+    "vite": {
+      "version": "8.4.4",
+      "license": "MIT"
+    },
+    "@vitejs/plugin-react": {
+      "version": "6.3.1",
+      "license": "MIT"
+    },
+    "@rolldown/plugin-babel": {
+      "version": "0.3.2",
+      "license": "MIT"
+    },
+    "@lingui/core": {
+      "version": "6.13.0",
+      "license": "MIT"
+    },
+    "@lingui/vite-plugin": {
+      "version": "6.13.0",
+      "license": "MIT"
+    },
+    "@lingui/babel-plugin-lingui-macro": {
+      "version": "6.13.0",
+      "license": "MIT"
+    },
+    "@lingui/cli": {
+      "version": "6.13.0",
+      "license": "MIT"
+    },
+    "@tailwindcss/vite": {
+      "version": "4.3.5",
+      "license": "MIT"
+    },
+    "tailwindcss": {
+      "version": "4.3.5",
+      "license": "MIT"
+    },
+    "@rakazo/ui-web": {
+      "version": "0.1.0",
+      "license": "Apache-2.0"
+    },
+    "@rakazo/ui-tokens": {
+      "version": "0.1.0",
+      "license": "Apache-2.0"
+    },
+    "lucide-react": {
+      "version": "1.70.0",
+      "license": "ISC"
+    },
+    "react": {
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    "react-dom": {
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    "@astryxdesign/core": {
+      "version": "0.7.33",
+      "license": "MIT"
+    },
+    "@astryxdesign/theme-neutral": {
+      "version": "0.7.33",
+      "license": "MIT"
+    },
+    "@astryxdesign/cli": {
+      "version": "0.7.33",
+      "license": "MIT"
+    },
+    "@stylexjs/unplugin": {
+      "version": "0.19.2",
+      "license": "MIT"
+    },
+    "@stylexjs/stylex": {
+      "version": "0.19.2",
+      "license": "MIT"
+    },
+    "@ag-ui/core": {
+      "version": "1.0.7",
+      "license": "MIT"
+    },
+    "@assistant-ui/core": {
+      "version": "0.3.46",
+      "license": "MIT"
+    },
+    "@assistant-ui/react": {
+      "version": "0.16.0",
+      "license": "MIT"
+    },
+    "playwright": {
+      "version": "1.66.0",
+      "license": "Apache-2.0"
+    }
+  },
+  "mobile": {
+    "expo": {
+      "version": "58.1.2",
+      "license": "MIT"
+    },
+    "react-native": {
+      "version": "0.88.2",
+      "license": "MIT"
+    },
+    "react": {
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    "jest": {
+      "version": "30.5.2",
+      "license": "MIT"
+    },
+    "jest-expo": {
+      "version": "58.0.18",
+      "license": "MIT"
+    },
+    "@testing-library/react-native": {
+      "version": "14.1.1",
+      "license": "MIT"
+    },
+    "@astryxdesign/core": {
+      "version": "0.7.33",
+      "license": "MIT"
+    }
+  },
+  "manifests": {
+    "deps/package-lock.json": {
+      "sha256": "5ff40b9023e143751022edf284eceb6dd5bdef649eb30c93495afaec7ebe7525",
+      "resolved": {
+        "@ag-ui/core": {
+          "version": "1.0.7",
+          "integrity": "sha512-yN4ArEmnS+Asm9WTOuKIi1XXakaciKa71DlRoYo4PamtrbaEnwfCzqo2lAwcQxl6fxrxGZ2jSWqdMLTMjbh4Xw=="
+        },
+        "@assistant-ui/core": {
+          "version": "0.3.46",
+          "integrity": "sha512-sLwv5O2OxG/CHy8yG/RqwdgQM8l5d5Ajy1gP6x9k27azeZ8T5etJbsfTsqqR33uRj7wuT9xknzDs4qlvYVA8ZQ=="
+        },
+        "@assistant-ui/react": {
+          "version": "0.16.0",
+          "integrity": "sha512-QdwIYIfuNUYHuG4hOoSonNM+g9T8EgbBD269nJy5yOV2M1uiX/J3g8X8fxbTC+SHVVf9XoELE/+6ZUNgZpcDOw=="
+        },
+        "@astryxdesign/cli": {
+          "version": "0.7.33",
+          "integrity": "sha512-COtqEE2XittLbxqz+w5Oe7KcqVYTjICUou8dZyfd5D5H+k56UnBsfFzIOBkUOg/Zag287FU7hTga4t5bnhyfJw=="
+        },
+        "@astryxdesign/core": {
+          "version": "0.7.33",
+          "integrity": "sha512-Lm3pXzkrtq952LVWjYT3tbEvqnFpA7kI19C6b72SourAHRCuP1Q3E5KgvWcjJNdcd+zyP8BnbC7Sq9c1xqOqjQ=="
+        },
+        "@astryxdesign/theme-neutral": {
+          "version": "0.7.33",
+          "integrity": "sha512-5IxaSYaR3rNFm0Z1/NCE8NssU//MLaWWsrY5AHuUj7EjBMtx9SMmpe4DnIrg67cBipV5IQJlIh0xV5Iz/5gWRg=="
+        },
+        "@stylexjs/stylex": {
+          "version": "0.19.2",
+          "integrity": "sha512-l0fRhOBZ4rFiZ0GntYSlp4lYO5dPT11F3mLb7O4ShK6eE1WOjHtv9GHGQZuzHJbQkjcEaRjPSpBn6itI7yXc3Q=="
+        },
+        "@stylexjs/unplugin": {
+          "version": "0.19.2",
+          "integrity": "sha512-kyHrLCVyKNmycPl+WnjVGJmPgKGAYbtVPasuCe3UgQllennwj2himUKQncG98zt+66nDuGpy7Sx2xCYM03nr3Q=="
+        },
+        "@vitejs/plugin-react": {
+          "version": "6.4.0",
+          "integrity": "sha512-U2On1kEbvl6L9okr8m5FMTwYmw/FWRStnoiDDJ0LrQFX7MlwliwaauD8xlBwCRGc+GcqqNdymcKd0fdDpAnbfw=="
+        },
+        "playwright": {
+          "version": "1.66.0",
+          "integrity": "sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg=="
+        },
+        "react": {
+          "version": "19.3.1",
+          "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="
+        },
+        "react-dom": {
+          "version": "19.3.1",
+          "integrity": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="
+        },
+        "vite": {
+          "version": "8.4.6",
+          "integrity": "sha512-b1z0zEJbkB03Zew5iB1JBhEDjfukt/W8pSMyfe+nkXt6H5Etws8QMNrupnu2+sbvy8zwHmW7He47DrYXSgpdAw=="
+        },
+        "zod": {
+          "version": "4.3.6",
+          "integrity": "sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg=="
+        }
+      }
+    },
+    "mobile/package-lock.json": {
+      "sha256": "4c382ed77e8373291429b02c94cb31f19aa8b2ad79e964746d753f1794d412f0",
+      "resolved": {
+        "expo": {
+          "version": "58.1.2",
+          "integrity": "sha512-zun8n8D56MR683MG+Pa79aqEXCgXBYSlnuzXQ27/plcyFXUo6zeRl8It2azjlyb3igpFBVpFTVOfFXRtI6rlHw=="
+        },
+        "react": {
+          "version": "19.3.1",
+          "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="
+        },
+        "react-native": {
+          "version": "0.88.2",
+          "integrity": "sha512-+J5vQDLtZWLqqF5He+ooqJsM9ghSIGFBocxAmzP7g7Im1O5QN9i0DLDRSa1p4bqzU3vQkP8ZDHA5K0ngS6bxXA=="
+        },
+        "react-native-safe-area-context": {
+          "version": "5.11.1",
+          "integrity": "sha512-yCltXXwhwp42vMqfhAsH5BWgAysbLNgwfn3PDwNpOn/CgwfM+eMWgScZIbHbMzJYNLi5bKJEOIUEG4RwKNiECA=="
+        },
+        "@astryxdesign/core": {
+          "version": "0.7.33",
+          "integrity": "sha512-Lm3pXzkrtq952LVWjYT3tbEvqnFpA7kI19C6b72SourAHRCuP1Q3E5KgvWcjJNdcd+zyP8BnbC7Sq9c1xqOqjQ=="
+        },
+        "@react-native/jest-preset": {
+          "version": "0.88.2",
+          "integrity": "sha512-fzZuL4WK0HR2QMha3QRymHSSloCi9cjpulq0tVIb+Cq6S6MyHdIFX0DPk0ri9ULo3iAVgtWqC+C6Z35l5e5GDw=="
+        },
+        "@stylexjs/stylex": {
+          "version": "0.19.2",
+          "integrity": "sha512-l0fRhOBZ4rFiZ0GntYSlp4lYO5dPT11F3mLb7O4ShK6eE1WOjHtv9GHGQZuzHJbQkjcEaRjPSpBn6itI7yXc3Q=="
+        },
+        "@testing-library/react-native": {
+          "version": "14.1.1",
+          "integrity": "sha512-93qSPzqiZhSttjmLNYo8kl/2eSNGvue+/l9ovox981DzdvRbu9FhnikZb2mcwHFlzGaD2VDjTgpjsLWcZAYS+A=="
+        },
+        "jest": {
+          "version": "30.5.2",
+          "integrity": "sha512-3gnpdBIza8ijCl3iMV9ChE3hSt1+46865qqod863gQtJr1DixOkAU5DoGbi3u+XlRcw++BhZQMu/y4xBdHBvSQ=="
+        },
+        "jest-expo": {
+          "version": "58.0.18",
+          "integrity": "sha512-4c+jJrCBH5HN7l31lM+G5x88nb5pBoWej6fpxJHTCq0bt0P7P1mwM2/ZYOcKq1dPMPqgvpW9QmZZY+AbfYLpBQ=="
+        },
+        "react-dom": {
+          "version": "19.3.1",
+          "integrity": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="
+        }
+      }
+    }
+  },
+  "sourceSha256": {
+    "index.html": "8397cf0dff68044ef9755823b9e179940265363a95573f7485f532b2b0289ae3",
+    "workspace.tsx": "ab6377dbd7b009f6f9390e6a9287a516fa03cf42597b53105ef0e287e2c48079",
+    "main.tsx": "f1e54fac07e9d32b601811ddd75deb780ee8bab253328f4422cd606328a48b41",
+    "lingui.config.mjs": "43dfb215a62aa2c0f7eb65c187164e545199f3e7a973054aa059fc61e7fb82cf",
+    "layers.css": "7f70940c8e5f62cacf1e23784ef682568fa55d713feaaa19d6a0547cd57f5f5c",
+    "build.mjs": "ee52118940c00759934026735e3916991044770a2e53771ed503d879d48927ad",
+    "prepare.mjs": "89ad153df4269c0000be84b2625bb6dc822bccaaaf012265747a09e26952498c",
+    "replay.mjs": "256cdd72fa8507886f78d398812437aa0bdc99fae49b17abddc094a70073c364",
+    "cascade.mjs": "7d113e08be5078f3b7cc8230579a7a7311cec84862f6b71c08a653ca575b8463",
+    "negative.mjs": "50a992b4cbc4371d70a692983c513424b65f41e38ab6a256c478a9cd49b5321c",
+    "design-tokens.json": "b3bbca3687161c39a05285542996fa4f1a58fa29582ceff9055bad6d933659e2",
+    "fixture.mjs": "0a5db246414db78ba6ac2b670eb411343f1bdf6654208e973e7062e5bacd54f9",
+    "shell.cjs": "1c674d3d18906c81302fa08aa77d1cd2b72e8b86bc1a5e3d6fa548491bd50c50",
+    "state.mjs": "51f8de30f5c6336a0925a793289e30d2d4ff48ceb2afeacbae2129654cc58ecc",
+    "sources.json": "41a359bf706cee879ba52cc8d49d10b7662ecd52c17eaab642b7722e0c17bbb4",
+    "summary.tsx": "a0455e93f58e191614eb61dc997474b2e5b9f52f50393bb4477631c8ee57ec5a",
+    "tailwind.css": "ca018a0c8608bb5e31e9ece07aa7e07fe4291fbdfb4cb408598fea4b099560a3",
+    "host.css": "b607fbebf9b2528c003da3c191200699dec642c04dcd85400797a01e26f760f9"
+  },
+  "priorSummarySha256": "d85bf3f00c2b08a34134fe81b5dfc47c3519c30d0785ba27743dec099ec0a2b5",
+  "nativeSourceSha256": {
+    "host.probe.js": "60b1307d163b24308a245272427ddee150e25f3bbf66563903d21d9fed2976a1",
+    "dom.probe.js": "9d2e9ef778858ef8f478a18f9c7e1a05dc1f36a0d8e486a0e002dcbdef97f3a5",
+    "node-fetch.cjs": "1b219a0178b3d289330cd1f5752f80d5c95348f0f81adeaafb3f5c58c7fc7e9d",
+    "jest.config.cjs": "dc68ea19aa5189b5524c5aec2f538a2e1d568a98136a2cc849bd952f93c1aa9a",
+    "index.js": "21329e32454a88e7abbe25a3495c1b7bd17a40eccf0161d6eb1636ced8692924",
+    "state.mjs": "51f8de30f5c6336a0925a793289e30d2d4ff48ceb2afeacbae2129654cc58ecc"
+  },
+  "compiledMessages": 70,
+  "doctor": {
+    "built": ["pass: 15, warn: 0, fail: 0, info: 15"],
+    "source": [
+      "[warn]  built-astryx-purity - Source uses Astryx well - 38 findings (Styling 7, Astryx components 8, Icons 23):",
+      "pass: 15, warn: 1, fail: 0, info: 14"
+    ]
+  },
+  "nativeControl": {
+    "test": "没有浏览器 document 时，Astryx 的 Web 按钮不能挂载",
+    "results": 1,
+    "status": "passed"
+  },
+  "images": {
+    "computer-390.png": {
+      "width": 780,
+      "height": 1688,
+      "sha256": "7b4978b9a7432f8d572019910fcc9acf159db626a66e11ffaf2e0e0901abd809"
+    },
+    "computer-760.png": {
+      "width": 1520,
+      "height": 1688,
+      "sha256": "65e8f2b124d99cb4f3789d4945b239361afb881416b590a8db1654e5c9af16e3"
+    },
+    "electron-computer.png": {
+      "width": 2560,
+      "height": 1602,
+      "sha256": "d14420f0834759b10ac3022c3d4ad5dbc0dd9f905a4f4b2a430d4d950becde22"
+    },
+    "electron-dark.png": {
+      "width": 2560,
+      "height": 1602,
+      "sha256": "895cded7b99993c41900fce6dd91aced83e2c9d95a2450effc08e8fee5f6f405"
+    },
+    "electron-dialog.png": {
+      "width": 2560,
+      "height": 1602,
+      "sha256": "bd66b75226c1d446276b1fff22c7c7077e61010910234784fc669875c7777f49"
+    },
+    "electron-light.png": {
+      "width": 2560,
+      "height": 1602,
+      "sha256": "b05fbe10100c8197974b0968850d346f8adfe6fad1261699bd1d2efcd82bf558"
+    },
+    "host-alone.png": {
+      "width": 1680,
+      "height": 224,
+      "sha256": "4a44ae493e0dc2cfb213ff875199be041ef765a5a80dbfccff136d8520299fce"
+    },
+    "host-late.png": {
+      "width": 1680,
+      "height": 224,
+      "sha256": "a011492c1b2ec53982f02c39cee29b3aa24e1caa4543da3377e126ee0865e682"
+    },
+    "host-ordered.png": {
+      "width": 1680,
+      "height": 214,
+      "sha256": "c9e959a5e8232055796531afd703719546fa0d243d6b807c4f8bc7ec2e09800d"
+    },
+    "narrow-dark.png": {
+      "width": 780,
+      "height": 1688,
+      "sha256": "9604ea8ee7da00cd4d11fe5a989afba42dd8fbddcfd47baa0214651eda34c11f"
+    },
+    "narrow-task.png": {
+      "width": 780,
+      "height": 1688,
+      "sha256": "c322e542510e16ced7b9026741ea14686d376b303605aaecc529868ec9cb5d79"
+    },
+    "tablet-drawer.png": {
+      "width": 1520,
+      "height": 1688,
+      "sha256": "422cfc9da6f37f777af05f865005877b433a6cc87bcece83df8ba81a13dab670"
+    },
+    "web-computer.png": {
+      "width": 2880,
+      "height": 1800,
+      "sha256": "f8b7e0d9ddc24fa16f783ac7ebf8808b3104ef554cfa3a3a525690de71f8c005"
+    },
+    "web-dark.png": {
+      "width": 2880,
+      "height": 1800,
+      "sha256": "dbe8a8be032cf738c8793907119b26510814bba7728b9e629319d38da4e997a5"
+    },
+    "web-dialog.png": {
+      "width": 2880,
+      "height": 1800,
+      "sha256": "efa94736da2d756a62963c0a073842fbad30872e86bbd9ac0cbec6a6cb83e49c"
+    },
+    "web-light.png": {
+      "width": 2880,
+      "height": 1800,
+      "sha256": "16184bc967ce83b67a3f0adad2fc63c409a8d6b9bcbe8b9966da08515e8b6af7"
+    },
+    "web-menu.png": {
+      "width": 2880,
+      "height": 1800,
+      "sha256": "577ae4215ec427f57fe2450ca182c9e7836bc5c8cfb432ea6204a882979623a2"
+    },
+    "width-390.png": {
+      "width": 780,
+      "height": 1688,
+      "sha256": "ea75ebe8bb6f4854b4e65bc4bebd4eaa25e6b77505948626584cce89c151a11b"
+    }
+  }
+}

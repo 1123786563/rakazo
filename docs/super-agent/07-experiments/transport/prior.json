@@ -1,0 +1,94 @@
+{
+  "@assistant-ui/core": {
+    "version": "0.3.46",
+    "resolved": "https://registry.npmjs.org/@assistant-ui/core/-/core-0.3.46.tgz",
+    "integrity": "sha512-sLwv5O2OxG/CHy8yG/RqwdgQM8l5d5Ajy1gP6x9k27azeZ8T5etJbsfTsqqR33uRj7wuT9xknzDs4qlvYVA8ZQ==",
+    "license": "MIT",
+    "dependencies": {
+      "assistant-cloud": "^0.3.4",
+      "assistant-stream": "^0.3.65",
+      "nanoid": "^6.0.2"
+    },
+    "peerDependencies": {
+      "@assistant-ui/store": "^0.3.26",
+      "@assistant-ui/tap": "^0.9.29",
+      "@types/react": "*",
+      "react": "^18 || ^19"
+    },
+    "peerDependenciesMeta": {
+      "@types/react": {
+        "optional": true
+      },
+      "react": {
+        "optional": true
+      }
+    }
+  },
+  "@assistant-ui/react-ag-ui": {
+    "version": "0.1.20",
+    "resolved": "https://registry.npmjs.org/@assistant-ui/react-ag-ui/-/react-ag-ui-0.1.20.tgz",
+    "integrity": "sha512-TznaXRiTRC3piaewRjBOE+JWg0d2iGbh/jOJ90B3RUbWvJIBZzgl4P+UN6FaAB0mwqcHq5Yjesfa01aQ6Ynyjg==",
+    "license": "MIT",
+    "dependencies": {
+      "@ag-ui/client": "^1.0.5",
+      "@assistant-ui/core": "^0.3.46",
+      "@assistant-ui/generative-ui": "^0.0.19",
+      "assistant-stream": "^0.3.65",
+      "fast-json-patch": "^3.2.0"
+    },
+    "peerDependencies": {
+      "@assistant-ui/store": "^0.3.26",
+      "@assistant-ui/tap": "^0.9.29",
+      "@types/react": "*",
+      "react": "^18 || ^19",
+      "zod": "^4.0.0"
+    },
+    "peerDependenciesMeta": {
+      "@types/react": {
+        "optional": true
+      }
+    }
+  },
+  "@assistant-ui/generative-ui": {
+    "version": "0.0.19",
+    "resolved": "https://registry.npmjs.org/@assistant-ui/generative-ui/-/generative-ui-0.0.19.tgz",
+    "integrity": "sha512-sBZhtVFVa2PucyDjQnJvKKnwswNLnct2hNshYT+O7Ram5K0azQk24uRSGVAvL3QsrbxdI5rfTL0cH0N9k8k+Pw==",
+    "license": "MIT",
+    "dependencies": {
+      "@types/json-schema": "^7.0.15",
+      "assistant-stream": "^0.3.65"
+    },
+    "peerDependencies": {
+      "@assistant-ui/react": "^0.15.0 || ^0.16.0",
+      "@types/react": "*",
+      "generative-frame": "^0.0.15 || ^0.0.16",
+      "react": "^18 || ^19",
+      "react-native": "*",
+      "vue": "^3.5.0",
+      "zod": "^4.0.0"
+    },
+    "peerDependenciesMeta": {
+      "@assistant-ui/react": {
+        "optional": true
+      },
+      "@types/react": {
+        "optional": true
+      },
+      "generative-frame": {
+        "optional": true
+      },
+      "react": {
+        "optional": true
+      },
+      "react-native": {
+        "optional": true
+      },
+      "vue": {
+        "optional": true
+      },
+      "zod": {
+        "optional": true
+      }
+    }
+  }
+}

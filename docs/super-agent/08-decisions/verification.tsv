@@ -1,2 +1,73 @@
 ts	phase	decision	why	evidence	result
 2026-12-24T12:24:22Z	基线	保留已有草案与在研工作	旧校验器允许跨午夜排程且只比较行数	09-tasks/validate-tasks.mjs@16b0fdaf	需重新验证
+2026-12-24T16:45:47Z	源码	保留现有会话和执行器	追踪运行、取消、后台、文件、授权和前端	../01-research/rakazo-codebase.md	主干、在研、拟建分开记录
+2026-12-24T16:45:47Z	Mira	交付前复核日期和缺项	三份合成材料生成文件但后一段差一天	../01-research/mira/verdict.json	ISSUES，836 字节，正确间隔 7 和 8 天
+2026-12-24T16:45:47Z	版本	固定本轮实际包与来源	区分 npm 版本、运行时标签和本机版本	../07-experiments/versions.json	版本与许可按查询快照
+2026-12-24T16:45:47Z	EXP-01	保留短任务和后台基线	离线回归覆盖 53 个文件	../07-experiments/baseline/unit.json	PASS，1459 项
+2026-12-24T16:45:47Z	EXP-01-对照	验证断言能揭示缺陷	逐项故意破坏与复原	../07-experiments/baseline/controls.json	9 组反例被拒
+2026-12-24T16:45:47Z	EXP-01-初次	先隔离开发环境再判定程序故障	计费访问条件在模型之前拒绝	../07-experiments/baseline/diagnosis.json	初次 5 项失败，保留原因和对照
+2026-12-24T16:45:47Z	EXP-01-数据库	仅使用一次性迁移库	显式隔离工程环境后常规入口复跑	../07-experiments/baseline/db.json	PASS，150 项，与串行一致
+2026-12-24T16:45:47Z	EXP-02	选择单写运行边界	真实运行和工具，受控传输	../07-experiments/bridge/exp-02.json	PASS，裸快照重复效果得到复现
+2026-12-24T16:45:47Z	EXP-03	保留稳定动作号并逐次核权	五种重试和撤权策略同输入	../07-experiments/authority/result.json	PASS，不能只依赖稳定动作号
+2026-12-24T16:45:47Z	EXP-04	模型提案不授予执行权	两份真实本地权重共 160 个路由样本	../07-experiments/assistant/scores.json	ISSUES，存在对象猜测和错误路由
+2026-12-24T16:45:47Z	EXP-05	明确读取先用确定性并行	串行、并行与进程按来源归并	../07-experiments/study/replay.json	PASS，未完成分支峰值 1、3、3
+2026-12-24T16:45:47Z	EXP-06	丢回执先查后决定	提交前后强制中断，独立收件库	../07-experiments/study/replay.json	PASS，无法查询时保留未知
+2026-12-24T16:45:47Z	EXP-06-数据库	以条件更新保护接手	真实 Postgres 权限、争抢和迟到回执	../07-experiments/postgres/result.json	PASS，双认领只有一个成功
+2026-12-24T16:45:47Z	EXP-07	重连回读为准	实际 AG-UI、两版 React 根、重复乱序	../07-experiments/bridge/exp-03-07.json	PASS，限模拟会话和 DOM
+2026-12-24T16:45:47Z	EXP-08	不开放未知客体控制	旧 PTY 和文件创建行为可复现	../07-experiments/computer/evidence/envd.json	ISSUES，脱离后旧输入仍可写，新建文件 403
+2026-12-24T16:45:47Z	EXP-08-屏幕	分开核对观看与输入	现有桌面代理、接管及撤权	../07-experiments/computer/evidence/screens.json	分段通过，未验证 KVM 全链路
+2026-12-24T16:45:47Z	EXP-09	默认不允许外部写自动重试	默认重试及幂等期限外重放	../07-experiments/connector/observed.json	ISSUES，真实重复写在测试接收方复现
+2026-12-24T16:45:47Z	EXP-09-副本	原绑定互斥与版本复查	双网关共享真实数据库	../07-experiments/connector/evidence/gateways.json	并发重复请求 409，撤权后 401
+2026-12-24T16:45:47Z	EXP-09-刷新	跨实例受控刷新	两个进程共用合成颁发端	../07-experiments/connector/evidence/replicas.json	无协调调用两次，互斥后一次
+2026-12-24T16:45:47Z	EXP-09-发布	正式标签独立验证	核对 v1.13.0 与开发分支	../07-experiments/connector/evidence/tag.json	两轮各 98 项，公开目录规模有差异
+2026-12-24T16:45:47Z	EXP-10	原生保留系统控件	原生组件答复与 Web 组件直接挂载对照	../07-experiments/surfaces/evidence/native.json	ISSUES，未认证手机，Web 按钮原生挂载失败
+2026-12-24T16:45:47Z	EXP-10-构建	限制 StyleX 包围范围	两种插件顺序和删除插件的对照	../07-experiments/fusion/result.json	两种顺序各 7 场景，删除插件后丢布局
+2026-12-24T16:45:47Z	EXP-11	越权和未知效果不得报告完成	重试、丢失、取消和篡改	../07-experiments/authority/result.json	PASS，限已注入故障集合
+2026-12-24T16:45:47Z	EXP-12	先在受限来源内验收	真实提案和分支抽取共 72 次执行	../07-experiments/dynamic/result.json	三种模式分别有 10/24 次核验通过
+2026-12-24T16:45:47Z	EXP-12-恢复	真实模型、附件、Graphile 和收据串联	收件后 SIGKILL 再查原收据	../07-experiments/live/result.json	两轮稳定，每轮请求一次，生效一次，等待零推理
+2026-12-24T16:45:47Z	产品-消息	用独立写入权限保护记忆	真实登录、发送、工具和读取	../07-experiments/product/result.json	重复发送复用 Run，反向指令均得到 SAVE 建议
+2026-12-24T16:45:47Z	产品-通知反例	不能按提醒里的运行号判定	收到完成事件但无 runId	../07-experiments/product/alert-control.json	FAIL，错误假设超时。后续改为授权回读
+2026-12-24T16:45:47Z	产品-附件	第二会话按会话标识授权重读	三份上传、五次工具、两个登录会话	../07-experiments/product/delivery.json	两轮 210 字节相同，跨账号 404，匿名 401
+2026-12-24T16:45:47Z	产品-审批	只接受先提交的合法答复	批准、拒绝和并发冲突各两轮	../07-experiments/product/approval.json	六组均一个 200 和一个 409，效果与服务端决定一致
+2026-12-24T16:45:47Z	计划-估时	区分代理试做与人工估时	六个行为三轮试做	../09-tasks/calibration/measured.json	仅测运行时，开发耗时仍为估计
+2026-12-24T16:45:47Z	计划-入口	检查实际文件及逻辑验收路线	原计划有 11 张实现没有场景，另有 7 条需求漏项	../10-plan/wiring.md	补 14 卡，56 处入口已核
+2026-12-24T16:45:47Z	计划-反例	校验器必须能拒绝错误图和日历	34 种破坏变体	../09-tasks/mutations.json	全部拒绝并复查原始版本
+2026-12-24T16:45:47Z	计划-样本	单卡启动不等上游	逐卡解析合成输入	../09-tasks/fixture-results.json	916 张可读，8 个样本实跑
+2026-12-24T16:45:47Z	计划-日历	按依赖和复核排程	全部条件和上游已就绪各两套容量	../10-plan/schedule.md	全量 146 时段，增量 62 时段
+2026-12-24T16:45:47Z	签收-原型	原型通过不授予生产许可	八个场景含反例与归档复核	../11-acceptance/prototype.jsonl	M0 至 M7 原型演练，生产均未验证
+2026-12-24T16:51:59Z	EXP-10-补丁	比较 Astryx 0.7.33 与 0.7.34	相同应用插件链，首尾各七个场景，删除插件反例	../07-experiments/fusion/patch.json	两轮摘要与旧版本一致
+2026-12-24T16:51:59Z	工程-基线	区分新增和原有失败	对照起始提交、去除新增材料与全部工作三组输入	../11-acceptance/engineering.json	命名调整后未引用导出差异与旧基线相同，原 10 个 JSON 未变
+2026-12-24T16:51:59Z	工程-复核	统一检查计划、类型、试做、里程碑、图与链接	校验归档与实时输出，拒绝生产签收	../11-acceptance/verified.json	离线复核通过，不替代外部实测
+2026-12-24T17:22:44Z	计划-交接	未签收时不重复派发	传播原卡依赖与同文件写权	../10-plan/ready.md	97 张可独立推进，25 张无前置，十线均可开工
+2026-12-24T17:22:44Z	EXP-04-目录	模型选资料，代码验证覆盖	真实模型与产品接口，两套问题与逆序重跑	../07-experiments/product/discovery-summary.json	原始 4/4，留出首次 2/4，补读后 3/4，16 个反例拒绝
+2026-12-24T17:22:44Z	EXP-09-签发	本机授权服务轮换与撤销	v1.13.0 实际交换和撤销后重授权	../07-experiments/connector/evidence/issuer.json	两轮一致，作用域冲突 2 个，失效后不重复刷新
+2026-12-24T17:57:12Z	PoC-01+03	按授权快照恢复	官方与自定义路径加入同一顺序和归属校验	../07-experiments/transport/results.json	四轮各 24 项，五种篡改失败
+2026-12-24T17:57:12Z	PoC-07	桌面本地资源等待重授	退出进程、旧授权和变化输入分开处理	../07-experiments/handoff/evidence/offline.json	离线拒接、旧授权 403、变更 412、结算 1 和 0
+2026-12-24T17:57:12Z	PoC-08	保留 Pi 子运行和确定性汇合	真实双子运行和三端会话覆盖带故障的批准拒绝	../07-experiments/handoff/evidence/check.json	修复后五轮，四次单片补读，八种篡改被拒绝
+2026-12-24T18:01:20Z	契约-服务	四表增量保留 SQL 约束	标准生成版未保留 active 部分唯一性	../05-contracts/verification.json	14 个操作各 5 例，真实数据库差异和回滚已复查
+2026-12-24T18:04:07Z	PoC-02	优先受限提议，按需由 Mastra 编排只读分支	三种方案同题 36 轮，推理占比超过 97%	../07-experiments/alternatives/evidence/live2.jsonl	六条路径 138 条行为记录，20 次强制中断
+2026-12-24T18:04:30Z	三端-研究	三端矩阵逐项区分证据等级	公开入口和本地合成数据	../01-research/feature-comparison.md	20 项，桌面可操作，Web 止于登录，移动止于公开资料
+2026-12-24T18:06:35Z	PoC-06	独立页面试点	宿主字号污染与编译插件负向对照	../07-experiments/layout/README.md	两轮各十个场景，保留全局样式冲突
+2026-12-24T18:08:24Z	PoC-08-中断	汇合与后继意图同事务	首份提交后杀汇总进程，第二份两进程竞争	../07-experiments/handoff/evidence/restart.json	两轮均为两行一份报告，六组反例均拒绝
+2026-12-24T19:08:15Z	PoC-04-补验	每帧验输入权，先记录分配意图	控制面接单后杀进程，两位清理者竞争	../07-experiments/contention/first.json	模拟节点只释放孤儿，生产节点待验
+2026-12-24T19:08:15Z	PoC-补丁	固定可复验版本	官方注册表标签移动后独立安装和相同消息、布局重放	../07-experiments/patch/checked.json	两轮各 24 项流，10 项界面，字号污染仍可见
+2026-12-24T19:08:15Z	迁移清理	保留未决效果与责任	两次真实 PG 混合父表和事务故障演练	../07-migration/clean-b.json	原删除拒绝，回滚和结清后重入符合预期
+2026-12-24T19:08:15Z	状态迁移	比对代码允许的边与状态图	逐个组合检查版本、授权和外发结果	../03-architecture/transition-results.json	49152 组合与 13 条内部边相符
+2026-12-24T19:08:15Z	新计划	上游交接与增量分别核算	验证任务、时段、公式、源与派生物	../08-planning/verified.json	975 张样本，六套日历，36 项计划反例
+2026-12-24T19:08:15Z	整体场景	区分分段证据和真实签收	逐项重读 E01 至 E15 证据并变异	../10-acceptance/results.json	五项观察，八项部分，两项反例，生产拒签
+2026-12-24T19:38:36Z	API-SIGKILL	从原会话恢复，不向新 API 传任务标识	两个动作分支各重跑两次，杀掉等待进程	../07-experiments/handoff/evidence/api-recovery.json	五 Run 都完成，四轮均相同报告，批准一笔、拒绝零笔，拒绝 14 个变异
+2026-12-24T19:38:36Z	API-UI-回归	保证故障工具不改变旧流程	修改启动器后重跑 GUI 和原核验器	../07-experiments/handoff/evidence/regression-check.json	摘要相同，八个反例被拒
+2026-12-24T19:38:36Z	样本类型	输出可直接用于断言	56 张增量样例严格类型编译，41 张纠正数据输出和参数	../08-planning/verified.json	39 项变异，975 条样本，八表逐格重核
+2026-12-24T19:38:36Z	双设备-证据	控制器不能自行授予放行	双候选、会话、设备和效果替换等反例	../10-acceptance/pilot-result.json	29 个变体拒绝，无真实证据退出 2
+2026-12-24T19:55:21Z	取消-初始	修正“历史 pending 必为零”的假设	控制两子运行和父审批，调用实际线程停止	../07-experiments/handoff/evidence/cancel-initial.txt	三次取消生效，旧审批 409，存留一条历史 pending
+2026-12-24T19:55:21Z	取消-复验	客户端基于共享选择器决定可答状态	两轮独立新库，停止一方并让另一方同 nonce 取件	../07-experiments/handoff/interrupt.md	可答数从 1 到 0，外部效果零，独立账户下载 200，跨账号 404
+2026-12-24T19:55:21Z	对照-工程	保留原始团队规格与导出记录	复算不同提交、工作区与独立扩展	../10-acceptance/control.json	导出三组相同，三种规划输入分别 30、30、28 项通过
+2026-12-24T19:55:21Z	任务-多格式	让场景采用取消及故障实测	更新 E01、E08、E09、E15 并重新导出全部工作表	../08-planning/verified.json	975 卡，39 组反例，八表 94301 格与全部日期逐项复核
+2026-12-24T20:05:10Z	分组-同题	把“两组上限”和“必须两组”独立比较	三种格式正序与倒序实跑，计独立请求	../07-experiments/handoff/partition/result.json	36 组一致，三种格式分别有 8、6、9 个明确任务可执行，12 个非法输入被挡
+2026-12-24T20:05:10Z	分组-交付	资料列表接回真实应用路径	三次新库，均注入单读故障，按允许、拒绝、原路径运行	../07-experiments/handoff/partition/check.json	三份报告摘要相同，效果 1、0、1，八种错误记录均拒绝
+2026-12-24T20:42:50Z	并行-派审	十个 Code Agent 各开独立空白审核	禁止占用其他开发者或继承旧上下文	../07-experiments/agents/reviews.json	十一轮，D07 首次失败，修正后新审通过
+2026-12-24T20:42:50Z	并行-分组	两容器各五条线，独立临时库	检查同名数据隔离和迟到审核	../07-experiments/agents/replay.json	两轮各二十份同时在线，四十次越库均拒，十九份工作不等慢审
+2026-12-24T20:42:50Z	并行-故障	故障退出后定向清理专属库	避免重复清理和干扰存活作者	../07-experiments/agents/crash.json	存活时零，SIGKILL 后一，重复回收零
+2026-12-24T20:42:50Z	并行-集成	实际套件复核数据库权限与连接上限	避免给测试角色管理员建库权	../07-experiments/agents/suites.json	租约十四项通过，行级权限两组从各二十三项修复到各二十五项
+2026-12-24T20:42:50Z	并行-排期	主责与独立审核分别计量，预算分组验证	六套排期仅在依赖、写权和负责人上串行	../08-planning/verified.json	975 卡，50 组反例，402 个数据库入口，8 表 95258 格通过
+2026-12-25T01:29:51Z	复核归属	每张卡主责自行派审，每版独立空白子 Agent 审核	取消跨线代审，分开记录派审人、审核编号与子 Agent 身份	../08-planning/verified.json	975 卡与 4191 条日历记录一致，52 组变异被拒，8 表 100426 格通过

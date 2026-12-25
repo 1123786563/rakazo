@@ -1,0 +1,3 @@
+ApiError: unexpected operation (400)
+Sandbox.getInfo → Sandbox.pause
+POST /sandboxes/:id/pause succeeded. Initial fixture omitted GET /sandboxes/:id. No provider call was made.

@@ -339,7 +339,7 @@
     "mechanism": "M01",
     "journey": "J03",
     "costs": [15, 40, 30, 15, 10],
-    "deps": ["B09", "B05", "A15"],
+    "deps": ["B09", "B05", "A15", "E09"],
     "symbol": "tickRoutineWatch",
     "path": "packages/adapters/src/routines/routine-watch.ts",
     "line": 730,

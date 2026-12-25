@@ -35,3 +35,7 @@
 主基线 [Prisma](../../../packages/db/prisma/schema.prisma#L1744) 有 Task、Run、Attempt、ExternalEffect，尚不能以实验表代表已部署的目标协议。历史[四表验证](../always-on/lab/plan-control.sql)的收发件适合单任务。后续[十一种逻辑记录](../always-on/database.md)和[九个 RPC](../always-on/interfaces.md)已覆盖长期收件、批次、经费、审批和回执。两者的[衔接依据](../always-on/integration.md)要求保留唯一收发件。
 
 [175 张在研卡](../always-on/08-tasks/index.md)按外部交付接口消费。B19 和 E01 在研函数已冻结到[对照目录](../07-experiments/authority/README.md)。引用某个在研实现不表示已发布。禁止在新计划中再实现其公共命令、账本、期限、收发件、租约、推送与通用客户端投影。新增范围为计划及依赖、证据、受限委派、候选适配器、主助手视图与联合验收。[补充调用链](rakazo-capabilities.md)和[逐项复用](reuse-matrix.md)说明做法。
+
+## 同一账号的实际双会话
+
+[生产代码入口补验](../07-experiments/product/delivery.md)经真实通知订阅、两次提交及文件读回。已有聊天完成提醒允许携带标题与预览，不含 runId。第二会话用 threadId 定位，授权重读后才确认为同一 Run 的附件，换账号下载返回 404。设计新增的目标变更只送无正文信号，避免沿用聊天提醒的内容负载。

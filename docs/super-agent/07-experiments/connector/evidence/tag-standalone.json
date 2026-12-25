@@ -1,0 +1,18 @@
+{
+  "entry": "src/server/index.ts",
+  "loopback": true,
+  "shutdown": [0, 0],
+  "anonymous": 401,
+  "apps": {
+    "public": 35,
+    "credentialed": 0
+  },
+  "catalog": {
+    "id": "github.get_repository",
+    "operation": "read",
+    "required": ["owner", "repo"]
+  },
+  "runtimeAsAdmin": 401,
+  "persistedAfterRestart": true,
+  "revoked": 401
+}

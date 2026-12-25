@@ -1,0 +1,62 @@
+{
+  "scope": "sharedCheckout",
+  "checkout": "884741e882d84edc8deecb49c66a3de045816034",
+  "environment": {
+    "node": "26.15.1",
+    "pnpm": "12.18.0"
+  },
+  "checks": [
+    {
+      "command": "pnpm check --concurrency=2",
+      "exit": 0,
+      "success": 25,
+      "count": 25
+    },
+    {
+      "command": "pnpm checks",
+      "exit": 1,
+      "success": 414,
+      "count": 417,
+      "failures": {
+        "alwaysOnWithoutNotification": 2,
+        "unusedBaseline": 1
+      }
+    },
+    {
+      "command": "pnpm lint",
+      "exit": 1,
+      "errors": 13,
+      "files": [
+        "09-tasks/specs/A.json",
+        "09-tasks/specs/B.json",
+        "09-tasks/specs/C.json",
+        "09-tasks/specs/D.json",
+        "09-tasks/specs/E.json",
+        "09-tasks/specs/F.json",
+        "09-tasks/specs/G.json",
+        "09-tasks/specs/H.json",
+        "09-tasks/specs/I.json",
+        "09-tasks/specs/J.json",
+        "always-on/08-tasks/extensions/X0179/TASK-0179.md",
+        "always-on/08-tasks/extensions/X0179/spec.json",
+        "always-on/08-tasks/integration/TASK-0174.md"
+      ]
+    },
+    {
+      "command": "node scripts/checks/client-duplicates.mjs",
+      "exit": 0
+    },
+    {
+      "command": "node --test scripts/checks/import-boundaries.test.mjs",
+      "exit": 0
+    },
+    {
+      "command": "node docs/super-agent/10-acceptance/baseline.mjs",
+      "exit": 0,
+      "results": "control.json"
+    }
+  ],
+  "productionEvals": "NOT_RUN",
+  "taskProductE2E": "NOT_RUN",
+  "production": "NOT_VERIFIED"
+}

@@ -1,0 +1,39 @@
+{
+  "runs": [
+    {
+      "decision": "allow",
+      "collector": {
+        "first": "Alpha",
+        "interrupt": "killed",
+        "replay": "duplicate",
+        "mismatch": "conflict",
+        "obsolete": "stale",
+        "competition": ["duplicate", "joined"],
+        "committed": {
+          "records": 2,
+          "joined": true
+        }
+      },
+      "artifacts": 1,
+      "effects": 1
+    },
+    {
+      "decision": "deny",
+      "collector": {
+        "first": "Alpha",
+        "interrupt": "killed",
+        "replay": "duplicate",
+        "mismatch": "conflict",
+        "obsolete": "stale",
+        "competition": ["duplicate", "joined"],
+        "committed": {
+          "records": 2,
+          "joined": true
+        }
+      },
+      "artifacts": 1,
+      "effects": 0
+    }
+  ],
+  "rejected": 6
+}

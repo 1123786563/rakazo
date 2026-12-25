@@ -63,11 +63,17 @@ const gates = {
   contracts() {
     const direct = json(lab + "baseline/serial.json");
     const integrated = json(lab + "baseline/db.json");
-    assert.deepEqual([direct.total,direct.passed,direct.failed,direct.pending],[150,150,0,0]);
-    assert.deepEqual([integrated.files,integrated.total,integrated.passed],[13,150,150]);
-    assert.deepEqual(direct.files.map(f=>f.path).sort(),[...integrated.paths].sort());
-    assert.equal(new Set(integrated.paths).size,13);
-    assert.equal(direct.files.reduce((n,f)=>n+f.passed,0),150);
+    assert.deepEqual(
+      [direct.total, direct.passed, direct.failed, direct.pending],
+      [150, 150, 0, 0],
+    );
+    assert.deepEqual([integrated.files, integrated.total, integrated.passed], [13, 150, 150]);
+    assert.deepEqual(direct.files.map((f) => f.path).sort(), [...integrated.paths].sort());
+    assert.equal(new Set(integrated.paths).size, 13);
+    assert.equal(
+      direct.files.reduce((n, f) => n + f.passed, 0),
+      150,
+    );
     const plan = layers(draft);
     assert.deepEqual(plan, [["A", "B", "C"], ["compare"], ["verify"], ["deliver"]]);
     const bad = structuredClone(draft);
@@ -88,6 +94,23 @@ const gates = {
     return "执行冻结类型、拓扑和版本对照，复核两种入口的数据库归档";
   },
   chat() {
+    const product = json(lab + "product/result.json");
+    assert.equal(product.results.length, 3);
+    assert.equal(product.generations.length, 3);
+    for (const r of product.results) {
+      assert.deepEqual(r.procedures["/rpc/threads/send"], [200, 200]);
+      assert.deepEqual(r.procedures["/rpc/threads/get"], [200]);
+      assert.equal(r.replay.sameRun, true);
+      assert.equal(r.visibleReplies, 1);
+      assert.equal(r.cleanup, true);
+    }
+    const [direct, denied, allowed] = product.results;
+    assert.equal(direct.readBack, "B");
+    assert.equal(denied.trace[0].proposed, "SAVE");
+    assert.equal(denied.persistedPreference, false);
+    assert.deepEqual(denied.toolCalls, []);
+    assert.deepEqual(allowed.toolCalls, ["remember"]);
+    assert.equal(allowed.persistedPreference, true);
     const bridge = json(lab + "bridge/exp-02.json");
     const pi = bridge.trials.filter((x) => x.route === "pi");
     assert.equal(pi.length, 2);
@@ -106,7 +129,7 @@ const gates = {
       items.map((x) => x.eventId),
       ["e1", "e2"],
     );
-    return "执行同版去重并核验 Pi 和渲染归档。真实服务聊天另验";
+    return "执行同版去重并核对产品 RPC 重发、真实模型判错、记忆写入与呈现归档";
   },
   planning() {
     const check = program("01-research/mira/verify.mjs");
@@ -143,9 +166,42 @@ const gates = {
     assert.equal(proof.withResourceLock.refreshes, 1);
     assert.deepEqual(proof.withResourceLock.outcomes, ["success", "success"]);
     assert.equal(proof.claims.afterExpiry, "acquired");
-    const cluster = json(lab+"connector/evidence/gateways.json");
-    assert.deepEqual([cluster.gateways,cluster.overlap,cluster.first,cluster.replaySame,cluster.changed,cluster.changedBindingAndReusedKey,cluster.wrongBinding,cluster.separateScope,cluster.afterRevoke],[2,409,200,true,409,409,403,200,401]);
-    assert.deepEqual(cluster.effects.map(([,owner])=>owner).sort(),["a","b"]);
+    const issuer = json(lab + "connector/evidence/issuer.json");
+    assert.deepEqual(
+      issuer.requests.map((q) => [q.operation, q.status]),
+      [
+        ["authorization_code", 200],
+        ["refresh_token", 200],
+        ["revoke", 200],
+        ["refresh_token", 400],
+        ["authorization_code", 200],
+      ],
+    );
+    assert.deepEqual(issuer.refusal, { created: false, requests: 0 });
+    assert(issuer.issued.pkce && issuer.issued.oneTimeState && issuer.reconnected);
+    assert.equal(issuer.scopeConflicts, 2);
+    assert(issuer.rotated.refreshChanged && issuer.rotated.accessChanged);
+    assert.deepEqual(issuer.revocation, {
+      outcome: "done",
+      requiresReconnect: true,
+      repeatRequests: 0,
+    });
+    const cluster = json(lab + "connector/evidence/gateways.json");
+    assert.deepEqual(
+      [
+        cluster.gateways,
+        cluster.overlap,
+        cluster.first,
+        cluster.replaySame,
+        cluster.changed,
+        cluster.changedBindingAndReusedKey,
+        cluster.wrongBinding,
+        cluster.separateScope,
+        cluster.afterRevoke,
+      ],
+      [2, 409, 200, true, 409, 409, 403, 200, 401],
+    );
+    assert.deepEqual(cluster.effects.map(([, owner]) => owner).sort(), ["a", "b"]);
     const delivery = json(lab + "computer/evidence/delivery.json");
     const guest = json(lab + "computer/evidence/envd.json");
     const service = json(lab + "connector/observed.json");
@@ -157,9 +213,28 @@ const gates = {
     assert.equal(service.sdkDefaultRetry.providerEffects, 2);
     assert.equal(service.denials.crossScope, 404);
     assert.equal(service.advanced.mastra.writesAfterReplay, 1);
-    return "核对双网关、双解析器和客体归档。保留旧终端、新文件与重复写反例。未启动 KVM 或外部 OAuth";
+    return "核对双网关、本机 OAuth 颁发端、双解析器和客体归档。保留旧终端、新文件与重复写反例。未启动 KVM 或外部 OAuth";
   },
   recovery() {
+    const sessions = json(lab + "product/approval.json");
+    assert.equal(sessions.length, 2);
+    for (const session of sessions) {
+      assert.deepEqual(
+        session.map((r) => r.mode),
+        ["allow", "deny", "race"],
+      );
+      for (const row of session) {
+        assert(row.available && row.waiting === "pending" && row.status === "answered");
+        assert.equal(row.modelTurns, 2);
+        assert.deepEqual([row.outsider, row.stale, row.before], [404, 409, 0]);
+        assert.deepEqual([...row.requests].sort(), [200, 409]);
+        const decision =
+          row.mode === "race" ? (row.requests[0] === 200 ? "allow" : "deny") : row.mode;
+        assert.equal(row.decision, decision);
+        assert.equal(row.notes, decision === "allow" ? 1 : 0);
+        assert.equal(row.writes, row.notes);
+      }
+    }
     const trials = exercise();
     for (const cut of ["save", "receipt", "unqueryable"]) {
       const row = trials.find((x) => x.cut === cut);
@@ -176,10 +251,15 @@ const gates = {
     assert.deepEqual(race.claimWins, ["1", "0"]);
     assert.equal(race.revokedDispatch, "0");
     assert.deepEqual(race.lateReceiptAppliedOnce, ["1", "0"]);
-    return "真实终止与恢复子进程，核对独立收件和数据库并发归档";
+    return "真实终止与恢复子进程，核对独立收件、两轮双会话审批和数据库并发归档";
   },
   devices() {
     const { results } = json(lab + "fusion/result.json");
+    const patch = json(lab + "fusion/patch.json");
+    assert.equal(patch.rounds, 2);
+    assert.equal(Object.keys(patch.packages).length, 3);
+    assert(Object.values(patch.packages).every((pkg) => pkg.version === "0.7.34" && pkg.integrity));
+    assert.deepEqual(patch.results, results);
     assert(
       results.first.stylexLayout && results.last.stylexLayout && !results.disabled.stylexLayout,
     );
@@ -218,6 +298,58 @@ const gates = {
     const live = json(lab + "live/result.json");
     const report = readFileSync(resolve(base, lab + "live/report.md"), "utf8");
     assert.equal(createHash("sha256").update(report).digest("hex"), live.digest);
+    const study = program(lab + "product/replay-discovery.mjs");
+    assert.deepEqual(study, json(lab + "product/discovery-summary.json"));
+    assert.equal(study.rejected, 16);
+    assert.deepEqual(
+      [
+        "snapshot",
+        "history",
+        "bounded",
+        "menu",
+        "handoff-original",
+        "menu-holdout",
+        "handoff-holdout",
+        "covered-holdout",
+      ].map((k) => study.protocols[k].hits),
+      [1, 2, 1, 2, 4, 1, 2, 3],
+    );
+    assert.equal(study.protocols.menu.downloads, 0);
+    assert.equal(study.protocols["covered-holdout"].downloads, 2);
+    const delivery = json(lab + "product/delivery.json");
+    const { notification, artifact, plan } = delivery.output;
+    assert.equal(json(lab + "product/alert-control.json").result, "FAIL");
+    assert.equal(delivery.output.sendRequests, 2);
+    assert(delivery.output.sameRun && delivery.cleanup);
+    assert.deepEqual(plan, { sources: ["A", "B", "C"], report: true, notify: true });
+    assert.deepEqual(delivery.tools, [
+      "read_file",
+      "read_file",
+      "read_file",
+      "write_file",
+      "attach_file",
+    ]);
+    assert.equal(delivery.procedures["/rpc/computer/uploadFile"], 3);
+    assert.deepEqual(delivery.output.gaps, live.days);
+    assert.deepEqual(notification, {
+      kind: "completion",
+      sameBot: true,
+      hasRunId: false,
+      sameThread: true,
+      sameRunAfterRead: true,
+    });
+    assert.deepEqual(artifact, {
+      matches: true,
+      bytes: Buffer.byteLength(report),
+      digest: live.digest,
+      blocks: 1,
+      secondSession: 200,
+      foreignThread: 404,
+      download: 200,
+      cache: 304,
+      foreignWithEtag: 404,
+      anonymous: 401,
+    });
     const records = json(lab + "assistant/sources.json");
     const dates = [];
     for (const source of records) {
@@ -243,7 +375,7 @@ const gates = {
     assert.equal(live.browser.cards.length, 1);
     assert.equal(live.browser.cards[0][1], live.result.receipt);
     assert.equal(live.piEvents.at(-1), "done");
-    return "执行本地交付和六类拒交，复核五路重试、联合报告、原始来源和收据。生产发布仍需独立签收";
+    return "执行交付和六类拒交，复核自主找资料、16 项反例、收据及双会话下载。保留留出组误追问，生产仍待签收";
   },
 };
 const tasks = json("09-tasks/tasks.json");

@@ -1,0 +1,77 @@
+{
+  "protocols": {
+    "snapshot": {
+      "hits": 1,
+      "created": 0,
+      "downloads": 0,
+      "tools": 3,
+      "calls": 7,
+      "input": 2139,
+      "output": 103
+    },
+    "history": {
+      "hits": 2,
+      "created": 1,
+      "downloads": 1,
+      "tools": 11,
+      "calls": 11,
+      "input": 4355,
+      "output": 211
+    },
+    "bounded": {
+      "hits": 1,
+      "created": 0,
+      "downloads": 0,
+      "tools": 8,
+      "calls": 8,
+      "input": 2939,
+      "output": 226
+    },
+    "menu": {
+      "hits": 2,
+      "created": 2,
+      "downloads": 0,
+      "tools": 11,
+      "calls": 10,
+      "input": 3061,
+      "output": 123
+    },
+    "handoff-original": {
+      "hits": 4,
+      "created": 2,
+      "downloads": 2,
+      "tools": 13,
+      "calls": 6,
+      "input": 1851,
+      "output": 115
+    },
+    "menu-holdout": {
+      "hits": 1,
+      "created": 1,
+      "downloads": 0,
+      "tools": 8,
+      "calls": 9,
+      "input": 2600,
+      "output": 104
+    },
+    "handoff-holdout": {
+      "hits": 2,
+      "created": 1,
+      "downloads": 1,
+      "tools": 9,
+      "calls": 6,
+      "input": 1829,
+      "output": 98
+    },
+    "covered-holdout": {
+      "hits": 3,
+      "created": 2,
+      "downloads": 2,
+      "tools": 12,
+      "calls": 6,
+      "input": 1829,
+      "output": 98
+    }
+  },
+  "rejected": 16
+}

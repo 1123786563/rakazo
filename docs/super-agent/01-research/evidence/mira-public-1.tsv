@@ -1,0 +1,17 @@
+utc	check	method	url	status	type	selectedFacts	result
+2026-12-24T17:34:16+00:00	site	GET	https://mira.pro/	200	text/html	brand	ok
+2026-12-24T17:34:16+00:00	download	GET	https://mira.pro/download	200	text/html	ios,android	ok
+2026-12-24T17:34:16+00:00	entry	GET	https://mira.pro/spaces	307	-	signin-next-spaces	ok
+2026-12-24T17:34:16+00:00	form	GET	https://mira.pro/signin?next=%2Fspaces	200	text/html	email,send,signin	ok
+2026-12-24T17:34:16+00:00	surfaces	GET	https://mira.pro/docs/surfaces	200	text/html	web,adaptive,collab,mobileNav,approval,deliveryFilter,reconnect,desktop,apk	ok
+2026-12-24T17:34:16+00:00	quickstart	GET	https://mira.pro/docs/quickstart	200	text/html	coordinator,mobile	ok
+2026-12-24T17:34:16+00:00	attach	GET	https://mira.pro/docs/attach	200	text/html	host,browser	ok
+2026-12-24T17:34:16+00:00	team	GET	https://mira.pro/docs/team	200	text/html	models,cloud	ok
+2026-12-24T17:34:16+00:00	bots	GET	https://mira.pro/docs/bots	200	text/html	assistant	ok
+2026-12-24T17:34:16+00:00	sessions	GET	https://mira.pro/docs/sessions	200	text/html	sessions	ok
+2026-12-24T17:34:16+00:00	cloud	GET	https://mira.pro/docs/cloud-hosts	200	text/html	cloud	ok
+2026-12-24T17:34:16+00:00	apple	GET	https://apps.apple.com/us/app/mira-100x-faster-agent-space/id6823032047	200	text/html	brand,product	ok
+2026-12-24T17:34:16+00:00	itunes	GET	https://itunes.apple.com/lookup?id=6823032047&country=us	200	text/javascript	6823032047,ai.mirasim.app,MIRASIM, INC.,0.0.919,15.0	ok
+2026-12-24T17:34:16+00:00	ios	HEAD	https://mira.pro/d/ios	302	-	apps.apple.com/app/id6823032047	ok
+2026-12-24T17:34:16+00:00	android	HEAD	https://mira.pro/d/android	302	-	cdn-assets.mirasim.ai/mirasim/releases/v0.0.924/Mira-0.0.924.apk	ok
+2026-12-24T17:34:16+00:00	apkHead	HEAD	https://cdn-assets.mirasim.ai/mirasim/releases/v0.0.924/Mira-0.0.924.apk	200	application/vnd.android.package-archive	headers-only	ok
