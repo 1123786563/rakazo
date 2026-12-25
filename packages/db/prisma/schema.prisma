@@ -1214,6 +1214,9 @@ model Goal {
   /// A connection that one of them names cannot change its Space.
   sources  GoalSource[]
   batches  GoalBatch[]
+  /// Direct as well as through the sources: a goal delete must not depend on the order its
+  /// cascades run in.
+  inbox    GoalInbox[]
 
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
@@ -4453,9 +4456,10 @@ model GoalSource {
   cursorRef     String?
   enabled       Boolean   @default(true)
 
-  goal    Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
-  routine Routine?    @relation(fields: [routineId], references: [id], onDelete: SetNull)
-  timer   GoalTimer?  @relation
+  goal    Goal         @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  routine Routine?     @relation(fields: [routineId], references: [id], onDelete: SetNull)
+  timer   GoalTimer?   @relation
+  inbox   GoalInbox[]  @relation
 
   @@id([goalId, sourceId])
   @@index([bindingRef])
@@ -4494,10 +4498,56 @@ model GoalBatch {
   /// open | closed | aborted
   state      String
 
-  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
-  run  Run? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  goal  Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  run   Run?        @relation(fields: [runId], references: [id], onDelete: SetNull)
+  inbox GoalInbox[] @relation
 
   @@id([goalId, batchId])
   // Partial unique index goal_batches_one_open_idx (goalId) WHERE state = 'open' is created in SQL.
   @@map("goal_batches")
+}
+
+/// One received event of a goal's source, in the order it arrived. The sequence says when an event
+/// came, never how far the source was read: the cursor lives on the source. An event is known
+/// again by its binding and its key, so one key delivered twice under one binding is kept once and
+/// the same key under the next binding is another event. An event may arrive before its batch.
+/// Its goal key is direct as well as through the source, so a goal delete does not depend on the
+/// order its cascades run in.
+model GoalInbox {
+  goalId        String
+  /// The arrival order of the event inside the goal.
+  seq           BigInt
+  sourceId      String
+  /// The number of the binding of the source the event arrived under.
+  epoch         BigInt
+  /// The goal generation when the event arrived.
+  generation    BigInt
+  /// The key the source gives the event.
+  eventKey      String
+  /// The kind of the event, as the runtime protocol names it.
+  kind          String
+  inputRef      String?
+  payloadHash   String
+  /// How far the source had been read when the event arrived; an appended stream has none.
+  sourceVersion BigInt?
+  receivedAt    DateTime @default(now()) @db.Timestamptz(3)
+  /// gap | ready | attached | applied | obsolete | held | quarantined
+  state         String
+  /// The batch the event is attached to; an attached event names a batch of its own goal.
+  batchId       String?
+
+  goal   Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  source GoalSource  @relation(fields: [goalId, sourceId], references: [goalId, sourceId], onDelete: Cascade, onUpdate: Cascade)
+  batch  GoalBatch?  @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: Cascade)
+
+  @@id([goalId, seq])
+  @@unique([goalId, sourceId, epoch, eventKey])
+  // CHECKs goal_inbox_generation_check (generation > 0), goal_inbox_eventKey_check (octet_length(eventKey)
+  // BETWEEN 1 AND 192), goal_inbox_state_check (state in its seven values) and goal_inbox_attached_check
+  // (state <> 'attached' OR batchId IS NOT NULL) are created in SQL.
+  // Partial index goal_inbox_unbound_idx (goalId, seq) WHERE state = 'ready' and partial index
+  // goal_inbox_batch_events_idx (goalId, batchId) WHERE batchId IS NOT NULL are created in SQL, as is the
+  // partial unique index goal_inbox_version_event_idx (goalId, sourceId, epoch, sourceVersion)
+  // WHERE sourceVersion IS NOT NULL AND state NOT IN ('quarantined', 'obsolete').
+  @@map("goal_inbox")
 }
