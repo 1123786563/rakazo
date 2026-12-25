@@ -350,6 +350,16 @@
       "development": "./src/node/goal-intent.ts",
       "default": "./src/node/goal-intent.ts"
     },
+    "./node/goal-stream-order": {
+      "types": "./src/node/goal-stream-order.ts",
+      "development": "./src/node/goal-stream-order.ts",
+      "default": "./src/node/goal-stream-order.ts"
+    },
+    "./node/goal-event-key": {
+      "types": "./src/node/goal-event-key.ts",
+      "development": "./src/node/goal-event-key.ts",
+      "default": "./src/node/goal-event-key.ts"
+    },
     "./node/screen-proxy-response": {
       "types": "./src/node/screen-proxy-response.ts",
       "development": "./src/node/screen-proxy-response.ts",
