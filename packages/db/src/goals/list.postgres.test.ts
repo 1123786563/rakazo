@@ -5,8 +5,8 @@ import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import type { GoalListFilter, GoalListPage } from "./list.js";
-import { listGoals } from "./list.js";
+import type { GoalListFilter, GoalListItem, GoalListPage } from "./list.js";
+import { InvalidCursorError, listGoals } from "./list.js";
 import type { GoalSession } from "./scope.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -170,6 +170,7 @@ describePostgres("listGoals (PostgreSQL)", () => {
     );
 
   const idsOf = (page: GoalListPage): string[] => page.items.map((item) => item.id);
+  const itemsOf = (page: GoalListPage): GoalListItem[] => page.items;
 
   // A cursor a client could assemble itself, instead of one the list issued.
   const forgedCursor = (payload: CursorPayload): string =>
@@ -187,7 +188,7 @@ describePostgres("listGoals (PostgreSQL)", () => {
     });
 
   // What a call refused with; a call that resolves at all fails the test.
-  const refusalOf = async (work: Promise<unknown>, expected: "client" | "isolation") => {
+  const refusalOf = async (work: Promise<unknown>, expected: "cursor" | "client" | "isolation") => {
     const outcome = await work.then(
       (value) => ({ refused: false as const, value }),
       (error: unknown) => ({ refused: true as const, error }),
@@ -199,6 +200,15 @@ describePostgres("listGoals (PostgreSQL)", () => {
     }
     if (expected === "isolation") {
       expect(outcome.error).toBeInstanceOf(IsolationError);
+      return;
+    }
+    if (expected === "cursor") {
+      expect(outcome.error).toBeInstanceOf(InvalidCursorError);
+      if (!(outcome.error instanceof InvalidCursorError)) {
+        throw new Error("expected an InvalidCursorError");
+      }
+      expect(outcome.error.kind).toBe("BAD_REQUEST");
+      expect(outcome.error.code).toBe("invalid_cursor");
       return;
     }
     expect(outcome.error).toBeInstanceOf(ClientError);
@@ -259,22 +269,18 @@ describePostgres("listGoals (PostgreSQL)", () => {
     for (const id of [g1, g2, g3, g4]) await bump(id, at(0));
 
     const page1 = await listAs(prisma, sessionOf(ada), "all", null, 2);
-    expect(page1).toEqual({
-      items: [
-        { id: g2, revision: 1n, phase: "waiting_input", updatedAt: at(0) },
-        { id: g4, revision: 3n, phase: "review", updatedAt: at(0) },
-      ],
-      nextCursor: expect.any(String),
-    });
+    expect(itemsOf(page1)).toEqual([
+      { id: g2, revision: 1n, phase: "waiting_input", updatedAt: at(0) },
+      { id: g4, revision: 3n, phase: "review", updatedAt: at(0) },
+    ]);
+    expect(typeof page1.nextCursor).toBe("string");
 
     const page2 = await listAs(prisma, sessionOf(ada), "all", page1.nextCursor, 2);
-    expect(page2).toEqual({
-      items: [
-        { id: g1, revision: 1n, phase: "idle", updatedAt: at(0) },
-        { id: g3, revision: 1n, phase: "idle", updatedAt: at(0) },
-      ],
-      nextCursor: null,
-    });
+    expect(itemsOf(page2)).toEqual([
+      { id: g1, revision: 1n, phase: "idle", updatedAt: at(0) },
+      { id: g3, revision: 1n, phase: "idle", updatedAt: at(0) },
+    ]);
+    expect(page2.nextCursor).toBeNull();
     expect(new Set([...idsOf(page1), ...idsOf(page2)]).size).toBe(4);
 
     // The same cursor read again gives the same page.
@@ -456,8 +462,8 @@ describePostgres("listGoals (PostgreSQL)", () => {
     const adaCursor = (await listAs(prisma, sessionOf(ada), "all", null, 2)).nextCursor;
     expect(typeof adaCursor).toBe("string");
 
-    await refusalOf(listAs(prisma, sessionOf(bea), "all", adaCursor, 2), "client");
-    await refusalOf(listAs(prisma, sessionOf(ada, otherSpace), "all", adaCursor, 2), "client");
+    await refusalOf(listAs(prisma, sessionOf(bea), "all", adaCursor, 2), "cursor");
+    await refusalOf(listAs(prisma, sessionOf(ada, otherSpace), "all", adaCursor, 2), "cursor");
   });
 
   it("refuses a cursor reused with another filter and unknown filters", async () => {
@@ -471,24 +477,24 @@ describePostgres("listGoals (PostgreSQL)", () => {
     // A cursor that says it was issued for another filter is refused under the valid filter too.
     await refusalOf(
       listAs(prisma, sessionOf(ada), "all", cursorForAda({ f: "waiting" }), 2),
-      "client",
+      "cursor",
     );
   });
 
   it("refuses malformed cursors", async () => {
-    await refusalOf(listAs(prisma, sessionOf(ada), "all", "not-a-cursor", 2), "client");
+    await refusalOf(listAs(prisma, sessionOf(ada), "all", "not-a-cursor", 2), "cursor");
     await refusalOf(
       listAs(prisma, sessionOf(ada), "all", Buffer.from("[]").toString("base64url"), 2),
-      "client",
+      "cursor",
     );
     // Well-formed text that is not a position this list issues.
-    await refusalOf(listAs(prisma, sessionOf(ada), "all", cursorForAda({ v: 2 }), 2), "client");
+    await refusalOf(listAs(prisma, sessionOf(ada), "all", cursorForAda({ v: 2 }), 2), "cursor");
     await refusalOf(
       listAs(prisma, sessionOf(ada), "all", cursorForAda({ t: "2026-01-15T09:00:00.000Z" }), 2),
-      "client",
+      "cursor",
     );
-    await refusalOf(listAs(prisma, sessionOf(ada), "all", cursorForAda({ i: "" }), 2), "client");
-    await refusalOf(listAs(prisma, sessionOf(ada), "all", cursorForAda({ p: 4 }), 2), "client");
+    await refusalOf(listAs(prisma, sessionOf(ada), "all", cursorForAda({ i: "" }), 2), "cursor");
+    await refusalOf(listAs(prisma, sessionOf(ada), "all", cursorForAda({ p: 4 }), 2), "cursor");
   });
 
   it("caps the page length and serves a one-row page", async () => {
