@@ -1,0 +1,297 @@
+[
+  {
+    "id": "E01",
+    "milestone": "M0",
+    "area": "events",
+    "title": "定义 AG-UI 事件 envelope",
+    "minutes": 45,
+    "deps": [],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/contracts/src/super-agent/events.ts",
+      "packages/contracts/src/super-agent/events.test.ts"
+    ],
+    "test": "packages/contracts/src/super-agent/events.test.ts",
+    "contract": "parseAgUiEvent(value) → AgUiEvent",
+    "input": {
+      "type": "text",
+      "eventId": "e1",
+      "seq": 1
+    },
+    "deliver": "统一 runtime 到三端的事件契约。",
+    "steps": [
+      "定义 text、tool、approval、error、done。",
+      "包含 eventId、seq、scope。",
+      "禁止正文外泄到 signal。"
+    ],
+    "good": "合法事件可序列化。",
+    "bad": "缺 seq、未知 scope 或超长正文拒绝。",
+    "mutation": "把 eventId 改可选，重复事件测试必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E02",
+    "milestone": "M1",
+    "area": "events",
+    "title": "实现 SSE/AG-UI 事件流桥",
+    "minutes": 45,
+    "deps": [
+      "E01",
+      "A10"
+    ],
+    "ref": "apps/api/src/router.ts",
+    "symbol": "router",
+    "writes": [
+      "apps/api/src/super-agent/agui-stream.ts",
+      "apps/api/src/super-agent/agui-stream.test.ts"
+    ],
+    "test": "apps/api/src/super-agent/agui-stream.test.ts",
+    "contract": "streamGoalEvents(ctx, goalId) → AsyncIterable<AgUiEvent>",
+    "input": {
+      "goalId": "g1",
+      "transport": "sse"
+    },
+    "deliver": "把服务端事件流映射为 AG-UI。",
+    "steps": [
+      "订阅窄 topic。",
+      "按 seq 写事件。",
+      "断开时释放订阅。"
+    ],
+    "good": "客户端收到完整 SSE 顺序。",
+    "bad": "越权 goal、重复连接泄漏或内部字段失败。",
+    "mutation": "移除 scope 校验，越权 stream 测试必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E03",
+    "milestone": "M2",
+    "area": "events",
+    "title": "实现 content-free change signal",
+    "minutes": 45,
+    "deps": [
+      "E02",
+      "E01"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/adapters/src/super-agent/events/change-signal.ts",
+      "packages/adapters/src/super-agent/events/change-signal.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/change-signal.test.ts",
+    "contract": "publishGoalChanged(scope, version) → Signal",
+    "input": {
+      "scope": "thread:t1",
+      "version": 4
+    },
+    "deliver": "跨设备通知只提示变更，不携带内容。",
+    "steps": [
+      "提交后发布。",
+      "signal 只含 scope、version 和 topic。",
+      "客户端重读需重新授权。"
+    ],
+    "good": "重复 signal 可合并。",
+    "bad": "signal 中无正文、token 或 action args。",
+    "mutation": "加入 body 字段，泄露检查必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E04",
+    "milestone": "M3",
+    "area": "events",
+    "title": "实现投影重读和游标追赶",
+    "minutes": 45,
+    "deps": [
+      "E03",
+      "E02",
+      "A08",
+      "A10"
+    ],
+    "ref": "packages/contracts/src/repository.ts",
+    "symbol": "Repository",
+    "writes": [
+      "packages/adapters/src/super-agent/events/projection-reader.ts",
+      "packages/adapters/src/super-agent/events/projection-reader.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/projection-reader.test.ts",
+    "contract": "readAfterSignal(client, signal) → ProjectionPage",
+    "input": {
+      "signal": {
+        "version": 4
+      },
+      "cursor": 2
+    },
+    "deliver": "避免客户端轮询并处理断线追赶。",
+    "steps": [
+      "收到 signal 后一次授权读取。",
+      "重连、focus、foreground 触发 catch-up。",
+      "保持 cursor 单调。"
+    ],
+    "good": "两次 signal 只产生一次读取卡。",
+    "bad": "撤权后读取 403 并清除受保护视图。",
+    "mutation": "把 403 忽略并保留旧数据，撤权测试必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E05",
+    "milestone": "M4",
+    "area": "events",
+    "title": "实现重复和乱序事件处理策略",
+    "minutes": 45,
+    "deps": [
+      "E04",
+      "E01",
+      "E03"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "eventBuffer",
+    "writes": [
+      "packages/adapters/src/super-agent/events/event-buffer.ts",
+      "packages/adapters/src/super-agent/events/event-buffer.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/event-buffer.test.ts",
+    "contract": "applyEvent(buffer, event) → BufferState",
+    "input": {
+      "events": [
+        {
+          "seq": 2
+        },
+        {
+          "seq": 1
+        },
+        {
+          "seq": 2
+        }
+      ]
+    },
+    "deliver": "显式记录乱序并避免重复 UI 卡片。",
+    "steps": [
+      "按 eventId 去重。",
+      "发现 seq gap 时标记需要重读。",
+      "不自行猜测语义顺序。"
+    ],
+    "good": "重复 tool event 只显示一次卡片。",
+    "bad": "乱序会保留告警并触发重读。",
+    "mutation": "把乱序静默排序，gap 测试必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E06",
+    "milestone": "M5",
+    "area": "events",
+    "title": "实现审批事件和回执同步",
+    "minutes": 45,
+    "deps": [
+      "E05",
+      "E03",
+      "A10"
+    ],
+    "ref": "packages/adapter-kit/src/decisions.ts",
+    "symbol": "decisions",
+    "writes": [
+      "packages/adapters/src/super-agent/events/approval-events.ts",
+      "packages/adapters/src/super-agent/events/approval-events.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/approval-events.test.ts",
+    "contract": "mapApprovalDecision(decision) → AgUiEvent",
+    "input": {
+      "approvalId": "ap1",
+      "decision": "approved"
+    },
+    "deliver": "让审批卡在三端收敛。",
+    "steps": [
+      "提交决策后写 outbox。",
+      "事件含用户可读摘要。",
+      "撤销后发布 revoked。"
+    ],
+    "good": "web、desktop、mobile 读到同一 decision。",
+    "bad": "无权限决策或过期 approval 不发布 approved。",
+    "mutation": "跳过 expiry 检查，过期批准测试必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E07",
+    "milestone": "M6",
+    "area": "events",
+    "title": "实现通知偏好和敏感内容策略",
+    "minutes": 45,
+    "deps": [
+      "E06",
+      "E01",
+      "A07",
+      "A10"
+    ],
+    "ref": "packages/adapter-kit/src/notifications.ts",
+    "symbol": "notifications",
+    "writes": [
+      "packages/adapters/src/super-agent/events/notification-policy.ts",
+      "packages/adapters/src/super-agent/events/notification-policy.test.ts"
+    ],
+    "test": "packages/adapters/src/super-agent/events/notification-policy.test.ts",
+    "contract": "notificationPayload(event, prefs) → SafeNotification",
+    "input": {
+      "prefs": {
+        "enabled": true
+      },
+      "event": "goal.completed"
+    },
+    "deliver": "将推送和站内通知与正文分离。",
+    "steps": [
+      "只发送摘要和深链。",
+      "按用户、Space、设备偏好裁剪。",
+      "不在 push 放审批按钮参数。"
+    ],
+    "good": "通知包含摘要和打开动作。",
+    "bad": "关闭通知或敏感事件不含正文。",
+    "mutation": "把原文放入 push，敏感 payload 测试必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  },
+  {
+    "id": "E08",
+    "milestone": "M7",
+    "area": "events",
+    "title": "跨三端同步联合验收",
+    "minutes": 45,
+    "deps": [
+      "E07",
+      "E04",
+      "E05",
+      "E06"
+    ],
+    "ref": "packages/testkit/src/evals/cases.ts",
+    "symbol": "runFlow",
+    "writes": [
+      "packages/testkit/src/super-agent/flows/sync.test.ts",
+      "docs/super-agent/11-acceptance/sync.md"
+    ],
+    "test": "packages/testkit/src/super-agent/flows/sync.test.ts",
+    "contract": "runSyncFlow(fixture) → Evidence",
+    "input": {
+      "clients": [
+        "web",
+        "electron",
+        "mobile"
+      ],
+      "signals": 3
+    },
+    "deliver": "证明共享投影和无内容信号可收敛。",
+    "steps": [
+      "两个客户端并发读。",
+      "重复、乱序、撤权各注入一次。",
+      "记录最终投影 hash。"
+    ],
+    "good": "三端最终 hash 相同且撤权清除。",
+    "bad": "任一端保留越权旧视图或重复卡片则失败。",
+    "mutation": "只比较事件数而不比投影 hash，mutation 必须失败。",
+    "line": "E",
+    "owner": "Dev E"
+  }
+]

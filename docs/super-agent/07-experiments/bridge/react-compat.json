@@ -1,0 +1,26 @@
+{
+  "baseline": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "@assistant-ui/react": "0.15.46",
+    "assistant-ui-react-next": "0.16.0",
+    "@assistant-ui/core": "0.3.46"
+  },
+  "repository": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@assistant-ui/react": "0.15.46",
+    "assistant-ui-react-next": "0.16.0",
+    "@assistant-ui/core": "0.3.46"
+  },
+  "evidence": {
+    "exp-02.json": {
+      "identical": true,
+      "sha256": "b5c0b62d890c9afa4071673f32ab35fa66bf073e56b4869366126be6b27ae086"
+    },
+    "exp-03-07.json": {
+      "identical": true,
+      "sha256": "ccf0102f83a73843e00753a4d9c6a057c45301bc6d245f8ffb17319b407d3d7a"
+    }
+  }
+}

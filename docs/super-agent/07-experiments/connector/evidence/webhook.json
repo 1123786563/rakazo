@@ -1,0 +1,42 @@
+{
+  "denied": 403,
+  "good": {
+    "status": 200,
+    "outcome": "event",
+    "inserted": 1,
+    "conflict": false
+  },
+  "duplicate": {
+    "status": 200,
+    "outcome": "event",
+    "inserted": 0,
+    "conflict": false
+  },
+  "changed": {
+    "status": 200,
+    "outcome": "event",
+    "inserted": 0,
+    "conflict": true
+  },
+  "altered": {
+    "status": 404,
+    "inserted": 0
+  },
+  "noNonce": {
+    "status": 404,
+    "inserted": 0
+  },
+  "wrongOwner": {
+    "status": 404,
+    "inserted": 0
+  },
+  "stale": {
+    "status": 404,
+    "inserted": 0
+  },
+  "revoked": {
+    "status": 401,
+    "inserted": 0
+  },
+  "rows": 1
+}
