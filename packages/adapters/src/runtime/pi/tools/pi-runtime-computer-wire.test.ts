@@ -6,13 +6,13 @@ import { computerTarget } from "./pi-runtime-computer-mode.js";
 
 const claude: AgentRunModel = {
   provider: "anthropic",
-  id: "claude-sonnet-4-5",
+  id: "claude-sonnet-4-6",
   connectionId: "claude-account",
   apiKey: "fixture-claude-key",
 };
 const codex: AgentRunModel = {
   provider: "openai-codex",
-  id: "gpt-5.3-codex",
+  id: "gpt-6.2-astra",
   connectionId: "codex-account",
   acceptsImages: true,
   oauth: {

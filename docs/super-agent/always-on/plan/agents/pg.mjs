@@ -131,6 +131,13 @@ function run(actor, command, args) {
       stdio: "inherit",
       env: {
         ...process.env,
+        // Bound a lost barrier in a concurrency probe, including connections to testkit copies.
+        PGOPTIONS: [
+          process.env.PGOPTIONS,
+          "-c lock_timeout=45s -c idle_in_transaction_session_timeout=90s",
+        ]
+          .filter(Boolean)
+          .join(" "),
         CI_POSTGRES_URL: value,
         RAKAZO_BOARD_POSTGRES_URL: value,
         DATABASE_URL: value,

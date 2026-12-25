@@ -125,7 +125,7 @@ export function normalizePiUsage(
             : null,
     pricingSnapshot: model.cost ? JSON.parse(JSON.stringify(model.cost)) : null,
     pricingVersion:
-      rejected || providerCost !== undefined ? null : costKnown ? "pi-ai-1.3.0" : null,
+      rejected || providerCost !== undefined ? null : costKnown ? "pi-ai-1.11.0" : null,
     usageSource: rejected
       ? "provider-rejected"
       : reported.size
@@ -178,7 +178,7 @@ async function observeRequestId(
   await onRequestId?.(id);
 }
 
-async function observeUsageEvent(
+export async function observeUsageEvent(
   raw: unknown,
   reported: ReportedUsageFields,
   onRequestId?: (id: string) => void | Promise<void>,

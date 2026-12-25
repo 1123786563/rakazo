@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
 import {
   developmentHead,
@@ -9,7 +10,7 @@ import {
   teamPreview,
   transition,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
-import { preparation } from "../../docs/super-agent/always-on/plan/parallel.mjs";
+import { preparation, workCard } from "../../docs/super-agent/always-on/plan/parallel.mjs";
 import { hash, loadPlan, preflight } from "../../docs/super-agent/always-on/plan/plan.mjs";
 import { expansion, initialMembers } from "../../docs/super-agent/always-on/plan/team.mjs";
 
@@ -70,8 +71,15 @@ test("only isolated implementation work fills unused seats, without changing nor
   assert.equal(new Set(cards).size, cards.length);
   for (const key of view.parallel.ready) {
     const c = plan.map.get(key);
-    assert(!c.pg && !c.existingTest && c.scope.every((s) => s.add));
-    assert(c.files.every((f) => plan.writes.get(f).length === 1));
+    const patch = workCard(plan, c, { preparing: true });
+    assert(!c.existingTest);
+    for (const file of patch.files) {
+      assert(
+        plan.writes
+          .get(file)
+          .every((writer) => writer === key || plan.ancestors.get(writer).has(key)),
+      );
+    }
     assert(missingDependencies(plan, state, c).length);
   }
   assert.throws(() => apply("claim", 0, { base }));
@@ -85,6 +93,252 @@ test("only isolated implementation work fills unused seats, without changing nor
   assert.throws(() => apply("prepare", 0, { base, id: "D15" }));
   assert(!remainingWork(snapshot).assumePass.includes(id));
   assert(!remainingWork(snapshot).stops.includes(id));
+});
+
+test("a changed preparation rule stops only its card without breaking the live handoff", () => {
+  const { snapshot, state, apply } = fixture();
+  const row = apply("prepare", 0, { base });
+  const card = plan.map.get(id);
+  const writes = new Map(plan.writes);
+  writes.set(card.test, ["D03", id]);
+  const stale = { ...snapshot, plan: { ...plan, writes } };
+  const item = handoff(stale, "D").items.find((item) => item.id === id);
+  assert.equal(item.action, "refresh-plan");
+  assert.equal(item.swarm, undefined);
+  assert(remainingWork(stale).stops.includes(id));
+  assert(teamPreview(stale).attention.some((item) => item.id === id && item.refreshPlan));
+  assert.deepEqual(handoff(stale, "C"), handoff(snapshot, "C"));
+  assert.throws(() => workCard(stale.plan, card, row), /预做范围/);
+  assert.throws(
+    () =>
+      transition(
+        stale.plan,
+        state,
+        { actor: "D", id, op: "submit", rev: 1, proof, run, asyncReview: true },
+        members,
+      ),
+    /预做范围/,
+  );
+  assert(row.preparationHash);
+  state.set(id, { ...row, preparationHash: hash("older file set") });
+  assert.throws(() => apply("submit", 1, { proof, run, asyncReview: true }), /预做范围/);
+  state.set(id, { ...row, preparationHash: undefined });
+  assert(
+    handoff(snapshot, "D")
+      .items.find((item) => item.id === id)
+      .swarm.files.includes(card.test),
+  );
+  apply("submit", 1, { proof, run, asyncReview: true });
+  state.set(id, { ...state.get(id), preparationHash: hash("older file set") });
+  assert.throws(
+    () => apply("review-local", 2, { actor: "review-D27-r2", proof: audit, run }),
+    /预做范围/,
+  );
+});
+
+test("the work order, scope check and final integration agree on component boundaries", () => {
+  for (const [id, dep, list] of [
+    ["E21", "E15"],
+    ["E22", "E16"],
+    ["E26", "E15", "E21"],
+    ["E27", "E16", "E22"],
+  ]) {
+    const { snapshot, apply, pass, state } = fixture();
+    pass(dep);
+    if (list) {
+      assert(!teamPreview(snapshot).parallel.ready.includes(id));
+      pass("E25");
+      state.set(list, { id: list, owner: "F", status: "claimed", rev: 1, preparing: true });
+    }
+    for (const key of teamPreview(snapshot).ready) {
+      state.set(key, { id: key, owner: plan.map.get(key).lane, status: "review", rev: 2 });
+    }
+    const card = plan.map.get(id);
+    const blocked = new Set(card.scope.filter((s) => !s.add).map((s) => s.file));
+    const row = apply("prepare", 0, { id, actor: "E", base });
+    const files = handoff(snapshot, "E").items.find((item) => item.id === id).swarm.files;
+    const isolated = workCard(plan, card, row);
+    assert.equal(files.length, 2);
+    assert(files.includes(card.test));
+    if (list) {
+      const simultaneous = workCard(plan, plan.map.get(list), state.get(list));
+      assert(!files.some((file) => simultaneous.files.includes(file)));
+      assert(files.some((file) => file.endsWith("/GoalControls.tsx")));
+    }
+    validateScope(isolated, files);
+    for (const file of blocked) {
+      assert(!files.includes(file));
+      assert.throws(() => validateScope(isolated, [...files, file]), /超出/);
+    }
+    const full = workCard(plan, card, { preparedHead: head });
+    assert.throws(() => validateScope(full, files), /完整集成/);
+    validateScope(full, card.files);
+    // After a rejected or released slice, a fresh full claim has no preparedHead.
+    const fresh = workCard(plan, card, { status: "claimed", op: "claim" });
+    assert.throws(() => validateScope(fresh, files), /完整集成/);
+    validateScope(fresh, card.files);
+    assert(!developmentHead(state.get(id)));
+  }
+});
+
+test("watch preparation leaves the file at the line limit untouched until integration", () => {
+  const card = plan.map.get("B16");
+  const writes = new Map(plan.writes);
+  const work = workCard(plan, card, { preparing: true });
+  const source = "packages/adapters/src/routines/goal-watch.ts";
+  assert.deepEqual(work.files, [source, card.test]);
+  assert.throws(() => validateScope(work, [...work.files, card.path]), /超出/);
+  assert.throws(
+    () => validateScope(workCard(plan, card, { preparedHead: head }), work.files),
+    /完整集成/,
+  );
+  writes.set(source, ["B05", card.id]);
+  assert(!preparation({ ...plan, writes }, card));
+});
+
+test("preparing a migration cannot change shared files or borrow an unreviewed table", () => {
+  for (const [id, gate] of [
+    ["A09", "A07"],
+    ["A10", "A07"],
+    ["A11", "A06"],
+    ["A13", "A10"],
+  ]) {
+    const { snapshot, pass, state } = fixture();
+    const card = plan.map.get(id);
+    assert(!teamPreview(snapshot).parallel.ready.includes(id));
+    pass(gate);
+    assert(teamPreview(snapshot).parallel.ready.includes(id));
+    assert(!teamPreview(snapshot).ready.includes(id));
+    const work = workCard(plan, card, { preparing: true });
+    assert.equal(work.files.length, 2);
+    assert(work.files.some((file) => file.endsWith("/migration.sql")));
+    assert(work.files.includes(card.test) && work.pg);
+    validateScope(work, work.files);
+    for (const file of card.scope.filter((s) => !s.add)) {
+      assert.throws(() => validateScope(work, [...work.files, file.file]), /超出/);
+      assert.throws(
+        () =>
+          validateScope(
+            workCard(plan, card, { preparedHead: head }),
+            card.files.filter((f) => f !== file.file),
+          ),
+        /完整集成/,
+      );
+    }
+    state.delete(gate);
+    assert(!teamPreview(snapshot).parallel.ready.includes(id));
+  }
+});
+
+test("unassigned work distinguishes an occupied group, recommendations and a reserved author", () => {
+  const { state, pass, snapshot } = fixture();
+  pass("E25");
+  pass("E15");
+  pass("E16");
+  for (const [owner, id] of [
+    ["E", "E21"],
+    ["F", "E22"],
+    ["H", "E10"],
+  ]) {
+    state.set(id, { id, owner, rev: 1, status: "claimed" });
+  }
+  const waiting = () => teamPreview(snapshot).flow.uncovered.find((c) => c.id === "E26");
+  assert.deepEqual(waiting(), {
+    id: "E26",
+    preparing: true,
+    candidates: [
+      { actor: "E", claimed: "E21" },
+      { actor: "F", claimed: "E22" },
+      { actor: "H", claimed: "E10" },
+    ],
+  });
+  state.set("E26", {
+    id: "E26",
+    owner: "F",
+    status: "ready",
+    op: "reject",
+    preparing: true,
+    rev: 3,
+  });
+  assert.deepEqual(waiting().candidates, [{ actor: "F", claimed: "E22" }]);
+  state.set("E22", { id: "E22", owner: "F", status: "review", rev: 2 });
+  const offer = teamPreview(snapshot).suggested.F;
+  if (offer) assert.deepEqual(waiting().candidates, [{ actor: "F", suggested: offer.id }]);
+  else assert.equal(waiting(), undefined);
+});
+
+test("a mobile author gets the matching next slice while an independent review is running", () => {
+  const { snapshot, pass, state } = fixture();
+  for (const id of ["E25", "E15", "E16"]) pass(id);
+  const candidates = ["E26", "E27"].map((id) => plan.map.get(id));
+  const view = () =>
+    teamPreview({ ...snapshot, plan: { ...plan, ordered: candidates } }).parallel.suggested;
+  state.set("E21", { id: "E21", rev: 1, status: "claimed", owner: "E", preparing: true });
+  state.set("E10", { id: "E10", rev: 1, status: "claimed", owner: "H" });
+  state.set("E22", { id: "E22", rev: 2, status: "review", owner: "F", preparing: true });
+  assert.equal(view().F.id, "E27");
+  assert(!developmentHead(state.get("E22")));
+  state.set("E21", { id: "E21", rev: 2, status: "review", owner: "E", preparing: true });
+  assert.equal(view().E.id, "E26");
+  assert.equal(view().F.id, "E27");
+  state.set("E27", { id: "E27", rev: 1, status: "claimed", owner: "F", preparing: true });
+  state.set("E21", { id: "E21", rev: 3, status: "claimed", owner: "E", preparing: true });
+  state.delete("E10");
+  assert.equal(view().H.id, "E26");
+});
+
+test("a free specialist and a multi-role member can cover one full card and one slice", () => {
+  const { snapshot, state, pass } = fixture();
+  pass("A02");
+  for (const key of [...state.keys()]) {
+    if (!["A01", "A02", "C01", "C08"].includes(key)) state.delete(key);
+  }
+  const crew = new Map([
+    ["G", ["A", "C"]],
+    ["A", ["A"]],
+  ]);
+  const focus = ["A03", "C16"];
+  const isolated = { ...plan, ordered: focus.map((id) => plan.map.get(id)) };
+  const view = teamPreview({ ...snapshot, plan: isolated, members: crew });
+  assert.equal(view.suggested.A.id, "A03");
+  assert.equal(view.parallel.suggested.G.id, "C16");
+  assert.equal(next(isolated, state, "G", crew).parallel.suggested, "C16");
+  crew.delete("A");
+  const fewer = teamPreview({ ...snapshot, plan: isolated, members: crew });
+  assert.equal(fewer.suggested.G.id, "A03");
+  assert.deepEqual(fewer.parallel.suggested, {});
+});
+
+test("a matching predecessor can cover a file after the regular member gets a different full card", () => {
+  const { snapshot, state, pass } = fixture();
+  pass("C07");
+  pass("E05");
+  const crew = new Map([
+    ["E", ["E"]],
+    ["C", ["C"]],
+  ]);
+  const isolated = { ...plan, ordered: ["E06", "E32"].map((key) => plan.map.get(key)) };
+  const view = teamPreview({ ...snapshot, plan: isolated, members: crew });
+  assert.equal(view.suggested.E.id, "E06");
+  assert.equal(view.suggested.C.id, "E32");
+  assert.equal(next(isolated, state, "C", crew).continuation, "C07");
+});
+
+test("dependency impact separates shared ancestors from cards ready after just one approval", () => {
+  const { snapshot, pass, state } = fixture();
+  pass("A06");
+  state.set("A07", { id: "A07", owner: "G", status: "review", rev: 2 });
+  const before = teamPreview(snapshot);
+  const root = before.flow.bottlenecks.find((row) => row.id === "A07");
+  assert.deepEqual(root.waitingOnlyOnThis, ["A08"]);
+  assert.equal(root.affected, plan.cards.filter((c) => plan.ancestors.get(c.id).has("A07")).length);
+  assert.deepEqual(before.blocked, []);
+  assert.equal(before.flow.waiting, plan.cards.length - state.size - before.ready.length);
+  pass("A07");
+  const after = teamPreview(snapshot);
+  assert(after.ready.includes("A08"));
+  assert(!after.flow.bottlenecks.some((entry) => entry.id === "A07"));
+  assert.equal(after.flow.waiting, before.flow.waiting - 1);
 });
 
 test("independent review parks work without unlocking it, then the owner integrates on a new base", () => {

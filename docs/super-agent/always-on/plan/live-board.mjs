@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { handoff } from "./handoff.mjs";
 import { developmentHead, openLedger, teamPreview } from "./ledger.mjs";
+import { activePreparation, preparation } from "./parallel.mjs";
 import { loadPlan, root, taskName } from "./plan.mjs";
 
 const directory = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
@@ -11,6 +12,15 @@ const directory = execFileSync("git", ["rev-parse", "--path-format=absolute", "-
   encoding: "utf8",
 }).trim();
 const location = join(directory, "always-on-plan.sqlite");
+
+function taskStatus(team, row, id) {
+  if (row?.status === "accepted") return "accepted";
+  if (developmentHead(row)) return "pendingCI";
+  if (team.ready.includes(id)) return row?.prepared ? "integrate" : "ready";
+  if (row?.prepared) return "prepared";
+  if (team.parallel.ready.includes(id)) return "prepare";
+  return row?.status && row.status !== "ready" ? row.status : "waiting";
+}
 
 function boardData() {
   const db = openLedger(loadPlan(), location, { readOnly: true });
@@ -20,22 +30,20 @@ function boardData() {
     const team = teamPreview(snapshot);
     const tasks = plan.order.map((card) => {
       const row = state.get(card.id);
+      const slice = row?.preparing
+        ? activePreparation(plan, card, row)
+        : team.parallel.ready.includes(card.id)
+          ? preparation(plan, card)
+          : undefined;
       return {
         id: card.id,
         number: taskName(card),
         title: card.title,
         deps: card.deps,
+        ...(slice ? { preparation: { needs: slice.needs, scope: slice.scope } } : {}),
         owner: row?.op === "release" ? undefined : row?.owner,
-        status:
-          row?.status === "accepted"
-            ? "accepted"
-            : developmentHead(row)
-              ? "pendingCI"
-              : row?.prepared
-                ? "prepared"
-                : team.ready.includes(card.id)
-                  ? "ready"
-                  : (row?.status ?? "waiting"),
+        status: row?.preparing && !slice ? "refresh-plan" : taskStatus(team, row, card.id),
+        occupiedBy: team.attention.find((entry) => entry.id === card.id)?.occupiedBy,
         available: Boolean(developmentHead(row)),
         rev: row?.rev,
         at: row?.at,
@@ -43,19 +51,29 @@ function boardData() {
     });
     return {
       tasks,
+      flow: team.flow,
       agents: [...members].map(([id, roles]) => {
         const view = handoff(snapshot, id);
         return {
           id,
           roles,
-          suggested: view.suggested ?? view.parallel.suggested?.id,
+          suggested: view.suggested ?? view.parallel.suggested,
           depends: view.depends.map((dep) => dep.id),
           items: view.items
             .filter((item) => item.owner === id && item.action !== "await-ci")
-            .map(({ id, action, base, swarm }) => ({ id, action, base, inputs: swarm?.inputs })),
+            .map(({ id, action }) => ({ id, action })),
         };
       }),
-      totals: { total: team.total, accepted: team.accepted, pendingCI: team.pendingCI },
+      totals: {
+        total: team.total,
+        accepted: team.accepted,
+        pendingCI: team.pendingCI,
+        claimed: Object.keys(team.claimed).length,
+        inReview: team.inReview.length,
+        blocked: team.blocked.length,
+        ready: team.ready.length,
+        preparable: team.parallel.ready.length,
+      },
     };
   } finally {
     db.close();

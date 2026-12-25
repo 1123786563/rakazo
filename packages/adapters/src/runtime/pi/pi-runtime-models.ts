@@ -50,7 +50,7 @@ export function createRuntimeModels(): MutableModels {
     registerLocalProvider(applyPiModelCompatibility(piBuiltinModels())),
   );
 }
-function catalogModels(): Models {
+export function catalogModels(): Models {
   catalogModelsCache ??= createRuntimeModels();
   return catalogModelsCache;
 }

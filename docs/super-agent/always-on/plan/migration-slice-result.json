@@ -1,0 +1,67 @@
+{
+  "node": "26.15.1",
+  "server": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "revision": "1e5428fa79dffcab6263bb3d05889a59cc108422",
+  "inputs": {
+    "A04": "025a851b34bd1a92bcdb0424bb59f43b0dd39ba91439f6a83aa2ef53a63b2235",
+    "A05": "96815278e56bc18b989199fb6fdd358827649d7c79e15a6368b70da80cd44046",
+    "A06": "fe76aaeaffe375d9a0e5749f6cd63f06dddbc21b58a395efd3997704dd4979ae"
+  },
+  "baseline": "A03",
+  "control": {
+    "ids": ["A04", "A05", "A06"],
+    "tables": [
+      {
+        "name": "goal_journal",
+        "rls": true,
+        "policies": 2
+      },
+      {
+        "name": "goal_sources",
+        "rls": true,
+        "policies": 2
+      },
+      {
+        "name": "goal_timers",
+        "rls": true,
+        "policies": 2
+      }
+    ]
+  },
+  "candidate": {
+    "ids": ["A05"],
+    "tables": [
+      {
+        "name": "goal_sources",
+        "rls": true,
+        "policies": 2
+      }
+    ]
+  },
+  "missing": {
+    "ids": ["A06"],
+    "sqlState": "42P01",
+    "message": "relation \"goal_sources\" does not exist"
+  },
+  "integrated": {
+    "ids": ["A05", "A04", "A06"],
+    "tables": [
+      {
+        "name": "goal_journal",
+        "rls": true,
+        "policies": 2
+      },
+      {
+        "name": "goal_sources",
+        "rls": true,
+        "policies": 2
+      },
+      {
+        "name": "goal_timers",
+        "rls": true,
+        "policies": 2
+      }
+    ]
+  },
+  "residualTables": 0
+}

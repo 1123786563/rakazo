@@ -15,7 +15,13 @@ import {
   teamPreview,
   validateReview,
 } from "./ledger.mjs";
-import { preparation, preparationAncestors, preparationInputs } from "./parallel.mjs";
+import {
+  activePreparation,
+  preparation,
+  preparationAncestors,
+  preparationInputs,
+  workCard,
+} from "./parallel.mjs";
 import {
   bookPath,
   dir,
@@ -202,7 +208,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         rev: row.rev,
         base: row.base,
         head: row.proof.head,
-        files: card.files,
+        files: workCard(plan, card, row).files,
         command: card.command,
         regression: card.regression,
         regressionCommand: card.regressionSuite?.command,
@@ -230,34 +236,37 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     if (op === "check-changes") {
       const card = live(actor);
       const row = current(state, card.id);
-      verifyChanges(card, row);
+      const work = workCard(plan, card, row);
+      verifyChanges(work, row);
       return print({
         id: card.id,
         base: row.base,
         check:
-          row.preparing || row.preparedHead
-            ? "scope, Biome and new unreferenced exports"
-            : "scope and new unreferenced exports only",
+          row.preparing || row.preparedHead || work.required
+            ? "scope, max-file-lines, Biome and new unreferenced exports"
+            : "scope, max-file-lines and new unreferenced exports",
       });
     }
     if (op === "verify") {
       const card = live(actor);
-      return print(verify(card, root, pgOwner(card)));
+      return print(verify(workCard(plan, card, current(state, card.id)), root, pgOwner(card)));
     }
     if (op === "history") return print(db.history(live(actor).id));
     if (op === "list")
       return print(
         plan.order.map((c) => {
           const row = current(state, c.id);
-          const requires = missingDependencies(plan, state, c, row.preparing);
+          const stale = row.preparing && !activePreparation(plan, c, row);
+          const requires = missingDependencies(plan, state, c, row.preparing && !stale);
           return {
             ...info(c),
             rev: row.rev,
             owner: row.owner,
             reviewer: row.reviewer,
             requires,
-            status:
-              row.prepared && requires.length
+            status: stale
+              ? "refresh-plan"
+              : row.prepared && requires.length
                 ? "await-integration"
                 : requires.length
                   ? "waiting"
@@ -309,10 +318,11 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         "版本或状态已变化，请先读 history",
       );
       assert.equal(before.cardHash, hash(c.text), "任务规格与领取时不同");
+      const work = workCard(plan, c, before);
       request.proof = input(arg);
       if (op === "submit") {
         request.asyncReview = true;
-        verifyChanges(c, before);
+        verifyChanges(work, before);
         if (request.proof.base !== undefined)
           assert.equal(request.proof.base, before.base, "送验基线不符");
         if (request.proof.suite !== undefined)
@@ -326,9 +336,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       }
       const committed =
         op !== "submit" || request.proof.head !== undefined
-          ? verifyRevision(c, { ...request.proof, base: before.base })
+          ? verifyRevision(work, { ...request.proof, base: before.base })
           : null;
-      request.run = verify(c, root, pgOwner(c));
+      request.run = verify(work, root, pgOwner(c));
       if (committed) {
         assert.equal(request.run.files, committed, "复验前后文件不一致");
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
@@ -351,10 +361,24 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       request.reviewer = arg;
       const integrating = op === "claim" && (before.preparing || before.prepared);
       if (integrating || (op === "prepare" && !before.preparing)) {
+        const slice = workCard(plan, c, { preparing: true });
+        const added = [...slice.scope.filter((s) => s.add).map((s) => s.file), slice.test];
         assert(
-          !git(root, "ls-tree", "--name-only", request.base, "--", ...c.files),
+          !git(root, "ls-tree", "--name-only", request.base, "--", ...added),
           "须使用未包含预做文件的干净新基线，领取后再移植改动",
         );
+        for (const s of slice.scope) {
+          if (s.add) continue;
+          assert(
+            git(root, "ls-tree", "--name-only", request.base, "--", s.file),
+            "缺少已有文件 " + s.file,
+          );
+          if (integrating)
+            assert(
+              !git(root, "diff", "--name-only", before.base, request.base, "--", s.file),
+              "预做基线文件已变，请核实上游改动 " + s.file,
+            );
+        }
       }
       if (!integrating && before.base && before.status === "ready" && before.op !== "release") {
         assert.equal(

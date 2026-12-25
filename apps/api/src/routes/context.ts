@@ -59,6 +59,7 @@ import {
   appContract,
   canonicalPiProviderId,
   hasLab,
+  isRoutingModelRole,
   modelSupportsRole,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@rakazo/contracts";
@@ -506,6 +507,12 @@ export function createRouterContext(deps: RouterDeps) {
     mode: CatalogMode,
     reads?: CatalogReads,
   ): Promise<ModelCatalogEntry[]> => {
+    // Routing is opt-in on a personal decision connection. Chat, CLI and funded models
+    // must not become implicit destinations for the member's messages.
+    if (isRoutingModelRole(role))
+      return decisionModelCatalog().filter((entry) =>
+        modelProviderAllowed(modelProviderAllowlist(), entry.provider),
+      );
     const catalog = await chatCatalog(actor, mode, role, reads);
     return withServingConnections(
       actor,
@@ -595,6 +602,13 @@ export function createRouterContext(deps: RouterDeps) {
         (entry) =>
           entry.provider === canonicalPiProviderId(choice.provider) && entry.id === choice.modelId,
       );
+      if (
+        isRoutingModelRole(role) &&
+        (!entry || !choice.credentialId || choice.creditOfferingId || choice.thinkingLevel)
+      )
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Choose a decision model on a personal connection",
+        });
       if (choice.creditOfferingId) {
         if (
           !deps.billing?.modelCreditsEnabled ||

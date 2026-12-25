@@ -84,6 +84,10 @@ try {
     copy(join(lab, name));
   for (const c of plan.cards) copy(join(lab, "../08-tasks", bookPath(c)));
   copy("scripts/checks/no-unreferenced-exports.mjs");
+  copy("scripts/checks/ratchets.mjs");
+  copy("scripts/checks/file-kinds.mjs");
+  copy("scripts/checks/ratchets/max-file-lines.mjs");
+  copy("scripts/checks/ratchets/max-file-lines.baseline.json");
   copy("biome.jsonc");
   for (const file of readdirSync(join(root, "scripts/biome")))
     if (file.endsWith(".grit")) copy("scripts/biome/" + file);
@@ -112,6 +116,18 @@ try {
   git("add", "--", ".");
   git("-c", "commit.gpgSign=false", "commit", "-qm", "Minimal source baseline");
   const base = git("rev-parse", "HEAD");
+  const watch = plan.map.get("B16");
+  const watchSource = readFileSync(join(cwd, watch.path), "utf8");
+  const module = watch.scope.find((entry) => entry.add).file;
+  put(watch.test, "export {};\n");
+  put(module, "// split\n".repeat(77));
+  put(watch.path, "// existing\n".repeat(1072));
+  assert.throws(() => verifyChanges(watch, { base }, cwd), /max-file-lines/);
+  put(watch.path, "// existing\n".repeat(998));
+  verifyChanges(watch, { base }, cwd);
+  put(watch.path, watchSource);
+  rmSync(join(cwd, module));
+  rmSync(join(cwd, watch.test));
   // A test-only card used to pass scope checks even with a formatting error.
   const testOnly = plan.map.get("D27");
   mkdirSync(dirname(join(cwd, testOnly.test)), { recursive: true });
@@ -412,6 +428,7 @@ it("rejects a different cap or thread",()=>{
         },
         plan: plan.stamp,
         synthetic: true,
+        fileLines: { refused: 1072, allowed: [998, 77] },
         scopedLint: {
           scopeOnlyAccepted: true,
           preparationRejected: true,

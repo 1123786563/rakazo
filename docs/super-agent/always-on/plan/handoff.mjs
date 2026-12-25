@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { developmentHead, next } from "./ledger.mjs";
-import { preparation } from "./parallel.mjs";
+import { activePreparation, preparation } from "./parallel.mjs";
 import { hash, taskName } from "./plan.mjs";
 
 export function handoff({ plan, state, members }, actor) {
@@ -35,20 +35,22 @@ export function handoff({ plan, state, members }, actor) {
               ? "reclaim"
               : "implement";
     if (action === "implement" && row.owner !== actor) continue;
+    const slice = row.preparing ? activePreparation(plan, card, row) : undefined;
+    const stale = row.preparing && !slice;
     items.push({
       id: card.id,
       number: taskName(card),
-      ...(action === "implement"
+      ...(action === "implement" && !stale
         ? {
             swarm: {
               skill: "$swarm",
-              files: card.files,
-              ...(row.preparing ? { scope: preparation(plan, card).scope } : {}),
+              files: slice?.files ?? card.files,
+              ...(slice ? { scope: slice.scope } : {}),
               inputs: row.inputs,
             },
           }
         : {}),
-      action,
+      action: stale ? "refresh-plan" : action,
       rev: row.rev,
       owner: row.owner,
       reviewer: row.reviewer,
@@ -71,6 +73,7 @@ export function handoff({ plan, state, members }, actor) {
         id,
         rev: state.get(id)?.rev ?? 0,
         scope: slice.scope,
+        files: slice.files,
         prerequisites: slice.needs.map(prerequisite),
         integration: card.deps,
       };

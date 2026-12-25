@@ -11,6 +11,7 @@ import {
   canAddModelRoleChoice,
   canonicalPiProviderId,
   modelRoleChoiceKey,
+  ROUTING_MODEL_ROLES,
   ThinkingLevelSchema,
 } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
@@ -143,6 +144,24 @@ export async function mediaModelPrimaries(
   return { main: primary("main"), image: primary("image"), video: primary("video") };
 }
 
+/** Read both opt-in roles together. A hidden primary must not promote a different provider. */
+export async function routingModelSettings(
+  prisma: RoleClient & Pick<PrismaClient, "spaceSettingOverride">,
+  scope: Scope,
+) {
+  const target = await modelRoleTarget(prisma, scope);
+  const { table, owner } = roleRows(prisma, target);
+  const rows = await table.findMany({
+    where: { ...owner, ...visibleChoices(target), role: { in: [...ROUTING_MODEL_ROLES] } },
+    orderBy: [{ position: "asc" }],
+    select: storedChoice,
+  });
+  return {
+    intent: roleSettings(rows.filter((row) => row.role === "intent")),
+    toolRouting: roleSettings(rows.filter((row) => row.role === "toolRouting")),
+  };
+}
+
 /** The member's own ordered models for a purpose; empty when the deployment's defaults apply. */
 export async function getModelRole(
   prisma: RoleClient,
@@ -162,6 +181,10 @@ async function readModelRole(
     orderBy: [{ position: "asc" }],
     select: storedChoice,
   });
+  return roleSettings(rows);
+}
+
+function roleSettings(rows: StoredChoice[]): ModelRoleSettings {
   const primary = rows.find((row) => row.position === 0);
   return {
     primary: primary ? roleChoice(primary) : null,

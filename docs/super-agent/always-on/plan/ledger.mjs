@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
-import { preparation, preparationAncestors, preparationInputs } from "./parallel.mjs";
+import {
+  activePreparation,
+  preparation,
+  preparationAncestors,
+  preparationHash,
+  preparationInputs,
+} from "./parallel.mjs";
 import { compile, extend, hash, isDeveloper, lanes, preflight, reviewer } from "./plan.mjs";
 import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
 
@@ -52,24 +58,25 @@ function assignments(plan, state, members) {
     (c) => current(state, c.id).status === "ready" && !missingDependencies(plan, state, c).length,
   );
   ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
-  const picks = matchCards(ready, free, minutes, reserved);
+  const normal = matchCards(ready, free, minutes, reserved);
+  const assigned = new Set(normal.values());
   const continuations = new Map();
-  // Only continue the direct predecessor's files when every regular owner is busy.
+  // Only offer a continuation if ordinary matching could not cover this card.
+  const pinned = new Map(reserved);
   for (const c of ready) {
-    if (state.has(c.id) || [...free.values()].some((roles) => roles.includes(c.lane))) continue;
+    if (state.has(c.id) || assigned.has(c)) continue;
     for (const id of c.deps) {
       const author = state.get(id).owner;
-      if (!free.has(author) || picks.has(author) || author === reviewer[c.lane]) continue;
+      if (!free.has(author) || normal.has(author) || author === reviewer[c.lane]) continue;
       const previous = own(plan, id);
       if (previous.test !== c.test || !c.files.every((file) => previous.files.includes(file)))
         continue;
-      picks.set(author, c);
+      normal.set(author, c);
+      pinned.set(c.id, author);
       continuations.set(author, id);
       break;
     }
   }
-  // Assign independent work only after the normal queue (including retries) has its seats.
-  const spare = new Map([...free].filter(([actor]) => !picks.has(actor)));
   const parallel = plan.ordered.filter((c) => {
     const row = current(state, c.id);
     return (
@@ -81,15 +88,72 @@ function assignments(plan, state, members) {
       !missingDependencies(plan, state, c, true).length
     );
   });
-  parallel.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
+  // Familiarity affects order only. No unreviewed output becomes an input.
+  const slices = new Map();
+  for (const card of parallel) {
+    const previous = card.deps
+      .map((id) => state.get(id))
+      .find(
+        (row) =>
+          (row?.prepared || (row?.preparing && row.status === "review")) &&
+          free.get(row.owner)?.includes(card.lane) &&
+          !normal.has(row.owner),
+      );
+    slices.set(card, previous?.owner);
+  }
+  parallel.sort(
+    (a, b) =>
+      Number(reserved.has(b.id)) - Number(reserved.has(a.id)) ||
+      Number(Boolean(slices.get(b))) - Number(Boolean(slices.get(a))),
+  );
+  // An augmenting path may move a normal card to a specialist, never drop it for a slice.
+  const picks = new Map();
+  const parallelPicks = new Map();
+  for (const [actor, c] of matchCards([...ready, ...parallel], free, minutes, pinned, slices)) {
+    (slices.has(c) ? parallelPicks : picks).set(actor, c);
+  }
   return {
     ready,
     reserved,
     picks,
     continuations,
     parallel,
-    parallelPicks: matchCards(parallel, spare, minutes, reserved),
+    parallelPicks,
   };
+}
+
+// Count each waiting card once per unresolved root, even across diamond dependencies.
+function dependencyFlow(plan, state) {
+  const missing = new Map(plan.order.map((c) => [c.id, missingDependencies(plan, state, c)]));
+  const roots = new Map();
+  let waiting = 0;
+  for (const [id, deps] of missing) {
+    if (!deps.length || current(state, id).status !== "ready") continue;
+    waiting++;
+    for (const key of deps) {
+      if (missing.get(key).length) continue;
+      const row = current(state, key);
+      if (!roots.has(key)) {
+        roots.set(key, {
+          id: key,
+          status: developmentHead(row) ? "stale" : row.status,
+          owner: row.op === "release" ? undefined : row.owner,
+          affected: 0,
+          waitingOnlyOnThis: [],
+        });
+      }
+      const gate = roots.get(key);
+      gate.affected++;
+      if (deps.length === 1 && own(plan, id).deps.includes(key)) gate.waitingOnlyOnThis.push(id);
+    }
+  }
+  const bottlenecks = [...roots.values()].sort(
+    (a, b) =>
+      b.affected - a.affected ||
+      b.waitingOnlyOnThis.length - a.waitingOnlyOnThis.length ||
+      a.id.localeCompare(b.id),
+  );
+  return { waiting, bottlenecks };
 }
 
 export function teamPreview({ plan, state, members }) {
@@ -111,10 +175,33 @@ export function teamPreview({ plan, state, members }) {
   const claimed = Object.fromEntries(
     rows.filter((r) => r.status === "claimed").map((r) => [r.owner, r.id]),
   );
+  const flow = dependencyFlow(plan, state);
+  const offers = new Map([...live.picks, ...live.parallelPicks]);
+  const covered = new Set(offers.values());
+  const uncovered = [...live.ready, ...live.parallel]
+    .filter((card) => !covered.has(card))
+    .map((card) => {
+      const reserved = live.reserved.get(card.id);
+      const candidates = [...members]
+        .filter(([actor, roles]) => (reserved ? actor === reserved : roles.includes(card.lane)))
+        .map(([actor]) => ({
+          actor,
+          ...(claimed[actor] ? { claimed: claimed[actor] } : {}),
+          ...(offers.has(actor) ? { suggested: offers.get(actor).id } : {}),
+        }));
+      return { id: card.id, preparing: live.parallel.includes(card), candidates };
+    });
+  const refresh = new Set(
+    rows
+      .filter((r) => r.preparing && !activePreparation(plan, own(plan, r.id), r))
+      .map((r) => r.id),
+  );
+  const free = [...members.keys()].filter((actor) => !Object.hasOwn(claimed, actor));
   const attention = rows
     .filter(
       (r) =>
         r.status === "blocked" ||
+        refresh.has(r.id) ||
         (live.reserved.has(r.id) && !r.prepared) ||
         (r.status === "review" && !r.local),
     )
@@ -127,15 +214,12 @@ export function teamPreview({ plan, state, members }) {
       status,
       op,
       sinceUTC: at,
-      occupiedBy: claimed[owner],
+      occupiedBy: claimed[owner] === id ? undefined : claimed[owner],
+      ...(refresh.has(id) ? { refreshPlan: true } : {}),
       ...(preparing ? { preparing: true } : {}),
       waitingOnlyOnThis: preparing
         ? []
-        : plan.children.get(id).filter((child) => {
-            if (current(state, child).status !== "ready") return false;
-            const missing = missingDependencies(plan, state, own(plan, child));
-            return missing.length === 1 && missing[0] === id;
-          }),
+        : (flow.bottlenecks.find((item) => item.id === id)?.waitingOnlyOnThis ?? []),
     }));
   return {
     token: hash(
@@ -150,6 +234,12 @@ export function teamPreview({ plan, state, members }) {
     total: plan.cards.length,
     registered: Object.fromEntries(members),
     claimed,
+    flow: {
+      ...flow,
+      uncovered,
+      free,
+      unassigned: free.filter((actor) => !offers.has(actor)),
+    },
     attention,
     blocked: rows.filter((r) => r.status === "blocked").map((r) => r.id),
     inReview: rows.filter((r) => r.status === "review" && !r.local).map((r) => r.id),
@@ -185,6 +275,7 @@ export function remainingWork({ plan, state, members }) {
   for (const row of state.values()) {
     if (
       row.status === "blocked" ||
+      (row.preparing && !activePreparation(plan, own(plan, row.id), row)) ||
       (row.status !== "ready" &&
         missingDependencies(plan, state, own(plan, row.id), row.preparing).length) ||
       (row.status !== "ready" &&
@@ -330,7 +421,7 @@ export function transition(plan, state, request, members = initialMembers()) {
   if (["submit", "review-local", "accept"].includes(op)) {
     if (preparing) {
       assert(op !== "accept", "预做不能正式验收");
-      assert.deepEqual(Object.keys(prev.inputs), preparationInputs(plan, card), "预做输入范围变化");
+      assert(activePreparation(plan, card, prev), "预做范围已失效，请核对规则后重新领取");
     }
     assert(!missingDependencies(plan, state, card, preparing).length, "前置已退回或提交变化");
     for (const key of preparing ? preparationAncestors(plan, card) : plan.ancestors.get(id)) {
@@ -354,7 +445,15 @@ export function transition(plan, state, request, members = initialMembers()) {
     op,
     rev: rev + 1,
     cardHash,
-    ...(preparing ? { preparing: true } : {}),
+    ...(preparing
+      ? {
+          preparing: true,
+          preparationHash:
+            claiming || op === "submit"
+              ? preparationHash(preparation(plan, card))
+              : prev.preparationHash,
+        }
+      : {}),
     ...(preparedHead ? { preparedHead } : {}),
     inputs: claiming
       ? Object.fromEntries(
@@ -463,6 +562,7 @@ export function transition(plan, state, request, members = initialMembers()) {
           return {
             ...event,
             preparing: undefined,
+            preparationHash: undefined,
             status: "ready",
             reviewer: prev.fallback,
             prepared: proof,

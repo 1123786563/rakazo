@@ -7,23 +7,13 @@
   "stage": "G0",
   "mechanism": "M05",
   "journey": "J01",
-  "costs": [
-    10,
-    15,
-    25,
-    10,
-    10
-  ],
-  "deps": [
-    "A01"
-  ],
+  "costs": [10, 15, 25, 10, 10],
+  "deps": ["A01"],
   "symbol": "exports",
   "path": "packages/core/package.json",
   "line": 343,
   "evidence": "commands",
-  "writes": [
-    "=packages/core/package.json"
-  ],
+  "writes": ["=packages/core/package.json"],
   "test": "packages/core/src/node/goal-intent-entry.test.ts",
   "deliver": "通过 Node 专用子路径公开 A01 的规范化函数，供 A18 接入。",
   "good": "通过公开子路径导入的函数与 A01 实现引用相同。",

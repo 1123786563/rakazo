@@ -11,8 +11,9 @@ import type {
 import {
   canAddModelRoleChoice,
   canMoveModelRoleRow,
-  connectedBackupOptions,
+  connectedRoleOptions,
   filterRoleConnectProviders,
+  isRoutingModelRole,
   MAX_MODEL_BACKUPS,
   modelConnectionNames,
   modelRoleChoiceKey,
@@ -160,7 +161,7 @@ export function ModelRoleSettings({
     // Approval includes decision models. Computer can use the main catalogue without
     // the main-only CLI setup entries or models that explicitly lack image input.
     const catalogInput = {
-      role: role === "approval" ? "approval" : "main",
+      role: role === "computer" ? "main" : role,
       expectedUserId: userId,
     } as const;
     const catalogQuery = {
@@ -229,7 +230,7 @@ export function ModelRoleSettings({
     catalogEntryFor(state.catalog, choice.provider, choice.modelId);
   const localizedCatalog = state.catalog.map(localizeModelEntry);
   const toRoleOption = (
-    choice: ReturnType<typeof connectedBackupOptions>[number],
+    choice: ReturnType<typeof connectedRoleOptions>[number],
   ): RoleModelOption => ({
     ...(entryFor(choice) ?? {
       provider: choice.provider,
@@ -243,15 +244,12 @@ export function ModelRoleSettings({
   });
   // Grouped by the connection that runs them. Personal CLI connections can only run as the main
   // primary model, never as backups or other roles.
-  const options: RoleModelOption[] = connectedBackupOptions(
-    localizedCatalog,
-    credentials,
-    role === "computer",
-    false,
-  ).map(toRoleOption);
+  const options: RoleModelOption[] = connectedRoleOptions(localizedCatalog, credentials, role).map(
+    toRoleOption,
+  );
   const cliPrimaryOptions: RoleModelOption[] =
     role === "main"
-      ? connectedBackupOptions(localizedCatalog, credentials, false, true)
+      ? connectedRoleOptions(localizedCatalog, credentials, role, true)
           .filter(
             (choice) =>
               !options.some(
@@ -297,8 +295,13 @@ export function ModelRoleSettings({
     credentialId: organizationChoiceKey(connection.id),
   }));
   const primaryOptions = [...options, ...cliPrimaryOptions, ...organizationOptions];
-  const backupProviders = filterRoleConnectProviders(providers, state.catalog, false);
-  const primaryProviders = filterRoleConnectProviders(providers, state.catalog, role === "main");
+  const backupProviders = filterRoleConnectProviders(providers, state.catalog, false, role);
+  const primaryProviders = filterRoleConnectProviders(
+    providers,
+    state.catalog,
+    role === "main",
+    role,
+  );
   const selectOrganization = useSave({
     failed: t`Could not save organization model`,
     save: (id: string | null, client) => client.models.organizationConnections.select({ id }),
@@ -582,8 +585,8 @@ export function ModelRoleSettings({
                 }
                 current={choice}
                 defaultOption={
-                  isPrimary && role !== "main" && deployment
-                    ? { label: modelLabel(deployment), included: settings?.deploymentIncluded }
+                  isPrimary && role !== "main" && (deployment || isRoutingModelRole(role))
+                    ? { label: defaultName, included: settings?.deploymentIncluded }
                     : undefined
                 }
                 providers={isPrimary ? primaryProviders : backupProviders}

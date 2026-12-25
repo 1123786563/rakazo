@@ -1,7 +1,11 @@
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import type { MediaModelsView, ModelCatalogEntry, ModelRoleView } from "@rakazo/contracts";
-import { organizationModelProviders, providerDisplayName } from "@rakazo/contracts";
+import {
+  organizationModelProviders,
+  providerDisplayName,
+  ROUTING_MODEL_ROLES,
+} from "@rakazo/contracts";
 import { moreModelsSectionState, popularModelProvidersFirst } from "@rakazo/core";
 
 export function localizeModelEntry<
@@ -60,10 +64,21 @@ export function moreModelsSection(
     hasImageModels: Boolean(media?.image.options.length),
     hasVideoModels: Boolean(media?.video.options.length),
   });
-  const labels = { computer: t`Computer-use`, image: t`Image`, video: t`Video` };
+  const labels = {
+    intent: t`Intent classification`,
+    toolRouting: t`Tool routing`,
+    computer: t`Computer-use`,
+    image: t`Image`,
+    video: t`Video`,
+  };
   return {
     mainSeesImages,
     hasMoreModels,
+    routingSections: ROUTING_MODEL_ROLES.map((role) => ({
+      role,
+      title: labels[role],
+      defaultLabel: t`Use main model`,
+    })),
     moreModelSummary: roles.map((role) => labels[role]).join(", "),
   };
 }

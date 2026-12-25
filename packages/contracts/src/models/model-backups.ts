@@ -1,7 +1,8 @@
 import type { ModelBackupChoice, ModelCatalogEntry, ModelCredential } from "./model-connections.js";
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from "./model-connections.js";
 import { canonicalPiProviderId } from "./model-provider.js";
-import type { ModelRoleChoice } from "./model-roles.js";
+import type { ModelRole, ModelRoleChoice } from "./model-roles.js";
+import { isRoutingModelRole } from "./model-roles.js";
 
 export function compatibleModelLabel(
   labels: Readonly<Record<string, string>> | undefined,
@@ -380,11 +381,44 @@ export function connectedBackupOptions(
   return options;
 }
 
+/** Connection-defined chat models are never classifiers, even on a compatible server. */
+export function connectedRoleOptions(
+  catalog: ModelCatalogEntry[],
+  credentials: ModelCredential[],
+  role: ModelRole,
+  includeCli = false,
+) {
+  if (isRoutingModelRole(role)) {
+    const classifiers = catalog.filter(
+      (entry) => entry.protocol === "decisions" && !entry.creditOfferingId,
+    );
+    const providers = new Set(classifiers.map((entry) => entry.provider));
+    return connectedBackupOptions(
+      classifiers,
+      credentials.filter((row) => providers.has(row.provider)),
+    ).filter((entry) => entry.credentialId);
+  }
+  return connectedBackupOptions(
+    catalog,
+    credentials,
+    role === "computer",
+    role === "main" && includeCli,
+  );
+}
+
 export function filterRoleConnectProviders<T extends { id: string; auth?: string }>(
   providers: readonly T[],
   catalog: readonly ModelCatalogEntry[],
   includeCli: boolean,
+  role: ModelRole,
 ): T[] {
+  if (isRoutingModelRole(role))
+    return providers.filter((row) =>
+      catalog.some(
+        (entry) =>
+          entry.protocol === "decisions" && !entry.creditOfferingId && entry.provider === row.id,
+      ),
+    );
   if (includeCli) return [...providers];
   const cliProviders = new Set(
     catalog.filter((entry) => entry.auth === "cli").map((entry) => entry.provider),

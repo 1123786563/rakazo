@@ -1,5 +1,94 @@
-// Explicit offline slices. Original deps and card hashes still govern integration and acceptance.
+import { isDeepStrictEqual } from "node:util";
+import { hash } from "./plan.mjs";
+
+// Original dependencies and card hashes still govern integration and acceptance.
 const slices = new Map([
+  [
+    "A09",
+    [
+      ["A07"],
+      "只新增本卡迁移和 PostgreSQL 测试，用已审核的真实批次验证步骤追加、重复与错配。A08 通过后再改共享模型与权限登记。",
+      "migration",
+    ],
+  ],
+  [
+    "A10",
+    [
+      ["A07"],
+      "只新增本卡迁移和 PostgreSQL 测试，用真实批次与效果记录验证审批关联、错配和重放。A09 通过后再改共享模型与权限登记。",
+      "migration",
+    ],
+  ],
+  [
+    "A11",
+    [
+      ["A06"],
+      "只新增本卡迁移和 PostgreSQL 测试，在既有目标与计时器基线上验证窗口端点、金额和币种。A10 通过后再改共享模型与权限登记。",
+      "migration",
+    ],
+  ],
+  [
+    "A13",
+    [
+      ["A10"],
+      "只新增本卡迁移和 PostgreSQL 测试，用真实动作验证交付去重与收件者隔离。A12 通过后再改共享模型与权限登记。",
+      "migration",
+    ],
+  ],
+  [
+    "C16",
+    [
+      ["C08"],
+      "只按批内输入和卡内凭据样本验证下一步、失效引用与 UTF-8 字节预算。C10、C14 通过后用真实检查点和回执复验，不从摘要恢复执行权。",
+    ],
+  ],
+  [
+    "D26",
+    [
+      ["C05"],
+      "只用既有日志入口和合成事件核对计数、有限标签与敏感字段过滤。C13 通过后核对真实结果码与接管路径。",
+    ],
+  ],
+  [
+    "B16",
+    [
+      ["B02", "B05", "C07"],
+      "只新增 goal-watch.ts 和 goal-watch.test.ts，验证基线、168 次等值、不可读、换绑与变化判定。保持 routine-watch.ts 不变。B15 通过后再接入真实检查入口并复跑行数检查。",
+      "module",
+    ],
+  ],
+  [
+    "E21",
+    [
+      ["E15", "E05"],
+      "只新增 Web GoalList 组件及测试，用已授权投影验证顺序、能力关闭和选择。E13 通过后再接入活动列表与查询更新，复验 Web 和桌面宿主。",
+      "module",
+    ],
+  ],
+  [
+    "E22",
+    [
+      ["E16", "E05"],
+      "只新增原生 GoalList 组件及测试，用已授权投影验证选择和切换账号。E13 通过后再改首页并复验真实导航与回前台。",
+      "module",
+    ],
+  ],
+  [
+    "E26",
+    [
+      ["E15", "E05", "E25"],
+      "只新增 Web GoalControls 和测试。用真实投影与共享命令策略验证取消、重复点击与版本过期时的回读，不发请求。E21 完整通过后再改 GoalList，复验 Web 与桌面交互。",
+      "module",
+    ],
+  ],
+  [
+    "E27",
+    [
+      ["E16", "E05", "E25"],
+      "只新增手机 GoalControls 和测试。用真实投影与共享命令策略验证取消、换账号和撤权后的旧菜单，不发请求。E22 完整通过后再改 GoalList，复验原生交互及回前台。",
+      "module",
+    ],
+  ],
   ["D27", [["D03"], "在 D03 的真实检索入口跑固定样本和过滤顺序反例。D04 接入后复验授权上下文。"]],
   [
     "B35",
@@ -23,19 +112,64 @@ const slices = new Map([
 
 export function preparation(plan, c) {
   const entry = slices.get(c.id);
-  if (!entry || c.pg || c.existingTest || c.regression || c.extension) return;
-  const [needs, scope] = entry;
+  if (!entry || c.existingTest || c.regression || c.extension) return;
+  const [needs, scope, kind] = entry;
+  if (Boolean(c.pg) !== (kind === "migration")) return;
   if (!needs.every((key) => plan.ancestors.get(c.id).has(key))) return;
+  const selected = c.scope.filter((s) => s.add);
+  if (kind === "migration") {
+    if (
+      selected.length !== 1 ||
+      !/^packages\/db\/prisma\/migrations\/[0-9]+_goal_[a-z_]+\/migration\.sql$/.test(
+        selected[0].file,
+      ) ||
+      !c.test.endsWith(".postgres.test.ts")
+    )
+      return;
+  } else if (kind === "module") {
+    if (selected.length !== 1 || selected[0].file !== c.test.replace(/\.test\.(tsx?)$/, ".$1"))
+      return;
+  } else if (
+    selected.length !== c.scope.length ||
+    !c.files.every((file) => file.startsWith("packages/"))
+  )
+    return;
+  const files = [...selected.map((s) => s.file), c.test];
   if (
-    !c.scope.every((s) => s.add) ||
-    !c.files.every(
-      (file) =>
-        file.startsWith("packages/") &&
-        plan.writes.get(file).every((key) => key === c.id || plan.ancestors.get(key).has(c.id)),
+    !files.every((file) =>
+      plan.writes.get(file)?.every((key) => key === c.id || plan.ancestors.get(key).has(c.id)),
     )
   )
     return;
-  return { needs, scope };
+  return { needs, scope, files };
+}
+
+export const preparationHash = (slice) => slice && hash(JSON.stringify(slice));
+
+// Older claims pin only the input commits. New ones also pin the files and scope.
+export function activePreparation(plan, card, row) {
+  const slice = preparation(plan, card);
+  if (!slice) return;
+  if (row.preparationHash && row.preparationHash !== preparationHash(slice)) return;
+  if (row.inputs && !isDeepStrictEqual(Object.keys(row.inputs), slice.needs)) return;
+  return slice;
+}
+
+// Every command that reads or validates a patch must agree on the exact same file set.
+export function workCard(plan, card, row) {
+  if (!row.preparing) {
+    // A retry after rejection may be a full claim even without a reviewed slice.
+    const subset = preparation(plan, card);
+    if (!row.preparedHead && (!subset || subset.files.length === card.files.length)) return card;
+    return { ...card, required: card.scope.map((s) => s.file) };
+  }
+  const slice = activePreparation(plan, card, row);
+  if (!slice) throw Error(card.id + " 预做范围已失效");
+  return {
+    ...card,
+    files: slice.files,
+    scope: card.scope.filter((s) => slice.files.includes(s.file)),
+  };
 }
 
 export function preparationInputs(plan, card) {

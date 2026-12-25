@@ -364,7 +364,10 @@ export default function Models() {
     me?.needsModel || me?.starterCredits,
     credentials.length,
   );
-  const { mainSeesImages, hasMoreModels, moreModelSummary } = moreModelsSection(mainRole, media);
+  const { mainSeesImages, hasMoreModels, moreModelSummary, routingSections } = moreModelsSection(
+    mainRole,
+    media,
+  );
   const hasOrganizationModels = (organizationModels?.connections.length ?? 0) > 0;
   const shared = {
     credentials,
@@ -514,6 +517,17 @@ export default function Models() {
                   />
                 </SettingsGroup>
                 {moreModelsOpen && mainSeesImages ? computerModelSection : null}
+                {moreModelsOpen
+                  ? routingSections.map(({ role, title, defaultLabel }) => (
+                      <ModelRoleSettings
+                        {...shared}
+                        key={role}
+                        modelRole={role}
+                        title={title}
+                        defaultLabel={defaultLabel}
+                      />
+                    ))
+                  : null}
               </>
             ) : null}
             {media ? (

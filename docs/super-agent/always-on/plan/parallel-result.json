@@ -1,10 +1,10 @@
 {
   "environment": {
-    "node": "26.13.1",
+    "node": "26.15.1",
     "platform": "darwin",
     "arch": "arm64"
   },
-  "plan": "7eded2419a88fd2c9f23606f6183bf795e49705b837a72e3d435a58189d80b2b",
+  "plan": "56eb2338b6af7fa7009c334f4c4313b5b592860f82b2d4fb89750631a0c4d746",
   "total": 179,
   "inputs": {
     "A": "A01 A02 A16 A17",
@@ -27,13 +27,17 @@
     "suggested": {}
   },
   "candidate": {
-    "ready": ["D15", "D21", "C29", "C31", "D12", "D27", "B35"],
+    "ready": ["C16", "D15", "D21", "C29", "C31", "D12", "D26", "D27", "B35"],
     "suggested": {
-      "I": {
+      "C": {
+        "id": "C16",
+        "rev": 0
+      },
+      "D": {
         "id": "D15",
         "rev": 0
       },
-      "H": {
+      "I": {
         "id": "D21",
         "rev": 0
       },
@@ -41,15 +45,11 @@
         "id": "C29",
         "rev": 0
       },
-      "C": {
-        "id": "C31",
-        "rev": 0
-      },
-      "D": {
+      "H": {
         "id": "D12",
         "rev": 0
       },
-      "J": {
+      "B": {
         "id": "B35",
         "rev": 0
       }
@@ -57,19 +57,19 @@
     "active": [],
     "prepared": []
   },
-  "claimed": ["D15", "D21", "C29", "C31", "D12", "B35"],
-  "remaining": ["D27"],
+  "claimed": ["C16", "D15", "D21", "C29", "D12", "B35"],
+  "remaining": ["C31", "D26", "D27"],
   "pendingCI": 48,
   "accepted": 0,
   "afterBothReviewed": {
     "ready": ["A06", "B05", "E15", "E16"],
     "suggested": {
-      "A": {
-        "id": "A06",
+      "J": {
+        "id": "B05",
         "rev": 0
       },
-      "B": {
-        "id": "B05",
+      "A": {
+        "id": "A06",
         "rev": 0
       },
       "F": {
@@ -80,6 +80,193 @@
         "id": "E16",
         "rev": 0
       }
+    }
+  },
+  "batchCheckpoint": {
+    "total": 181,
+    "inputs": {
+      "A": "A01 A02 A16 A17 X0181",
+      "B": "B01 B02 B03 B04 B06 B07 B08 B19 B21 B29",
+      "C": "C01 C02 C03 C04 C05 C06 C07 C08 E32",
+      "D": "D01 D02 D03 D06 D13 D23",
+      "E": "E01 E02 E03 E04 E05 E06 E25",
+      "F": "E08 E09 E15 E28 E30",
+      "G": "A03 A15 A18 X0178",
+      "H": "D05 E07 E14 E16 X0180",
+      "I": "B05 X0176 X0179",
+      "J": "A04 A05 A06 X0177"
+    },
+    "pending": {
+      "A": "A19",
+      "G": "A07",
+      "H": "E29"
+    },
+    "claimed": {
+      "J": "A22",
+      "I": "B13",
+      "H": "E10"
+    },
+    "prior": {
+      "B35": "B",
+      "C29": "G",
+      "C31": "C",
+      "D12": "I",
+      "D15": "I",
+      "D21": "H",
+      "D27": "D"
+    },
+    "control": [],
+    "flow": {
+      "waiting": 117,
+      "bottlenecks": [
+        {
+          "id": "A07",
+          "status": "review",
+          "owner": "G",
+          "affected": 114,
+          "waitingOnlyOnThis": ["A08"]
+        },
+        {
+          "id": "A22",
+          "status": "claimed",
+          "owner": "J",
+          "affected": 46,
+          "waitingOnlyOnThis": []
+        },
+        {
+          "id": "A19",
+          "status": "review",
+          "owner": "A",
+          "affected": 44,
+          "waitingOnlyOnThis": ["A20", "A21"]
+        },
+        {
+          "id": "E10",
+          "status": "claimed",
+          "owner": "H",
+          "affected": 37,
+          "waitingOnlyOnThis": []
+        },
+        {
+          "id": "B13",
+          "status": "claimed",
+          "owner": "I",
+          "affected": 24,
+          "waitingOnlyOnThis": []
+        },
+        {
+          "id": "E29",
+          "status": "review",
+          "owner": "H",
+          "affected": 3,
+          "waitingOnlyOnThis": []
+        }
+      ],
+      "uncovered": [
+        {
+          "id": "E26",
+          "preparing": true,
+          "candidates": [
+            {
+              "actor": "E",
+              "suggested": "E21"
+            },
+            {
+              "actor": "F",
+              "suggested": "E22"
+            },
+            {
+              "actor": "H",
+              "claimed": "E10"
+            }
+          ]
+        },
+        {
+          "id": "E27",
+          "preparing": true,
+          "candidates": [
+            {
+              "actor": "E",
+              "suggested": "E21"
+            },
+            {
+              "actor": "F",
+              "suggested": "E22"
+            },
+            {
+              "actor": "H",
+              "claimed": "E10"
+            }
+          ]
+        }
+      ],
+      "free": ["A", "B", "C", "D", "E", "F", "G"],
+      "unassigned": ["G"]
+    },
+    "offered": {
+      "A": {
+        "id": "A11",
+        "rev": 0
+      },
+      "C": {
+        "id": "C16",
+        "rev": 0
+      },
+      "E": {
+        "id": "E21",
+        "rev": 0
+      },
+      "F": {
+        "id": "E22",
+        "rev": 0
+      },
+      "B": {
+        "id": "B16",
+        "rev": 0
+      },
+      "D": {
+        "id": "D26",
+        "rev": 0
+      }
+    },
+    "active": {
+      "J": "A22",
+      "I": "B13",
+      "H": "E10",
+      "A": "A11",
+      "C": "C16",
+      "E": "E21",
+      "F": "E22",
+      "B": "B16",
+      "D": "D26"
+    },
+    "afterMobileSubmitted": {
+      "F": {
+        "id": "E27",
+        "rev": 0
+      }
+    },
+    "afterListsSubmitted": {
+      "E": {
+        "id": "E26",
+        "rev": 0
+      },
+      "F": {
+        "id": "E27",
+        "rev": 0
+      }
+    },
+    "pendingCI": 58,
+    "accepted": 0,
+    "afterA07": {
+      "ready": ["A08"],
+      "suggested": {
+        "G": {
+          "id": "A08",
+          "rev": 0
+        }
+      },
+      "parallel": ["A09", "A10", "E26", "E27"]
     }
   }
 }

@@ -220,7 +220,12 @@ test("independent simulated reviews can unlock the whole graph without early com
   for (const wave of plan.waves) {
     for (const lane of lanes) {
       const id = wave[lanes.indexOf(lane)];
-      assert.equal(next(plan, state, lane).card?.id ?? null, id);
+      const offer = next(plan, state, lane);
+      if (!id && offer.continuation) {
+        assert(plan.map.get(offer.card.id).deps.includes(offer.continuation));
+      } else {
+        assert.equal(offer.card?.id ?? null, id);
+      }
       if (!id) continue;
       const card = plan.map.get(id);
       for (const d of card.deps) assert.equal(state.get(d)?.status, "accepted");
@@ -586,17 +591,23 @@ test("ten seats finish the dependency graph without an early claim, double assig
   for (const [i, wave] of schedule.waves.entries()) {
     const snapshot = db.snapshot();
     const preview = teamPreview(snapshot);
-    assert.deepEqual(
-      schedule.actors.map((a) => preview.suggested[a]?.id ?? null),
-      wave,
-    );
+    // Live matching may swap qualified people to free a second role for a slice.
+    // All full cards in the static schedule must still have a seat.
+    const live = Object.values(preview.suggested).map((item) => item.id);
+    assert.equal(live.length, new Set(live).size);
+    assert.deepEqual(live.toSorted(), wave.filter(Boolean).toSorted());
+    for (const [actor, { id }] of Object.entries(preview.suggested)) {
+      assert.equal(handoff(snapshot, actor).suggested, id);
+      assert(members.get(actor).includes(plan.map.get(id).lane) || preview.continuations[actor]);
+      assert(!(actor in preview.parallel.suggested));
+    }
     const files = new Set();
     for (const [j, id] of wave.entries()) {
       if (!id) continue;
       const actor = schedule.actors[j],
         card = plan.map.get(id);
       assert(members.get(actor).includes(card.lane));
-      assert.equal(handoff(snapshot, actor).suggested, id);
+      assert(handoff(snapshot, actor).ready.some((entry) => entry.id === id));
       assert(!done.has(id));
       assert(card.deps.every((dep) => done.has(dep)));
       for (const file of card.files) {
