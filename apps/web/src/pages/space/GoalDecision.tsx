@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useLatestGate } from "@rakazo/chat-ui/hooks";
 import type { GoalAnswer, GoalView, GoalWait } from "@rakazo/contracts";
 import { toGoalDecision } from "@rakazo/contracts";
-import { newClientId } from "@rakazo/core";
+import type { LatestGate } from "@rakazo/core";
+import { createLatestGate, newClientId } from "@rakazo/core";
 import { Button } from "@rakazo/ui-web";
 import type { ReactElement } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useInsertionEffect, useLayoutEffect, useRef, useState } from "react";
 import { Notice } from "../../components/Notice";
 import { errorText } from "../../lib/query/user-error";
 
@@ -71,7 +71,7 @@ export function goalAnswerIntent(
 }
 
 type Decision = "approve" | "deny";
-type FocusTarget = Decision | "review" | "status";
+type FocusTarget = Decision | "group" | "review" | "sending" | "status" | "notice";
 
 interface ViewState {
   /** The frozen approval this state belongs to; null while the card is off the projection. */
@@ -131,69 +131,170 @@ export function GoalDecision({
   const key = frozenWait === null ? null : frozenKey(frozenWait);
   const [view, setView] = useState<ViewState>(() => freshState(key, 0, false));
 
-  // Leaving the projection, or unmounting, voids every command still in flight, even when the
-  // same approval comes back before the answer settles.
-  const placement = useLatestGate(frozenWait === null ? "absent" : "shown");
-  const placementRef = useRef<(() => boolean) | null>(null);
-
-  // A different frozen approval (or none) replaces the state before it can paint.
+  // Renders may run without committing (transitions, Suspense, Activity), so a different frozen
+  // approval is only derived here; the layout effect commits it after the render commits. React
+  // keeps running insertion effects for a tree it hides (Activity) while layout effects wait until
+  // it shows again, so what must hold for every commit lives in an insertion effect.
   let current = view;
   if (view.key !== key) {
     current = freshState(key, view.generation + 1, view.key !== null && key !== null);
-    setView(current);
-  } else if (view.expanded && view.sending === null && frozenWait?.canAnswer === false) {
+  } else if (
+    view.expanded &&
+    view.sending === null &&
+    frozenWait !== null &&
+    !frozenWait.canAnswer
+  ) {
     // Losing the grant voids an open confirmation; a later grant starts from Review.
     current = { ...view, expanded: false };
-    setView(current);
   }
-  if (frozenWait === null) placementRef.current = null;
+  // Set while no layout effect runs (a hidden tree) and cleared by the next one.
+  const absentSinceCatchUp = useRef(false);
+  useLayoutEffect(() => {
+    const missed = absentSinceCatchUp.current;
+    absentSinceCatchUp.current = false;
+    if (current !== view) setView(current);
+    // An absence that began while no layout effect ran ends the visit even if the same
+    // approval is back.
+    else if (missed) setView((latest) => freshState(latest.key, latest.generation + 1, false));
+  });
 
+  // Leaving the projection countermands every command still in flight, even when the same
+  // approval comes back before the answer settles. Only a committed absence counts.
+  const gate = useRef<LatestGate | null>(null);
+  if (gate.current === null) gate.current = createLatestGate();
+  const placementRef = useRef<(() => boolean) | null>(null);
+  const listed = frozenWait !== null;
+  useInsertionEffect(() => {
+    if (listed) return;
+    absentSinceCatchUp.current = true;
+    placementRef.current = null;
+    gate.current!.invalidate();
+  }, [listed]);
+
+  // A hidden tree (Activity, Suspense) cleans up layout effects and may unbind refs while its
+  // DOM stays connected; a real unmount disconnects the last root node.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const setRoot = useCallback((node: HTMLDivElement | null) => {
+    if (node !== null) rootRef.current = node;
+  }, []);
+
+  // Effects not mounted yet have shown nothing. A tree that was hidden lost the focus it held.
+  const focusRequest = useRef<FocusTarget | null>(null);
+  const focusWithin = useRef(false);
+  const effectsMounted = useRef(false);
+  useLayoutEffect(() => {
+    effectsMounted.current = true;
+    focusWithin.current = rootRef.current?.contains(document.activeElement) ?? false;
+    return () => {
+      effectsMounted.current = false;
+    };
+  }, []);
+  const isShown = (): boolean => effectsMounted.current || rootRef.current?.isConnected === true;
+
+  const groupRef = useRef<HTMLFieldSetElement>(null);
   const approveRef = useRef<HTMLButtonElement>(null);
   const denyRef = useRef<HTMLButtonElement>(null);
   const reviewRef = useRef<HTMLButtonElement>(null);
+  const sendingRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
-  const focusRequest = useRef<FocusTarget | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef<InFlight | null>(null);
   const commands = useRef<CommandIds>({ generation: -1, ids: {} });
   const viewRef = useRef(current);
   const onAnsweredRef = useRef(onAnswered);
-
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     viewRef.current = current;
     onAnsweredRef.current = onAnswered;
   });
 
+  const frozen = frozenWait;
+  const canAnswer = frozen?.canAnswer === true;
+  const reviewable = frozen !== null && frozen.wait.preview.trim() !== "";
+  const answered = current.answered;
+  const canDecide = canAnswer && reviewable && answered === null;
+
+  function focusNode(target: FocusTarget): HTMLElement | null {
+    switch (target) {
+      case "approve":
+        return approveRef.current;
+      case "deny":
+        return denyRef.current;
+      case "review":
+        return reviewRef.current;
+      case "group":
+        return groupRef.current;
+      case "sending":
+        return sendingRef.current;
+      case "status":
+        return statusRef.current;
+      case "notice":
+        return noticeRef.current;
+    }
+  }
+
+  // Explicit requests win, unless another control outside the card holds focus: that is the
+  // user's own later choice (nothing focused counts as inside). Otherwise a focused control that
+  // vanished recovers to the best target still on screen. Focus that was never inside the card is
+  // left alone.
   useLayoutEffect(() => {
-    const target = focusRequest.current;
-    if (target === null) return;
-    focusRequest.current = null;
-    const node =
-      target === "approve"
-        ? approveRef.current
-        : target === "deny"
-          ? denyRef.current
-          : target === "review"
-            ? reviewRef.current
-            : statusRef.current;
-    node?.focus();
+    const requested = focusRequest.current;
+    if (requested !== null) {
+      focusRequest.current = null;
+      const active = document.activeElement;
+      const elsewhere =
+        active !== null &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        rootRef.current?.contains(active) !== true;
+      if (!elsewhere) focusNode(requested)?.focus();
+    }
+    const rootNode = rootRef.current;
+    if (focusWithin.current && rootNode !== null && !rootNode.contains(document.activeElement)) {
+      const fallback =
+        answered !== null
+          ? statusRef.current
+          : current.sending !== null
+            ? sendingRef.current
+            : current.expanded && canDecide
+              ? groupRef.current
+              : canDecide
+                ? reviewRef.current
+                : noticeRef.current;
+      fallback?.focus();
+    }
+    focusWithin.current = rootNode?.contains(document.activeElement) ?? false;
   });
 
-  if (frozenWait === null) return null;
-  const frozen = frozenWait;
-  const { wait, canAnswer } = frozen;
+  if (frozen === null) return null;
+  const approval = frozen;
+  const { wait } = approval;
+  const sending = current.sending !== null;
 
   function expand() {
-    focusRequest.current = "approve";
-    setView((state) => (state.key === key ? { ...state, expanded: true } : state));
+    const state = current;
+    if (!approval.canAnswer || !reviewable) return;
+    if (state.sending !== null || state.answered !== null) return;
+    focusRequest.current = "group";
+    setView((latest) =>
+      latest.generation === state.generation
+        ? { ...latest, expanded: true, changed: false }
+        : latest,
+    );
   }
 
   function collapse() {
+    const state = current;
+    if (state.sending !== null || state.answered !== null) return;
     focusRequest.current = "review";
-    setView((state) => (state.key === key ? { ...state, expanded: false } : state));
+    setView((latest) =>
+      latest.generation === state.generation
+        ? { ...latest, expanded: false, failure: null }
+        : latest,
+    );
   }
 
   async function submit(decision: Decision) {
-    if (!frozen.canAnswer) return;
+    if (!approval.canAnswer) return;
     const state = current;
     if (state.answered !== null) return;
     const flight = inFlight.current;
@@ -207,7 +308,7 @@ export function GoalDecision({
 
     let intent: GoalAnswer;
     try {
-      intent = goalAnswerIntent(frozen, decision, commandId);
+      intent = goalAnswerIntent(approval, decision, commandId);
     } catch (error) {
       focusRequest.current = decision;
       setView((latest) =>
@@ -218,10 +319,14 @@ export function GoalDecision({
       return;
     }
 
-    const placed = placementRef.current ?? placement.begin();
-    placementRef.current = placed;
+    let placed = placementRef.current;
+    if (placed === null) {
+      placed = gate.current!.begin();
+      placementRef.current = placed;
+    }
     const token: InFlight = { generation: state.generation, decision };
     inFlight.current = token;
+    focusRequest.current = "sending";
     setView((latest) =>
       latest.generation === state.generation
         ? { ...latest, sending: decision, failure: null }
@@ -232,7 +337,7 @@ export function GoalDecision({
       receipt = await session.goals.answer(intent);
     } catch (error) {
       if (inFlight.current === token) inFlight.current = null;
-      if (!placed()) return;
+      if (!placed() || !isShown()) return;
       if (viewRef.current.generation !== state.generation) return;
       focusRequest.current = decision;
       setView((latest) =>
@@ -243,7 +348,7 @@ export function GoalDecision({
       return;
     }
     if (inFlight.current === token) inFlight.current = null;
-    if (!placed()) return;
+    if (!placed() || !isShown()) return;
     if (viewRef.current.generation === state.generation) {
       focusRequest.current = "status";
       setView((latest) =>
@@ -259,19 +364,35 @@ export function GoalDecision({
     }
   }
 
-  const answered = current.answered;
-  const sending = current.sending !== null;
-  const canDecide = canAnswer && answered === null;
-  const changed = current.changed && answered === null;
-  const expires = new Date(wait.expiresAt).toLocaleString(i18n.locale || "en");
+  const expires = new Date(wait.expiresAt);
+  const expiresText = Number.isNaN(expires.getTime())
+    ? wait.expiresAt
+    : expires.toLocaleString(i18n.locale || "en");
+  const showChanged = current.changed && canAnswer && reviewable && answered === null;
+  const showNotice = !canAnswer || !reviewable;
 
   return (
-    <div className="min-w-0 space-y-3">
-      <p className="whitespace-pre-wrap break-words text-body text-foreground">{wait.preview}</p>
-      <p className="text-body-sm text-muted-foreground">
-        <Trans>Expires</Trans> <time dateTime={wait.expiresAt}>{expires}</time>
+    // biome-ignore lint/a11y/noStaticElementInteractions: tracks whether focus is inside the card; the handlers add no interaction.
+    <div
+      ref={setRoot}
+      onFocus={() => {
+        focusWithin.current = true;
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+          focusWithin.current = false;
+        }
+      }}
+      className="min-w-0 space-y-3"
+    >
+      <p className="whitespace-pre-wrap break-words text-body text-foreground">
+        <bdi>{wait.preview}</bdi>
       </p>
-      {changed ? (
+      <p className="text-body-sm text-muted-foreground">
+        <Trans>Expires</Trans> <time dateTime={wait.expiresAt}>{expiresText}</time>
+      </p>
+      {showChanged ? (
         <Notice tone="warning">
           <Trans>This request changed. Review it again.</Trans>
         </Notice>
@@ -281,6 +402,27 @@ export function GoalDecision({
           {errorText(current.failure.error, t`Could not send your decision`)}
         </Notice>
       )}
+      {showNotice ? (
+        <div ref={noticeRef} tabIndex={-1} className="outline-none">
+          <Notice tone="warning">
+            {canAnswer ? (
+              <Trans>This request has no preview to review.</Trans>
+            ) : (
+              <Trans>You cannot answer this request.</Trans>
+            )}
+          </Notice>
+        </div>
+      ) : null}
+      {sending ? (
+        <div
+          ref={sendingRef}
+          role="status"
+          tabIndex={-1}
+          className="text-body-sm text-muted-foreground"
+        >
+          <Trans>Sending your decision…</Trans>
+        </div>
+      ) : null}
       {answered === null ? null : (
         <div
           ref={statusRef}
@@ -294,8 +436,10 @@ export function GoalDecision({
       {canDecide ? (
         current.expanded ? (
           <fieldset
+            ref={groupRef}
+            tabIndex={-1}
             aria-label={t`Decision for this approval`}
-            className="m-0 mt-3 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
+            className="m-0 mt-3 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0 outline-none"
           >
             <Button type="button" variant="ghost" disabled={sending} onClick={collapse}>
               <Trans>Cancel</Trans>
@@ -320,13 +464,7 @@ export function GoalDecision({
             </Button>
           </fieldset>
         ) : (
-          <Button
-            ref={reviewRef}
-            type="button"
-            variant="secondary"
-            aria-expanded={current.expanded}
-            onClick={expand}
-          >
+          <Button ref={reviewRef} type="button" variant="secondary" onClick={expand}>
             <Trans>Review</Trans>
           </Button>
         )
