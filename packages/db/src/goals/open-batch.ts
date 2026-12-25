@@ -1,0 +1,227 @@
+import { selectBatch } from "@rakazo/core";
+import type { Prisma } from "../database/client.js";
+import { runAsSystemInTransaction } from "../database/row-security.js";
+import { IsolationError } from "../database/scope.js";
+import { spaceTakesWork } from "../spaces/spaces.js";
+
+/**
+ * How many events one batch binds at most. No production size is set yet; a bound keeps one
+ * Run's work finite, and what is left stays ready for the next batch.
+ */
+export const BATCH_EVENT_LIMIT = 32;
+
+/** The batch one call opened, for the caller to act on only after its transaction commits. */
+export interface OpenBatch {
+  readonly code: "batch";
+  /** The batch carries the id of its run. */
+  readonly batchId: string;
+  readonly runId: string;
+  readonly taskId: string;
+  /** The delegation generation the batch was opened in. */
+  readonly generation: bigint;
+  /** The arrival numbers of the events bound to the batch, in arrival order. */
+  readonly events: readonly bigint[];
+}
+
+/**
+ * Why no batch was opened. `stale_generation`: the goal is in another generation than the one
+ * the caller named. `batch_open`: a batch of the goal is open and holds the continuation.
+ * `not_idle`: the goal waits, is paused or stopped. `unauthorized`: the Space takes no work, or
+ * the goal's member, chat or bot is gone. `nothing_ready`: no event of the goal may run yet.
+ */
+export type NoWorkReason =
+  | "stale_generation"
+  | "batch_open"
+  | "not_idle"
+  | "unauthorized"
+  | "nothing_ready";
+
+export interface NoWork {
+  readonly code: "noWork";
+  readonly reason: NoWorkReason;
+}
+
+export type OpenBatchResult = OpenBatch | NoWork;
+
+const MAX_GENERATION = 9223372036854775807n;
+const WHOLE_NUMBER = /^[1-9][0-9]{0,18}$/;
+
+/** What the task of a goal batch carries as its prompt: the goal it works for, by reference. */
+const taskPrompt = (goalId: string) => `goal:${goalId}`;
+
+function goalIdOf(value: unknown): string {
+  if (typeof value !== "string" || value === "") {
+    throw new TypeError("Opening a batch needs a goal id");
+  }
+  return value;
+}
+
+/**
+ * Takes, before any row of the goal is locked, what work on the goal needs: the Space's work
+ * lock, and shared the member the goal was created under and their private chat with its bot.
+ * A transaction that receives, advances and opens for one goal calls it first: every one of
+ * them locks the goal row, and a chat the transaction then waits for while holding it could be
+ * the chat a command of the goal waits for the row with. `openBatchIn` takes the same locks
+ * again, which a transaction holding them does not wait for.
+ *
+ * Answers with the id of the chat it holds, or null when the goal may not work here: its Space
+ * is paused or being deleted, or the member, the chat or the bot is gone. A goal that does not
+ * exist is not found.
+ */
+export async function lockGoalForWork(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+): Promise<string | null> {
+  const id = goalIdOf(goalId);
+  return runAsSystemInTransaction(tx, "lock a goal for work", async () => {
+    const [placed] = await tx.$queryRaw<Array<{ spaceId: string }>>`
+      SELECT "spaceId" FROM "goals" WHERE "id" = ${id}
+    `;
+    if (!placed) throw new IsolationError();
+    // A Space that is paused or being deleted starts no work; its lock holds to the end.
+    if (!(await spaceTakesWork(tx, placed.spaceId))) return null;
+
+    const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT t."id" FROM "goals" g
+      JOIN "space_members" m
+        ON m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
+      JOIN "threads" t
+        ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
+        AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
+      WHERE g."id" = ${id}
+      FOR SHARE OF m, t
+    `;
+    return anchor?.id ?? null;
+  });
+}
+
+/**
+ * Opens the next batch of a goal in the caller's transaction: one Task, one queued Run of the
+ * goal's own private chat and one open batch, with the events the batch consists of bound to it.
+ * Call it once the goal may work: after an event was received, or when a goal resumes. In a
+ * transaction that locked the goal row before, `lockGoalForWork` has to have come first.
+ *
+ * Under the goal row the call reads the goal again and answers `noWork`, writing nothing, when
+ * the caller names another generation, a batch is open, the goal is not idle, the Space takes no
+ * work, or the member, chat or bot the goal is bound to is gone. Otherwise the events that may
+ * run are the inbox's `ready` and `gap` rows of the goal's live bindings: a source that is off or
+ * was bound again neither runs nor blocks. `selectBatch` picks from them, for the generation
+ * named, in arrival order, stopping a source at its gap, within `BATCH_EVENT_LIMIT`. Nothing
+ * picked is `noWork` as well; otherwise the Task, the Run, the batch and the binding of exactly
+ * the picked arrival numbers are written together, and the goal passes from idle to ready.
+ *
+ * The result is for the caller to act on only after its transaction commits. A caller that rolls
+ * back leaves the task, the run, the batch, the events and the goal's phase as they were.
+ */
+export async function openBatchIn(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+  generation: string,
+): Promise<OpenBatchResult> {
+  const id = goalIdOf(goalId);
+  if (typeof generation !== "string" || !WHOLE_NUMBER.test(generation)) {
+    throw new TypeError("A delegation generation is whole digits from 1");
+  }
+  const current = BigInt(generation);
+  if (current > MAX_GENERATION) {
+    throw new TypeError("A delegation generation fits in a signed 64-bit integer");
+  }
+  const noWork = (reason: NoWorkReason): NoWork => ({ code: "noWork", reason });
+
+  return runAsSystemInTransaction(tx, "open a goal batch", async () => {
+    const chatId = await lockGoalForWork(tx, id);
+    if (!chatId) return noWork("unauthorized");
+
+    const [goal] = await tx.$queryRaw<
+      Array<{
+        spaceId: string;
+        ownerId: string;
+        botId: string | null;
+        threadId: string | null;
+        phase: string;
+        generation: bigint;
+      }>
+    >`
+      SELECT "spaceId", "ownerId", "botId", "threadId", "phase", "generation"
+      FROM "goals" WHERE "id" = ${id} FOR UPDATE
+    `;
+    if (!goal) throw new IsolationError();
+    // The goal lost its chat or its bot, or was bound to another chat while this call waited.
+    if (!goal.threadId || !goal.botId || goal.threadId !== chatId) {
+      return noWork("unauthorized");
+    }
+    if (goal.generation !== current) return noWork("stale_generation");
+    const open = await tx.goalBatch.findFirst({
+      where: { goalId: id, state: "open" },
+      select: { batchId: true },
+    });
+    if (open) return noWork("batch_open");
+    if (goal.phase !== "idle") return noWork("not_idle");
+
+    const waiting = await tx.$queryRaw<
+      Array<{ seq: bigint; sourceId: string; generation: bigint; state: string }>
+    >`
+      SELECT i."seq", i."sourceId", i."generation", i."state"
+      FROM "goal_inbox" i
+      JOIN "goal_sources" s
+        ON s."goalId" = i."goalId" AND s."sourceId" = i."sourceId"
+      WHERE i."goalId" = ${id} AND i."state" IN ('ready', 'gap')
+        AND s."enabled" AND s."epoch" = i."epoch"
+    `;
+    // Every row left is of a live binding, so each is authorized; the selector drops the ones
+    // of another generation and those behind a gap of their source.
+    const { selected } = selectBatch(
+      waiting.map((row) => ({
+        seq: row.seq.toString(),
+        source: row.sourceId,
+        generation: row.generation.toString(),
+        state: row.state,
+        authorized: true,
+      })),
+      generation,
+      BATCH_EVENT_LIMIT,
+    );
+    if (selected.length === 0) return noWork("nothing_ready");
+    const events = selected.map((event) => BigInt(event.seq));
+
+    const task = await tx.task.create({
+      data: {
+        spaceId: goal.spaceId,
+        botId: goal.botId,
+        threadId: goal.threadId,
+        userId: goal.ownerId,
+        prompt: taskPrompt(id),
+        status: "queued",
+      },
+      select: { id: true },
+    });
+    const run = await tx.run.create({
+      data: {
+        spaceId: goal.spaceId,
+        botId: goal.botId,
+        threadId: goal.threadId,
+        taskId: task.id,
+        userId: goal.ownerId,
+        status: "queued",
+        trigger: "goal",
+      },
+      select: { id: true },
+    });
+    await tx.goalBatch.create({
+      data: { goalId: id, batchId: run.id, runId: run.id, generation: current, state: "open" },
+    });
+    await tx.goalInbox.updateMany({
+      where: { goalId: id, seq: { in: events }, state: "ready" },
+      data: { state: "attached", batchId: run.id },
+    });
+    await tx.goal.update({ where: { id }, data: { phase: "ready" } });
+    return {
+      code: "batch",
+      batchId: run.id,
+      runId: run.id,
+      taskId: task.id,
+      generation: current,
+      events,
+    };
+  });
+}
