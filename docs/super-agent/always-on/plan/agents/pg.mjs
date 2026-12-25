@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+
+const name = "rakazo-always-on-pg";
+const port = "5541";
+const user = "rakazo";
+const label = "com.rakazo.always-on.shared-postgres";
+const url = (db) => "postgres://" + user + ":" + user + "@127.0.0.1:" + port + "/" + db;
+const docker = (...args) =>
+  execFileSync("docker", args, { encoding: "utf8", stdio: "pipe" }).trim();
+const sql = (statement) =>
+  docker(
+    "exec",
+    name,
+    "psql",
+    "-X",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-U",
+    user,
+    "-d",
+    "postgres",
+    "-tAc",
+    statement,
+  );
+const exists = (db) => sql("SELECT 1 FROM pg_database WHERE datname = '" + db + "'") === "1";
+
+export function validateDatabase(value, actor) {
+  assert(value, "数据库卡请用 pg.mjs <开发代号> run 执行，禁止另起 PostgreSQL 容器");
+  const parsed = URL.parse(value);
+  const match = parsed && /^\/rakazo_([a-j])_[a-f0-9]{32}$/.exec(parsed.pathname);
+  assert(
+    match &&
+      parsed.protocol === "postgres:" &&
+      parsed.hostname === "127.0.0.1" &&
+      parsed.port === port &&
+      !parsed.search &&
+      !parsed.hash &&
+      (!actor || actor === match[1].toUpperCase()),
+    "使用共享 PostgreSQL 的本人独立测试库 rakazo_<代号>_<32位十六进制标识>",
+  );
+  return value;
+}
+
+function start() {
+  const present = () =>
+    docker(
+      "container",
+      "ls",
+      "-a",
+      "--filter",
+      "name=^/" + name + "$",
+      "--format",
+      "{{.Names}}",
+    ) === name;
+  if (!present()) {
+    try {
+      docker(
+        "run",
+        "-d",
+        "--name",
+        name,
+        "--label",
+        label,
+        "-p",
+        "127.0.0.1:" + port + ":5432",
+        "-e",
+        "POSTGRES_USER=" + user,
+        "-e",
+        "POSTGRES_PASSWORD=" + user,
+        "-e",
+        "POSTGRES_DB=postgres",
+        "-v",
+        name + "-data:/var/lib/postgresql",
+        "postgres:18",
+      );
+    } catch (error) {
+      if (!present()) throw error;
+    }
+  }
+  const info = JSON.parse(
+    docker(
+      "inspect",
+      "--format",
+      '[{{json .State.Running}},{{json .Config.Labels}},{{json (index .HostConfig.PortBindings "5432/tcp")}}]',
+      name,
+    ),
+  );
+  const [running, labels, bindings] = info;
+  assert(Object.hasOwn(labels ?? {}, label), "拒绝使用缺少共享标记的容器");
+  assert.deepEqual(bindings, [{ HostIp: "127.0.0.1", HostPort: port }], "共享端口与约定不符");
+  if (!running) docker("start", name);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      docker("exec", name, "pg_isready", "-h", "127.0.0.1", "-U", user, "-d", "postgres");
+      return;
+    } catch {
+      execFileSync("sleep", ["1"]);
+    }
+  }
+  throw Error(name + " 未在 60 秒内就绪");
+}
+
+function create(db) {
+  sql('CREATE DATABASE "' + db + '" OWNER "' + user + '"');
+}
+
+function run(database, command, args) {
+  assert(command, "用法 pg.mjs 人员 run 命令 参数...");
+  const db = database + "_" + randomUUID().replaceAll("-", "");
+  create(db);
+  try {
+    const value = url(db);
+    const result = spawnSync(command, args, {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        CI_POSTGRES_URL: value,
+        RAKAZO_BOARD_POSTGRES_URL: value,
+        DATABASE_URL: value,
+        DATABASE_MIGRATION_URL: value,
+        REALTIME_DATABASE_URL: value,
+      },
+    });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+  } finally {
+    // The integration harness appends a UUID. Postgres truncates identifiers to 63 bytes.
+    const copies = sql(
+      "SELECT datname FROM pg_database WHERE datname ~ '^" + db + "_[a-f0-9]{21}$'",
+    );
+    for (const copy of copies.split("\n").filter(Boolean)) {
+      assert(new RegExp("^" + db + "_[a-f0-9]{21}$").test(copy));
+      sql('DROP DATABASE IF EXISTS "' + copy + '"');
+    }
+    sql('DROP DATABASE IF EXISTS "' + db + '"');
+  }
+}
+
+function main([actor, op = "env", command, ...args]) {
+  assert(
+    /^[A-J]$/.test(actor) && ["start", "env", "reset", "status", "run"].includes(op),
+    "用法 pg.mjs 人员(A-J) [start|env|reset|status|run 命令 参数...]",
+  );
+  start();
+  if (op === "status") {
+    console.log(
+      docker("inspect", "--format", "{{.Name}} {{.State.Status}} {{.Config.Image}}", name),
+    );
+    return;
+  }
+  const database = "rakazo_" + actor.toLowerCase();
+  if (op === "run") return run(database, command, args);
+  if (op === "reset") sql('DROP DATABASE IF EXISTS "' + database + '"');
+  if (!exists(database)) {
+    try {
+      create(database);
+    } catch (error) {
+      if (!exists(database)) throw error;
+    }
+  }
+  console.log("DATABASE_URL=" + url(database));
+}
+
+if (import.meta.main) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

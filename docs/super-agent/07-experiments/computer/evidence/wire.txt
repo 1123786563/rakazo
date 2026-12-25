@@ -1,0 +1,4 @@
+PASS command stdout, stderr and non-zero exit
+PASS interactive PTY input and output
+PASS byte-exact file write, reconnect and stream; missing file and missing token refused
+PASS timeout request, deletion and stale reference refusal

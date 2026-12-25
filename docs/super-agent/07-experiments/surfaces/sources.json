@@ -1,0 +1,23 @@
+[
+  {
+    "source": "A",
+    "company": "甲",
+    "date": "2026-12-01",
+    "update": "新增离线阅读",
+    "category": "访问"
+  },
+  {
+    "source": "B",
+    "company": "乙",
+    "date": "2026-12-08",
+    "update": "支持批量导出",
+    "category": "数据携带"
+  },
+  {
+    "source": "C",
+    "company": "丙",
+    "date": "2026-12-16",
+    "update": "增加共享审批",
+    "category": "权限"
+  }
+]

@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-24",
+  "baseline": "16b0fdafb452cc99d1d1a88a6212f21c837873c0",
+  "command": "sh docs/super-agent/07-experiments/surfaces/reproduce.sh",
+  "exitCode": 0,
+  "baselineBuildError": "[UNRESOLVED_IMPORT] Could not resolve './sources.json' in state.mjs",
+  "results": [
+    "✓ 2626 modules transformed.",
+    "dist/assets/index-BaUJb887.css                           387.61 kB │ gzip:  57.58 kB",
+    "dist/assets/index-DzXTr0Sl.js                            581.21 kB │ gzip: 185.06 kB",
+    "pass: 15, warn: 0, fail: 0, info: 15",
+    "pass: 15, warn: 1, fail: 0, info: 14",
+    "OK wide-reject writes 0",
+    "OK narrow-approve writes 1",
+    "OK stale writes 1",
+    "OK uncertain writes 1",
+    "OK revoked writes 0",
+    "OK electron-approve writes 1",
+    "OK electron-reject writes 0",
+    "Android Bundled 13427ms index.js (601 modules)",
+    "iOS Bundled 47279ms index.js (603 modules)",
+    "iOS Bundled 4628ms dom-control.js (780 modules)",
+    "Tests:       1 passed, 1 total",
+    "允许保存 1 { web: '已保存到个人资料库，仅自己可见。', electron: '已保存到个人资料库，仅自己可见。' }",
+    "拒绝 0 { web: '已拒绝保存。报告仍可在会话中查看。', electron: '已拒绝保存。报告仍可在会话中查看。' }"
+  ],
+  "rawRecordSha256": {
+    "interactions.json": {
+      "archived": "2092a2ca18d2778adaf55b766e5bace032dbdf21785eb4c698cc03ba9aea648e",
+      "cleanReplay": "2092a2ca18d2778adaf55b766e5bace032dbdf21785eb4c698cc03ba9aea648e"
+    },
+    "native.json": {
+      "archived": "e7967697156d576b73a07e18afc8d728128937338d9039713eec975dd0f7d37b",
+      "cleanReplay": "e7967697156d576b73a07e18afc8d728128937338d9039713eec975dd0f7d37b"
+    },
+    "electron-theme.jsonl": {
+      "archived": "ecbe37c65405849d825c51a0355806682d2b63d081a0de14374c146fc9661535",
+      "cleanReplay": "ecbe37c65405849d825c51a0355806682d2b63d081a0de14374c146fc9661535"
+    }
+  },
+  "exports": {
+    "android": {
+      "bundle": "_expo/static/js/android/index-0e31a82120d54aa538df52956deb64fa.hbc",
+      "assets": []
+    },
+    "ios": {
+      "bundle": "_expo/static/js/ios/index-6cc7df10544d8bd40d8976c6bd62c1dc.hbc",
+      "assets": []
+    }
+  },
+  "simulator": {
+    "platform": "iOS 27.2",
+    "tool": "T3 device_open / bound agent-device install",
+    "package": "Expo Go 58.0.9",
+    "attempts": [
+      "Artifact transfer finalize timed out",
+      "Artifact transfer finalize timed out"
+    ],
+    "observedAppUI": false
+  }
+}

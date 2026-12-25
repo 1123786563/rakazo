@@ -1,0 +1,24 @@
+Vitest 5.1.2
+✓ |isolated| packages/adapters/src/runs/executor/executor-approval-pi.test.ts > Pi approval pause > forwards a terminating approval tool result from executeTool
+✓ |isolated| packages/adapters/src/runs/executor/executor-approval-pi.test.ts > Pi approval pause > replays an approved effect for a new toolCallId without another pause
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > resumes a tool approval on the backup connection selected after overflow
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > keeps account backups disabled when a named bot connection resumes
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > resumes an approved browser action followed by leave in the same assistant batch
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > finishes the reply it had written before an approval, showing the approved step once
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > finishes the reply it had written before a takeover, showing the takeover step once
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > resolves saved A/C before unavailable current B and executes the pending effect once
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > resumes a denied browser action plus leave without dispatching the denied effect
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > does not dispatch an approved pending action or transition after cancellation
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > retries without an error report while the paused action's tool is offline
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > fails the run once for mismatched saved credentials {"provider":"anthropic"} without consulting current B
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > fails the run once for mismatched saved credentials {"id":"other-model"} without consulting current B
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > fails the run once for mismatched saved credentials {"connectionId":"other-account"} without consulting current B
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > fails the run once for mismatched saved credentials {"oauth":{"credential":{"type":"oauth","access":"fixture","refresh":"fixture","expires":1}}} without consulting current B
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > ends the paused turn when its saved model's provider is disconnected
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > ends the paused turn with the unlisted-model message when the connection drops the model
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > retries without an error report while the saved model is not in its catalog
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > fails closed when saved main-a is unavailable even though current B is valid
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > fails closed when saved computer-c is unavailable even though current B is valid
+✓ |isolated| packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts > resumes at the call whose computer was busy instead of messaging the other bot again
+Test Files  2 passed (2)
+Tests  21 passed (21)
