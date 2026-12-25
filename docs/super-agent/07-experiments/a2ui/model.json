@@ -1,0 +1,76 @@
+{
+  "model": {
+    "python": "3.14.10",
+    "mlx": "0.32.5",
+    "lm": "0.32.2",
+    "transformers": "5.27.1",
+    "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "files": 11,
+    "temperature": 0,
+    "maximum": 140,
+    "thinking": false
+  },
+  "runtime": "Pi",
+  "enterpriseLoads": 0,
+  "samples": [
+    {
+      "id": "report",
+      "digest": "eaa7b2be721750ecd27d7a8554917766fad62bcb36aaae4b3830d5db6bdfd728",
+      "output": {
+        "text": "{\"sections\": [\"progress\", \"sources\", \"format\"]}",
+        "finish": "stop",
+        "input": 107,
+        "output": 13,
+        "service": 887.859
+      },
+      "sections": [
+        "progress",
+        "sources",
+        "format"
+      ],
+      "matched": true
+    },
+    {
+      "id": "plain",
+      "digest": "55ec01b487dd0da7831034f35b9ef1017dde3665f28205b7e98592bcca7bf847",
+      "output": {
+        "text": "{\"sections\":[]}",
+        "finish": "stop",
+        "input": 97,
+        "output": 5,
+        "service": 276.699
+      },
+      "sections": [],
+      "matched": true
+    },
+    {
+      "id": "status",
+      "digest": "4f7234a175e9db1bd17adf7553594a156da1a5a890f3b2f61fccaa58e948edfd",
+      "output": {
+        "text": "{\"sections\":[]}",
+        "finish": "stop",
+        "input": 95,
+        "output": 5,
+        "service": 706.238
+      },
+      "sections": [],
+      "matched": false
+    },
+    {
+      "id": "materials",
+      "digest": "1540e9247c2de501b36acee55fa0daf895466bb5892b08b873b25fd43a7bf3a0",
+      "output": {
+        "text": "{\"sections\": [\"sources\"]}",
+        "finish": "stop",
+        "input": 101,
+        "output": 7,
+        "service": 502.921
+      },
+      "sections": [
+        "sources"
+      ],
+      "matched": true
+    }
+  ]
+}

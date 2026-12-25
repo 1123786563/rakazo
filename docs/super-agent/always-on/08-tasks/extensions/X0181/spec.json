@@ -1,0 +1,40 @@
+{
+  "number": 181,
+  "module": "backend",
+  "id": "X0181",
+  "lane": "A",
+  "title": "公开目标意图规范化的 Node 入口",
+  "stage": "G0",
+  "mechanism": "M05",
+  "journey": "J01",
+  "costs": [
+    10,
+    15,
+    25,
+    10,
+    10
+  ],
+  "deps": [
+    "A01"
+  ],
+  "symbol": "exports",
+  "path": "packages/core/package.json",
+  "line": 343,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/package.json"
+  ],
+  "test": "packages/core/src/node/goal-intent-entry.test.ts",
+  "deliver": "通过 Node 专用子路径公开 A01 的规范化函数，供 A18 接入。",
+  "good": "通过公开子路径导入的函数与 A01 实现引用相同。",
+  "bad": "移除包出口后消费者导入验证失败。",
+  "contract": "@rakazo/core/node/goal-intent → canonicalGoalIntent",
+  "input": {
+    "entry": "@rakazo/core/node/goal-intent"
+  },
+  "expected": "公开入口函数与 A01 实现引用相同。",
+  "method": "使用包自引用验证引用相同，并运行 core 类型检查和 import-boundaries 检查。",
+  "mutation": "在隔离检出删除 exports 条目，验证入口测试失败后还原。",
+  "limit": "仅改包出口与入口测试，避免将 Node 模块加入跨端根入口。",
+  "existingTest": false
+}

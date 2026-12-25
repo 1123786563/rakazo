@@ -487,9 +487,11 @@ export function transition(plan, state, request, members = initialMembers()) {
   }
 }
 
-export function openLedger(base, file) {
-  const db = new DatabaseSync(file);
-  db.exec(`PRAGMA busy_timeout=10000;
+export function openLedger(base, file, { readOnly = false } = {}) {
+  const db = new DatabaseSync(file, { readOnly });
+  db.exec("PRAGMA busy_timeout=10000");
+  if (!readOnly)
+    db.exec(`
  CREATE TABLE IF NOT EXISTS events(
  card TEXT NOT NULL,rev INTEGER NOT NULL,data TEXT NOT NULL,
  recorded TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(card,rev)

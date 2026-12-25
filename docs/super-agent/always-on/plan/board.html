@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rakazo · Always-on 看板</title>
+<style>
+:root{color-scheme:light dark;--ink:var(--foreground,CanvasText);--panel:var(--card,Canvas);--line:var(--border,color-mix(in srgb,CanvasText 18%,transparent));--quiet:color-mix(in srgb,var(--ink) 65%,transparent);font:15px/1.55 system-ui,sans-serif;color:var(--ink)}
+*{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:16px clamp(10px,3vw,30px)}header{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}h1{font-size:clamp(22px,4vw,32px);margin:0}h2{font-size:16px;margin:0 0 10px}small,p{color:var(--quiet)}.stats{padding:10px 0;margin:8px 0 16px;border-bottom:1px solid var(--line)}.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}.panel{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--panel)}.agent{display:grid;grid-template-columns:34px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.badge{font-weight:700}.agent small{display:block}.task{display:block;width:100%;color:inherit;background:transparent;border:0;padding:5px 6px;text-align:left;font:inherit;cursor:pointer;border-radius:6px}.task:hover,.task[aria-current=true]{background:color-mix(in srgb,var(--ink) 9%,transparent)}.task span{display:block}.task small{font-size:12px}input{font:inherit;width:100%;padding:6px;margin-bottom:8px}ul{padding-left:16px}#results{max-height:250px;overflow:auto}details{margin-top:12px}summary{cursor:pointer}.detail{position:sticky;top:12px}button:focus-visible,summary:focus-visible{outline:2px solid currentColor}@media(max-width:620px){.grid{grid-template-columns:1fr}.detail{position:static}}
+</style>
+<main>
+<header><h1>Always-on 看板</h1><small id="connection" role="status"></small></header>
+<p class="stats" id="stats"></p>
+<div class="grid">
+<section class="panel"><h2>Agent 当前任务</h2><div id="agents"></div></section>
+<section class="panel detail" aria-label="任务详情">
+<div id="detail"></div>
+<details><summary>查找所有任务</summary><label for="query">名称或卡号</label><input id="query" type="search"><div id="results"></div></details>
+</section>
+</div>
+</main>
+<script>
+let data = /* BOARD_DATA */ null;
+let selected;
+let tasks;
+const el = (id) => document.getElementById(id);
+const labels = {
+  implement:"开发中", review:"审核中", "await-review":"等待审核", "dispatch-review":"待派审",
+  blocked:"阻塞", reclaim:"可重新领取", integrate:"待接续", "await-integration":"等待集成",
+  accepted:"正式验收", pendingCI:"独立审核通过 · 待 CI", prepared:"预做完成", ready:"待领取",
+  waiting:"等前置", claimed:"开发中"
+};
+function node(tag, text, cls) {
+  const result = document.createElement(tag);
+  if (text) result.textContent = text;
+  if (cls) result.className = cls;
+  return result;
+}
+function taskButton(id, action) {
+  const task = tasks.get(id);
+  const button = node("button", "", "task");
+  button.type = "button";
+  button.setAttribute("aria-current", String(id === selected));
+  button.append(node("span", task.title), node("small", task.id + " · " + (labels[action ?? task.status] ?? "待处理")));
+  button.onclick = () => {
+    selected = id;
+    render();
+    el("task-title").focus({preventScroll:true});
+    el("detail").scrollIntoView({block:"nearest"});
+  };
+  return button;
+}
+function search() {
+  const query = el("query").value.trim().toLowerCase();
+  const matches = data.tasks.filter((t) => [t.id,t.number,t.title].some((v) => v.toLowerCase().includes(query)));
+  el("results").replaceChildren(...matches.map((t) => taskButton(t.id)));
+  if (!matches.length) el("results").append(node("p","没有匹配任务"));
+}
+function render() {
+  if (!data) return;
+  tasks = new Map(data.tasks.map((task) => [task.id, task]));
+  selected ??= data.agents.flatMap((a) => a.items).find((i) => i.action === "implement")?.id;
+  el("stats").textContent = data.agents.length + " 个 Agent · " + data.totals.total + " 张任务 · " + data.totals.pendingCI + " 待 CI · " + data.totals.accepted + " 正式验收";
+  el("agents").replaceChildren(...data.agents.map((agent) => {
+    const row = node("div","","agent");
+    const content = node("div");
+    row.append(node("span",agent.id,"badge"),content);
+    const active = agent.items.filter((item) => item.action !== "await-integration");
+    if (active.length) content.append(...active.map((item) => taskButton(item.id,item.action)));
+    else content.append(node("small","无在办任务 · " + agent.roles.join(" / ") + " 组"));
+    if (agent.suggested) content.append(taskButton(agent.suggested,"ready"));
+    if (!active.length && !agent.suggested && agent.depends.length) {
+      const waiting = node("details");
+      waiting.append(node("summary", "等待 " + agent.depends.length + " 项前置"), ...agent.depends.map((id) => taskButton(id)));
+      content.append(waiting);
+    }
+    return row;
+  }));
+  const task = tasks.get(selected);
+  const title = node("h2",task?.title ?? "任务详情");
+  title.id = "task-title";
+  title.tabIndex = -1;
+  el("detail").replaceChildren(title);
+  if (!task) return;
+  el("detail").append(node("p",[task.id,task.number,labels[task.status] ?? "待处理",task.owner ? "Agent "+task.owner : "",task.rev ? "版本 "+task.rev : ""].filter(Boolean).join(" · ")),node("h3","前置条件"));
+  if (!task.deps.length) el("detail").append(node("p","无前置任务"));
+  const list = node("ul");
+  for (const id of task.deps) {
+    const dep = tasks.get(id);
+    const item = node("li");
+    item.append(taskButton(id),node("small",dep.available ? "已满足开发门槛" : "等待通过审核"));
+    list.append(item);
+  }
+  if (task.deps.length) el("detail").append(list);
+  search();
+}
+el("query").addEventListener("input",search);
+render();
+if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && location.pathname === "/") {
+  el("connection").textContent = "连接中";
+  const stream = new EventSource("/events");
+  stream.onmessage = (event) => {
+    data = JSON.parse(event.data);
+    render();
+    el("connection").textContent = "实时 · " + new Date().toLocaleTimeString();
+  };
+  stream.onerror = () => { el("connection").textContent = "已断开 · 正在重连"; };
+} else {
+  el("connection").textContent = data ? "台账快照" : "请通过 live-board.mjs 打开";
+}
+</script>
+</html>

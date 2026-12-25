@@ -1,0 +1,21 @@
+{
+  "name": "rakazo-a2ui-validation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@a2ui/react": "0.17.3",
+    "@a2ui/web_core": "0.19.1",
+    "@ag-ui/client": "1.0.7",
+    "@ag-ui/core": "1.0.7",
+    "@ag-ui/encoder": "1.0.7",
+    "@assistant-ui/generative-ui": "0.0.20",
+    "@assistant-ui/react": "0.16.0",
+    "@assistant-ui/react-ag-ui": "0.1.21",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  }
+}
