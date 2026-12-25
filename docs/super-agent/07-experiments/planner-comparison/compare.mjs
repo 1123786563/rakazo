@@ -11,10 +11,11 @@ import { cases, prompts } from "../handoff/partition/cases.prompt.ts";
 const requireBridge = createRequire(resolve(".tmp/sa-audit/bridge/package.json"));
 const { Agent } = await import(pathToFileURL(requireBridge.resolve("@mastra/core/agent")));
 const id = "Qwen3-4B-Instruct-2507-4bit";
-const child = spawn("python3", [
-  resolve(import.meta.dirname, "../product/inference.py"),
-  resolve(".tmp/sa-audit/open", id),
-], { stdio: ["pipe", "pipe", "inherit"] });
+const child = spawn(
+  "python3",
+  [resolve(import.meta.dirname, "../product/inference.py"), resolve(".tmp/sa-audit/open", id)],
+  { stdio: ["pipe", "pipe", "inherit"] },
+);
 const done = once(child, "exit");
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 async function read() {
@@ -24,9 +25,18 @@ async function read() {
 }
 
 const expected = {
-  original: "甲乙丙", reverse: "甲乙丙", renamed: "甲乙丙", precise: "甲丙",
-  negative: "乙丙", one: "乙", change: "丙甲", english: "甲乙丙丁",
-  subset: "甲丁乙", unnamed: null, missing: null, denied: null,
+  original: "甲乙丙",
+  reverse: "甲乙丙",
+  renamed: "甲乙丙",
+  precise: "甲丙",
+  negative: "乙丙",
+  one: "乙",
+  change: "丙甲",
+  english: "甲乙丙丁",
+  subset: "甲丁乙",
+  unnamed: null,
+  missing: null,
+  denied: null,
 };
 const rows = [];
 try {
@@ -42,7 +52,12 @@ try {
         assert.equal(++calls, 1);
         assert.equal(system, prompts.sources);
         assert.equal(user, prompt);
-        child.stdin.write(JSON.stringify([{ role: "system", content: system }, { role: "user", content: user }]) + "\n");
+        child.stdin.write(
+          JSON.stringify([
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ]) + "\n",
+        );
         raw = await read();
         return raw;
       }
@@ -50,11 +65,19 @@ try {
       let text = "";
       if (engine === "Mastra") {
         const agent = new Agent({
-          id: "paired-planner", name: "Planner", instructions: prompts.sources,
+          id: "paired-planner",
+          name: "Planner",
+          instructions: prompts.sources,
           model: {
-            specificationVersion: "v3", provider: "mlx", modelId: id, supportedUrls: {},
+            specificationVersion: "v3",
+            provider: "mlx",
+            modelId: id,
+            supportedUrls: {},
             async doGenerate({ prompt: messages }) {
-              assert.deepEqual(messages.map((m) => m.role), ["system", "user"]);
+              assert.deepEqual(
+                messages.map((m) => m.role),
+                ["system", "user"],
+              );
               const r = await infer(messages[0].content, messages[1].content[0].text);
               return {
                 content: [{ type: "text", text: r.text }],
@@ -71,13 +94,26 @@ try {
           async modelFetch(_url, init) {
             const { messages, tools } = JSON.parse(String(init.body));
             assert(!tools?.length);
-            assert.deepEqual(messages.map((m) => m.role), ["system", "user"]);
-            const value = (m) => typeof m.content === "string" ? m.content : m.content[0].text;
+            assert.deepEqual(
+              messages.map((m) => m.role),
+              ["system", "user"],
+            );
+            const value = (m) => (typeof m.content === "string" ? m.content : m.content[0].text);
             const r = await infer(...messages.map(value));
             const chunk = {
               id: "paired-planner",
-              choices: [{ index: 0, delta: { role: "assistant", content: r.text }, finish_reason: r.finish }],
-              usage: { prompt_tokens: r.input, completion_tokens: r.output, total_tokens: r.input + r.output },
+              choices: [
+                {
+                  index: 0,
+                  delta: { role: "assistant", content: r.text },
+                  finish_reason: r.finish,
+                },
+              ],
+              usage: {
+                prompt_tokens: r.input,
+                completion_tokens: r.output,
+                total_tokens: r.input + r.output,
+              },
             };
             return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
               headers: { "content-type": "text/event-stream" },
@@ -85,12 +121,26 @@ try {
           },
         });
         const events = [];
-        for await (const event of pi.run({
-          botId: "planner", threadId: "fixture", runId: key, history: [],
-          instructions: prompts.sources, prompt, tools: [],
-          model: { provider: "openai-compatible", id, baseUrl: "http://127.0.0.1:9/v1",
-            allowPrivateEndpoint: true, contextWindow: 8192, maxTokens: 140 },
-        }, { operationId: "plan", traceId: key, spaceId: "fixture", userId: "fixture" })) {
+        for await (const event of pi.run(
+          {
+            botId: "planner",
+            threadId: "fixture",
+            runId: key,
+            history: [],
+            instructions: prompts.sources,
+            prompt,
+            tools: [],
+            model: {
+              provider: "openai-compatible",
+              id,
+              baseUrl: "http://127.0.0.1:9/v1",
+              allowPrivateEndpoint: true,
+              contextWindow: 8192,
+              maxTokens: 140,
+            },
+          },
+          { operationId: "plan", traceId: key, spaceId: "fixture", userId: "fixture" },
+        )) {
           events.push(event.type);
           if (event.type === "text") text += event.text;
         }
@@ -102,14 +152,25 @@ try {
       let correct = false;
       try {
         const p = JSON.parse(text);
-        valid = Object.keys(p).sort().join(",") === "files,output" && p.output === "report" &&
-          Array.isArray(p.files) && new Set(p.files).size === p.files.length &&
+        valid =
+          Object.keys(p).sort().join(",") === "files,output" &&
+          p.output === "report" &&
+          Array.isArray(p.files) &&
+          new Set(p.files).size === p.files.length &&
           p.files.every((f) => Object.values(facts.files).includes(f));
         correct = valid && JSON.stringify([...p.files].sort()) === JSON.stringify(wanted);
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
       }
-      rows.push({ key, engine, wanted, valid, correct, milliseconds: Math.round(performance.now() - start), ...raw });
+      rows.push({
+        key,
+        engine,
+        wanted,
+        valid,
+        correct,
+        milliseconds: Math.round(performance.now() - start),
+        ...raw,
+      });
     }
   }
   console.log(JSON.stringify({ id, model, rows }, null, 2));
