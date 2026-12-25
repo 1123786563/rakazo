@@ -51,23 +51,28 @@ vi.mock("@rakazo/ui-web", () => {
   };
 });
 
-import type { CreateGoalProps, CreateGoalReply } from "./CreateGoal";
+import type {
+  CreateGoalCapabilities,
+  CreateGoalConfirmation,
+  CreateGoalDraft,
+  CreateGoalProps,
+  CreateGoalReply,
+} from "./CreateGoal";
 import { CreateGoal } from "./CreateGoal";
 
-const DRAFT = {
+const DRAFT: CreateGoalDraft = {
   botId: "bot-1",
   threadId: "thread-1",
   instruction: "Compare three quotes daily",
   schedule: { zone: "UTC", at: "09:00" },
 };
-const CAPABILITIES = {
+const CAPABILITIES: CreateGoalCapabilities = {
   protocol: 1,
   sources: ["p1", "p2", "p3"],
   capMicros: "10",
   currency: "USD",
-  endsAt: "2026-02-01T00:00:00Z",
 };
-const CONFIRMATION = {
+const CONFIRMATION: CreateGoalConfirmation = {
   sources: ["p1", "p2", "p3"],
   capMicros: "10",
   currency: "USD",
