@@ -344,7 +344,7 @@ function check(id) {
           ),
       );
       const native = /Tests:\s+1 passed, 1 total/.test(
-        fetchLocal("07-experiments/a2ui/evidence/rn.log").toString(),
+        fetchLocal("07-experiments/a2ui/evidence/native.txt").toString(),
       );
       assert(native);
       evidence.binding = raw.interleaved;

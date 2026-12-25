@@ -47,7 +47,7 @@ def audit(plan):
         'type TrialScope = {synthetic: true, readers: number};',
         'declare const app: TestApp, db: PrismaClient;',
     ]
-    raw.append('import type {SurfaceScope,SurfaceAnswer} from "'+(HERE.parent / "05-contracts/surface.ts").as_posix()+'";')
+    raw.append('import type {SurfaceScope,SurfaceAnswer,SurfaceRequest} from "'+(HERE.parent / "05-contracts/surface.ts").as_posix()+'";')
     # Ambient handles stand for factory arguments. Only serializable data is checked.
     for card in additions:
         n = int(card["id"][5:])

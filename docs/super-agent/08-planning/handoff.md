@@ -55,8 +55,8 @@ node "$p/agents/board.mjs" next B "$out/progress.json"
 | Day 03 第一时段  | B / D02、D / D04、E / D05 | 分别核对 [回传主键](../09-tasks/D02/TASK-3004.md)、[三份资料](../09-tasks/D04/TASK-3001.md)、[双登录](../09-tasks/D05/TASK-3003.md) |
 | 首张资料卡签收后 | C / D03                   | 领取 [两路只读分工](../09-tasks/D03/TASK-3002.md)。四条线按依赖完成 25 张试点卡                                                     |
 | Day 07           | TL 与 C                   | 在 [TASK-3016](../09-tasks/D03/TASK-3016.md) 核验双设备、并行子运行、工具、文件、允许与拒绝、重启和收据。失败只修试点               |
-| Day 08 起        | A–J                       | 试点已正式签收才开放其余 397 张。按 [每日矩阵](daily/increment-normal.md) 和实时前置继续，不等整批完成                              |
-| Day 21 / Day 26  | TL                        | 依次核验 [MVP 和完整交付](milestones.md)。缺证顺延，不能仅按日期通过                                                                |
+| Day 08 起        | A–J                       | 试点已正式签收才开放其余 437 张。按 [每日矩阵](daily/increment-normal.md) 和实时前置继续，不等整批完成                              |
+| Day 23 / Day 28  | TL                        | 依次核验 [MVP 和完整交付](milestones.md)。缺证顺延，不能仅按日期通过                                                                |
 
 [只读派卡视图](agents/board.mjs)复用 Always-on 的 `graph` 和 `next`。A–J 一一对应 D01–D10。原项目允许部分工作跨组接续，这里按 [文件和角色](team-ownership.md) 固定主责。进度由下游协调人从受信的签收记录导出，单一协调人串行登记领取、提交和回执。不要让十个工作树各自修改进度副本。工具给出候选，不写领取记录，也不验证下游提交本身。
 
@@ -67,7 +67,7 @@ node "$p/agents/board.mjs" next B "$out/progress.json"
 
 ## 4. 规格变动和追溯
 
-[映射表](tasks.md)将 175 张基础卡和 5 张增补卡关联到 555 个只读分片。正式工作量和排期只计 422 张增量卡。历史分片不生成执行时段，不能再指向下游作为前置。原来的 5 条试点反向要求已撤除，7 条跨阶段文件顺序按上游先交付重建。增量图保留 1,116 条内部依赖，83 张直接使用 99 项上游交付，共 131 条跨阶段边。其余原卡仍须通过整体验收。
+[映射表](tasks.md)将 175 张基础卡和 6 张增补卡关联到 557 个只读分片。正式工作量和排期只计 462 张增量卡。历史分片不生成执行时段，不能再指向下游作为前置。原来的 5 条试点反向要求已撤除，7 条跨阶段文件顺序按上游先交付重建。增量图保留 1,219 条内部依赖，84 张直接使用 99 项上游交付，共 132 条跨阶段边。其余原卡仍须通过整体验收。
 
 - E09 包含数据库包出口，衔接 E08。B10 等 E09 完成后再改同一出口。见 [E09](../always-on/08-tasks/sync/TASK-0049.md) 和 [B10](../always-on/08-tasks/database/TASK-0051.md)。
 - [X0180](../always-on/08-tasks/extensions/X0180/TASK-0180.md) 将 E14 的 refreshAfterSignal 从核心包入口公开。[2897](../09-tasks/D05/TASK-2897.md) 与 [2898](../09-tasks/D05/TASK-2898.md) 只读核对导出及旧登录信号。下游记录 E15、E16 使用这一交付，以及 TASK-1422 在交接后才可改同一入口。上游依赖仍以原计划为准。
@@ -77,3 +77,5 @@ node "$p/agents/board.mjs" next B "$out/progress.json"
 - 如果下游排期有误，停止新领取，从上次评审过的下游数据重建。不要变更上游台账、注销成员或回退其提交。
 
 [离线回放](agents/dispatch.json)覆盖整张增量图。模拟签收不作为真实进度。运行 `python3 -B docs/super-agent/08-planning/forecast.py --self-test` 复核不同交接日下的日历顺延。
+
+[X0181](../always-on/08-tasks/extensions/X0181/TASK-0181.md) 由原团队公开 A01 的 Node 子路径。下游只在 [2899](../09-tasks/D01/TASK-2899.md) 和 [2900](../09-tasks/D01/TASK-2900.md) 记录来源及验证关系，同时更新 AO/E15 的伴随回归与 AO/E16 的 api-live 装配范围。新增的 [A2UI 工作](a2ui.md) 全部从交接后开始。下游 E16 表示界面验收，不创建、改名或领取任何上游卡。

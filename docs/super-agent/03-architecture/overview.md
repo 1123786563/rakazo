@@ -1,5 +1,7 @@
 # 一份委托，一套执行权
 
+[第一阶段 A2UI 设计](generative-ui.md)将报告进度、获准来源与普通格式选择投影到唯一的原助手消息。服务器保有授权、任务、问题及答复。卡片无独立业务状态，AG-UI 不执行操作。
+
 **建议让 Rakazo 拥有一切能改变任务结果的决定。** 用户只与已有主助手沟通。长期状态由在研 Always-on 控制，短期执行由现有 Task、Run、Attempt 承担。只有实际存在多步依赖、独立预算或跨轮核验时，才在批次下建立计划。一个目标可以没有活动 Run，一个会话也可只有普通问答。
 
 [17 张图](diagrams.md) · [数据责任](domain-model.md) · [行为算法](../02-product/assistant-behavior.md) · [接口](../06-contracts/api.md) · [迁移](../06-contracts/database.md) · [风险与选择](../08-decisions/index.md)

@@ -111504,7 +111504,8 @@
       "read_first": [
         "docs/super-agent/03-architecture/generative-ui.md",
         "docs/super-agent/05-contracts/events.md",
-        "docs/super-agent/07-experiments/a2ui/package.json"
+        "docs/super-agent/07-experiments/a2ui/package.json",
+        "docs/super-agent/07-experiments/a2ui/compat.mjs"
       ],
       "allowed_files": [
         "packages/adapters/src/providers/conversation/ag-ui/descriptor.ts",
@@ -111533,7 +111534,8 @@
       "acceptance_criteria": [
         "在 AG-UI 投影描述符声明协议 1.0 与模板版本，服务端配置与客户端声明同时生效才允许发帧。",
         "缺少任一声明时只保留原文本和问题，默认不加载 Web 渲染库。",
-        "目标文件至少两个行为用例通过，类型检查通过。"
+        "目标文件至少两个行为用例通过，类型检查通过。",
+        "路由到旧实例时严格拒绝 answer.surface，禁止客户端自动降级再发一个普通答复。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-3315",
@@ -112159,12 +112161,13 @@
         "TASK-3322",
         "TASK-3330"
       ],
-      "objective": "将可选的展示目标加入 threads.answer 输入，严格限定选项唯一且与原动作、目标消息和 clientNonce 相符。",
-      "background": "旧客户端仍可直接答复原问题。",
+      "objective": "将严格的 answer.surface 作为 threads.answer 的互斥新输入，按 SurfaceRequest 校验外层线程、消息、运行和 nonce 与内层一致。",
+      "background": "旧版解析器会忽略并移除顶层未知字段。只有原端不能误执行的输入形状才能在滚动发布时安全部署。",
       "read_first": [
         "docs/super-agent/03-architecture/generative-ui.md",
         "packages/contracts/src/threads/threads-rpc.ts threads",
-        "docs/super-agent/05-contracts/surface.ts SurfaceAnswer"
+        "docs/super-agent/05-contracts/surface.ts SurfaceAnswer",
+        "docs/super-agent/07-experiments/a2ui/compat.mjs"
       ],
       "allowed_files": [
         "packages/contracts/src/super-agent/surface-choice.ts",
@@ -112178,20 +112181,43 @@
       ],
       "implementation_steps": [
         "在 surface-choice.test.ts 用下方输入构造正常路径，单独构造反例。",
-        "将可选的展示目标加入 threads.answer 输入，严格限定选项唯一且与原动作、目标消息和 clientNonce 相符。",
-        "执行本卡指定验证。反例应满足以下限制。展示目标与 approvalEffectId、登录信息、自由输入或 dismiss 组合均拒绝。旧版无目标输入不变。"
+        "将严格的 answer.surface 作为 threads.answer 的互斥新输入，按 SurfaceRequest 校验外层线程、消息、运行和 nonce 与内层一致。",
+        "执行本卡的指定命令，验证反例。旧端必须拒绝新形状，合法旧输入保持可读。不得把目标作为会被旧端丢弃的可选顶层字段，混入 selectedIds 或审批字段必须拒绝。"
       ],
-      "input_contract": "choiceOnly(input:{choice:string,extra:boolean}) → boolean",
+      "input_contract": "acceptSurfaceRequest(input:unknown) → boolean",
       "input_example": {
-        "choice": "table",
-        "extra": true
+        "answer": {
+          "selectedIds": [
+            "table"
+          ],
+          "surface": {
+            "target": {
+              "scope": "aud1",
+              "threadId": "t1",
+              "runId": "r1",
+              "messageId": "m1",
+              "surfaceId": "s1",
+              "profile": "rk-report-1",
+              "revision": 2
+            },
+            "version": "1.0",
+            "nonce": "c1",
+            "action": {
+              "surfaceId": "s1",
+              "sourceComponentId": "table",
+              "name": "chooseFormat",
+              "timestamp": "2026-12-25T00:00:00.000Z",
+              "context": {}
+            }
+          }
+        }
       },
       "expected_result": false,
       "output_contract": "boolean",
-      "exceptions": "展示目标与 approvalEffectId、登录信息、自由输入或 dismiss 组合均拒绝。旧版无目标输入不变。",
+      "exceptions": "旧端必须拒绝新形状，合法旧输入保持可读。不得把目标作为会被旧端丢弃的可选顶层字段，混入 selectedIds 或审批字段必须拒绝。",
       "acceptance_criteria": [
-        "将可选的展示目标加入 threads.answer 输入，严格限定选项唯一且与原动作、目标消息和 clientNonce 相符。",
-        "展示目标与 approvalEffectId、登录信息、自由输入或 dismiss 组合均拒绝。旧版无目标输入不变。",
+        "将严格的 answer.surface 作为 threads.answer 的互斥新输入，按 SurfaceRequest 校验外层线程、消息、运行和 nonce 与内层一致。",
+        "旧端必须拒绝新形状，合法旧输入保持可读。不得把目标作为会被旧端丢弃的可选顶层字段，混入 selectedIds 或审批字段必须拒绝。",
         "目标文件至少两个行为用例通过，类型检查通过。"
       ],
       "verification": [
@@ -112587,13 +112613,14 @@
         "TASK-3331",
         "TASK-3335"
       ],
-      "objective": "在 answerCard 的结构化答复分支接入核对及原 answerRunInput，沿用原客户端错误映射。成功后复用既有通知。",
+      "objective": "在 answerCard 转发前先判别 answer.surface，校验作用域后仅在服务器内部转换成 selectedIds 与已核验目标，交给原 answerRunInput。沿用原错误与通知。",
       "background": "前置校验必须真正接到现有路由。",
       "read_first": [
         "docs/super-agent/03-architecture/generative-ui.md",
         "apps/api/src/routes/threads.ts answerCard",
         "docs/super-agent/05-contracts/surface.ts SurfaceAnswer",
-        "packages/contracts/src/threads/threads-rpc.ts"
+        "packages/contracts/src/threads/threads-rpc.ts",
+        "docs/super-agent/07-experiments/a2ui/compat.mjs"
       ],
       "allowed_files": [
         "apps/api/src/super-agent/surface-command.ts",
@@ -112607,8 +112634,8 @@
       ],
       "implementation_steps": [
         "在 surface-command.postgres.test.ts 用下方输入构造正常路径，单独构造反例。",
-        "在 answerCard 的结构化答复分支接入核对及原 answerRunInput，沿用原客户端错误映射。成功后复用既有通知。",
-        "执行本卡指定验证。反例应满足以下限制。不得直接重启任务、写第二份消息或绕过原有 assertShownThread。"
+        "在 answerCard 转发前先判别 answer.surface，校验作用域后仅在服务器内部转换成 selectedIds 与已核验目标，交给原 answerRunInput。沿用原错误与通知。",
+        "执行本卡的指定命令，验证反例。撤权、禁用模板和验版失败时不写入，不得绕过 assertShownThread 或再次调度。"
       ],
       "input_contract": "selectedChoice(input:SurfaceAnswer) → {selectedIds:string[]}",
       "input_example": {
@@ -112637,10 +112664,10 @@
         ]
       },
       "output_contract": "{selectedIds:string[]}",
-      "exceptions": "不得直接重启任务、写第二份消息或绕过原有 assertShownThread。",
+      "exceptions": "撤权、禁用模板和验版失败时不写入，不得绕过 assertShownThread 或再次调度。",
       "acceptance_criteria": [
-        "在 answerCard 的结构化答复分支接入核对及原 answerRunInput，沿用原客户端错误映射。成功后复用既有通知。",
-        "不得直接重启任务、写第二份消息或绕过原有 assertShownThread。",
+        "在 answerCard 转发前先判别 answer.surface，校验作用域后仅在服务器内部转换成 selectedIds 与已核验目标，交给原 answerRunInput。沿用原错误与通知。",
+        "撤权、禁用模板和验版失败时不写入，不得绕过 assertShownThread 或再次调度。",
         "目标文件至少两个行为用例通过，类型检查通过。"
       ],
       "verification": [
@@ -113172,13 +113199,14 @@
         "TASK-3331",
         "TASK-3335"
       ],
-      "objective": "从原目标与可信问题等值映射 table、brief，生成含 expectedThreadId 和 clientNonce 的已有请求并附上受控目标。",
+      "objective": "在 chat-ui 公开 ./report-action 纯函数。将 table 或 brief 置于严格的 answer.surface，绑定原消息和一次点击的 nonce，不向旧版发送 selectedIds 混合体。",
       "background": "两端必须共享按钮与问题选项的映射。",
       "read_first": [
         "docs/super-agent/03-architecture/generative-ui.md",
         "docs/super-agent/07-experiments/a2ui/decision.mjs",
         "docs/super-agent/05-contracts/surface.ts SurfaceAnswer",
-        "packages/contracts/src/threads/threads-rpc.ts"
+        "packages/contracts/src/threads/threads-rpc.ts",
+        "docs/super-agent/07-experiments/a2ui/compat.mjs"
       ],
       "allowed_files": [
         "packages/chat-ui/src/super-agent/report-action.ts",
@@ -113192,43 +113220,67 @@
       ],
       "implementation_steps": [
         "在 report-action.test.ts 用下方输入构造正常路径，单独构造反例。",
-        "从原目标与可信问题等值映射 table、brief，生成含 expectedThreadId 和 clientNonce 的已有请求并附上受控目标。 在 chat-ui 的 exports 下只公开 ./report-action 纯函数子路径。",
-        "执行本卡指定验证。反例应满足以下限制。不复制自由文本或事件上下文，未知选项和非普通问题不生成命令。"
+        "在 chat-ui 公开 ./report-action 纯函数。将 table 或 brief 置于严格的 answer.surface，绑定原消息和一次点击的 nonce，不向旧版发送 selectedIds 混合体。",
+        "执行本卡的指定命令，验证反例。校验动作与原普通问题匹配。未知控件、密钥输入、审批和未协商能力均不生成命令。"
       ],
-      "input_contract": "answerFields(value:SurfaceAnswer) → {messageId:string,expectedThreadId:string,clientNonce:string,selectedIds:string[]}",
+      "input_contract": "reportRequest(botId:string,value:SurfaceAnswer) → SurfaceRequest",
       "input_example": {
-        "target": {
-          "scope": "aud1",
-          "threadId": "t1",
-          "runId": "r1",
-          "messageId": "m1",
-          "surfaceId": "s1",
-          "profile": "rk-report-1",
-          "revision": 2
-        },
-        "version": "1.0",
-        "nonce": "c1",
-        "action": {
-          "surfaceId": "s1",
-          "sourceComponentId": "table",
-          "name": "chooseFormat",
-          "timestamp": "2026-12-25T00:00:00.000Z",
-          "context": {}
+        "botId": "reporter",
+        "value": {
+          "target": {
+            "scope": "aud1",
+            "threadId": "t1",
+            "runId": "r1",
+            "messageId": "m1",
+            "surfaceId": "s1",
+            "profile": "rk-report-1",
+            "revision": 2
+          },
+          "version": "1.0",
+          "nonce": "c1",
+          "action": {
+            "surfaceId": "s1",
+            "sourceComponentId": "table",
+            "name": "chooseFormat",
+            "timestamp": "2026-12-25T00:00:00.000Z",
+            "context": {}
+          }
         }
       },
       "expected_result": {
-        "messageId": "m1",
+        "botId": "reporter",
+        "runId": "r1",
         "expectedThreadId": "t1",
+        "messageId": "m1",
         "clientNonce": "c1",
-        "selectedIds": [
-          "table"
-        ]
+        "answer": {
+          "surface": {
+            "target": {
+              "scope": "aud1",
+              "threadId": "t1",
+              "runId": "r1",
+              "messageId": "m1",
+              "surfaceId": "s1",
+              "profile": "rk-report-1",
+              "revision": 2
+            },
+            "version": "1.0",
+            "nonce": "c1",
+            "action": {
+              "surfaceId": "s1",
+              "sourceComponentId": "table",
+              "name": "chooseFormat",
+              "timestamp": "2026-12-25T00:00:00.000Z",
+              "context": {}
+            }
+          }
+        }
       },
-      "output_contract": "{messageId:string,expectedThreadId:string,clientNonce:string,selectedIds:string[]}",
-      "exceptions": "不复制自由文本或事件上下文，未知选项和非普通问题不生成命令。",
+      "output_contract": "SurfaceRequest",
+      "exceptions": "校验动作与原普通问题匹配。未知控件、密钥输入、审批和未协商能力均不生成命令。",
       "acceptance_criteria": [
-        "从原目标与可信问题等值映射 table、brief，生成含 expectedThreadId 和 clientNonce 的已有请求并附上受控目标。",
-        "不复制自由文本或事件上下文，未知选项和非普通问题不生成命令。",
+        "在 chat-ui 公开 ./report-action 纯函数。将 table 或 brief 置于严格的 answer.surface，绑定原消息和一次点击的 nonce，不向旧版发送 selectedIds 混合体。",
+        "校验动作与原普通问题匹配。未知控件、密钥输入、审批和未协商能力均不生成命令。",
         "目标文件至少两个行为用例通过，类型检查通过。"
       ],
       "verification": [
@@ -114169,7 +114221,8 @@
       "read_first": [
         "docs/super-agent/03-architecture/generative-ui.md",
         "docs/super-agent/07-experiments/a2ui/browser.mjs",
-        "packages/contracts/src/threads/threads-rpc.ts"
+        "packages/contracts/src/threads/threads-rpc.ts",
+        "docs/super-agent/07-experiments/a2ui/compat.mjs"
       ],
       "allowed_files": [
         "apps/web/src/pages/shell/assistant/report-fallback.test.tsx"
@@ -114196,7 +114249,8 @@
       "acceptance_criteria": [
         "对能力撤回、0.9 输入和渲染失败三种路径核对同一条消息及原问题，原答复完成后只出现一个结果。",
         "重复问题、残留可点按钮、再开一次运行或旧选项覆盖确认结果均失败。",
-        "目标文件至少两个行为用例通过，类型检查通过。"
+        "目标文件至少两个行为用例通过，类型检查通过。",
+        "滚动升级窗口内，旧输入 Schema 拒绝嵌套的新形状。旧客户端仍能从原问题主动选择。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-3339",

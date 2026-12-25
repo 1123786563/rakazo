@@ -1,4 +1,4 @@
-# 八项选型验证与十二组基础试验
+# 九项选型验证与十二组基础试验
 
 **首版复验**　[Pi 原生路径](../07-experiments/pi-first/README.md)覆盖模型规划、两组并行、局部失败、等待审批中止 API 与恢复后交付。Mastra、工作流和厂商工具的早期实测继续作为[可选兼容证据](../05-contracts/enterprise.md)。复核首版不需要安装这些实验依赖。
 
@@ -14,6 +14,7 @@
 | [PoC-06](astryx-stylex.md)      | Web、Electron 构建与交互，原生组件树。三栏、对话、详情、电脑、暗色、菜单和窄屏                                                                              | 插件关闭和宿主字号污染均可复现，纯 Web 组件无法原样装入 RN。[布局记录](../07-experiments/layout/README.md)                                                                  | 正式分发应用、设备级无障碍、手机真机         |
 | [PoC-07](cross-platform.md)     | 桌面创建后退出，浏览器加入，第三会话决定后浏览器下载。另有 [本机离线](../07-experiments/handoff/evidence/offline.json)                                      | 三个独立登录共用同一目标与版本。移动证据为 RN 测试组件及 iOS 模拟器浏览器。电脑离线等待，源变化须重确认                                                                     | 两个独立实体设备和原生安装包、推送与深链     |
 | [PoC-08](super-agent.md)        | 三份合成原文、真实 Pi 工具和 MLX，两个独立子 Task、Run 和受限工具，局部失败、汇合、附件、审批与 [进程中断](../07-experiments/handoff/evidence/restart.json) | 修正后七轮交付字节一致。原提示允许一组。[资料选择对照](../07-experiments/handoff/partition/README.md)另跑 72 次推理和三轮交付。[指标](../10-acceptance/agent-evaluation.md) | 同一正式服务链的全程重启、开放目标和生产效果 |
+| [PoC-09](../07-experiments/a2ui/README.md) | Pi 提案、AG-UI 活动、A2UI 1.0、assistant-ui、桌面和原生目录 | 交错消息复现串卡，精确绑定修正。旧 RPC 经实测拒绝嵌套新请求 | 真机、生产答复并发和正式构建 |
 
 ## 怎样解释结果
 

@@ -9,9 +9,7 @@
       "profile": "rk-report-1",
       "revision": 1
     },
-    "sources": [
-      "甲公司　新增离线阅读"
-    ],
+    "sources": ["甲公司　新增离线阅读"],
     "total": 3,
     "visible": true,
     "ordinaryQuestion": false
@@ -26,19 +24,12 @@
       "profile": "rk-report-1",
       "revision": 2
     },
-    "sources": [
-      "甲公司　新增离线阅读",
-      "乙公司　支持批量导出"
-    ],
+    "sources": ["甲公司　新增离线阅读", "乙公司　支持批量导出"],
     "total": 3,
     "visible": true,
     "ordinaryQuestion": true
   },
-  "sections": [
-    "progress",
-    "sources",
-    "format"
-  ],
+  "sections": ["progress", "sources", "format"],
   "activities": [
     {
       "type": "ACTIVITY_SNAPSHOT",
@@ -71,11 +62,7 @@
                 {
                   "id": "root",
                   "component": "Column",
-                  "children": [
-                    "heading",
-                    "progress",
-                    "source0"
-                  ]
+                  "children": ["heading", "progress", "source0"]
                 },
                 {
                   "id": "heading",

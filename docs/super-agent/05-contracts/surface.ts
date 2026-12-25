@@ -17,16 +17,22 @@ export function layout(text: string): Section[] | null {
   }
 }
 
-const id = z.string().min(1).max(128);
-export const SurfaceScope = z.strictObject({
-  scope: id,
-  threadId: id,
-  runId: id,
-  messageId: id,
-  surfaceId: id,
-  revision: z.int().positive(),
-  profile: z.literal("rk-report-1"),
-});
+const id = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((value) => !value.includes("\0"));
+export const SurfaceScope = z
+  .strictObject({
+    scope: id,
+    threadId: id,
+    runId: id,
+    messageId: id,
+    surfaceId: id,
+    revision: z.int().positive(),
+    profile: z.literal("rk-report-1"),
+  })
+  .refine((value) => value.surfaceId !== value.messageId);
 export type SurfaceScope = z.infer<typeof SurfaceScope>;
 export const SurfaceAnswer = z
   .strictObject({
@@ -50,3 +56,24 @@ export interface SurfacePort {
   decide(input: SurfaceAnswer, signal: AbortSignal): Promise<AnswerResult>;
   read(threadId: string, messageId: string, signal: AbortSignal): Promise<SurfaceScope | null>;
 }
+
+// The old threads.answer union must reject the new shape on a mixed-version server.
+export const SurfaceRequest = z
+  .strictObject({
+    botId: id,
+    runId: id,
+    messageId: id,
+    expectedThreadId: id,
+    clientNonce: id,
+    answer: z.strictObject({ surface: SurfaceAnswer }),
+  })
+  .refine((request) => {
+    const { target, nonce } = request.answer.surface;
+    return (
+      request.runId === target.runId &&
+      request.messageId === target.messageId &&
+      request.expectedThreadId === target.threadId &&
+      request.clientNonce === nonce
+    );
+  });
+export type SurfaceRequest = z.infer<typeof SurfaceRequest>;

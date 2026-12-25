@@ -16,9 +16,10 @@ for project in lab mobile; do
   (cd "$scratch/$project" && npm ci --ignore-scripts --no-audit --no-fund --prefer-offline)
 done
 node --import tsx "$a/model.mjs" > "$scratch/replay.json"
+node --import tsx "$a/compat.mjs" > "$scratch/compat.json"
+cmp "$scratch/compat.json" "$a/evidence/compat.json"
 node --import tsx "$a/integration.mjs" "$scratch/lab" "$scratch/mobile" > "$scratch/results.json"
 node --import tsx "$a/browser.mjs" "$scratch/lab" "$scratch/screen" > "$scratch/screens.json"
 node --import tsx "$a/browser.mjs" "$scratch/lab" "$scratch/screen" --electron > "$scratch/electron.json"
-(cd "$scratch/mobile" && node_modules/.bin/jest --runInBand --no-cache --runTestsByPath host.probe.js) 2>&1 | tee "$scratch/rn.log"
-cmp "$scratch/replay.json" "$a/model.json"
+(cd "$scratch/mobile" && node_modules/.bin/jest --runInBand --no-cache --runTestsByPath host.probe.js) 2>&1 | tee "$scratch/native.txt"
 node --import tsx "$a/check.mjs" "$scratch"

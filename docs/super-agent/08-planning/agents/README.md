@@ -26,7 +26,7 @@ python3 -B "$a/dispatch.py" --next D04 "$a/initial.json"
 node docs/super-agent/08-planning/card.mjs TASK-3001 --describe
 ```
 
-[派发检查器](dispatch.py) 的 `--next` 复用 [只读视图](board.mjs)。`initial.json` 没有固定交接基线，预期为空列表。接续时传入 [受信快照](../handoff.md)，支持人员 A–J 或 D01–D10。旧版 transferred 已停用。离线模拟在内存走完 422 张增量卡，逐一拒绝其余九线的 3,798 次越权派审。模拟不写台账或启动 Agent。
+[派发检查器](dispatch.py) 的 `--next` 复用 [只读视图](board.mjs)。`initial.json` 没有固定交接基线，预期为空列表。接续时传入 [受信快照](../handoff.md)，支持人员 A–J 或 D01–D10。旧版 transferred 已停用。离线模拟在内存走完 462 张增量卡，逐一拒绝其余九线的 4,158 次越权派审。模拟不写台账或启动 Agent。
 
 对真实单卡提交，在固定提交的开发工作树使用以下命令，基线和当前提交分别来自该卡已接收的起点和待审版本。
 

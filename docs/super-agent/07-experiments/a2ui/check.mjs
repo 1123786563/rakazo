@@ -41,7 +41,7 @@ for (const result of screens) {
   assert.equal(result.commands, 1);
   assert.equal(result.network, 0);
 }
-assert.match(read("rn.log").toString(), /Tests:\s+1 passed, 1 total/);
+assert.match(read("native.txt").toString(), /Tests:\s+1 passed, 1 total/);
 for (const image of ["light", "dark", "electron"]) {
   assert.equal(read(`screen/${image}.png`).subarray(1, 4).toString(), "PNG");
 }

@@ -18,3 +18,7 @@
 | Mobile         | Expo 58.1.2，expo-router 58.0.35，React Native 0.88.2。登记标签 58.1.5、58.1.2、0.89.1                                                                                                  | MIT，保留 Expo 已验证的组合，可本地构建。原生通知、签名与分发仍依赖系统平台                 |
 
 [完整依赖与工作区](../01-research/evidence/workspace.tsv) · [SDK 补丁对照](../07-experiments/patch/README.md) · [三端正式接入边界](../04-platforms/shared-components.md)。本轮没有修改根依赖、生产锁文件或供应商配置。
+
+## 第一阶段追加 A2UI
+
+[锁定版本和来源](../07-experiments/a2ui/package-lock.json)及[可执行验证](../07-experiments/a2ui/README.md)。2026 年 12 月 25 日核对 [a2ui-project/a2ui](https://github.com/a2ui-project/a2ui)。@a2ui/web_core 0.19.1 与 @a2ui/react 0.17.3 均为 Apache-2.0，安装包带 LICENSE 和 CHANGELOG。核对期有发布维护，发行节奏与协议版本独立，不推断长期兼容保证。首版使用 A2UI 1.0 载荷和本地目录。Web Core 解析层的 Zod 3 与根 Zod 4 通过 JSON 隔离，不依赖托管账号。Expo 只复用契约和原生映射。

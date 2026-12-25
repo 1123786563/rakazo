@@ -24,13 +24,34 @@
       "runtime": "Pi",
       "orchestration": "Rakazo prototype",
       "sdkResolutions": 0,
-      "plan": ["A", "B", "C"],
-      "groups": [["A", "C"], ["B"]],
+      "plan": [
+        "A",
+        "B",
+        "C"
+      ],
+      "groups": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "B"
+        ]
+      ],
       "peak": 2,
       "retries": 1,
-      "toolReads": ["A", "B", "B", "C"],
+      "toolReads": [
+        "A",
+        "B",
+        "B",
+        "C"
+      ],
       "modelCalls": 9,
-      "completed": [1, 2, 3],
+      "completed": [
+        1,
+        2,
+        3
+      ],
       "sha256": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
       "bytes": 210,
       "requests": 1,
@@ -38,7 +59,14 @@
       "state": "complete",
       "production": "NOT_VERIFIED"
     },
-    "typedCards": ["1223", "1224", "1225", "1226", "1235", "1715"],
+    "typedCards": [
+      "1223",
+      "1224",
+      "1225",
+      "1226",
+      "1235",
+      "1715"
+    ],
     "portCases": 43,
     "archivedApiRestarts": {
       "allow": {
@@ -54,6 +82,36 @@
     },
     "archivedOptionalSdk": "1.91.0",
     "production": "NOT_VERIFIED"
+  },
+  "a2ui": {
+    "wire": 7,
+    "guards": 46,
+    "interleaved": {
+      "defaultOwner": "other",
+      "guardedOwner": "owner1",
+      "missingOrAmbiguousHidden": true
+    },
+    "screens": 3,
+    "native": "component",
+    "modelMatches": 3,
+    "production": "NOT_VERIFIED",
+    "legacy": {
+      "oldAcceptedPlainChoice": true,
+      "oldStrippedExtraTarget": true,
+      "oldRejectedNested": true,
+      "candidateAcceptedNested": true,
+      "invalidRejected": [
+        "staleThread",
+        "wrongRun",
+        "wrongMessage",
+        "otherKey",
+        "hybrid",
+        "sensitive",
+        "freeform",
+        "badIdentifier"
+      ],
+      "production": "NOT_VERIFIED"
+    }
   },
   "evidence": {
     "uiJourneys": 7,
@@ -72,7 +130,12 @@
     "artifact": {
       "bytes": 395,
       "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
-      "codes": [200, 304, 404, 401]
+      "codes": [
+        200,
+        304,
+        404,
+        401
+      ]
     },
     "joinInterruptions": 2,
     "apiInterruptions": 4,
@@ -115,12 +178,12 @@
   },
   "acceptance": {
     "coverage": {
-      "PARTIAL": 8,
+      "PARTIAL": 9,
       "OBSERVED": 5,
       "ISSUES": 2
     },
     "milestones": 11,
-    "mutations": 60,
+    "mutations": 64,
     "strictExit": 3,
     "productionExit": 2,
     "devicePreflight": {
@@ -136,10 +199,10 @@
     "sources": 10,
     "reviews": 11,
     "revisions": 1,
-    "reviewBriefs": 422,
-    "foreignInitiatorsRejected": 3798,
+    "reviewBriefs": 462,
+    "foreignInitiatorsRejected": 4158,
     "handoffSimulation": {
-      "upstream": 180,
+      "upstream": 181,
       "mappingRejections": [
         "B10.dependencyCodes",
         "A03.regression",
@@ -152,17 +215,23 @@
       "pendingDenied": true,
       "first": {
         "A": [],
-        "B": ["TASK-3004"],
+        "B": [
+          "TASK-3004"
+        ],
         "C": [],
-        "D": ["TASK-3001"],
-        "E": ["TASK-3003"],
+        "D": [
+          "TASK-3001"
+        ],
+        "E": [
+          "TASK-3003"
+        ],
         "F": [],
         "G": [],
         "H": [],
         "I": [],
         "J": []
       },
-      "completed": 422
+      "completed": 462
     },
     "pools": 2,
     "concurrency": 20,
@@ -179,50 +248,76 @@
         "context": "fresh",
         "role": "review",
         "access": "read-only",
-        "key": ["id", "revision", "head"],
+        "key": [
+          "id",
+          "revision",
+          "head"
+        ],
         "blocking": "dependents-and-shared-writes",
         "reuse": false
       },
-      "owner_reviewers": 977,
-      "review_slots": 977,
+      "owner_reviewers": 1019,
+      "review_slots": 1019,
       "pools": {
-        "PG1": ["D01", "D02", "D03", "D04", "D05"],
-        "PG2": ["D06", "D07", "D08", "D09", "D10"]
+        "PG1": [
+          "D01",
+          "D02",
+          "D03",
+          "D04",
+          "D05"
+        ],
+        "PG2": [
+          "D06",
+          "D07",
+          "D08",
+          "D09",
+          "D10"
+        ]
       },
       "postgres_routes": {
-        "PG1": 63,
+        "PG1": 67,
         "PG2": 14
       },
-      "tasks": 977,
-      "increment": 422,
-      "conditional": 555,
-      "upstream": 180,
-      "active_edges": 1116,
-      "direct_consumers": 83,
+      "tasks": 1019,
+      "increment": 462,
+      "conditional": 557,
+      "upstream": 181,
+      "active_edges": 1219,
+      "direct_consumers": 84,
       "sources_used": 99,
-      "external_edges": 131,
-      "edges": 2113,
-      "file_edges": 154,
-      "files": 1064,
+      "external_edges": 132,
+      "edges": 2220,
+      "file_edges": 169,
+      "files": 1128,
       "owners": 10,
       "modules": 20,
-      "mounts": 61,
-      "requirements": 43,
-      "mvp_requirements": 24,
-      "scenarios": 15,
+      "mounts": 81,
+      "requirements": 46,
+      "mvp_requirements": 27,
+      "scenarios": 16,
       "milestones": 11,
-      "appointments": 81,
-      "card_bookings": 1266,
+      "appointments": 87,
+      "card_bookings": 1386,
       "max_minutes": {
         "increment-optimistic": 360,
         "increment-normal": 390,
         "increment-conservative": 375
       },
       "allocations": {
-        "increment": [76, 76]
+        "increment": [
+          81,
+          81
+        ]
       },
-      "typed_additions": 62,
+      "typed_additions": 102,
       "rejected_mutations": [
+        "surface-policy",
+        "surface-policy",
+        "surface-policy",
+        "surface-phase",
+        "surface-chain",
+        "surface-evidence",
+        "surface-mount",
         "native-runtime",
         "native-runtime",
         "native-task",
@@ -290,21 +385,21 @@
         "budget"
       ],
       "fixtures": {
-        "executed": 977,
-        "digest": "a27251d6fed564e272e559f735205ab8f40d50dc2d3979dd008b3f54c0a1f735",
+        "executed": 1019,
+        "digest": "3410aab46ba67f4058798ee7366e9fe3ebcbc042e74d0e2a09c76be562c62d15",
         "mode": "NOT_VERIFIED"
       },
       "derived": {
-        ".md": 1005,
+        ".md": 1048,
         ".csv": 3
       },
       "csv_fields": 50,
-      "source": "80bea13619957c46d54e9f44c01f86de320f0cabf829e072693e166fc2891fb2",
+      "source": "3d61d4638babdaf22378443178727df77e90a0b48a5f451b2211319920318c21",
       "xlsx": {
         "formulas": 54,
-        "checked_cells": 56356,
+        "checked_cells": 59834,
         "worksheets": 9,
-        "data_rows": 4676,
+        "data_rows": 4953,
         "filtered_tables": 8
       }
     },
@@ -315,38 +410,38 @@
     },
     "dates": {
       "increment-optimistic": {
-        "days": 19,
-        "mvp": "Day 17",
-        "finish": "Day 19"
+        "days": 21,
+        "mvp": "Day 19",
+        "finish": "Day 21"
       },
       "increment-normal": {
-        "days": 26,
-        "mvp": "Day 21",
-        "finish": "Day 26"
+        "days": 28,
+        "mvp": "Day 23",
+        "finish": "Day 28"
       },
       "increment-conservative": {
-        "days": 36,
-        "mvp": "Day 26",
-        "finish": "Day 36"
+        "days": 38,
+        "mvp": "Day 28",
+        "finish": "Day 38"
       }
     },
-    "workbookSha256": "4742ba41e0e5fb56274870b3f13c0fc4b91af88afa9ace2bbae34c43be5ebe50"
+    "workbookSha256": "a87db232f7bfc39b283a5cdbeba490d16062964d7accf3ec8e01330bc5ac9b05"
   },
   "documentation": {
     "diagrams": {
       "formal": 17,
-      "total": 47,
+      "total": 49,
       "manifestGraphs": 1
     },
     "links": {
-      "documents": 2108,
-      "localLinks": 47065,
-      "anchors": 2487,
-      "externalReferences": 118,
+      "documents": 2154,
+      "localLinks": 48714,
+      "anchors": 2489,
+      "externalReferences": 122,
       "errors": 0
     },
-    "records": 75,
-    "decisions": 21
+    "records": 76,
+    "decisions": 22
   },
   "history": {
     "tasks": 916,

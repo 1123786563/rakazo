@@ -49,3 +49,7 @@ node "$p/10-acceptance/run.mjs" all --production
 ## 取消时验证审批和隔离
 
 [取消实验](../07-experiments/handoff/interrupt.md)把一次基础问答、两个受控子运行和另一账号的文件任务放在同一实例。按该文档可在两个临时数据库重跑。档案已接入 E01、E09 和 E15。前端需要重读活跃运行后使用共享选择器，历史块可能保留 pending。另一账号尝试停止和批准均返回 404，自身请求仍能取回文件。当前结果覆盖双登录与服务端隔离，不能代替在研目标和双真机重放。
+
+## E16　受限报告卡
+
+从仓库根运行 `node --import tsx docs/super-agent/07-experiments/a2ui/check.mjs` 复验原型和反例，再执行 `node docs/super-agent/10-acceptance/run.mjs E16`。若需重新安装 SDK 并跑独立窗口，按[复跑脚本](../07-experiments/a2ui/README.md)操作。原生组件与模拟写入均标记 PARTIAL。候选签收另需双登录事务竞争和两种手机系统的实际记录。

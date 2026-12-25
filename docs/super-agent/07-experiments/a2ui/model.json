@@ -24,11 +24,7 @@
         "output": 13,
         "service": 887.859
       },
-      "sections": [
-        "progress",
-        "sources",
-        "format"
-      ],
+      "sections": ["progress", "sources", "format"],
       "matched": true
     },
     {
@@ -67,9 +63,7 @@
         "output": 7,
         "service": 502.921
       },
-      "sections": [
-        "sources"
-      ],
+      "sections": ["sources"],
       "matched": true
     }
   ]

@@ -74,3 +74,4 @@ ts	phase	decision	why	evidence	result
 2026-12-25T04:46:09Z	Pi-first	禁止首版加载企业 SDK	检验实际调用、局部重试、重复交付与企业扩展	../07-experiments/pi-first/README.md	Pi 回放和 MLX 一致，独立核对企业工作流批准、拒绝和取消
 2026-12-25T05:13:40Z	企业工作流-多实例	区分流程技术完成与审批结果	同一定义并存三个待审实例，交错拒绝、取消与批准，两轮结果一致	../07-experiments/pi-first/optional.json	原实例各自可查，批准只返回候选，拒绝保留拒绝语义，取消查回 cancelled
 2026-12-25T05:13:41Z	下游追溯-X0180	公开刷新策略进入只读交接	对照 E14 及新增的入口导出，检查前置与写权，重建工作簿	../08-planning/verified.json	180 张上游卡对应 555 个只读分片，422 张增量卡及三套日历不变
+2026-12-25T06:59:31Z	PoC-09	报告卡原型与跨端恢复	复验模型提案、七帧传输、处理器和双端按键	../07-experiments/a2ui/evidence/results.json	46 项反例被拒，三种窗口记录及原生组件通过，生产未签收

@@ -45,3 +45,7 @@ node "$p/07-experiments/postgres/shared.mjs" A node "$p/07-migration/rehearse.mj
 ## 运行时装配
 
 [ADR-021](../08-decisions/ADR-021.md)已取消引入第二个提案 SDK 的步骤。先用当前工作区依赖跑[首版验证](../07-experiments/pi-first/README.md)，再接入 Pi 受限提案与 Rakazo 图执行。旧 SDK 快照仅供研究，不迁入产品。企业工作流的实例表与外部服务账号不在首版迁移中。
+
+## 第一阶段 A2UI
+
+先发布识别 answer.surface 的服务端与严格验证，模板保持关闭。再发客户端读取器和降级路径。完成 E16 后才对双方声明支持的连接发帧。混合版本遇到旧实例拒绝时只回读，不自动改发已去掉目标约束的普通请求。[兼容反例](../07-experiments/a2ui/evidence/compat.json)。

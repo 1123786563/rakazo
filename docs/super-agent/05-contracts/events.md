@@ -59,3 +59,15 @@
 实验要回答业务投影能否原样通过现有 AG-UI 编解码，以及 SDK 能否独自拦截内部数据。使用[锁定的依赖](../07-experiments/bridge/package-lock.json)中 `@ag-ui/core`、`@ag-ui/encoder`、`@ag-ui/client` 各 1.0.7。[检查器](check.mjs)取回环 HTTP 实测的那一帧，交给[首轮 decode](../07-experiments/bridge/ag-ui.mjs)的 EventEncoder 与 HttpAgent。传输由注入的 fetch 分成 13 字节小块。
 
 两轮[结果](verification.json)都读回 RUN_STARTED、CUSTOM、RUN_FINISHED，编码共 357 字节。SDK 接受额外的 `rawEvent`，本地严格输出 schema 拒绝它。故授权筛选和解析放在编码之前。帧缺失、顺序改变、值不一致、额外字段被本地接受均算失败。复跑用[完整检查命令](api.md)。本轮未测真实长连接、代理缓冲、跨节点序号分配、Expo 网络恢复或产品身份失效。
+
+## 受控报告活动
+
+外层仍校验可见流的授权范围、eventId 与 seq。内层 profile 为 rk-report-1，按 [SurfaceScope](surface.ts) 比对。服务端要在正文宿主存在后发活动，读取器在通用消息转换前拦截专属类型，避免二次渲染。
+
+| 帧 | 数据 | 行为 |
+| --- | --- | --- |
+| ACTIVITY_SNAPSHOT | activityType 为 a2ui-surface，messageId 为 surfaceId，metadata.messageId 为所属助手行，content.a2ui_operations 为两条完整操作 | 先验证受众和模板，再替换该行唯一 report 数据块 |
+| ACTIVITY_DELTA | 同一目标且版本连续，patch 只含一条 replace /a2ui_operations | 同版同文忽略，跨版本或异文清除并回读，禁止通用路径写入 |
+| 无权、版本不支持、断线 | 无业务事件写入 | 失权清除旧范围，其他情形保留获准正文并使用原问题。拒绝恢复陈旧控件 |
+
+[完整消息样本](../07-experiments/a2ui/evidence/mobile.json)记录通过 SDK 的实际字段。样本聚焦活动层，不包含生产连接的连续序号检查。[架构和回读](../03-architecture/generative-ui.md)。

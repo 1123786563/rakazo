@@ -248,6 +248,9 @@ def main():
     require(report["native"]["native"]["sdkResolutions"]==0 and report["native"]["portCases"]>=43,"native and enterprise")
     report["a2ui"]=run("node","--import","tsx",LAB/"a2ui/check.mjs")
     require(report["a2ui"]["guards"]==46 and report["a2ui"]["production"]=="NOT_VERIFIED","surface evidence")
+    compat=run("node","--import","tsx",LAB/"a2ui/compat.mjs")
+    require(compat==load("07-experiments/a2ui/evidence/compat.json") and compat["oldRejectedNested"],"surface compatibility")
+    report["a2ui"]["legacy"]=compat
     report["evidence"] = check_prototypes()
     report["contracts"] = check_contracts(args)
     report["acceptance"] = acceptance(book)

@@ -77,3 +77,7 @@ git rev-parse HEAD
 git diff --name-only -- docs/super-agent/README.md docs/super-agent/06-contracts
 shasum -a 256 docs/super-agent/06-contracts/{types.ts,plan.sql,types.md,events.md}
 ```
+
+## A2UI 扩展
+
+[SurfacePort、SurfaceRequest 与 LayoutProposal](surface.ts)仅依赖现有 Zod 入口，任务事实和普通问题仍由原服务拥有。参考[线协议示例](api.md)、[事件约束](events.md)及[兼容测试](../07-experiments/a2ui/compat.mjs)。
