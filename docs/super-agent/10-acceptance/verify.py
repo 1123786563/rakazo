@@ -94,8 +94,8 @@ def check_planning(book, options):
     if not options.fixtures:
         archive.pop("fixtures")
     require(actual == archive, "planned outputs")
-    require(len(actual["rejected_mutations"]) == 65, "mutation count")
-    require(actual["typed_additions"] == 62, "sample compilation")
+    require(len(actual["rejected_mutations"]) == 72, "mutation count")
+    require(actual["typed_additions"] == 102, "sample compilation")
     trials = js("08-planning/trials/try.mjs")
     recorded = load("08-planning/trials/measured.json")
     require([i["id"] for i in trials["trials"]] == [i["id"] for i in recorded["trials"]], "trials")
@@ -221,10 +221,10 @@ def acceptance(book):
     require(cases("all","--strict",code=3) == raw,"strict acceptance")
     require(cases("all","--production",code=2)["production"]=="NOT_VERIFIED","release refusal")
     states = Counter(r["status"] for r in rows.values())
-    require(states == {"PARTIAL":8,"ISSUES":2,"OBSERVED":5}, "scope changed")
+    require(states == {"PARTIAL":9,"ISSUES":2,"OBSERVED":5}, "scope changed")
     require([k for k,r in rows.items() if r["status"]=="ISSUES"]==["E04","E05"],"known risks")
     mutations = sum(r["counterexamples"] for r in rows.values())
-    require(mutations==60,"scenario mutations")
+    require(mutations==64,"scenario mutations")
     pilot = same(js("10-acceptance/pilot.mjs","--self-test"),"10-acceptance/pilot-result.json")
     require(js("10-acceptance/pilot.mjs",code=2)["bundle"]=="MISSING","missing pilot receipts")
     require(js("10-acceptance/pilot.mjs",HERE,HERE/"pilot-result.json","unknown",code=3)["bundle"]
@@ -246,13 +246,15 @@ def main():
     report = {"production":"NOT_VERIFIED","research":py("01-research/evidence/verify.py")}
     report["native"] = js("07-experiments/pi-first/check.mjs")
     require(report["native"]["native"]["sdkResolutions"]==0 and report["native"]["portCases"]>=43,"native and enterprise")
+    report["a2ui"]=run("node","--import","tsx",LAB/"a2ui/check.mjs")
+    require(report["a2ui"]["guards"]==46 and report["a2ui"]["production"]=="NOT_VERIFIED","surface evidence")
     report["evidence"] = check_prototypes()
     report["contracts"] = check_contracts(args)
     report["acceptance"] = acceptance(book)
     report["agents"] = check_agents(book)
     report["plan"] = check_planning(book,args)
     previous=py("11-acceptance/verify.py")
-    require(previous["decisions"]==21 and previous["links"]["errors"]==0, "archive")
+    require(previous["decisions"]==22 and previous["links"]["errors"]==0, "archive")
     require(previous["diagrams"]["manifestGraphs"]==1,"package graph")
     report["documentation"]={k:previous[k] for k in ["diagrams","links","records","decisions"]}
     report["history"]={"tasks":previous["plan"]["tasks"],"dispatch":False}

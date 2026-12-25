@@ -219,7 +219,7 @@ def critical_doc(b,table):
         mdt(['任务','主责','含间接前置数','直接后继数','剩余链长','浮时','交付物'],[[ref(table[k]),table[k]['owner'],u,n,tail,free,table[k]['title']]for k,u,n,tail,free in result['risks']])]
     return mdjoin(lines)
 def scenarios(b,table):
-    details=['# E01 至 E15 整体验收','','[复核命令](integration-tests.md)　[观察结果](results.json)　[指标](agent-evaluation.md)　[发布条件](release-checklist.md)','',
+    details=['# E01 至 E16 整体验收','','[复核命令](integration-tests.md)　[观察结果](results.json)　[指标](agent-evaluation.md)　[发布条件](release-checklist.md)','',
     '下表是候选版本须达到的行为。原型观测和差距分开记录。主流程外的情况同样需要操作验证。每条记录以 start=true 开始，后续按下列测量字段的次序给出，递增 seq。仅接收 [TrialObservation](observation.ts) 中枚举的布尔或整数值。原始调试数据保留在授权的测试环境。','']
     for t in b['scenarios']:
         d=t['id']
@@ -227,6 +227,34 @@ def scenarios(b,table):
             ['初始条件',t['start']],['输入',t['input']],['预期轨迹',t['trace']],['允许差异',t['allowed']],['最终结果',t['result']],['失败判定',t['fail']],['自动复核','`'+t['automation']+'`'],['人工步骤',t['manual']],['实施',refs(t['implementation'],table)],['行为验收',refs(t['verification'],table)],['底层测试',refs(t['prerequisite_checks'],table)],['观测与缺口',read(t['evidence'],BASE/'10-acceptance')+'。'+t['gap']]]),
             '目标测量字段','',jl(t['measurements'])]
     return mdjoin(details)
+def surface_plan(b,table):
+    rules=b['source_rules']['a2ui']
+    scenario=ids(b['scenarios'])[rules['scenario']]
+    selected=set(scenario['implementation']+scenario['prerequisite_checks']+scenario['verification'])
+    normal=next(x for x in b['schedules'] if x['case']=='normal')
+    cards=[table[k]for k in sorted(selected)]
+    programming=sum(t['estimated_minutes']for t in cards)
+    reviews=sum(t['review_minutes']for t in cards)
+    signoffs=sum(t['acceptance_role']=='TL'for t in cards)*b['calendar']['senior_signoff']
+    lines=['# 第一阶段 A2UI 任务日历','',
+        '[架构与安全边界](../03-architecture/generative-ui.md) · [原型证据](../07-experiments/a2ui/README.md) · [整体验收](../10-acceptance/scenarios.md) · [所有开发线](daily-schedule.md)','',
+        f"仅排 Super Agent 交接后的 {len(cards)} 张卡，已计入 {normal['totals']['tasks']} 张增量卡。开发、自测及提交估计 {hours(programming)}，独立审核 {hours(reviews)}，其中 {signoffs//15} 项另需技术负责人签收 {hours(signoffs)}。人员耗时为估计，不含整队集成和返工预算。",'',
+        'Day 01 从 Always-on 正式签收后的下一个上海工作日计算。原先导门槛 TASK-3016 不变。通过后先冻结目录与动作契约，再接入 Pi 候选、服务端事实、AG-UI 投影和两种渲染器。跨端 E16 必须在 TASK-3216 之前取得同构建证据。这里的 E16 是下游验收场景，与上游移动回读卡 AO/E16 分属不同清单。','']
+    def schedule(p):
+        return [(d,t,start,end,r0,r1) for d,t,start,end,r0,r1 in timeline(b,p)if t['id']in selected]
+    rows=[]
+    for p in b['schedules']:
+        days=schedule(p)
+        rows.append([b['calendar']['cases'][p['case']]['label'],days[0][0]['date'],next(d['date']for d,t,*_ in days if t['id']==rules['gate']),p['totals']['mvp'],p['totals']['finish']])
+    lines += [mdt(['情形','第一张卡','E16 签收','MVP','含观察期交付'],rows),'## 常规逐日安排','',
+        '同一开发者负责派发本卡的全新上下文审核。代码提交后可继续独立工作，依赖卡等审核与必要的 TL 签收完成。下表显示上海时间，完整集成窗口见[常规日历](daily/increment-normal.md)。','',
+        mdt(['工作日','开发','审核','负责人','任务','单一交付物','签收'],[[d['date'],s+'–'+e,r0+'–'+r1,t['owner'],ref(t),t['title'],'独立审核 + TL'if t['acceptance_role']=='TL'else'独立审核']for d,t,s,e,r0,r1 in schedule(normal)]),
+        '## 任务边界','',
+        '普通格式选择只能沿既有答复路径提交。缺少真机或权限撤销证据时，保留原有卡片和文字，E16 继续待验。关闭模板不得修改上游计划、收据或权限。','',
+        mdt(['负责人','张数','开发估时','复核预算','负责内容'],[[who,len(ts),hours(sum(t['estimated_minutes']for t in ts)),hours(sum(t['review_minutes']for t in ts)),b['team'][who]]for who in b['team']if(ts:=[t for t in cards if t['owner']==who])])]
+    return mdjoin(lines)
+
+
 def files(b):
     """Apply the workspace formatter to both regenerated and compared Markdown."""
     records = list(render_files(b))
@@ -251,6 +279,7 @@ def render_files(b):
     yield 'backlog.csv',csvfile(fields+['sha256'],([t[k]for k in fields]+[row_hash(t)]for t in b['tasks']))
     yield 'calendar.csv',calendar_csv(b)
     yield 'daily-schedule.md',overview(b)
+    yield 'a2ui.md',surface_plan(b,table)
     for p in b['schedules']:
         yield 'daily/'+p['name']+'.md',gen_schedule(b,p)
         yield 'daily/full-'+p['case']+'.md',mdjoin(['# 原全量日历已停用','','Always-on 由原团队交付。请查看[交接后的'+b['calendar']['cases'][p['case']]['label']+'增量计划]('+p['name']+'.md)。原始映射仅供[核对来源](../tasks.md)。'])
@@ -262,7 +291,7 @@ def render_files(b):
     '## 正式交接后的工作日','',mdt(['里程碑',*[title(p,b)for p in b['schedules']]],[[r['id'],*[p['gates'][r['id']]for p in b['schedules']]]for r in b['milestones']]),
     '## MVP 范围','',
     'MVP 覆盖 '+'、'.join(r['id']for r in b['requirements']if r['mvp'])+'。核心交付走正式的助手、计划、两个工具子运行、受限附件和另一真实设备。生产 KVM、外部连接器和全部场景签收是完整版本条件。若目标涉及这些能力且环境未验，安全降级为仅使用工作区资料。','',
-    '[用户需求与实施关系](coverage.md)　[15 个业务场景](../10-acceptance/scenarios.md)']
+    '[用户需求与实施关系](coverage.md)　[16 个业务场景](../10-acceptance/scenarios.md)']
     yield 'milestones.md',mdjoin(ma)
     lines=['# 需求、模块、任务与验收','','MVP 用 3216 复核正式构建的主链。所有场景另有一张贯穿多步骤的验收卡。模块按主责分类，关联功能通过依赖图追溯。','',
     mdt(['需求','MVP','用户目标','实施卡','验收卡','补充证据'],[[r['id'],'是'if r['mvp']else '后续',r['story'],refs(r['implementation'],table),refs(r['checks'],table),refs(r['evidence_cards'],table)]for r in b['requirements']]),'## 模块','']

@@ -1,0 +1,29 @@
+{
+  "chrome": "159.0.8154.113",
+  "results": [
+    {
+      "theme": "light",
+      "width": 536,
+      "cards": 1,
+      "interaction": "pointer",
+      "selected": "table",
+      "commands": 1,
+      "restored": true,
+      "cleared": true,
+      "missingSnapshotText": true,
+      "network": 0
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "cards": 1,
+      "interaction": "keyboard",
+      "selected": "table",
+      "commands": 1,
+      "restored": true,
+      "cleared": true,
+      "missingSnapshotText": true,
+      "network": 0
+    }
+  ]
+}

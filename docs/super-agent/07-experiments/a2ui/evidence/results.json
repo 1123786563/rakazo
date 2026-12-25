@@ -1,0 +1,89 @@
+{
+  "versions": {
+    "core": "0.19.1",
+    "agui": "1.0.7",
+    "assistant": "0.16.0"
+  },
+  "frames": [
+    "RUN_STARTED",
+    "TEXT_MESSAGE_START",
+    "TEXT_MESSAGE_CONTENT",
+    "TEXT_MESSAGE_END",
+    "ACTIVITY_SNAPSHOT",
+    "ACTIVITY_DELTA",
+    "RUN_FINISHED"
+  ],
+  "bytes": 2583,
+  "official": {
+    "showsProgress": true,
+    "hasButtons": true,
+    "call": "present"
+  },
+  "alone": null,
+  "interleaved": {
+    "defaultOwner": "other",
+    "guardedOwner": "owner1",
+    "missingOrAmbiguousHidden": true
+  },
+  "old": {
+    "showsProgress": false,
+    "hasButtons": false,
+    "call": "present"
+  },
+  "activityCount": 1,
+  "command": "chooseFormat",
+  "guarded": {
+    "rejected": [
+      "unknownLayout",
+      "mockSuccess",
+      "ownAction",
+      "duplicateSection",
+      "longLayout",
+      "link",
+      "hiddenDirection",
+      "script",
+      "overLimit",
+      "untrustedSelection",
+      "collision",
+      "invalidRevision",
+      "wrongVersion",
+      "catalog",
+      "remoteFunction",
+      "extraWidget",
+      "cycle",
+      "duplicateId",
+      "forbiddenAction",
+      "oversize",
+      "hiddenSource",
+      "terminalClaim",
+      "excessNodes",
+      "beforeSnapshot",
+      "late",
+      "wrongThread",
+      "wrongRun",
+      "wrongMessage",
+      "otherMember",
+      "wrongSurface",
+      "changedPatch",
+      "extraField",
+      "missingId",
+      "repeatedIdChangedBody",
+      "gap",
+      "revoked",
+      "permission",
+      "stale",
+      "otherScope",
+      "sensitive",
+      "extraContext",
+      "extraGrant",
+      "noQuestion",
+      "changedChoice",
+      "secondDevice",
+      "revokedReplay"
+    ],
+    "commands": 1,
+    "fallback": true,
+    "production": "NOT_VERIFIED"
+  },
+  "production": "NOT_VERIFIED"
+}

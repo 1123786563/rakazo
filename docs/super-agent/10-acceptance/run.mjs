@@ -312,6 +312,56 @@ function check(id) {
       status = "PARTIAL";
       break;
     }
+    case "E16": {
+      const raw = json("a2ui/evidence/results");
+      const model = json("a2ui/model");
+      const desktop = json("a2ui/evidence/electron");
+      const screens = [...json("a2ui/evidence/screens").results, ...desktop.results];
+      assert.equal(model.enterpriseLoads, 0);
+      assert.deepEqual(
+        model.samples.filter((row) => !row.matched).map((row) => row.id),
+        ["status"],
+      );
+      assert.equal(raw.interleaved.defaultOwner, "other");
+      assert.equal(raw.interleaved.guardedOwner, "owner1");
+      assert.equal(raw.alone, null);
+      assert.equal(raw.command, "chooseFormat");
+      assert.equal(raw.activityCount, 1);
+      assert.equal(raw.guarded.commands, 1);
+      assert.equal(new Set(raw.guarded.rejected).size, 46);
+      assert.equal(raw.production, "NOT_VERIFIED");
+      assert.equal(screens.length, 3);
+      assert(
+        desktop.isolated &&
+          screens.every(
+            (s) =>
+              s.cards === 1 &&
+              s.commands === 1 &&
+              s.restored &&
+              s.cleared &&
+              s.missingSnapshotText &&
+              s.network === 0,
+          ),
+      );
+      const native = /Tests:\s+1 passed, 1 total/.test(
+        fetchLocal("07-experiments/a2ui/evidence/rn.log").toString(),
+      );
+      assert(native);
+      evidence.binding = raw.interleaved;
+      evidence.windows = screens.length;
+      evidence.writes = "in-memory";
+      evidence.native = "component";
+      evidence.negativeCases = raw.guarded.rejected.length;
+      facts = {
+        activeCards: raw.activityCount,
+        answerWrites: raw.guarded.commands,
+        revokedCleared: screens.every((s) => s.cleared),
+        nativeTree: native,
+        boundToOwner: raw.interleaved.guardedOwner === "owner1",
+      };
+      status = "PARTIAL";
+      break;
+    }
     default:
       throw Error("unknown scenario");
   }

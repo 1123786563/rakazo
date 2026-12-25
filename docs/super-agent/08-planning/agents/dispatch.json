@@ -2,19 +2,25 @@
   "simulated": true,
   "first": {
     "A": [],
-    "B": ["TASK-3004"],
+    "B": [
+      "TASK-3004"
+    ],
     "C": [],
-    "D": ["TASK-3001"],
-    "E": ["TASK-3003"],
+    "D": [
+      "TASK-3001"
+    ],
+    "E": [
+      "TASK-3003"
+    ],
     "F": [],
     "G": [],
     "H": [],
     "I": [],
     "J": []
   },
-  "slots": 76,
-  "completed": 422,
-  "upstream": 180,
+  "slots": 81,
+  "completed": 462,
+  "upstream": 181,
   "pendingDenied": true,
   "mappingRejections": [
     "B10.dependencyCodes",
@@ -45,15 +51,15 @@
   "held": "TASK-1033",
   "initiator": "D01",
   "concurrent": {
-    "D01": "TASK-1001",
-    "D02": "TASK-1301",
-    "D03": "TASK-1206",
+    "D01": "TASK-1004",
+    "D02": "TASK-1302",
+    "D03": "TASK-1201",
     "D04": "TASK-1105",
-    "D05": "TASK-1401",
-    "D06": "TASK-1602",
+    "D05": "TASK-1425",
+    "D06": "TASK-1611",
     "D07": "TASK-1702",
     "D08": "TASK-1501",
-    "D09": "TASK-1819",
+    "D09": "TASK-1801",
     "D10": "TASK-1901"
   },
   "afterReview": "ci",
@@ -72,7 +78,7 @@
     "reuse",
     "evidence"
   ],
-  "requests": 422,
-  "foreignInitiatorsRejected": 3798,
-  "proof": "804a3283ccedb1f4dc8fb065d14727095c480e9e6c64eab7a88af57a729cddb2"
+  "requests": 462,
+  "foreignInitiatorsRejected": 4158,
+  "proof": "5d7f8b3ab5b1281aa66274b3e7b0a6e65588c0431b285c10b45d623f71a04085"
 }

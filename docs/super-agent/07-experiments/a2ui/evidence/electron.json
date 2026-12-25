@@ -1,0 +1,18 @@
+{
+  "electron": "45.7.0",
+  "isolated": true,
+  "results": [
+    {
+      "theme": "dark",
+      "width": 536,
+      "cards": 1,
+      "interaction": "keyboard",
+      "selected": "table",
+      "commands": 1,
+      "restored": true,
+      "cleared": true,
+      "missingSnapshotText": true,
+      "network": 0
+    }
+  ]
+}
