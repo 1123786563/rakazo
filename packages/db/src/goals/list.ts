@@ -29,7 +29,7 @@ export class InvalidCursorError extends ClientError {
 
 const CURSOR_VERSION = 1;
 const MAX_LIMIT = 100;
-// The exact text to_char yields for a cursor's microsecond-precise instant.
+// The exact text to_char yields for an instant: fixed-width UTC, so text order is time order.
 const INSTANT_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 type CursorPosition = { priority: number; instant: string; id: string };
@@ -50,7 +50,7 @@ type RankedRow = {
   phase: string;
   updatedAt: Date;
   priority: number;
-  // updatedAt at full microsecond precision as UTC ISO text, so ties never lose a row.
+  // updatedAt as that fixed-width UTC text, so the cursor and the sort compare the same value.
   instant: string;
 };
 
@@ -111,8 +111,9 @@ const encodeCursor = (row: RankedRow, session: GoalSession, filter: GoalListFilt
  * needing review, then running ones, then the rest; newest update first, ties by id.
  *
  * The page is stable for static data: the cursor carries the last row's full sort position and
- * is bound to the member, Space and filter, so a reused or edited cursor is refused and rows
- * revoked between pages are left out.
+ * is bound to the member, Space and filter, so a malformed cursor, or one that names another
+ * member, Space or filter, is refused. The same cursor may be read again, and rows revoked
+ * between pages are left out.
  */
 export async function listGoals(
   tx: Prisma.TransactionClient,
