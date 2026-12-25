@@ -26,7 +26,7 @@ export function onDisk(base) {
   }
   const plan = extend(base, rows);
   for (const c of plan.cards.slice(base.cards.length)) {
-    preflight(plan, c);
+    preflight(plan, c, { allowPlannedSource: true });
     writeBook(plan, c, true);
   }
   return rows;

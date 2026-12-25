@@ -72,6 +72,7 @@ try {
     "board.mjs",
     "handoff.mjs",
     "plan.mjs",
+    "parallel.mjs",
     "team.mjs",
     "ten.md",
     "ledger.mjs",

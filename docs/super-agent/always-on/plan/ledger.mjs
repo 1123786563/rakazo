@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
+import { preparation, preparationAncestors, preparationInputs } from "./parallel.mjs";
 import { compile, extend, hash, isDeveloper, lanes, preflight, reviewer } from "./plan.mjs";
 import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
 
@@ -25,8 +26,9 @@ export function developmentHead(row) {
   )
     return row.local.head;
 }
-export function missingDependencies(plan, state, c) {
-  return [...plan.ancestors.get(c.id)].filter((d) => {
+export function missingDependencies(plan, state, c, preparing = false) {
+  const dependencies = preparing ? preparationAncestors(plan, c) : plan.ancestors.get(c.id);
+  return [...dependencies].filter((d) => {
     const row = state.get(d);
     return (
       !developmentHead(row) ||
@@ -66,7 +68,28 @@ function assignments(plan, state, members) {
       break;
     }
   }
-  return { ready, reserved, picks, continuations };
+  // Assign independent work only after the normal queue (including retries) has its seats.
+  const spare = new Map([...free].filter(([actor]) => !picks.has(actor)));
+  const parallel = plan.ordered.filter((c) => {
+    const row = current(state, c.id);
+    return (
+      row.status === "ready" &&
+      !row.prepared &&
+      (!row.rev || row.op === "release" || row.preparing) &&
+      preparation(plan, c) &&
+      missingDependencies(plan, state, c).length &&
+      !missingDependencies(plan, state, c, true).length
+    );
+  });
+  parallel.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
+  return {
+    ready,
+    reserved,
+    picks,
+    continuations,
+    parallel,
+    parallelPicks: matchCards(parallel, spare, minutes, reserved),
+  };
 }
 
 export function teamPreview({ plan, state, members }) {
@@ -91,7 +114,9 @@ export function teamPreview({ plan, state, members }) {
   const attention = rows
     .filter(
       (r) =>
-        r.status === "blocked" || live.reserved.has(r.id) || (r.status === "review" && !r.local),
+        r.status === "blocked" ||
+        (live.reserved.has(r.id) && !r.prepared) ||
+        (r.status === "review" && !r.local),
     )
     .sort((a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.id.localeCompare(b.id))
     .map(({ id, owner, reviewer, rev, status, at, op }) => ({
@@ -113,6 +138,7 @@ export function teamPreview({ plan, state, members }) {
     token: hash(
       JSON.stringify([
         plan.stamp,
+        live.parallel.map((c) => c.id),
         plan.cards.length,
         [...members],
         rows.map((r) => [r.id, r.rev]).sort(),
@@ -128,6 +154,21 @@ export function teamPreview({ plan, state, members }) {
     accepted: rows.filter((r) => r.status === "accepted").length,
     ready: live.ready.map((c) => c.id),
     suggested: describe(live.picks),
+    parallel: {
+      ready: live.parallel.map((c) => c.id),
+      suggested: describe(live.parallelPicks),
+      active: rows
+        .filter((r) => r.preparing && (r.status === "claimed" || r.status === "review"))
+        .map((r) => r.id),
+      prepared: rows
+        .filter((r) => r.prepared)
+        .map((r) => ({
+          id: r.id,
+          owner: r.owner,
+          rev: r.rev,
+          waitingFor: own(plan, r.id).deps.filter((d) => !developmentHead(state.get(d))),
+        })),
+    },
     continuations: Object.fromEntries(live.continuations),
     projected: describe(preview.picks),
     extra: preview.picks.size - live.picks.size,
@@ -141,7 +182,8 @@ export function remainingWork({ plan, state, members }) {
   for (const row of state.values()) {
     if (
       row.status === "blocked" ||
-      (row.status !== "ready" && missingDependencies(plan, state, own(plan, row.id)).length) ||
+      (row.status !== "ready" &&
+        missingDependencies(plan, state, own(plan, row.id), row.preparing).length) ||
       (row.status !== "ready" &&
         Object.entries(row.inputs ?? {}).some(
           ([key, head]) => developmentHead(state.get(key)) !== head,
@@ -159,7 +201,7 @@ export function remainingWork({ plan, state, members }) {
     assumePass = [];
   for (const row of state.values()) {
     if (row.op === "release" || withheld.has(row.id)) continue;
-    if (row.status === "ready") reserved.set(row.id, row.owner);
+    if (row.status === "ready" || row.preparing) reserved.set(row.id, row.owner);
     else {
       pinned.set(row.id, row.owner);
       if (!developmentHead(row)) assumePass.push(row.id);
@@ -200,7 +242,14 @@ export function next(plan, state, actor, members = initialMembers()) {
   const waiting = [...state.values()]
     .filter((row) => row.owner === actor && row.status === "blocked")
     .map((row) => row.id);
-  const { picks, ready: available, reserved, continuations } = assignments(plan, state, members);
+  const {
+    picks,
+    ready: available,
+    reserved,
+    continuations,
+    parallel,
+    parallelPicks,
+  } = assignments(plan, state, members);
   const eligible = (c) =>
     reserved.has(c.id)
       ? reserved.get(c.id) === actor
@@ -220,6 +269,10 @@ export function next(plan, state, actor, members = initialMembers()) {
     suggested,
     continuation: continuations.get(actor),
     ready: mine ? [] : ready,
+    parallel: {
+      suggested: parallelPicks.get(actor)?.id ?? null,
+      ready: mine || suggested ? [] : parallel.filter(eligible).map((c) => c.id),
+    },
     card: item,
     requires: waitingOn ? missingDependencies(plan, state, waitingOn) : [],
   };
@@ -260,7 +313,9 @@ export function transition(plan, state, request, members = initialMembers()) {
   const prev = current(state, id);
   assert.equal(prev.rev, rev, "过期版本，请先查看 history " + id);
   const cardHash = hash(card.text);
-  const claiming = op === "claim";
+  const claiming = op === "claim" || op === "prepare";
+  const preparing = claiming ? op === "prepare" : prev.preparing && op !== "release";
+  const integrating = op === "claim" && (prev.preparing || prev.prepared);
   if (prev.fallback) assert(op !== "accept", "独立审核只负责本地复核");
   if (op === "rebase-spec") {
     assert.equal(actor, "PLAN", "规格重基线只能由计划协调者执行");
@@ -269,8 +324,12 @@ export function transition(plan, state, request, members = initialMembers()) {
     return { ...prev, actor, op, rev: rev + 1, cardHash, note, at: undefined };
   }
   if (["submit", "review-local", "accept"].includes(op)) {
-    assert(!missingDependencies(plan, state, card).length, "前置已退回或提交变化");
-    for (const key of plan.ancestors.get(id)) {
+    if (preparing) {
+      assert(op !== "accept", "预做不能正式验收");
+      assert.deepEqual(Object.keys(prev.inputs), preparationInputs(plan, card), "预做输入范围变化");
+    }
+    assert(!missingDependencies(plan, state, card, preparing).length, "前置已退回或提交变化");
+    for (const key of preparing ? preparationAncestors(plan, card) : plan.ancestors.get(id)) {
       const parent = state.get(key);
       assert(developmentHead(parent), "前置已退回 " + key);
       if (op === "accept") assert.equal(parent.status, "accepted", "前置尚未正式验收 " + key);
@@ -291,18 +350,30 @@ export function transition(plan, state, request, members = initialMembers()) {
     op,
     rev: rev + 1,
     cardHash,
+    ...(preparing ? { preparing: true } : {}),
     inputs: claiming
-      ? Object.fromEntries(card.deps.map((key) => [key, developmentHead(state.get(key))]))
+      ? Object.fromEntries(
+          (preparing ? preparationInputs(plan, card) : card.deps).map((key) => [
+            key,
+            developmentHead(state.get(key)),
+          ]),
+        )
       : prev.inputs,
     owner,
     reviewer: inspector,
     // A retry may already contain a commit from the first attempt.
-    base: claiming && (!prev.base || prev.op === "release") ? request.base : prev.base,
+    base:
+      claiming && (integrating || !prev.base || prev.op === "release") ? request.base : prev.base,
   };
   switch (op) {
+    case "prepare":
     case "claim": {
       const options = next(plan, state, actor, members);
-      assert(options.ready.includes(id), "非当前就绪卡，已有在办卡或不属该组");
+      assert(
+        (preparing ? options.parallel : options).ready.includes(id),
+        "非当前就绪卡，已有在办卡或不属该组",
+      );
+      if (preparing || integrating) assert(commit(request.base), "预做或集成须绑定提交基线");
       if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
       assert(
         owner !== inspector && members.get(inspector)?.includes(reviewer[card.lane]),
@@ -320,7 +391,7 @@ export function transition(plan, state, request, members = initialMembers()) {
         release: [
           "claimed",
           "blocked",
-          ...(["reject", "resume"].includes(prev.op) ? ["ready"] : []),
+          ...(["reject", "resume"].includes(prev.op) || prev.prepared ? ["ready"] : []),
         ],
         resume: ["blocked"],
         reject: ["review"],
@@ -336,6 +407,8 @@ export function transition(plan, state, request, members = initialMembers()) {
     }
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
+      if (preparing)
+        assert(request.asyncReview && commit(proof?.head), "预做须绑定提交并派出独立审核");
       validateRun(card, run);
       assert(
         proof &&
@@ -378,6 +451,18 @@ export function transition(plan, state, request, members = initialMembers()) {
       if (head) assert.equal(proof.head, head, "复核提交与送验不符");
       if (local) {
         assert(!prev.local, "本版本已本地复核，等待真实 CI");
+        if (preparing) {
+          // The patch has been reviewed in isolation. Reserve the full card for its author.
+          return {
+            ...event,
+            preparing: undefined,
+            status: "ready",
+            reviewer: prev.fallback,
+            prepared: proof,
+            run,
+            proof: prev.proof,
+          };
+        }
         return {
           ...event,
           status: "review",
@@ -470,7 +555,7 @@ export function openLedger(base, file) {
       }
       const draft = extend(base, [...rows, ...pending]);
       for (const s of pending) {
-        preflight(draft, own(draft, s.id));
+        preflight(draft, own(draft, s.id), { allowPlannedSource: true });
         insert(s);
       }
       return pending.map((s) => s.id);

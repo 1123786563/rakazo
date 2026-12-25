@@ -319,17 +319,28 @@ export function lookup(plan, code) {
   assert(c, "没有这张卡 " + code);
   return c;
 }
-export function preflight(plan, only) {
+export function sourceCreator(plan, c) {
+  return [...plan.ancestors.get(c.id)].find((key) =>
+    plan.map.get(key).scope.some((s) => s.add && s.file === c.path),
+  );
+}
+export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const files = new Map(),
     evidence = new Set();
   const targets = only ? [only] : plan.cards;
+  const planned = [];
   for (const c of targets) {
-    if (!files.has(c.path)) files.set(c.path, readFileSync(join(root, c.path), "utf8").split("\n"));
-    const lines = files.get(c.path);
-    assert(
-      lines.some((line) => line.includes(c.symbol)),
-      c.id + " 源码入口已失效 " + c.path + " " + c.symbol,
-    );
+    const producer = allowPlannedSource && sourceCreator(plan, c);
+    if (producer && !existsSync(join(root, c.path))) {
+      planned.push({ id: c.id, producer });
+    } else {
+      if (!files.has(c.path))
+        files.set(c.path, readFileSync(join(root, c.path), "utf8").split("\n"));
+      assert(
+        files.get(c.path).some((line) => line.includes(c.symbol)),
+        c.id + " 源码入口已失效 " + c.path + " " + c.symbol,
+      );
+    }
     if (!evidence.has(c.evidence)) {
       const record = JSON.parse(read("../results/" + c.evidence + ".json"));
       assert(Object.keys(record).length, c.id + " 缺少对照结果");
@@ -378,9 +389,15 @@ export function preflight(plan, only) {
     "联合验收遗漏独立分支",
   );
   const shifted = targets
-    .filter((c) => !files.get(c.path)[c.line - 1]?.includes(c.symbol))
+    .filter((c) => files.has(c.path) && !files.get(c.path)[c.line - 1]?.includes(c.symbol))
     .map((c) => c.id);
-  return { cards: targets.length, sources: files.size, evidence: evidence.size, shifted };
+  return {
+    cards: targets.length,
+    sources: files.size,
+    evidence: evidence.size,
+    shifted,
+    ...(planned.length ? { planned } : {}),
+  };
 }
 
 export function schedule(plan) {

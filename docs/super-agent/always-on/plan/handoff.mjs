@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { developmentHead, next } from "./ledger.mjs";
+import { preparation } from "./parallel.mjs";
 import { hash, taskName } from "./plan.mjs";
 
 export function handoff({ plan, state, members }, actor) {
@@ -16,19 +17,23 @@ export function handoff({ plan, state, members }, actor) {
       (row.status === "ready" && row.owner !== actor)
     )
       continue;
-    const action = row.local
-      ? "await-ci"
-      : row.status === "review"
-        ? row.fallback
-          ? "dispatch-review"
-          : row.reviewer === actor
-            ? "review"
-            : "await-review"
-        : row.status === "blocked"
-          ? "blocked"
-          : row.status === "ready"
-            ? "reclaim"
-            : "implement";
+    const action = row.prepared
+      ? queue.ready.includes(card.id)
+        ? "integrate"
+        : "await-integration"
+      : row.local
+        ? "await-ci"
+        : row.status === "review"
+          ? row.fallback
+            ? "dispatch-review"
+            : row.reviewer === actor
+              ? "review"
+              : "await-review"
+          : row.status === "blocked"
+            ? "blocked"
+            : row.status === "ready"
+              ? "reclaim"
+              : "implement";
     if (action === "implement" && row.owner !== actor) continue;
     items.push({
       id: card.id,
@@ -38,18 +43,33 @@ export function handoff({ plan, state, members }, actor) {
       owner: row.owner,
       reviewer: row.reviewer,
       base: row.base,
-      head: row.local?.head ?? row.proof?.head,
+      head: row.prepared?.head ?? row.local?.head ?? row.proof?.head,
+      ...(row.preparing ? { preparing: true } : {}),
       note: row.note,
       passed: row.run?.passed,
       at: row.at,
     });
   }
+  const prerequisite = (key) => ({ id: key, head: developmentHead(state.get(key)) });
+  const parallel = {
+    suggested: queue.parallel.suggested,
+    ready: queue.parallel.ready.map((id) => {
+      const card = plan.map.get(id);
+      const slice = preparation(plan, card);
+      return {
+        id,
+        rev: state.get(id)?.rev ?? 0,
+        scope: slice.scope,
+        prerequisites: slice.needs.map(prerequisite),
+        integration: card.deps,
+      };
+    }),
+  };
   const ready = queue.ready.map((id) => ({
     id,
     rev: state.get(id)?.rev ?? 0,
-    prerequisites: plan.map
-      .get(id)
-      .deps.map((key) => ({ id: key, head: developmentHead(state.get(key)) })),
+    ...(state.get(id)?.prepared ? { preparedHead: state.get(id).prepared.head } : {}),
+    prerequisites: plan.map.get(id).deps.map(prerequisite),
   }));
   const depends = queue.requires.map((id) => {
     const row = state.get(id);
@@ -68,6 +88,7 @@ export function handoff({ plan, state, members }, actor) {
     suggested: queue.suggested,
     continuation: queue.continuation,
     ready,
+    parallel,
     depends,
   };
   return { ...result, token: hash(JSON.stringify(result)) };

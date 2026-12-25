@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { bookPath, dir, modules, read, reviewer, taskName } from "./plan.mjs";
+import { preparation } from "./parallel.mjs";
+import { bookPath, dir, modules, read, reviewer, sourceCreator, taskName } from "./plan.mjs";
 
 const stages = [
   "基线与隔离",
@@ -195,7 +196,11 @@ export function renderCard(plan, c) {
   const m = stagesByMechanism[Number(c.mechanism.slice(1)) - 1];
   const [scenario, criterion] = journey[Number(c.journey.slice(1)) - 1];
   const relocate = (s) => s.replaceAll(/\]\((?!https?:)/g, "](" + research);
-  const source = rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+  const producer = sourceCreator(plan, c);
+  const source = producer
+    ? link(producer) + " 新建的 " + code(c.path + " · " + c.symbol)
+    : rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+  const slice = preparation(plan, c);
   const mechanism = rootLink(
     research,
     "mechanisms.md#" + m.heading.toLowerCase().replaceAll(" ", "-").replaceAll("&", ""),
@@ -241,6 +246,16 @@ export function renderCard(plan, c) {
     "- 预计测试时间　" + c.costs[2] + " 分钟",
     "- 预计总时间　" + c.minutes + " 分钟",
     "- 前置任务　" + (c.deps.length ? links(c.deps) : "无，可独立领取"),
+    ...(slice
+      ? [
+          "- 可独立预做　" +
+            links(slice.needs) +
+            " 通过后按" +
+            guide("README.md#独立预做", "预做规则") +
+            "领取。" +
+            slice.scope,
+        ]
+      : []),
     "- 可并行任务　" + (adj.length ? links(adj) : "按实时就绪表选择无写入冲突的任务"),
     "- 直接后继　" + (children.length ? links(children) : "见实时交接记录"),
     "- 关联接口契约　" + contract,
@@ -287,7 +302,9 @@ export function renderCard(plan, c) {
       " 的边界。",
     "- " +
       (c.deps.length
-        ? "读取 " + links(c.deps) + " 的通过记录。合入对应产出后再建立本卡分支。"
+        ? (slice ? "完整集成时读取 " : "读取 ") +
+          links(c.deps) +
+          " 的通过记录。合入对应产出后再建立本卡分支。"
         : "阅读" + guide("README.md", "首批领卡说明") + "。本卡不需要未实现的下游接口。"),
     "",
     "## 4. 修改范围",

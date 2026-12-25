@@ -1,7 +1,5 @@
 // Operator-only: bot-email-policy.js status <email> | limit <email> <0..1000> | replies|approvals <email> on|off | allow|deny <email> <recipient>
-import { contentKeyProviderFromEnv, unwrapEnvFromKeyManager } from "@rakazo/adapters/key-provider";
-import { BotEmailRecipientSchema } from "@rakazo/contracts";
-import { createDb, runAsSystem } from "@rakazo/db";
+import { BotEmailRecipientSchema } from "@rakazo/contracts/bot-email";
 
 const [action, address, value, ...extra] = process.argv.slice(2);
 const recipient = BotEmailRecipientSchema.safeParse(value?.trim());
@@ -21,6 +19,10 @@ if (
   process.exit(2);
 }
 
+const { contentKeyProviderFromEnv, unwrapEnvFromKeyManager } = await import(
+  "@rakazo/adapters/key-provider"
+);
+const { createDb, runAsSystem } = await import("@rakazo/db");
 await unwrapEnvFromKeyManager();
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
 const { prisma, pool } = createDb(process.env.DATABASE_URL, {
