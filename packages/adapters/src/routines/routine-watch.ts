@@ -20,6 +20,7 @@ import {
   ROUTINE_WATCH_MIN_MINUTES,
   RoutineWatchSchema,
   RoutineWatchStateSchema,
+  WatchBindingSchema,
 } from "@rakazo/contracts";
 import type { ActionApprovalRule } from "@rakazo/core";
 import {
@@ -261,6 +262,79 @@ function watchFilter(routine: RoutineWatchTarget) {
     if (!(error instanceof JsonColumnMismatchError)) throw error;
     throw new RoutineWatchError("The routine's conditions cannot be read.");
   }
+}
+
+/** A valid reading of an authorized watch: the digest of what it read and the binding it came through. */
+export type WatchVersion = Pick<Reading, "fingerprint"> & WatchBinding;
+
+/** What one authorized check saw: content it could read, or the fault that kept it from reading. */
+export type WatchObservation = WatchVersion | { fault: string };
+
+/**
+ * `unchanged` only advances the check position; `candidate` offers the new version once to the
+ * watch's recipient; `unavailable` leaves the last valid version as it was.
+ */
+export type WatchVerdict =
+  | { kind: "unchanged"; version: WatchVersion }
+  | { kind: "candidate"; version: WatchVersion }
+  | { kind: "unavailable"; fault: string };
+
+/** A reading through another binding than the last valid one is the read-side "no longer available". */
+export const REBOUND_WATCH_ERROR = "The original integration is no longer available.";
+
+function watchVersion(value: unknown, which: string): WatchVersion {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`A watch ${which} is a reading digest with its binding`);
+  }
+  const { fingerprint, ...binding } = value as Record<string, unknown>;
+  if (typeof fingerprint !== "string" || fingerprint.length === 0) {
+    throw new TypeError(`A watch ${which} needs the non-empty digest of what was read`);
+  }
+  const parsed = WatchBindingSchema.safeParse(binding);
+  if (!parsed.success) throw new TypeError(`A watch ${which} carries a valid binding`);
+  const { installId, installName, routeKey } = parsed.data;
+  return {
+    fingerprint,
+    ...(installId === undefined ? {} : { installId }),
+    ...(installName === undefined ? {} : { installName }),
+    ...(routeKey === undefined ? {} : { routeKey }),
+  };
+}
+
+/**
+ * Decides one check of a watch that is authorized to read. A fault is told apart from content
+ * first, so a refusal or an unreadable source is never equal to the last reading and never clears
+ * the last valid version. A reading is a candidate only when its digest differs from the last
+ * valid version read through the same binding. The first reading and an equal reading only set
+ * the check position; a reading through another binding, or through a route transferred to a new
+ * owner, is unavailable until the owner re-authorizes the watch or replaces the trigger.
+ */
+export function observeWatch(
+  lastValidVersion: WatchVersion | null,
+  observation: WatchObservation,
+): WatchVerdict {
+  const last = lastValidVersion === null ? null : watchVersion(lastValidVersion, "version");
+  if (
+    observation !== null &&
+    typeof observation === "object" &&
+    !Array.isArray(observation) &&
+    "fault" in observation
+  ) {
+    const { fault } = observation as { fault: unknown };
+    if (typeof fault !== "string" || fault.length === 0) {
+      throw new TypeError("A watch fault says what kept the check from reading");
+    }
+    return { kind: "unavailable", fault };
+  }
+  const seen = watchVersion(observation, "observation");
+  if (transferredToolWatch(seen)) return { kind: "unavailable", fault: TRANSFERRED_WATCH_ERROR };
+  if (!last) return { kind: "unchanged", version: seen };
+  if (last.routeKey !== seen.routeKey || last.installId !== seen.installId) {
+    return { kind: "unavailable", fault: REBOUND_WATCH_ERROR };
+  }
+  return seen.fingerprint === last.fingerprint
+    ? { kind: "unchanged", version: seen }
+    : { kind: "candidate", version: seen };
 }
 
 function clip(text: string): string {
