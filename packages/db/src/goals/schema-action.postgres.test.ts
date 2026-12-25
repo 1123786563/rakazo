@@ -522,6 +522,33 @@ describePostgres("goal actions (PostgreSQL)", () => {
     ]);
   });
 
+  it("refuses blank text in place of a card, a preview, an input digest or a receipt", async () => {
+    const goalId = await addGoal("blank");
+    const batchId = await addBatch(goalId, "b1", await addRun("blank"));
+    const cases: Array<[string, Partial<ActionInput>, RegExp]> = [
+      ["card-empty", { waitMessageId: "" }, /goal_actions_waitMessageId_check/],
+      ["card-spaces", { waitMessageId: "   " }, /goal_actions_waitMessageId_check/],
+      ["preview-blank", { intentRef: " " }, /goal_actions_intentRef_check/],
+      ["digest-empty", { requestHash: "" }, /goal_actions_request_hash_check/],
+      [
+        "receipt-spaces",
+        { state: "confirmed", receiptRef: "  ", waitMessageId: null, intentRef: null },
+        /goal_actions_receiptRef_check/,
+      ],
+      [
+        "receipt-empty-decided",
+        { state: "denied", receiptRef: "", waitMessageId: null, intentRef: null },
+        /goal_actions_receiptRef_check/,
+      ],
+    ];
+    for (const [name, fields, pattern] of cases) {
+      await expect(insert(action(goalId, name, batchId, fields)), name).rejects.toSatisfy(
+        rawRefused("23514", pattern),
+      );
+    }
+    expect(await storedCount(goalId)).toBe(0);
+  });
+
   it("rolls back both writes of a failed pair and keeps the original card matched to one action", async () => {
     const goalId = await addGoal("rollback");
     const batchId = await addBatch(goalId, "b1", await addRun("rollback"));
@@ -614,10 +641,14 @@ describePostgres("goal actions (PostgreSQL)", () => {
     await expect(
       insert(action(goalId, "missing", batchId, { effectId: "no-such-effect" })),
     ).rejects.toSatisfy(rawRefused("23503", /own batch's run/));
-    // A batch that is not the goal's own is refused by the composite key before the trigger.
+    // A batch that is not the goal's own is refused by the trigger when an effect is named, and
+    // by the composite key alone when none is.
     await expect(
       insert(action(goalId, "other-batch", "no-such-batch", { effectId: ownEffect })),
-    ).rejects.toThrow();
+    ).rejects.toSatisfy(rawRefused("23503", /needs a batch of its own goal/));
+    await expect(insert(action(goalId, "foreign-batch", "no-such-batch"))).rejects.toSatisfy(
+      rawRefused("23503", /goal_actions_goalId_batchId_fkey/),
+    );
     expect(await storedCount(goalId)).toBe(0);
     expect(await storedCount(otherGoal)).toBe(0);
     expect(await storedCount(otherMemberGoal)).toBe(0);
@@ -691,6 +722,7 @@ describePostgres("goal actions (PostgreSQL)", () => {
     const batchId = await addBatch(goalId, "b1", firstRun);
     const firstEffect = await addEffect("frozen-first", firstRun);
     const secondEffect = await addEffect("frozen-second", firstRun);
+    const thirdEffect = await addEffect("frozen-third", firstRun);
     await insert(action(goalId, "a1", batchId, { effectId: firstEffect }));
 
     const changes: Array<[string, string, unknown]> = [
@@ -719,6 +751,11 @@ describePostgres("goal actions (PostgreSQL)", () => {
     ).rejects.toSatisfy(rawRefused("P0001", /keeps the binding it was written with/));
     expect(await byEffect(firstEffect)).toEqual([{ goalId, actionId: "a1" }]);
     expect(await byEffect(secondEffect)).toEqual([]);
+    // Nor is the reference dropped while the effect exists: it clears only when the effect goes.
+    await expect(
+      system.$executeRaw`UPDATE "goal_actions" SET "effectId" = NULL WHERE "goalId" = ${goalId} AND "actionId" = 'a1'`,
+    ).rejects.toSatisfy(rawRefused("P0001", /keeps the binding it was written with/));
+    expect(await byEffect(firstEffect)).toEqual([{ goalId, actionId: "a1" }]);
 
     // What may change is how it ends: state, attempt, receipt; an unsent action takes its first effect.
     await insert(action(goalId, "a2", batchId));
@@ -743,6 +780,48 @@ describePostgres("goal actions (PostgreSQL)", () => {
       intentRef: "preview-a1",
       waitMessageId: card(goalId, "a1"),
     });
+    // The effect gone, a reference may be written again: the table keeps no history of one it no
+    // longer holds.
+    await update(goalId, "a1", { effectId: thirdEffect });
+    expect(await byEffect(thirdEffect)).toEqual([{ goalId, actionId: "a1" }]);
+  });
+
+  it("freezes a binding that holds a null as firmly as one that does not", async () => {
+    const goalId = await addGoal("frozen-null");
+    const runId = await addRun("frozen-null");
+    const batchId = await addBatch(goalId, "b1", runId);
+    await insert(
+      action(goalId, "decided", batchId, { state: "denied", waitMessageId: null, intentRef: null }),
+    );
+    // A card and a preview it never had cannot be given to it later, nor can its input change.
+    for (const [name, column, value] of [
+      ["waitMessageId", "waitMessageId", card(goalId, "late-card")],
+      ["intentRef", "intentRef", "late-preview"],
+      ["requestHash", "requestHash", "rewritten"],
+    ] as const) {
+      await expect(
+        system.$executeRawUnsafe(
+          `UPDATE "goal_actions" SET "${column}" = $1 WHERE "goalId" = $2 AND "actionId" = 'decided'`,
+          value,
+          goalId,
+        ),
+        name,
+      ).rejects.toSatisfy(rawRefused("P0001", /keeps the binding it was written with/));
+    }
+    // Its outcome is still its own to change.
+    const effectId = await addEffect("frozen-null", runId);
+    await update(goalId, "decided", { state: "sending", effectId });
+    await update(goalId, "decided", { state: "confirmed", receiptRef: "receipt-decided" });
+    expect(await stored(goalId)).toEqual([
+      expect.objectContaining({
+        state: "confirmed",
+        requestHash: "hash-decided",
+        intentRef: null,
+        waitMessageId: null,
+        effectId,
+        receiptRef: "receipt-decided",
+      }),
+    ]);
   });
 
   it("holds the state to its nine values, needs every required column and keeps a 64-bit epoch", async () => {
@@ -797,6 +876,15 @@ describePostgres("goal actions (PostgreSQL)", () => {
       rows.every((row) => row.grantEpoch === 2n ** 40n && row.connectionVersion === 2n ** 40n + 1n),
     ).toBe(true);
     expect(rows.every((row) => row.attempt === 0n)).toBe(true);
+
+    // Written without an attempt count, an action starts at zero.
+    await system.$executeRaw`INSERT INTO "goal_actions" ("goalId", "actionId", "batchId", "requestHash",
+      "intentRef", "grantEpoch", "connectionVersion", "expiresAt", "waitMessageId", "state")
+      VALUES (${goalId}, 'no-attempt', ${batchId}, 'h', 'preview-no-attempt', 1, 3, ${EXPIRES},
+        ${card(goalId, "no-attempt")}, 'pending')`;
+    expect((await stored(goalId)).find((row) => row.actionId === "no-attempt")).toMatchObject({
+      attempt: 0n,
+    });
   });
 
   it("lets only one of two simultaneous binds of an effect commit, refusing the other on the key", async () => {
@@ -844,6 +932,79 @@ describePostgres("goal actions (PostgreSQL)", () => {
       expect.objectContaining({ actionId: "first", effectId }),
     ]);
     expect(await byEffect(effectId)).toEqual([{ goalId, actionId: "first" }]);
+  });
+
+  it("waits out a writer of the batch's run or of the effect's run, then judges the committed run", async () => {
+    // Each writer holds its change open while a bind names an effect of the run being replaced.
+    // The bind has to wait for the writer and then judge the run it committed; the server shows
+    // the bind blocked on the writer's backend.
+    const bindWhile = async (
+      name: string,
+      change: (
+        writer: Awaited<ReturnType<typeof barrierClient>>,
+        ids: { goalId: string; batchId: string; effectId: string; secondRun: string },
+      ) => Promise<unknown>,
+    ) => {
+      const goalId = await addGoal(`lock-${name}`);
+      const firstRun = await addRun(`lock-${name}-first`);
+      const secondRun = await addRun(`lock-${name}-second`);
+      const batchId = await addBatch(goalId, "b1", firstRun);
+      const effectId = await addEffect(`lock-${name}`, firstRun);
+      const writer = await barrierClient();
+      const binder = await barrierClient();
+      let writerOpen = false;
+      let binderBusy = false;
+      try {
+        const writerPid = (await writer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid"))
+          .rows[0]!.pid;
+        await writer.query("BEGIN");
+        writerOpen = true;
+        await change(writer, { goalId, batchId, effectId, secondRun });
+        const binderPid = (await binder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid"))
+          .rows[0]!.pid;
+        await binder.query("BEGIN");
+        const started = binder
+          .query(INSERT_ACTION, params(action(goalId, "late", batchId, { effectId })))
+          .then(
+            () => ({ ok: true as const }),
+            (error: unknown) => ({ ok: false as const, error }),
+          );
+        binderBusy = true;
+        const blockedPid = await waitForBlockedOn(
+          writerPid,
+          `the bind of an effect while ${name} changes (${binderPid})`,
+        );
+        expect(blockedPid).toBe(binderPid);
+        await writer.query("COMMIT");
+        writerOpen = false;
+        const result = await started;
+        binderBusy = false;
+        await binder.query("ROLLBACK").catch(() => undefined);
+        const error = result.ok ? undefined : (result.error as { code?: string; message?: string });
+        expect(result.ok).toBe(false);
+        expect(error?.code).toBe("23503");
+        expect(error?.message).toMatch(/own batch's run/);
+        expect(await storedCount(goalId)).toBe(0);
+      } finally {
+        if (writerOpen) await writer.query("ROLLBACK").catch(() => undefined);
+        writer.release();
+        if (binderBusy) binder.release(true);
+        else binder.release();
+      }
+    };
+
+    await bindWhile("batch-run", (writer, { goalId, batchId, secondRun }) =>
+      writer.query(
+        `UPDATE "goal_batches" SET "runId" = $1 WHERE "goalId" = $2 AND "batchId" = $3`,
+        [secondRun, goalId, batchId],
+      ),
+    );
+    await bindWhile("effect-run", (writer, { effectId, secondRun }) =>
+      writer.query(`UPDATE "external_effects" SET "runId" = $1 WHERE "id" = $2`, [
+        secondRun,
+        effectId,
+      ]),
+    );
   });
 
   it("lets a member read the actions of her own goals only, and writes none from the request role", async () => {
@@ -1063,6 +1224,24 @@ describePostgres("goal actions (PostgreSQL)", () => {
     expect(triggerDefs.goal_action_effect_in_batch_run).toMatch(
       /^CREATE TRIGGER goal_action_effect_in_batch_run BEFORE INSERT OR UPDATE OF "effectId", "goalId", "batchId" ON public\.goal_actions FOR EACH ROW EXECUTE FUNCTION goal_action_effect_in_batch_run\(\)$/,
     );
+    // The effect lookup runs as the owner and searches only the catalogs, then the temporary
+    // schema. The freeze lookup reads as its caller does, which is all a system context needs.
+    const defining = await owner.prisma.$queryRawUnsafe<
+      Array<{ name: string; definer: boolean; settings: string[] | null }>
+    >(
+      `SELECT p.proname AS name, p.prosecdef AS definer, p.proconfig AS settings
+       FROM pg_proc p
+       WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'goal_action_%'
+       ORDER BY p.proname`,
+    );
+    expect(defining).toEqual([
+      { name: "goal_action_binding_is_frozen", definer: false, settings: null },
+      {
+        name: "goal_action_effect_in_batch_run",
+        definer: true,
+        settings: ["search_path=pg_catalog, pg_temp"],
+      },
+    ]);
     // GoalAction joins ROW_SECURITY_MODELS with its Prisma model at integration (after A09);
     // the table is already protected here and the row-security suite names it until then.
   });
@@ -1149,6 +1328,10 @@ describePostgres("goal actions (PostgreSQL)", () => {
       "goal_actions_pending_check",
       "goal_actions_confirmed_check",
       "goal_actions_attempt_check",
+      "goal_actions_request_hash_check",
+      "goal_actions_waitMessageId_check",
+      "goal_actions_intentRef_check",
+      "goal_actions_receiptRef_check",
       "goal_actions_system",
       "goal_actions_read",
       "goal_action_effect_in_batch_run",

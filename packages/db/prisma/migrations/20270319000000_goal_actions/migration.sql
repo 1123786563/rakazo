@@ -22,7 +22,12 @@ CREATE TABLE "goal_actions" (
     CONSTRAINT "goal_actions_pending_check" CHECK (
       "state" <> 'pending' OR ("waitMessageId" IS NOT NULL AND "intentRef" IS NOT NULL)),
     CONSTRAINT "goal_actions_confirmed_check" CHECK ("state" <> 'confirmed' OR "receiptRef" IS NOT NULL),
-    CONSTRAINT "goal_actions_attempt_check" CHECK ("attempt" >= 0)
+    CONSTRAINT "goal_actions_attempt_check" CHECK ("attempt" >= 0),
+    -- A card, preview, input digest or receipt is a value, never blank text.
+    CONSTRAINT "goal_actions_request_hash_check" CHECK (btrim("requestHash") <> ''),
+    CONSTRAINT "goal_actions_waitMessageId_check" CHECK ("waitMessageId" IS NULL OR btrim("waitMessageId") <> ''),
+    CONSTRAINT "goal_actions_intentRef_check" CHECK ("intentRef" IS NULL OR btrim("intentRef") <> ''),
+    CONSTRAINT "goal_actions_receiptRef_check" CHECK ("receiptRef" IS NULL OR btrim("receiptRef") <> '')
 );
 
 -- One external effect belongs to at most one action. An action names no effect until it is sent,
@@ -98,10 +103,14 @@ CREATE TRIGGER goal_action_effect_in_batch_run
   FOR EACH ROW EXECUTE FUNCTION goal_action_effect_in_batch_run();
 
 -- The server decides which card, input, preview, epochs and deadline an action number names. Once
--- written, that binding stays: an answer that names an action number cannot carry other content,
--- and an action that named an effect never names another. What may change is how the action ends:
--- its state, its attempts, its first effect reference and its receipt. The effect reference is
--- cleared only when the effect itself goes.
+-- written, that binding stays: an answer that names an action number cannot carry other content.
+-- What may change is how the action ends: its state, its attempts and its receipt, and its effect
+-- reference. An action takes a reference while it has none. Once it names an effect, the reference
+-- goes only to null, and only when the effect itself is gone, which is when the foreign key clears
+-- it; the effect gone, another may be named. The old effect is looked up as the caller may see it:
+-- a tenant reaches no action to update, and a system context sees all. Which run an effect belongs
+-- to and which run a batch names are judged when an action binds
+-- (goal_action_effect_in_batch_run); a later change to either row is not this table's to refuse.
 CREATE FUNCTION goal_action_binding_is_frozen() RETURNS trigger AS $$
 BEGIN
   IF (NEW."goalId", NEW."actionId", NEW."batchId", NEW."requestHash", NEW."intentRef",
@@ -109,8 +118,9 @@ BEGIN
      IS DISTINCT FROM
      (OLD."goalId", OLD."actionId", OLD."batchId", OLD."requestHash", OLD."intentRef",
       OLD."grantEpoch", OLD."connectionVersion", OLD."expiresAt", OLD."waitMessageId")
-     OR (OLD."effectId" IS NOT NULL AND NEW."effectId" IS NOT NULL
-         AND NEW."effectId" <> OLD."effectId") THEN
+     OR (OLD."effectId" IS NOT NULL AND NEW."effectId" IS DISTINCT FROM OLD."effectId"
+         AND NOT (NEW."effectId" IS NULL AND NOT EXISTS (
+           SELECT 1 FROM public.external_effects WHERE "id" = OLD."effectId"))) THEN
     RAISE EXCEPTION 'A goal action keeps the binding it was written with';
   END IF;
   RETURN NEW;
