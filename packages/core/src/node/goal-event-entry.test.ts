@@ -1,3 +1,4 @@
+import * as coreRoot from "@rakazo/core";
 import type { EventFingerprint } from "@rakazo/core/node/goal-event-key";
 import {
   classifyEventDelivery as deliveryViaEntry,
@@ -57,11 +58,10 @@ describe("@rakazo/core/node/goal-event-key", () => {
     expect(deliveryViaEntry(incoming, null)).toBe("new");
   });
 
-  it("keeps the three functions out of the cross-platform root entry", async () => {
-    const root = await import("@rakazo/core");
-
+  it("keeps the three functions out of the cross-platform root entry", () => {
+    // Imported statically above: the root barrel is large, so loading it must not run inside this test's timeout.
     for (const name of ["classifyEvent", "classifyEventDelivery", "eventIdentity"]) {
-      expect(name in root).toBe(false);
+      expect(name in coreRoot).toBe(false);
     }
   });
 });
