@@ -173,9 +173,9 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
   const applied = { code: "applied", phase: "paused", revision: 2n };
   const replayed = { code: "replayed", phase: "paused", revision: 2n };
   const pausedAt2 = { phase: "paused", revision: 2n, generation: 2n, grantEpoch: 2n };
-  const receipt = (commandId: string, actorKind: string) => [
+  const receipt = (commandId: string, actorKind: string, revision = 2n) => [
     commandId,
-    2n,
+    revision,
     expect.stringMatching(/^[0-9a-f]{64}$/),
     actorKind,
     "paused",
@@ -326,6 +326,27 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     });
   });
 
+  it("pauses a goal that has already moved at its next revision and the generation after its own", async () => {
+    const goal = await system.goal.create({
+      data: {
+        ...goalFor(ada, `goal-control-later-${suffix}`),
+        revision: 2n,
+        generation: 5n,
+        grantEpoch: 4n,
+      },
+    });
+    const k1 = randomUUID();
+    expect(await send(ada, pauseCommand(goal.id, k1, 2n))).toEqual({
+      code: "applied",
+      phase: "paused",
+      revision: 3n,
+    });
+    expect(await stored(goal.id)).toEqual({
+      goal: { phase: "paused", revision: 3n, generation: 6n, grantEpoch: 5n },
+      receipts: [receipt(k1, "member", 3n)],
+    });
+  });
+
   it("refuses a command key sent again with another content, while another goal may use the same key", async () => {
     const goal = await system.goal.create({
       data: goalFor(ada, `goal-control-conflict-${suffix}`),
@@ -433,6 +454,32 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
       goal: pausedAt2,
       receipts: [receipt(k1, "system")],
     });
+
+    // A goal that does not exist and one that has stopped are refused there as well.
+    const refused = (goalId: string, expectedRevision: bigint) =>
+      runAsSystem(reason, () =>
+        prisma
+          .$transaction(async (tx) => {
+            try {
+              return {
+                decision: await controlGoalIn(
+                  tx,
+                  sessionOf(ada),
+                  pauseCommand(goalId, randomUUID(), expectedRevision),
+                ),
+              };
+            } catch (error) {
+              return { error };
+            }
+          })
+          .then((outcome) => ("error" in outcome ? outcome.error : outcome.decision)),
+      );
+    expect(await refused(`goal-control-nowhere-${suffix}`, 1n)).toBeInstanceOf(IsolationError);
+    const stopped = await system.goal.create({
+      data: { ...goalFor(ada, `goal-control-system-stopped-${suffix}`), phase: "stopped" },
+    });
+    expect(await refused(stopped.id, 1n)).toBeInstanceOf(InvalidTransitionError);
+    expect((await stored(goal.id)).goal).toEqual(pausedAt2);
   });
 
   it("makes a second pause at the same revision wait for the first and then be refused", async () => {
