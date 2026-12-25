@@ -9,7 +9,10 @@ sdk="$assets/connector/sdk"
 work="$(mktemp -d "$assets/exp09.XXXXXXXX")"
 export TMPDIR="$work"
 unset DATABASE_URL DATABASE_MIGRATION_URL COPY_TEST_DATABASE VERIFY_DATABASE
-test "$(git -C "$source_dir" rev-parse HEAD)" = 547ce63b89c22b91f08e98742d0bb8e3e7278e1b
+case "$(git -C "$source_dir" rev-parse HEAD)" in
+  547ce63b89c22b91f08e98742d0bb8e3e7278e1b|2427a2bbaef6a1bb9d283dd15c9ae5278934c381) ;;
+  *) echo "不在已核对的两个版本中" >&2; exit 1 ;;
+esac
 git -C "$source_dir" diff --quiet HEAD -- src migrations
 node -e 'const [sdk, bridge] = process.argv.slice(1);
   if (require(sdk+"/node_modules/@oomol-lab/connector/package.json").version !== "1.3.0" ||

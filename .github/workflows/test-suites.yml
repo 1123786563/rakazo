@@ -203,17 +203,15 @@ jobs:
       - name: Script tests
         run: node --test scripts/lazy-vendors.test.mjs scripts/checks/*.test.mjs scripts/release/*.test.mjs scripts/exploratory-qa/*.test.mjs
 
-  # Four runners finish the unit suite before the Web E2E shards, which set the pull request's
-  # finish time; more runners only add per-job setup and queue for the account's runner limit. A
-  # shard the classification leaves out stops after checkout. The slow files that start processes
-  # run in the job below instead (the `processes` project in vitest.config.ts).
+  # Keep PR capacity available for Web E2E. On main, unit and Postgres tests
+  # run concurrently and both need more shards to finish within five minutes.
   unit-tests-shard:
-    name: Unit tests (${{ matrix.shard }}/4)
+    name: Unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ${{ inputs.runner }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4]' || '[1,2,3,4,5,6]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -225,11 +223,11 @@ jobs:
         run: bash .github/scripts/changed-areas.sh >> "$GITHUB_OUTPUT"
       - id: unit
         env:
-          SHARDS: ${{ steps.areas.outputs.unit_shards || '[1,2,3,4]' }}
+          SHARDS: ${{ steps.areas.outputs.unit_shards || '[1,2,3,4,5,6]' }}
           SHARD: ${{ matrix.shard }}
         run: |
           echo "run=$(jq --argjson shard "$SHARD" 'index($shard) != null' <<<"$SHARDS")" >> "$GITHUB_OUTPUT"
-          # A single selected shard runs every test itself rather than a quarter of them.
+          # A single selected shard runs every test itself.
           echo "whole=$(jq 'length == 1' <<<"$SHARDS")" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-workspace
         if: steps.unit.outputs.run == 'true'
@@ -244,7 +242,7 @@ jobs:
           WHOLE: ${{ steps.unit.outputs.whole }}
           SHARD: ${{ matrix.shard }}
         run: |
-          if [[ "$WHOLE" == true ]]; then pnpm run test $PROJECTS; else pnpm run test $PROJECTS --shard="$SHARD/4"; fi
+          if [[ "$WHOLE" == true ]]; then pnpm run test $PROJECTS; else pnpm run test $PROJECTS --shard="$SHARD/${{ strategy.job-total }}"; fi
       - name: Unit tests for affected packages
         if: steps.unit.outputs.run == 'true' && steps.areas.outputs.all_packages == 'false'
         env:
@@ -265,11 +263,11 @@ jobs:
             packages/testkit/src/screenshots/ios-screenshot-catalog.test.ts)
           # Vitest rejects more shards than test files, so a small set runs whole on the first shard.
           files="$(pnpm exec vitest list --filesOnly "${projects[@]}" "${targets[@]}" | grep -c '\.test\.' || true)"
-          if [[ "$WHOLE" == true ]] || (( files < 4 )); then
+          if [[ "$WHOLE" == true ]] || (( files < ${{ strategy.job-total }} )); then
             (( ${{ matrix.shard }} == 1 )) || exit 0
             pnpm exec vitest run "${projects[@]}" "${targets[@]}" --passWithNoTests
           else
-            pnpm exec vitest run "${projects[@]}" "${targets[@]}" --shard=${{ matrix.shard }}/4
+            pnpm exec vitest run "${projects[@]}" "${targets[@]}" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           fi
 
   # The unit files that start processes (scripts, CLIs, servers), beside the shards above. Pull
@@ -341,13 +339,13 @@ jobs:
 
   # Main runs Postgres journeys before deployment.
   test-integration-shard:
-    name: Postgres journeys (${{ matrix.shard }}/4)
+    name: Postgres journeys (${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name != 'pull_request'
     runs-on: ${{ inputs.runner }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -358,7 +356,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - name: Wait for Postgres
         run: bash .github/actions/start-postgres/wait.sh
-      - run: pnpm test:integration --shard=${{ matrix.shard }}/4
+      - run: pnpm test:integration --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # The required check and the deploy gate, under one stable name.
   test-integration:

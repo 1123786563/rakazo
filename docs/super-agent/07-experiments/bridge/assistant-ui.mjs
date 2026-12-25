@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+
 const { JSDOM } = await import("jsdom");
+
 import { act, createContext, createElement as h, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { decode, interruptEvents, replay, turnEvents } from "./ag-ui.mjs";
@@ -285,6 +287,27 @@ export async function render(ui, routes, branches, cancelled) {
     return { paths, missingReceipt: "rejected", parallel, stop, devices: await journey(ui, dom) };
   } finally {
     await probe.close();
+    dom.window.close();
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+}
+
+// 单独重放一份真实提案，无需实验中的固定周报断言。
+export async function renderObservation(ui, wire) {
+  const dom = new JSDOM('<main id="report"></main>');
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const root = device(ui, document.getElementById("report"));
+  try {
+    const first = await root.stream(wire);
+    const replayed = await root.stream(wire);
+    assert.deepEqual(first, replayed);
+    return first;
+  } finally {
+    await root.close();
     dom.window.close();
     delete globalThis.window;
     delete globalThis.document;

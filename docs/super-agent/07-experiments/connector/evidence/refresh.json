@@ -3,9 +3,7 @@
     "requests": 1,
     "consumers": 2,
     "rotated": true,
-    "scopes": [
-      "read"
-    ]
+    "scopes": ["read"]
   },
   "twoResolvers": {
     "requests": 2,

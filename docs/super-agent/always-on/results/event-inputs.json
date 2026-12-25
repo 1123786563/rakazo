@@ -1,0 +1,19 @@
+{
+  "name": "event-input-guards",
+  "node": "v26.15.1",
+  "event": {
+    "valid": "accepted",
+    "nul": "accepted",
+    "badKey": "accepted",
+    "badBody": "accepted",
+    "badBinding": "accepted",
+    "badDate": "RangeError",
+    "replacement": "accepted"
+  },
+  "key": {
+    "unsafeNumber": "accepted",
+    "stringsEqual": false,
+    "array": "accepted",
+    "safeIntegerReplay": true
+  }
+}

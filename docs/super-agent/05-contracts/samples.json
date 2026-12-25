@@ -1,0 +1,1424 @@
+{
+  "cases": {
+    "agentRuntime.run": {
+      "normal": {
+        "request": {
+          "requestId": "example-agentRuntime.run",
+          "input": {
+            "runId": "r1",
+            "botId": "bot1",
+            "threadId": "thread1",
+            "prompt": "比较三个已选更新，生成报告并在站内通知"
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": [
+            {
+              "type": "turn"
+            },
+            {
+              "type": "text",
+              "text": "相邻发布日期相隔 7 天和 8 天。"
+            },
+            {
+              "type": "done"
+            }
+          ],
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "threadId": "other"
+        },
+        "http": 404,
+        "body": {
+          "ok": false,
+          "code": "NOT_VISIBLE",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": [
+            {
+              "type": "turn"
+            },
+            {
+              "type": "text",
+              "text": "相邻发布日期相隔 7 天和 8 天。"
+            },
+            {
+              "type": "done"
+            }
+          ],
+          "replayed": true
+        }
+      }
+    },
+    "taskService.commitPlan": {
+      "normal": {
+        "request": {
+          "requestId": "example-taskService.commitPlan",
+          "input": {
+            "goalId": "g1",
+            "taskId": "t1",
+            "batchId": "b1",
+            "generation": "2",
+            "expectedVersion": "10",
+            "draft": {
+              "criteriaRef": "criteria-1",
+              "steps": [
+                {
+                  "key": "A",
+                  "mode": "delegate",
+                  "requires": [],
+                  "objectiveRef": "read-A",
+                  "sourceDigest": "961b05029173a9cc74b6e1864573490400b7f235c292306b462f1956d4c2f00c"
+                },
+                {
+                  "key": "B",
+                  "mode": "tool",
+                  "requires": [],
+                  "objectiveRef": "read-B",
+                  "sourceDigest": "383e8dccfe0c5b87e6f8b18195662f4febb7e0d9087cbd23964a879e12975ab7"
+                },
+                {
+                  "key": "C",
+                  "mode": "tool",
+                  "requires": [],
+                  "objectiveRef": "read-C",
+                  "sourceDigest": "b4843413de0059162c59f743efc836d9ece1c55901364765903e6622a1b78e3a"
+                },
+                {
+                  "key": "compare",
+                  "mode": "direct",
+                  "requires": ["A", "B", "C"],
+                  "objectiveRef": "comparison",
+                  "sourceDigest": "9cbd358b0235b3e9ae53cb67a196a8d1efc60d32d4bb8bf3770c6bcdefe6e3a5"
+                },
+                {
+                  "key": "verify",
+                  "mode": "verify",
+                  "requires": ["compare"],
+                  "objectiveRef": "dates",
+                  "sourceDigest": "a9fef9b995e156864bac32029feb83f5bf9a41deaa82308b3d7eea54fc06aa23"
+                },
+                {
+                  "key": "deliver",
+                  "mode": "deliver",
+                  "requires": ["verify"],
+                  "objectiveRef": "private-inbox",
+                  "sourceDigest": "cd261144c5a23ae7e8a53e4f2a713477dbfa431420cf12a4d0dd8c6c2b12af6b"
+                }
+              ]
+            }
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "goalId": "g1",
+            "taskId": "t1",
+            "revision": 2,
+            "version": "11",
+            "phase": "active",
+            "steps": [
+              {
+                "key": "A",
+                "label": "核对材料",
+                "requires": [],
+                "state": "ready"
+              },
+              {
+                "key": "B",
+                "label": "核对材料",
+                "requires": [],
+                "state": "ready"
+              },
+              {
+                "key": "C",
+                "label": "核对材料",
+                "requires": [],
+                "state": "ready"
+              },
+              {
+                "key": "compare",
+                "label": "处理报告",
+                "requires": ["A", "B", "C"],
+                "state": "blocked"
+              },
+              {
+                "key": "verify",
+                "label": "处理报告",
+                "requires": ["compare"],
+                "state": "blocked"
+              },
+              {
+                "key": "deliver",
+                "label": "处理报告",
+                "requires": ["verify"],
+                "state": "blocked"
+              }
+            ]
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "expectedVersion": "9"
+        },
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "STALE_REVISION",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "goalId": "g1",
+            "taskId": "t1",
+            "revision": 2,
+            "version": "11",
+            "phase": "active",
+            "steps": [
+              {
+                "key": "A",
+                "label": "核对材料",
+                "requires": [],
+                "state": "ready"
+              },
+              {
+                "key": "B",
+                "label": "核对材料",
+                "requires": [],
+                "state": "ready"
+              },
+              {
+                "key": "C",
+                "label": "核对材料",
+                "requires": [],
+                "state": "ready"
+              },
+              {
+                "key": "compare",
+                "label": "处理报告",
+                "requires": ["A", "B", "C"],
+                "state": "blocked"
+              },
+              {
+                "key": "verify",
+                "label": "处理报告",
+                "requires": ["compare"],
+                "state": "blocked"
+              },
+              {
+                "key": "deliver",
+                "label": "处理报告",
+                "requires": ["verify"],
+                "state": "blocked"
+              }
+            ]
+          },
+          "replayed": true
+        }
+      }
+    },
+    "taskPlanner.propose": {
+      "normal": {
+        "request": {
+          "requestId": "example-taskPlanner.propose",
+          "input": {
+            "instruction": "比较三个已选更新，生成报告并在站内通知",
+            "sourceSelections": ["A", "B", "C"],
+            "constraints": ["2026-12-01/2026-12-16", "private"]
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "criteriaRef": "criteria-1",
+            "steps": [
+              {
+                "key": "A",
+                "mode": "delegate",
+                "requires": [],
+                "objectiveRef": "read-A",
+                "sourceDigest": "961b05029173a9cc74b6e1864573490400b7f235c292306b462f1956d4c2f00c"
+              },
+              {
+                "key": "B",
+                "mode": "tool",
+                "requires": [],
+                "objectiveRef": "read-B",
+                "sourceDigest": "383e8dccfe0c5b87e6f8b18195662f4febb7e0d9087cbd23964a879e12975ab7"
+              },
+              {
+                "key": "C",
+                "mode": "tool",
+                "requires": [],
+                "objectiveRef": "read-C",
+                "sourceDigest": "b4843413de0059162c59f743efc836d9ece1c55901364765903e6622a1b78e3a"
+              },
+              {
+                "key": "compare",
+                "mode": "direct",
+                "requires": ["A", "B", "C"],
+                "objectiveRef": "comparison",
+                "sourceDigest": "9cbd358b0235b3e9ae53cb67a196a8d1efc60d32d4bb8bf3770c6bcdefe6e3a5"
+              },
+              {
+                "key": "verify",
+                "mode": "verify",
+                "requires": ["compare"],
+                "objectiveRef": "dates",
+                "sourceDigest": "a9fef9b995e156864bac32029feb83f5bf9a41deaa82308b3d7eea54fc06aa23"
+              },
+              {
+                "key": "deliver",
+                "mode": "deliver",
+                "requires": ["verify"],
+                "objectiveRef": "private-inbox",
+                "sourceDigest": "cd261144c5a23ae7e8a53e4f2a713477dbfa431420cf12a4d0dd8c6c2b12af6b"
+              }
+            ]
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "sourceSelections": ["D"]
+        },
+        "http": 403,
+        "body": {
+          "ok": false,
+          "code": "MISSING_SCOPE",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "criteriaRef": "criteria-1",
+            "steps": [
+              {
+                "key": "A",
+                "mode": "delegate",
+                "requires": [],
+                "objectiveRef": "read-A",
+                "sourceDigest": "961b05029173a9cc74b6e1864573490400b7f235c292306b462f1956d4c2f00c"
+              },
+              {
+                "key": "B",
+                "mode": "tool",
+                "requires": [],
+                "objectiveRef": "read-B",
+                "sourceDigest": "383e8dccfe0c5b87e6f8b18195662f4febb7e0d9087cbd23964a879e12975ab7"
+              },
+              {
+                "key": "C",
+                "mode": "tool",
+                "requires": [],
+                "objectiveRef": "read-C",
+                "sourceDigest": "b4843413de0059162c59f743efc836d9ece1c55901364765903e6622a1b78e3a"
+              },
+              {
+                "key": "compare",
+                "mode": "direct",
+                "requires": ["A", "B", "C"],
+                "objectiveRef": "comparison",
+                "sourceDigest": "9cbd358b0235b3e9ae53cb67a196a8d1efc60d32d4bb8bf3770c6bcdefe6e3a5"
+              },
+              {
+                "key": "verify",
+                "mode": "verify",
+                "requires": ["compare"],
+                "objectiveRef": "dates",
+                "sourceDigest": "a9fef9b995e156864bac32029feb83f5bf9a41deaa82308b3d7eea54fc06aa23"
+              },
+              {
+                "key": "deliver",
+                "mode": "deliver",
+                "requires": ["verify"],
+                "objectiveRef": "private-inbox",
+                "sourceDigest": "cd261144c5a23ae7e8a53e4f2a713477dbfa431420cf12a4d0dd8c6c2b12af6b"
+              }
+            ]
+          },
+          "replayed": false
+        }
+      }
+    },
+    "taskExecutor.startStep": {
+      "normal": {
+        "request": {
+          "requestId": "example-taskExecutor.startStep",
+          "input": {
+            "generation": "2",
+            "grantEpoch": "3",
+            "planRevision": 1,
+            "fence": "8",
+            "taskId": "t1",
+            "key": "B",
+            "sourceDigest": "383e8dccfe0c5b87e6f8b18195662f4febb7e0d9087cbd23964a879e12975ab7"
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "taskId": "t1",
+            "planRevision": 1,
+            "key": "B",
+            "runId": "r1",
+            "attemptNo": 1,
+            "state": "running"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "fence": "7"
+        },
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "STALE_REVISION",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "taskId": "t1",
+            "planRevision": 1,
+            "key": "B",
+            "runId": "r1",
+            "attemptNo": 1,
+            "state": "running"
+          },
+          "replayed": true
+        }
+      }
+    },
+    "agentDelegation.acceptChild": {
+      "normal": {
+        "request": {
+          "requestId": "example-agentDelegation.acceptChild",
+          "input": {
+            "generation": "2",
+            "grantEpoch": "3",
+            "planRevision": 1,
+            "fence": "8",
+            "taskId": "t1",
+            "key": "A",
+            "sourceDigest": "961b05029173a9cc74b6e1864573490400b7f235c292306b462f1956d4c2f00c",
+            "childRunId": "r2",
+            "status": "success",
+            "evidence": [
+              {
+                "key": "p1",
+                "sourceRef": "A",
+                "digest": "961b05029173a9cc74b6e1864573490400b7f235c292306b462f1956d4c2f00c",
+                "observedAt": "2026-12-16T00:00:00Z",
+                "verdict": "candidate"
+              }
+            ]
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "childRunId": "r2",
+            "evidenceKeys": ["p1"],
+            "disposition": "joined"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "sourceDigest": "d67e2e944994496c8d8ec76eed0cf9f09679448d584b532bebf941852a37f5ed"
+        },
+        "http": 422,
+        "body": {
+          "ok": false,
+          "code": "EVIDENCE_INVALID",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "childRunId": "r2",
+            "evidenceKeys": ["p1"],
+            "disposition": "joined"
+          },
+          "replayed": true
+        }
+      }
+    },
+    "eventStore.read": {
+      "normal": {
+        "request": {
+          "requestId": "example-eventStore.read",
+          "input": {
+            "goalId": "g1",
+            "after": null,
+            "limit": 1
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "items": [
+              {
+                "schema": 1,
+                "eventId": "e1",
+                "goalId": "g1",
+                "revision": "10",
+                "cursor": "cursor-e1",
+                "at": "2026-12-16T00:00:00Z",
+                "runId": "r1",
+                "stepKey": "A",
+                "event": {
+                  "kind": "progress",
+                  "label": "已核对一份材料",
+                  "completed": 1,
+                  "total": 3
+                }
+              }
+            ],
+            "nextCursor": "cursor-e1"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "after": "expired"
+        },
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "STALE_REVISION",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "items": [
+              {
+                "schema": 1,
+                "eventId": "e1",
+                "goalId": "g1",
+                "revision": "10",
+                "cursor": "cursor-e1",
+                "at": "2026-12-16T00:00:00Z",
+                "runId": "r1",
+                "stepKey": "A",
+                "event": {
+                  "kind": "progress",
+                  "label": "已核对一份材料",
+                  "completed": 1,
+                  "total": 3
+                }
+              }
+            ],
+            "nextCursor": "cursor-e1"
+          },
+          "replayed": false
+        }
+      }
+    },
+    "agUiAdapter.project": {
+      "normal": {
+        "request": {
+          "requestId": "example-agUiAdapter.project",
+          "input": {
+            "schema": 1,
+            "eventId": "e1",
+            "goalId": "g1",
+            "revision": "10",
+            "cursor": "cursor-e1",
+            "at": "2026-12-16T00:00:00Z",
+            "runId": "r1",
+            "stepKey": "A",
+            "event": {
+              "kind": "progress",
+              "label": "已核对一份材料",
+              "completed": 1,
+              "total": 3
+            }
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "type": "CUSTOM",
+            "name": "rakazo.goal",
+            "metadata": {
+              "scope": "thread1",
+              "runId": "r1",
+              "eventId": "e1",
+              "seq": "1"
+            },
+            "value": {
+              "kind": "progress",
+              "label": "已核对一份材料",
+              "completed": 1,
+              "total": 3
+            }
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "rawEvent": {}
+        },
+        "http": 400,
+        "body": {
+          "ok": false,
+          "code": "INVALID_INPUT",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "type": "CUSTOM",
+            "name": "rakazo.goal",
+            "metadata": {
+              "scope": "thread1",
+              "runId": "r1",
+              "eventId": "e1",
+              "seq": "1"
+            },
+            "value": {
+              "kind": "progress",
+              "label": "已核对一份材料",
+              "completed": 1,
+              "total": 3
+            }
+          },
+          "replayed": false
+        }
+      }
+    },
+    "computerProvider.perform": {
+      "normal": {
+        "request": {
+          "requestId": "example-computerProvider.perform",
+          "input": {
+            "ticket": {
+              "computerId": "c1",
+              "runId": "r1",
+              "leaseId": "lease1",
+              "controlEpoch": "3",
+              "expiresAt": "2026-12-17T00:00:00Z",
+              "holder": "agent"
+            },
+            "call": {
+              "actionId": "a2",
+              "actorRef": "member1",
+              "bindingRef": "c1",
+              "grantEpoch": "3",
+              "connectionVersion": "7",
+              "capability": "computer.type",
+              "payloadRef": "file1",
+              "requestHash": "0d5abeb6614a9cdf4441315b5dce90f546840289057d5870780cdbfef0b0e6ba",
+              "idempotencyKey": "test-effect-2"
+            }
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "kind": "confirmed",
+            "receiptRef": "a2"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "ticket": {
+            "computerId": "c1",
+            "runId": "r1",
+            "leaseId": "lease1",
+            "controlEpoch": "2",
+            "expiresAt": "2026-12-17T00:00:00Z",
+            "holder": "agent"
+          }
+        },
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "STALE_REVISION",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "kind": "confirmed",
+            "receiptRef": "a2"
+          },
+          "replayed": true
+        }
+      }
+    },
+    "connectorProvider.execute": {
+      "normal": {
+        "request": {
+          "requestId": "example-connectorProvider.execute",
+          "input": {
+            "actionId": "a1",
+            "actorRef": "member1",
+            "bindingRef": "b1",
+            "grantEpoch": "3",
+            "connectionVersion": "7",
+            "capability": "library.save",
+            "payloadRef": "file1",
+            "requestHash": "9d6f3d387fc3105252783f4f1d3c96bb7954099fa7f8da351d7637da3d1ff94f",
+            "idempotencyKey": "test-effect-1"
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "kind": "accepted",
+            "receiptRef": "a1"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "connectionVersion": "6"
+        },
+        "http": 403,
+        "body": {
+          "ok": false,
+          "code": "REAUTH_REQUIRED",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "kind": "accepted",
+            "receiptRef": "a1"
+          },
+          "replayed": true
+        }
+      }
+    },
+    "toolRegistry.resolve": {
+      "normal": {
+        "request": {
+          "requestId": "example-toolRegistry.resolve",
+          "input": {
+            "runId": "r1",
+            "requested": ["library.save", "library.read"]
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "tools": [
+              {
+                "capability": "library.read",
+                "mode": "read",
+                "scopes": ["read"]
+              },
+              {
+                "capability": "library.save",
+                "mode": "write",
+                "scopes": ["write"]
+              }
+            ]
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "requested": ["ungranted"]
+        },
+        "http": 403,
+        "body": {
+          "ok": false,
+          "code": "MISSING_SCOPE",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "tools": [
+              {
+                "capability": "library.read",
+                "mode": "read",
+                "scopes": ["read"]
+              },
+              {
+                "capability": "library.save",
+                "mode": "write",
+                "scopes": ["write"]
+              }
+            ]
+          },
+          "replayed": false
+        }
+      }
+    },
+    "approvalService.answer": {
+      "normal": {
+        "request": {
+          "requestId": "example-approvalService.answer",
+          "input": {
+            "messageId": "m1",
+            "actionId": "a3",
+            "previewDigest": "5f75393a15902248e04cb781a94b89675ed8a07955f2bd10d8934d6e0064eb81",
+            "approvalVersion": "3",
+            "goalId": "g1",
+            "commandId": "cmd1",
+            "runId": "r1",
+            "decision": "approve"
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "runId": "r1",
+            "actionId": "a3",
+            "approvalVersion": "3",
+            "decision": "approve"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "previewDigest": "6c1aa50442a93e42c0eb2907cf4e017cd19547891fa190f3ea473582b0479290"
+        },
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "STALE_REVISION",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "runId": "r1",
+            "actionId": "a3",
+            "approvalVersion": "3",
+            "decision": "approve"
+          },
+          "replayed": true
+        }
+      }
+    },
+    "workspaceService.read": {
+      "normal": {
+        "request": {
+          "requestId": "example-workspaceService.read",
+          "input": {
+            "workspaceRef": "workspace1",
+            "entryRef": "report",
+            "maxBytes": 512
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "entryRef": "report",
+            "utf8": "甲 2026-12-01 新增离线阅读\n乙 2026-12-08 支持批量导出\n丙 2026-12-16 增加共享审批\n",
+            "digest": "de962e8ac8fb4632f7f9be7486d04bd5284900490818dc98d6b13e88b5cba78b",
+            "bytes": 102
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "entryRef": "other"
+        },
+        "http": 404,
+        "body": {
+          "ok": false,
+          "code": "NOT_VISIBLE",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "entryRef": "report",
+            "utf8": "甲 2026-12-01 新增离线阅读\n乙 2026-12-08 支持批量导出\n丙 2026-12-16 增加共享审批\n",
+            "digest": "de962e8ac8fb4632f7f9be7486d04bd5284900490818dc98d6b13e88b5cba78b",
+            "bytes": 102
+          },
+          "replayed": false
+        }
+      }
+    },
+    "artifactService.publish": {
+      "normal": {
+        "request": {
+          "requestId": "example-artifactService.publish",
+          "input": {
+            "runId": "r1",
+            "resultVersion": "1",
+            "entryRef": "report",
+            "expectedDigest": "de962e8ac8fb4632f7f9be7486d04bd5284900490818dc98d6b13e88b5cba78b"
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "artifactRef": "artifact-1",
+            "digest": "de962e8ac8fb4632f7f9be7486d04bd5284900490818dc98d6b13e88b5cba78b",
+            "bytes": 102,
+            "resultVersion": "1"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "expectedDigest": "8810ad581e59f2bc3928b261707a71308f7e139eb04820366dc4d5c18d980225"
+        },
+        "http": 422,
+        "body": {
+          "ok": false,
+          "code": "EVIDENCE_INVALID",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "artifactRef": "artifact-1",
+            "digest": "de962e8ac8fb4632f7f9be7486d04bd5284900490818dc98d6b13e88b5cba78b",
+            "bytes": 102,
+            "resultVersion": "1"
+          },
+          "replayed": true
+        }
+      }
+    },
+    "memoryService.write": {
+      "normal": {
+        "request": {
+          "requestId": "example-memoryService.write",
+          "input": {
+            "documentRef": "prefs",
+            "expectedRevision": "3",
+            "proposalRef": "consent1"
+          }
+        },
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "kind": "memberNote",
+            "documentRef": "prefs",
+            "revision": "4"
+          },
+          "replayed": false
+        }
+      },
+      "error": {
+        "requestId": "error",
+        "patch": {
+          "proposalRef": "web"
+        },
+        "http": 403,
+        "body": {
+          "ok": false,
+          "code": "MISSING_SCOPE",
+          "retryable": false
+        }
+      },
+      "cancelled": {
+        "requestId": "cancel",
+        "control": {
+          "delayMs": 10000
+        },
+        "cancelHttp": 202,
+        "http": 409,
+        "body": {
+          "ok": false,
+          "code": "CANCELLED",
+          "retryable": false
+        }
+      },
+      "timeout": {
+        "requestId": "timeout",
+        "control": {
+          "delayMs": 10000,
+          "timeoutMs": 5
+        },
+        "http": 408,
+        "body": {
+          "ok": false,
+          "code": "TIMEOUT",
+          "retryable": true
+        }
+      },
+      "idempotent": {
+        "requestId": "retry",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "kind": "memberNote",
+            "documentRef": "prefs",
+            "revision": "4"
+          },
+          "replayed": true
+        }
+      }
+    }
+  },
+  "counterexamples": {
+    "runtimeAbortAfter": "turn",
+    "controlEpochs": ["3", "4", "5"],
+    "cancelledTicket": "STALE_REVISION",
+    "sandboxWrites": 1,
+    "lostReply": {
+      "http": 200,
+      "body": {
+        "ok": true,
+        "value": {
+          "kind": "uncertain",
+          "lookupRef": "a1"
+        },
+        "replayed": false
+      }
+    },
+    "lookup": {
+      "kind": "accepted",
+      "receiptRef": "a1"
+    },
+    "receiverRequests": 1,
+    "approvalRace": ["ALREADY_ANSWERED", "decided"],
+    "history": [["e1", "10"], ["e2", "10"], ["e3", "11"], ["e4", "12"]],
+    "rejectAfterReplan": ["child", "step"],
+    "rejectedTransport": ["origin", "authorization", "cookie", "malformed"]
+  }
+}

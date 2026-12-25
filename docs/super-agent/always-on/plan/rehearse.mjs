@@ -72,6 +72,7 @@ try {
     "board.mjs",
     "handoff.mjs",
     "plan.mjs",
+    "parallel.mjs",
     "team.mjs",
     "ten.md",
     "ledger.mjs",
@@ -81,6 +82,7 @@ try {
   ])
     copy(join(lab, name));
   for (const c of plan.cards) copy(join(lab, "../08-tasks", bookPath(c)));
+  copy("scripts/checks/no-unreferenced-exports.mjs");
   copy(join(lab, "../08-tasks/index.md"));
   const inputs = new Set(
     plan.cards.flatMap((c) => [
@@ -112,6 +114,8 @@ try {
       ),
     );
   const beforeBooks = baseline();
+  const teamToken = run("team").token;
+  const changed = start("team", "wait", teamToken, "30");
   const races = await Promise.allSettled(
     Array.from({ length: 5 }, () =>
       promisify(execFile)(process.execPath, [cli, "claim", "A", "A01", "0"], options),
@@ -121,6 +125,12 @@ try {
   assert.equal(winners, 1);
   for (const r of races) if (r.status === "rejected") assert.match(r.reason.stderr, /过期版本/);
   for (const lane of lanes.slice(1)) run("claim", lane, lane + "01", "0");
+  const observed = await changed;
+  assert(observed.changed && observed.claimed.A === "A01");
+  const projected = run("team", "remaining");
+  assert.equal(projected.people.length, 10);
+  assert.equal(projected.pinned, 5);
+  assert.equal(projected.people.flatMap((p) => p.ids).length, plan.cards.length - 5);
   const all = run("status");
   assert(all.lanes.every((l) => l.card.status === "claimed"));
   const five = () => lanes.map((l) => run("history", l + "01"));
@@ -233,13 +243,16 @@ it("rejects a different cap or thread",()=>{
   expect(intent(first)).not.toEqual(intent({...first,budgetSelection:{capMicros:"11"}}));
   expect(intent(first)).not.toEqual(intent({...first,threadId:"t2"}));
 });`;
-  put(first.files[0], implementation.replace("...value, ", "...value, budgetSelection:null, "));
   put(first.test, spec);
+  put(first.files[0], implementation + "\nexport type UnusedFixtureType = 1;");
+  deny("extra unreferenced export", /新增未引用导出/, ...submit);
+  put(first.files[0], implementation.replace("...value, ", "...value, budgetSelection:null, "));
   deny("wrong behavior", /AssertionError|expected .*not to/, ...submit);
   put(first.files[0], implementation);
   put(first.test, spec.replace('it("rejects', 'it.skip("rejects'));
   deny("skipped control", /跳过|正反例/, ...submit);
   put(first.test, spec);
+  assert.equal(run("check-changes", "A01").base, base);
   const submitted = await duringTest(submit, "H", "A", "dependent");
   assert.equal(submitted.saved.run.passed, 2);
   const atReview = five();
@@ -383,6 +396,9 @@ it("rejects a different cap or thread",()=>{
         refusals,
         history,
         handoff: {
+          teamNotified: observed.changed,
+          projected: projected.people.length,
+          pinned: projected.pinned,
           notified: notified.changed,
           reviewerQueue: notified.check,
           missedEventRecovered: missed.changed,

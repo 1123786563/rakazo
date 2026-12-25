@@ -1,0 +1,36 @@
+{
+  "original": "16b0fdafb452cc99d1d1a88a6212f21c837873c0",
+  "frozen": "884741e882d84edc8deecb49c66a3de045816034",
+  "unchangedSpecs": 10,
+  "controls": {
+    "unused": {
+      "original": 2,
+      "withoutDesign": 2,
+      "all": 2,
+      "same": true
+    },
+    "board": {
+      "atFreeze": {
+        "exit": 0,
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "missingNotification": 0
+      },
+      "relocated": {
+        "exit": 0,
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "missingNotification": 0
+      },
+      "withExtension": {
+        "exit": 1,
+        "tests": 30,
+        "passed": 28,
+        "failed": 2,
+        "missingNotification": 2
+      }
+    }
+  }
+}

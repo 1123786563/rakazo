@@ -12,18 +12,18 @@
 
 左侧为 [Rakazo 运行时事件](../../../packages/adapter-kit/src/agent-runtime.ts#L429)与服务端事实。右侧是映射建议，最后一列标出已运行的部分。`RUN_FINISHED` 结束一段协议流，长期 Goal 仍可继续。
 
-| 来源 | AG-UI 1.0.7 字段 | 消费条件 | 证据 |
-| --- | --- | --- | --- |
-| 已授权的运行 | `RUN_STARTED {threadId, runId}` | 绑定单次交互。旧连接迟到时核对当前订阅代数 | 已编码解码 |
-| `turn`、`text` | `TEXT_MESSAGE_START {messageId, role}`、`TEXT_MESSAGE_CONTENT {messageId, delta}`、`TEXT_MESSAGE_END` | 每次新消息更换稳定标识。只拼接该消息已验证次序的增量 | 已复现重复和反序 |
-| `tool` 候选 | `TOOL_CALL_START {toolCallId, toolCallName, parentMessageId}`、`TOOL_CALL_ARGS {toolCallId, delta}`、`TOOL_CALL_END` | 仅发送可公开的显示参数。参数结束不能充当执行成功 | 已验证仅发送标题 |
-| 已核对的结果 | `TOOL_CALL_RESULT {toolCallId, messageId, role, content}` | 按调用号关联。内容只带可见摘要与允许查看的回执引用 | 已验证缺回执拒绝呈现成功 |
-| `subagent` | `SUBAGENT_STARTED`、带 `subagentRunId` 的子事件、`SUBAGENT_FINISHED` 或 `SUBAGENT_ERROR` | 在主会话内为每次委派分配独立命名空间，按分支收束 | 成功与反序已测，错误待测 |
-| 待答审批 | `RUN_FINISHED.outcome = {type:"interrupt", interrupts:[…]}` | 只标识等待及可见预览。允许操作取决于服务端待答版本 | 已显示并点击 |
-| 已取消且无未决效果 | `RUN_FINISHED.outcome.type = "cancelled"` | Mastra 的 `canceled` 要转换拼写。仍有未知效果时保留待核对状态 | 已测两种取消时点 |
-| `done` 与失败 | `RUN_FINISHED` 的 `success` 或 `RUN_ERROR` | 运行完成、接收方受理、交付和已读分别取证。失败只携带安全错误 | 正常结束已测，真实失败和重试未测 |
-| `thinking_delta`、`checkpoint`、`yielded`、凭据和原始结果 | 不投递 | 保留在服务端。禁止将原始模型事件放进 `rawEvent` 绕过过滤 | 设计限制 |
-| 已提交的目标变化 | 走 `notifications.subscribe` 的无内容信号 | 触发有范围的授权读取。记录和命令不经信号发送 | 内存信号已测，真实订阅待测 |
+| 来源                                                      | AG-UI 1.0.7 字段                                                                                                     | 消费条件                                                      | 证据                             |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------- |
+| 已授权的运行                                              | `RUN_STARTED {threadId, runId}`                                                                                      | 绑定单次交互。旧连接迟到时核对当前订阅代数                    | 已编码解码                       |
+| `turn`、`text`                                            | `TEXT_MESSAGE_START {messageId, role}`、`TEXT_MESSAGE_CONTENT {messageId, delta}`、`TEXT_MESSAGE_END`                | 每次新消息更换稳定标识。只拼接该消息已验证次序的增量          | 已复现重复和反序                 |
+| `tool` 候选                                               | `TOOL_CALL_START {toolCallId, toolCallName, parentMessageId}`、`TOOL_CALL_ARGS {toolCallId, delta}`、`TOOL_CALL_END` | 仅发送可公开的显示参数。参数结束不能充当执行成功              | 已验证仅发送标题                 |
+| 已核对的结果                                              | `TOOL_CALL_RESULT {toolCallId, messageId, role, content}`                                                            | 按调用号关联。内容只带可见摘要与允许查看的回执引用            | 已验证缺回执拒绝呈现成功         |
+| `subagent`                                                | `SUBAGENT_STARTED`、带 `subagentRunId` 的子事件、`SUBAGENT_FINISHED` 或 `SUBAGENT_ERROR`                             | 在主会话内为每次委派分配独立命名空间，按分支收束              | 成功与反序已测，错误待测         |
+| 待答审批                                                  | `RUN_FINISHED.outcome = {type:"interrupt", interrupts:[…]}`                                                          | 只标识等待及可见预览。允许操作取决于服务端待答版本            | 已显示并点击                     |
+| 已取消且无未决效果                                        | `RUN_FINISHED.outcome.type = "cancelled"`                                                                            | Mastra 的 `canceled` 要转换拼写。仍有未知效果时保留待核对状态 | 已测两种取消时点                 |
+| `done` 与失败                                             | `RUN_FINISHED` 的 `success` 或 `RUN_ERROR`                                                                           | 运行完成、接收方受理、交付和已读分别取证。失败只携带安全错误  | 正常结束已测，真实失败和重试未测 |
+| `thinking_delta`、`checkpoint`、`yielded`、凭据和原始结果 | 不投递                                                                                                               | 保留在服务端。禁止将原始模型事件放进 `rawEvent` 绕过过滤      | 设计限制                         |
+| 已提交的目标变化                                          | 走 `notifications.subscribe` 的无内容信号                                                                            | 触发有范围的授权读取。记录和命令不经信号发送                  | 内存信号已测，真实订阅待测       |
 
 ## 接入顺序与恢复
 

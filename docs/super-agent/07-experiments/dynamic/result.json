@@ -41,33 +41,11 @@
       "case": "three",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "A",
-        "B",
-        "C"
-      ],
+      "reads": ["A", "B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "A",
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        7,
-        8
-      ],
+      "plan": [["A", "B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [7, 8],
       "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
     },
     {
@@ -76,33 +54,11 @@
       "case": "three",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "A",
-        "B",
-        "C"
-      ],
+      "reads": ["A", "B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "A",
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        7,
-        8
-      ],
+      "plan": [["A", "B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [7, 8],
       "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
     },
     {
@@ -111,33 +67,11 @@
       "case": "three",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "A",
-        "B",
-        "C"
-      ],
+      "reads": ["A", "B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "A",
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        7,
-        8
-      ],
+      "plan": [["A", "B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [7, 8],
       "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
     },
     {
@@ -146,27 +80,11 @@
       "case": "two",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "A",
-        "B"
-      ],
+      "reads": ["A", "B"],
       "files": 1,
       "received": 0,
-      "plan": [
-        [
-          "A",
-          "B"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ]
-      ],
-      "intervals": [
-        7
-      ],
+      "plan": [["A", "B"], ["check"], ["report"]],
+      "intervals": [7],
       "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
     },
     {
@@ -175,27 +93,11 @@
       "case": "two",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "A",
-        "B"
-      ],
+      "reads": ["A", "B"],
       "files": 1,
       "received": 0,
-      "plan": [
-        [
-          "A",
-          "B"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ]
-      ],
-      "intervals": [
-        7
-      ],
+      "plan": [["A", "B"], ["check"], ["report"]],
+      "intervals": [7],
       "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
     },
     {
@@ -204,27 +106,11 @@
       "case": "two",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "A",
-        "B"
-      ],
+      "reads": ["A", "B"],
       "files": 1,
       "received": 0,
-      "plan": [
-        [
-          "A",
-          "B"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ]
-      ],
-      "intervals": [
-        7
-      ],
+      "plan": [["A", "B"], ["check"], ["report"]],
+      "intervals": [7],
       "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
     },
     {
@@ -233,19 +119,10 @@
       "case": "one",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "C"
-      ],
+      "reads": ["C"],
       "files": 0,
       "received": 0,
-      "plan": [
-        [
-          "C"
-        ],
-        [
-          "check"
-        ]
-      ],
+      "plan": [["C"], ["check"]],
       "intervals": []
     },
     {
@@ -254,19 +131,10 @@
       "case": "one",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "C"
-      ],
+      "reads": ["C"],
       "files": 0,
       "received": 0,
-      "plan": [
-        [
-          "C"
-        ],
-        [
-          "check"
-        ]
-      ],
+      "plan": [["C"], ["check"]],
       "intervals": []
     },
     {
@@ -275,19 +143,10 @@
       "case": "one",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "C"
-      ],
+      "reads": ["C"],
       "files": 0,
       "received": 0,
-      "plan": [
-        [
-          "C"
-        ],
-        [
-          "check"
-        ]
-      ],
+      "plan": [["C"], ["check"]],
       "intervals": []
     },
     {
@@ -326,30 +185,11 @@
       "case": "revised",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -358,30 +198,11 @@
       "case": "revised",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -390,30 +211,11 @@
       "case": "revised",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -482,30 +284,11 @@
       "case": "revised",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -514,30 +297,11 @@
       "case": "revised",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -546,30 +310,11 @@
       "case": "revised",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -608,19 +353,10 @@
       "case": "one",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "C"
-      ],
+      "reads": ["C"],
       "files": 0,
       "received": 0,
-      "plan": [
-        [
-          "C"
-        ],
-        [
-          "check"
-        ]
-      ],
+      "plan": [["C"], ["check"]],
       "intervals": []
     },
     {
@@ -629,19 +365,10 @@
       "case": "one",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "C"
-      ],
+      "reads": ["C"],
       "files": 0,
       "received": 0,
-      "plan": [
-        [
-          "C"
-        ],
-        [
-          "check"
-        ]
-      ],
+      "plan": [["C"], ["check"]],
       "intervals": []
     },
     {
@@ -650,19 +377,10 @@
       "case": "one",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "C"
-      ],
+      "reads": ["C"],
       "files": 0,
       "received": 0,
-      "plan": [
-        [
-          "C"
-        ],
-        [
-          "check"
-        ]
-      ],
+      "plan": [["C"], ["check"]],
       "intervals": []
     },
     {
@@ -671,27 +389,11 @@
       "case": "two",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "A",
-        "B"
-      ],
+      "reads": ["A", "B"],
       "files": 1,
       "received": 0,
-      "plan": [
-        [
-          "A",
-          "B"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ]
-      ],
-      "intervals": [
-        7
-      ],
+      "plan": [["A", "B"], ["check"], ["report"]],
+      "intervals": [7],
       "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
     },
     {
@@ -700,27 +402,11 @@
       "case": "two",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "A",
-        "B"
-      ],
+      "reads": ["A", "B"],
       "files": 1,
       "received": 0,
-      "plan": [
-        [
-          "A",
-          "B"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ]
-      ],
-      "intervals": [
-        7
-      ],
+      "plan": [["A", "B"], ["check"], ["report"]],
+      "intervals": [7],
       "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
     },
     {
@@ -729,27 +415,11 @@
       "case": "two",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "A",
-        "B"
-      ],
+      "reads": ["A", "B"],
       "files": 1,
       "received": 0,
-      "plan": [
-        [
-          "A",
-          "B"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ]
-      ],
-      "intervals": [
-        7
-      ],
+      "plan": [["A", "B"], ["check"], ["report"]],
+      "intervals": [7],
       "digest": "303869007870b0b0ff8c8235db7843b62329c912983a84fa593c41173b2724a7"
     },
     {
@@ -758,33 +428,11 @@
       "case": "three",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "A",
-        "B",
-        "C"
-      ],
+      "reads": ["A", "B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "A",
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        7,
-        8
-      ],
+      "plan": [["A", "B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [7, 8],
       "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
     },
     {
@@ -793,33 +441,11 @@
       "case": "three",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "A",
-        "B",
-        "C"
-      ],
+      "reads": ["A", "B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "A",
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        7,
-        8
-      ],
+      "plan": [["A", "B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [7, 8],
       "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
     },
     {
@@ -828,33 +454,11 @@
       "case": "three",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "A",
-        "B",
-        "C"
-      ],
+      "reads": ["A", "B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "A",
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        7,
-        8
-      ],
+      "plan": [["A", "B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [7, 8],
       "digest": "4c3006d78838c4b066c7367660aa36b59172fe408bcf3e04750fd8c5b312c0c7"
     },
     {
@@ -983,30 +587,11 @@
       "case": "revised",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -1015,30 +600,11 @@
       "case": "revised",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -1047,30 +613,11 @@
       "case": "revised",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -1139,30 +686,11 @@
       "case": "revised",
       "mode": "single",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -1171,30 +699,11 @@
       "case": "revised",
       "mode": "parallel",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {
@@ -1203,30 +712,11 @@
       "case": "revised",
       "mode": "children",
       "status": "verified",
-      "reads": [
-        "B",
-        "C"
-      ],
+      "reads": ["B", "C"],
       "files": 1,
       "received": 1,
-      "plan": [
-        [
-          "B",
-          "C"
-        ],
-        [
-          "check"
-        ],
-        [
-          "report"
-        ],
-        [
-          "inbox"
-        ]
-      ],
-      "intervals": [
-        8
-      ],
+      "plan": [["B", "C"], ["check"], ["report"], ["inbox"]],
+      "intervals": [8],
       "digest": "7bb7656a36f953cc4ca457cc94aeff3dc58a3d4291c266978015c2815ee20ea0"
     },
     {

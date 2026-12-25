@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { books, renderCard, writeBook } from "./books.mjs";
+import { books, comparable, renderCard, writeBook } from "./books.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, waitForChange } from "./handoff.mjs";
@@ -11,9 +11,11 @@ import {
   missingDependencies,
   next,
   openLedger,
+  remainingWork,
   teamPreview,
   validateReview,
 } from "./ledger.mjs";
+import { preparation, preparationInputs } from "./parallel.mjs";
 import {
   bookPath,
   dir,
@@ -46,7 +48,9 @@ function info(c) {
     title: c.title,
     minutes: c.minutes,
     file: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
-    ...(c.regression ? { requiredRegression: c.regression } : {}),
+    ...(c.regression
+      ? { requiredRegression: c.regression, regressionCommand: c.regressionSuite.command }
+      : {}),
   };
 }
 async function main([op = "status", actor, id, version, arg, ...extra]) {
@@ -57,8 +61,16 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       ["schedule.md", schedule(base)],
       ["ten.md", tenPersonSchedule(base)],
     ]) {
-      if (op === "schedule") writeFileSync(join(dir, file), result);
-      assert.equal(hash(read(file)), hash(result), file + " 已过时，请运行 board.mjs schedule");
+      if (
+        op === "schedule" &&
+        (!existsSync(join(dir, file)) || comparable(read(file)) !== comparable(result))
+      )
+        writeFileSync(join(dir, file), result);
+      assert.equal(
+        hash(comparable(read(file))),
+        hash(comparable(result)),
+        file + " 已过时，请运行 board.mjs schedule",
+      );
     }
     books(base, op === "check");
     const extensions = onDisk(base);
@@ -86,6 +98,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     "history",
     "list",
     "show",
+    "check-changes",
     "verify",
     "check",
     "export",
@@ -94,6 +107,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     readOnly ||
       [
         "claim",
+        "prepare",
         "join",
         "block",
         "resume",
@@ -113,12 +127,13 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     git(root, "rev-parse", "--git-common-dir"),
     "always-on-plan.sqlite",
   );
-  if (op === "wait") {
+  if (op === "wait" || (op === "team" && actor === "wait")) {
     assert(actor && id && !arg, "用法 wait 人员 token 秒数");
     const readQueue = () => {
       const reader = openLedger(base, existsSync(location) ? location : ":memory:");
       try {
-        return handoff(reader.snapshot(), actor);
+        const snapshot = reader.snapshot();
+        return op === "team" ? teamPreview(snapshot) : handoff(snapshot, actor);
       } finally {
         reader.close();
       }
@@ -148,16 +163,16 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     }
     const snapshot = db.snapshot();
     const { plan, state, members } = snapshot;
-    if (op === "team") return print(teamPreview(snapshot));
+    if (op === "team") {
+      assert(!id && (!actor || actor === "remaining"), "用法 team [remaining | wait token 秒数]");
+      return print(actor ? remainingWork(snapshot) : teamPreview(snapshot));
+    }
     if (op === "handoff")
       return print(
         actor ? handoff(snapshot, actor) : [...members.keys()].map((a) => handoff(snapshot, a)),
       );
     const live = (code) => lookup(plan, code);
-    const pgOwner = (card) => {
-      const owner = state.get(card.id)?.owner;
-      return /^[A-J]$/.test(owner) ? owner : card.lane;
-    };
+    const pgOwner = (card) => state.get(card.id)?.owner ?? card.lane;
     if (op === "check") {
       const available = extend(base, onDisk(base));
       const c = lookup(available, actor);
@@ -190,8 +205,13 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         files: card.files,
         command: card.command,
         regression: card.regression,
+        regressionCommand: card.regressionSuite?.command,
         task: renderCard(plan, card),
+        ...(row.preparing ? { preparation: preparation(plan, card) } : {}),
         instruction:
+          (row.preparing
+            ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
+            : "") +
           "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
@@ -207,6 +227,12 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       return;
     }
     if (op === "export") return print({ file: publish(plan, live(actor)) });
+    if (op === "check-changes") {
+      const card = live(actor);
+      const { base } = current(state, card.id);
+      verifyChanges(card, base);
+      return print({ id: card.id, base, check: "scope and new unreferenced exports only" });
+    }
     if (op === "verify") {
       const card = live(actor);
       return print(verify(card, root, pgOwner(card)));
@@ -216,14 +242,21 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       return print(
         plan.order.map((c) => {
           const row = current(state, c.id);
-          const requires = missingDependencies(plan, state, c);
+          const requires = missingDependencies(plan, state, c, row.preparing);
           return {
             ...info(c),
             rev: row.rev,
             owner: row.owner,
             reviewer: row.reviewer,
             requires,
-            status: requires.length ? "waiting" : row.status,
+            status:
+              row.prepared && requires.length
+                ? "await-integration"
+                : requires.length
+                  ? "waiting"
+                  : row.status,
+            ...(row.preparing ? { preparing: true } : {}),
+            ...(row.prepared ? { preparedHead: row.prepared.head } : {}),
             pendingCI: Boolean(row.local),
             children: plan.children.get(c.id),
           };
@@ -242,6 +275,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
               owner: c.status === "ready" ? undefined : c.owner,
               reviewer: c.status === "ready" ? reviewer[live(c.id).lane] : c.reviewer,
               note: c.note,
+              ...(c.preparing ? { preparing: true } : {}),
             }
           : null,
       };
@@ -302,10 +336,17 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
             "测试期间本卡或前置已变 " + key,
           );
       }
-    } else if (op === "claim") {
+    } else if (op === "claim" || op === "prepare") {
       request.base = git(root, "rev-parse", "HEAD");
       request.reviewer = arg;
-      if (before.base && before.status === "ready" && before.op !== "release") {
+      const integrating = op === "claim" && (before.preparing || before.prepared);
+      if (integrating || (op === "prepare" && !before.preparing)) {
+        assert(
+          !git(root, "ls-tree", "--name-only", request.base, "--", ...c.files),
+          "须使用未包含预做文件的干净新基线，领取后再移植改动",
+        );
+      }
+      if (!integrating && before.base && before.status === "ready" && before.op !== "release") {
         assert.equal(
           git(root, "merge-base", before.base, request.base),
           before.base,
@@ -313,7 +354,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         );
       }
       request.inputs = {};
-      for (const d of c.deps) {
+      for (const d of op === "prepare" ? preparationInputs(plan, c) : c.deps) {
         const accepted = state.get(d);
         const head = developmentHead(accepted);
         if (head) {

@@ -1,0 +1,18 @@
+{
+  "calls": 49152,
+  "edges": [
+    "blocked->ready",
+    "blocked->cancelled",
+    "ready->running",
+    "ready->cancelled",
+    "running->waiting",
+    "running->uncertain",
+    "running->succeeded",
+    "running->failed",
+    "running->cancelled",
+    "waiting->ready",
+    "waiting->cancelled",
+    "uncertain->succeeded",
+    "uncertain->failed"
+  ]
+}

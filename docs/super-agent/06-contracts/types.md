@@ -8,3 +8,7 @@ node docs/super-agent/07-experiments/dynamic/replay.mjs
 ```
 
 `layers` 只接受已解析的有界图，拒绝重复节点、空键、缺前置、重复边和环。输出分层用于诊断，生产执行器按实际就绪集合立即开始，无须等待同层无关分支。`revision` 返回 bigint，不在 JSON 中传输 bigint。见[物理数据](database.md)、[API](api.md)、[事件](events.md)和[错误](errors.md)。
+
+## 局部输入的命名
+
+[主会话提交](../09-tasks/F/TASK-1508.md)的 ThreadSubmission 取当前线程、clientNonce 和用户输入，附件使用原有引用类型。与各端本地存储的草稿分开。[分支归并](../09-tasks/B/TASK-1129.md)的 VerifiedSource 取通过边界检查的来源引用、日期、观察时间与摘要。子运行的完整回传先通过 ChildResult 校验，不能将原回传直接当成已核验事实。

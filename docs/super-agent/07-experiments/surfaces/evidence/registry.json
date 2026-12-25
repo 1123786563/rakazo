@@ -47,9 +47,7 @@
         "@astryxdesign/core": "0.7.33"
       },
       "distTagAtCheck": "0.7.34",
-      "exports": [
-        "./built"
-      ],
+      "exports": ["./built"],
       "registry": "https://registry.npmjs.org/@astryxdesign%2Ftheme-neutral"
     },
     {
@@ -72,9 +70,7 @@
         "unplugin": "^2.3.11"
       },
       "distTagAtCheck": "0.19.2",
-      "exports": [
-        "./vite"
-      ],
+      "exports": ["./vite"],
       "registry": "https://registry.npmjs.org/@stylexjs%2Funplugin"
     }
   ],

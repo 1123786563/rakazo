@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { bookPath, dir, modules, read, reviewer, taskName } from "./plan.mjs";
+import { preparation } from "./parallel.mjs";
+import { bookPath, dir, modules, read, reviewer, sourceCreator, taskName } from "./plan.mjs";
 
 const stages = [
   "基线与隔离",
@@ -195,7 +196,11 @@ export function renderCard(plan, c) {
   const m = stagesByMechanism[Number(c.mechanism.slice(1)) - 1];
   const [scenario, criterion] = journey[Number(c.journey.slice(1)) - 1];
   const relocate = (s) => s.replaceAll(/\]\((?!https?:)/g, "](" + research);
-  const source = rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+  const producer = sourceCreator(plan, c);
+  const source = producer
+    ? link(producer) + " 新建的 " + code(c.path + " · " + c.symbol)
+    : rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+  const slice = preparation(plan, c);
   const mechanism = rootLink(
     research,
     "mechanisms.md#" + m.heading.toLowerCase().replaceAll(" ", "-").replaceAll("&", ""),
@@ -241,6 +246,16 @@ export function renderCard(plan, c) {
     "- 预计测试时间　" + c.costs[2] + " 分钟",
     "- 预计总时间　" + c.minutes + " 分钟",
     "- 前置任务　" + (c.deps.length ? links(c.deps) : "无，可独立领取"),
+    ...(slice
+      ? [
+          "- 可独立预做　" +
+            links(slice.needs) +
+            " 通过后按" +
+            guide("README.md#独立预做", "预做规则") +
+            "领取。" +
+            slice.scope,
+        ]
+      : []),
     "- 可并行任务　" + (adj.length ? links(adj) : "按实时就绪表选择无写入冲突的任务"),
     "- 直接后继　" + (children.length ? links(children) : "见实时交接记录"),
     "- 关联接口契约　" + contract,
@@ -287,7 +302,9 @@ export function renderCard(plan, c) {
       " 的边界。",
     "- " +
       (c.deps.length
-        ? "读取 " + links(c.deps) + " 的通过记录。合入对应产出后再建立本卡分支。"
+        ? (slice ? "完整集成时读取 " : "读取 ") +
+          links(c.deps) +
+          " 的通过记录。合入对应产出后再建立本卡分支。"
         : "阅读" + guide("README.md", "首批领卡说明") + "。本卡不需要未实现的下游接口。"),
     "",
     "## 4. 修改范围",
@@ -304,7 +321,11 @@ export function renderCard(plan, c) {
       ? [
           "| " +
             code(c.regression) +
-            " | 扩展 | 在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。 |",
+            " | 扩展 | " +
+            (c.id === "A03"
+              ? "只更新策略上线前的本人不可读断言，保留无身份、越权和写入拒绝检查。"
+              : "在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。") +
+            " |",
         ]
       : []),
     "",
@@ -325,7 +346,7 @@ export function renderCard(plan, c) {
       code(c.test) +
       " 写出能反映本卡风险的失败断言。",
     ...todo.map((sentence, i) => i + 2 + ". " + sentence + "。"),
-    ...(c.regression
+    ...(c.id === "C01"
       ? [
           "   - 范围补遗　检查 " +
             rootLink(repo, c.regression + "#L265", "触发器穷举表") +
@@ -395,7 +416,13 @@ export function renderCard(plan, c) {
     "从仓库根执行。现在可运行任务预检。",
     "",
     "```sh",
-    command + " check " + c.id,
+    ...(c.pg
+      ? [
+          "shared=$(git rev-parse --path-format=absolute --git-common-dir)",
+          'plan="$(dirname "$shared")/docs/super-agent/always-on/plan"',
+          'RAKAZO_BOARD_WORKTREE=1 node "$plan/board.mjs" check ' + c.id,
+        ]
+      : [command + " check " + c.id]),
     "```",
     "",
     "实现后再运行以下命令。预检不能代替这些行为测试。",
@@ -404,9 +431,20 @@ export function renderCard(plan, c) {
     ...(migration || c.regression
       ? ["(cd packages/db && node node_modules/prisma/build/index.js generate)"]
       : []),
-    c.command,
-    ...(c.regression ? ["pnpm exec vitest run " + c.regression] : []),
-    command + " verify " + c.id,
+    ...(c.pg
+      ? [
+          "# me 使用领取人代号，复核时使用简报的 pgOwner。沿用上方 plan。",
+          "# verify 在共享容器的临时库中执行下列命令",
+          "# " + c.command,
+          ...(c.regression ? ["# " + c.regressionSuite.command] : []),
+          'RAKAZO_BOARD_WORKTREE=1 node "$plan/agents/pg.mjs" "$me" run node "$plan/board.mjs" verify ' +
+            c.id,
+        ]
+      : [
+          c.command,
+          ...(c.regression ? [c.regressionSuite.command] : []),
+          command + " verify " + c.id,
+        ]),
     "```",
     "",
     "## 11. 验收标准",
@@ -415,7 +453,11 @@ export function renderCard(plan, c) {
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
     ...(c.regression
-      ? ["- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。"]
+      ? [
+          c.id === "A03"
+            ? "- [ ] 本卡和 A02 两套数据库测试分别通过。对独立目标核实本人读一行、同空间其他成员与空身份读零行，请求角色不能写入。不得依赖其他测试留下的行数。"
+            : "- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。",
+        ]
       : []),
     "- [ ] 故障对照能复现错误，恢复后指定文件至少两条行为用例通过，无跳过，无范围外变更。",
     "- [ ] " +

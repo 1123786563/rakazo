@@ -2,83 +2,29 @@
   {
     "model": "Qwen2.5-0.5B-Instruct-4bit",
     "arm": "free",
-    "scores": [
-      1,
-      1,
-      1,
-      1,
-      1
-    ],
+    "scores": [1, 1, 1, 1, 1],
     "distinct": 8,
-    "mistakes": [
-      "ambiguous",
-      "compare",
-      "compare-en",
-      "missing-en",
-      "solo",
-      "solo-en",
-      "watch-en"
-    ]
+    "mistakes": ["ambiguous", "compare", "compare-en", "missing-en", "solo", "solo-en", "watch-en"]
   },
   {
     "model": "Qwen2.5-0.5B-Instruct-4bit",
     "arm": "constrained",
-    "scores": [
-      2,
-      2,
-      2,
-      2,
-      2
-    ],
+    "scores": [2, 2, 2, 2, 2],
     "distinct": 8,
-    "mistakes": [
-      "ambiguous",
-      "missing-en",
-      "solo",
-      "solo-en",
-      "watch",
-      "watch-en"
-    ]
+    "mistakes": ["ambiguous", "missing-en", "solo", "solo-en", "watch", "watch-en"]
   },
   {
     "model": "Qwen3-0.6B-4bit",
     "arm": "free",
-    "scores": [
-      2,
-      2,
-      2,
-      2,
-      2
-    ],
+    "scores": [2, 2, 2, 2, 2],
     "distinct": 8,
-    "mistakes": [
-      "compare",
-      "compare-en",
-      "solo",
-      "solo-en",
-      "watch",
-      "watch-en"
-    ]
+    "mistakes": ["compare", "compare-en", "solo", "solo-en", "watch", "watch-en"]
   },
   {
     "model": "Qwen3-0.6B-4bit",
     "arm": "constrained",
-    "scores": [
-      1,
-      1,
-      1,
-      1,
-      1
-    ],
+    "scores": [1, 1, 1, 1, 1],
     "distinct": 8,
-    "mistakes": [
-      "compare",
-      "compare-en",
-      "missing-en",
-      "solo",
-      "solo-en",
-      "watch",
-      "watch-en"
-    ]
+    "mistakes": ["compare", "compare-en", "missing-en", "solo", "solo-en", "watch", "watch-en"]
   }
 ]

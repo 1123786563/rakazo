@@ -6,10 +6,10 @@
 
 ```ts
 interface AssistantBridge {
-  chooseFiles(): Promise<Array<{handle:string;name:string;bytes:number}>>;
-  saveArtifact(input:{artifactId:string;version:string}):Promise<"saved"|"cancelled">;
-  focusGoal(input:{goalId:string}):Promise<void>;
-  requestNotifications():Promise<"granted"|"denied">;
+  chooseFiles(): Promise<Array<{ handle: string; name: string; bytes: number }>>;
+  saveArtifact(input: { artifactId: string; version: string }): Promise<"saved" | "cancelled">;
+  focusGoal(input: { goalId: string }): Promise<void>;
+  requestNotifications(): Promise<"granted" | "denied">;
 }
 ```
 
