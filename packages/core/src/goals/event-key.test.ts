@@ -9,6 +9,14 @@ function keyOf(overrides: Partial<typeof base> = {}): string {
   return eventIdentity(goalId, sourceId, epoch, eventKey);
 }
 
+/** Calls eventIdentity with inputs its declared types refuse, as an untyped internal caller could. */
+const raw = eventIdentity as unknown as (
+  goalId: unknown,
+  sourceId: unknown,
+  epoch: unknown,
+  eventKey: unknown,
+) => string;
+
 describe("eventIdentity", () => {
   it("returns the same key when the same k7 is delivered again", () => {
     expect(keyOf()).toBe(keyOf());
@@ -74,6 +82,92 @@ describe("eventIdentity", () => {
     expect(eventIdentity("g1", "src:1", 2, "k7")).toBe(keyOf());
     expect(keyOf({ epoch: "02" })).not.toBe(keyOf());
   });
+
+  it("keeps the original encoding for a positive safe integer epoch", () => {
+    expect(keyOf()).toBe("ek1:2:g15:src:11:22:k7");
+    expect(eventIdentity("g", "s", 2, "k")).toBe(eventIdentity("g", "s", "2", "k"));
+    expect(eventIdentity("g", "s", 1, "k")).toBe(eventIdentity("g", "s", "1", "k"));
+    expect(eventIdentity("g", "s", Number.MAX_SAFE_INTEGER, "k")).toBe(
+      eventIdentity("g", "s", "9007199254740991", "k"),
+    );
+  });
+
+  it("keeps adjacent large decimal epochs apart as strings and refuses them as numbers", () => {
+    const low = "9007199254740992";
+    const high = "9007199254740993";
+    const named = (epoch: string) => eventIdentity("g", "s", epoch, "k");
+    expect(named(low)).not.toBe(named(high));
+    expect(Number(low)).toBe(Number(high));
+    for (const text of [low, high]) {
+      expect(() => eventIdentity("g", "s", Number(text), "k")).toThrow(TypeError);
+    }
+  });
+
+  it("refuses every epoch number that is not a positive safe integer", () => {
+    const refused: unknown[] = [
+      0,
+      -0,
+      -1,
+      -2,
+      2.5,
+      0.5,
+      Number.EPSILON,
+      Number.MAX_SAFE_INTEGER + 1,
+      Number.MAX_SAFE_INTEGER + 2,
+      2 ** 53,
+      2 ** 53 + 1,
+      Number("9007199254740993"),
+      -9007199254740992,
+      1e21,
+      Number.MAX_VALUE,
+      Number.MIN_VALUE,
+      NaN,
+      Infinity,
+      -Infinity,
+    ];
+    for (const epoch of refused) {
+      expect(() => raw("g", "s", epoch, "k")).toThrow(TypeError);
+    }
+  });
+
+  it("refuses array and object epochs instead of joining them into the key of their digits", () => {
+    expect(String([2])).toBe("2");
+    const refused: unknown[] = [
+      [2],
+      ["2"],
+      [[]],
+      [[2, 3]],
+      [],
+      new String("2"),
+      { toString: () => "2" },
+      { valueOf: () => 2 },
+      true,
+      null,
+      undefined,
+      2n,
+    ];
+    for (const epoch of refused) {
+      expect(() => raw("g", "s", epoch, "k")).toThrow(TypeError);
+    }
+  });
+
+  it("refuses non-string goal, source and event key fields instead of stringifying them", () => {
+    const refused: unknown[] = [
+      1,
+      null,
+      undefined,
+      true,
+      ["g"],
+      { toString: () => "g" },
+      new String("g"),
+      2n,
+    ];
+    for (const value of refused) {
+      expect(() => raw(value, "s", 2, "k")).toThrow(TypeError);
+      expect(() => raw("g", value, 2, "k")).toThrow(TypeError);
+      expect(() => raw("g", "s", 2, value)).toThrow(TypeError);
+    }
+  });
 });
 
 describe("classifyEventDelivery", () => {
@@ -94,5 +188,15 @@ describe("classifyEventDelivery", () => {
     }
     expect(classifyEventDelivery({ key: keyOf(), payloadHash: "h1" }, undefined)).toBe("new");
     expect(classifyEventDelivery({ key: keyOf(), payloadHash: "h1" }, null)).toBe("new");
+  });
+
+  it("replays a safe-integer generation as its decimal string", () => {
+    const stored: EventFingerprint = { key: eventIdentity("g", "s", 2, "k"), payloadHash: "h1" };
+    expect(
+      classifyEventDelivery({ key: eventIdentity("g", "s", "2", "k"), payloadHash: "h1" }, stored),
+    ).toBe("replay");
+    expect(
+      classifyEventDelivery({ key: eventIdentity("g", "s", "2", "k"), payloadHash: "h2" }, stored),
+    ).toBe("conflict");
   });
 });
