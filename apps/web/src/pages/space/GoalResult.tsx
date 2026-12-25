@@ -14,7 +14,7 @@ import { toGoalDecision } from "@rakazo/contracts";
 import { newClientId } from "@rakazo/core";
 import { Button, SectionHeading } from "@rakazo/ui-web";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Notice } from "../../components/Notice";
 
 type GoalCommand = GoalView["allowedCommands"][number];
@@ -22,7 +22,7 @@ type Delivery = GoalView["delivery"];
 type UncertainWait = Extract<GoalWait, { kind: "uncertain" }>;
 
 const deliveryMessages: Partial<Record<NonNullable<Delivery>, MessageDescriptor>> = {
-  accepted: msg`Delivered`,
+  accepted: msg`Sent`,
   confirmed: msg`Delivered`,
   uncertain: msg`Needs a check`,
   failed: msg`Delivery failed`,
@@ -92,8 +92,9 @@ const DISABLED_LOOK = "aria-disabled:pointer-events-none aria-disabled:opacity-5
 /**
  * The latest result of one goal as its viewer may read it, with the actions a delivery that is
  * not proven needs: open the controlled reference under a fresh authorization, check the
- * delivery through `goals.review`, and mark the result read. Nothing here sends a message, reads
- * the goal or guesses a delivery; the projection and the host's answers decide.
+ * delivery through `goals.review`, and mark the result read. Each action appears only when its
+ * handler is wired. Nothing here sends a message, reads the goal or guesses a delivery; the
+ * projection and the host's answers decide.
  */
 export function GoalResult({
   view,
@@ -119,14 +120,18 @@ export function GoalResult({
   const readFor =
     goal !== null && result !== null ? scopeOf(viewer, goal.id, result.version) : null;
 
-  const [preview, setPreview] = useState<{ readonly for: string; readonly content: string } | null>(
-    null,
-  );
+  const [preview, setPreview] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [reviewSent, setReviewSent] = useState<string | null>(null);
   const [readSent, setReadSent] = useState<string | null>(null);
   const [held, setHeld] = useState<string | null>(openFor);
+  // What this screen already asked for; a second click can land before the screen repaints.
+  const sent = useRef<{ review: string | null; read: string | null; open: string | null }>({
+    review: null,
+    read: null,
+    open: null,
+  });
   // An open still out for an earlier scope, or for an unmounted view, lands stale and is dropped.
   const gate = useLatestGate(openFor);
 
@@ -136,6 +141,7 @@ export function GoalResult({
     setPreview(null);
     setOpening(false);
     setRefusal(null);
+    sent.current = { review: null, read: null, open: null };
   }
 
   const commandId = newCommandId ?? newClientId;
@@ -153,17 +159,20 @@ export function GoalResult({
       openFor === null ||
       goal === null ||
       result === null ||
-      artifactRef === null
+      artifactRef === null ||
+      sent.current.open === openFor
     )
       return;
     const latest = gate.begin();
+    sent.current.open = openFor;
     setOpening(true);
     setRefusal(null);
     const settle = (outcome: { kind: "opened"; content: string } | { kind: Refusal }) => {
       if (!latest()) return;
+      sent.current.open = null;
       setOpening(false);
       if (outcome.kind === "opened") {
-        setPreview({ for: openFor, content: outcome.content });
+        setPreview(outcome.content);
       } else if (outcome.kind === "refused") {
         setPreview(null);
         setRefusal("refused");
@@ -173,14 +182,20 @@ export function GoalResult({
     };
     let pending: Promise<GoalResultOpened>;
     try {
-      pending = openResult({ goalId: goal.id, artifactRef, resultVersion: result.version });
+      pending = Promise.resolve(
+        openResult({ goalId: goal.id, artifactRef, resultVersion: result.version }),
+      );
     } catch {
       settle({ kind: "failed" });
       return;
     }
     void pending.then(
-      (opened) =>
-        settle(opened === null ? { kind: "refused" } : { kind: "opened", content: opened.content }),
+      (opened) => {
+        if (opened === null) settle({ kind: "refused" });
+        else if (typeof opened?.content === "string")
+          settle({ kind: "opened", content: opened.content });
+        else settle({ kind: "failed" });
+      },
       () => settle({ kind: "failed" }),
     );
   };
@@ -190,7 +205,7 @@ export function GoalResult({
       goal === null ||
       uncertain === null ||
       reviewFor === null ||
-      reviewSent === reviewFor ||
+      sent.current.review === reviewFor ||
       !allowedCommands.includes("review")
     )
       return;
@@ -202,26 +217,29 @@ export function GoalResult({
       resolution: "query",
     });
     if (intent === null || intent.kind !== "review") return;
+    sent.current.review = reviewFor;
     setReviewSent(reviewFor);
     onReview?.(intent);
   };
 
   const markRead = () => {
-    if (goal === null || result === null || readFor === null || readSent === readFor) return;
+    if (goal === null || result === null || readFor === null || sent.current.read === readFor)
+      return;
     const intent = intentOf({
       goalId: goal.id,
       commandId: commandId(),
       resultVersion: result.version,
     });
     if (intent === null || intent.kind !== "markRead") return;
+    sent.current.read = readFor;
     setReadSent(readFor);
     onMarkRead?.(intent);
   };
 
   if (goal === null || result === null) return null;
   const status = deliveryStatusLabel(goal.delivery);
-  const previewContent = preview !== null && preview.for === openFor ? preview.content : null;
-  const canReview = reviewFor !== null && allowedCommands.includes("review");
+  const canReview =
+    reviewFor !== null && allowedCommands.includes("review") && onReview !== undefined;
 
   return (
     <section aria-label={t`Result`} className="flex flex-col gap-2">
@@ -261,21 +279,23 @@ export function GoalResult({
             {t`Check`}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="text"
-          className={DISABLED_LOOK}
-          disabled={readSent === readFor}
-          focusableWhenDisabled
-          onClick={markRead}
-        >
-          {t`Mark as read`}
-        </Button>
+        {onMarkRead !== undefined ? (
+          <Button
+            type="button"
+            variant="text"
+            className={DISABLED_LOOK}
+            disabled={readSent === readFor}
+            focusableWhenDisabled
+            onClick={markRead}
+          >
+            {t`Mark as read`}
+          </Button>
+        ) : null}
       </div>
-      {previewContent !== null ? (
-        <div className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-background/50 px-3 py-2 text-body-sm leading-[1.55] text-foreground/90">
-          {previewContent}
-        </div>
+      {preview !== null ? (
+        <output className="block whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-background/50 px-3 py-2 text-body-sm leading-[1.55] text-foreground/90">
+          {preview}
+        </output>
       ) : null}
       {refusal === "refused" ? (
         <Notice tone="error">{t`You no longer have access to this result.`}</Notice>

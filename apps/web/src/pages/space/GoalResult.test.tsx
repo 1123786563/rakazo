@@ -80,6 +80,7 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
+  vi.unstubAllGlobals();
 });
 
 async function show(node: ReactNode) {
@@ -119,6 +120,9 @@ const heading = () => container.querySelector("h3")?.textContent ?? "";
 const versionText = () => container.querySelector("h3")?.nextElementSibling?.textContent ?? "";
 const paragraphs = () =>
   [...container.querySelectorAll("p")].map((paragraph) => paragraph.textContent?.trim() ?? "");
+/** The previews on screen, in order; there is one at most. */
+const previews = () =>
+  [...container.querySelectorAll("output")].map((preview) => preview.textContent ?? "");
 const pageText = () => (container.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** Text and attribute values a reader or assistive technology can get, as single words. */
@@ -232,10 +236,30 @@ it("offers the check only when the server allows review and an action is unknown
   const older = stored({ allowedCommands: ["pause"] as GoalRecord["allowedCommands"] });
   await show(<GoalResult {...props({ ...shared, allowedCommands: ["review"] }, older)} />);
   expect(labels()).toEqual(["Open", "Check", "Mark as read"]);
+  await click(button("Check"));
+  expect(onReview).toHaveBeenCalledTimes(1);
+
+  // The prop governs the other way too, and only the exact command allows the check.
+  await show(
+    <GoalResult
+      {...props({ ...shared, allowedCommands: ["pause"] }, stored({ allowedCommands: ["review"] }))}
+    />,
+  );
+  expect(labels()).toEqual(["Open", "Mark as read"]);
+  await reopen(
+    <GoalResult {...props({ ...shared, allowedCommands: ["pause", "review"] }, older)} />,
+  );
+  expect(labels()).toEqual(["Open", "Check", "Mark as read"]);
+  await click(button("Check"));
+  expect(onReview).toHaveBeenCalledTimes(2);
+  const nearMisses = ["Review", "review ", "preview"] as unknown as GoalView["allowedCommands"];
+  await reopen(<GoalResult {...props({ ...shared, allowedCommands: nearMisses }, older)} />);
+  expect(labels()).toEqual(["Open", "Mark as read"]);
 
   await show(<GoalResult {...props({ ...shared, view: NOT_FOUND })} />);
   expect(buttons()).toEqual([]);
   expect(pageText()).toBe("");
+  expect(container.innerHTML).toBe("");
 });
 
 it("keeps an unknown delivery unknown when the result is marked read", async () => {
@@ -284,7 +308,7 @@ it("opens the controlled reference under a fresh authorization on every click", 
   const pending = deferred<GoalResultOpened>();
   openResult.mockImplementationOnce(() => pending.promise);
   await show(<GoalResult {...props({ openResult, onReview, onMarkRead })} />);
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
 
   await click(button("Open"));
   expect(openResult).toHaveBeenCalledTimes(1);
@@ -293,7 +317,7 @@ it("opens the controlled reference under a fresh authorization on every click", 
     artifactRef: ARTIFACT,
     resultVersion: "2",
   });
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
   // While that answer is out, a repeated click asks nothing more.
   expect(disabled(button("Open"))).toBe(true);
   await click(button("Open"));
@@ -302,17 +326,45 @@ it("opens the controlled reference under a fresh authorization on every click", 
   await act(async () => {
     pending.resolve({ content: "报价第 2 版正文" });
   });
-  expect(pageText()).toContain("报价第 2 版正文");
+  expect(previews()).toEqual(["报价第 2 版正文"]);
   expect(disabled(button("Open"))).toBe(false);
 
   // Opening again asks again: access is judged at the request, never kept from before.
   openResult.mockResolvedValueOnce({ content: "报价第 2 版正文（重新授权）" });
   await click(button("Open"));
   expect(openResult).toHaveBeenCalledTimes(2);
-  expect(pageText()).toContain("报价第 2 版正文（重新授权）");
-  expect(pageText()).not.toContain("报价第 2 版正文 ");
+  expect(previews()).toEqual(["报价第 2 版正文（重新授权）"]);
   expect(onReview).not.toHaveBeenCalled();
   expect(onMarkRead).not.toHaveBeenCalled();
+
+  // A re-render with fresh objects and the same answer keeps the preview and asks nothing.
+  await show(<GoalResult {...props({ openResult, onReview, onMarkRead })} />);
+  expect(previews()).toEqual(["报价第 2 版正文（重新授权）"]);
+  expect(openResult).toHaveBeenCalledTimes(2);
+});
+
+it("asks once when a second click lands before the screen repaints", async () => {
+  const { openResult, onReview, onMarkRead } = spies();
+  const pending = deferred<GoalResultOpened>();
+  openResult.mockImplementationOnce(() => pending.promise);
+  await show(<GoalResult {...props({ openResult, onReview, onMarkRead })} />);
+
+  await act(async () => {
+    for (const name of ["Check", "Mark as read", "Open"]) {
+      button(name).click();
+      button(name).click();
+    }
+  });
+  expect(onReview).toHaveBeenCalledTimes(1);
+  expect(onMarkRead).toHaveBeenCalledTimes(1);
+  expect(openResult).toHaveBeenCalledTimes(1);
+
+  // The one ask is still answered; the repeats that were refused lost nothing.
+  await act(async () => {
+    pending.resolve({ content: "报价第 2 版正文" });
+  });
+  expect(previews()).toEqual(["报价第 2 版正文"]);
+  expect(disabled(button("Open"))).toBe(false);
 });
 
 it("removes the preview and refuses when the fresh authorization says no", async () => {
@@ -320,16 +372,22 @@ it("removes the preview and refuses when the fresh authorization says no", async
   const shown = props({ openResult, onReview, onMarkRead });
   await show(<GoalResult {...shown} />);
   await click(button("Open"));
-  expect(pageText()).toContain("报价第 2 版正文");
+  expect(previews()).toEqual(["报价第 2 版正文"]);
 
   openResult.mockResolvedValueOnce(null);
   await click(button("Open"));
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
     "You no longer have access to this result.",
   );
   expect(onReview).not.toHaveBeenCalled();
   expect(onMarkRead).not.toHaveBeenCalled();
+
+  // Access given again clears the notice and shows the new preview.
+  openResult.mockResolvedValueOnce({ content: "报价第 2 版正文（再次授权）" });
+  await click(button("Open"));
+  expect(previews()).toEqual(["报价第 2 版正文（再次授权）"]);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
 it("keeps the preview it had when an open fails on the way, and lets the viewer retry", async () => {
@@ -342,11 +400,67 @@ it("keeps the preview it had when an open fails on the way, and lets the viewer 
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
     "Could not open this result. Check your connection and try again.",
   );
-  expect(pageText()).toContain("报价第 2 版正文");
+  expect(previews()).toEqual(["报价第 2 版正文"]);
 
   await click(button("Open"));
   expect(openResult).toHaveBeenCalledTimes(3);
   expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("offers an action only when its handler is wired", async () => {
+  await show(<GoalResult {...props({ openResult: spies().openResult })} />);
+  expect(labels()).toEqual(["Open"]);
+
+  const { onReview, onMarkRead } = spies();
+  await show(<GoalResult {...props({ onReview })} />);
+  expect(labels()).toEqual(["Check"]);
+  await show(<GoalResult {...props({ onMarkRead })} />);
+  expect(labels()).toEqual(["Mark as read"]);
+
+  await show(<GoalResult {...props()} />);
+  expect(labels()).toEqual([]);
+});
+
+it("turns a host answer that breaks its promise into the retry path", async () => {
+  const { openResult } = spies();
+  await show(<GoalResult {...props({ openResult })} />);
+
+  // A host that throws before returning a promise takes the retry path too.
+  openResult.mockImplementationOnce(() => {
+    throw new Error("boom");
+  });
+  await click(button("Open"));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Could not open this result. Check your connection and try again.",
+  );
+  expect(previews()).toEqual([]);
+  expect(disabled(button("Open"))).toBe(false);
+
+  // A host that resolves nothing still ends the open with the retry notice.
+  openResult.mockResolvedValueOnce(undefined as unknown as GoalResultOpened);
+  await click(button("Open"));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Could not open this result. Check your connection and try again.",
+  );
+  expect(previews()).toEqual([]);
+  expect(disabled(button("Open"))).toBe(false);
+
+  // A host that answers without a promise is still handled, not left pending.
+  openResult.mockImplementationOnce(
+    () => ({ content: "报价第 2 版正文" }) as unknown as Promise<GoalResultOpened>,
+  );
+  await click(button("Open"));
+  expect(previews()).toEqual(["报价第 2 版正文"]);
+  expect(disabled(button("Open"))).toBe(false);
+
+  // A host that resolves some other shape fails on the retry path and keeps the preview.
+  openResult.mockImplementationOnce(() => ({}) as unknown as Promise<GoalResultOpened>);
+  await click(button("Open"));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Could not open this result. Check your connection and try again.",
+  );
+  expect(previews()).toEqual(["报价第 2 版正文"]);
+  expect(disabled(button("Open"))).toBe(false);
 });
 
 it("drops the preview and the way to open when a re-read no longer finds the goal", async () => {
@@ -354,7 +468,7 @@ it("drops the preview and the way to open when a re-read no longer finds the goa
   const shown = props({ openResult });
   await show(<GoalResult {...shown} />);
   await click(button("Open"));
-  expect(pageText()).toContain("报价第 2 版正文");
+  expect(previews()).toEqual(["报价第 2 版正文"]);
 
   // The permission is revoked and the host reads the goal again.
   await show(<GoalResult {...props({ openResult, view: NOT_FOUND })} />);
@@ -363,7 +477,7 @@ it("drops the preview and the way to open when a re-read no longer finds the goa
 
   // The goal is readable again: what was read under the old permission stays gone.
   await show(<GoalResult {...shown} />);
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
   expect(openResult).toHaveBeenCalledTimes(1);
 });
 
@@ -380,6 +494,7 @@ it("drops an open that lands after the permission was revoked", async () => {
   });
   expect(pageText()).toBe("");
   expect(buttons()).toEqual([]);
+  expect(container.innerHTML).toBe("");
 });
 
 it("replaces the preview with a newer result version", async () => {
@@ -401,36 +516,191 @@ it("replaces the preview with a newer result version", async () => {
     "Version 3",
     "Needs a check",
   ]);
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
   expect(disabled(button("Mark as read"))).toBe(false);
 });
 
-it("keeps nothing from another account, even for the same goal", async () => {
+it("asks anew when the same version points to another artifact", async () => {
+  const { openResult } = spies();
+  await show(<GoalResult {...props({ openResult })} />);
+  await click(button("Open"));
+  expect(previews()).toEqual(["报价第 2 版正文"]);
+
+  openResult.mockResolvedValueOnce({ content: "报价第 2 版正文（新引用）" });
+  await show(
+    <GoalResult
+      {...props(
+        { openResult },
+        stored({ latestResult: { version: "2", title: "报价", artifactId: "artifact-quote-3" } }),
+      )}
+    />,
+  );
+  expect(previews()).toEqual([]);
+  await click(button("Open"));
+  expect(openResult).toHaveBeenLastCalledWith({
+    goalId: GOAL,
+    artifactRef: "artifact-quote-3",
+    resultVersion: "2",
+  });
+  expect(previews()).toEqual(["报价第 2 版正文（新引用）"]);
+});
+
+it("keeps a refusal notice only for the scope it belongs to", async () => {
+  const { openResult, onReview, onMarkRead } = spies();
+  const shared = { openResult, onReview, onMarkRead };
+  await show(<GoalResult {...props(shared)} />);
+  openResult.mockResolvedValueOnce(null);
+  await click(button("Open"));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "You no longer have access to this result.",
+  );
+
+  // The same scope read again keeps the notice; another account starts without it.
+  await show(<GoalResult {...props(shared)} />);
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "You no longer have access to this result.",
+  );
+  await show(<GoalResult {...props({ ...shared, viewer: OTHER_VIEWER })} />);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("starts clean when the projection is for another goal", async () => {
   const { openResult, onMarkRead } = spies();
-  const pending = deferred<GoalResultOpened>();
-  openResult.mockImplementationOnce(() => pending.promise);
-  const mine = props({ openResult, onMarkRead });
+  const shared = { openResult, onMarkRead };
+  await show(<GoalResult {...props(shared)} />);
+  await click(button("Open"));
+  await click(button("Mark as read"));
+  expect(previews()).toEqual(["报价第 2 版正文"]);
+  expect(disabled(button("Mark as read"))).toBe(true);
+
+  const other = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+  await show(<GoalResult {...props(shared, stored({ id: other }))} />);
+  expect(previews()).toEqual([]);
+  expect(disabled(button("Mark as read"))).toBe(false);
+  await click(button("Mark as read"));
+  expect(onMarkRead.mock.calls[1]![0]).toMatchObject({ goalId: other, resultVersion: "2" });
+});
+
+it("shows text literally and carries a long version", async () => {
+  const { openResult } = spies();
+  const title = "<b>报价</b> & 备注";
+  await show(
+    <GoalResult
+      {...props(
+        { openResult },
+        stored({
+          latestResult: { version: "9223372036854775807", title, artifactId: ARTIFACT },
+        }),
+      )}
+    />,
+  );
+  expect(heading()).toBe(title);
+  expect(versionText()).toBe("Version 9223372036854775807");
+  expect(container.querySelector("b")).toBeNull();
+});
+
+it("keeps nothing from another account, even for the same goal", async () => {
+  const { openResult, onMarkRead, onReview } = spies();
+  const first = deferred<GoalResultOpened>();
+  const second = deferred<GoalResultOpened>();
+  openResult.mockImplementationOnce(() => first.promise);
+  const mine = props({ openResult, onMarkRead, onReview });
   await show(<GoalResult {...mine} />);
   await click(button("Open"));
   await click(button("Mark as read"));
-  const theirs = props({ openResult, onMarkRead, viewer: OTHER_VIEWER });
+  await click(button("Check"));
+  expect(onReview).toHaveBeenCalledTimes(1);
+  const theirs = props({ openResult, onMarkRead, onReview, viewer: OTHER_VIEWER });
 
-  // The account switches while the first open is still out.
+  // The account switches while the first open is still out; what the first account asked
+  // for does not hold the second one back, and its late answer lands nowhere.
   await show(<GoalResult {...theirs} />);
   expect(disabled(button("Mark as read"))).toBe(false);
+  expect(disabled(button("Check"))).toBe(false);
+  await click(button("Check"));
+  expect(onReview).toHaveBeenCalledTimes(2);
+  expect(onReview.mock.calls[1]![0].commandId).not.toBe(onReview.mock.calls[0]![0].commandId);
   await act(async () => {
-    pending.resolve({ content: "报价第 2 版正文" });
+    first.resolve({ content: "报价第 2 版正文" });
   });
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
+  expect(disabled(button("Open"))).toBe(false);
 
-  // The first account's preview, once read, does not follow into the second one either.
+  // The second account opens for itself and waits for its own answer.
+  openResult.mockImplementationOnce(() => second.promise);
+  await click(button("Open"));
+  expect(disabled(button("Open"))).toBe(true);
+
+  // Returning to the first account drops the second account's late answer too.
   await show(<GoalResult {...mine} />);
+  await act(async () => {
+    second.resolve({ content: "报价第 2 版正文（第二个账号）" });
+  });
+  expect(previews()).toEqual([]);
+  expect(disabled(button("Open"))).toBe(false);
+
+  // The first account's next open is its own; another switch clears it again.
   openResult.mockResolvedValueOnce({ content: "报价第 2 版正文" });
   await click(button("Open"));
-  expect(pageText()).toContain("报价第 2 版正文");
+  expect(previews()).toEqual(["报价第 2 版正文"]);
   await show(<GoalResult {...theirs} />);
-  expect(pageText()).not.toContain("报价第 2 版正文");
+  expect(previews()).toEqual([]);
   expect(shownWords()).not.toContain(VIEWER);
+});
+
+it("checks the action that is unknown among other waits, and nothing a bad projection cannot name", async () => {
+  const { onReview, onMarkRead, openResult } = spies();
+  const shared = { onReview, onMarkRead, openResult };
+  const mixed = stored({
+    waiting: [
+      { kind: "clarify", runId: "run-1", messageId: "message-1", question: "Which quote?" },
+      { kind: "uncertain", actionId: ACTION, lastEvidence: null },
+    ],
+  });
+  await show(<GoalResult {...props(shared, mixed)} />);
+  await click(button("Check"));
+  expect(onReview.mock.calls[0]![0]).toMatchObject({ actionId: ACTION, resolution: "query" });
+
+  // With two unknown actions, the first one is the one to check.
+  const two = stored({
+    waiting: [
+      { kind: "uncertain", actionId: ACTION, lastEvidence: null },
+      { kind: "uncertain", actionId: "action-quote-3", lastEvidence: null },
+    ],
+  });
+  // A fresh window is a fresh scope, so the check is offered again for the first unknown action.
+  await reopen(<GoalResult {...props(shared, two)} />);
+  await click(button("Check"));
+  expect(onReview.mock.calls[1]![0]).toMatchObject({ actionId: ACTION, resolution: "query" });
+
+  // A projection that cannot name a valid command sends none and breaks nothing on screen.
+  const broken = { ...props(shared).view, id: "not-a-uuid" } as GoalView;
+  await show(<GoalResult {...props({ ...shared, view: broken })} />);
+  await click(button("Check"));
+  await click(button("Mark as read"));
+  expect(onReview).toHaveBeenCalledTimes(2);
+  expect(onMarkRead).not.toHaveBeenCalled();
+  expect(labels()).toEqual(["Open", "Check", "Mark as read"]);
+});
+
+it("validates a command before it counts as sent", async () => {
+  const { onReview, onMarkRead } = spies();
+  const invalid = { onReview, onMarkRead, newCommandId: () => "not-a-uuid" };
+  await show(<GoalResult {...props(invalid)} />);
+  await click(button("Check"));
+  await click(button("Mark as read"));
+  expect(onReview).not.toHaveBeenCalled();
+  expect(onMarkRead).not.toHaveBeenCalled();
+  expect(disabled(button("Check"))).toBe(false);
+  expect(disabled(button("Mark as read"))).toBe(false);
+
+  // The same controls work as soon as the host supplies a valid id for the same scope.
+  const valid = { onReview, onMarkRead, newCommandId: () => ID_1 };
+  await show(<GoalResult {...props(valid)} />);
+  await click(button("Check"));
+  await click(button("Mark as read"));
+  expect(onReview).toHaveBeenCalledTimes(1);
+  expect(onMarkRead).toHaveBeenCalledTimes(1);
 });
 
 it("does no work without an explicit click", async () => {
@@ -453,7 +723,7 @@ it("does no work without an explicit click", async () => {
 it("names each delivery as its recipient reads it, or not at all", async () => {
   const { openResult, onReview, onMarkRead } = spies();
   const states: ReadonlyArray<readonly [GoalView["delivery"], string | null]> = [
-    ["accepted", "Delivered"],
+    ["accepted", "Sent"],
     ["confirmed", "Delivered"],
     ["uncertain", "Needs a check"],
     ["failed", "Delivery failed"],
@@ -484,11 +754,21 @@ it("names each delivery as its recipient reads it, or not at all", async () => {
   await show(<GoalResult {...props({ openResult, onReview, onMarkRead }, proven)} />);
   expect(paragraphs()).toEqual(["Delivered"]);
   expect(labels()).toEqual(["Open", "Mark as read"]);
+
+  // A receipt that only says the recipient's service took it reads as sent, not delivered.
+  const accepted = stored({
+    delivery: "confirmed",
+    deliveryReceipt: { version: "2", status: "accepted" },
+    waiting: [],
+  });
+  expect(projection(accepted).delivery).toBe("accepted");
+  await show(<GoalResult {...props({ openResult, onReview, onMarkRead }, accepted)} />);
+  expect(paragraphs()).toEqual(["Sent"]);
 });
 
 it("shows no identifier, and no way to open a result without a reference", async () => {
-  const { openResult } = spies();
-  await show(<GoalResult {...props({ openResult })} />);
+  const { openResult, onReview, onMarkRead } = spies();
+  await show(<GoalResult {...props({ openResult, onReview, onMarkRead })} />);
   await click(button("Open"));
   await click(button("Check"));
   const privateWords = [
@@ -508,7 +788,7 @@ it("shows no identifier, and no way to open a result without a reference", async
   await show(
     <GoalResult
       {...props(
-        { openResult },
+        { openResult, onReview, onMarkRead },
         stored({ latestResult: { version: "2", title: "报价", artifactId: null } }),
       )}
     />,
@@ -519,6 +799,7 @@ it("shows no identifier, and no way to open a result without a reference", async
   await show(<GoalResult {...props({ openResult }, stored({ latestResult: null }))} />);
   expect(pageText()).toBe("");
   expect(buttons()).toEqual([]);
+  expect(container.innerHTML).toBe("");
 });
 
 it("numbers a command with an id that works on plain HTTP when the host gives none", async () => {
