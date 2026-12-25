@@ -8,7 +8,7 @@ import type {
   GoalScope,
   PendingClientCommand,
 } from "@rakazo/core";
-import { prepareClientCommand, settleClientCommand } from "@rakazo/core";
+import { newClientId, prepareClientCommand, settleClientCommand } from "@rakazo/core";
 import { Button } from "@rakazo/ui-web";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -87,7 +87,7 @@ export function GoalControls({
         ? request
         : {
             goalId: target.id,
-            commandId: crypto.randomUUID(),
+            commandId: newClientId(),
             expectedRevision: target.revision,
             op,
           };
@@ -102,6 +102,10 @@ export function GoalControls({
   };
 
   const allowed = new Set<string>(view.allowedCommands);
+  const canStop = view.phase !== "stopped" && allowed.has("stop");
+  // A confirmation whose controls are gone is closed for good: it never returns with a later view.
+  if (stopTarget !== null && !canStop) setStopTarget(null);
+
   const visible: readonly GoalControlOp[] =
     view.phase === "stopped" ? [] : OPS.filter((op) => allowed.has(op));
   if (visible.length === 0) return null;

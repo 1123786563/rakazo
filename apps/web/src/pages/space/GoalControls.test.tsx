@@ -62,11 +62,7 @@ vi.mock("@rakazo/ui-web", () => {
       ...props
     }: ComponentProps<"button"> & { variant?: string; size?: string; asChild?: boolean }) => {
       ui.buttons.push({ label: typeof children === "string" ? children : undefined, variant });
-      return (
-        <button type="button" {...props}>
-          {children}
-        </button>
-      );
+      return <button {...props}>{children}</button>;
     },
   };
 });
@@ -296,6 +292,49 @@ it("stops only after a confirmation, and cancel sends nothing", () => {
   expect(calls.onReadBack).not.toHaveBeenCalled();
 });
 
+it("hands valid command ids on a plain-HTTP page without crypto.randomUUID", () => {
+  vi.stubGlobal("crypto", {
+    getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+  });
+  expect("randomUUID" in globalThis.crypto).toBe(false);
+
+  // The pending marker lives in the component, so every operation starts on a fresh one.
+  const calls = callbacks();
+  const fresh = (view: GoalView) => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    mount(<GoalControls view={view} scope={SCOPE} {...calls} />);
+  };
+  const valid = (request: ClientCommandIntent, op: string) => {
+    expect(request.op).toBe(op);
+    expect(request.commandId).toMatch(UUID);
+    expect(toGoalCommand(request)).toEqual({
+      goalId: request.goalId,
+      commandId: request.commandId,
+      expectedRevision: request.expectedRevision,
+      op,
+    });
+  };
+
+  fresh(projection());
+  click("Pause");
+  expect(calls.onCommand).toHaveBeenCalledTimes(1);
+  valid(sent(calls, 0), "pause");
+
+  fresh(projection({ phase: "paused", revision: "2", allowedCommands: ["resume", "stop"] }));
+  click("Resume");
+  expect(calls.onCommand).toHaveBeenCalledTimes(2);
+  valid(sent(calls, 1), "resume");
+
+  fresh(projection({ revision: "3", allowedCommands: ["stop"] }));
+  click("Stop");
+  expect(dialog()).not.toBeNull();
+  click("Stop goal");
+  expect(calls.onCommand).toHaveBeenCalledTimes(3);
+  valid(sent(calls, 2), "stop");
+  expect(calls.onReadBack).not.toHaveBeenCalled();
+});
+
 it("targets the view that opened the dialog, not a goal with the same title", () => {
   const title = "Weekly digest";
   const first = projection({ id: GOAL_ID, title, revision: "4", allowedCommands: ["stop"] });
@@ -336,12 +375,83 @@ it("stops the projection that opened the dialog after the host re-rendered anoth
   show(opener, calls);
   click("Stop");
   expect(dialog()?.textContent).toContain(`Stop ${opener.title}?`);
-  const next = projection({ id: SECOND_GOAL_ID, revision: "9", allowedCommands: ["stop"] });
+  const next = projection({
+    id: SECOND_GOAL_ID,
+    title: "Another plan",
+    revision: "9",
+    allowedCommands: ["stop"],
+  });
   show(next, calls);
+  const title = dialog()?.querySelector("h2")?.textContent ?? "";
+  expect(title).toContain(opener.title);
+  expect(title).not.toContain(next.title);
   click("Stop goal");
   expect(dialog()).toBeNull();
   expect(calls.onCommand).toHaveBeenCalledTimes(1);
-  expect(sent(calls)).toMatchObject({ goalId: GOAL_ID, op: "stop" });
+  expect(sent(calls)).toEqual({
+    goalId: GOAL_ID,
+    op: "stop",
+    expectedRevision: "4",
+    commandId: expect.stringMatching(UUID),
+  });
+});
+
+it("does not bring the confirmation back once the view could not be stopped: another goal", () => {
+  const calls = callbacks();
+  show(projection({ revision: "4", allowedCommands: ["stop"] }), calls);
+  click("Stop");
+  expect(dialog()).not.toBeNull();
+
+  show(projection({ revision: "4", allowedCommands: ["pause"] }), calls);
+  expect(labels()).toEqual(["Pause"]);
+  expect(dialog()).toBeNull();
+
+  const next = projection({
+    id: SECOND_GOAL_ID,
+    title: "Another plan",
+    revision: "9",
+    allowedCommands: ["stop"],
+  });
+  show(next, calls);
+  expect(dialog()).toBeNull();
+  click("Stop");
+  expect(dialog()?.querySelector("h2")?.textContent).toBe(`Stop ${next.title}?`);
+  click("Stop goal");
+  expect(dialog()).toBeNull();
+  expect(calls.onCommand).toHaveBeenCalledTimes(1);
+  expect(sent(calls)).toEqual({
+    goalId: SECOND_GOAL_ID,
+    op: "stop",
+    expectedRevision: "9",
+    commandId: expect.stringMatching(UUID),
+  });
+  expect(calls.onReadBack).not.toHaveBeenCalled();
+});
+
+it("does not bring the confirmation back once the view could not be stopped: the same goal at a newer revision", () => {
+  const calls = callbacks();
+  show(projection({ revision: "4", allowedCommands: ["stop"] }), calls);
+  click("Stop");
+  expect(dialog()).not.toBeNull();
+
+  show(projection({ revision: "5", phase: "stopped" }), calls);
+  expect(container.innerHTML).toBe("");
+  expect(dialog()).toBeNull();
+
+  show(projection({ revision: "6", allowedCommands: ["stop"] }), calls);
+  expect(dialog()).toBeNull();
+  click("Stop");
+  expect(dialog()?.querySelector("h2")?.textContent).toBe(`Stop ${TITLE}?`);
+  click("Stop goal");
+  expect(dialog()).toBeNull();
+  expect(calls.onCommand).toHaveBeenCalledTimes(1);
+  expect(sent(calls)).toEqual({
+    goalId: GOAL_ID,
+    op: "stop",
+    expectedRevision: "6",
+    commandId: expect.stringMatching(UUID),
+  });
+  expect(calls.onReadBack).not.toHaveBeenCalled();
 });
 
 it("reads back instead of sending a different intent while a command is pending", () => {
@@ -396,6 +506,35 @@ it("reads back rather than replaying a request made at an older revision", () =>
   expect(calls.onCommand).toHaveBeenCalledTimes(2);
   expect(sent(calls, 1)).toMatchObject({ op: "pause", expectedRevision: "2" });
   expect(sent(calls, 1).commandId).not.toBe(atFirst.commandId);
+});
+
+it("reads back when the account changes while a command is pending", () => {
+  const view = projection();
+  const calls = callbacks();
+  show(view, calls);
+  click("Pause");
+  const first = sent(calls);
+
+  const otherAccount: ClientScope = [SCOPE[0], "another-login", SCOPE[2]];
+  const switched: GoalControlsProps = { view, scope: otherAccount, ...calls };
+  mount(<GoalControls {...switched} />);
+  click("Pause");
+  expect(calls.onReadBack).toHaveBeenCalledTimes(1);
+  expect(calls.onCommand).toHaveBeenCalledTimes(1);
+
+  click("Pause");
+  expect(calls.onCommand).toHaveBeenCalledTimes(2);
+  const request = sent(calls, 1);
+  expect(request).toMatchObject({ goalId: view.id, op: "pause", expectedRevision: view.revision });
+  expect(request.commandId).not.toBe(first.commandId);
+  expect(request.commandId).toMatch(UUID);
+  expect(toGoalCommand(request)).toEqual({
+    goalId: view.id,
+    commandId: request.commandId,
+    expectedRevision: view.revision,
+    op: "pause",
+  });
+  expect(calls.onReadBack).toHaveBeenCalledTimes(1);
 });
 
 it("reads back after a stale answer and does not retry it", () => {
@@ -493,6 +632,58 @@ it("keeps the pending command when the receipt is for another command", () => {
   click("Pause");
   expect(calls.onCommand).toHaveBeenCalledTimes(2);
   expect(sent(calls, 1)).toBe(first);
+});
+
+it("keeps the view when the receipt's revision is older than the view", () => {
+  const calls = callbacks();
+  show(projection({ revision: "1" }), calls);
+  click("Pause");
+  const first = sent(calls);
+
+  const newer = projection({ revision: "5" });
+  show(newer, calls);
+  expect(calls.onSettled).not.toHaveBeenCalled();
+  const older: GoalControlReply = {
+    reply: { kind: "receipt", commandId: first.commandId, revision: "2" },
+  };
+  show(newer, calls, older);
+  expect(calls.onSettled).toHaveBeenCalledTimes(1);
+  expect(calls.onSettled.mock.calls[0]?.[0]).toEqual({
+    pending: null,
+    readBack: false,
+    decision: "discard",
+  });
+  expect(calls.onReadBack).not.toHaveBeenCalled();
+  expect(calls.onCommand).toHaveBeenCalledTimes(1);
+});
+
+it("settles a second stale reply object for a later command", () => {
+  const view = projection();
+  const calls = callbacks();
+  show(view, calls);
+  click("Pause");
+  const first = sent(calls);
+  const firstStale: GoalControlReply = { reply: { kind: "stale" } };
+  show(view, calls, firstStale);
+  expect(calls.onSettled).toHaveBeenCalledTimes(1);
+  expect(calls.onReadBack).toHaveBeenCalledTimes(1);
+
+  click("Pause");
+  expect(calls.onCommand).toHaveBeenCalledTimes(2);
+  expect(sent(calls, 1).commandId).not.toBe(first.commandId);
+  expect(sent(calls, 1).commandId).toMatch(UUID);
+
+  const secondStale: GoalControlReply = { reply: { kind: "stale" } };
+  expect(secondStale).not.toBe(firstStale);
+  show(view, calls, secondStale);
+  expect(calls.onSettled).toHaveBeenCalledTimes(2);
+  expect(calls.onSettled.mock.calls[1]?.[0]).toEqual({
+    pending: null,
+    readBack: true,
+    decision: null,
+  });
+  expect(calls.onReadBack).toHaveBeenCalledTimes(2);
+  expect(calls.onCommand).toHaveBeenCalledTimes(2);
 });
 
 it("leaves no raw identifier in the DOM", () => {
