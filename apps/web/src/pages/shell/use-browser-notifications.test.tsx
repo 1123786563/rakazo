@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
-import type { Bot, ChatAlert } from "@rakazo/contracts";
+import type { AppBootstrap, Bot, ChatAlert } from "@rakazo/contracts";
 import { TAKEOVER_COMPUTER_PENDING_STATE } from "@rakazo/core";
 import type { Deferred } from "@rakazo/core/test-async";
 import { deferred } from "@rakazo/core/test-async";
+import type { QueryKey } from "@tanstack/react-query";
+import { QueryObserver } from "@tanstack/react-query";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { queryClient, spaceQueries } from "../../lib/query/query";
+import { queryClient, spaceQueries, spaceSeedKey } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { useBrowserNotifications } from "./use-browser-notifications";
 
 type Frame = {
-  type: "alert" | "roster" | "organizations" | "heartbeat";
+  type: "alert" | "roster" | "organizations" | "heartbeat" | "goals";
   alert?: ChatAlert;
   chatOnly?: boolean;
 };
@@ -76,7 +78,10 @@ function stream(): AsyncIterable<Frame> {
 const registerDesktopPush = vi.fn(async (_input: { token: string }) => ({ ok: true as const }));
 
 const subscribe = vi.fn(
-  (_input: { desktopAlerts: true } | undefined, options: { signal: AbortSignal }) => {
+  (
+    _input: { desktopAlerts?: true; capabilities: { version: 1; goals: true } },
+    options: { signal: AbortSignal },
+  ) => {
     signals.push(options.signal);
     return Promise.resolve(stream());
   },
@@ -104,9 +109,15 @@ const groups: Array<{ id: string; snoozedUntil?: string | null; muted?: boolean 
 ];
 const roster = { changed: vi.fn() };
 
-type HarnessProps = { botId?: string; groupId?: string; notificationSounds?: boolean };
+type HarnessProps = {
+  botId?: string;
+  groupId?: string;
+  notificationSounds?: boolean;
+  /** No one is signed in. */
+  signedOut?: boolean;
+};
 
-function Harness({ botId, groupId, notificationSounds }: HarnessProps) {
+function Harness({ botId, groupId, notificationSounds, signedOut }: HarnessProps) {
   hook = useBrowserNotifications(
     noBots,
     { current: bots },
@@ -116,7 +127,7 @@ function Harness({ botId, groupId, notificationSounds }: HarnessProps) {
       activeGroupId: { current: groupId },
       openChat,
       notificationSounds,
-      meId: "user-1",
+      meId: signedOut ? undefined : "user-1",
       groupsRef: { current: groups },
       roster,
     },
@@ -709,6 +720,157 @@ describe("useBrowserNotifications chat alerts", () => {
     expect(signals[0]!.aborted).toBe(true);
     root = createRoot(document.createElement("div"));
   });
+
+  it("asks for the goal change signal without desktop alerts", async () => {
+    await open({ botId: "bot-a" });
+    expect(subscribe).toHaveBeenLastCalledWith(
+      { capabilities: { version: 1, goals: true } },
+      expect.anything(),
+    );
+  });
+});
+
+describe("useBrowserNotifications goal refresh", () => {
+  const listKey = (space: string): QueryKey => [
+    ["user:user-1", `space:${space}`, "goals", "list"],
+    { type: "query" },
+  ];
+  const detailKey = (space: string, goalId: string): QueryKey => [
+    ["user:user-1", `space:${space}`, "goals", "get"],
+    { type: "query", input: { goalId } },
+  ];
+  const stops: Array<() => void> = [];
+
+  /** An observed goal list whose reads are counted; nothing reads it until something asks. */
+  function observe(queryKey: QueryKey) {
+    queryClient.setQueryData(queryKey, []);
+    const reads = vi.fn(async () => [{ id: "goal-1" }]);
+    stops.push(
+      new QueryObserver(queryClient, {
+        queryKey,
+        queryFn: reads,
+        staleTime: Infinity,
+        refetchOnMount: false,
+      }).subscribe(() => {}),
+    );
+    return reads;
+  }
+
+  function cleanup() {
+    for (const stop of stops.splice(0)) stop();
+    queryClient.clear();
+    window.localStorage.removeItem("rakazo:space-id");
+  }
+
+  async function fire(send: () => void) {
+    send();
+    await flush();
+  }
+
+  const goalFrame = () => fire(() => streams.at(-1)!.push({ type: "goals" }));
+  const browserEvent = (type: "focus" | "visibilitychange" | "online") =>
+    fire(() => (type === "visibilitychange" ? document : window).dispatchEvent(new Event(type)));
+
+  it("reads the current Space's goal list and the open goal once after a goal signal", async () => {
+    try {
+      window.localStorage.setItem("rakazo:space-id", "space-1");
+      await open({ botId: "bot-a" });
+      const current = observe(listKey("space-1"));
+      const openGoal = observe(detailKey("space-1", "goal-1"));
+      const closed = detailKey("space-1", "goal-2");
+      queryClient.setQueryData(closed, { id: "goal-2" });
+      const other = observe(listKey("space-2"));
+      await goalFrame();
+      expect(current).toHaveBeenCalledTimes(1);
+      expect(openGoal).toHaveBeenCalledTimes(1);
+      // A goal that is not on screen and another Space are left alone.
+      expect(queryClient.getQueryState(closed)?.isInvalidated).toBe(false);
+      expect(other).not.toHaveBeenCalled();
+      // A refresh cancels nothing the stream owns.
+      expect(signals.at(-1)!.aborted).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("reads it again once when the window, the tab or the network comes back", async () => {
+    try {
+      window.localStorage.setItem("rakazo:space-id", "space-1");
+      await open({ botId: "bot-a" });
+      const current = observe(listKey("space-1"));
+      await browserEvent("focus");
+      expect(current).toHaveBeenCalledTimes(1);
+      await browserEvent("visibilitychange");
+      expect(current).toHaveBeenCalledTimes(2);
+      await browserEvent("online");
+      expect(current).toHaveBeenCalledTimes(3);
+      // Hidden again: only a tab that comes back on screen reads.
+      visible = false;
+      await browserEvent("visibilitychange");
+      expect(current).toHaveBeenCalledTimes(3);
+      visible = true;
+      await browserEvent("visibilitychange");
+      expect(current).toHaveBeenCalledTimes(4);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("reads nothing more once the shell unmounts", async () => {
+    try {
+      window.localStorage.setItem("rakazo:space-id", "space-1");
+      await open({ botId: "bot-a" });
+      const current = observe(listKey("space-1"));
+      act(() => root.unmount());
+      root = createRoot(document.createElement("div"));
+      await browserEvent("focus");
+      await browserEvent("visibilitychange");
+      await browserEvent("online");
+      await goalFrame();
+      expect(current).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("reads nothing while no one is signed in, whether the cache was kept or cleared", async () => {
+    try {
+      window.localStorage.setItem("rakazo:space-id", "space-1");
+      await open({ botId: "bot-a", signedOut: true });
+      // What the last session left on screen.
+      const current = observe(listKey("space-1"));
+      const detail = observe(detailKey("space-1", "goal-1"));
+      await goalFrame();
+      await browserEvent("focus");
+      await browserEvent("visibilitychange");
+      await browserEvent("online");
+      expect(current).not.toHaveBeenCalled();
+      expect(detail).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(listKey("space-1"))?.isInvalidated).toBe(false);
+      // Sign-out empties the cache; a late event rebuilds nothing.
+      queryClient.clear();
+      await goalFrame();
+      await browserEvent("focus");
+      expect(current).not.toHaveBeenCalled();
+      expect(queryClient.getQueryCache().getAll()).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("reaches the list through the Space the bootstrap named when none was selected", async () => {
+    try {
+      queryClient.setQueryData(spaceSeedKey("user-1", null), {
+        me: { spaceId: "space-1" },
+      } as AppBootstrap);
+      await open({ botId: "bot-a" });
+      const current = observe(listKey("space-1"));
+      await goalFrame();
+      expect(current).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 describe("useBrowserNotifications desktop push", () => {
@@ -721,7 +883,10 @@ describe("useBrowserNotifications desktop push", () => {
       },
     });
     await open({ botId: "bot-a" });
-    expect(subscribe).toHaveBeenLastCalledWith({ desktopAlerts: true }, expect.anything());
+    expect(subscribe).toHaveBeenLastCalledWith(
+      { desktopAlerts: true, capabilities: { version: 1, goals: true } },
+      expect.anything(),
+    );
     expect(registerDesktopPush).toHaveBeenCalledWith({ token: "d".repeat(64) });
     // The Space travels with it: the shell switches Space when it is not its own.
     expect(openChat).toHaveBeenCalledWith({
