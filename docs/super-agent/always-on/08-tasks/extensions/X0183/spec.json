@@ -1,0 +1,45 @@
+{
+  "number": 183,
+  "module": "backend",
+  "id": "X0183",
+  "lane": "B",
+  "title": "向收件事务公开事件排序与投递判定入口",
+  "stage": "G2",
+  "mechanism": "M01",
+  "journey": "J03",
+  "costs": [
+    10,
+    15,
+    25,
+    10,
+    10
+  ],
+  "deps": [
+    "B01",
+    "B02",
+    "X0181"
+  ],
+  "symbol": "exports",
+  "path": "packages/core/package.json",
+  "line": 7,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/package.json"
+  ],
+  "test": "packages/core/src/node/goal-event-entry.test.ts",
+  "deliver": "为 B09 增加两个 Node 子路径，直接指向现有 stream-order.ts 和 event-key.ts，保留已有出口。",
+  "good": "通过包自引用验证三个函数与原实现引用一致，EventFingerprint 可作为类型导入。",
+  "bad": "分别移除任意一个子路径后，对应消费者导入必须失败。",
+  "contract": "@rakazo/core/node/goal-stream-order → classifyEvent，@rakazo/core/node/goal-event-key → eventIdentity、classifyEventDelivery、EventFingerprint",
+  "input": {
+    "entries": [
+      "@rakazo/core/node/goal-stream-order",
+      "@rakazo/core/node/goal-event-key"
+    ]
+  },
+  "expected": "复用 B01、B02 实现，入口不复制事件判定逻辑。",
+  "method": "使用包自引用验证引用相同，并运行 core 类型检查和 import-boundaries 检查。",
+  "mutation": "在隔离检出逐个删除两个出口并复跑测试，分别确认失败，恢复后全绿。",
+  "limit": "仅改包出口与入口测试，避免将 Node 模块加入跨端根入口。",
+  "existingTest": false
+}

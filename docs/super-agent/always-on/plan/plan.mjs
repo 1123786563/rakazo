@@ -318,6 +318,8 @@ export function extend(base, specs) {
 // Apply later public entry points only in the live graph. The published task
 // text and the proof of a claim made before the entry point stay immutable.
 const consumers = new Map([
+  ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
+  ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
   ["packages/core/src/goals/refresh-entry.test.ts", ["E15", "E16"]],
   ["packages/core/src/node/goal-intent-entry.test.ts", ["A18"]],
   ["packages/core/src/goals/client-command-entry.test.ts", ["E26", "E27"]],
@@ -409,7 +411,7 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const end = plan.waves.at(-1).filter(Boolean);
   assert(
     end.length === 1 &&
-      plan.ancestors.get(end[0]).size === plan.cards.filter((c) => !c.extension).length - 1,
+      plan.cards.every((c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id)),
     "联合验收遗漏独立分支",
   );
   const shifted = targets

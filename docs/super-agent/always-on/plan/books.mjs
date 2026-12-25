@@ -192,7 +192,7 @@ export function renderCard(plan, c) {
   const w = pos(c.id),
     wave = w === -1 ? "增补" : waveLabel(w);
   const adj = plan.waves[w]?.filter((id) => id && id !== c.id) ?? [];
-  const children = plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
+  const children = c.extension ? [] : plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
   const m = stagesByMechanism[Number(c.mechanism.slice(1)) - 1];
   const [scenario, criterion] = journey[Number(c.journey.slice(1)) - 1];
   const relocate = (s) => s.replaceAll(/\]\((?!https?:)/g, "](" + research);

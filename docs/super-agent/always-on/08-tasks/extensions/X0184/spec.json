@@ -1,0 +1,48 @@
+{
+  "number": 184,
+  "module": "backend",
+  "id": "X0184",
+  "lane": "A",
+  "title": "向 E11 公开受限目标查询入口",
+  "stage": "G0",
+  "mechanism": "M05",
+  "journey": "J09",
+  "costs": [
+    10,
+    20,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "A15",
+    "A19",
+    "A20",
+    "A21"
+  ],
+  "symbol": "exports",
+  "path": "packages/db/package.json",
+  "line": 6,
+  "evidence": "bridge",
+  "writes": [
+    "=packages/db/package.json",
+    "+packages/db/src/goals/query-entry.ts"
+  ],
+  "test": "packages/db/src/goals/query-entry.postgres.test.ts",
+  "deliver": "增加 @rakazo/db/goal-queries 单独子路径，经 query-entry.ts 仅具名转出 A19、A20、A21 的三个受限查询，沿用现有 exports 条件。",
+  "good": "从公开子路径导入三个真实函数，登录成员能读本人目标、列表和历史，行为与源实现一致。",
+  "bad": "另一租户调用同一入口不可读目标、列表项及历史，不得泄露存在性。",
+  "contract": "@rakazo/db/goal-queries → readGoal、listGoals、readGoalHistory",
+  "input": {
+    "entries": [
+      "readGoal",
+      "listGoals",
+      "readGoalHistory"
+    ]
+  },
+  "expected": "三个入口均保留既有身份校验，未新增写操作和系统权限出口。",
+  "method": "复用现有 goals PostgreSQL 夹具，检查导出引用与本人及跨租户查询结果，复跑原查询套件、类型和导入边界检查。",
+  "mutation": "隔离检出逐个撤销三个具名出口，确认消费者失败，恢复后全绿。",
+  "limit": "只改包出口、查询入口与新测试。禁止星号导出、复制查询或改权限逻辑。A26 保留根入口和写入口职责。",
+  "existingTest": false
+}
