@@ -62,6 +62,19 @@ export * from "./encryption/content-encryption.js";
 export * from "./encryption/content-keys.js";
 export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
+export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
+export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
+export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
+export { advanceCursorIn } from "./goals/cursor.js";
+export type {
+  Conflict,
+  EventBinding,
+  Held,
+  Receipt,
+  ReceiveResult,
+  SourceEnvelope,
+} from "./goals/receive.js";
+export { receiveIn } from "./goals/receive.js";
 export * from "./goals/scope.js";
 export { currentGoalMembership, goalChangesTopic } from "./goals/signal.js";
 export * from "./history/content-export.js";
