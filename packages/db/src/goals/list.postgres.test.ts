@@ -335,6 +335,30 @@ describePostgres("listGoals (PostgreSQL)", () => {
     expect(idsOf(fresh)).toEqual([r1, r2, r4]);
   });
 
+  it("pages the same whatever time zone the session runs in", async () => {
+    // updatedAt is stored as UTC without a zone. A cursor's instant that followed the session's
+    // time zone would repeat or skip rows when a cursor from one session is read in another.
+    const inZone = (zone: string, after: string | null): Promise<GoalListPage> =>
+      runAsTenant(sessionOf(cy), () =>
+        prisma.$transaction(
+          async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE '${zone}'`);
+            return listGoals(tx, sessionOf(cy), "all", after, 2);
+          },
+          { timeout: 20_000 },
+        ),
+      );
+    const utcPage1 = await listAs(prisma, sessionOf(cy), "all", null, 2);
+    const utcPage2 = await listAs(prisma, sessionOf(cy), "all", utcPage1.nextCursor, 2);
+
+    expect(await inZone("America/New_York", utcPage1.nextCursor)).toEqual(utcPage2);
+    const newYorkPage1 = await inZone("America/New_York", null);
+    expect(newYorkPage1.nextCursor).toBe(utcPage1.nextCursor);
+    expect(await listAs(prisma, sessionOf(cy), "all", newYorkPage1.nextCursor, 2)).toEqual(
+      utcPage2,
+    );
+  });
+
   it("hides a goal whose chat anchor no longer names its bot, with or without RLS", async () => {
     const s1Chat = await newChat(dee);
     const s1 = await addGoal(dee, { id: `goal-list-s1-${suffix}`, chat: s1Chat });

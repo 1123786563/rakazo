@@ -29,7 +29,8 @@ export class InvalidCursorError extends ClientError {
 
 const CURSOR_VERSION = 1;
 const MAX_LIMIT = 100;
-// The exact text to_char yields for an instant: fixed-width UTC, so text order is time order.
+// The exact text to_char yields for a stored instant (UTC, no time zone): fixed-width, so text
+// order is time order and it does not depend on the session's time zone.
 const INSTANT_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 type CursorPosition = { priority: number; instant: string; id: string };
@@ -168,7 +169,7 @@ export async function listGoals(
                  WHEN 'running' THEN 2
                  ELSE 3
                END AS "priority",
-               to_char(g."updatedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "instant"
+               to_char(g."updatedAt", 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "instant"
           FROM "goals" g
          WHERE g."spaceId" = ${session.spaceId}
            AND g."ownerId" = ${session.userId}
