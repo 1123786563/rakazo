@@ -1,9 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { PrismaClient } from "../database/client.js";
+import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
+import {
+  isForeignKeyViolation,
+  isRecordNotFound,
+  isUniqueViolation,
+} from "../database/prisma-errors.js";
+import {
+  asSystem,
+  drainUnscopedDatabaseAccess,
+  ROW_SECURITY_MODELS,
+  runAsSystem,
+  runAsTenant,
+} from "../database/row-security.js";
 import {
   dropRunTurnCheckpoint,
   RUN_TURN_CHECKPOINT_KIND,
@@ -1317,5 +1328,224 @@ describePostgres("goal checkpoints (PostgreSQL)", () => {
         progress: { artifactRef: "f1-other", digest: "h1-other" },
       },
     ]);
+  });
+
+  // The tests below reach the table through the model; the ones above use raw SQL only, as the
+  // model did not exist when they were written.
+
+  // The same receipt as `row`, as the model takes it: the progress is a JSON value, not its text.
+  const receipt = (
+    goalId: string,
+    batchId: string,
+    version: bigint,
+    stepKey: string,
+    progress: Prisma.InputJsonValue = { artifactRef: "f1", digest: "h1" },
+  ): Prisma.GoalCheckpointUncheckedCreateInput => ({
+    goalId,
+    version,
+    generation: 1n,
+    batchId,
+    stepKey,
+    progress,
+  });
+  const receiptKey = (goalId: string, version: bigint) => ({ goalId_version: { goalId, version } });
+
+  it("reaches the table through the model from a system context and reads both receipts back by version", async () => {
+    const goalId = await addGoal("model-reach");
+    const real = await addBatch(goalId, "b1");
+    const first = { artifactRef: "f1", digest: "h1" };
+    const second = { artifactRef: "f2", digest: "h2" };
+    // No schema version and no receipt time are given: the column defaults fill both.
+    await system.goalCheckpoint.create({ data: receipt(goalId, "b1", 1n, "quote/a/v1", first) });
+    await system.goalCheckpoint.create({ data: receipt(goalId, "b1", 2n, "quote/b/v1", second) });
+
+    // The table owner's second pool reads both committed rows in version order, each naming
+    // the batch it belongs to.
+    const rows = await runAsSystem(reason, () =>
+      owner.prisma.goalCheckpoint.findMany({
+        where: { goalId },
+        orderBy: { version: "asc" },
+        include: { batch: true },
+      }),
+    );
+    expect(
+      rows.map(
+        ({ version, generation, batchId, stepKey, schemaVersion, progress, createdAt, batch }) => ({
+          version,
+          generation,
+          batchId,
+          stepKey,
+          schemaVersion,
+          progress,
+          createdAt,
+          batch,
+        }),
+      ),
+    ).toEqual([
+      {
+        version: 1n,
+        generation: 1n,
+        batchId: "b1",
+        stepKey: "quote/a/v1",
+        schemaVersion: 1,
+        progress: first,
+        createdAt: expect.any(Date),
+        batch: real,
+      },
+      {
+        version: 2n,
+        generation: 1n,
+        batchId: "b1",
+        stepKey: "quote/b/v1",
+        schemaVersion: 1,
+        progress: second,
+        createdAt: expect.any(Date),
+        batch: real,
+      },
+    ]);
+    // From the goal's side the same two receipts read in the same order. The goal reaches them
+    // through its batches: the table has no key of its own to the goal.
+    expect(
+      await system.goal.findUnique({
+        where: { id: goalId },
+        select: {
+          batches: {
+            select: {
+              checkpoints: {
+                orderBy: { version: "asc" },
+                select: { version: true, stepKey: true },
+              },
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      batches: [
+        {
+          checkpoints: [
+            { version: 1n, stepKey: "quote/a/v1" },
+            { version: 2n, stepKey: "quote/b/v1" },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("treats the model as a protected table: a read without a context reaches nothing and is logged", async () => {
+    const goalId = await addGoal("model-unscoped");
+    await addBatch(goalId, "b1");
+    await system.goalCheckpoint.create({ data: receipt(goalId, "b1", 1n, "quote/a/v1") });
+    expect(ROW_SECURITY_MODELS.has("GoalCheckpoint")).toBe(true);
+
+    // No context reaches the stored row, and the call is logged for the run to fail on.
+    expect(await prisma.goalCheckpoint.findMany({ where: { goalId } })).toEqual([]);
+    expect(drainUnscopedDatabaseAccess()).toContainEqual(
+      expect.stringMatching(/^GoalCheckpoint\.findMany\n/),
+    );
+  });
+
+  it("maps the table's refusals through the model and leaves the stored rows as they were", async () => {
+    const goalId = await addGoal("model-refusals");
+    const other = await addGoal("model-refusals-other");
+    await addBatch(goalId, "b1");
+    await addBatch(other, "theirs");
+    await system.goalCheckpoint.create({ data: receipt(goalId, "b1", 1n, "quote/a/v1") });
+    const before = await stored(goalId);
+
+    // A system context reaches the row, and the append-only trigger still refuses the rewrite.
+    await expect(
+      system.goalCheckpoint.update({
+        where: receiptKey(goalId, 1n),
+        data: { progress: { artifactRef: "rewritten" } },
+      }),
+    ).rejects.toThrow(/goal_checkpoints is append-only/);
+    // The restrictive delete policy holds every session of the runtime login, a system
+    // context included.
+    await expect(system.goalCheckpoint.deleteMany({ where: { goalId } })).resolves.toEqual({
+      count: 0,
+    });
+    // A batch of another goal cannot carry a checkpoint, and a finished step has one receipt
+    // whatever the version of a repeat.
+    await expect(
+      system.goalCheckpoint.create({ data: receipt(goalId, "theirs", 2n, "quote/c/v1") }),
+    ).rejects.toSatisfy(isForeignKeyViolation);
+    await expect(
+      system.goalCheckpoint.create({
+        data: receipt(goalId, "b1", 2n, "quote/a/v1", {
+          artifactRef: "f1-retry",
+          digest: "h1-retry",
+        }),
+      }),
+    ).rejects.toSatisfy(isUniqueViolation);
+    // The bounds hold through the model as they hold through raw SQL.
+    const refused: Array<[string, Prisma.GoalCheckpointUncheckedCreateInput, RegExp]> = [
+      [
+        "version 0",
+        receipt(goalId, "b1", 0n, "quote/zero/v1"),
+        /violates check constraint "goal_checkpoints_version_check"/,
+      ],
+      [
+        "an array as the progress",
+        receipt(goalId, "b1", 2n, "quote/array/v1", [1, 2]),
+        /violates check constraint "goal_checkpoints_progress_check"/,
+      ],
+      [
+        "a progress over 16 KiB",
+        receipt(goalId, "b1", 2n, "quote/too-big/v1", { k: "x".repeat(16376) }),
+        /violates check constraint "goal_checkpoints_progress_check"/,
+      ],
+    ];
+    for (const [name, data, words] of refused) {
+      await expect(system.goalCheckpoint.create({ data }), name).rejects.toThrow(words);
+    }
+    expect(await stored(goalId)).toEqual(before);
+  });
+
+  it("lets the request role read her own goal's checkpoints through the model and take no write", async () => {
+    const ownGoal = await addGoal("model-rls-own");
+    const mateGoal = await addGoal("model-rls-mate", beaChat, bea);
+    await addBatch(ownGoal, "b1");
+    await addBatch(mateGoal, "b1");
+    await system.goalCheckpoint.create({ data: receipt(ownGoal, "b1", 1n, "quote/a/v1") });
+    await system.goalCheckpoint.create({
+      data: receipt(ownGoal, "b1", 2n, "quote/b/v1", { artifactRef: "f2", digest: "h2" }),
+    });
+    await system.goalCheckpoint.create({ data: receipt(mateGoal, "b1", 1n, "quote/a/v1") });
+    const before = await stored(ownGoal);
+
+    // A member reads the checkpoints of her own goal, and none of another member's.
+    const visible = (goalId: string) =>
+      runAsTenant(as(ada), () =>
+        prisma.goalCheckpoint.findMany({
+          where: { goalId },
+          orderBy: { version: "asc" },
+          select: { version: true, stepKey: true, progress: true },
+        }),
+      );
+    expect(await visible(ownGoal)).toEqual([
+      { version: 1n, stepKey: "quote/a/v1", progress: { artifactRef: "f1", digest: "h1" } },
+      { version: 2n, stepKey: "quote/b/v1", progress: { artifactRef: "f2", digest: "h2" } },
+    ]);
+    expect(await visible(mateGoal)).toEqual([]);
+
+    // The request role has no policy for a write: its insert is refused, and an update or a
+    // delete reaches no row.
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalCheckpoint.create({ data: receipt(ownGoal, "b1", 3n, "quote/c/v1") }),
+      ),
+    ).rejects.toThrow(/violates row-level security/);
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalCheckpoint.update({
+          where: receiptKey(ownGoal, 1n),
+          data: { progress: { artifactRef: "rewritten" } },
+        }),
+      ),
+    ).rejects.toSatisfy(isRecordNotFound);
+    await expect(
+      runAsTenant(as(ada), () => prisma.goalCheckpoint.deleteMany({ where: { goalId: ownGoal } })),
+    ).resolves.toEqual({ count: 0 });
+    expect(await stored(ownGoal)).toEqual(before);
   });
 });

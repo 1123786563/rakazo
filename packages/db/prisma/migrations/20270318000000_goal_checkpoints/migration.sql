@@ -42,8 +42,9 @@ CREATE POLICY "goal_checkpoints_system" ON "goal_checkpoints" USING ((SELECT app
 -- reaches no row.
 CREATE POLICY "goal_checkpoints_read" ON "goal_checkpoints" FOR SELECT
   USING (EXISTS (SELECT 1 FROM public.goals g WHERE g.id = "goalId"));
--- Nothing on the runtime login removes a checkpoint, not even a system context: the provisioner
--- grants the command on every public table. Retention and erasure open it from a later migration.
+-- Nothing on the runtime login removes a checkpoint directly, not even a system context: the
+-- provisioner grants the command on every public table. The rows go when their goal or their
+-- batch goes, through the cascade above. Retention and erasure open it from a later migration.
 CREATE POLICY "goal_checkpoints_no_delete" ON "goal_checkpoints" AS RESTRICTIVE FOR DELETE USING (false);
 
 DO $$
