@@ -171,13 +171,16 @@ export function CreateGoal({
   // screen, so it lives in a ref rather than state.
   const pending = useRef<CreateGoalIntent | null>(null);
   const settledReply = useRef<CreateGoalReply | null>(null);
+  // Set before the host is called and cleared by its answer, so a second click in the same
+  // tick cannot hand over a second request.
+  const inFlight = useRef(false);
   const [sending, setSending] = useState(false);
   const [created, setCreated] = useState(false);
   const statusRef = useRef<HTMLParagraphElement | null>(null);
 
-  // Closing the dialog after a create lets the next one start fresh.
+  // Opening or closing the dialog lets the next create start fresh.
   useEffect(() => {
-    if (!open) setCreated(false);
+    setCreated(false);
   }, [open]);
 
   useEffect(() => {
@@ -188,28 +191,30 @@ export function CreateGoal({
     if (reply.kind === "receipt") {
       if (reply.commandId !== marker.commandId) return;
       pending.current = null;
+      inFlight.current = false;
       setSending(false);
       setCreated(true);
       onCreated?.();
     } else {
+      inFlight.current = false;
       setSending(false);
     }
   }, [reply, onCreated]);
-
-  // While a request is in flight its button is disabled; focus moves to the waiting line so it
-  // stays inside the dialog and is announced.
-  useEffect(() => {
-    if (sending) statusRef.current?.focus();
-  }, [sending]);
 
   const prepared = prepare(draft, capabilities, confirmation);
   const replay =
     prepared.ok && pending.current !== null && withoutCommand(pending.current) === prepared.key;
 
+  // While a request is in flight its button is disabled; focus moves to the waiting line, or to
+  // the retry notice once an answer is lost, so it stays inside the dialog and is announced.
+  useEffect(() => {
+    if (sending || replay) statusRef.current?.focus();
+  }, [sending, replay]);
+
   if (!open || created) return null;
 
   const send = () => {
-    if (!prepared.ok || sending) return;
+    if (!prepared.ok || inFlight.current) return;
     const candidate = normalizeCreateGoal(
       buildInput(draft, confirmation, newClientId()),
       capabilities.capabilities ?? [],
@@ -218,16 +223,17 @@ export function CreateGoal({
     const request =
       marker && withoutCommand(marker) === withoutCommand(candidate) ? marker : candidate;
     pending.current = request;
+    inFlight.current = true;
     setSending(true);
     onCreate?.(request);
   };
 
-  const sources = confirmation.sources.map((id) => names?.[id] ?? t`Unnamed source`);
+  const sources = confirmation.sources.map((id) => names?.[id] || t`Unnamed source`);
   const recipients = confirmation.audience.filter((id) => id !== SELF);
   const audience =
     recipients.length === 0
       ? t`Only me`
-      : recipients.map((id) => names?.[id] ?? t`Unnamed recipient`).join(", ");
+      : recipients.map((id) => names?.[id] || t`Unnamed recipient`).join(", ");
   const confirmLabel = sending ? t`Creating…` : replay ? t`Retry` : t`Create goal`;
 
   return (
@@ -264,7 +270,12 @@ export function CreateGoal({
           </p>
         ) : null}
         {!sending && replay ? (
-          <p role="status" className="text-body text-muted-foreground">
+          <p
+            ref={statusRef}
+            role="status"
+            tabIndex={-1}
+            className="text-body text-muted-foreground"
+          >
             {t`No answer arrived. Retry sends the same request.`}
           </p>
         ) : null}

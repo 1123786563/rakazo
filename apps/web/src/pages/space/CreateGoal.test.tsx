@@ -197,6 +197,7 @@ it("disables the button while waiting, keeps focus in the dialog, and closes on 
   const intent = sent(calls);
 
   expect(control("Creating…").disabled).toBe(true);
+  expect(control("Cancel").disabled).toBe(true);
   expect(labels()).not.toContain("Create goal");
   act(() => control("Creating…").click());
   expect(calls.onCreate).toHaveBeenCalledTimes(1);
@@ -218,9 +219,12 @@ it("reuses the same command number when a dropped attempt is retried", () => {
 
   show({}, calls, { kind: "dropped" });
   expect(statusText()).toContain("No answer arrived");
+  expect(document.activeElement).toBe(container.querySelector('[role="status"]'));
   expect(control("Retry").disabled).toBe(false);
+  expect(control("Cancel").disabled).toBe(false);
   click("Retry");
   expect(calls.onCreate).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(container.querySelector('[role="status"]'));
   const second = sent(calls, 1);
   expect(second.commandId).toBe(first.commandId);
   expect(second).toEqual(first);
@@ -248,6 +252,12 @@ it("refuses to send when a confirmed source is no longer granted", () => {
   const calls = callbacks();
   show({ capabilities: { ...CAPABILITIES, sources: ["p1", "p3"] } }, calls);
 
+  expect(control("Create goal").disabled).toBe(true);
+  expect(alertText()).toContain("A selected source is no longer available.");
+  click("Create goal");
+  expect(calls.onCreate).not.toHaveBeenCalled();
+
+  show({ confirmation: { ...CONFIRMATION, sources: [] } }, calls);
   expect(control("Create goal").disabled).toBe(true);
   expect(alertText()).toContain("A selected source is no longer available.");
   click("Create goal");
@@ -299,6 +309,18 @@ it("refuses a budget above what the account is granted", () => {
   expect(alertText()).toContain("The budget cap is above what this account is allowed.");
   click("Create goal");
   expect(calls.onCreate).not.toHaveBeenCalled();
+
+  show({ confirmation: { ...CONFIRMATION, capMicros: "abc" } }, calls);
+  expect(control("Create goal").disabled).toBe(true);
+  expect(alertText()).toContain("The budget cap is above what this account is allowed.");
+  click("Create goal");
+  expect(calls.onCreate).not.toHaveBeenCalled();
+
+  show({ confirmation: { ...CONFIRMATION, currency: "EUR" } }, calls);
+  expect(control("Create goal").disabled).toBe(true);
+  expect(alertText()).toContain("The budget currency changed.");
+  click("Create goal");
+  expect(calls.onCreate).not.toHaveBeenCalled();
 });
 
 it("mints a new command number when the confirmation changes after a dropped attempt", () => {
@@ -336,4 +358,63 @@ it("ignores a receipt for another command", () => {
   show({}, calls, { kind: "receipt", commandId: intent.commandId });
   expect(calls.onCreated).toHaveBeenCalledTimes(1);
   expect(dialog()).toBeNull();
+});
+
+it("starts fresh after a receipt settles, and a receipt while closed still settles", () => {
+  const calls = callbacks();
+  show({}, calls);
+  click("Create goal");
+  const first = sent(calls);
+  show({}, calls, { kind: "receipt", commandId: first.commandId });
+  expect(calls.onCreated).toHaveBeenCalledTimes(1);
+  expect(dialog()).toBeNull();
+
+  show({ open: false }, calls);
+  show({}, calls);
+  expect(labels()).toContain("Create goal");
+  expect(labels()).not.toContain("Retry");
+  expect(statusText()).not.toContain("No answer arrived");
+  click("Create goal");
+  const second = sent(calls, 1);
+  expect(second.commandId).not.toBe(first.commandId);
+
+  // A receipt that lands while the host has closed the dialog settles it; the next open is fresh.
+  show({ open: false }, calls, { kind: "receipt", commandId: second.commandId });
+  expect(calls.onCreated).toHaveBeenCalledTimes(2);
+  show({}, calls);
+  expect(labels()).toContain("Create goal");
+});
+
+it("keeps a readable label and never shows a raw id for an unnamed source or recipient", () => {
+  const calls = callbacks();
+  show(
+    {
+      capabilities: { ...CAPABILITIES, capabilities: ["outbound"] },
+      confirmation: {
+        ...CONFIRMATION,
+        sources: ["p1", "p2"],
+        audience: ["self", "u9"],
+      },
+      names: { p1: "Quotes", p2: "" },
+    },
+    calls,
+  );
+  const text = container.textContent ?? "";
+  expect(text).toContain("Quotes, Unnamed source");
+  expect(text).toContain("Unnamed recipient");
+  expect(text).not.toContain("p2");
+  expect(text).not.toContain("u9");
+  expect(control("Create goal").disabled).toBe(false);
+});
+
+it("ignores a second click before the dialog re-renders", () => {
+  const calls = callbacks();
+  show({}, calls);
+  act(() => {
+    const button = control("Create goal");
+    button.click();
+    button.click();
+  });
+  expect(calls.onCreate).toHaveBeenCalledTimes(1);
+  expect(control("Creating…").disabled).toBe(true);
 });
