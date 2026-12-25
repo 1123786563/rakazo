@@ -4451,10 +4451,34 @@ model GoalSource {
   cursorRef     String?
   enabled       Boolean   @default(true)
 
-  goal    Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
-  routine Routine? @relation(fields: [routineId], references: [id], onDelete: SetNull)
+  goal    Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  routine Routine?    @relation(fields: [routineId], references: [id], onDelete: SetNull)
+  timer   GoalTimer?  @relation
 
   @@id([goalId, sourceId])
   @@index([bindingRef])
   @@map("goal_sources")
+}
+
+/// A one-off follow-up of a goal, one per goal and source: a source that holds a routine owns its
+/// next time there and takes no timer, which two triggers hold from either side. A timer goes with
+/// its source and with its goal. Arming, rescheduling, firing and cancelling belong to writers
+/// that decide the winner on version, due time and state; the table only keeps the row.
+model GoalTimer {
+  goalId  String
+  timerId String
+  /// The number of this schedule of the timer; a reschedule takes the next one.
+  version BigInt
+  /// When the timer is due, as an instant: the clock compares instants. The zone it was set in
+  /// is kept beside it, so the time can be told again the way the member wrote it.
+  dueAt   DateTime @db.Timestamptz(3)
+  zone    String
+  /// armed | fired | cancelled
+  state   String
+
+  source GoalSource @relation(fields: [goalId, timerId], references: [goalId, sourceId], onDelete: Cascade)
+
+  @@id([goalId, timerId])
+  // Partial index goal_timers_armed_due_idx (dueAt, goalId) WHERE state = 'armed' is created in SQL.
+  @@map("goal_timers")
 }
