@@ -44,6 +44,12 @@ export function missingDependencies(plan, state, c, preparing = false) {
     );
   });
 }
+export function reviewerFor(card, actor, members) {
+  const role = reviewer[card.lane];
+  if (actor !== role) return role;
+  return [...members].find(([name, roles]) => name !== actor && roles.includes(role))?.[0];
+}
+
 function assignments(plan, state, members) {
   const free = new Map(members);
   const minutes = new Map([...members.keys()].map((a) => [a, 0]));
@@ -112,6 +118,24 @@ function assignments(plan, state, members) {
   for (const [actor, c] of matchCards([...ready, ...parallel], free, minutes, pinned, slices)) {
     (slices.has(c) ? parallelPicks : picks).set(actor, c);
   }
+  // A recommendation is a preference, never a reservation. Fill uncovered full
+  // cards before spending the remaining seats on isolated work.
+  function fill(cards, target) {
+    const assigned = new Set(target.values());
+    const unmatched = cards.filter((c) => !reserved.has(c.id) && !assigned.has(c));
+    if (!unmatched.length) return;
+    const seats = new Map();
+    for (const actor of free.keys()) {
+      if (picks.has(actor) || (target === parallelPicks && parallelPicks.has(actor))) continue;
+      seats.set(actor, lanes.filter((lane) => reviewerFor({ lane }, actor, members)));
+    }
+    for (const [actor, card] of matchCards(unmatched, seats, minutes)) {
+      parallelPicks.delete(actor);
+      target.set(actor, card);
+    }
+  }
+  fill(ready, picks);
+  fill(parallel, parallelPicks);
   return {
     ready,
     reserved,
@@ -183,7 +207,7 @@ export function teamPreview({ plan, state, members }) {
     .map((card) => {
       const reserved = live.reserved.get(card.id);
       const candidates = [...members]
-        .filter(([actor, roles]) => (reserved ? actor === reserved : roles.includes(card.lane)))
+        .filter(([actor]) => (reserved ? actor === reserved : reviewerFor(card, actor, members)))
         .map(([actor]) => ({
           actor,
           ...(claimed[actor] ? { claimed: claimed[actor] } : {}),
@@ -347,13 +371,13 @@ export function next(plan, state, actor, members = initialMembers()) {
   const eligible = (c) =>
     reserved.has(c.id)
       ? reserved.get(c.id) === actor
-      : roles.includes(c.lane) || picks.get(actor)?.id === c.id;
+      : Boolean(reviewerFor(c, actor, members));
   const ready = available.filter(eligible).map((c) => c.id);
   const suggested = picks.get(actor)?.id ?? null;
   if (suggested) ready.unshift(...ready.splice(ready.indexOf(suggested), 1));
-  const item = mine ?? (ready[0] ? current(state, ready[0]) : null);
+  const item = mine ?? (suggested ? current(state, suggested) : null);
   const waitingOn =
-    !item && plan.order.find((c) => eligible(c) && current(state, c.id).status === "ready");
+    !item && plan.order.find((c) => roles.includes(c.lane) && eligible(c) && current(state, c.id).status === "ready");
   return {
     actor,
     roles,
@@ -438,7 +462,9 @@ export function transition(plan, state, request, members = initialMembers()) {
     assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");
   }
   const owner = claiming ? actor : prev.owner;
-  const inspector = claiming ? (request.reviewer ?? reviewer[card.lane]) : prev.reviewer;
+  const inspector = claiming
+    ? (request.reviewer ?? (prev.op === "release" ? undefined : prev.reviewer) ?? reviewerFor(card, owner, members))
+    : prev.reviewer;
   const event = {
     id,
     actor,
@@ -475,7 +501,7 @@ export function transition(plan, state, request, members = initialMembers()) {
       const options = next(plan, state, actor, members);
       assert(
         (preparing ? options.parallel : options).ready.includes(id),
-        "非当前就绪卡，已有在办卡或不属该组",
+        "非当前就绪卡，已有在办卡、原作者保留或缺独立复核人",
       );
       if (preparing || integrating) assert(commit(request.base), "预做或集成须绑定提交基线");
       if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");

@@ -12,6 +12,7 @@ import {
   next,
   openLedger,
   remainingWork,
+  reviewerFor,
   teamPreview,
   validateReview,
 } from "./ledger.mjs";
@@ -31,7 +32,6 @@ import {
   lookup,
   preflight,
   read,
-  reviewer,
   root,
   schedule,
   simulate,
@@ -289,7 +289,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
               status: c.status,
               rev: c.rev,
               owner: c.status === "ready" ? undefined : c.owner,
-              reviewer: c.status === "ready" ? reviewer[live(c.id).lane] : c.reviewer,
+              reviewer: c.status === "ready" ? reviewerFor(live(c.id), member, members) : c.reviewer,
               note: c.note,
               ...(c.preparing ? { preparing: true } : {}),
             }

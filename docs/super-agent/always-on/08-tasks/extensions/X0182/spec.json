@@ -1,0 +1,42 @@
+{
+  "number": 182,
+  "module": "sync",
+  "id": "X0182",
+  "lane": "E",
+  "title": "向两端公开共享目标命令策略",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    15,
+    20,
+    10,
+    10
+  ],
+  "deps": [
+    "E25",
+    "X0180"
+  ],
+  "symbol": "containsMeetingTranscript",
+  "path": "packages/core/src/index.ts",
+  "line": 2,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/src/index.ts"
+  ],
+  "test": "packages/core/src/goals/client-command-entry.test.ts",
+  "deliver": "从核心包根入口具名导出 prepareClientCommand、settleClientCommand 和两端调用所需的类型，供 E26、E27 共用。",
+  "good": "Web 和 Mobile 从 @rakazo/core 解析同一实现，首次提交与断线重放沿用 E25 契约。",
+  "bad": "移除任一导出，入口测试或消费者类型检查须失败。",
+  "contract": "@rakazo/core 公开 E25 的两个命令策略函数及调用所需类型。",
+  "input": {
+    "commandId": "fixture-command",
+    "case": "replay"
+  },
+  "expected": "根入口与原模块的两个函数引用相同，命令号沿用首次提交。",
+  "method": "比较公开入口和原模块的函数引用，复跑 E25 测试并验证 Web 和 Mobile 的真实包解析与类型检查。",
+  "mutation": "在隔离检出中分别移除两个导出，确认入口验证失败，恢复后复跑。",
+  "limit": "修改核心包根入口并新增入口测试，保持 E25 行为契约。",
+  "existingTest": false
+}
