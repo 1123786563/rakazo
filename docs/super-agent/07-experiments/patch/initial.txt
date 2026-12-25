@@ -1,0 +1,7 @@
+npm error code ETARGET
+npm error notarget No matching version found for @ag-ui/client@1.0.8.
+npm error code ETARGET
+npm error notarget No matching version found for @ag-ui/core@1.0.8.
+Online metadata after the retry
+@ag-ui/client 1.0.8
+@astryxdesign/core 0.7.35

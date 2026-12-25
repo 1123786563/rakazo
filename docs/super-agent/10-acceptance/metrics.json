@@ -1,0 +1,69 @@
+{
+  "fixtureRuns": 7,
+  "proposalPartitionNotTwo": 7,
+  "outcomes": {
+    "allow": 4,
+    "deny": 3
+  },
+  "readCalls": {
+    "A.json": 7,
+    "C.json": 13,
+    "B.json": 7
+  },
+  "readSuccess": 21,
+  "failedReads": 6,
+  "redundantReads": 0,
+  "roles": {
+    "plan": 1295,
+    "select-0": 1786,
+    "select-1": 595,
+    "extract-0": 1330,
+    "extract-1": 679
+  },
+  "measurements": {
+    "firstResponse": {
+      "min": 2287,
+      "median": 8706,
+      "max": 11970,
+      "total": 49407
+    },
+    "elapsed": {
+      "min": 17213,
+      "median": 64108,
+      "max": 160343,
+      "total": 444437
+    },
+    "overlap": {
+      "min": 5943,
+      "median": 7920,
+      "max": 15854,
+      "total": 69522
+    },
+    "approvalWait": {
+      "min": 4551,
+      "median": 21243,
+      "max": 112506,
+      "total": 223969
+    },
+    "tokenInput": {
+      "min": 606,
+      "median": 684,
+      "max": 684,
+      "total": 4710
+    },
+    "tokenOutput": {
+      "min": 129,
+      "median": 141,
+      "max": 141,
+      "total": 975
+    },
+    "logicalRequests": {
+      "min": 12,
+      "median": 13,
+      "max": 13,
+      "total": 90
+    }
+  },
+  "liveSandboxCost": null,
+  "permissionPromptsIndependentJudgment": null
+}

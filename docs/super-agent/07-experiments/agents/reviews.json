@@ -1,0 +1,225 @@
+{
+  "codeAgents": 10,
+  "independentReviewers": 11,
+  "source": "completed-delegations",
+  "lanes": [
+    {
+      "id": "D01",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "928d1309847f5000e9ba186e1214a645eeb7c44abcc69a5bfdf932ea9680b563",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D01",
+        "sha256": "928d1309847f5000e9ba186e1214a645eeb7c44abcc69a5bfdf932ea9680b563",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Cross-organization and cross-workspace inserts and updates failed with 23503 on evidence_plan_scope. A null workspace failed with 23502. All three valid rows were unchanged.",
+        "pool": "PG1"
+      }
+    },
+    {
+      "id": "D02",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "5eee6de035c6adb676f45d604b3c289269e6ca22505688c2b5bd84bb0cf462bc",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D02",
+        "sha256": "5eee6de035c6adb676f45d604b3c289269e6ca22505688c2b5bd84bb0cf462bc",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "The old worker wrote zero rows after waiting for the takeover lock. Generation 1 remained invalid when the same holder reacquired generation 3. Only one concurrent completion succeeded.",
+        "pool": "PG1"
+      }
+    },
+    {
+      "id": "D03",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "8dbe446777bef5bc9c0465d306120b927332bb0300c1bb7653518550df3c62ed",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D03",
+        "sha256": "8dbe446777bef5bc9c0465d306120b927332bb0300c1bb7653518550df3c62ed",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Late, wrong-run, wrong-parent and duplicate callbacks each wrote zero rows. The cancelled parent retained a null result and the independent task kept its first result.",
+        "pool": "PG1"
+      }
+    },
+    {
+      "id": "D04",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "eae98deb9638cee6434ba2bff80d358ba4220e4f1f5f8b80e36c76efccdbb1fc",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D04",
+        "sha256": "eae98deb9638cee6434ba2bff80d358ba4220e4f1f5f8b80e36c76efccdbb1fc",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Duplicate, cross-plan, stale, future and unknown branch reports created no early receipt. Replays added zero receipts.",
+        "pool": "PG1"
+      }
+    },
+    {
+      "id": "D05",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "e1ee3b3d277dc38baebbc430e09a85c8f85cf1d6822150a368e88a04dbeb45ba",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D05",
+        "sha256": "e1ee3b3d277dc38baebbc430e09a85c8f85cf1d6822150a368e88a04dbeb45ba",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Sequence 2 in another thread left the cursor at 1. Repeating the same message at sequence 4 showed nothing. Both faulty variants failed assertions.",
+        "pool": "PG1"
+      }
+    },
+    {
+      "id": "D06",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "3719c81ce917ac3c17b11901aff34015abce50487c17b7404703ebc271885319",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D06",
+        "sha256": "3719c81ce917ac3c17b11901aff34015abce50487c17b7404703ebc271885319",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Rejected the old agent token on takeover, the old human and original agent tokens on return, stale generations with the current token, and a mismatched holder. All four reviewer mutations failed as expected.",
+        "pool": "PG2"
+      }
+    },
+    {
+      "id": "D07",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "4eadc820fba355d808b2db64654efbb5bf04df072e36e222b910d34e0cf71494",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "changes_requested"
+        },
+        {
+          "version": 2,
+          "sha256": "0a3fbef11f0841863e6735b5150990c09898dffca6a40a4ff52589652ff77422",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D07",
+        "sha256": "0a3fbef11f0841863e6735b5150990c09898dffca6a40a4ff52589652ff77422",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Retries during an unknown outcome did not resend. Changed parameters were rejected before and after recovery. Blank and conflicting order numbers produced no receipt.",
+        "pool": "PG2"
+      }
+    },
+    {
+      "id": "D08",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "d34f165665c7d983b8a692e71d759cd88ec66e773058e0c52c80f92c7984eaa4",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D08",
+        "sha256": "d34f165665c7d983b8a692e71d759cd88ec66e773058e0c52c80f92c7984eaa4",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "The historical message stayed pending after cancellation, but the session was no longer actionable and the owner wrote zero rows. A foreign submission and an owner replay also wrote zero rows.",
+        "pool": "PG2"
+      }
+    },
+    {
+      "id": "D09",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "03419935d55f71ba33da8e6b7980b1ccb097eefa706aa946d5f8d29068e4574b",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D09",
+        "sha256": "03419935d55f71ba33da8e6b7980b1ccb097eefa706aa946d5f8d29068e4574b",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "Offline, cross-device, stale-generation, old-handle, wrong-directory and replay attempts were denied. The reviewer also verified that going offline again, a future generation and an unknown handle blocked recovery. Concurrent resume requests affected 1 and 0 rows.",
+        "pool": "PG2"
+      }
+    },
+    {
+      "id": "D10",
+      "attempts": [
+        {
+          "version": 1,
+          "sha256": "8a8af82621ee858092502b9cef522e69458593d7ba85de38dd6855dd6d46efc7",
+          "mode": "async",
+          "role": "review",
+          "isolation": "shared",
+          "verdict": "pass"
+        }
+      ],
+      "receipt": {
+        "lane": "D10",
+        "sha256": "8a8af82621ee858092502b9cef522e69458593d7ba85de38dd6855dd6d46efc7",
+        "verdict": "pass",
+        "reviewerRanPg": true,
+        "negative": "After membership revocation, both a stale notification and a known attachment ID returned zero rows on the second device. Invalid sessions and unauthorized cross-workspace requests also returned zero rows.",
+        "pool": "PG2"
+      }
+    }
+  ]
+}

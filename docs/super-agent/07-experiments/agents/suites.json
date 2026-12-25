@@ -1,0 +1,72 @@
+[
+  {
+    "roleCap": 4,
+    "profile": "pg2-suite",
+    "owner": "D06",
+    "role": "code",
+    "pool": "PG2",
+    "restricted": true,
+    "fixture": "packages/db/src/database/leases.postgres.test.ts",
+    "summary": "Tests  14 passed (14)",
+    "outcome": "passed",
+    "reason": null,
+    "duration": "5.16s",
+    "runner": "v5.1.2"
+  },
+  {
+    "roleCap": 4,
+    "profile": "infra/d02",
+    "owner": "D02",
+    "role": "review",
+    "pool": "PG1",
+    "restricted": true,
+    "fixture": "packages/db/src/database/row-security.postgres.test.ts",
+    "summary": "Tests  2 failed | 23 passed (25)",
+    "outcome": "limited",
+    "reason": "too many connections for role",
+    "duration": "45.76s",
+    "runner": "v5.1.2"
+  },
+  {
+    "roleCap": 4,
+    "profile": "infra/d10",
+    "owner": "D10",
+    "role": "review",
+    "pool": "PG2",
+    "restricted": true,
+    "fixture": "packages/db/src/database/row-security.postgres.test.ts",
+    "summary": "Tests  2 failed | 23 passed (25)",
+    "outcome": "limited",
+    "reason": "too many connections for role",
+    "duration": "47.54s",
+    "runner": "v5.1.2"
+  },
+  {
+    "roleCap": 8,
+    "profile": "retest/d02",
+    "owner": "D02",
+    "role": "review",
+    "pool": "PG1",
+    "restricted": true,
+    "fixture": "packages/db/src/database/row-security.postgres.test.ts",
+    "summary": "Tests  25 passed (25)",
+    "outcome": "passed",
+    "reason": null,
+    "duration": "22.71s",
+    "runner": "v5.1.2"
+  },
+  {
+    "roleCap": 8,
+    "profile": "retest/d10",
+    "owner": "D10",
+    "role": "review",
+    "pool": "PG2",
+    "restricted": true,
+    "fixture": "packages/db/src/database/row-security.postgres.test.ts",
+    "summary": "Tests  25 passed (25)",
+    "outcome": "passed",
+    "reason": null,
+    "duration": "17.51s",
+    "runner": "v5.1.2"
+  }
+]

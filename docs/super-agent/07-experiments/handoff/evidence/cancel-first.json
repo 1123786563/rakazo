@@ -1,0 +1,32 @@
+{
+  "simple": {
+    "taskDelta": 1,
+    "runDelta": 1,
+    "tools": 0,
+    "assistantReplies": 1,
+    "helperRuns": 0
+  },
+  "cancel": {
+    "began": ["running", "running", "waiting_input"],
+    "foreign": [404, 404],
+    "stop": 200,
+    "repeat": 200,
+    "lateApproval": 409,
+    "ended": ["cancelled", "cancelled", "cancelled"],
+    "effects": 0,
+    "answerableBefore": 1,
+    "answerableAfter": 0,
+    "pendingAfter": 1,
+    "callbacks": 0,
+    "turns": ["approval", "helper", "helper", "parent"]
+  },
+  "other": {
+    "differentUsers": true,
+    "differentSpaces": true,
+    "sameNonce": true,
+    "terminal": "completed",
+    "attachments": 1,
+    "ownDownload": 200,
+    "foreignDownload": 404
+  }
+}

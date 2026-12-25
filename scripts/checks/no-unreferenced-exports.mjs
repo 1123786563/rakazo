@@ -24,14 +24,14 @@ const TEXT =
 // A local run also reads files not yet staged, as ratchets.mjs does; CI has none.
 const UNTRACKED = process.env.CI ? [] : ["--others", "--exclude-standard"];
 
-function trackedFiles(root) {
-  return execFileSync("git", ["ls-files", "-z", "--cached", ...UNTRACKED], {
+function trackedFiles(root, extra = UNTRACKED) {
+  return execFileSync("git", ["ls-files", "-z", "--cached", ...extra], {
     cwd: root,
     encoding: "utf8",
     maxBuffer: 1 << 28,
   })
     .split("\0")
-    .filter((file) => TEXT.test(file) && path.join(root, file) !== baselinePath);
+    .filter((file) => TEXT.test(file) && path.join(repoRoot, file) !== baselinePath);
 }
 
 function read(root, file) {
@@ -47,11 +47,17 @@ function read(root, file) {
 /** Sorted `path:name` entries for exports no other tracked file mentions. */
 export function findUnreferenced(root = repoRoot, files = trackedFiles(root)) {
   const texts = new Map();
-  const exports = new Map();
   for (const file of files) {
     const text = read(root, file);
     if (text === undefined) continue;
     texts.set(file, text);
+  }
+  return unreferencedIn(texts);
+}
+
+function unreferencedIn(texts) {
+  const exports = new Map();
+  for (const [file, text] of texts) {
     if (!SOURCE.test(file) || SKIP.test(file)) continue;
     for (const match of text.matchAll(EXPORT)) {
       const owners = exports.get(match[1]) ?? new Set();
@@ -71,6 +77,23 @@ export function findUnreferenced(root = repoRoot, files = trackedFiles(root)) {
     }
   }
   return found.sort();
+}
+
+// Only the listed files changed. Compare their local findings first, then check
+// whether another committed file references a candidate. Ignore unrelated local notes.
+export function newlyUnreferenced(root, before, files) {
+  const prior = new Set(unreferencedIn(before));
+  const candidates = findUnreferenced(root, [...before.keys()]).filter((key) => !prior.has(key));
+  if (!candidates.length) return [];
+  const names = new Set(candidates.map((key) => key.slice(key.lastIndexOf(":") + 1)));
+  for (const file of files ?? trackedFiles(root, [])) {
+    if (before.has(file)) continue;
+    const text = read(root, file);
+    if (!text || ![...names].some((name) => text.includes(name))) continue;
+    for (const [word] of text.matchAll(IDENTIFIER)) names.delete(word);
+    if (!names.size) return [];
+  }
+  return candidates.filter((key) => names.has(key.slice(key.lastIndexOf(":") + 1)));
 }
 
 export function readBaseline() {

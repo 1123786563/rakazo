@@ -1,0 +1,10 @@
+{
+  "compare": "P",
+  "solo": "D",
+  "ambiguous": "Q",
+  "watch": "W",
+  "compare-en": "P",
+  "watch-en": "W",
+  "missing-en": "Q",
+  "solo-en": "D"
+}
