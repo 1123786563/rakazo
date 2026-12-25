@@ -93,7 +93,8 @@ const DISABLED_LOOK = "aria-disabled:pointer-events-none aria-disabled:opacity-5
  * The latest result of one goal as its viewer may read it, with the actions a delivery that is
  * not proven needs: open the controlled reference under a fresh authorization, check the
  * delivery through `goals.review`, and mark the result read. Each action appears only when its
- * handler is wired. Nothing here sends a message, reads the goal or guesses a delivery; the
+ * handler is wired, and a scope already asked for in this window is not offered again; a new
+ * window starts clean. Nothing here sends a message, reads the goal or guesses a delivery; the
  * projection and the host's answers decide.
  */
 export function GoalResult({
@@ -123,13 +124,14 @@ export function GoalResult({
   const [preview, setPreview] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const [reviewSent, setReviewSent] = useState<string | null>(null);
-  const [readSent, setReadSent] = useState<string | null>(null);
+  const [reviewSpent, setReviewSpent] = useState<ReadonlySet<string>>(() => new Set());
+  const [readSpent, setReadSpent] = useState<ReadonlySet<string>>(() => new Set());
   const [held, setHeld] = useState<string | null>(openFor);
-  // What this screen already asked for; a second click can land before the screen repaints.
-  const sent = useRef<{ review: string | null; read: string | null; open: string | null }>({
-    review: null,
-    read: null,
+  // The scopes this window already asked for, kept for its whole life: a scope met again is not
+  // asked twice. The ref answers a second click that lands before the screen repaints.
+  const sent = useRef<{ review: Set<string>; read: Set<string>; open: string | null }>({
+    review: new Set(),
+    read: new Set(),
     open: null,
   });
   // An open still out for an earlier scope, or for an unmounted view, lands stale and is dropped.
@@ -141,7 +143,7 @@ export function GoalResult({
     setPreview(null);
     setOpening(false);
     setRefusal(null);
-    sent.current = { review: null, read: null, open: null };
+    sent.current.open = null;
   }
 
   const commandId = newCommandId ?? newClientId;
@@ -205,7 +207,7 @@ export function GoalResult({
       goal === null ||
       uncertain === null ||
       reviewFor === null ||
-      sent.current.review === reviewFor ||
+      sent.current.review.has(reviewFor) ||
       !allowedCommands.includes("review")
     )
       return;
@@ -217,13 +219,13 @@ export function GoalResult({
       resolution: "query",
     });
     if (intent === null || intent.kind !== "review") return;
-    sent.current.review = reviewFor;
-    setReviewSent(reviewFor);
+    sent.current.review.add(reviewFor);
+    setReviewSpent(new Set(sent.current.review));
     onReview?.(intent);
   };
 
   const markRead = () => {
-    if (goal === null || result === null || readFor === null || sent.current.read === readFor)
+    if (goal === null || result === null || readFor === null || sent.current.read.has(readFor))
       return;
     const intent = intentOf({
       goalId: goal.id,
@@ -231,8 +233,8 @@ export function GoalResult({
       resultVersion: result.version,
     });
     if (intent === null || intent.kind !== "markRead") return;
-    sent.current.read = readFor;
-    setReadSent(readFor);
+    sent.current.read.add(readFor);
+    setReadSpent(new Set(sent.current.read));
     onMarkRead?.(intent);
   };
 
@@ -240,6 +242,8 @@ export function GoalResult({
   const status = deliveryStatusLabel(goal.delivery);
   const canReview =
     reviewFor !== null && allowedCommands.includes("review") && onReview !== undefined;
+  const reviewDone = reviewFor !== null && reviewSpent.has(reviewFor);
+  const readDone = readFor !== null && readSpent.has(readFor);
 
   return (
     <section aria-label={t`Result`} className="flex flex-col gap-2">
@@ -272,7 +276,7 @@ export function GoalResult({
             type="button"
             variant="outline"
             className={DISABLED_LOOK}
-            disabled={reviewSent === reviewFor}
+            disabled={reviewDone}
             focusableWhenDisabled
             onClick={review}
           >
@@ -284,7 +288,7 @@ export function GoalResult({
             type="button"
             variant="text"
             className={DISABLED_LOOK}
-            disabled={readSent === readFor}
+            disabled={readDone}
             focusableWhenDisabled
             onClick={markRead}
           >

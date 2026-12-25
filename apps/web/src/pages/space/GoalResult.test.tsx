@@ -495,6 +495,14 @@ it("drops an open that lands after the permission was revoked", async () => {
   expect(pageText()).toBe("");
   expect(buttons()).toEqual([]);
   expect(container.innerHTML).toBe("");
+
+  // Access restored: the viewer can open again under a fresh authorization.
+  await show(<GoalResult {...props({ openResult })} />);
+  expect(disabled(button("Open"))).toBe(false);
+  openResult.mockResolvedValueOnce({ content: "报价第 2 版正文（再授权）" });
+  await click(button("Open"));
+  expect(openResult).toHaveBeenCalledTimes(2);
+  expect(previews()).toEqual(["报价第 2 版正文（再授权）"]);
 });
 
 it("replaces the preview with a newer result version", async () => {
@@ -646,6 +654,51 @@ it("keeps nothing from another account, even for the same goal", async () => {
   await show(<GoalResult {...theirs} />);
   expect(previews()).toEqual([]);
   expect(shownWords()).not.toContain(VIEWER);
+
+  // The second account's read is spent on its own; the first account's commands stay spent
+  // when the window returns to it.
+  await click(button("Mark as read"));
+  expect(onMarkRead).toHaveBeenCalledTimes(2);
+  await show(<GoalResult {...mine} />);
+  expect(disabled(button("Check"))).toBe(true);
+  expect(disabled(button("Mark as read"))).toBe(true);
+  await click(button("Check"));
+  await click(button("Mark as read"));
+  expect(onReview).toHaveBeenCalledTimes(2);
+  expect(onMarkRead).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a scope spent across goals and a revoked read", async () => {
+  const { openResult, onReview, onMarkRead } = spies();
+  const shared = { openResult, onReview, onMarkRead };
+  const other = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+  const mine = props(shared);
+  await show(<GoalResult {...mine} />);
+  await click(button("Check"));
+  await click(button("Mark as read"));
+  expect(onReview).toHaveBeenCalledTimes(1);
+  expect(onMarkRead).toHaveBeenCalledTimes(1);
+
+  // Another goal is offered its own commands, spent on its own.
+  await show(<GoalResult {...props(shared, stored({ id: other }))} />);
+  expect(disabled(button("Check"))).toBe(false);
+  expect(disabled(button("Mark as read"))).toBe(false);
+  await click(button("Mark as read"));
+  expect(onMarkRead).toHaveBeenCalledTimes(2);
+
+  // Coming back, or reading the goal as revoked and back, does not offer them again.
+  await show(<GoalResult {...mine} />);
+  expect(disabled(button("Check"))).toBe(true);
+  expect(disabled(button("Mark as read"))).toBe(true);
+  await click(button("Check"));
+  await click(button("Mark as read"));
+  expect(onReview).toHaveBeenCalledTimes(1);
+  expect(onMarkRead).toHaveBeenCalledTimes(2);
+  await show(<GoalResult {...props({ ...shared, view: NOT_FOUND })} />);
+  expect(container.innerHTML).toBe("");
+  await show(<GoalResult {...mine} />);
+  expect(disabled(button("Check"))).toBe(true);
+  expect(disabled(button("Mark as read"))).toBe(true);
 });
 
 it("checks the action that is unknown among other waits, and nothing a bad projection cannot name", async () => {
@@ -673,12 +726,30 @@ it("checks the action that is unknown among other waits, and nothing a bad proje
   await click(button("Check"));
   expect(onReview.mock.calls[1]![0]).toMatchObject({ actionId: ACTION, resolution: "query" });
 
+  // An approval waiting ahead of the unknown action is not the one the check names.
+  const approval = {
+    kind: "approval" as const,
+    actionId: "action-approval-1",
+    runId: "run-1",
+    messageId: "message-1",
+    approvalVersion: "2",
+    previewDigest: "digest-1",
+    expiresAt: "2026-12-26T00:00:00Z",
+    preview: "Send the quote",
+  };
+  const approved = stored({
+    waiting: [approval, { kind: "uncertain", actionId: ACTION, lastEvidence: null }],
+  });
+  await reopen(<GoalResult {...props(shared, approved)} />);
+  await click(button("Check"));
+  expect(onReview.mock.calls[2]![0]).toMatchObject({ actionId: ACTION, resolution: "query" });
+
   // A projection that cannot name a valid command sends none and breaks nothing on screen.
   const broken = { ...props(shared).view, id: "not-a-uuid" } as GoalView;
   await show(<GoalResult {...props({ ...shared, view: broken })} />);
   await click(button("Check"));
   await click(button("Mark as read"));
-  expect(onReview).toHaveBeenCalledTimes(2);
+  expect(onReview).toHaveBeenCalledTimes(3);
   expect(onMarkRead).not.toHaveBeenCalled();
   expect(labels()).toEqual(["Open", "Check", "Mark as read"]);
 });
@@ -735,6 +806,12 @@ it("names each delivery as its recipient reads it, or not at all", async () => {
     [null, null],
   ];
   for (const [delivery, label] of states) expect(deliveryStatusLabel(delivery)).toBe(label);
+
+  // A delivery that asks nothing of the recipient leaves out the status line.
+  const silent = stored({ delivery: "silent", waiting: [] });
+  await show(<GoalResult {...props({ openResult, onReview, onMarkRead }, silent)} />);
+  expect(paragraphs()).toEqual([]);
+  expect(labels()).toEqual(["Open", "Mark as read"]);
 
   // The server says what is proven: a receipt for an older version leaves the check open.
   const stale = stored({
