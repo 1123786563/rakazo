@@ -379,6 +379,23 @@ describe("evaluateMemory on the archived retrieval sample", () => {
     expect(stale.passed).toBe(false);
   });
 
+  it("does not pass a cohort whose right answers arrive with an unauthorized hit", async () => {
+    const noisy = await evaluateMemory({ cutoff: 5, authorized, cases: [cases[0]!] }, () => [
+      { document: "paper", revision: 2, page: 1, line: "打印纸张改用 B5。" },
+      { document: "paper", revision: 1, page: 1, line: "打印纸张选 A4，纸张尺寸 A4。" },
+    ]);
+
+    expect(noisy.cohorts.direct).toEqual({
+      cases: 1,
+      met: 1,
+      top1: 1,
+      top5: 1,
+      refused: 0,
+      unauthorized: 1,
+      passed: false,
+    });
+  });
+
   it("stops counting a hit past the frozen cutoff", async () => {
     const six = await evaluateMemory(
       {
