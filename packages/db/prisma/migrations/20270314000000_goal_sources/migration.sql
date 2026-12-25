@@ -42,11 +42,17 @@ END $$;
 -- The connection of a source lies in the Space of its goal. A foreign key cannot say that: it
 -- joins two tables, and it would stop a member's connections from being deleted while a goal
 -- names one. So two triggers hold it, as the binding trigger on goals holds the chat of its
--- owner: one where a source is bound, one where a bound connection would move. Binding holds a
--- shared lock on the connection, so the two cannot pass each other: a move in flight makes the
--- binding wait and then read the new Space, and a binding in flight makes the move wait and
--- then see it. Only a system context or the table owner reaches either write.
-CREATE FUNCTION goal_source_connection_in_space() RETURNS trigger LANGUAGE plpgsql AS $$
+-- owner: one where a source is bound, one where a connection would come to stand in another
+-- Space under an id that a source names, by moving, by being renamed onto that id or by being
+-- created with it. Binding holds a shared lock on the connection, so the two cannot pass each
+-- other: a move in flight makes the binding wait and then read the new Space, and a binding in
+-- flight makes the move wait and then see it.
+-- Both run as the owner and search only the system catalogs, then the temporary schema. A
+-- trigger sees what its caller may read, and the policies on connections let a member turn a
+-- connection of her Space into one of the whole organization and then into a connection of any
+-- Space of hers, so a member who cannot read the goal would find no binding in her way.
+CREATE FUNCTION goal_source_connection_in_space() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM 1 FROM public.connections c WHERE c."id" = NEW."bindingRef" FOR SHARE;
   IF NOT EXISTS (
@@ -65,20 +71,25 @@ CREATE TRIGGER goal_source_connection_in_space
   BEFORE INSERT OR UPDATE OF "goalId", "bindingRef" ON "goal_sources"
   FOR EACH ROW EXECUTE FUNCTION goal_source_connection_in_space();
 
-CREATE FUNCTION bound_connection_keeps_space() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION bound_connection_keeps_space() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF NEW."spaceId" IS DISTINCT FROM OLD."spaceId" AND EXISTS (
+  IF EXISTS (
     SELECT 1
     FROM public.goal_sources s
     JOIN public.goals g ON g."id" = s."goalId"
     WHERE s."bindingRef" = NEW."id" AND g."spaceId" IS DISTINCT FROM NEW."spaceId"
   ) THEN
-    RAISE EXCEPTION 'A connection bound to a goal cannot change its Space'
+    RAISE EXCEPTION 'A connection bound to a goal must be in the Space of that goal'
       USING ERRCODE = '23503';
   END IF;
   RETURN NEW;
 END;
 $$;
 CREATE TRIGGER bound_connection_keeps_space
-  BEFORE UPDATE OF "spaceId" ON "connections"
+  BEFORE INSERT OR UPDATE OF "id", "spaceId" ON "connections"
   FOR EACH ROW EXECUTE FUNCTION bound_connection_keeps_space();
+
+-- Trigger functions only run from their triggers, which do not check EXECUTE.
+REVOKE EXECUTE ON FUNCTION goal_source_connection_in_space() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION bound_connection_keeps_space() FROM PUBLIC;

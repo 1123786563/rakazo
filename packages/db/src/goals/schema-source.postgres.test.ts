@@ -189,6 +189,11 @@ describePostgres("goal sources (PostgreSQL)", () => {
         select: { spaceId: true },
       }),
     );
+  // A connection of the whole organization belongs to no Space. The policies on connections let
+  // a member turn one of her Space into it, and from there bring it into any Space of hers.
+  const widen = (client: PrismaClient, connectionId: string) => client.$executeRaw`
+    UPDATE "connections" SET "spaceId" = NULL, "userId" = NULL, "organizationId" = ${organization}
+    WHERE "id" = ${connectionId}`;
   // A raw statement reports a refusal as its SQLSTATE under the driver error.
   const moveRefused = (error: unknown) => {
     const raw = error as {
@@ -197,7 +202,7 @@ describePostgres("goal sources (PostgreSQL)", () => {
     };
     return (
       raw.meta?.driverAdapterError?.cause?.originalCode === "23503" &&
-      /bound to a goal cannot change its Space/.test(raw.message ?? "")
+      /bound to a goal must be in the Space of that goal/.test(raw.message ?? "")
     );
   };
   // Whether a statement is still waiting to end, be that well or badly.
@@ -454,10 +459,94 @@ describePostgres("goal sources (PostgreSQL)", () => {
     await expect(move(shared)).rejects.toSatisfy(moveRefused);
     expect(await spaceOf(shared)).toEqual({ spaceId: space });
     expect(await cursor(firstGoal, "feed")).toEqual(first);
+    // A connection of the whole organization is in no Space at all, which is just as far.
+    await expect(runAsSystem(reason, () => widen(owner.prisma, shared))).rejects.toSatisfy(
+      moveRefused,
+    );
+    // The request login in a system context writes the way the product does.
+    await expect(
+      runAsSystem(reason, () =>
+        prisma.connection.update({
+          where: { id: shared },
+          data: { spaceId: null, userId: null, organizationId: organization },
+        }),
+      ),
+    ).rejects.toSatisfy(isForeignKeyViolation);
+    expect(await spaceOf(shared)).toEqual({ spaceId: space });
     // A connection that no source names may move.
     const loose = (await addConnection(space, "Loose")).id;
     await move(loose);
     expect(await spaceOf(loose)).toEqual({ spaceId: otherSpace });
+  });
+
+  it("keeps a bound connection in its Space for a member who cannot read the goal", async () => {
+    // Ada owns a connection that only a goal of Bea names. Neither Ada nor a third member can
+    // read that goal, so to their own eyes the connection has no binding.
+    const hidden = (await addConnection(space, "Hidden")).id;
+    const loose = (await addConnection(space, "Unbound")).id;
+    const cara = await addMembership(await addMember("cara"), home);
+    await system.goal.create({ data: goalFor(bea, goal("bea-hidden")) });
+    await system.goalSource.create({
+      data: binding(goal("bea-hidden"), "hidden", { bindingRef: hidden }),
+    });
+
+    // The policies alone let a member do this much.
+    await expect(runAsTenant(as(cara), () => widen(prisma, loose))).resolves.toBe(1);
+    expect(await spaceOf(loose)).toEqual({ spaceId: null });
+    // Whoever asks, and whatever she may read, the bound connection stays.
+    for (const member of [ada, bea, cara]) {
+      await expect(
+        runAsTenant(as(member), () => widen(prisma, hidden)),
+        member.userId,
+      ).rejects.toSatisfy(moveRefused);
+    }
+    expect(await spaceOf(hidden)).toEqual({ spaceId: space });
+  });
+
+  it("refuses a connection that takes the id of one a source names into another Space", async () => {
+    // A member may delete her connection while a goal reads it, and the source stays. Taking the
+    // id back in another Space would move that binding without a move.
+    const taken = (await addConnection(space, "Taken")).id;
+    await system.goalSource.create({ data: binding(secondGoal, "taken", { bindingRef: taken }) });
+    const connection = (id: string, spaceId: string | null) => ({
+      id,
+      spaceId,
+      userId: spaceId === null ? null : ada.userId,
+      organizationId: spaceId === null ? organization : null,
+      connectorId: "mail",
+      provider: "imap",
+      displayName: "Taken back",
+      status: "connected",
+    });
+    const away = { spaceId: otherSpace, userId: ada.userId };
+
+    await runAsTenant(as(ada), () => prisma.connection.delete({ where: { id: taken } }));
+    expect(await cursor(secondGoal, "taken")).toMatchObject({ bindingRef: taken });
+    // For another Space of hers, or for the whole organization.
+    for (const spaceId of [otherSpace, null]) {
+      await expect(
+        runAsTenant(away, () => prisma.connection.create({ data: connection(taken, spaceId) })),
+        spaceId ?? "organization",
+      ).rejects.toSatisfy(isForeignKeyViolation);
+    }
+    expect(await spaceOf(taken)).toBeNull();
+    // A rename onto the id is the same by another statement.
+    const there = (await addConnection(otherSpace, "Elsewhere too")).id;
+    await expect(
+      runAsTenant(away, () =>
+        prisma.connection.update({ where: { id: there }, data: { id: taken } }),
+      ),
+    ).rejects.toSatisfy(isForeignKeyViolation);
+    expect(await spaceOf(there)).toEqual({ spaceId: otherSpace });
+    // The table owner is held to it too.
+    await expect(
+      runAsSystem(reason, () =>
+        owner.prisma.connection.create({ data: connection(taken, otherSpace) }),
+      ),
+    ).rejects.toSatisfy(isForeignKeyViolation);
+    // In the Space of the goal it is only the same connection again.
+    await system.connection.create({ data: connection(taken, space) });
+    expect(await spaceOf(taken)).toEqual({ spaceId: space });
   });
 
   it("keeps the mode, the epoch and the cursor version within their bounds", async () => {
@@ -540,6 +629,15 @@ describePostgres("goal sources (PostgreSQL)", () => {
     ).resolves.toEqual({ count: 0 });
     await expect(
       runAsTenant(as(ada), () => prisma.goalSource.create({ data: binding(firstGoal, "hers") })),
+    ).rejects.toThrow(/violates row-level security/);
+    // A binding that is sound, only in a Space she is not speaking from, is stopped by the policy
+    // alone and told so: the Space rule speaks only for a real mismatch, whatever she may read.
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalSource.create({
+          data: binding(farGoal, "elsewhere", { bindingRef: faraway }),
+        }),
+      ),
     ).rejects.toThrow(/violates row-level security/);
     // An upsert that finds the row still has no row it may update.
     await expect(
