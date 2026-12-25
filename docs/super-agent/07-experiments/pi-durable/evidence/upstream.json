@@ -1,0 +1,1291 @@
+{
+  "tag": "v1.11.0",
+  "archive": "07f66fd63c6beeb0a47fcec056b04a7bc925784fd7dbb1e816703f24795246fb",
+  "runner": "vitest@4.1.12",
+  "node": "v26.15.1",
+  "sources": {
+    "README.md": "9fdad6ae9ba4db81dec2277ad4b94053e39cfccb44bdfb65707b1171e13903be",
+    "src/harness/harness.ts": "d887e2c590bccfb8f6a7eb08b0733f3ad01e9c31c7cec9bbb0ef534e70df4cfb",
+    "src/harness/submissions.ts": "8a44f268c9822f943f146ab83947e9a7150da80a92eb133021cf76a77ba270d9",
+    "src/harness/generation.ts": "20fd3ddd281d10895bce13cefc3fc0cdd06ffffde6ef88d3b0ff32928176da8f",
+    "src/harness/tool.ts": "3a649b4794b8c9d3bee233b1cc8bc5e4b837f87d7fbe9dabbb0b55165505abf3",
+    "src/harness/scheduler.ts": "6887905d0e55e5b70cd209817fda8a630760bde7a82346d4c2a77a2100184309",
+    "src/harness/task-graph.ts": "d66ce88240032659cbcc5d811575804e64d1ee80c5e92f45dd11981d3433214c",
+    "src/harness/parks.ts": "7ef0970a3a894034c5ac029174080641649a6fc1ccc623952a02e60c27536605",
+    "src/harness/run-ends.ts": "f789db3ea4d56dcf89d5ec831d7ec696dd8f8f5c8538d1effbcdc991ac46db82",
+    "src/session/session.ts": "0b61d56a164a9a62ff603e53c2f076217027161a350f694c8d3f6f34654bfbbc",
+    "src/session/writer.ts": "7c7615391fa4d9236cd1e2af446b134a2d97056e0c97d2780a6a4b2d334d6d0d",
+    "src/codemode/codemode.ts": "8cff40ddab13932aec08050e5942ec786df8ccdea999044a3f0b4a60a3591ad7",
+    "src/codemode/deadline.ts": "d30d57c8d01b16fa35114c2598fb43ddad93991f50d072bacc317b9da35d341c",
+    "src/storage/sqlite/node.ts": "a71180a69e8d9225ccdba50f8eb7e908a3454b6b537657ba18a964d891f29e1c",
+    "src/storage/store/storage.ts": "86f3bd7c52858b96434c52ccb9af9fc13cac6b62c6428e956f461a58e4541849"
+  },
+  "files": [
+    {
+      "file": "codemode-park-deadline.test.ts",
+      "sha256": "7c3e5e43d363124767523b3500bed8d100cce201102f09b89db83d71d9905f7a",
+      "tests": [
+        {
+          "name": "a timed script that parks parks with a deadline task at its original deadline; an answer ends the script and disarms it",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks parks again on the same deadline task, never moving the deadline",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks ends at its deadline while parked: the timeout, its parked calls aborted without running, no VM",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks ends at its deadline when it passed while no process ran, after a restart",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks ends at its deadline when an answer comes in the same tick: the deadline is checked first",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks times out in its VM after a wake, with the time left of its original deadline, and disarms the timer",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks disarms its deadline when the script ends with an error, a denial, or a divergence",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks is aborted with the call by a Stop while parked, during the replay, and before the park is stored",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script that parks starts no VM when a registry change or an open asks the parked calls' gates again",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script's outcome disarms its deadline task also when the deadline definition is not installed at the outcome",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script's outcome lists the calls it made when it times out while parked: their effects stay, the open one cancelled",
+          "status": "passed"
+        },
+        {
+          "name": "a timed-out script's listed calls and their subjects keeps each listed call's subject from its stored result, none for one stored before subjects existed",
+          "status": "passed"
+        },
+        {
+          "name": "a script's listed call, its request and its subject lists the request as its arguments and the recorded intent as its subject (timed out)",
+          "status": "passed"
+        },
+        {
+          "name": "a script's listed call, its request and its subject lists the request as its arguments and the recorded intent as its subject (answered)",
+          "status": "passed"
+        },
+        {
+          "name": "a timeout while parked, as the script's own failure lists calls that ended at one point: two ended while their keys were read show both, in summary and details",
+          "status": "passed"
+        },
+        {
+          "name": "a timeout while parked, as the script's own failure keeps a cut call's truncation notice and spill path",
+          "status": "passed"
+        },
+        {
+          "name": "a timeout while parked, as the script's own failure notes generated images the script did not show",
+          "status": "passed"
+        },
+        {
+          "name": "a timeout while parked, as the script's own failure reads each failed call's row, not its whole value, out of the transaction",
+          "status": "passed"
+        },
+        {
+          "name": "a timeout while parked, as the script's own failure reads each failed call's row, not its whole text, out of the transaction",
+          "status": "passed"
+        },
+        {
+          "name": "a timeout while parked, as the script's own failure keeps the spill path in details when its own text is cut",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script whose deadline cannot wake it does not park with the code mode tool installed alone, without its deadline task; an untimed one does",
+          "status": "passed"
+        },
+        {
+          "name": "a timed script whose deadline cannot wake it does not park again once its deadline task ended on its own, its VM's deadline still in force",
+          "status": "passed"
+        },
+        {
+          "name": "the deadline task completes at once when disarmed before it ever ran",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "codemode-park-kill.test.ts",
+      "sha256": "838060b32f9ed4b8a10328d5a39af672323b428b7811d170aa978af7e7a4798e",
+      "tests": [
+        {
+          "name": "a parked script and SIGKILL is parked by one process, woken by another killed in its replay, and finished by a third, each effect once",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "codemode-park-restart.test.ts",
+      "sha256": "2895bf1cf9a7b0c8dadd8f8c0664db5035e4e8a6c3c423402f56d0c0ed6a7709",
+      "tests": [
+        {
+          "name": "a parked script after the process died before start persisted: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after start persisted: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before VM fingerprint: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after VM fingerprint: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before first idle acknowledged: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after first idle acknowledged: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before first result journaled: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after first result journaled: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the call's intent: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the call's intent: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before gated call admitted: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after gated call admitted: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before gated call parked: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after gated call parked: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before deadline task created: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after deadline task created: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the call's wait stored: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the call's wait stored: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before answer accepted: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after answer accepted: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before answer consumed: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after answer consumed: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before gated call's intent: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after gated call's intent: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before gated call's result: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after gated call's result: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the call woken: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the call woken: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the woken call's intent: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the woken call's intent: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the answer journaled: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the answer journaled: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before its acknowledgment: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after its acknowledgment: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the second wait stored: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the second wait stored: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the outcome stored, the deadline disarmed: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the outcome stored, the deadline disarmed: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died before the call settled: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after the process died after the call settled: the same result, calls, and effects",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after several deaths, a close, and an unsafe call cut off reattaches its keyed calls after a second and a third death, and gets every answer once",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after several deaths, a close, and an unsafe call cut off is not counted as cut off when the Harness closes while it is parked",
+          "status": "passed"
+        },
+        {
+          "name": "a parked script after several deaths, a close, and an unsafe call cut off gets an unsafe call cut off before its result as interrupted, and never runs it again",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "codemode-park.test.ts",
+      "sha256": "72271b69be13a2170357ac8f4a941df711647d6e3ecc8bd0d85ff9afe98951c2",
+      "tests": [
+        {
+          "name": "the park stops the VM without an outcome, waits on the gated call, and an answer resumes the script by replay",
+          "status": "passed"
+        },
+        {
+          "name": "the park lists every call in the result's details after a park, with the whole span of the parked one",
+          "status": "passed"
+        },
+        {
+          "name": "no park for a script without calls, a fast script, and many fast calls: one VM, no replay, one watch at most",
+          "status": "passed"
+        },
+        {
+          "name": "no park for a script that returns while a gated call it never awaited is outstanding: the call is aborted",
+          "status": "passed"
+        },
+        {
+          "name": "no park for a script that waits on a promise nothing resolves: it fails as stalled",
+          "status": "passed"
+        },
+        {
+          "name": "no park while a call runs beside a parked one, then parks once only parked calls are left",
+          "status": "passed"
+        },
+        {
+          "name": "no park while a global is answered, then parks; the global is journaled, not run again",
+          "status": "passed"
+        },
+        {
+          "name": "no park while a model call waits for its slot: four gated model calls parked, a fifth waiting, keep the script running",
+          "status": "passed"
+        },
+        {
+          "name": "no park while one call runs beside ten parked ones: each check reads the running one first, not every call",
+          "status": "passed"
+        },
+        {
+          "name": "no park while a nested call streams output: its output commits read no task",
+          "status": "passed"
+        },
+        {
+          "name": "timing of the park parks when the gated call parked before its handle reached code mode",
+          "status": "passed"
+        },
+        {
+          "name": "timing of the park parks on a call answered as the park is decided: the wait ends at once and the replay delivers it",
+          "status": "passed"
+        },
+        {
+          "name": "timing of the park parks two scripts of one round each on its own calls, and wakes only the one whose call ended",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls Promise.all answered B then A: a park after B, callbacks B then A, results A then B",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls Promise.race won by B: the script ends, A is aborted without running, and A's late answer is closed",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls Promise.race whose script goes on to await the loser keeps it, and parks on it again",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls Promise.allSettled with one denied: both settle, the denied one never runs",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls Promise.all whose first answer is a denial: the script fails at once and the other call is aborted",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls a callback that starts a third gated call: it parks on the first and the third",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls a nested call that awaits its own gated call keeps the script running; one that parks on it lets it park",
+          "status": "passed"
+        },
+        {
+          "name": "scripts with several calls parks on a call that parks in execute() (a sleep), and a nested call parked at its gates alike",
+          "status": "passed"
+        },
+        {
+          "name": "calls that ended while no VM ran are delivered in the order they ended, B before A, in one batch",
+          "status": "passed"
+        },
+        {
+          "name": "calls that ended while no VM ran that ended at the same time, B answered first, are delivered in call order",
+          "status": "passed"
+        },
+        {
+          "name": "replay after a wake keeps the script's clock, randomness, globals, and store, and publishes store() writes once, on success",
+          "status": "passed"
+        },
+        {
+          "name": "replay after a wake ends with the divergence error, admitting no call, when the journal no longer matches the script",
+          "status": "passed"
+        },
+        {
+          "name": "replay after a wake ends without a VM when the code mode version changed while it was parked, and with one when the sandbox did",
+          "status": "passed"
+        },
+        {
+          "name": "stock: calls the model makes, gated directly (no code mode) a parallel round of two gated calls holds no invocation while they wait, answered B then A",
+          "status": "passed"
+        },
+        {
+          "name": "stock: calls the model makes, gated directly (no code mode) a sequential round of two gated calls holds no invocation while they wait, answered B then A",
+          "status": "passed"
+        },
+        {
+          "name": "parking and the journal waits for the count of a result's drain to be recorded before it parks",
+          "status": "passed"
+        },
+        {
+          "name": "the park decided at one point a global the script starts while the status watch is acquired keeps it running, and runs once",
+          "status": "passed"
+        },
+        {
+          "name": "the park decided at one point a sandbox closed after the call parked, before code mode saw it: no park, the next process resumes the script",
+          "status": "passed"
+        },
+        {
+          "name": "a gate asked again counts as parked (by its slot) parks while an answered call's gates run again, and stays parked when a second gate sleeps",
+          "status": "passed"
+        },
+        {
+          "name": "a gate asked again counts as parked (by its slot) parks while a registry publication asks a parked call's gates again",
+          "status": "passed"
+        },
+        {
+          "name": "a gate asked again counts as parked (by its slot) starts no VM while open asks a parked call's gates again",
+          "status": "passed"
+        },
+        {
+          "name": "a call seen parked that runs again keeps the script running when another call parks: every call is read again before the park",
+          "status": "passed"
+        },
+        {
+          "name": "slots that move finds a call's slot after a removal before it moved it, within one run of the script",
+          "status": "passed"
+        },
+        {
+          "name": "costs and the reattached batch reads which held calls ended at one point: calls that end while the keys are read are one batch",
+          "status": "passed"
+        },
+        {
+          "name": "costs and the reattached batch reads each of 32 calls parking one after another about once, not the parked ones again on every park",
+          "status": "passed"
+        },
+        {
+          "name": "costs and the reattached batch reattaches 32 calls that ended while no VM ran with one key read each, in one batch, in call order",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-cancellation-barrier.test.ts",
+      "sha256": "4ecfb6d2eb98e9b072c558d11b7b22f763ad11a48ee6ef201b53328d4ca66ed2",
+      "tests": [
+        {
+          "name": "work below a cancelled owner does not start its next phase while the cascade that marks it has not committed",
+          "status": "passed"
+        },
+        {
+          "name": "work below a cancelled owner lets a failFast request in the same pass override a restart mark",
+          "status": "passed"
+        },
+        {
+          "name": "work below a cancelled owner upgrades restart marks down the tree when an abort is requested above them",
+          "status": "passed"
+        },
+        {
+          "name": "work below a cancelled owner marks a flagged task that holds its outcome, aborting its owned work, and keeps the outcome",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-generation-recovery.test.ts",
+      "sha256": "b8a51163975ff3d16147fecd3b488b3fdbf62b876e1c364e96564743e9ff1f7c",
+      "tests": [
+        {
+          "name": "generation recovery reruns preparation interrupted before its commit",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery resends a request interrupted before any partial without repeating preparation",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery converts a committed partial into an aborted entry and resends the same messages",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery resumes a retry backoff after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery sleeps again for a retry stored as a running phase by an earlier version",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery resumes polling a deferred response after reopen",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery polls a checkpoint stored without a thinking level and records none",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery fails no_model when the pinned model is gone after reopen, in request and in poll",
+          "status": "passed"
+        },
+        {
+          "name": "generation recovery runs a print-style turn and reads the durable answer after reopen",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-nested-tools-restart.test.ts",
+      "sha256": "d7fde5c0423cb5f2339ad056ecdc629db37d897c7c5f0e6d7e2133ba7332e843",
+      "tests": [
+        {
+          "name": "nested tool calls across a restart abandons a replay-unsafe caller's unfinished nested calls before they run again",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart abandons the work an abandoned nested call owns, which never runs a phase again",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart keeps an abandoned task whose definition is missing waiting until it is installed, then runs its abort",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart orphans an abandoned task whose definition is missing once an abort is requested",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart marks nothing when the reopened Harness never starts scheduling",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart lets a replay-safe caller's unfinished nested calls recover and reattaches to them by key",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart clears the slots of nested calls an earlier attempt finished when the rerun makes none",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart aborts a nested call an earlier attempt of a replay-safe caller left running and the rerun never made again",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart reattaches a replay-safe caller by default and explicit keys, and rejects a rerun that calls differently",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart abandons the child tasks a replay-unsafe tool created and awaited in memory",
+          "status": "passed"
+        },
+        {
+          "name": "nested tool calls across a restart leaves background work under an abandoned nested call running, and settles without it",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-ownership.test.ts",
+      "sha256": "d1ebcb2e1f8a28abcc5008e57d7be16555d668439bb0d43674a619708de9f5a4",
+      "tests": [
+        {
+          "name": "ownership keeps a conversation busy while its owned foreground subtree has live work, holding the completed owner",
+          "status": "passed"
+        },
+        {
+          "name": "ownership holds an owner for work in a conversation its ended child task owns",
+          "status": "passed"
+        },
+        {
+          "name": "ownership cascades through ended tasks into an owned background subtree when aborting across background",
+          "status": "passed"
+        },
+        {
+          "name": "ownership keeps ownership queries off finished subtrees",
+          "status": "passed"
+        },
+        {
+          "name": "ownership tracks ownership chains deeper than the call stack",
+          "status": "passed"
+        },
+        {
+          "name": "ownership holds an owner for work a commit creates below ended tasks loaded from storage",
+          "status": "passed"
+        },
+        {
+          "name": "ownership holds an owner for work created later below ended tasks, without a reopen",
+          "status": "passed"
+        },
+        {
+          "name": "ownership aborts work below 2 ended tasks with their live owner, which waits for it",
+          "status": "passed"
+        },
+        {
+          "name": "ownership keeps the root busy and aborts with it work below 2 ended tasks",
+          "status": "passed"
+        },
+        {
+          "name": "ownership aborts work below 5 ended tasks with their live owner, which waits for it",
+          "status": "passed"
+        },
+        {
+          "name": "ownership keeps the root busy and aborts with it work below 5 ended tasks",
+          "status": "passed"
+        },
+        {
+          "name": "ownership reaches work below ended tasks across two owned conversations",
+          "status": "passed"
+        },
+        {
+          "name": "ownership frees an owner that completes once the last work below ended tasks ends after a background task there",
+          "status": "passed"
+        },
+        {
+          "name": "ownership frees an owner that is aborted once the last work below ended tasks ends after a background task there",
+          "status": "passed"
+        },
+        {
+          "name": "ownership finalizes many held siblings that end together in one pass",
+          "status": "passed"
+        },
+        {
+          "name": "ownership rejects a conversation created in the commit that ends its owner task",
+          "status": "passed"
+        },
+        {
+          "name": "ownership stops idle traversal at a background owner",
+          "status": "passed"
+        },
+        {
+          "name": "ownership cascades an abort mark to the owned foreground subtree and withdraws its queued inputs",
+          "status": "passed"
+        },
+        {
+          "name": "ownership cascades a failed owner but not a completed one",
+          "status": "passed"
+        },
+        {
+          "name": "ownership aborts a background task directly with its ordinary subtree",
+          "status": "passed"
+        },
+        {
+          "name": "ownership aborts a conversation: queued inputs withdrawn, writes kept, foreground work aborted, background kept",
+          "status": "passed"
+        },
+        {
+          "name": "ownership aborts work created below a held failed owner, but not below a terminal one",
+          "status": "passed"
+        },
+        {
+          "name": "ownership withdraws queued inputs below the aborted task but keeps its own conversation's queue and queued writes",
+          "status": "passed"
+        },
+        {
+          "name": "ownership keeps a nested background owner's subtree when its cancelled background owner is aborted",
+          "status": "passed"
+        },
+        {
+          "name": "ownership decides idle after reopen from owner edges it has to load first",
+          "status": "passed"
+        },
+        {
+          "name": "ownership derives marks a crash left unapplied below a held failed owner at open",
+          "status": "passed"
+        },
+        {
+          "name": "ownership derives marks a crash left unapplied below an abort-marked owner at open",
+          "status": "passed"
+        },
+        {
+          "name": "ownership withdraws an input queued below a held failed owner after its cascade",
+          "status": "passed"
+        },
+        {
+          "name": "ownership marks work admitted after reopen below a cancelled owner whose edge was not loaded",
+          "status": "passed"
+        },
+        {
+          "name": "ownership cascades from an owner the scheduler orphans",
+          "status": "passed"
+        },
+        {
+          "name": "ownership cancels only the caller's wait, never the shared work",
+          "status": "passed"
+        },
+        {
+          "name": "ownership aborts a waiting child whose awaited task completes in the commit that marks its owner",
+          "status": "passed"
+        },
+        {
+          "name": "ownership applies marks found through an edge loaded after reopen once a failed cascade commit is reopened",
+          "status": "passed"
+        },
+        {
+          "name": "ownership fails the Harness on a failed cascade commit, and reopening applies the cascade",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors gives a tool an invocation-bound handle whose submissions stay durable after the call ends",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors runs a handle operation queued behind the abort mark before the mark's publication, and the cascade aborts it",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors aborts a subagent run with its parent's conversation, rejecting the waiting tool",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors lets a running tool abort its owned child and continue",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors aborts the children of a tool call that throws or is interrupted, while the run continues",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors reruns a replay-safe subagent tool after a restart with the same child and submission",
+          "status": "passed"
+        },
+        {
+          "name": "owned conversations from tools and supervisors lets a background supervisor resubmit after a restart without submitting twice",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-restart-failure.test.ts",
+      "sha256": "44127a6fde81dfba82f63f221f39c81854a15885f8dd456be23d2fe1ca85205b",
+      "tests": [
+        {
+          "name": "a generation interrupted while the model answers (#11139) charges the attempt: keeps the partial, waits for the retry backoff, and answers on the next attempt",
+          "status": "passed"
+        },
+        {
+          "name": "a generation interrupted while the model answers (#11139) sleeps the backoff of `settings.retry` before the next attempt",
+          "status": "passed"
+        },
+        {
+          "name": "a generation interrupted while the model answers (#11139) ends the run interrupted once no retry is left, keeping every partial",
+          "status": "passed"
+        },
+        {
+          "name": "a generation interrupted while the model answers (#11139) ends the run at once when retries are disabled",
+          "status": "passed"
+        },
+        {
+          "name": "a generation interrupted while the model answers (#11139) resends after a clean close: a close is not a crash",
+          "status": "passed"
+        },
+        {
+          "name": "a generation interrupted while the model answers (#11139) does not charge a generation that sleeps in a retry or waits for its tools",
+          "status": "passed"
+        },
+        {
+          "name": "a generation interrupted while the model answers (#11139) ends a run whose generation is cut off restartLimit times outside a request",
+          "status": "passed"
+        },
+        {
+          "name": "other tasks cut off restartLimit times in a row (#11139) ends a tool call with an error result instead of running it again",
+          "status": "passed"
+        },
+        {
+          "name": "other tasks cut off restartLimit times in a row (#11139) fails a compaction into compactionFailure",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) charges a crash during a poll's fetch, then polls the same deferred response again",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) cancels the deferred response when a crash during its poll ends the run",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) charges an interrupted poll even when the clock moved backwards",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) charges a request once when a crash is followed by a clean close before the charge",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) ends a run restart_limit when charging the interrupted request keeps being cut off",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) drops the partial past the limit, where converting it may be what keeps failing",
+          "status": "passed"
+        },
+        {
+          "name": "crash edges (#11139) ends a run someone aborted as aborted when its abort handler is cut off restartLimit times",
+          "status": "passed"
+        },
+        {
+          "name": "reports of work crashes ended (#11139) reports task_interrupted for a run that ends interrupted and for a task that ends at the limit",
+          "status": "passed"
+        },
+        {
+          "name": "the restart limit on the normal path (#11139) resolves the settings no more often than before: only a task that was cut off reads the limit",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-signals.test.ts",
+      "sha256": "7ade9e157f55589b59a1cc2c2ccd3eba10ac3d73f9ed7d804bacaaae5f36852b",
+      "tests": [
+        {
+          "name": "defineSignal rejects names with a slash, bad versions, non-JSON schemas, and empty keys",
+          "status": "passed"
+        },
+        {
+          "name": "delivery answers not_found, invalid, delivered, duplicate, and closed",
+          "status": "passed"
+        },
+        {
+          "name": "delivery answers closed for an abort-marked task",
+          "status": "passed"
+        },
+        {
+          "name": "delivery decides deliveries started together in one commit against each other",
+          "status": "passed"
+        },
+        {
+          "name": "delivery reads the task, so it throws ReadAfterWrite after a table write",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals keeps a value delivered before the sleep, which then wakes at once",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals holds no invocation while it waits, and wakes on the first listed key holding a value",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals expires its keys at the deadline, so a late delivery is closed",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals answers a delivery after the deadline closed and expires the key, before the sleep is reserved",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals rejects a sleep on a key that already woke a wait, and one without until or signals",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals wakes on the first listed key in order, and keeps the other key's value for a later sleep",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals rejects a sleep on a key that expired",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals ends a sleep on signals at once when aborted",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals throws on reading a value of a newer version, or of an older one without migrate",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals migrates a value stored by an older version when it is read",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping on signals composes a signal with the task's own state change in one commit",
+          "status": "passed"
+        },
+        {
+          "name": "waits with policy any resumes once one task in on is terminal, with the ended ones as its wake",
+          "status": "passed"
+        },
+        {
+          "name": "waits with policy any is active in wake() once a task in on is terminal, not while all are live",
+          "status": "passed"
+        },
+        {
+          "name": "wakes keeps a sleep on signals asleep across reopen, active once a value is delivered",
+          "status": "passed"
+        },
+        {
+          "name": "wakes counts no progress for a woken task that commits its checkpoint again",
+          "status": "passed"
+        },
+        {
+          "name": "wakes keeps the wake through a commit of the same checkpoint and a reopen, and drops it with the next checkpoint",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-sleep.test.ts",
+      "sha256": "9f3e962ee464908dd48e28267a8bf6801d8d1fabded1879bd79b8bf52821ff0c",
+      "tests": [
+        {
+          "name": "sleeping tasks sleeps without an invocation and resumes at its checkpoint once due",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks keeps a sleep across reopen",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks resumes a due sleep with its timer without onWake, with background timers declined",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks runs a due sleep at any scheduling pass, before its timer fires",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks disarms the sleep timer when the sleep is aborted and when the Harness closes",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks disarms an invocation's timers when it ends, and a late fire runs nothing",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks arms no timer for sleeps with onWake",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks arms a foreground timer the host declines with setTimeout, reporting it once",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks counts neither a wait on a sleeping task nor an outcome held over one as active",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks runs the abort handler of a sleeping task without waiting for its time",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks rejects a sleep until something that is not a time, and a sleep in an abort handler",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks does not count a task without a definition as active",
+          "status": "passed"
+        },
+        {
+          "name": "sleeping tasks reports a throwing onWake and offers the same wake again at the next pass",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-storage-failure.test.ts",
+      "sha256": "f4c1922d9e535d84242bfc35cff145854f4ec2cd134d40df06d56d0d7035a4f7",
+      "tests": [
+        {
+          "name": "a failed Storage call ends everything with the first error: the call, later calls, waits, watches, streams, running tasks",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails it from a read off the Session line, as a context read makes",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call ends Storage calls underway with SessionFailed, and closes once they have settled",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call closes the backend only after a paged read underway, which cannot start another page",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails it when Storage cannot close; an earlier failure stays the cause",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call rejects the Harness's own calls with SessionFailed after a failure",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call ends what a task holds as failed, not as cancelled by its signal",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails it from a failed ID mint",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call does not commit what a callback did after it caught a failed read",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails it for a StorageRequestError from a commit, whose effect is unknown",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails only the call for an invalid request",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails it for a throw in its own commit listeners, which would leave memory behind storage",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call fails it for a storage error during a host close, before the backend closes",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call ends an abort that joins a run ignoring its signal, and a reentrant report finds the Session failed",
+          "status": "passed"
+        },
+        {
+          "name": "a failed Storage call does not fail it for a read its caller cancelled",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors reports a listener or onReport whose promise rejects, without an unhandled rejection",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors reports a throwing commit or close listener and runs the others; the commit stands",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors keeps feeding the other observers of a view when one throws",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors contains a fulfilled thenable that calls only its fulfillment handler",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors contains a rejected promise from another realm",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors reports a throwing watch listener, which ends that watch",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors faults only the task, and ends only the watch, for a thrown value that cannot be formatted",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors reports a throwing clock once, also when the report handler reads the clock again",
+          "status": "passed"
+        },
+        {
+          "name": "listener and report errors keeps working when onReport throws, and falls back to Date.now when the clock throws",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-submissions.test.ts",
+      "sha256": "21aa063f7733cea866476a515124a303711b0dbc9a20a0f118989f2573ae8c11",
+      "tests": [
+        {
+          "name": "submissions appends an idle write and settles it done without a turn",
+          "status": "passed"
+        },
+        {
+          "name": "submissions places idle input, and rejects busy input with whenBusy reject without writing",
+          "status": "passed"
+        },
+        {
+          "name": "submissions deduplicates request IDs per conversation before any write",
+          "status": "passed"
+        },
+        {
+          "name": "submissions reports abort results and looks submissions up by conversation",
+          "status": "passed"
+        },
+        {
+          "name": "submissions cancels only a wait and rejects pending waits on close",
+          "status": "passed"
+        },
+        {
+          "name": "submissions reports no unhandled rejection for a wait cancelled before its result is delivered",
+          "status": "passed"
+        },
+        {
+          "name": "submissions rejects a wait whose submission read spans the start of close",
+          "status": "passed"
+        },
+        {
+          "name": "submissions reacquires a submission after reopen and settles it durably",
+          "status": "passed"
+        },
+        {
+          "name": "submissions enables scheduling when a caller submits or waits",
+          "status": "passed"
+        },
+        {
+          "name": "submissions settles submissions by their current record in the transaction",
+          "status": "passed"
+        },
+        {
+          "name": "submissions appends and reads typed entries through tokens",
+          "status": "passed"
+        },
+        {
+          "name": "submissions resumes a wait only once observeCommits() observers saw the commit that settled it",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-tasks-recovery.test.ts",
+      "sha256": "eef85fe01325a3aaae6e5813a134674f5998f3bcdd9db82d3e1deed696e37550",
+      "tests": [
+        {
+          "name": "task recovery resumes an intent/effect/outcome task interrupted after its intent across close and reopen",
+          "status": "passed"
+        },
+        {
+          "name": "task recovery keeps a task's startedAt across close and reopen and stamps endedAt when it settles",
+          "status": "passed"
+        },
+        {
+          "name": "task recovery resumes abort work after close at every direct-task abort stage",
+          "status": "passed"
+        },
+        {
+          "name": "task crash recovery crash while the mark commit is in storage: the run resumes",
+          "status": "passed"
+        },
+        {
+          "name": "task crash recovery crash after the mark before the run joins: only the abort handler runs",
+          "status": "passed"
+        },
+        {
+          "name": "task crash recovery crash while the abort handler runs: a fresh abort invocation settles the task",
+          "status": "passed"
+        },
+        {
+          "name": "task crash recovery crash while the abort outcome is in storage: the abort handler runs again",
+          "status": "passed"
+        },
+        {
+          "name": "task crash recovery crash after the terminal outcome: nothing runs again",
+          "status": "passed"
+        },
+        {
+          "name": "task crash recovery crash while the reservation commit is in storage: the task is still pending",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks keeps a task with a missing definition pending, and live for idle waits, until registration",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks keeps a task stored by a newer version pending until a fitting definition is registered",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks migrates at reservation, leaves the record unchanged when migration fails, and retries only for a new definition",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks blocks an older record whose newer definition has no migration",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks settles an aborted blocked task as orphaned and retires its documents",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks orphans a marked task whose definition disappeared while its run was active",
+          "status": "passed"
+        },
+        {
+          "name": "blocked tasks orphans a reopened abort-marked task without a definition once scheduling resumes",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover hands over at the next phase boundary to a same-version replacement without overlap",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover keeps the memos across a handover",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover hands over to a newer version with a migration",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover hands over to a newer version whose migration fails and leaves the task blocked",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover keeps running under the old definition when the replacement is missing or cannot take the task",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover reports a replacement older than the running task as `task_too_old` and keeps the old definition",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover rejects a runtime commit of the old invocation queued behind its handover commit",
+          "status": "passed"
+        },
+        {
+          "name": "definition handover preserves an abort mark that races the handover commit; the new definition aborts",
+          "status": "passed"
+        },
+        {
+          "name": "Harness open releases its registry subscription and closes the Session when open fails",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "harness-tools-recovery.test.ts",
+      "sha256": "73a8fc473b398463c50dbba0a9efc0cf1f251a37a0a0b7c6f40dc7978e48d230",
+      "tests": [
+        {
+          "name": "tool recovery answers an unsafe tool interrupted after intent with its durable partial output",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery reruns a safe tool whose running slot a crash after its intent lost, or a sibling stored, and shows it running",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery reruns a tool only when both the stored and the current replay policy are safe",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery reruns a safe tool with the environment of the conversation's cwd at rerun, and not once it is deselected",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery reruns beforeTool when interrupted before intent, and executes once",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery reruns the generation tools phase interrupted before its commit",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery answers an aborted tool with its partial output and continues the run",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery lets context derivation answer a faulted tool and continues the run",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery answers a real bash command interrupted by close and reopen, then finishes the run",
+          "status": "passed"
+        },
+        {
+          "name": "tool recovery clears the interrupted attempt's progress before a safe rerun",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

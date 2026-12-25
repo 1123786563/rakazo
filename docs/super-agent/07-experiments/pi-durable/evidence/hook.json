@@ -1,0 +1,76 @@
+{
+  "trials": [
+    {
+      "mode": "control",
+      "round": 1,
+      "hooks": 1,
+      "models": 1,
+      "bodies": 0,
+      "posts": 1,
+      "effects": 1,
+      "keys": 1,
+      "lookups": 0,
+      "trace": ["model", "hook.answer", "post", "status.done", "status.done"]
+    },
+    {
+      "mode": "interrupt",
+      "round": 1,
+      "hooks": 1,
+      "models": 1,
+      "bodies": 0,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["model", "hook.answer", "status.done"]
+    },
+    {
+      "mode": "control",
+      "round": 2,
+      "hooks": 1,
+      "models": 1,
+      "bodies": 0,
+      "posts": 1,
+      "effects": 1,
+      "keys": 1,
+      "lookups": 0,
+      "trace": ["model", "hook.answer", "post", "status.done", "status.done"]
+    },
+    {
+      "mode": "interrupt",
+      "round": 2,
+      "hooks": 1,
+      "models": 1,
+      "bodies": 0,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["model", "hook.answer", "status.done"]
+    },
+    {
+      "mode": "control",
+      "round": 3,
+      "hooks": 1,
+      "models": 1,
+      "bodies": 0,
+      "posts": 1,
+      "effects": 1,
+      "keys": 1,
+      "lookups": 0,
+      "trace": ["model", "hook.answer", "post", "status.done", "status.done"]
+    },
+    {
+      "mode": "interrupt",
+      "round": 3,
+      "hooks": 1,
+      "models": 1,
+      "bodies": 0,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["model", "hook.answer", "status.done"]
+    }
+  ]
+}

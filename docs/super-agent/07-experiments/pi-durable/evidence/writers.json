@@ -1,0 +1,82 @@
+{
+  "trials": [
+    {
+      "round": 1,
+      "secondary": "viewer",
+      "code": 0,
+      "signal": null,
+      "models": 0,
+      "bodies": 1,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["body.primary", "readonly.blocked", "done.primary"]
+    },
+    {
+      "round": 1,
+      "secondary": "writer",
+      "code": null,
+      "signal": "SIGKILL",
+      "models": 0,
+      "bodies": 2,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["body.primary", "body.writer", "done.writer"]
+    },
+    {
+      "round": 2,
+      "secondary": "viewer",
+      "code": 0,
+      "signal": null,
+      "models": 0,
+      "bodies": 1,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["body.primary", "readonly.blocked", "done.primary"]
+    },
+    {
+      "round": 2,
+      "secondary": "writer",
+      "code": null,
+      "signal": "SIGKILL",
+      "models": 0,
+      "bodies": 2,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["body.primary", "body.writer", "done.writer"]
+    },
+    {
+      "round": 3,
+      "secondary": "viewer",
+      "code": 0,
+      "signal": null,
+      "models": 0,
+      "bodies": 1,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["body.primary", "readonly.blocked", "done.primary"]
+    },
+    {
+      "round": 3,
+      "secondary": "writer",
+      "code": null,
+      "signal": "SIGKILL",
+      "models": 0,
+      "bodies": 2,
+      "posts": 0,
+      "effects": 0,
+      "keys": 0,
+      "lookups": 0,
+      "trace": ["body.primary", "body.writer", "done.writer"]
+    }
+  ]
+}
