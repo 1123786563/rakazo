@@ -19,7 +19,7 @@ export type GoalRuntimeOutcome = (typeof OUTCOMES)[GoalRuntimeStage][number];
 
 type StageFact<S extends GoalRuntimeStage> = `${S}.${(typeof OUTCOMES)[S][number]}`;
 /** A counted fact: stage and result code. These are the only names a counter ever takes. */
-export type GoalRuntimeFact = { [S in GoalRuntimeStage]: StageFact<S> }[GoalRuntimeStage];
+type GoalRuntimeFact = { [S in GoalRuntimeStage]: StageFact<S> }[GoalRuntimeStage];
 
 /**
  * Running totals for every counted fact, zero-filled so a rate keeps its denominator. Version is
