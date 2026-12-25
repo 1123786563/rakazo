@@ -1,4 +1,4 @@
-"""离线核对全量与增量计划、候选反例、归档和派生文件，不会授予生产权限。"""
+"""离线核对只读来源与增量计划、候选反例、归档和派生文件，不会授予生产权限。"""
 from __future__ import annotations
 import argparse,csv,io,shlex,re,json,sys,subprocess
 from collections import Counter,defaultdict
@@ -24,7 +24,10 @@ def fixture(t):
     outcome=record.get('expected_result')
     check(given==t['input_example']and outcome==t['expected_result'],'fixture-content',t['id'])
     check(record['pg_pool']==t['pg_pool'] and record['owner']==record['reviewer']==t['owner'] and record['review_slot']==t['review_slot'],'route',t['id'])
-    if t['test_path'].endswith('.postgres.test.ts'):
+    check(record['scope']==t['scope'],'fixture-scope',t['id'])
+    if t['upstream']:
+        check(record['cmd'] is None and record['reviewCmd'] is None,'read-only',t['id'])
+    elif t['test_path'].endswith('.postgres.test.ts'):
         check(record['cmd']==['node','docs/super-agent/08-planning/agents/integration.mjs',t['owner'],'code',t['test_path']],'database-command',t['id'])
         check(record['reviewCmd']==record['cmd'][:3]+['review',t['test_path']],'review-command',t['id'])
     return t['id']
@@ -51,12 +54,16 @@ def basic(b):
     team=set(b['team'])
     check(team=={f'D{i:02}'for i in range(1,11)},'team')
     fleet=b['agents'];review=fleet['review'];pools=fleet['pools']
-    check(b['version']==4 and fleet['code']==list(b['team'])==[f'D{i:02}' for i in range(1,11)],'code-lanes')
+    check(b['version']==5 and fleet['code']==list(b['team'])==[f'D{i:02}' for i in range(1,11)],'code-lanes')
     check(fleet['isolation']=='database-and-role-per-invocation' and pools==[
         dict(id='PG1',members=fleet['code'][:5],port=5541,container='rakazo-always-on-pg'),
         dict(id='PG2',members=fleet['code'][5:],port=5542,container='rakazo-super-agent-pg2')],'database-pools')
     check(review==dict(spawned_by='owner',mode='async',context='fresh',role='review',access='read-only',
         key=['id','revision','head'],blocking='dependents-and-shared-writes',reuse=False),'review-policy')
+    check(fleet['actors']==dict(zip('ABCDEFGHIJ',fleet['code'])),'actor-aliases')
+    check(set(b['allocation'])==set(b['critical'])=={'increment'},'increment-only')
+    check(b['calendar']['anchor']=='next-workday-after-handoff' and 'start'not in b['calendar']
+          and b['calendar']['handoff_date'] is None and b['calendar']['zone']=='Asia/Shanghai','handoff-calendar')
     ts=b['tasks'];table=ids(ts)
     check(len(ts)==len(table),'duplicate-id')
     check(b['calendar']['capacity']==480 and b['calendar']['review']==15 and b['calendar']['senior_signoff']==15 and b['calendar']['owner_cap']==45,'capacity')
@@ -88,9 +95,16 @@ def basic(b):
     except CycleError as err:raise ValueError('cycle '+str(err))from err
     ancestors=closure(order,deps)
     for k,t in table.items():
+        if t['upstream']:
+            check(not t['parallel'] and all(table[q]['upstream'] for q in t['depends_on']),'upstream-isolation',k)
+        required=sorted({table[q]['upstream'] for q in t['depends_on'] if table[q]['upstream']}) if not t['upstream'] else []
+        check(t['external_inputs']==required,'external-inputs',k)
         check(set(t['depends_on'])==set(t['logical_dependencies'])|set(t['file_dependencies'])and not set(t['logical_dependencies'])&set(t['file_dependencies']),'edge-kind',k)
         check(set(t['blocks'])==set(sons[k])and len(t['blocks'])==len(sons[k]),'reverse-edge',k)
     return table,ancestors
+@cache
+def manifest():
+    return json.loads(subprocess.check_output(['node',HERE/'agents/handoff.mjs','--manifest'],cwd=ROOT))
 def coverage(b,table,anc):
     check(all(b['modules'].values())and set(b['modules'])=={f'K{i:02}'for i in range(1,21)}and {t['module'] for t in table.values() if t['kind']=='implementation'}==set(b['modules']),'modules')
     req,scens,stages=[ids(b[k])for k in ('requirements','scenarios','milestones')]
@@ -100,7 +114,7 @@ def coverage(b,table,anc):
     check(gate=='TASK-3016'and mvp=='TASK-3216'and set(pilot['participants'])=={'D02','D03','D04','D05'},'pilot-gate')
     check(pilot['build']in anc[pilot['receipts']]and pilot['receipts']in anc[gate],'pilot-evidence')
     check(len(anc['TASK-1534'])+1==len(table),'delivery-sink')
-    check(mvp in anc['TASK-1530'] and all(gate in anc[k]if t['milestone']!='M0'else t['owner'] in pilot['participants'] for k,t in table.items()),'pilot-isolation')
+    check(mvp in anc['TASK-1530'] and all(gate in anc[k]if t['milestone']!='M0'else t['owner'] in pilot['participants'] for k,t in table.items() if not t['upstream']),'pilot-isolation')
     check({q['id']for q in req.values()if q['mvp']}and mvp in stages['M8']['gates'],'mvp-gate')
     for r in [*req.values(),*scens.values()]:
         rid=r['id'];e=rid.startswith('E')
@@ -127,22 +141,26 @@ def coverage(b,table,anc):
             frozen[item['id']]=item
     for source in (BASE/'always-on/08-tasks/extensions').glob('*/spec.json'):
         item=json.loads(source.read_text())
-        if item['id']in b['imports']:frozen[item['id']]=item
+        frozen[item['id']]=item
+    specs=manifest()
+    check(set(frozen)==set(specs)==set(b['imports']),'source-set')
     keys=set()
     for key,row in b['imports'].items():
         spec=frozen[key]
         target={spec['test']}|{f.lstrip('+=') for f in spec['writes']}
         check(target=={f for k in row['cards']for f in table[k]['allowed_files']},'handoff-write',key)
         check(set(spec['deps'])==set(row['dependencyCodes']),'handoff-dependencies',key)
+        check(all(k in row and row[k]==v for k,v in specs[key].items()),'source-version',key)
+        check(row['cards']==[t['id'] for t in table.values() if t['upstream']==key],'handoff-order',key)
         check(row['cards'] and not keys.intersection(row['cards'])and exists(row['path'])and all(table[k]['upstream']==key for k in row['cards']),'handoff',key)
         keys.update(row['cards'])
         check(all(set(b['imports'][p]['cards'])<=anc[row['cards'][-1]]for p in row['dependencyCodes']),'handoff-graph',key)
-    check(len(b['imports'])==179,'handoff-size')
+    check(keys=={k for k,t in table.items() if t['upstream']},'handoff-size')
     for r in b['inputs']:check(digest((ROOT/r['path']).read_bytes())==r['sha256'],'input-version',r['path'])
 
 def assign(b,table,scope):
     a=b['allocation'][scope];at=a['slots']
-    check(set(at)=={k for k,t in table.items() if t['scope']=='increment'or scope=='full'},'scope-members',scope)
+    check(set(at)=={k for k,t in table.items() if t['scope']=='increment'},'scope-members',scope)
     check(all(type(x)==int and x>=0 for x in at.values())and max(at.values())+1==a['length']and a['lower']<=a['length'],'span',scope)
     occupied={};by=defaultdict(list)
     for k,pos in at.items():
@@ -154,8 +172,7 @@ def assign(b,table,scope):
     for k,pos in at.items():
         t=table[k]
         check(all(p not in at or at[p]<pos for p in t['depends_on']),'precedence',k)
-        if (scope=='full')==(t['scope']=='upstream'):
-            check(set(t['parallel'])==set(by[pos])-{k},'parallel',k)
+        check(set(t['parallel'])==set(by[pos])-{k},'parallel',k)
     check(all(sum(table[k]['acceptance_role']=='TL'for k in seq)<=4 for seq in by.values()),'senior-cap')
 def audit_day(b,p):
     jobs=defaultdict(list);end={};begin={};count=0;hours=Counter()
@@ -169,7 +186,7 @@ def audit_day(b,p):
     stream=workdays(b['calendar']);tl=set();data=b['allocation'][p['scope']]['slots']
     for i,d in enumerate(p['days'],1):
         dt=d['date']
-        check(i==d['index']and dt==next(stream).isoformat(),'calendar-date',dt)
+        check(i==d['index']and (dt,d['week'])==next(stream),'calendar-date',dt)
         check(d['end']-d['start']==len(d['starts'])and len(d['starts'])+len(d['blocked'])<=d['cap']<=6 and len(set(d['starts']))==len(d['starts']),'daily-slots',i)
         for a,z in d['tl_admin']:book(dt,'TL',a,z,'admin')
         for k,(s,z)in d['tl_checks'].items():
@@ -206,15 +223,19 @@ def validate(b):
     for name in NAMES:
         assign(b,table,name)
         check(b['critical'][name]==critical(b,name),'critical',name)
-    check({(s['scope'],s['case'])for s in b['schedules']}=={(s,c)for s in NAMES for c in b['calendar']['cases']}and len(b['schedules'])==6,'six-calendars')
+    check({(s['scope'],s['case'])for s in b['schedules']}=={(s,c)for s in NAMES for c in b['calendar']['cases']}and len(b['schedules'])==3,'three-calendars')
     all_files=list(owners(b))
     for path,person,order in all_files:
         check(all(left['id']in anc[right['id']]for left,right in zip(order,order[1:])),'write-order',path)
     meetings={p['name']:audit_day(b,p)for p in b['schedules']}
-    routes=Counter(t['pg_pool'] for t in table.values()if t['test_path'].endswith('.postgres.test.ts'))
+    routes=Counter(t['pg_pool'] for t in table.values()if not t['upstream'] and t['test_path'].endswith('.postgres.test.ts'))
     return dict(review_policy=b['agents']['review'],owner_reviewers=sum(t['reviewer']==t['owner']for t in table.values()),
         review_slots=len({t['review_slot']for t in table.values()}),pools={p['id']:p['members']for p in b['agents']['pools']},postgres_routes=dict(routes),
         tasks=len(table),increment=len(b['allocation']['increment']['slots']),conditional=sum(v['scope']=='upstream'for v in table.values()),upstream=len(b['imports']),
+        active_edges=sum(len([q for q in t['depends_on'] if not table[q]['upstream']])for t in table.values()),
+        direct_consumers=sum(bool(t['external_inputs'])for t in table.values()),
+        sources_used=len({q for t in table.values()for q in t['external_inputs']}),
+        external_edges=sum(sum(bool(table[q]['upstream'])for q in t['depends_on'])for t in table.values() if not t['upstream']),
         edges=sum(len(t['depends_on'])for t in table.values()),file_edges=sum(len(t['file_dependencies'])for t in table.values()),files=len(all_files),owners=len(b['team']),modules=len(b['modules']),mounts=len(b['mounts']),requirements=len(b['requirements']),mvp_requirements=sum(v['mvp']for v in b['requirements']),scenarios=len(b['scenarios']),milestones=len(b['milestones']),appointments=sum(len(p['days'])for p in b['schedules']),card_bookings=sum(p['totals']['tasks']for p in b['schedules']),max_minutes=meetings,
         allocations={k:[v['lower'],v['length']]for k,v in b['allocation'].items()})
 def verify_artifacts(b):
@@ -271,8 +292,16 @@ def mutations(b):
     probe(b['pilot'],'gate','TASK-1012','pilot-gate',check_links)
     probe(b['requirements'][-1],'mvp',True,'mvp-missing',check_links)
     probe(b['inputs'][0],'sha256','0'*64,'input-version',check_links)
-    a=b['allocation']['full']['slots'];key='TASK-3014';peer=next(k for k in a if k!=key and a[k]==a[key])
-    assign_now=lambda:assign(b,table,'full')
+    probe(b['agents'],'actors',{},'actor-aliases')
+    probe(b['calendar'],'handoff_date','2027-01-01','handoff-calendar')
+    probe(b,'allocation',dict(b['allocation'],full={}), 'increment-only')
+    probe(table['TASK-2005'],'depends_on',['TASK-3016'],'upstream-isolation')
+    probe(table['TASK-3001'],'external_inputs',['A01'],'external-inputs')
+    probe(b['imports']['E09'],'specHash','0'*64,'source-version',check_links)
+    probe(b['imports']['B10'],'dependencyCodes',['B09','B05','A15'],'handoff-dependencies',check_links)
+    probe(b,'imports',dict(b['imports'],X9999={}), 'source-set',check_links)
+    a=b['allocation']['increment']['slots'];key='TASK-3001';peer=next(k for k in a if k!=key and a[k]==a[key])
+    assign_now=lambda:assign(b,table,'increment')
     probe(table[key],'owner',table[peer]['owner'],'slot-conflict',assign_now)
     probe(table[key],'review_slot',table[peer]['review_slot'],'slot-conflict',assign_now)
     probe(table[key],'allowed_files',table[peer]['allowed_files'],'slot-conflict',assign_now)

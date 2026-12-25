@@ -50,9 +50,12 @@ def check_agents(book):
     signed = js(folder+"isolation.mjs", "--offline")
     require(signed == {"sources":10,"reviews":11,"revisions":1}, "review receipts")
     proof = same(py("08-planning/agents/dispatch.py"), "08-planning/agents/dispatch.json")
-    require(proof["requests"]==len(book["tasks"]) and proof["simulated"] and
+    active=len(book["allocation"]["increment"]["slots"])
+    require(proof["requests"]==proof["completed"]==active and proof["pendingDenied"] and proof["upstream"]==len(book["imports"]) and proof["simulated"] and
             set(proof["concurrent"])==set(book["team"]), "dispatch")
-    require(proof["foreignInitiatorsRejected"] == len(book["tasks"]) * (len(book["team"])-1)
+    require(set(proof["mappingRejections"]) == {"B10.dependencyCodes", "A03.regression", "X0177.stage",
+            "X0179.path", "E09.cards", "E09.allowed_files"}, "handoff mapping drift")
+    require(proof["foreignInitiatorsRejected"] == active * (len(book["team"])-1)
             and {"assignment", "identity", "separation", "reuse"} <= set(proof["rejected"]),
             "independent review")
     repeats = [load(folder+path+".json") for path in ["parallel", "replay"]]
@@ -73,6 +76,9 @@ def check_agents(book):
             [r["pool"] for r in suite[3:]]==["PG1","PG2"] and
             all(r["summary"].endswith("25 passed (25)") for r in suite[3:]), "RLS evidence")
     return dict(**signed,reviewBriefs=proof["requests"],foreignInitiatorsRejected=proof["foreignInitiatorsRejected"],
+                handoffSimulation=dict(upstream=proof["upstream"],mappingRejections=proof["mappingRejections"],
+                    rejected=len(proof["gateRejections"]),pendingDenied=proof["pendingDenied"],
+                    first=proof["first"],completed=proof["completed"]),
                 pools=2,concurrency=20,blockedAccess=40,
                 crashRecovery=True,independentJobs=19,product="NOT_VERIFIED")
 
@@ -81,12 +87,14 @@ def check_planning(book, options):
     args = ["--mutations"]
     if options.fixtures:
         args.append("--fixtures")
+    shift = py("08-planning/forecast.py", "--self-test")
+    require(shift == dict(simulated=True, anchors=4, calendars=12), "handoff date shift")
     actual = py("08-planning/verify.py", *args)
     archive = load("08-planning/verified.json")
     if not options.fixtures:
         archive.pop("fixtures")
     require(actual == archive, "planned outputs")
-    require(len(actual["rejected_mutations"]) == 52, "mutation count")
+    require(len(actual["rejected_mutations"]) == 60, "mutation count")
     require(actual["typed_additions"] == 56, "sample compilation")
     trials = js("08-planning/trials/try.mjs")
     recorded = load("08-planning/trials/measured.json")
@@ -107,10 +115,10 @@ def check_planning(book, options):
             budget = t["total"] + t["leader"] + t["review_minutes"]
             require(f"{budget//60} 小时 {budget%60} 分" in summary, "budget")
             require(all(x in summary for x in [t["mvp"], t["finish"]]), "summary dates")
-    require({x["id"] for x in book["tasks"] if not x["depends_on"]} ==
+    require({x["id"] for x in book["tasks"] if not x["upstream"] and not x["depends_on"]} ==
             {"TASK-3001", "TASK-3003", "TASK-3004"}, "pilot roots")
     require([m["id"] for m in book["milestones"]] == ["M"+str(i) for i in range(11)], "milestones")
-    return dict(verified=actual, dates=dates, workbookSha256=sha256((PLAN / "project-plan.xlsx").read_bytes()).hexdigest())
+    return dict(verified=actual, shift=shift, dates=dates, workbookSha256=sha256((PLAN / "project-plan.xlsx").read_bytes()).hexdigest())
 
 
 def check_prototypes():

@@ -9,7 +9,7 @@ from solve import graph,justify,closure,HERE,BOOK
 
 ROOT=HERE.parents[2]
 BASE=HERE.parent
-NAMES={'increment':'上游已就绪','full':'全量条件'}
+NAMES={'increment':'交接后增量'}
 PHASE={'preflight':'负责人准备','pilot':'先行装配','devices':'双设备验证','sign':'先行验收','build':'十线实施','rework':'集中返工','risk':'技术缓冲','release':'发布核验','observe':'发布观察'}
 TL={
  'preflight':'锁定版本与数据权限，准备参考构建，确认上游和设备可用',
@@ -36,10 +36,16 @@ def sequence(b,scope):
     slots=b['allocation'][scope]['slots']
     return {row['id']:row for row in b['tasks'] if row['id']in slots}
 def workdays(calendar):
-    current=date.fromisoformat(calendar['start'])
+    # Without an accepted handoff, no date is a commitment.
+    if calendar['handoff_date'] is None:
+        i=1
+        while True:
+            yield f'Day {i:02}',f'第 {(i-1)//5+1} 周'
+            i+=1
+    current=date.fromisoformat(calendar['handoff_date'])+timedelta(days=1)
     while True:
         if current.weekday()<5 and current.isoformat() not in calendar['closed']:
-            yield current
+            yield current.isoformat(),(current-timedelta(days=current.weekday())).isoformat()
         current+=timedelta(days=1)
 def kind(day):return PHASE[day['phase']]
 def times(b,day,slot,t):
@@ -65,7 +71,7 @@ def timetable(b,scope,case):
     days=[];s=0;cycle=0;buildDays=0
     def add(phase,take=0,capacity=0):
         nonlocal s
-        d=next(weeks);i=len(days)+1
+        dt,week=next(weeks);i=len(days)+1
         start=s;starts=[];wait=[];checks={};locks=set()
         for when in cal['slots'][:capacity]:
             pos=start+len(starts)
@@ -93,7 +99,7 @@ def timetable(b,scope,case):
         for m in chosen:
             if admin and admin[-1][1]==clock(m):admin[-1][1]=clock(m+15)
             else:admin.append([clock(m),clock(m+15)])
-        days.append(dict(index=i,date=d.isoformat(),week=(d-timedelta(days=d.weekday())).isoformat(),phase=phase,
+        days.append(dict(index=i,date=dt,week=week,phase=phase,
             start=start,end=end,cap=capacity,people=actual,integrate=integration,repair=repairs,
             starts=starts,blocked=wait,tl=lead+15*len(checks),tl_admin=admin,tl_checks=checks))
         s=end

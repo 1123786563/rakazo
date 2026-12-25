@@ -2,7 +2,7 @@
 
 **10 个 Code Agent 已完成首轮隔离演练。** 每个主责自行发起空白上下文异步审核。D01–D05 共用 PG1，D06–D10 共用 PG2，每次使用独立库。共 11 次审核，首审退回的一项已修正并由新审核员复验。[派发规则与命令](08-planning/agents/README.md) · [两轮并发与清理实测](07-experiments/agents/README.md)
 
-**正式产品先验证一条真实委托。** 已在隔离环境用真实 Rakazo 服务、PostgreSQL、两个 Pi 子运行与本机模型生成同一份报告，桌面退出后由其他登录会话审批和取件。两个实体设备尚未签收，开放式规划仍有失败。当前可进入受控试点，不能签署完整产品验收。
+**正式产品先验证一条真实委托。** 已在隔离环境用真实 Rakazo 服务、PostgreSQL、两个 Pi 子运行与本机模型生成同一份报告，桌面退出后由其他登录会话审批和取件。两个实体设备尚未签收，开放式规划仍有失败。正式试点等待上游交接，完整产品仍未验收。
 
 [负责人摘要](00-executive-summary.md) · [可下载的项目计划](08-planning/project-plan.xlsx) · [逐项验收](10-acceptance/design-review.md) · [需要产品负责人决定的 18 项](11-product-decisions.md)
 
@@ -20,14 +20,15 @@
 
 ## 采用哪份计划
 
-只有 [backlog.json](08-planning/backlog.json) 是本轮任务和日历的数据源。按 D01 至 D10 读取任务卡，使用 [任务 CSV](08-planning/backlog.csv)、[时段 CSV](08-planning/calendar.csv)、[依赖 CSV](08-planning/edges.csv) 或 [Excel](08-planning/project-plan.xlsx) 查同一条记录。增量与全量是互斥情形。现有 Always-on 团队仍在执行时不能重复派工。
+**[先核对 Always-on 交接](08-planning/handoff.md)。** A–J 沿用原身份，依次对应 D01–D10。上游 179 张原卡由原团队收尾。553 张拆分记录只作追溯，交接后仅调度 422 张增量卡。签收和提交合入均满足后，以下一个上海工作日为 Day 01。
 
-| 常规情形                         | 卡数 | 主责和独立审核 | 试点签收   | MVP        | 完整验收   | 单列技术负责人 |
-| -------------------------------- | ---- | -------------- | ---------- | ---------- | ---------- | -------------- |
-| 上游已就绪                       | 422  | 401 小时 50 分 | 2027-01-06 | 2027-01-26 | 2027-02-02 | 85 小时        |
-| 原团队明确转交全部未完成基础工作 | 975  | 907 小时 45 分 | 2027-01-06 | 2027-02-23 | 2027-03-02 | 114 小时       |
+| 情形                                          | 增量卡 | 主责和独立审核 | 试点签收 | 十线启动 | MVP    | 完整验收 | 单列技术负责人 |
+| --------------------------------------------- | -----: | -------------- | -------- | -------- | ------ | -------- | -------------- |
+| [常规](08-planning/daily/increment-normal.md) |    422 | 401 小时 50 分 | Day 07   | Day 08   | Day 21 | Day 26   | 85 小时        |
 
-上海时间 2026-12-28 假定开工，每周五天。日期依赖技术负责人、上下游交接、设备与测试资源按时就绪。表中审核用量单列给独立审核 Agent，不占其他开发者。另计集成、缺陷、等待和观察期。详见 [乐观、常规、保守六套逐日表](08-planning/daily-schedule.md)、[负载](08-planning/workload.md)、[关键路径](08-planning/critical-path.md)、[计时与估计差异](08-planning/calibration.md) 和 [风险](08-planning/risks.md)。
+日历包含准备、设备核验、集成、返工和观察。正式放行以证据为准。查看 [三档预测](08-planning/daily-schedule.md)、[负载](08-planning/workload.md)、[关键路径](08-planning/critical-path.md)、[估时校准](08-planning/calibration.md) 和 [风险](08-planning/risks.md)。
+
+[backlog.json](08-planning/backlog.json) 是计划唯一来源。[任务 CSV](08-planning/backlog.csv)、[逐卡时段](08-planning/calendar.csv)、[依赖 CSV](08-planning/edges.csv) 和 [Excel](08-planning/project-plan.xlsx) 均从同一份数据生成。实时进度单独从受信台账读取，禁止用预算日期替代签收。
 
 ## 从仓库根复核
 

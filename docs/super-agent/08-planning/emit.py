@@ -5,7 +5,7 @@ from graphlib import TopologicalSorter
 from pathlib import Path
 import argparse,csv,io,json,os,re,subprocess,tempfile
 from planning import BASE,HERE,ROOT,NAMES,TL,PHASE,daymap,kind,ids,compact,digest,hours,times,load
-from solve import graph,closure
+from solve import graph,closure,write_order
 
 def mdjoin(lines):return '\n'.join(lines).strip()+'\n'
 def csvfile(header,rows):
@@ -29,7 +29,7 @@ def row_hash(t):return digest(json.dumps(t,sort_keys=True,ensure_ascii=False,sep
 def ref(t,root='../09-tasks/'):
     return f"[{t['id']}]({root}{t['owner']}/{t['id']}.md)"
 def bullets(items):return '\n'.join('- '+p for p in items)
-def scope(t):return '条件' if t['scope']=='upstream' else '增量'
+def scope(t):return '只读映射' if t['scope']=='upstream' else '增量'
 def refs(items,table,root='../09-tasks/'):
     return '、'.join(ref(table[i],root)for i in items) or '无'
 def title(p,b):return NAMES[p['scope']]+' / '+b['calendar']['cases'][p['case']]['label']
@@ -43,11 +43,18 @@ def render_card(t,b,table):
     def neighbors(keys):return refs(keys,table,'../')
     detail=t['time_breakdown'];state=t['preconditions']or '按已冻结的端口和本卡样本开发，依赖未就绪可先在夹具中验证。'
     codes=('、'.join(t['requirements']+t['scenarios'])or '经下游任务验收')
-    conditional='仅在上游 '+t['upstream']+' 明确移交且该片段未完成时领取。已由原团队负责时只核对证据。'if t['scope']=='upstream' else ''
-    prefix='增量' if not conditional else '全量'
+    actor=next(a for a,code in b['agents']['actors'].items() if code==t['owner'])
+    origin=t['upstream']
+    if origin:
+        source=b['imports'][origin]
+        notice='> **只读映射，不得领取。** '+read(source['path'],here)+' 是 Always-on '+origin+' 的原任务。下文保留拆分估算与验收依据，人员、时长和文件清单不授予写权。'
+        schedule='- 上游前置　'+('、'.join(source['dependencyCodes']) or '无')+'。以原团队台账为准。'
+    else:
+        notice='> 由 '+actor+'（'+t['owner']+'）在 [Always-on 正式交接](../../08-planning/handoff.md) 后承接。'+('先核对上游 '+ '、'.join(t['external_inputs'])+' 的交付。' if t['external_inputs'] else '')
+        schedule='- 可并行任务　增量同一时段 '+neighbors(t['parallel'])
     stage=ids(b['milestones'])[t['milestone']]
     return mdjoin([
-      f"# {k} — {t['title']}",'','## 基本信息','',
+      f"# {k} — {t['title']}",'',notice,'','## 基本信息','',
       f"- 编号 `id`　{k}",f"- 标题 `title`　{t['title']}",
       f"- 阶段 {t['phase']}，里程碑 `milestone`　{t['milestone']} {stage['title']}",
       f"- 模块 `module`　{t['module']} {b['modules'][t['module']]}",
@@ -61,8 +68,8 @@ def render_card(t,b,table):
       f"- 分钟分配 `time_breakdown`　reading {detail['reading']}，coding {detail['coding']}，testing {detail['testing']}，correction {detail['correction']}，submission {detail['submission']}",
       '- 前置任务 `depends_on`　'+neighbors(t['depends_on']),
       '- 后续任务 `blocks`　'+neighbors(t['blocks']),
-      '- 可并行任务　'+prefix+'同一时段 '+neighbors(t['parallel']),
-      '', '## 任务目标 `objective`','', t['objective'],'','## 背景','',t['background'],'',conditional+state,'',
+      schedule,
+      '', '## 任务目标 `objective`','', t['objective'],'','## 背景','',t['background'],'',state,'',
       '接入位置 `integration_point`　'+t['integration_point'],'',
       '## 开始前阅读 `read_first`','',bullets([read(i,here) for i in t['read_first']]),
       '','## 允许修改的文件 `allowed_files`','',bullets(['`'+f+'`'for f in t['allowed_files']]),
@@ -74,7 +81,7 @@ def render_card(t,b,table):
       '在 `'+t['test_path']+'` 覆盖验收项。正例使用本卡样本，反例只改变与异常条件有关的字段。',
       '','## 本地验证命令 `verification`','',
       '在仓库根先查看输入。该命令不签收产品。',fence(t['fixture'],'sh'),
-      '在本卡交付文件就位后执行。',fence('set -e\n'+'\n'.join(t['verification']),'sh'),
+      *(['映射卡只允许读取样本，原卡测试以 Always-on 台账为准。'] if origin else ['在本卡交付文件就位后执行。',fence('set -e\n'+'\n'.join(t['verification']),'sh')]),
       '## 预期验证结果','',t['verify_note'],'','## 验收标准 `acceptance_criteria`','',bullets(['[ ] '+v for v in t['acceptance_criteria']]),
       '','## 交付物 `deliverables`','',bullets(t['deliverables']),
       '','## 提交要求','',fence(t['commit'],'text'),'## 阻塞处理','',t['escalation'],'',
@@ -96,20 +103,25 @@ def windows(day):
     stop={0:'无',30:'17:00–17:30',60:'17:00–18:00',90:'15:00–15:30，17:00–18:00',300:'09:00–12:00，13:00–15:00'}
     return tl,{0:'无',60:'16:00–17:00',120:'15:00–17:00'}[day['integrate']],stop[day['repair']]
 def owners(b):
-    table=ids(b['tasks']);engine=b['allocation']['full']['slots']
+    table=ids(b['tasks']);order=write_order(table,b['allocation']['increment'])
     f=defaultdict(list)
-    for c in sorted(table.values(),key=lambda c:engine[c['id']]):
+    for k in order:
+        c=table[k]
         for path in c['allowed_files']:f[path].append(c)
     for path,order in sorted(f.items()):
-        responsible=order[0]['owner']
-        if path.endswith(('package.json','pnpm-lock.yaml','schema.prisma')): responsible='D01'
+        responsible=next((t['owner'] for t in order if not t['upstream']),'Always-on')
+        if responsible!='Always-on' and path.endswith(('package.json','pnpm-lock.yaml','schema.prisma')): responsible='D01'
         yield path,responsible,order
+def prerequisites(t,table):
+    local=[k for k in t['depends_on'] if not table[k]['upstream']]
+    return local+['AO/'+key for key in t['external_inputs']]
+
 def gen_schedule(b,p):
-    table=ids(b['tasks']);head=['工作日','日期','阶段',*b['team'],'集成','返工','TL']
+    table=ids(b['tasks']);head=['交接后工作日','阶段',*[f'{a} / {code}' for a,code in b['agents']['actors'].items()],'集成','返工','TL']
     cells=[];small=[];long=[];grouped=defaultdict(list);weeks=defaultdict(list);people=list(b['team'])
     for day,assignments in dailies(b,p):
-        label='Day %02d'%day['index'];tt,integrate,repair=windows(day)
-        row=[label,day['date'],kind(day)]
+        tt,integrate,repair=windows(day)
+        row=[day['date'],kind(day)]
         for wh in people:
             if assignments[wh]:
                 row.append('<br>'.join(ref(table[k],'../../09-tasks/')for k in assignments[wh]))
@@ -117,7 +129,7 @@ def gen_schedule(b,p):
         cells.append([*row,integrate,repair,tt])
         weeks[day['week']].append(day)
     for day,t,a,z,rs,re_ in timeline(b,p):
-        need='、'.join(t['depends_on']) or '无'
+        need='、'.join(prerequisites(t,table)) or '无'
         long.append([day['date'],t['owner'],a+'–'+z,ref(t,'../../09-tasks/'),need,t['title'],t['reviewer'],t['review_slot']+' '+rs+'–'+re_,t['acceptance_role']+' '+'–'.join(day['tl_checks'].get(t['id'],[]))])
         grouped[day['week']].append(t)
     for monday,days in weeks.items():
@@ -126,10 +138,10 @@ def gen_schedule(b,p):
         deliver=[r['title']+'（'+r['id']+'）' for r in (selected[:1]+selected[-1:]if len(selected)>1 else selected)]
         small.append([monday,'、'.join(dict.fromkeys(kind(d)for d in days)),len(tasks),'、'.join(gates)or '无','。'.join(deliver)or TL[days[0]['phase']]])
     return mdjoin(['# '+title(p,b),'','[汇总](../daily-schedule.md)　[完整明细 CSV](../calendar.csv)　[工作量](../workload.md)','',
-    '日期为上海工作日。表格依次列出本人编码任务。空位可提前接无冲突的独立卡。复核开发者负责派审，空白上下文子 Agent 执行审核。逐卡表列出审核编号与预计时段。全量范围包含条件工作，增量范围仅在上游签收后使用。所有无编号工作日只做列出的准备、设备验证、撤权测试、复测或观察。','',
-    '## 每周交付物','',mdt(['周一','阶段','卡数','验收点','可核对的交付物'],small),
+    'Day 01 是[正式交接](../handoff.md)后的首个上海工作日。AO/ 表示只读来源。表格依次列出本人编码任务。空位可提前接无冲突的独立卡。复核开发者负责派审，空白上下文子 Agent 执行审核。逐卡表列出审核编号与预计时段。所有无编号工作日只做列出的准备、设备验证、撤权测试、复测或观察。','',
+    '## 每周交付物','',mdt(['工作周','阶段','卡数','验收点','可核对的交付物'],small),
     '## 每日十人安排','',mdt(head,cells),
-    '## 逐卡时间与验收人','',mdt(['日期','负责人','实施时段','任务','前置','交付物','复核开发者','子 Agent 审核时段','签收'],long)])
+    '## 逐卡时间与验收人','',mdt(['工作日','负责人','实施时段','任务','前置','交付物','复核开发者','子 Agent 审核时段','签收'],long)])
 def alternatives(b,p):
     at=b['allocation'][p['scope']]['slots'];table=ids(b['tasks'])
     by=defaultdict(list)
@@ -148,26 +160,30 @@ def alternatives(b,p):
                     result.append([day['date'],dev,day['starts'][n-day['start']],min(valid,key=lambda x:at[x])]);break
     return result
 def export_calendar(b):
+    table=ids(b['tasks'])
     for p in b['schedules']:
         for day,t,a,z,rs,re_ in timeline(b,p):
-            yield [p['name'],day['date'],day['index'],t['owner'],a,z,t['id'],t['title'],' '.join(t['depends_on']),t['reviewer'],t['review_slot'],rs,re_,t['acceptance_role'],t['milestone'],*day['tl_checks'].get(t['id'],['',''])]
+            yield [p['name'],day['date'],day['index'],t['owner'],a,z,t['id'],t['title'],' '.join(prerequisites(t,table)),t['reviewer'],t['review_slot'],rs,re_,t['acceptance_role'],t['milestone'],*day['tl_checks'].get(t['id'],['',''])]
+def calendar_csv(b):
+    return csvfile(['calendar','date','day','owner','start','finish','id','title','depends_on','reviewer','review_slot','review_start','review_finish','acceptance_role','milestone','signoff_start','signoff_end'],export_calendar(b))
+
 def overview(b):
     summary=[]
     for p in b['schedules']:
         r=p['totals']
         summary.append(['['+title(p,b)+'](daily/'+p['name']+'.md)',r['tasks'],r['workdays'],r['pilot_gate'],r['ten_lanes'],r['mvp'],r['last_review'],r['finish'],hours(r['leader'])])
     return mdjoin(['# 每日排程与三档预测','',
-    '从 2026-12-28 起按上海时间工作。只派发明确移交的工作。下表第一列可打开对应的每日十人矩阵、每周交付与逐卡复核时段。',
+    '**Day 01 是 [Always-on 正式交接](handoff.md) 后的首个上海工作日。** 交接日期尚未确定，按相对工作日列出三种预测。点击日历查看每日十人矩阵、每周交付与逐卡复核时段。',
     '',mdt(['日历','卡数','工作日','试点签收','十线开工','MVP','末卡复核','完整验收','额外 TL'],summary),
     'M0 先行小组包括 D02、D03、D04、D05。形成候选后专门验证不同设备，批准与拒绝都必须在同一版本留证。TL 拒绝或实机不可用时不得按原日历扩大并行。可以继续处理先行分支的缺口、独立阅读和样本演练。',
     '','[逐卡明细](calendar.csv)　[负载与等待](workload.md)　[文件所有权](file-ownership.md)　[关键路径](critical-path.md)　[阻塞替补](alternates.md)　[里程碑](milestones.md)　[风险与恢复](risks.md)',
     '','## 日历模型','',
-    '两种范围共用一张任务图。增量假设 179 项上游工作已可用且通过移交检查。全量假设每项均未开始且已获转交，作为排程对照。实际混合状态须按上游签收记录剔除已做任务并重算，不能叠加两张日历。',
+    '179 项上游交付映射为 553 个只读分片，保留证据和写入顺序。三个情形均只排 422 张增量卡。无移交、仅本地通过、CI 未通过或提交未纳入基线时不开放领取。',
     '','周一到周五工作。09:00–12:00、13:00–18:00 合计八小时。10 人每天排 5 到 6 个一小时段。主责在前 35 至 45 分完成阅读、实现、自测、修正、提交，提交后由本人异步启动全新审核 Agent。表中末 15 分为独立审核预算。审核一经派出，主责可继续无关卡。依赖者须等通过回执，排期保守地从下一段起算。48 项高风险任务另约 TL 在独立审核后逐卡用 15 分钟签收。人员矩阵注明日常负责时段和签收项数，逐卡表列独立预约。日历给签收预留空档。实际执行只停具体后继，其他线可按替补表前移。明确拒绝、返工或 CI 阻断都推迟对应后继。',
     '',mdt(['情形','有效时段循环','TL 准备日','双端验证日','每日返工分钟','集中返工','技术缓冲日','最终观察日'],[[o['label'],' / '.join(map(str,o['capacity'])),o['preflight'],o['devices'],o['correction'],('每 '+str(o['rework_every'])+' 个十线开发日后 1 日') if o['rework_every'] else '无',o['risk'],o['observation']]for o in b['calendar']['cases'].values()]),
     '团队假设休息日为 '+ '、'.join(b['calendar']['closed'])+'。未根据节假日调休增加周末班。等待真实授权、外部审查和缺少设备的时间不能由固定缓冲保证。这里是产能情景，未经人工样本校准的日期不带统计置信区间。',
     '','## 更新顺序','',
-    '先在 [backlog.json](backlog.json) 更改人员、依赖或估时。图变化后重新求解。只改变起始日或休息日时直接重建日历。[再生和校验步骤](README.md)。'])
+    '先在 [backlog.json](backlog.json) 更改人员、依赖或估时。图变化后重新求解。正式交接后按 [交接命令](handoff.md) 展开公历日期，不需要改变依赖。[再生和校验步骤](README.md)。'])
 def workload(b):
     totals=[];per=[];parts=[];leader=[]
     for p in b['schedules']:
@@ -192,7 +208,7 @@ def workload(b):
 def critical_doc(b,table):
     lines=['# 关键路径与可阻塞任务','',
     '所有边都要等主责和复核完成。先求逻辑及文件先后约束的最长链，再为主责、文件的已选顺序补充边，将全部时段左移到最早可行位置。下列链按每步一小时计算，不包含工作日外的等待。日期再单列设备、签收和技术缓冲。',
-    '','在求解环境 OR-Tools '+b['allocation']['full']['ortools']+' 中，固定文件顺序、技术负责人每时段至多签收四项和人员后求可行上限及下界。两者相等只支持该离散模型的时段数，不证明人类工时或最早日历日期。']
+    '','在求解环境 OR-Tools '+b['allocation']['increment']['ortools']+' 中，固定文件顺序、技术负责人每时段至多签收四项和人员后求可行上限及下界。两者相等只支持该离散模型的时段数，不证明人类工时或最早日历日期。']
     for name in NAMES:
         result=b['critical'][name];a=b['allocation'][name]
         lines+=['','## '+NAMES[name],'',f"纯前置 {len(result['dependencies'])} 段，资源约束 {len(result['resources'])} 段，求解下界 {a['lower']} 段，MVP 在第 {len(result['mvp'])} 段。",'']
@@ -233,15 +249,17 @@ def render_files(b):
     for t in b['tasks']:yield '../09-tasks/'+t['owner']+'/'+t['id']+'.md',render_card(t,b,table)
     fields=list(b['tasks'][0])
     yield 'backlog.csv',csvfile(fields+['sha256'],([t[k]for k in fields]+[row_hash(t)]for t in b['tasks']))
-    yield 'calendar.csv',csvfile(['calendar','date','day','owner','start','finish','id','title','depends_on','reviewer','review_slot','review_start','review_finish','acceptance_role','milestone','signoff_start','signoff_end'],export_calendar(b))
+    yield 'calendar.csv',calendar_csv(b)
     yield 'daily-schedule.md',overview(b)
-    for p in b['schedules']:yield 'daily/'+p['name']+'.md',gen_schedule(b,p)
+    for p in b['schedules']:
+        yield 'daily/'+p['name']+'.md',gen_schedule(b,p)
+        yield 'daily/full-'+p['case']+'.md',mdjoin(['# 原全量日历已停用','','Always-on 由原团队交付。请查看[交接后的'+b['calendar']['cases'][p['case']]['label']+'增量计划]('+p['name']+'.md)。原始映射仅供[核对来源](../tasks.md)。'])
     yield 'workload.md',workload(b)
     yield 'critical-path.md',critical_doc(b,table)
     yield '../10-acceptance/scenarios.md',scenarios(b,table)
-    ma=['# 里程碑与逐步签收','','各里程碑按独立可操作流程判定，允许交叠和不同顺序交付。日期是本组签收所需的最晚任务或观察窗口。M8 是 MVP 的目标，M10 覆盖所有前置和试运行。每个命令只重查相应的归档，任何缺口仍需真实候选验证。','',
+    ma=['# 里程碑与逐步签收','','各里程碑按独立可操作流程判定，允许交叠和不同顺序交付。工作日从正式交接后起算，按本组最晚任务或观察窗口签收。M8 是 MVP 的目标，M10 覆盖所有前置和试运行。每个命令只重查相应的归档，任何缺口仍需真实候选验证。','',
     mdt(['里程碑','验收场景','验收卡','核对方式'],[[r['id']+' '+r['title'],r['journey'],refs(r['gates'],table),'`node docs/super-agent/10-acceptance/run.mjs '+r['id']+'`，'+r['acceptance']]for r in b['milestones']]),
-    '## 日期','',mdt(['里程碑',*[title(p,b)for p in b['schedules']]],[[r['id'],*[p['gates'][r['id']]for p in b['schedules']]]for r in b['milestones']]),
+    '## 正式交接后的工作日','',mdt(['里程碑',*[title(p,b)for p in b['schedules']]],[[r['id'],*[p['gates'][r['id']]for p in b['schedules']]]for r in b['milestones']]),
     '## MVP 范围','',
     'MVP 覆盖 '+'、'.join(r['id']for r in b['requirements']if r['mvp'])+'。核心交付走正式的助手、计划、两个工具子运行、受限附件和另一真实设备。生产 KVM、外部连接器和全部场景签收是完整版本条件。若目标涉及这些能力且环境未验，安全降级为仅使用工作区资料。','',
     '[用户需求与实施关系](coverage.md)　[15 个业务场景](../10-acceptance/scenarios.md)']
@@ -256,33 +274,34 @@ def render_files(b):
     lines += [mdt(['模块','全量实施','全量验证','增量实施','增量验收'],blocks),'## 正式接入点与复核','',
     mdt(['入口','装配卡','签收卡'],[['`'+r['path']+'`',ref(table[r['card']]),ref(table[r['check']])]for r in b['mounts']])]
     yield 'coverage.md',mdjoin(lines)
-    yield 'file-ownership.md',mdjoin(['# 文件写入顺序与合并责任','','每行先后按全量图的写入权排列。跨开发者只在上张通过后转交。包清单、共享 schema 和锁文件的集成提交由 D01 统一核对，具体卡仍按白名单编码和复核。新增源文件指目标路径，不能把不存在的测试文件视为通过。','',
-        mdt(['文件','合并责任','申请写入、执行与交还的顺序'],[['`'+f+'`',owner,' → '.join(t['owner']+' '+ref(t)for t in order)]for f,owner,order in owners(b)])])
-    summary=['# D01 至 D10 的正式任务卡','','每张含阅读、修改、反例、验证和提交。[十个 Code Agent 各自异步派审](agents/README.md)。技术负责人另行安排，条件卡不能直接派给已有团队。','']
+    yield 'file-ownership.md',mdjoin(['# 文件写入顺序与合并责任','','每行先列上游只读来源，再列增量写入者。上游分片没有下游写权。跨开发者只在上张通过后转交。包清单、共享 schema 和锁文件的集成提交由 D01 统一核对，具体卡仍按白名单编码和复核。新增源文件指目标路径，不能把不存在的测试文件视为通过。','',
+        mdt(['文件','合并责任','申请写入、执行与交还的顺序'],[['`'+f+'`',owner,' → '.join(('AO/'+t['upstream'] if t['upstream'] else t['owner'])+' '+ref(t)for t in order)]for f,owner,order in owners(b)])])
+    summary=['# D01 至 D10 的正式任务卡','','每张含阅读、修改、反例、验证和提交。[十个 Code Agent 各自异步派审](agents/README.md)。[交接](handoff.md)前所有正式卡暂停领取。上游 553 个分片仅供核对，不计入十线负载。','']
     entries=[]
-    for dev,role in team.items():
+    for actor,dev in b['agents']['actors'].items():
+        role=team[dev]
         tasks=[t for t in b['tasks']if t['owner']==dev]
         d=[t for t in tasks if t['scope']=='increment']
-        entries.append(['['+dev+'](../09-tasks/'+dev+'/index.md)',role,len(d),len(tasks)-len(d),len(tasks),hours(sum(t['estimated_minutes']for t in tasks))])
-        yield '../09-tasks/'+dev+'/index.md',mdjoin(['# '+dev+'　'+role,'','[十人分工](../../08-planning/team-ownership.md)　[每日矩阵](../../08-planning/daily-schedule.md)','',
-            mdt(['编号','阶段','卡名','分钟','复核开发者','范围','交接条件'],[[ref(t,'../'),t['milestone'],t['title'],t['estimated_minutes'],t['reviewer'],scope(t),t['upstream']or t['preconditions']or '按前置']for t in sorted(tasks,key=lambda x:b['allocation']['full']['slots'][x['id']])])])
-    summary += [mdt(['开发线','主责','增量数','条件数','合计','合计主责时间'],entries),'## 四人先行','',
+        entries.append(['['+actor+' / '+dev+'](../09-tasks/'+dev+'/index.md)',role,len(d),len(tasks)-len(d),hours(sum(t['estimated_minutes']for t in d))])
+        yield '../09-tasks/'+dev+'/index.md',mdjoin(['# '+actor+' / '+dev+'　'+role,'','[十人分工](../../08-planning/team-ownership.md)　[每日矩阵](../../08-planning/daily-schedule.md)','',
+            mdt(['编号','阶段','卡名','分钟','复核开发者','范围','交接条件'],[[ref(t,'../'),t['milestone'],t['title'],t['estimated_minutes'],t['reviewer'],scope(t),t['upstream']or t['preconditions']or '按前置']for t in sorted(tasks,key=lambda x:b['allocation']['increment']['slots'].get(x['id'],9999))])])
+    summary += [mdt(['开发线','主责','增量数','只读映射','增量主责时间'],entries),'## 四人先行','',
         'D02 负责持久化，D03 驱动 Pi 及工具，D04 核对分组与报告，D05 核对跨设备凭据。先行只用现成的测试主机、受控连接和隔离库。技术负责人准备测试环境并负责签收。','',
         mdt(['顺序段','先行工作','主责','要求'],[[b['allocation']['increment']['slots'][t['id']]+1,ref(t),t['owner'],t['title']]for t in sorted(b['tasks'],key=lambda t:b['allocation']['increment']['slots'].get(t['id'],999)) if t['milestone']=='M0']),
         '## 上游交接','',
-        '每项先确认在研团队的实际交付，不接手仍在排队、评审或只待 CI 的工作。下列原始编号仅作映射。任务状态是冻结的参考，不能作为当前派发许可。','',
-        mdt(['原始编号','原工作','条件分片'],[['['+key+']('+os.path.relpath(ROOT/v['path'],HERE)+')',v['title'],refs(v['cards'],table)]for key,v in b['imports'].items()])]
+        '每项先确认在研团队的实际交付，不接手仍在排队、评审或只待 CI 的工作。下列原始编号仅作映射。每次先按 [交接检查](handoff.md) 读取正式记录。','',
+        mdt(['原始编号','原工作','只读分片'],[['['+key+']('+os.path.relpath(ROOT/v['path'],HERE)+')',v['title'],refs(v['cards'],table)]for key,v in b['imports'].items()])]
     yield 'tasks.md',mdjoin(summary)
     for c in ['increment','full']:
-        order=list(TopologicalSorter({k:[q for q in t['depends_on']if q in b['allocation'][c]['slots']]for k,t in table.items()if k in b['allocation'][c]['slots']}).static_order())
-        paths=['# '+NAMES[c]+'依赖图','','按拓扑顺序。每条箭头的前一张必须已经复核。按后继开发者分图，每条边只出现一次。增量图省略已签收的条件前置。','']
+        order=graph(table if c=='full' else {k:t for k,t in table.items()if not t['upstream']})[0]
+        paths=['# '+NAMES.get(c,'含只读来源的完整')+'依赖图','','按拓扑顺序。每条箭头的前一张必须已经复核。按后继开发者分图，每条边只出现一次。增量图省略已签收的条件前置。','']
         for dev in team:
             scopeids=set(order);lines=['flowchart LR']
             for target in order:
                 t=table[target]
                 if t['owner']!=dev:continue
                 pred=[i for i in t['depends_on']if i in scopeids]
-                def label(k):return 'T'+k[-4:]+'["'+k+' '+table[k]['owner']+'"]'
+                def label(k):return 'T'+k[-4:]+'["'+k+' '+('AO/'+table[k]['upstream'] if table[k]['upstream'] else table[k]['owner'])+'"]'
                 if not pred:lines.append('  '+label(target))
                 for k in pred:
                     lines.append('  '+label(k)+(' -.-> ' if k in t['file_dependencies']else ' --> ')+label(target))
@@ -290,14 +309,17 @@ def render_files(b):
         yield 'dag/'+c+'.md',mdjoin(paths)
     edges=[[p,k,'file'if p in t['file_dependencies']else 'dependency',table[p]['owner'],t['owner']]for k,t in table.items()for p in t['depends_on']]
     yield 'edges.csv',csvfile(['predecessor','successor','kind','from','to'],edges)
+    active=[r for r in edges if not table[r[0]]['upstream']]
+    external=[r for r in edges if table[r[0]]['upstream'] and not table[r[1]]['upstream']]
     yield 'dependency-graph.md',mdjoin(['# 全部任务依赖','','[全量 Mermaid](dag/full.md)　[增量 Mermaid](dag/increment.md)　[原始边表](edges.csv)　[关键链](critical-path.md)','',
-        f"共 {len(table)} 个节点，{len(edges)} 条边。其中文件顺序 {sum(r[2]=='file' for r in edges)} 条，其余为功能、验收和先行放行依赖。虚线表示因写入同一文件而额外添加的边。传递依赖同样有效。",'',
-        mdt(['开发者','来自其他线的直接依赖','主责顺序'],[[dev,'，'.join(f'{who} {n} 条' for who,n in sorted(Counter(row[3]for row in edges if row[4]==dev and row[3]!=dev).items())),f'[清单](../09-tasks/{dev}/index.md)']for dev in team])])
+        f"实际调度只用 {len(b['allocation']['increment']['slots'])} 张增量卡的 {len(active)} 条内部依赖。{len(external)} 条跨阶段依赖由原始验收证据满足。没有反向依赖。下表只计增量。",'',
+        f"含上游追溯共 {len(table)} 个节点，{len(edges)} 条边。其中文件顺序 {sum(r[2]=='file' for r in edges)} 条，其余为功能、验收和先行放行依赖。虚线表示因写入同一文件而额外添加的边。传递依赖同样有效。",'',
+        mdt(['开发者','来自其他线的直接依赖','主责顺序'],[[dev,'，'.join(f'{who} {n} 条' for who,n in sorted(Counter(row[3]for row in active if row[4]==dev and row[3]!=dev).items())),f'[清单](../09-tasks/{dev}/index.md)']for dev in team])])
     a=['# 依赖停滞时的替补工作','','下表仅为单张替换候选。编排时已排除该时段其他写者和未交付前置。不得在多个替换动作间复用同一空位。确认原任务的所有后继顺延，更新数据源并通过校验后再执行。表外默认运行本线夹具、校核相关 E 场景或复现已知反例，不接管在研分支。','']
     for p in b['schedules']:
         if p['case']=='normal':
             rows=alternatives(b,p)
-            a+=['## '+title(p,b),'',mdt(['日期','主责','可调整时段','可提前任务','复核开发者'],[[day,owner,at,ref(table[k]),table[k]['reviewer']]for day,owner,at,k in rows])]
+            a+=['## '+title(p,b),'',mdt(['工作日','主责','可调整时段','可提前任务','复核开发者'],[[day,owner,at,ref(table[k]),table[k]['reviewer']]for day,owner,at,k in rows])]
     yield 'alternates.md',mdjoin(a)
 
 def main():

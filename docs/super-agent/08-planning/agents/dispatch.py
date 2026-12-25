@@ -5,11 +5,12 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = json.loads((ROOT / "backlog.json").read_text())
-TASKS = {card["id"]: card for card in PLAN["tasks"]}
-SLOTS = PLAN["allocation"]["full"]["slots"]
+TASKS = {card["id"]: card for card in PLAN["tasks"] if not card["upstream"]}
+AGENTS = ROOT / "agents"
 
 
 def require(value, why):
@@ -27,6 +28,7 @@ class Revision:
 
 
 def brief(r):
+    require(r.id in TASKS, "read-only or unknown task")
     t = TASKS[r.id]
     require(r.agent == t["owner"] == t["reviewer"], "owner")
     require(t["review_slot"] == "R-" + r.id, "review slot")
@@ -48,38 +50,12 @@ def brief(r):
             "task": "\n".join(body)}
 
 
-def candidates(owner, accepted, in_flight, transferred):
-    require(owner in PLAN["team"], "unknown owner")
-    require(accepted <= TASKS.keys(), "unknown acceptance")
-    require(not (accepted & in_flight.keys()), "already accepted")
-    require(all(TASKS[x]["scope"] == "increment" or TASKS[x]["upstream"] in transferred
-                for x in in_flight), "handoff")
-    require(all(set(TASKS[q]["depends_on"]) <= accepted for q in accepted | in_flight.keys()),
-            "unreleased input")
-    files = set()
-    writing = set()
-    for k, state in in_flight.items():
-        t = TASKS[k]
-        require(state in ("coding","review","signoff","ci","changes"), "state")
-        require(not files.intersection(t["allowed_files"]), "overlap")
-        files.update(t["allowed_files"])
-        if state == "coding":
-            require(t["owner"] not in writing, "occupied")
-            writing.add(t["owner"])
-    if owner in writing:
-        return []
-    return sorted([k for k,t in TASKS.items() if t["owner"] == owner and k not in in_flight
-                   and k not in accepted and set(t["depends_on"]) <= accepted
-                   and (t["scope"] == "increment" or t["upstream"] in transferred)
-                   and not files.intersection(t["allowed_files"])], key=lambda k: (SLOTS[k], k))
-
-
 def apply_review(current, result, used, issued):
     request = brief(current)
     require(result["request"] == request["clientRequestId"] and result["head"] == current.head, "stale")
     child = result.get("review_agent_id")
     require(isinstance(child, str) and child.strip() == child and bool(child), "identity")
-    require(result["initiator"] == current.agent and child not in PLAN["team"]
+    require(result["initiator"] == current.agent and child not in PLAN["team"] and child not in PLAN["agents"]["actors"]
             and child != "TL" and not child.startswith("R-TASK-"), "separation")
     require(child not in used and result["context"] == "fresh", "reuse")
     # Compare the receipt to the dispatcher record, independently of the child's own claims.
@@ -92,28 +68,9 @@ def apply_review(current, result, used, issued):
 
 
 def prove():
-    # A synthetic prefix of the real DAG. No claim or verdict is written to any real board.
-    transferred = set(PLAN["imports"])
-    first = {k for k,t in TASKS.items() if not t["depends_on"]}
-    require(first == {"TASK-3001", "TASK-3003", "TASK-3004"}, "roots")
-    available = {}
-    for slot in sorted(set(SLOTS.values())):
-        accepted = {k for k,n in SLOTS.items() if n < slot}
-        for k in sorted(q for q,n in SLOTS.items() if n == slot):
-            owner = TASKS[k]["owner"]
-            choices = {who: candidates(who, accepted, {k:"review"}, transferred) for who in PLAN["team"]}
-            if choices[owner] and all(choices.values()) and TASKS[k]["blocks"]:
-                require(all(not set(rows).intersection(TASKS[k]["blocks"]) for rows in choices.values()),"pending")
-                available = {who: rows[0] for who,rows in choices.items()}
-                break
-        if available:
-            break
-    require(len(available)==10,"missing independent work")
-    occupied = {k:"review", **{q:"coding" for q in available.values()}}
-    require(not candidates(owner,accepted,occupied,transferred),"overlap")
-    require(not candidates(owner,accepted,{k:"coding"},transferred),"double claim")
-    require(all(TASKS[q]["scope"]=="increment" for who in PLAN["team"]
-                for q in candidates(who,accepted,{k:"review"},set())), "handoff")
+    replay = json.loads(subprocess.check_output(["node", AGENTS / "replay.mjs"]))
+    k,owner = replay["held"],replay["initiator"]
+    require(replay["completed"]==len(TASKS), "incomplete replay")
     r = Revision(k, 1, "a"*40, "b"*40, owner)
     verdict = {"request":brief(r)["clientRequestId"], "head":r.head, "initiator":owner,
                "review_agent_id":"test-review-1", "context":"fresh", "decision":"changes", "evidence":["negative"]}
@@ -164,23 +121,25 @@ def prove():
             else:
                 raise ValueError("foreign initiator "+key)
     require(len({s["clientRequestId"]for s in requests})==len(TASKS),"uniqueness")
-    return dict(simulated=True,held=k,initiator=owner,concurrent=available,afterReview=state,rejected=bad,
+    return dict(**replay,afterReview=state,rejected=bad,
                 requests=len(requests),foreignInitiatorsRejected=refused,
                 proof=sha256(json.dumps(requests,sort_keys=True).encode()).hexdigest())
 
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--brief",nargs=5,metavar=("AGENT","TASK","VERSION","BASE","HEAD"))
-    p.add_argument("--next",nargs=2,metavar=("AGENT","STATE_JSON"))
+    action=p.add_mutually_exclusive_group()
+    action.add_argument("--brief",nargs=5,metavar=("AGENT","TASK","VERSION","BASE","HEAD"))
+    action.add_argument("--next",nargs=2,metavar=("AGENT","STATE_JSON"))
     options=p.parse_args()
     if options.brief:
         who,key,version,base,head=options.brief
-        result=brief(Revision(key,int(version),base,head,who))
+        require(key in TASKS, "read-only or unknown task")
+        subprocess.run(["node",AGENTS/"handoff.mjs",base],stdout=subprocess.DEVNULL,check=True)
+        result=brief(Revision(key,int(version),base,head,PLAN["agents"]["actors"].get(who,who)))
     elif options.next:
         who,filename=options.next
-        state=json.loads(Path(filename).read_text())
-        result=candidates(who,set(state["accepted"]),state["in_flight"],set(state["transferred"]))
+        result=json.loads(subprocess.check_output(["node",AGENTS/"board.mjs","next",who,filename]))
     else:
         result=prove()
     print(json.dumps(result,ensure_ascii=False,indent=2))

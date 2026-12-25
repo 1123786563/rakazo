@@ -62,7 +62,7 @@ def audit(b,path):
                         for key,code in [('dates','yyyy-mm-dd'),('times','hh:mm'),('amounts','#,##0.00')]:
                             if col in p[key]:require(formats_by_cell[a]==code,f'{name} {a} {formats_by_cell[a]} / {code}')
             if index==1:
-                for j,(k,v)in enumerate(p['notes'],16):
+                for j,(k,v)in enumerate(p['notes'],13):
                     same(cells.get(f'B{j}'),k,name+'标签')
                     same(cells.get(f'C{j}'),v,name+'说明')
             else:
@@ -71,7 +71,7 @@ def audit(b,path):
                 require([v.get('name')for v in table.find('{*}tableColumns')]==p['columns'],'表头 '+name)
                 counts['filtered_tables']+=1
             counted=max(int(row.get('r'))for row in sheet.find('{*}sheetData')if any(c.find('{*}v')is not None for c in row))
-            require(counted==(20 if index==1 else 7+len(p['rows'])),'尾行 '+name)
+            require(counted==(17 if index==1 else 7+len(p['rows'])),'尾行 '+name)
             counts['worksheets']+=1
             counts['data_rows']+=len(p['rows'])
     return dict(counts)

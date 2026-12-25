@@ -16,14 +16,18 @@
     "PG2": ["D06", "D07", "D08", "D09", "D10"]
   },
   "postgres_routes": {
-    "PG1": 225,
-    "PG2": 177
+    "PG1": 63,
+    "PG2": 14
   },
   "tasks": 975,
   "increment": 422,
   "conditional": 553,
   "upstream": 179,
-  "edges": 2113,
+  "active_edges": 1117,
+  "direct_consumers": 82,
+  "sources_used": 98,
+  "external_edges": 130,
+  "edges": 2109,
   "file_edges": 154,
   "files": 1063,
   "owners": 10,
@@ -33,19 +37,15 @@
   "mvp_requirements": 24,
   "scenarios": 15,
   "milestones": 11,
-  "appointments": 203,
-  "card_bookings": 4191,
+  "appointments": 81,
+  "card_bookings": 1266,
   "max_minutes": {
     "increment-optimistic": 360,
     "increment-normal": 390,
-    "increment-conservative": 375,
-    "full-optimistic": 360,
-    "full-normal": 390,
-    "full-conservative": 375
+    "increment-conservative": 375
   },
   "allocations": {
-    "increment": [76, 76],
-    "full": [147, 147]
+    "increment": [76, 76]
   },
   "typed_additions": 56,
   "rejected_mutations": [
@@ -91,6 +91,14 @@
     "pilot-gate",
     "mvp-missing",
     "input-version",
+    "actor-aliases",
+    "handoff-calendar",
+    "increment-only",
+    "upstream-isolation",
+    "external-inputs",
+    "source-version",
+    "handoff-dependencies",
+    "source-set",
     "slot-conflict",
     "slot-conflict",
     "slot-conflict",
@@ -111,13 +119,13 @@
     ".md": 1003,
     ".csv": 3
   },
-  "csv_fields": 49,
-  "source": "399675ab7a2720d8fedad5e549e8796fb877031440633b59c991181e646e5336",
+  "csv_fields": 50,
+  "source": "e7b69937491f83d65602c2aff16d758e6b45d1421879af4fb73a98ead15c2bed",
   "xlsx": {
-    "formulas": 108,
-    "checked_cells": 100426,
-    "worksheets": 8,
-    "data_rows": 7574,
-    "filtered_tables": 7
+    "formulas": 54,
+    "checked_cells": 56281,
+    "worksheets": 9,
+    "data_rows": 4669,
+    "filtered_tables": 8
   }
 }

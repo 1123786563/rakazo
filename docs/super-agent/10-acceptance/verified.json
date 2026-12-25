@@ -67,8 +67,8 @@
   },
   "contracts": {
     "contracts": "PASS 14 operations × 5 cases + counterexamples",
-    "operationalDatabase": true,
-    "bridge": true,
+    "operationalDatabase": false,
+    "bridge": false,
     "checks": 49152,
     "edges": 13,
     "migrationArchives": 2,
@@ -97,8 +97,34 @@
     "sources": 10,
     "reviews": 11,
     "revisions": 1,
-    "reviewBriefs": 975,
-    "foreignInitiatorsRejected": 8775,
+    "reviewBriefs": 422,
+    "foreignInitiatorsRejected": 3798,
+    "handoffSimulation": {
+      "upstream": 179,
+      "mappingRejections": [
+        "B10.dependencyCodes",
+        "A03.regression",
+        "X0177.stage",
+        "X0179.path",
+        "E09.cards",
+        "E09.allowed_files"
+      ],
+      "rejected": 16,
+      "pendingDenied": true,
+      "first": {
+        "A": [],
+        "B": ["TASK-3004"],
+        "C": [],
+        "D": ["TASK-3001"],
+        "E": ["TASK-3003"],
+        "F": [],
+        "G": [],
+        "H": [],
+        "I": [],
+        "J": []
+      },
+      "completed": 422
+    },
     "pools": 2,
     "concurrency": 20,
     "blockedAccess": 40,
@@ -125,14 +151,18 @@
         "PG2": ["D06", "D07", "D08", "D09", "D10"]
       },
       "postgres_routes": {
-        "PG1": 225,
-        "PG2": 177
+        "PG1": 63,
+        "PG2": 14
       },
       "tasks": 975,
       "increment": 422,
       "conditional": 553,
       "upstream": 179,
-      "edges": 2113,
+      "active_edges": 1117,
+      "direct_consumers": 82,
+      "sources_used": 98,
+      "external_edges": 130,
+      "edges": 2109,
       "file_edges": 154,
       "files": 1063,
       "owners": 10,
@@ -142,19 +172,15 @@
       "mvp_requirements": 24,
       "scenarios": 15,
       "milestones": 11,
-      "appointments": 203,
-      "card_bookings": 4191,
+      "appointments": 81,
+      "card_bookings": 1266,
       "max_minutes": {
         "increment-optimistic": 360,
         "increment-normal": 390,
-        "increment-conservative": 375,
-        "full-optimistic": 360,
-        "full-normal": 390,
-        "full-conservative": 375
+        "increment-conservative": 375
       },
       "allocations": {
-        "increment": [76, 76],
-        "full": [147, 147]
+        "increment": [76, 76]
       },
       "typed_additions": 56,
       "rejected_mutations": [
@@ -200,6 +226,14 @@
         "pilot-gate",
         "mvp-missing",
         "input-version",
+        "actor-aliases",
+        "handoff-calendar",
+        "increment-only",
+        "upstream-isolation",
+        "external-inputs",
+        "source-version",
+        "handoff-dependencies",
+        "source-set",
         "slot-conflict",
         "slot-conflict",
         "slot-conflict",
@@ -220,49 +254,39 @@
         ".md": 1003,
         ".csv": 3
       },
-      "csv_fields": 49,
-      "source": "399675ab7a2720d8fedad5e549e8796fb877031440633b59c991181e646e5336",
+      "csv_fields": 50,
+      "source": "e7b69937491f83d65602c2aff16d758e6b45d1421879af4fb73a98ead15c2bed",
       "xlsx": {
-        "formulas": 108,
-        "checked_cells": 100426,
-        "worksheets": 8,
-        "data_rows": 7574,
-        "filtered_tables": 7
+        "formulas": 54,
+        "checked_cells": 56281,
+        "worksheets": 9,
+        "data_rows": 4669,
+        "filtered_tables": 8
       }
+    },
+    "shift": {
+      "simulated": true,
+      "anchors": 4,
+      "calendars": 12
     },
     "dates": {
       "increment-optimistic": {
         "days": 19,
-        "mvp": "2027-01-20",
-        "finish": "2027-01-22"
+        "mvp": "Day 17",
+        "finish": "Day 19"
       },
       "increment-normal": {
         "days": 26,
-        "mvp": "2027-01-26",
-        "finish": "2027-02-02"
+        "mvp": "Day 21",
+        "finish": "Day 26"
       },
       "increment-conservative": {
         "days": 36,
-        "mvp": "2027-02-02",
-        "finish": "2027-02-24"
-      },
-      "full-optimistic": {
-        "days": 30,
-        "mvp": "2027-02-04",
-        "finish": "2027-02-16"
-      },
-      "full-normal": {
-        "days": 40,
-        "mvp": "2027-02-23",
-        "finish": "2027-03-02"
-      },
-      "full-conservative": {
-        "days": 52,
-        "mvp": "2027-03-04",
-        "finish": "2027-03-18"
+        "mvp": "Day 26",
+        "finish": "Day 36"
       }
     },
-    "workbookSha256": "75d340bf19319ff41e4740efccb42216fc7b3b8d6a4d1d347595360a03d1207f"
+    "workbookSha256": "f47f7979da8f2f5ee1670929a3d89b5f90b3067dd3b09072668cce3e8d53e700"
   },
   "documentation": {
     "diagrams": {
@@ -271,8 +295,8 @@
       "manifestGraphs": 1
     },
     "links": {
-      "documents": 2101,
-      "localLinks": 55921,
+      "documents": 2102,
+      "localLinks": 46876,
       "anchors": 2478,
       "externalReferences": 108,
       "errors": 0

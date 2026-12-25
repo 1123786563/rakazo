@@ -1,4 +1,4 @@
-"""使用 OR-Tools 为两个范围分别选择写入与编码次序。复核按提交独立派发。仅在计划变化时重算。"""
+"""使用 OR-Tools 只分配交接后增量卡的执行时段。复核按提交独立派发。仅在计划变化时重算。"""
 from __future__ import annotations
 import argparse
 import json
@@ -156,9 +156,15 @@ def solve(tasks,data,seconds):
     assert lower<=cap
     return dict(ortools=ortools.__version__,lower=lower,length=cap,slots=dict(sorted(current.items())))
 
-def chain_files(cards,full):
+def write_order(cards,allocation):
+    # Upstream owns every file until handoff. Its topological order is for evidence only.
+    upstream={k:t for k,t in cards.items() if t['scope']=='upstream'}
+    order=graph(upstream)[0]
+    return order+sorted(allocation['slots'],key=lambda k:(allocation['slots'][k],k))
+
+def chain_files(cards,allocation):
     file_changes=defaultdict(list)
-    for key in sorted(cards,key=lambda v:(full['slots'][v],v)):
+    for key in write_order(cards,allocation):
         task=cards[key]
         for path in task['allowed_files']:file_changes[path].append(key)
     for seq in file_changes.values():
@@ -167,7 +173,10 @@ def chain_files(cards,full):
             if pred in c['depends_on']:continue
             c['file_dependencies']=sorted(set([*c['file_dependencies'],pred]))
             c['depends_on']=sorted([*c['depends_on'],pred])
-    for task in cards.values():task['blocks']=[]
+    for task in cards.values():
+        task['blocks']=[]
+        task['external_inputs']=sorted({cards[x]['upstream'] for x in task['depends_on']
+                                         if cards[x]['upstream']}) if not task['upstream'] else []
     for key,row in sorted(cards.items()):
         for pred in row['depends_on']:cards[pred]['blocks'].append(key)
 
@@ -180,12 +189,13 @@ def main():
     if opts.input.resolve()==opts.output.resolve():raise SystemExit('请使用单独的候选文件。')
     data=json.loads(opts.input.read_text())
     cards={t['id']:t for t in data['tasks']}
-    full=solve(cards,data,opts.seconds)
-    chain_files(cards,full)
+    if any(c['upstream'] and any(not cards[q]['upstream'] for q in c['depends_on']) for c in cards.values()):
+        raise ValueError('Always-on 不得依赖下游增量卡')
     delta=solve({k:c for k,c in cards.items()if c['scope']=='increment'},data,opts.seconds)
-    data['allocation']={'increment':delta,'full':full}
+    chain_files(cards,delta)
+    data['allocation']={'increment':delta}
     for c in data['tasks']:
-        current=full['slots'] if c['scope']=='upstream' else delta['slots']
+        current={} if c['scope']=='upstream' else delta['slots']
         c['parallel']=sorted(q for q in current if q!=c['id'] and current[q]==current[c['id']])
     opts.output.parent.mkdir(parents=True,exist_ok=True)
     opts.output.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')

@@ -1,18 +1,60 @@
 {
   "simulated": true,
-  "held": "TASK-1004",
+  "first": {
+    "A": [],
+    "B": ["TASK-3004"],
+    "C": [],
+    "D": ["TASK-3001"],
+    "E": ["TASK-3003"],
+    "F": [],
+    "G": [],
+    "H": [],
+    "I": [],
+    "J": []
+  },
+  "slots": 76,
+  "completed": 422,
+  "upstream": 179,
+  "pendingDenied": true,
+  "mappingRejections": [
+    "B10.dependencyCodes",
+    "A03.regression",
+    "X0177.stage",
+    "X0179.path",
+    "E09.cards",
+    "E09.allowed_files"
+  ],
+  "gateRejections": [
+    "NO_LEDGER",
+    "NEEDS_BASE",
+    "LEDGER_MISMATCH",
+    "NOT_MERGED",
+    "SPEC_CHANGED",
+    "SPEC_CHANGED",
+    "SPEC_CHANGED",
+    "SPEC_CHANGED",
+    "SPEC_CHANGED",
+    "SPEC_CHANGED",
+    "SPEC_CHANGED",
+    "INVALID_EVIDENCE",
+    "INVALID_EVIDENCE",
+    "INVALID_EVIDENCE",
+    "INVALID_EVIDENCE",
+    "INVALID_EVIDENCE"
+  ],
+  "held": "TASK-1033",
   "initiator": "D01",
   "concurrent": {
-    "D01": "TASK-1011",
+    "D01": "TASK-1001",
     "D02": "TASK-1301",
-    "D03": "TASK-1201",
+    "D03": "TASK-1206",
     "D04": "TASK-1105",
     "D05": "TASK-1401",
-    "D06": "TASK-2010",
-    "D07": "TASK-2015",
-    "D08": "TASK-2005",
-    "D09": "TASK-2020",
-    "D10": "TASK-1902"
+    "D06": "TASK-1602",
+    "D07": "TASK-1702",
+    "D08": "TASK-1501",
+    "D09": "TASK-1819",
+    "D10": "TASK-1901"
   },
   "afterReview": "ci",
   "rejected": [
@@ -30,7 +72,7 @@
     "reuse",
     "evidence"
   ],
-  "requests": 975,
-  "foreignInitiatorsRejected": 8775,
-  "proof": "e610d7ecd856f054e02a789c2ad630f7140c6e796cc69891361d37b6c1b6acae"
+  "requests": 422,
+  "foreignInitiatorsRejected": 3798,
+  "proof": "7ad270e5ab4b9f3150a2248511660cb86ac6315789c3f47144166b7c894223ce"
 }

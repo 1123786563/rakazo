@@ -90,7 +90,7 @@ for (const p of pages) {
     table.style = "TableStyleLight9";
     table.showFilterButton = true;
   } else {
-    for (const n of [9, 12]) {
+    for (const n of [9]) {
       region("B" + n + ":N" + n).format.fill = theme.pale;
       region("B" + n + ":N" + n).format.font = {
         name: font,
@@ -99,17 +99,16 @@ for (const p of pages) {
         color: theme.primary,
       };
     }
-    region("B11:N11").format.borders = { top: { color: theme.line, style: "thin" } };
-    mark(sheet, 15);
+    mark(sheet, 12);
     banner(
       sheet,
-      "B15:I15",
+      "B12:I12",
       "派发与签收",
       { fill: theme.ink, font: { name: font, size: 10, bold: true, color: "#FFFFFF" } },
       22,
     );
     for (const [i, [k, v]] of p.notes.entries()) {
-      const row = 16 + i;
+      const row = 13 + i;
       banner(
         sheet,
         "B" + row,
@@ -143,7 +142,7 @@ book.recalculate();
 const summary = await book.inspect({
   kind: "region",
   sheetId: pages[0].name,
-  range: "B7:N13",
+  range: "B7:N10",
   maxChars: 1300,
   tableMaxRows: 7,
   tableMaxCols: 13,
@@ -171,7 +170,7 @@ for (const p of pages) {
   const range =
     "A1:" +
     letter(p.key === "Forecast" ? p.columns.length : p.viewport) +
-    (p.key === "Forecast" ? 20 : p.key === "Days" ? 12 : 13);
+    (p.key === "Forecast" ? 17 : p.key === "Days" ? 12 : 13);
   const preview = await saved.render({ sheetName: p.name, range, scale: 0.72, format: "png" });
   await fs.writeFile(
     path.join(folder, p.key + ".png"),
