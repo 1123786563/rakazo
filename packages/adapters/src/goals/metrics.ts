@@ -54,13 +54,24 @@ function isVersion(value: unknown): value is number {
 /**
  * Writes one line through the installed logger without the caller's log context. That context can
  * hold a goal title, an address, a token or an error body; this outlet reports bounded labels only.
- * A secret-named ambient key is blanked to undefined, which the logger's redaction turns into its
- * constant placeholder, so no value of such a key reaches the line either.
+ * Every own key of the context, symbols and own `__proto__` keys included, is blanked to undefined
+ * (`fromEntries` makes data properties, so even those names cannot keep a value), which the
+ * logger's redaction turns into its constant placeholder where a key demands one. A logger that
+ * is broken or throws never reaches the caller's work; the count has already been kept.
  */
 function write(level: "info" | "warn", message: string, labels: LogBindings): void {
-  const blanked: LogBindings = {};
-  for (const key of Object.keys(getLogContext())) blanked[key] = undefined;
-  runWithLogContext(blanked, () => getLogger()[level](message, labels));
+  try {
+    const context = getLogContext();
+    const blanked: LogBindings = Object.fromEntries(
+      [...Object.keys(context), ...Object.getOwnPropertySymbols(context)].map((key) => [
+        key,
+        undefined,
+      ]),
+    );
+    runWithLogContext(blanked, () => getLogger()[level](message, labels));
+  } catch {
+    // The observation is counted either way; a logging failure is not the caller's failure.
+  }
 }
 
 function refuse(field: "stage" | "version" | "outcome"): GoalRuntimeCounters {
@@ -71,13 +82,13 @@ function refuse(field: "stage" | "version" | "outcome"): GoalRuntimeCounters {
 /**
  * Counts one known outcome of the goal runtime and logs it through the installed logger.
  * Labels outside the closed table are refused rather than passed through, so a goal title, an
- * address, a token or an error body can never become a label; a refusal counts nothing and only
- * names the refused field. Monitoring failures never throw into the caller's work.
+ * address, a token or an error body can never become a label; a refusal counts nothing, only
+ * names the refused field, and reports the counters as they stand.
  */
-export function observeGoalRuntime(
-  stage: GoalRuntimeStage,
+export function observeGoalRuntime<S extends GoalRuntimeStage>(
+  stage: S,
   version: number,
-  outcome: GoalRuntimeOutcome,
+  outcome: (typeof OUTCOMES)[S][number],
 ): GoalRuntimeCounters {
   if (!isStage(stage)) return refuse("stage");
   if (!isVersion(version)) return refuse("version");

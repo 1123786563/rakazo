@@ -1,11 +1,13 @@
+import type { Logger } from "@rakazo/logging";
 import {
   createConsoleSink,
   createLogger,
   createTestSink,
+  getLogContext,
   getLogger,
   installLogger,
 } from "@rakazo/logging";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GoalRuntimeCounters, GoalRuntimeOutcome, GoalRuntimeStage } from "./metrics.js";
 import { observeGoalRuntime, resetGoalRuntimeCounters } from "./metrics.js";
 
@@ -24,6 +26,12 @@ const FACTS = [
 
 let sink: ReturnType<typeof createTestSink>;
 let logged: string[];
+let initial: GoalRuntimeCounters;
+
+beforeAll(() => {
+  // Runs before the first reset, so it reads what the module counts from the moment it is imported.
+  initial = observeGoalRuntime("claim", 1, "granted");
+});
 
 beforeEach(() => {
   resetGoalRuntimeCounters();
@@ -42,6 +50,10 @@ afterEach(() => {
   installLogger(createLogger({ service: "test", level: "off", sinks: [] }));
 });
 
+afterAll(() => {
+  resetGoalRuntimeCounters();
+});
+
 function loggedEvent(index = 0) {
   const event = sink.events[index];
   if (!event) throw new Error(`no log event at ${index}`);
@@ -53,6 +65,20 @@ function lines() {
 }
 
 describe("observeGoalRuntime", () => {
+  it("starts every counted fact at zero and forgets them on reset", () => {
+    expect(initial).toEqual({
+      "claim.granted": 1,
+      "claim.lost": 0,
+      "takeover.granted": 0,
+      "takeover.lost": 0,
+      "write.applied": 0,
+      "write.stale": 0,
+      "cover.covered": 0,
+      "cover.missing": 0,
+    });
+    expect(observeGoalRuntime("claim", 1, "granted")["claim.granted"]).toBe(1);
+  });
+
   it("counts one claim, one takeover and two stale writes as 1, 1 and 2", () => {
     const events: ReadonlyArray<readonly [GoalRuntimeStage, GoalRuntimeOutcome]> = [
       ["claim", "granted"],
@@ -159,6 +185,55 @@ describe("observeGoalRuntime", () => {
     expect(event.destination).toBeUndefined();
   });
 
+  it("leaves the caller's log context intact for later lines", async () => {
+    await getLogger().withContext({ "run.id": "run-1", "goal.title": MARKER }, async () => {
+      observeGoalRuntime("claim", 1, "granted");
+      getLogger().info("caller line after observing");
+      expect(getLogContext()).toEqual({ "run.id": "run-1", "goal.title": MARKER });
+    });
+
+    const after = sink.events.filter((event) => event.message === "caller line after observing");
+    expect(after).toHaveLength(1);
+    expect(after[0]?.["run.id"]).toBe("run-1");
+    expect(after[0]?.["goal.title"]).toBe(MARKER);
+  });
+
+  it("blanks even own prototype and symbol keys of the caller's context", async () => {
+    const context = JSON.parse(`{"__proto__":"${MARKER}","goal.title":"${MARKER}"}`) as Record<
+      PropertyKey,
+      unknown
+    >;
+    context[Symbol("token")] = MARKER;
+    const sinkView: string[] = [];
+    installLogger(
+      createLogger({
+        service: "test",
+        sinks: [
+          {
+            write(event) {
+              const live = getLogContext();
+              sinkView.push(
+                ...Object.entries(live).map(([key, value]) => `${key}=${String(value)}`),
+                ...Object.getOwnPropertySymbols(live).map(
+                  (key) => `${String(key)}=${String(Reflect.get(live, key))}`,
+                ),
+              );
+              sink.write(event);
+            },
+          },
+        ],
+      }),
+    );
+
+    await getLogger().withContext(context as never, async () => {
+      observeGoalRuntime("claim", 1, "granted");
+    });
+
+    expect(sinkView.join("\n")).not.toContain(MARKER);
+    expect(JSON.stringify(sink.events)).not.toContain(MARKER);
+    expect(loggedEvent()).toMatchObject({ stage: "claim", version: 1, outcome: "granted" });
+  });
+
   it("keeps a private title, address, token and error body out of the serialized log and metric names", async () => {
     const title = `Renew the ${MARKER} contract`;
     const address = `https://${MARKER}.example.test/inbox`;
@@ -167,26 +242,33 @@ describe("observeGoalRuntime", () => {
     let counters: GoalRuntimeCounters | undefined;
 
     // The environment binds the private fields as log context, and the same values are pushed
-    // into every declared input where they do not belong.
+    // into every declared input where they do not belong, plus one undeclared fourth argument.
     await getLogger().withContext(
       { "goal.title": title, destination: address, token, error },
       async () => {
         counters = observeGoalRuntime("claim", 1, "granted");
         observeGoalRuntime(title as GoalRuntimeStage, 1, "granted");
         observeGoalRuntime("claim", token as unknown as number, "granted");
-        observeGoalRuntime("write", 1, address as GoalRuntimeOutcome);
-        observeGoalRuntime("write", 1, error as unknown as GoalRuntimeOutcome);
-        observeGoalRuntime("cover", 1, `missing ${MARKER}` as GoalRuntimeOutcome);
+        observeGoalRuntime("write", 1, address as never);
+        observeGoalRuntime("write", 1, error as never);
+        observeGoalRuntime("cover", 1, `missing ${MARKER}` as never);
+        counters = (observeGoalRuntime as (...args: unknown[]) => GoalRuntimeCounters)(
+          "claim",
+          1,
+          "granted",
+          { note: MARKER },
+        );
       },
     );
 
     const serialized = logged.join("\n");
     expect(serialized).toContain("goal.runtime");
     expect(serialized).not.toContain(MARKER);
+    expect(serialized).not.toContain("Bearer");
     expect(JSON.stringify(sink.events)).not.toContain(MARKER);
     expect(Object.keys(counters ?? {}).join(" ")).not.toContain(MARKER);
     expect(Object.values(counters ?? {}).every((count) => typeof count === "number")).toBe(true);
-    expect(counters?.["claim.granted"]).toBe(1);
+    expect(counters?.["claim.granted"]).toBe(2);
     expect(counters?.["write.stale"]).toBe(0);
     expect(counters?.["cover.missing"]).toBe(0);
   });
@@ -194,11 +276,14 @@ describe("observeGoalRuntime", () => {
   it("refuses labels outside the table without counting or echoing them", () => {
     const refused: Array<[unknown, unknown, unknown, "stage" | "version" | "outcome"]> = [
       ["claim ", 1, "granted", "stage"],
+      ["CLAIM", 1, "granted", "stage"],
+      ["Claim", 1, "granted", "stage"],
       ["stale_write", 1, "granted", "stage"],
       ["__proto__", 1, "granted", "stage"],
       ["toString", 1, "granted", "stage"],
       [42, 1, "granted", "stage"],
       [null, 1, "granted", "stage"],
+      ["bogus", -1, "bogus", "stage"],
       ["claim", -1, "granted", "version"],
       ["claim", 1.5, "granted", "version"],
       ["claim", Number.NaN, "granted", "version"],
@@ -207,9 +292,14 @@ describe("observeGoalRuntime", () => {
       ["claim", "1", "granted", "version"],
       ["claim", undefined, "granted", "version"],
       ["claim", 1n, "granted", "version"],
+      ["claim", -1, "bogus", "version"],
       ["claim", 1, "stale", "outcome"],
       ["claim", 1, "unknown", "outcome"],
+      ["claim", 1, "granted ", "outcome"],
       ["claim", 1, new Error("boom"), "outcome"],
+      ["write", 1, "STALE", "outcome"],
+      ["write", 1, "stale ", "outcome"],
+      ["write", 1, " stale", "outcome"],
       ["write", 1, undefined, "outcome"],
     ];
     let counters: GoalRuntimeCounters | undefined;
@@ -237,6 +327,12 @@ describe("observeGoalRuntime", () => {
       expect(line.level).toBe("warn");
       expect(line.field).toBe(refused[index]?.[3]);
     });
+
+    // A refusal reports the counters as they stand, never a cleared snapshot.
+    const counted = observeGoalRuntime("claim", 1, "granted");
+    const refusedLater = observeGoalRuntime("claim", 1, "stale" as never);
+    expect(refusedLater).toEqual(counted);
+    expect(refusedLater["claim.granted"]).toBe(1);
   });
 
   it("returns a snapshot a caller cannot corrupt", () => {
@@ -246,5 +342,35 @@ describe("observeGoalRuntime", () => {
     const second = observeGoalRuntime("takeover", 1, "granted");
     expect(second["claim.granted"]).toBe(1);
     expect(second["takeover.granted"]).toBe(1);
+
+    const refused = observeGoalRuntime("takeover", 1, "stale" as never);
+    (refused as Record<string, number>)["takeover.granted"] = 99;
+    expect(observeGoalRuntime("cover", 1, "covered")["takeover.granted"]).toBe(1);
+  });
+
+  it("does not let a failing logger block the work", () => {
+    const broken: Logger = {
+      level: "info",
+      debug() {},
+      info() {
+        throw new Error("logger down");
+      },
+      warn() {
+        throw new Error("logger down");
+      },
+      error() {},
+      child() {
+        return broken;
+      },
+      withContext(_bindings, run) {
+        return run();
+      },
+      enrich() {},
+      flush: async () => {},
+    };
+    installLogger(broken);
+
+    expect(() => observeGoalRuntime("claim", 1, "granted")).not.toThrow();
+    expect(observeGoalRuntime("claim", 1, "lost")["claim.lost"]).toBe(1);
   });
 });
