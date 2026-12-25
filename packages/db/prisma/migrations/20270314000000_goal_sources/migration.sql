@@ -20,6 +20,8 @@ CREATE TABLE "goal_sources" (
 
 -- A routine is bound by one source at a time; a source may leave it out, and many do.
 CREATE UNIQUE INDEX "goal_sources_routineId_key" ON "goal_sources"("routineId");
+-- The trigger on connections looks up the sources that name a connection, on every insert.
+CREATE INDEX "goal_sources_bindingRef_idx" ON "goal_sources"("bindingRef");
 
 ALTER TABLE "goal_sources" ADD CONSTRAINT "goal_sources_goalId_fkey" FOREIGN KEY ("goalId") REFERENCES "goals"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "goal_sources" ADD CONSTRAINT "goal_sources_routineId_fkey" FOREIGN KEY ("routineId") REFERENCES "routines"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -47,6 +49,8 @@ END $$;
 -- created with it. Binding holds a shared lock on the connection, so the two cannot pass each
 -- other: a move in flight makes the binding wait and then read the new Space, and a binding in
 -- flight makes the move wait and then see it.
+-- A goal that changes its Space is not held here, and nothing moves a goal today. The first
+-- writer of its Space has to decide what becomes of a source whose connection stays behind.
 -- Both run as the owner and search only the system catalogs, then the temporary schema. A
 -- trigger sees what its caller may read, and the policies on connections let a member turn a
 -- connection of her Space into one of the whole organization and then into a connection of any

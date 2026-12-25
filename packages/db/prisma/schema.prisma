@@ -4455,5 +4455,6 @@ model GoalSource {
   routine Routine? @relation(fields: [routineId], references: [id], onDelete: SetNull)
 
   @@id([goalId, sourceId])
+  @@index([bindingRef])
   @@map("goal_sources")
 }
