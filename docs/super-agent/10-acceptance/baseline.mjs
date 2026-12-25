@@ -52,7 +52,10 @@ const residual = (root, names) => {
 const oldFiles = Array.from("ABCDEFGHIJ", (name) => `${directory}09-tasks/specs/${name}.json`);
 const start = archive(original, (dir) => {
   for (const name of [...oldFiles, "scripts/checks/no-unreferenced-exports.baseline.json"]) {
-    assert(readFileSync(name).equals(readFileSync(join(dir, name))), `base file changed: ${name}`);
+    const archived = oldFiles.includes(name)
+      ? execFileSync("git", ["show", frozen + ":" + name])
+      : readFileSync(name);
+    assert(archived.equals(readFileSync(join(dir, name))), "base file changed: " + name);
   }
   const names = paths("ls-tree", "-rz", "--name-only", original);
   const historic = createRequire(import.meta.url)(

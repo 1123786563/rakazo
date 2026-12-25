@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { isolated, status } from "../../08-planning/agents/pg.mjs";
+import { isolated, status } from "./pg.mjs";
 
 if (process.argv[2] === "--child") {
   await isolated("D09", "review", async () => {
@@ -10,7 +10,7 @@ if (process.argv[2] === "--child") {
     await once(process, "message");
   });
 } else {
-  const cli = fileURLToPath(new URL("../../08-planning/agents/pg.mjs", import.meta.url));
+  const cli = fileURLToPath(new URL("./pg.mjs", import.meta.url));
   const recover = () =>
     JSON.parse(
       execFileSync(process.execPath, [cli, "recover", "D09"], { encoding: "utf8", timeout: 45000 }),

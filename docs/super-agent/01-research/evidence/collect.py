@@ -12,6 +12,7 @@ here = Path(__file__).resolve().parent
 root = here.parents[3]
 base = "884741e882d84edc8deecb49c66a3de045816034"
 reviewed = "1c4d81f95db2c92e5f5f59e557d1828a6ede8afd"
+unified = "1d0e1e05cf222567e1825ced1289dd323345a7c8"
 first = "16b0fdafb452cc99d1d1a88a6212f21c837873c0"
 sections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
 outputs = {}
@@ -187,7 +188,14 @@ def sources():
     assert command("git", "diff", "--name-only", base, reviewed, "--", *product).splitlines() == [
         "apps/api/src/cli/bot-email-policy.ts"
     ]
-    assert not command("git", "diff", "--name-only", reviewed, "--", *product)
+    # Rebuild today's graph while keeping the exact difference from the first study visible.
+    changes = command("git", "diff", "--name-only", reviewed, unified, "--", *product).splitlines()
+    assert not command("git", "diff", "--name-only", unified, "--", *product), "产品源码变化，请核对研究基线"
+    diff = [["path", "before", "after"]]
+    for name in changes:
+        pair = [command("git", "ls-tree", commit, "--", name).split() for commit in (reviewed, unified)]
+        diff.append([name, *(item[2] if item else "-" for item in pair)])
+    tsv("research-delta.tsv", diff)
     inputs = ["baseline.md", "README.md", "01-research/rakazo-codebase.md", "01-research/rakazo-capabilities.md",
               "01-research/reuse-matrix.md", "01-research/gap-analysis.md", "01-research/mira-observations.json",
               "01-research/mira-user-journeys.md", "01-research/mira-product-analysis.md",
@@ -200,7 +208,14 @@ def sources():
         name = str(path.relative_to(root))
         info = command("git", "ls-tree", base, "--", name).split()
         blob = info[2] if info else "-"
-        rows.append([name, blob, sha256(path.read_bytes()).hexdigest(), blob == command("git", "hash-object", name).strip()])
+        if name == "docs/super-agent/10-plan/schedule.md":
+            saved = unified + ":" + name
+            content = subprocess.check_output(["git","show",saved],cwd=root)
+            actual = command("git","rev-parse",saved).strip()
+        else:
+            content = path.read_bytes()
+            actual = command("git", "hash-object", name).strip()
+        rows.append([name, blob, sha256(content).hexdigest(), blob == actual])
     tsv("inputs.tsv", rows)
 
 

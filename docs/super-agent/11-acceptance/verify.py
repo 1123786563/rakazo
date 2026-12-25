@@ -40,7 +40,8 @@ def ledger(name):
         if "@" in evidence:
             # An original record refers to an intentionally superseded validator.
             path, revision = evidence.rsplit("@", 1)
-            require(re.fullmatch("[a-f0-9]{7,40}", revision) and (BASE / path).is_file(), evidence)
+            require(re.fullmatch("[a-f0-9]{7,40}", revision) and not path.startswith("/") and ".." not in Path(path).parts, evidence)
+            run("git", "cat-file", "-e", f"{revision}:docs/super-agent/{path}")
         else:
             target = (DECISIONS / evidence).resolve()
             require(target.is_relative_to(BASE) and target.is_file(), evidence)

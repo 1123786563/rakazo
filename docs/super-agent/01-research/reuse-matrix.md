@@ -8,7 +8,7 @@
 | 会话身份     | Thread、Message         | [发送收据](../../../apps/api/src/threads/send-receipt.ts#L33)                                | 统一主助手               | 需要目标锚点           | 扩展     | 不引入第二套历史               |
 | 模型连接     | Connection 与模型选择   | [runModelChoice](../../../packages/adapters/src/models/model-selection.ts#L1234)             | 自托管和可换模型         | 模型能力表已可用       | 直接复用 | 禁用旁路密钥                   |
 | 执行循环     | Pi、Run、Attempt        | [execute](../../../packages/adapters/src/runs/executor/executor.ts#L101)                     | 工具回合、租约           | 仅需传计划范围         | 直接复用 | 已有取消与恢复                 |
-| 候选规划     | 现有模型请求            | [模型回合](../../../packages/adapters/src/runs/turn/run-model-turn.ts#L179)                  | Pi 原生提议        | 受限结构化输出         | 适配     | 避免双运行时                   |
+| 候选规划     | 现有模型请求            | [模型回合](../../../packages/adapters/src/runs/turn/run-model-turn.ts#L179)                  | Pi 原生提议              | 受限结构化输出         | 适配     | 避免双运行时                   |
 | Goal 与批次  | AO goals、batches       | [DDL](../always-on/lab/schema.sql)                                                           | 生命周期长于会话         | 等在研接口接入         | 适配     | 不新建 Goal                    |
 | 计划和依赖   | 曾有四表实验            | [计划控制](../always-on/lab/plan-control.sql)                                                | 多版 DAG、可追溯结果     | 历史、依赖约束缺失     | 新增     | 只引入计划、步骤、边、证据四表 |
 | 子助手       | Bot 消息与回复          | [回传](../../../packages/adapters/src/messaging/bot-messages.ts#L752)                        | 最小上下文和结果隔离     | 无计划代和证据合同     | 扩展     | 单一用户出口                   |

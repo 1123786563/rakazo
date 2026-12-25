@@ -19,6 +19,6 @@
 | 手机批准期间网页先答、服务端改版或撤销成员 | 只有首个有效答复生效，旧按钮和旧内存一并清理               | [界面](../07-experiments/surfaces/evidence/interactions.json)，真实双设备需复验                                                  |
 | 删除、篡改材料或替换附件                   | 缺项部分完成，摘要错需核查，两者不通知为已完成             | [EXP-11](../07-experiments/EXP-11.md)                                                                                            |
 | 目标到期、预算不足、暂停后事件重放         | 等待时模型调用数不增长，恢复需新合法唤醒                   | 原有 [AO 研究](../always-on/experiments.md)及 M5 后续验收                                                                        |
-| 数据库回档到受理前，外部渠道保留结果       | 新写保持关闭，独立对账后才逐项恢复                         | [TASK-1030](../09-tasks/A/TASK-1030.md)、[TASK-1333](../09-tasks/D/TASK-1333.md)待实施                                           |
+| 数据库回档到受理前，外部渠道保留结果       | 新写保持关闭，独立对账后才逐项恢复                         | [TASK-1030](../09-tasks/D01/TASK-1030.md)、[TASK-1333](../09-tasks/D02/TASK-1333.md)待实施                                       |
 
 快速复核可运行 `node docs/super-agent/11-acceptance/run.mjs M5` 和 `node docs/super-agent/11-acceptance/run.mjs M7`。真实 PG 复跑执行 `python3 docs/super-agent/07-experiments/postgres/race.py`。对照中的错误分支故意触发重复受理，仅能在合成接收端执行。禁止在真实客户渠道练习异常写入。

@@ -131,10 +131,24 @@ PYTHONPATH=docs/super-agent/11-acceptance python3 -B -c 'import links; links.bas
   "clientNonce": "c1",
   "answer": {
     "surface": {
-      "target": { "scope": "aud1", "threadId": "t1", "runId": "r1", "messageId": "m1", "surfaceId": "s1", "profile": "rk-report-1", "revision": 2 },
+      "target": {
+        "scope": "aud1",
+        "threadId": "t1",
+        "runId": "r1",
+        "messageId": "m1",
+        "surfaceId": "s1",
+        "profile": "rk-report-1",
+        "revision": 2
+      },
       "nonce": "c1",
       "version": "1.0",
-      "action": { "surfaceId": "s1", "sourceComponentId": "table", "name": "chooseFormat", "timestamp": "2026-12-25T00:00:00.000Z", "context": {} }
+      "action": {
+        "surfaceId": "s1",
+        "sourceComponentId": "table",
+        "name": "chooseFormat",
+        "timestamp": "2026-12-25T00:00:00.000Z",
+        "context": {}
+      }
     }
   }
 }

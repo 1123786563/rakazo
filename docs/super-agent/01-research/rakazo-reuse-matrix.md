@@ -6,7 +6,7 @@
 
 - [首轮矩阵](reuse-matrix.md)的 25 行依次对应 R01 至 R25。R26 至 R29 是原条目的细分，原项和细分项的工时互斥。对照[首轮运行调查](rakazo-capabilities.md)与[本轮源码清单](rakazo-feature-inventory.md)。每行的符号链接直接指向文件，目标端位置按[模块职责](../03-architecture/overview.md)。
 - `KEEP` 保持原职责，`ADAPT` 在原边界加接入与限制，`REFACTOR` 调整内部职责但保持原接口行为，`REPLACE` 只替换指定范围，`REMOVE` 从指定交付范围排除，`NEW` 建立缺少的行为。判定描述建议，本次没有改动实现。
-- AO 表示[在研 Always-on 交付](../09-tasks/upstream.md)，不是本基准已经部署的功能。“依赖”指使用条件，包含基础接口和其他能力。排期顺序以[实际任务依赖](../10-plan/dependencies.md)为准。
+- AO 表示[在研 Always-on 交付](../08-planning/tasks.md)，不是本基准已经部署的功能。“依赖”指使用条件，包含基础接口和其他能力。排期顺序以[实际任务依赖](../08-planning/dependency-graph.md)为准。
 - 最后一列是分配到该能力的增量卡数和总人分钟，包含独立子 Agent 复核，见下文。0 表示没有单独分配的增量卡。基础能力的测试与联调随消费它的卡计入。风险等级按可能造成的数据、权限、重复效果和可逆性判断。
 
 ## 身份、运行与知识
@@ -17,7 +17,7 @@
 | R02 [会话身份，扩展](reuse-matrix.md#L8)      | ADAPT    | [replayExistingSend](../../../apps/api/src/threads/send-receipt.ts#L33)识别原消息和运行                                                                                                                | 主助手绑定既有成员线程，短问直接答，长期委托复用发送收据，避免两份历史                 | R01、AO 创建命令            | 高，重复建目标或误投共享对话。关委托分流，按原收据重读，保留已接收命令         | 6 / 345       |
 | R03 [模型连接，直接复用](reuse-matrix.md#L9)  | KEEP     | [runModelChoice](../../../packages/adapters/src/models/model-selection.ts#L1234)按连接选模型                                                                                                           | 继续用统一配置和能力表，避免旁路凭证                                                   | 已配置连接、模型可用性      | 中，模型缺能力。禁用提案器，保留可用模型的原聊天                               | 0 / 0         |
 | R04 [执行循环，直接复用](reuse-matrix.md#L10) | KEEP     | [execute](../../../packages/adapters/src/runs/executor/executor.ts#L101)认领、执行并释放                                                                                                               | Pi 仍是现有工具执行路径，计划只提供已核权的输入，避免两个执行权                        | R03、Run、Attempt           | 高，双启动可能重复写。停止新派发，按租约完成或恢复旧运行                       | 0 / 0         |
-| R05 [候选规划，适配](reuse-matrix.md#L11)     | ADAPT    | [modelTurnRequest](../../../packages/adapters/src/runs/turn/run-model-turn.ts#L179)给模型组装请求                                                                                                      | 首版由 Pi 提意图与候选，代码校验缺失条件、预算和动作，模型无授权权力         | R03、R04、R12、R24          | 高，重放旧候选。暂停新复杂计划，保留原问答或请求澄清                             | 18 / 1045     |
+| R05 [候选规划，适配](reuse-matrix.md#L11)     | ADAPT    | [modelTurnRequest](../../../packages/adapters/src/runs/turn/run-model-turn.ts#L179)给模型组装请求                                                                                                      | 首版由 Pi 提意图与候选，代码校验缺失条件、预算和动作，模型无授权权力                   | R03、R04、R12、R24          | 高，重放旧候选。暂停新复杂计划，保留原问答或请求澄清                           | 18 / 1045     |
 | R06 [Goal 与批次，适配](reuse-matrix.md#L12)  | ADAPT    | 基准 [Task](../../../packages/db/prisma/schema.prisma#L1744)管执行项，AO [接口](../always-on/interfaces.md)约定长期状态                                                                                | 仅向目标回读加可选计划与修订，避免第二套生命周期                                       | AO goals、批次、收件、R01   | 高，双写分叉。关闭新字段和创建，旧读取者继续，保留既有目标                     | 14 / 800      |
 | R07 [计划和依赖，新增](reuse-matrix.md#L13)   | NEW      | [saveRunTurnCheckpoint](../../../packages/db/src/runs/run-turn-checkpoint.ts#L87)保存一轮，历史 [plan-control](../always-on/lab/plan-control.sql)是实验                                                | 新建计划、步骤、边及归并逻辑。证据由 R25 判定。多来源任务要能只补失败项                | R06、R19、AO 版本与额度     | 高，新旧图同时推进。冻结新建与领取，保留版本记录，未决效果核对后只走旧批次接口 | 42 / 2340     |
 | R08 [子助手，扩展](reuse-matrix.md#L14)       | REFACTOR | [startBackgroundHelper](../../../packages/adapters/src/tasks/background-helpers.ts#L109)已建独立运行，[returnHelperOutcome](../../../packages/adapters/src/tasks/background-helpers.ts#L279)会回原聊天 | 分开普通助手结果轮和有计划的受限回传。复用独立线程，后者由协调者统一验收，避免多重终答 | R04、R07、R09、R26          | 高，迟到回传或扩大私有范围。停止新增分支，保留旧卡，隔离迟到结果               | 19 / 1050     |
@@ -57,7 +57,7 @@ R28 是局部、可逆的替换，R29 限于试验边界。没有证据支持删
 
 ## 人分钟怎样重算
 
-[逐卡明细](evidence/effort.tsv)来自工作区[任务源](../09-tasks/tasks.json)，选 `scope=increment`。每张卡按 `minutes` 计初级实施与卡内验证，再加独立子 Agent 复核 15 分钟。366 张卡的实施共 15,490 分钟，复核 5,490 分钟，共 20,980 人分钟，即 349 小时 40 分，与[首轮增量预算](../10-plan/schedule.md)相符。550 张在研条件卡、外部等待、日常集成、返工和观察窗口不计入表内。未按脚本耗时估计人工速度，详见[首轮估时依据](../09-tasks/calibration.md)。
+[逐卡明细](evidence/effort.tsv)来自工作区[任务源](../09-tasks/tasks.json)，选 `scope=increment`。每张卡按 `minutes` 计初级实施与卡内验证，再加独立子 Agent 复核 15 分钟。366 张卡的实施共 15,490 分钟，复核 5,490 分钟，共 20,980 人分钟，即 349 小时 40 分，与[首轮增量预算](../08-planning/daily-schedule.md)相符。550 张在研条件卡、外部等待、日常集成、返工和观察窗口不计入表内。未按脚本耗时估计人工速度，详见[首轮估时依据](../09-tasks/calibration.md)。
 
 [分摊函数 allocate](evidence/collect.py)先按明确的跨模块边界分卡，例如成员可见性归 R01，跨运行查单归 R14，试验列表开关归 R28。再按 K 模块和客户端归属分剩余卡。人分钟是对原预算的重新分类，不是独立测出的开发时长。任务涉及多个能力时，改归属只改变分项，不增加总量。R15 负责可重开的字节与引用，R25 消费该引用给出判定，R15 展示判定时不再安排第二次验收。
 
@@ -65,4 +65,4 @@ R28 是局部、可逆的替换，R29 限于试验边界。没有证据支持删
 python3 -B docs/super-agent/01-research/evidence/collect.py
 ```
 
-程序逐项核对卡内分段、实施人与派审人是否相同、审核编号是否与唯一卡号对应，输出每行的卡数与人分钟。当前输入指纹见 [inputs.tsv](evidence/inputs.tsv)。在研交付不足时，依照[实际交接](../09-tasks/upstream.md)另算缺口，不能把整份条件预算机械加到任一行。
+程序逐项核对卡内分段、实施人与派审人是否相同、审核编号是否与唯一卡号对应，输出每行的卡数与人分钟。当前输入指纹见 [inputs.tsv](evidence/inputs.tsv)。在研交付不足时，依照[实际交接](../08-planning/tasks.md)另算缺口，不能把整份条件预算机械加到任一行。

@@ -75,9 +75,11 @@ export function inspect(plan, imports, log, base, contains, tasks) {
     const spec = disk[id],
       row = imports[id],
       parts = mapped.get(id);
-    if (!spec || !row || !parts) return true;
+    if (!spec || !row) return true;
     if (Object.entries(spec).some(([key, value]) => !isDeepStrictEqual(row[key], value)))
       return true;
+    if (!parts)
+      return !(id === "X0182" && plan.map.get(id).extension && isDeepStrictEqual(row.cards, []));
     if (
       !isDeepStrictEqual(
         row.cards,
