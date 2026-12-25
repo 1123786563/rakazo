@@ -5,7 +5,7 @@
     "arch": "arm64",
     "sqlite": "3.55.0"
   },
-  "plan": "72b42991eceaeb12d8e96b0d62f472ddd13b39dd648c3aed7b1ab2717d49264b",
+  "plan": "696e283f21dc97a011980409241fbf3444a8a8d6ce3526179829901e3df83e12",
   "cards": 175,
   "critical": [
     "A01",
@@ -297,12 +297,12 @@
       "stale",
       "stale",
       "stale",
-      "claimed",
       "stale",
+      "claimed",
       "stale",
       "stale"
     ],
-    "winner": "trial-G",
+    "winner": "trial-H",
     "events": 1
   }
 }

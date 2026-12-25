@@ -3,7 +3,10 @@ import { globSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
-import { validateDatabase } from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
+import {
+  temporaryDatabase,
+  validateDatabase,
+} from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
 import { books, comparable, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
 import { countPassed, validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
@@ -14,6 +17,7 @@ import {
   remainingWork,
   teamPreview,
   transition,
+  validateRun,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
 import {
   bookPath,
@@ -65,7 +69,7 @@ const result = (card) => ({
     ? {
         regression: result({
           id: card.regression,
-          command: "pnpm exec vitest run " + card.regression,
+          command: card.regressionSuite.command,
         }),
       }
     : {}),
@@ -438,7 +442,7 @@ test("the trigger change must update and pass the exhaustive tool history policy
         card,
         card.files.filter((f) => f !== card.regression),
       ),
-    /穷举/,
+    /配套回归/,
   );
   const state = new Map();
   const claim = transition(plan, state, { op: "claim", actor: "C", id: "C01", rev: 0 });
@@ -464,6 +468,31 @@ test("the trigger change must update and pass the exhaustive tool history policy
     /正反例/,
   );
   assert.equal(transition(plan, state, submit).status, "review");
+});
+
+test("owner read policy must update and rerun the preceding schema suite on PostgreSQL", () => {
+  const card = plan.map.get("A03");
+  const schema = plan.map.get("A02").test;
+  assert.equal(card.regression, schema);
+  assert.equal(card.regressionSuite.pg, true);
+  assert.equal(card.regressionSuite.command, "pnpm test:integration --spec=" + schema);
+  assert.throws(
+    () =>
+      validateScope(
+        card,
+        card.files.filter((file) => file !== schema),
+      ),
+    /配套回归/,
+  );
+  validateScope(card, card.files);
+  const run = result(card);
+  for (const patch of [{ command: "pnpm exec vitest run " + schema }, { skipped: 1 }, { exit: 1 }])
+    assert.throws(() => validateRun(card, { ...run, regression: { ...run.regression, ...patch } }));
+  validateRun(card, run);
+  assert.throws(
+    () => preflight(plan, { ...card, regression: "packages/db/src/missing.postgres.test.ts" }),
+    /配套回归/,
+  );
 });
 
 test("handoff ignores unrelated claims and preserves rejection details after local review", (t) => {
@@ -619,6 +648,34 @@ test("ten seats finish the dependency graph without an early claim, double assig
   assert.deepEqual(final.ready, []);
 });
 
+test("team view separates review, rework and actual blockers without leaking evidence or taking a claim", (t) => {
+  const db = openLedger(plan, ":memory:");
+  t.after(() => db.close());
+  const alerts = () => teamPreview(db.snapshot()).attention;
+  db.apply(request("claim", 0));
+  db.apply(submit(1));
+  const [reviewing] = alerts();
+  assert.equal(reviewing.status, "review");
+  assert(reviewing.waitingOnlyOnThis.includes("A02"));
+  assert(!reviewing.waitingOnlyOnThis.includes("A18"));
+  assert(!("proof" in reviewing) && !("note" in reviewing));
+  db.apply(request("reject", 2, { actor: reviewer.A, note }));
+  const independent = db.add(addition("available")).id;
+  db.apply(request("claim", 0, { id: independent }));
+  assert.equal(alerts()[0].op, "reject");
+  assert.equal(alerts()[0].occupiedBy, independent);
+  db.apply(request("block", 1, { id: independent, note }));
+  assert.equal(alerts().find((r) => r.id === independent).status, "blocked");
+  db.apply(request("claim", 3));
+  db.apply(submit(4));
+  db.apply(accept(5));
+  assert.deepEqual(
+    alerts().map((r) => r.id),
+    [independent],
+  );
+  assert.equal(db.history("A01").length, 6);
+});
+
 test("a projected seat never takes a claim and only joins when it adds parallel work", (t) => {
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
@@ -668,6 +725,54 @@ test("return and resume keep the implementation with its author until an explici
   assert.equal(next.owner, "G");
 });
 
+test("when a whole group is occupied only the previous writer can continue on the same files", () => {
+  const members = initialMembers();
+  const state = new Map(
+    plan.cards.map((card) => [
+      card.id,
+      {
+        id: card.id,
+        owner: card.lane,
+        rev: 3,
+        status: "accepted",
+        proof: review,
+      },
+    ]),
+  );
+  state.delete("E32");
+  const pick = (actor) => next(plan, state, actor, members);
+  assert.equal(pick("E").suggested, "E32");
+  assert.deepEqual(pick("C").ready, []);
+  state.set("E06", { id: "E06", owner: "E", status: "claimed", rev: 1 });
+  assert.equal(pick("C").suggested, "E32");
+  assert.equal(pick("C").continuation, "C07");
+  assert.deepEqual(pick("D").ready, []);
+  const prior = state.get("C07");
+  state.set("C07", { ...prior, status: "review" });
+  assert.deepEqual(pick("C").ready, []);
+  state.set("C07", prior);
+  const save = (op, rev, actor) => {
+    const row = transition(
+      plan,
+      state,
+      { id: "E32", op, rev, actor, note, base: review.base },
+      members,
+    );
+    state.set(row.id, row);
+    return row;
+  };
+  assert.throws(() => save("claim", 0, "D"));
+  assert.equal(save("claim", 0, "C").continuation, "C07");
+  save("block", 1, "C");
+  save("resume", 2, "C");
+  state.delete("E06");
+  assert(!pick("E").ready.includes("E32"));
+  assert.equal(pick("C").suggested, "E32");
+  save("release", 3, "B");
+  assert(!pick("C").ready.includes("E32"));
+  assert(pick("E").ready.includes("E32"));
+});
+
 test("a multi-role member leaves the only eligible task for a specialist", () => {
   const members = new Map([
     ["F", ["C", "E"]],
@@ -704,6 +809,20 @@ test("shared Postgres accepts the developer's temporary database and rejects fal
     temp.slice(0, -33),
   ])
     assert.throws(() => validateDatabase(invalid, "A"), assert.AssertionError);
+});
+
+test("custom developers share the container without colliding with existing owners or copy names", () => {
+  for (const actor of ["K", "a", "dev-next", "Z".repeat(40)]) {
+    const name = temporaryDatabase(actor);
+    const url = "postgres://127.0.0.1:5541/" + name;
+    assert.equal(Buffer.byteLength(name), 41);
+    assert.equal(validateDatabase(url, actor), url);
+    for (const other of ["A", "Dev-next", "review-A01-r2", "PLAN"]) {
+      assert.throws(() => validateDatabase(url, other));
+    }
+  }
+  for (const invalid of ["", "PLAN", "review-A01-r2", "A' --", "A".repeat(41)])
+    assert.throws(() => temporaryDatabase(invalid));
 });
 
 test("the remaining split excludes work in progress and withholds a blocked dependency chain", (t) => {

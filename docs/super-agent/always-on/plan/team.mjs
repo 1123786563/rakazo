@@ -16,8 +16,8 @@ export function matchCards(ready, members, minutes, reserved = new Map()) {
   const actors = [...members.keys()].sort((a, b) => minutes.get(a) - minutes.get(b));
   function place(card, seen) {
     const owner = reserved.get(card.id);
-    const eligible = actors.filter(
-      (a) => (!owner || a === owner) && members.get(a).includes(card.lane),
+    const eligible = actors.filter((a) =>
+      owner ? a === owner : members.get(a).includes(card.lane),
     );
     for (const actor of eligible.toSorted((a, b) => Number(picks.has(a)) - Number(picks.has(b)))) {
       if (seen.has(actor)) continue;

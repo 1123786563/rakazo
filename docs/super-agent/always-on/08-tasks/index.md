@@ -67,7 +67,7 @@ node docs/super-agent/always-on/plan/board.mjs status
 | [TASK-0046 冻结动作和审批关系](database/TASK-0046.md)           | A10      | G1   | 115  | A09                          |
 | [TASK-0047 保存首次收件与冲突处置](database/TASK-0047.md)       | B09      | G2   | 110  | B02、B04、A08、A15           |
 | [TASK-0050 让命令重放返回原版本](database/TASK-0050.md)         | A16      | G1   | 110  | A04、A15                     |
-| [TASK-0051 补齐缺口再推进游标](database/TASK-0051.md)           | B10      | G2   | 110  | B09、B05、A15                |
+| [TASK-0051 补齐缺口再推进游标](database/TASK-0051.md)           | B10      | G2   | 110  | B09、B05、A15、E09           |
 | [TASK-0052 在真实消息生成后提供事务钩子](database/TASK-0052.md) | C23      | G5   | 100  | A10、C01                     |
 | [TASK-0053 写入不可偷换的工具意图](database/TASK-0053.md)       | D14      | G4   | 110  | D13、A10                     |
 | [TASK-0055 保护目标指令内容](database/TASK-0055.md)             | A17      | G1   | 110  | A03                          |

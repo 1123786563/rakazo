@@ -19,14 +19,14 @@ npm 声明 Apache-2.0。固定包中的 `LICENSE.md` 单列 `ee/` 与第三方�
 
 下表是拟议映射。`AgentRuntimeEvent` 是[已有契约](../../../packages/adapter-kit/src/agent-runtime.ts#L429)。`CandidateAction` 等名称表达设计意图，尚未注册为产品接口。
 
-| 输入或 SDK 返回 | 映射 | Rakazo 负责的限制 |
-| --- | --- | --- |
-| `AgentRunRequest` 与授权可见上下文 | `Agent.generate` 的消息、工具表、`maxSteps`、`abortSignal` | 模型连接、授权范围、费用上界与重试次数由后端决定 |
-| `toolCalls[i].payload.{toolCallId,toolName,args}` | 候选动作与 `tool` 事件的 `executionId/name/args` | 在工具回调进入时先校验。事后读回 `toolCalls` 只用于观测，不能补做安全检查 |
-| `toolResults[i].payload.{toolCallId,result}` | 执行回执或安全的读结果 | 按调用号关联，再由服务端核实动作和结果。禁止把模型文本、调用结束或任意收据字符串当作交付证明 |
-| `text`、分支结果、`usage` | `text`、`subagent`、`usage` | 文本只展示允许公开的部分。分支限制在独立读取范围。已记费的用量不重复结算 |
-| `suspended`、`success`、`canceled`、失败 | 等待、候选完成、停止请求或错误 | 从持久记录确认是否存在待答、未知效果和交付。只在授权视图上生成 [AG-UI 事件](ag-ui.md) |
-| 可恢复检查点 | 由支持该格式的原运行时恢复 | Pi 检查点不能直接交给 Mastra。跨运行时重建只读已提交事实，先核对旧动作，再决定能否继续 |
+| 输入或 SDK 返回                                   | 映射                                                       | Rakazo 负责的限制                                                                            |
+| ------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `AgentRunRequest` 与授权可见上下文                | `Agent.generate` 的消息、工具表、`maxSteps`、`abortSignal` | 模型连接、授权范围、费用上界与重试次数由后端决定                                             |
+| `toolCalls[i].payload.{toolCallId,toolName,args}` | 候选动作与 `tool` 事件的 `executionId/name/args`           | 在工具回调进入时先校验。事后读回 `toolCalls` 只用于观测，不能补做安全检查                    |
+| `toolResults[i].payload.{toolCallId,result}`      | 执行回执或安全的读结果                                     | 按调用号关联，再由服务端核实动作和结果。禁止把模型文本、调用结束或任意收据字符串当作交付证明 |
+| `text`、分支结果、`usage`                         | `text`、`subagent`、`usage`                                | 文本只展示允许公开的部分。分支限制在独立读取范围。已记费的用量不重复结算                     |
+| `suspended`、`success`、`canceled`、失败          | 等待、候选完成、停止请求或错误                             | 从持久记录确认是否存在待答、未知效果和交付。只在授权视图上生成 [AG-UI 事件](ag-ui.md)        |
+| 可恢复检查点                                      | 由支持该格式的原运行时恢复                                 | Pi 检查点不能直接交给 Mastra。跨运行时重建只读已提交事实，先核对旧动作，再决定能否继续       |
 
 ## 重放、并行与取消
 

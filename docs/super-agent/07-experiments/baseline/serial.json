@@ -1,0 +1,99 @@
+{
+  "total": 150,
+  "passed": 150,
+  "failed": 0,
+  "pending": 0,
+  "files": [
+    {
+      "path": "packages/adapters/src/routines/routine-coalescing.postgres.test.ts",
+      "status": "passed",
+      "passed": 13,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/adapters/src/runs/lifecycle/run-drain.postgres.test.ts",
+      "status": "passed",
+      "passed": 21,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/adapters/src/runs/lifecycle/run-effects.postgres.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/adapters/src/runs/wakeups/job-reconciler.postgres.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/adapters/src/runs/wakeups/run-wakeup.postgres.test.ts",
+      "status": "passed",
+      "passed": 18,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/adapters/src/runs/wakeups/wakeup.postgres.test.ts",
+      "status": "passed",
+      "passed": 35,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/db/src/database/leases.postgres.test.ts",
+      "status": "passed",
+      "passed": 14,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/db/src/database/row-security.postgres.test.ts",
+      "status": "passed",
+      "passed": 25,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/db/src/history/history-retention.postgres.test.ts",
+      "status": "passed",
+      "passed": 8,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/db/src/runs/run-history-lease.postgres.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/memory/src/commit.postgres.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/testkit/src/evals/suites/eval-memory.postgres.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "pending": 0
+    },
+    {
+      "path": "packages/testkit/src/evals/suites/memory-long/eval-memory-long.postgres.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "pending": 0
+    }
+  ]
+}

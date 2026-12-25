@@ -1,0 +1,44 @@
+{
+  "number": 177,
+  "module": "sync",
+  "id": "X0177",
+  "lane": "B",
+  "title": "在入站信封拒绝异常文本与缺失身份",
+  "stage": "G2",
+  "mechanism": "M02",
+  "journey": "J03",
+  "costs": [15, 20, 25, 15, 10],
+  "deps": ["B04"],
+  "symbol": "deliverWebhookEvent",
+  "path": "apps/api/src/webhooks/webhook-inbound.ts",
+  "line": 359,
+  "evidence": "event-inputs",
+  "writes": ["=packages/adapters/src/goals/envelope.ts"],
+  "test": "packages/adapters/src/goals/envelope.test.ts",
+  "deliver": "沿现有 Webhook 的可信身份边界，检查 B04 创建的 envelope.ts。由 normalize 在写入收件箱前拒绝含 NUL 的事件键、包含未配对代理项的键或正文。可信绑定的身份及接收时刻必须有效。",
+  "good": "合法的大小写、空格和代理对原样保留。带合法替换字符 U+FFFD 的正文照常受理。合法重投得到原有投影，不向外暴露正文。",
+  "bad": "事件键含 U+0000 或孤立的高低代理项、正文含孤立代理项时抛 SourceEventRefused，原因 invalid。已验证的绑定缺失 goalId、sourceId 或 epoch，或接收时间无效时抛 TypeError。",
+  "contract": "normalize(verifiedBinding, raw, receivedAt) → Envelope。先保留验签拒绝，再校验内部绑定与时间。外部输入错误沿用 ClientError 子类，禁止静默修复输入。",
+  "input": {
+    "binding": {
+      "goalId": "g",
+      "sourceId": "p",
+      "epoch": "2",
+      "verified": true,
+      "mode": "append"
+    },
+    "raw": {
+      "id": "s",
+      "version": null,
+      "body": "ok"
+    },
+    "receivedAt": "2026-01-01T00:00:00.000Z",
+    "invalidCodeUnits": [0, 55296, 56320],
+    "validReplacement": 65533
+  },
+  "expected": "三个身份字段各自缺失、空串或类型错误都被拒绝。非法 Date 不再抛出偶然的 RangeError。键中的 NUL、键和正文的孤立代理项逐一拒绝。合法样本和字节上限的既有边界保持不变。",
+  "method": "用合成样本调用 normalize。按 String.fromCharCode 构造各个码元，分别只替换键或正文。用正确的高低配对作正例。再独立替换绑定的每个字段或传入无效 Date。断言错误类、拒绝原因及合法投影，覆盖未验签时的既有优先级。",
+  "mutation": "在隔离副本逐一移除键的 NUL 检查、键及正文的良构检查、身份的非空字符串检查和时间校验。每次至少一条针对性断言失败，恢复后全文件通过。",
+  "limit": "只改 envelope.ts 及原有测试。保留现有体积上限、流类型、版本规则和合法输入的结果。不改受控存储、后续接收事务或生产开关。",
+  "existingTest": true
+}

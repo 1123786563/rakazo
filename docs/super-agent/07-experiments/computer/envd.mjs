@@ -74,17 +74,14 @@ try {
   } else {
     assert.equal(newPath.status, 403);
     await assert.rejects(readFile("/tmp/new.bin"), { code: "ENOENT" });
-    await assert.rejects(
-      sandbox.files.write("/tmp/sdk-new.bin", bytes, { user }),
-      (error) => {
-        // The guest may reject the request before undici finishes streaming the body.
-        if (error?.cause?.code === "EPIPE") {
-          report.newFileTransport = "EPIPE";
-          return true;
-        }
-        return /Failed to write/.test(error.message);
-      },
-    );
+    await assert.rejects(sandbox.files.write("/tmp/sdk-new.bin", bytes, { user }), (error) => {
+      // The guest may reject the request before undici finishes streaming the body.
+      if (error?.cause?.code === "EPIPE") {
+        report.newFileTransport = "EPIPE";
+        return true;
+      }
+      return /Failed to write/.test(error.message);
+    });
     await assert.rejects(readFile("/tmp/sdk-new.bin"), { code: "ENOENT" });
   }
   assert.ok(process.env.EXP08_FS_CONTROL);

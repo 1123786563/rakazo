@@ -1,0 +1,24 @@
+{
+  "sdk": "0.9.1",
+  "database": "18.7",
+  "control": "loopback-fixture",
+  "log": [
+    "POST /sandboxes",
+    "POST /sandboxes/cube-0/pause",
+    "GET /sandboxes/cube-0",
+    "POST /sandboxes/cube-0/connect",
+    "POST /sandboxes",
+    "GET /sandboxes",
+    "POST /sandboxes/cube-1/connect",
+    "DELETE /sandboxes/cube-1",
+    "DELETE /sandboxes/cube-0",
+    "POST /sandboxes/cube-0/connect"
+  ],
+  "contenders": [1, 0, 1],
+  "inputs": [0, 0, 1, 0, 0, 1],
+  "exit": "SIGKILL",
+  "cleanupClaims": [0, 1],
+  "stillActive": ["cube-0"],
+  "remaining": 0,
+  "released": 1
+}

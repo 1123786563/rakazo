@@ -12,7 +12,7 @@
     "unchangedHistory": true
   },
   "schedule": {
-    "plan": "72b42991eceaeb12d8e96b0d62f472ddd13b39dd648c3aed7b1ab2717d49264b",
+    "plan": "696e283f21dc97a011980409241fbf3444a8a8d6ce3526179829901e3df83e12",
     "numeric": 47,
     "priority": 41
   },
@@ -31,61 +31,6 @@
     {
       "round": 1,
       "tx": true,
-      "votes": [0, 1, 0, 0, 0],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 2,
-      "tx": true,
-      "votes": [0, 0, 0, 0, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 4
-        }
-      ]
-    },
-    {
-      "round": 2,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 0
-        }
-      ]
-    },
-    {
-      "round": 3,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 4
-        }
-      ]
-    },
-    {
-      "round": 3,
-      "tx": true,
-      "votes": [0, 0, 0, 0, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 4
-        }
-      ]
-    },
-    {
-      "round": 4,
-      "tx": true,
       "votes": [0, 0, 1, 0, 0],
       "saved": [
         {
@@ -95,18 +40,29 @@
       ]
     },
     {
-      "round": 4,
+      "round": 2,
+      "tx": true,
+      "votes": [1, 0, 0, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 0
+        }
+      ]
+    },
+    {
+      "round": 2,
       "tx": false,
       "votes": [1, 1, 1, 1, 1],
       "saved": [
         {
           "card": "A01",
-          "owner": 3
+          "owner": 1
         }
       ]
     },
     {
-      "round": 5,
+      "round": 3,
       "tx": false,
       "votes": [1, 1, 1, 1, 1],
       "saved": [
@@ -117,13 +73,57 @@
       ]
     },
     {
-      "round": 5,
+      "round": 3,
       "tx": true,
       "votes": [0, 0, 0, 0, 1],
       "saved": [
         {
           "card": "A01",
           "owner": 4
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": true,
+      "votes": [0, 1, 0, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": true,
+      "votes": [0, 0, 1, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
         }
       ]
     }

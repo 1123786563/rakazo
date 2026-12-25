@@ -1,0 +1,6 @@
+{
+  "browser": "159.0.8154.113",
+  "error": "Unexpected 'stylex.create' call at runtime. Styles must be compiled by '@stylexjs/babel-plugin'.",
+  "visible": 0,
+  "receipts": 0
+}

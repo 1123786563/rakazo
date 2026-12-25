@@ -1,0 +1,45 @@
+{
+  "number": 178,
+  "module": "database",
+  "id": "X0178",
+  "lane": "A",
+  "title": "补齐私聊绑定、删除级联与目标默认值回归",
+  "stage": "G1",
+  "mechanism": "M05",
+  "journey": "J09",
+  "costs": [10, 25, 35, 25, 10],
+  "deps": ["A03"],
+  "symbol": "SpaceMember",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 1155,
+  "evidence": "goal-schema-mutations",
+  "writes": [],
+  "test": "packages/db/src/goals/schema-goal.postgres.test.ts",
+  "deliver": "复用 A02 的数据库夹具，补上原测试没有区分的本人非私聊线程、删除目标所属者或空间、绕过 ORM 默认值写入三个边界。保留 A03 更新后的本人只读回归。",
+  "good": "甲有有效成员实例和私聊。在系统事务用参数化 SQL 省略 generation 和 checkpointVersion，提交后换连接回读为 1 和 0。删掉另一所有者或另一空间时，甲的对照目标仍在。",
+  "bad": "同一创建者的普通线程不具备 memberUserId，绑定或重绑目标必须被拒，原目标不变。删除含目标的所有者或空间后，其目标必须消失，不能等到清理钩子才发现失败。",
+  "contract": "Goal(ownerId, spaceId, membershipId, threadId) → private binding and scoped cascade",
+  "input": {
+    "owner": "u1",
+    "space": "s1",
+    "membership": "m1",
+    "chat": {
+      "userId": "u1",
+      "memberUserId": "u1"
+    },
+    "ordinary": {
+      "userId": "u1",
+      "memberUserId": null
+    },
+    "omit": ["generation", "checkpointVersion"],
+    "control": {
+      "owner": "u2",
+      "space": "s2"
+    }
+  },
+  "expected": "非法绑定和重绑均为外键拒绝，无额外目标且旧绑定不变。仅删除被删主体所属的目标，对照目标保留。数据库初始版本依次为 1 和 0。",
+  "method": "先按 SpaceMember 关系定位 A02 目标迁移和原夹具，沿用受控系统上下文。用独立合成身份和目标键，区分同主非私聊与他人私聊。分别删除专用所有者、专用空间，提交后从新连接核对被删目标和保留目标。用参数化 SQL 插入一行，省略两个版本列但传入合法必填列，在应用层回读版本。复跑原套件，保留所有现有正反例。",
+  "mutation": "仅在临时测试库逐个注入 m12 误用 userId、m15 或 m16 级联改置空、m18 和 m19 默认值分别改为 2 和 1。每次还原再试下一个。分别记录失败的行为断言和还原后的通过数，清理失败或跳过不算发现。",
+  "limit": "仅扩展既有数据库测试。禁止修改产品代码、历史迁移和现有安全策略。不得仅断言某个索引名存在。故障只注入本次临时库，禁止更改共享容器或其他人的数据库。",
+  "existingTest": true
+}

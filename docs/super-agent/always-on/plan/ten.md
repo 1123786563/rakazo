@@ -227,7 +227,7 @@
 - 第 4 批 · [TASK-0040 B21 给通知选择静默、延后或待发](../08-tasks/backend/TASK-0040.md) · 100 分钟 · 前置 B19
 - 第 5 批 · [TASK-0032 B08 在业务事务中保护下一步](../08-tasks/recovery/TASK-0032.md) · 110 分钟 · 前置 B07
 - 第 7 批 · [TASK-0061 B13 创建并替换一次性闹钟](../08-tasks/recovery/TASK-0061.md) · 110 分钟 · 前置 B08、A06、B03
-- 第 10 批 · [TASK-0051 B10 补齐缺口再推进游标](../08-tasks/database/TASK-0051.md) · 110 分钟 · 前置 B09、B05、A15
+- 第 10 批 · [TASK-0051 B10 补齐缺口再推进游标](../08-tasks/database/TASK-0051.md) · 110 分钟 · 前置 B09、B05、A15、E09
 - 第 12 批 · [TASK-0063 D17 在普通工具入口拦住旁路](../08-tasks/runtime/TASK-0063.md) · 110 分钟 · 前置 D14、D01
 - 第 13 批 · [TASK-0072 D18 合并重复效果的不同状态](../08-tasks/runtime/TASK-0072.md) · 100 分钟 · 前置 D17
 - 第 14 批 · [TASK-0083 B20 随收尾保存发件意图](../08-tasks/database/TASK-0083.md) · 110 分钟 · 前置 B19、A13

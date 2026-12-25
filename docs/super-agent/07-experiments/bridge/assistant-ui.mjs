@@ -293,3 +293,24 @@ export async function render(ui, routes, branches, cancelled) {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }
 }
+
+// 单独重放一份真实提案，无需实验中的固定周报断言。
+export async function renderObservation(ui, wire) {
+  const dom = new JSDOM('<main id="report"></main>');
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const root = device(ui, document.getElementById("report"));
+  try {
+    const first = await root.stream(wire);
+    const replayed = await root.stream(wire);
+    assert.deepEqual(first, replayed);
+    return first;
+  } finally {
+    await root.close();
+    dom.window.close();
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+}
