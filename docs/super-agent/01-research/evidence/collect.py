@@ -11,6 +11,7 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 root = here.parents[3]
 base = "884741e882d84edc8deecb49c66a3de045816034"
+reviewed = "1c4d81f95db2c92e5f5f59e557d1828a6ede8afd"
 first = "16b0fdafb452cc99d1d1a88a6212f21c837873c0"
 sections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
 outputs = {}
@@ -183,7 +184,10 @@ def estimates():
 def sources():
     product = ["apps", "packages", "infra", "package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml", "turbo.json"]
     assert not command("git", "diff", "--name-only", first, base, "--", *product)
-    assert not command("git", "diff", "--name-only", base, "--", *product)
+    assert command("git", "diff", "--name-only", base, reviewed, "--", *product).splitlines() == [
+        "apps/api/src/cli/bot-email-policy.ts"
+    ]
+    assert not command("git", "diff", "--name-only", reviewed, "--", *product)
     inputs = ["baseline.md", "README.md", "01-research/rakazo-codebase.md", "01-research/rakazo-capabilities.md",
               "01-research/reuse-matrix.md", "01-research/gap-analysis.md", "01-research/mira-observations.json",
               "01-research/mira-user-journeys.md", "01-research/mira-product-analysis.md",

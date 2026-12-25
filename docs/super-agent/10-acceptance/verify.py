@@ -94,8 +94,8 @@ def check_planning(book, options):
     if not options.fixtures:
         archive.pop("fixtures")
     require(actual == archive, "planned outputs")
-    require(len(actual["rejected_mutations"]) == 60, "mutation count")
-    require(actual["typed_additions"] == 56, "sample compilation")
+    require(len(actual["rejected_mutations"]) == 65, "mutation count")
+    require(actual["typed_additions"] == 62, "sample compilation")
     trials = js("08-planning/trials/try.mjs")
     recorded = load("08-planning/trials/measured.json")
     require([i["id"] for i in trials["trials"]] == [i["id"] for i in recorded["trials"]], "trials")
@@ -229,7 +229,7 @@ def acceptance(book):
     require(js("10-acceptance/pilot.mjs",code=2)["bundle"]=="MISSING","missing pilot receipts")
     require(js("10-acceptance/pilot.mjs",HERE,HERE/"pilot-result.json","unknown",code=3)["bundle"]
             =="INVALID","bad pilot receipts")
-    require(pilot["rejected"]==29 and pilot["physicalDevicesVerified"]==0,"no real devices")
+    require(pilot["rejected"]==35 and pilot["physicalDevicesVerified"]==0,"no real devices")
     review = (HERE/"design-review.md").read_text()
     require(re.findall(r"^\|\s*(\d\d)\s*\|",review,re.M)==[f"{i:02}" for i in range(1,18)],"review rows")
     return dict(coverage=states,milestones=len(book["milestones"]),mutations=mutations,
@@ -244,13 +244,15 @@ def main():
     args=p.parse_args()
     book=load("08-planning/backlog.json")
     report = {"production":"NOT_VERIFIED","research":py("01-research/evidence/verify.py")}
+    report["native"] = js("07-experiments/pi-first/check.mjs")
+    require(report["native"]["native"]["sdkResolutions"]==0 and report["native"]["portCases"]>=43,"native and enterprise")
     report["evidence"] = check_prototypes()
     report["contracts"] = check_contracts(args)
     report["acceptance"] = acceptance(book)
     report["agents"] = check_agents(book)
     report["plan"] = check_planning(book,args)
     previous=py("11-acceptance/verify.py")
-    require(previous["decisions"]==20 and previous["links"]["errors"]==0, "archive")
+    require(previous["decisions"]==21 and previous["links"]["errors"]==0, "archive")
     require(previous["diagrams"]["manifestGraphs"]==1,"package graph")
     report["documentation"]={k:previous[k] for k in ["diagrams","links","records","decisions"]}
     report["history"]={"tasks":previous["plan"]["tasks"],"dispatch":False}

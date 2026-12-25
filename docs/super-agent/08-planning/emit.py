@@ -178,7 +178,7 @@ def overview(b):
     'M0 先行小组包括 D02、D03、D04、D05。形成候选后专门验证不同设备，批准与拒绝都必须在同一版本留证。TL 拒绝或实机不可用时不得按原日历扩大并行。可以继续处理先行分支的缺口、独立阅读和样本演练。',
     '','[逐卡明细](calendar.csv)　[负载与等待](workload.md)　[文件所有权](file-ownership.md)　[关键路径](critical-path.md)　[阻塞替补](alternates.md)　[里程碑](milestones.md)　[风险与恢复](risks.md)',
     '','## 日历模型','',
-    '179 项上游交付映射为 553 个只读分片，保留证据和写入顺序。三个情形均只排 422 张增量卡。无移交、仅本地通过、CI 未通过或提交未纳入基线时不开放领取。',
+    f'{len(b["imports"])} 项上游交付映射为 {sum(len(x["cards"]) for x in b["imports"].values())} 个只读分片，保留证据和写入顺序。三个情形均只排 {len(b["allocation"]["increment"]["slots"])} 张增量卡。无移交、仅本地通过、CI 未通过或提交未纳入基线时不开放领取。',
     '','周一到周五工作。09:00–12:00、13:00–18:00 合计八小时。10 人每天排 5 到 6 个一小时段。主责在前 35 至 45 分完成阅读、实现、自测、修正、提交，提交后由本人异步启动全新审核 Agent。表中末 15 分为独立审核预算。审核一经派出，主责可继续无关卡。依赖者须等通过回执，排期保守地从下一段起算。48 项高风险任务另约 TL 在独立审核后逐卡用 15 分钟签收。人员矩阵注明日常负责时段和签收项数，逐卡表列独立预约。日历给签收预留空档。实际执行只停具体后继，其他线可按替补表前移。明确拒绝、返工或 CI 阻断都推迟对应后继。',
     '',mdt(['情形','有效时段循环','TL 准备日','双端验证日','每日返工分钟','集中返工','技术缓冲日','最终观察日'],[[o['label'],' / '.join(map(str,o['capacity'])),o['preflight'],o['devices'],o['correction'],('每 '+str(o['rework_every'])+' 个十线开发日后 1 日') if o['rework_every'] else '无',o['risk'],o['observation']]for o in b['calendar']['cases'].values()]),
     '团队假设休息日为 '+ '、'.join(b['calendar']['closed'])+'。未根据节假日调休增加周末班。等待真实授权、外部审查和缺少设备的时间不能由固定缓冲保证。这里是产能情景，未经人工样本校准的日期不带统计置信区间。',
@@ -276,7 +276,7 @@ def render_files(b):
     yield 'coverage.md',mdjoin(lines)
     yield 'file-ownership.md',mdjoin(['# 文件写入顺序与合并责任','','每行先列上游只读来源，再列增量写入者。上游分片没有下游写权。跨开发者只在上张通过后转交。包清单、共享 schema 和锁文件的集成提交由 D01 统一核对，具体卡仍按白名单编码和复核。新增源文件指目标路径，不能把不存在的测试文件视为通过。','',
         mdt(['文件','合并责任','申请写入、执行与交还的顺序'],[['`'+f+'`',owner,' → '.join(('AO/'+t['upstream'] if t['upstream'] else t['owner'])+' '+ref(t)for t in order)]for f,owner,order in owners(b)])])
-    summary=['# D01 至 D10 的正式任务卡','','每张含阅读、修改、反例、验证和提交。[十个 Code Agent 各自异步派审](agents/README.md)。[交接](handoff.md)前所有正式卡暂停领取。上游 553 个分片仅供核对，不计入十线负载。','']
+    summary=['# D01 至 D10 的正式任务卡','',f'每张含阅读、修改、反例、验证和提交。[十个 Code Agent 各自异步派审](agents/README.md)。[交接](handoff.md)前所有正式卡暂停领取。上游 {sum(len(x["cards"]) for x in b["imports"].values())} 个分片仅供核对，不计入十线负载。','']
     entries=[]
     for actor,dev in b['agents']['actors'].items():
         role=team[dev]

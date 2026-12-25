@@ -1,6 +1,6 @@
 # PoC-02　同一份报告，三种运行时分工
 
-**结论是保留 Pi，先把 Mastra 接到规划入口。** 需要由 Mastra 调度多个只读子任务时，采用 B。Rakazo 始终持有任务、授权、交付和取消。见[运行时选择与计时](../../02-technical-validation/mastra-runtime.md)和[六种控制路径与中断恢复](../../02-technical-validation/orchestration.md)。
+**历史对照**　A、B、C 都使用 Mastra 提案。补测 [D](../personal-agent/README.md) 后首版按 [ADR-021](../../08-decisions/ADR-021.md)采用 Pi 与 Rakazo 编排。保留[原始计时](../../02-technical-validation/mastra-runtime.md)和[六种控制路径](../../02-technical-validation/orchestration.md)。
 
 本实验是一次性隔离原型。源码基准为 `884741e882d84edc8deecb49c66a3de045816034`，另使用 2026 年 12 月 25 日上海时间磁盘上的首轮设计，包括未提交的 [product](../product/discovery.md)。每次计时文件首行的 `inputs` 记录实际输入摘要。[旧 EXP-02](../EXP-02.md)里的字母代表另一组实验。这里的 A、B、C 只按下表定义。
 

@@ -9,7 +9,8 @@ import {
   teamPreview,
   transition,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
-import { hash, loadPlan } from "../../docs/super-agent/always-on/plan/plan.mjs";
+import { preparation } from "../../docs/super-agent/always-on/plan/parallel.mjs";
+import { hash, loadPlan, preflight } from "../../docs/super-agent/always-on/plan/plan.mjs";
 import { expansion, initialMembers } from "../../docs/super-agent/always-on/plan/team.mjs";
 
 const plan = loadPlan();
@@ -89,6 +90,8 @@ test("only isolated implementation work fills unused seats, without changing nor
 test("independent review parks work without unlocking it, then the owner integrates on a new base", () => {
   const { apply, pass, state, snapshot } = fixture();
   apply("prepare", 0, { base });
+  const item = handoff(snapshot, "D").items.find((x) => x.id === id);
+  assert.equal(item.swarm.scope, preparation(plan, plan.map.get(id)).scope);
   assert.throws(() => apply("submit", 1, { proof, run }));
   const sent = apply("submit", 1, { proof, run, asyncReview: true });
   assert.equal(sent.reviewer, "review-D27-r2");
@@ -120,6 +123,11 @@ test("independent review parks work without unlocking it, then the owner integra
   const integratedClaim = apply("claim", 3, { base: integrated });
   assert.equal(integratedClaim.base, integrated);
   assert.deepEqual(integratedClaim.inputs, { D02: base, D03: base, D04: integrated });
+  assert.throws(() => apply("submit", 4, { proof, run, asyncReview: true }), /预做提交/);
+  assert.throws(
+    () => apply("submit", 4, { proof: { ...proof, head: "4".repeat(40) }, run }),
+    /独立审核/,
+  );
   const newHead = "4".repeat(40);
   const full = apply("submit", 4, { proof: { ...proof, head: newHead }, run, asyncReview: true });
   const reviewed = apply("review-local", 5, {
@@ -153,4 +161,56 @@ test("a changed or rejected input invalidates preparation and the next claim res
   const reviewed = apply("review-local", 5, { actor: resubmitted.reviewer, proof: audit, run });
   assert.equal(developmentHead(reviewed), undefined);
   assert(teamPreview(snapshot).ready.includes(id));
+});
+
+test("the preparation gate closes for a shared writer, an ordinary edit, or a database suite", () => {
+  const c = plan.map.get(id);
+  for (const patch of [
+    { pg: true },
+    { existingTest: true },
+    { scope: [{ add: false }] },
+    { extension: true },
+    { regression: "companion" },
+  ])
+    assert.equal(preparation(plan, { ...c, ...patch }), undefined);
+  const writes = new Map(plan.writes);
+  writes.set(c.test, ["D03", id]);
+  assert.equal(preparation({ ...plan, writes }, c), undefined);
+  const { apply, snapshot } = fixture();
+  apply("prepare", 0, { base });
+  apply("block", 1, { note: "复现后暂时阻塞" });
+  assert(!teamPreview(snapshot).parallel.ready.includes(id));
+  apply("resume", 2, { note: "已确认依赖有效" });
+  assert.throws(() => apply("prepare", 3, { actor: "I", base }));
+  apply("release", 3, { actor: "A", note: "原作者明确交接" });
+  const available = new Map([...members, ["relief", ["D"]]]);
+  const reassigned = transition(
+    plan,
+    snapshot.state,
+    { op: "prepare", actor: "relief", id, rev: 4, base },
+    available,
+  );
+  assert.equal(reassigned.owner, "relief");
+});
+
+test("a planned source can be absent only for catalog checks and only with its declared producer", () => {
+  const path = "packages/core/src/goals/catalog-fixture-only.ts";
+  const creator = plan.map.get("D03");
+  const consumer = { ...plan.map.get(id), path };
+  const map = new Map(plan.map);
+  map.set("D03", { ...creator, scope: [{ file: path, add: true }] });
+  const scenario = { ...plan, map };
+  const options = { allowPlannedSource: true };
+  assert.throws(() => preflight(scenario, consumer), /ENOENT|缺少前置源码/);
+  assert.deepEqual(preflight(scenario, consumer, options).planned, [{ id, producer: "D03" }]);
+  assert.throws(() => preflight(plan, consumer, options), /ENOENT/);
+  assert.throws(
+    () =>
+      preflight(
+        scenario,
+        { ...consumer, path: creator.path, symbol: "nonexistentFixtureSymbol" },
+        options,
+      ),
+    /源码入口已失效/,
+  );
 });

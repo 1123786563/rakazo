@@ -1,11 +1,13 @@
 # 依赖身份、锁定版本和本轮复核
 
+首版使用仓库内的 Pi 和 Rakazo。表中包含候选库和独立实验的实装版本。产品依赖边界见 [ADR-021](../08-decisions/ADR-021.md)，企业 SDK 不随首版安装。
+
 候选身份与 API 在 [初次核对明细](../04-integrations/versions.md)。[再次查询的登记记录](../07-experiments/patch/registry.json) 覆盖 19 项。时间为 2026-12-24 18:53 UTC，即上海 2026-12-25 02:53。[六个新包的版本、许可和完整性](../07-experiments/patch/packages.json) 取自 npm。发布日期只能说明当时维护情况，不能代替兼容性和产品支持承诺。
 
 | 组件           | 实际使用和维护依据                                                                                                                                                                      | 许可、自托管与选择                                                                          |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Rakazo         | [工程清单](../01-research/rakazo-architecture.md) 冻结 884741e882。基线 PostgreSQL 18.7、Prisma 7.10.1、pg 8.23.1                                                                       | 按 [仓库许可](../../../LICENSE)。兼容现有 [自托管](../../self-host.md)，不要求托管厂商      |
-| Mastra         | 精确为 `@mastra/core@1.91.0`。Agent、createTool、createStep、createWorkflow、suspend 和 resume 见 [应用试验](../04-integrations/mastra.md)。不能把 CLI 的版本当 core                    | core 为 Apache-2.0，企业与第三方单核。自托管。保留 Pi，模型连接与授权沿用 Rakazo            |
+| Mastra（企业兼容实验）         | 精确为 `@mastra/core@1.91.0`。Agent、createTool、createStep、createWorkflow、suspend 和 resume 见 [应用试验](../04-integrations/mastra.md)。不能把 CLI 的版本当 core                    | core 为 Apache-2.0，企业与第三方单核。首版不安装。仅独立企业兼容实验使用            |
 | assistant-ui   | `@assistant-ui/react@0.16.0`，已测 0.15.46。`@assistant-ui/react-ag-ui@0.1.21` 与 0.1.20 对照，依赖 [实装记录](../07-experiments/transport/results.json)                                | MIT，DOM 页面自托管。useExternalStoreRuntime 用于已授权消息。原生端不引入 DOM               |
 | AG-UI          | `@ag-ui/core`、`@ag-ui/client`、`@ag-ui/encoder` 的基线 1.0.7，注册表 1.0.8 补丁另测。EventSchema、EventEncoder 和 HttpAgent                                                            | MIT，可本机运行。版本配套固定。展示协议不承担持久恢复                                       |
 | Computer Use   | [TencentCloud/CubeSandbox](https://github.com/TencentCloud/CubeSandbox)，`@cubesandbox/sdk@0.9.1`，SDK 提交 0313a2b9、服务标签 b8cf6d32。`Sandbox.create`、connect、pause、kill 和 list | Apache-2.0，镜像内组件另核。在 Linux 支持的隔离节点自托管，真实生产控制待签收               |

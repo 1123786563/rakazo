@@ -1,4 +1,4 @@
-"""Compile the 56 new card examples without executing user-supplied TypeScript."""
+"""Compile the added and revised card examples without executing user-supplied TypeScript."""
 from pathlib import Path
 import json
 import re

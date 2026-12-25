@@ -53,11 +53,14 @@ flowchart TD
   AO --> Agent[主助手]
   Agent --> Intent[意图与完成条件]
   Intent -->|短回答| Run[现有 Run 执行器]
-  Intent -->|需拆分| Planner[候选计划与校验]
-  Planner --> Graph[计划 步骤 依赖]
+  Intent -->|需拆分| Planner[Pi 生成受限候选]
+  Planner --> Gate[Rakazo 校验来源与计划版本]
+  Gate --> Graph[Rakazo 计划 步骤 依赖]
   Graph --> Run
   Run --> Caps[权限 资源 预算]
   Caps -->|只读| Tools[工具注册与适配器]
+  Caps -.企业版按需接入.-> Enterprise[专业 Agent 或工作流端口]
+  Enterprise -.候选与状态.-> Verify
   Caps -->|需确认| Approval[原 Run 等待卡]
   Approval -->|同版本答复| AO
   Caps -->|已批准| Effect[AO Action 与 ExternalEffect]

@@ -1,10 +1,12 @@
 # 基于 Rakazo 的 Mira 式跨平台 Super Agent
 
+**第一阶段采用 Pi 与 Rakazo 原生编排。** Pi 负责模型提案和工具回合，Rakazo 负责任务拆解、并行、授权、恢复和交付。Mastra 只在独立兼容实验中加载。后续企业版可通过两个中性接口接入。[已确认的决定](08-decisions/ADR-021.md) · [禁载实测](07-experiments/pi-first/README.md) · [企业接口](05-contracts/enterprise.md)
+
 **10 个 Code Agent 已完成首轮隔离演练。** 每个主责自行发起空白上下文异步审核。D01–D05 共用 PG1，D06–D10 共用 PG2，每次使用独立库。共 11 次审核，首审退回的一项已修正并由新审核员复验。[派发规则与命令](08-planning/agents/README.md) · [两轮并发与清理实测](07-experiments/agents/README.md)
 
 **正式产品先验证一条真实委托。** 已在隔离环境用真实 Rakazo 服务、PostgreSQL、两个 Pi 子运行与本机模型生成同一份报告，桌面退出后由其他登录会话审批和取件。两个实体设备尚未签收，开放式规划仍有失败。正式试点等待上游交接，完整产品仍未验收。
 
-[负责人摘要](00-executive-summary.md) · [可下载的项目计划](08-planning/project-plan.xlsx) · [逐项验收](10-acceptance/design-review.md) · [需要产品负责人决定的 18 项](11-product-decisions.md)
+[负责人摘要](00-executive-summary.md) · [可下载的项目计划](08-planning/project-plan.xlsx) · [逐项验收](10-acceptance/design-review.md) · [产品决策，17 项待确认](11-product-decisions.md)
 
 ## 第一次评审直接打开什么
 
@@ -12,7 +14,7 @@
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | 看真实用户流程 | [主链试验](02-technical-validation/super-agent.md) · [报告原件](07-experiments/handoff/evidence/report.md.txt) · [审批](07-experiments/handoff/evidence/approval.png) · [取件](07-experiments/handoff/evidence/report.png)                       | 是否满足双设备试点前置。分清真实 RPC、模型、协议替身和模拟器                                                                        |
 | 查源码和产品   | [执行路径](01-research/rakazo-architecture.md) · [功能清单](01-research/rakazo-feature-inventory.md) · [资产复用](01-research/rakazo-reuse-matrix.md) · [工时补充](01-research/effort-delta.md) · [Mira 三端](01-research/feature-comparison.md) | 无需重做的现有能力与尚未交付的在研能力分别有哪些                                                                                    |
-| 核技术结论     | [八个 PoC 和十二组 EXP](02-technical-validation/experiment-results.md) · [依赖、许可与补丁](02-technical-validation/dependency-versions.md) · [二十份 ADR](08-decisions/index.md)                                                                | 默认沿用 Pi，Mastra 负责受限提案。哪些外部能力需要关闭                                                                              |
+| 核技术结论     | [八个 PoC 和十二组 EXP](02-technical-validation/experiment-results.md) · [依赖、许可与补丁](02-technical-validation/dependency-versions.md) · [21 份 ADR](08-decisions/index.md)                                                                | Pi 负责提案与回合，Rakazo 负责调度。哪些能力仅在企业版按需开放                                                                              |
 | 确定工程边界   | [系统图与职责](03-architecture/system-overview.md) · [正式图集](03-architecture/diagrams.md) · [状态所有权](03-architecture/state-ownership.md) · [三端](04-platforms/README.md)                                                                 | 哪个事务拥有计划、运行、审批、效果和交付                                                                                            |
 | 开始试做       | [端口与 Fake](05-contracts/interfaces.md) · [API](05-contracts/api.md) · [事件](05-contracts/events.md) · [Prisma 与 SQL](05-contracts/database.md) · [目标文件](07-migration/target-structure.md)                                               | 接口可以独立测试。数据库演练存在上游替代表，按 [迁移](07-migration/migration-plan.md) 与 [回退](07-migration/rollback-plan.md) 实施 |
 | 分配工作       | [十人任务](08-planning/tasks.md) · [文件所有权](08-planning/file-ownership.md) · [分工](08-planning/team-ownership.md) · [依赖](08-planning/dependency-graph.md) · [里程碑](08-planning/milestones.md)                                           | M0 只安排 D02 至 D05 及技术负责人。TASK-3016 通过前不发后续正式卡                                                                   |
@@ -20,7 +22,7 @@
 
 ## 采用哪份计划
 
-**[先核对 Always-on 交接](08-planning/handoff.md)。** A–J 沿用原身份，依次对应 D01–D10。上游 179 张原卡由原团队收尾。553 张拆分记录只作追溯，交接后仅调度 422 张增量卡。签收和提交合入均满足后，以下一个上海工作日为 Day 01。
+**[先核对 Always-on 交接](08-planning/handoff.md)。** A–J 沿用原身份，依次对应 D01–D10。上游 180 张原卡由原团队收尾。555 张拆分记录只作追溯，交接后仅调度 422 张增量卡。签收和提交合入均满足后，以下一个上海工作日为 Day 01。
 
 | 情形                                          | 增量卡 | 主责和独立审核 | 试点签收 | 十线启动 | MVP    | 完整验收 | 单列技术负责人 |
 | --------------------------------------------- | -----: | -------------- | -------- | -------- | ------ | -------- | -------------- |

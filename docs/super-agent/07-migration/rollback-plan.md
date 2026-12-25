@@ -18,3 +18,7 @@
 | 断网后重复答复 | 有一个有效决定，其他设备回读       | 多个写入赢家或无授权重放   |
 
 [数据库结果](../05-contracts/verification.json) · [外部收据中断实验](../07-experiments/live/README.md) · [跨设备重放](../02-technical-validation/cross-platform.md)。完整生产回退尚未演练。
+
+## 关闭企业能力
+
+首版不需要卸载额外运行时。未来企业插件回退按[实例处理顺序](../05-contracts/enterprise.md)停止新调用，保留查单、取消与审计权。确认所有在途结果后才解除绑定。禁止把未知外部操作作为新 Pi 任务再次执行。

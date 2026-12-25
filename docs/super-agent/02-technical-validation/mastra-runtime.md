@@ -1,6 +1,6 @@
-# PoC-02　Mastra 负责规划后，还需要 Pi 吗
+# PoC-02　从三路执行对照到 Pi 原生提案
 
-**保留 Pi。需要 Mastra 真正编排子任务时用 B，已知依赖能由后端直接执行时用 C。** 这道三来源报告题先用 C。A 的替换范围仅覆盖本题的工具循环。三路都能完成，实测没有足够稳定的时延优势支持替换现有执行器。Rakazo 负责目标、授权、执行代数、完成判定、效果和恢复。
+**首版采用 D。** [配对补验](../07-experiments/personal-agent/README.md)加入 Pi 提案、Rakazo 编排、Pi 执行的第四条路线。12 组同模型提案逐字一致，各 9 组达到目标。D 在两批真实模型交付中 12 次均通过，随后又通过[无 SDK 的主链与重启验证](../07-experiments/pi-first/README.md)。原三路实验都依赖同一个 Mastra 提案器，只能用于比较后续执行分工。选型按 [ADR-021](../08-decisions/ADR-021.md)。
 
 [实验入口和重跑命令](../07-experiments/alternatives/README.md) · [六种控制路径](orchestration.md) · [核验脚本](../07-experiments/alternatives/check.mjs)
 
@@ -58,7 +58,7 @@ A、B 的 `writes` 是自建适配器提交的 SDK 快照次数，`bytes` 是最
 
 ## 哪些证据会改变选择
 
-若新任务必须由 Mastra 根据分支返回重新派发、维护嵌套流程或暂停恢复，采用 B。把权限收窄到本次 Attempt 的只读工作，收件仍交给 Rakazo。若 B 在相同权限与预算的独立任务集里减少漏证或错误交付，且跨进程恢复不增加写入，可扩大覆盖。
+如果企业组织已有版本化的 Mastra 流程，按[企业工作流端口](../05-contracts/enterprise.md)单独评估 B。把权限收窄到本次 Attempt 的只读工作，收件仍交给 Rakazo。若 B 在相同权限与预算的独立任务集里减少漏证或错误交付，且跨进程恢复不增加写入，可扩大覆盖。
 
 只有 A 在产品执行器上通过工具授权、流事件、用量、旧检查点、取消和丢回执对照，并在相同负载下证明有可重复的成本或维护收益，才考虑移除 Pi。速度裁决使用[事先写下的条件](../07-experiments/alternatives/README.md)。若固定依赖无需模型判断，允许跳过提案。该优化尚未计时。
 

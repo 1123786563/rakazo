@@ -1,8 +1,8 @@
 {
-  "node": "v26.15.1",
+  "node": "v26.13.1",
   "os": "darwin",
   "arch": "arm64",
-  "sqlite": "3.55.0",
+  "sqlite": "3.54.1",
   "scale": {
     "previousMembers": 5,
     "fixedAllowsF": false,
@@ -12,7 +12,7 @@
     "unchangedHistory": true
   },
   "schedule": {
-    "plan": "696e283f21dc97a011980409241fbf3444a8a8d6ce3526179829901e3df83e12",
+    "plan": "7eded2419a88fd2c9f23606f6183bf795e49705b837a72e3d435a58189d80b2b",
     "numeric": 47,
     "priority": 41
   },
@@ -24,56 +24,12 @@
       "saved": [
         {
           "card": "A01",
-          "owner": 0
+          "owner": 3
         }
       ]
     },
     {
       "round": 1,
-      "tx": true,
-      "votes": [0, 0, 1, 0, 0],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 2
-        }
-      ]
-    },
-    {
-      "round": 2,
-      "tx": true,
-      "votes": [1, 0, 0, 0, 0],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 0
-        }
-      ]
-    },
-    {
-      "round": 2,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 3,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 0
-        }
-      ]
-    },
-    {
-      "round": 3,
       "tx": true,
       "votes": [0, 0, 0, 0, 1],
       "saved": [
@@ -84,46 +40,90 @@
       ]
     },
     {
-      "round": 4,
-      "tx": true,
-      "votes": [0, 1, 0, 0, 0],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 4,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 2
-        }
-      ]
-    },
-    {
-      "round": 5,
-      "tx": false,
-      "votes": [1, 1, 1, 1, 1],
-      "saved": [
-        {
-          "card": "A01",
-          "owner": 1
-        }
-      ]
-    },
-    {
-      "round": 5,
+      "round": 2,
       "tx": true,
       "votes": [0, 0, 1, 0, 0],
       "saved": [
         {
           "card": "A01",
           "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 3
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 1
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tx": true,
+      "votes": [0, 0, 0, 1, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 3
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": true,
+      "votes": [1, 0, 0, 0, 0],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 0
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": false,
+      "votes": [1, 1, 1, 1, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 2
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tx": true,
+      "votes": [0, 0, 0, 0, 1],
+      "saved": [
+        {
+          "card": "A01",
+          "owner": 4
         }
       ]
     }

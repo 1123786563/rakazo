@@ -119,7 +119,7 @@ export function teamPreview({ plan, state, members }) {
         (r.status === "review" && !r.local),
     )
     .sort((a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.id.localeCompare(b.id))
-    .map(({ id, owner, reviewer, rev, status, at, op }) => ({
+    .map(({ id, owner, reviewer, rev, status, at, op, preparing }) => ({
       id,
       rev,
       owner,
@@ -128,11 +128,14 @@ export function teamPreview({ plan, state, members }) {
       op,
       sinceUTC: at,
       occupiedBy: claimed[owner],
-      waitingOnlyOnThis: plan.children.get(id).filter((child) => {
-        if (current(state, child).status !== "ready") return false;
-        const missing = missingDependencies(plan, state, own(plan, child));
-        return missing.length === 1 && missing[0] === id;
-      }),
+      ...(preparing ? { preparing: true } : {}),
+      waitingOnlyOnThis: preparing
+        ? []
+        : plan.children.get(id).filter((child) => {
+            if (current(state, child).status !== "ready") return false;
+            const missing = missingDependencies(plan, state, own(plan, child));
+            return missing.length === 1 && missing[0] === id;
+          }),
     }));
   return {
     token: hash(
@@ -316,6 +319,7 @@ export function transition(plan, state, request, members = initialMembers()) {
   const claiming = op === "claim" || op === "prepare";
   const preparing = claiming ? op === "prepare" : prev.preparing && op !== "release";
   const integrating = op === "claim" && (prev.preparing || prev.prepared);
+  const preparedHead = op === "release" ? undefined : (prev.prepared?.head ?? prev.preparedHead);
   if (prev.fallback) assert(op !== "accept", "独立审核只负责本地复核");
   if (op === "rebase-spec") {
     assert.equal(actor, "PLAN", "规格重基线只能由计划协调者执行");
@@ -351,6 +355,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     rev: rev + 1,
     cardHash,
     ...(preparing ? { preparing: true } : {}),
+    ...(preparedHead ? { preparedHead } : {}),
     inputs: claiming
       ? Object.fromEntries(
           (preparing ? preparationInputs(plan, card) : card.deps).map((key) => [
@@ -407,8 +412,10 @@ export function transition(plan, state, request, members = initialMembers()) {
     }
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
-      if (preparing)
-        assert(request.asyncReview && commit(proof?.head), "预做须绑定提交并派出独立审核");
+      if (preparing || preparedHead)
+        assert(request.asyncReview && commit(proof?.head), "预做和集成须绑定提交并派出独立审核");
+      if (preparedHead)
+        assert.notEqual(proof.head, preparedHead, "集成须重新送验，不能复用预做提交");
       validateRun(card, run);
       assert(
         proof &&

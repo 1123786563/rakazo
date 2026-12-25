@@ -1,5 +1,7 @@
 # 一条委托如何跨三端执行
 
+**已选架构 D**　[Pi 提案与模型工具循环](agent-runtime.md)接入 Rakazo 的计划、依赖、调度及持久恢复。首版无 Mastra 依赖。[企业 Agent 与工作流](../05-contracts/enterprise.md)只为将来显式授权的专业任务预留，业务状态、客户端协议和权限边界保持一致。
+
 用户始终在同一段私聊中交代工作。简短问答沿用 Thread 和 Run。涉及持续目标的操作绑定有权限的 Goal 成员。一次收件形成一个 Batch，一次计划决定一组 Step。只有确实需要独立上下文、权限或预算的步骤才获得自己的 Task 与 Run。详见 [领域模型](domain-model.md)、[状态所有权](state-ownership.md)、[数据库](../05-contracts/database.md) 和 [事务反例](../07-migration/migration-plan.md)。
 
 ## 图与实现的对照
@@ -28,7 +30,7 @@ flowchart TD
     Wait -->|用户补充| Intent
     Need -->|否| Simple{一次回答能否完成}
     Simple -->|能| Direct[沿用 Pi 对话，不建长期计划]
-    Simple -->|不能| Proposal([生成有限步骤、来源与依赖])
+    Simple -->|不能| Proposal([Pi 提出步骤、来源与依赖])
     Proposal --> Check[校验版本、覆盖、预算、无环和执行范围]
     Check -->|不能执行| Repair{可安全调整且仍有预算}
     Repair -->|是| Proposal

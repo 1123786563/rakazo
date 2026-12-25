@@ -9,8 +9,8 @@
     "blocking": "dependents-and-shared-writes",
     "reuse": false
   },
-  "owner_reviewers": 975,
-  "review_slots": 975,
+  "owner_reviewers": 977,
+  "review_slots": 977,
   "pools": {
     "PG1": ["D01", "D02", "D03", "D04", "D05"],
     "PG2": ["D06", "D07", "D08", "D09", "D10"]
@@ -19,17 +19,17 @@
     "PG1": 63,
     "PG2": 14
   },
-  "tasks": 975,
+  "tasks": 977,
   "increment": 422,
-  "conditional": 553,
-  "upstream": 179,
-  "active_edges": 1117,
-  "direct_consumers": 82,
-  "sources_used": 98,
-  "external_edges": 130,
-  "edges": 2109,
+  "conditional": 555,
+  "upstream": 180,
+  "active_edges": 1116,
+  "direct_consumers": 83,
+  "sources_used": 99,
+  "external_edges": 131,
+  "edges": 2113,
   "file_edges": 154,
-  "files": 1063,
+  "files": 1064,
   "owners": 10,
   "modules": 20,
   "mounts": 61,
@@ -47,8 +47,13 @@
   "allocations": {
     "increment": [76, 76]
   },
-  "typed_additions": 56,
+  "typed_additions": 62,
   "rejected_mutations": [
+    "native-runtime",
+    "native-runtime",
+    "native-task",
+    "native-runner",
+    "native-runner",
     "review-policy",
     "review-policy",
     "review-policy",
@@ -111,21 +116,21 @@
     "budget"
   ],
   "fixtures": {
-    "executed": 975,
-    "digest": "33f76952bffd7d03505f1d41b1a779bfa5270f4d9f878d90ca804377ea06874f",
+    "executed": 977,
+    "digest": "a27251d6fed564e272e559f735205ab8f40d50dc2d3979dd008b3f54c0a1f735",
     "mode": "NOT_VERIFIED"
   },
   "derived": {
-    ".md": 1003,
+    ".md": 1005,
     ".csv": 3
   },
   "csv_fields": 50,
-  "source": "e7b69937491f83d65602c2aff16d758e6b45d1421879af4fb73a98ead15c2bed",
+  "source": "80bea13619957c46d54e9f44c01f86de320f0cabf829e072693e166fc2891fb2",
   "xlsx": {
     "formulas": 54,
-    "checked_cells": 56281,
+    "checked_cells": 56356,
     "worksheets": 9,
-    "data_rows": 4669,
+    "data_rows": 4676,
     "filtered_tables": 8
   }
 }

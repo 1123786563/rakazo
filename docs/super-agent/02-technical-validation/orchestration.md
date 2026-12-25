@@ -1,6 +1,6 @@
 # PoC-02　谁编排，谁能把任务标成完成
 
-**让 Rakazo 持有生命周期。** Mastra 可以决定只读步骤的拆分、顺序和局部重试。Pi 继续执行受限工具。交付、取消、审批版本和未知效果都回到一个可查的业务记录。最直接的反例是杀进程后，Workflow 已是 `success`，任务还在 `reading`，报告文件和收件均为零。
+**首版由 Rakazo 管理任务图和生命周期。** Pi 提议范围并运行受限工具。服务端负责依赖、分发、重试、审批、预算、交付和效果核对。实验中 Workflow 已是 success 时，业务任务仍处于 reading，文件与收件均为零。[企业工作流](../05-contracts/enterprise.md)只能承接一个受限步骤。
 
 [三种运行时选择](mastra-runtime.md) · [复跑命令和版本](../07-experiments/alternatives/README.md) · [第一批原始行为](../07-experiments/alternatives/evidence/faults1.jsonl) · [第二批原始行为](../07-experiments/alternatives/evidence/faults2.jsonl)
 
@@ -15,7 +15,7 @@
 | Handoff          | 每个读者从[任务行](../07-experiments/alternatives/ledger.mjs)接过当前所有者与代数。旧持有者重复交接返回零行 | 乙保留当前持有权完成重试，最后由丙交还父级                                                              | 需要明确责任移交时可用。三份独立资料没有互相等待的必要             |
 | 动态 DAG         | [依赖图](../07-experiments/alternatives/dag.mjs)计算就绪集合，一轮并发发起三次读取                          | 新建 `retry/B`，把它加入汇合的前置，重新算层。甲、丙的事实保留                                          | 有明确依赖和验证器时采用。对应运行时 C                             |
 | 持久 Workflow    | [Mastra](../07-experiments/alternatives/workflow.mjs)并行读取，汇合后把复核步骤持久化并等待 `resume`        | 由 SDK 仅重试乙。正常路径另有一次暂停和恢复                                                             | 需要跨进程等待的局部流程可用。此处复核信号由试验提供，未接产品审批 |
-| 混合编排         | Mastra Workflow 派发和汇合，Pi 读，Rakazo 按已提交事实决定交付                                              | [步骤重试](../07-experiments/alternatives/workflow.mjs)重新进入乙的 Pi 循环。持久业务行只接受当前代结果 | 需要 Mastra 直接控制子任务时采用。对应运行时 B                     |
+| 混合编排         | Mastra Workflow 派发和汇合，Pi 读，Rakazo 按已提交事实决定交付                                              | [步骤重试](../07-experiments/alternatives/workflow.mjs)重新进入乙的 Pi 循环。持久业务行只接受当前代结果 | 作为企业流程兼容对照，首版按 D 执行                     |
 
 六个名称描述控制逻辑。Supervisor 是基于受限选择的循环，Handoff 是本地所有权交接。没有调用同名厂商网络服务。动态 DAG 与 C、混合与 B 复用同一实现，复跑标签不算新增方案。动态 DAG 此处按层等待，未证明能对任意长链做到最早派发。
 
@@ -51,7 +51,7 @@
 ## 实施时保留哪几个决定权
 
 1. 先按目标版本冻结范围和完成条件。真实模型在未指定对象时猜了甲、乙，另一次提出目录外的 D。[提案校验](../07-experiments/alternatives/task.mjs)拒绝这两项，也拒绝拿乙、丙的新提案执行旧的三份授权。模型无权扩展读取范围。
-2. Rakazo 在事务里领取本次 Attempt 和有效代数，提交后立刻执行。只给 Mastra 规划所需的上下文、授权工具、剩余预算与取消信号。一个读取失败只由一个层级决定是否重试。重新领取时先核对已提交事实。Pi 检查点留给原执行器。
+2. Rakazo 在事务里领取本次 Attempt 和有效代数，提交后立刻执行。只给 Pi 规划所需的上下文、授权工具、剩余预算与取消信号。一个读取失败只由一个层级决定是否重试。重新领取时先核对已提交事实。Pi 检查点留给原执行器。
 3. [业务动作键](../07-experiments/authority/delivery-key.ts)由目标、成果版本、收件人和渠道组成。`content-conflict` 对同一键先发原件，再发相同摘要，再发不同摘要。接收端见三次请求，仅一次生效，第三次拒绝。生产应先查收据，无法确认就保留未知状态。接收方无去重、无查单时，不能承诺外部效果只发生一次。
 4. 交付和取消要分开记事实。停止时先撤销写入权，随后再中断 SDK。普通任务以 [Rakazo 的恢复协议](../03-architecture/recovery.md)为准。持久工作流仅保存执行细节，不单独唤醒同一业务动作。真实系统仍需验证多实例代数竞争、断电、数据库事务、授权重读和远端查单。
 

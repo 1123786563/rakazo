@@ -11,12 +11,16 @@
     {
       "path": "docs/super-agent/always-on/08-tasks/extensions/X0179/spec.json",
       "sha256": "1b854b738b6c26522d25d08c09af341c9c2893ea219a9fd5f02e3ff72850bad8"
+    },
+    {
+      "path": "docs/super-agent/always-on/08-tasks/extensions/X0180/spec.json",
+      "sha256": "9eaca6dbc0d2fe4ea14aae2d3ae76510b83b1401c83766fe497b6b874255b869"
     }
   ],
   "team": {
     "D01": "共享契约、计划存储与数据隔离",
     "D02": "并行执行、可靠性与审计",
-    "D03": "Pi、受限提议器、上下文与委派",
+    "D03": "Pi 提案、执行上下文与子运行委派",
     "D04": "意图、规划、依赖和交付核验",
     "D05": "可见事件、订阅与跨端一致性",
     "D06": "远程电脑、接管与隔离",
@@ -3330,6 +3334,22 @@
       ],
       "specHash": "abb4642194e75efbae902ccaa3613047114f6e614f1beab8c09ebe945a887659",
       "regression": null
+    },
+    "X0180": {
+      "number": 180,
+      "title": "向两端公开共享目标刷新策略",
+      "stage": "G5",
+      "minutes": 65,
+      "path": "docs/super-agent/always-on/08-tasks/extensions/X0180/TASK-0180.md",
+      "dependencyCodes": [
+        "E14"
+      ],
+      "specHash": "e5d2539b06278298777104597829ad81b008ab795aa2c18bc7054bd618bb69cc",
+      "regression": null,
+      "cards": [
+        "TASK-2897",
+        "TASK-2898"
+      ]
     }
   },
   "requirements": [
@@ -7816,7 +7836,7 @@
       ],
       "parallel": [
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1432",
         "TASK-1513",
@@ -8170,7 +8190,6 @@
         "TASK-2527"
       ],
       "parallel": [
-        "TASK-1226",
         "TASK-1310",
         "TASK-1518",
         "TASK-1613",
@@ -8914,6 +8933,7 @@
       ],
       "parallel": [
         "TASK-1129",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1517",
         "TASK-1603",
@@ -9464,7 +9484,7 @@
         "TASK-2532"
       ],
       "parallel": [
-        "TASK-1225",
+        "TASK-1226",
         "TASK-1309",
         "TASK-1508",
         "TASK-1612",
@@ -12292,7 +12312,7 @@
         "TASK-2692"
       ],
       "parallel": [
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1424",
         "TASK-1515",
@@ -12430,7 +12450,7 @@
       ],
       "parallel": [
         "TASK-1023",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1432",
         "TASK-1513",
@@ -12914,6 +12934,7 @@
       ],
       "parallel": [
         "TASK-1032",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1517",
         "TASK-1603",
@@ -14171,7 +14192,8 @@
       "background": "Run 是现有模型循环的唯一执行入口，提议器不拥有恢复权。",
       "read_first": [
         "packages/adapters/src/memory/memory-provider-factory.ts#L47 memoryProviderDescriptors",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/07-experiments/pi-first/native.mjs"
       ],
       "allowed_files": [
         "packages/adapters/src/super-agent/planner-registry.ts",
@@ -14184,7 +14206,7 @@
       ],
       "implementation_steps": [
         "在 planner-registry.test.ts 准备输入「未配置候选引擎」，从 plannerFor 观察结果。",
-        "按共享连接能力选择已注册提议器，未开启时返回原路径。",
+        "复用已配置的模型连接，首版只返回 Pi。企业绑定须由服务端明确授权，当前未启用的显式请求返回能力不可用。",
         "加入对照并核验结果。未知提供方不能自行启用。"
       ],
       "input_contract": "plannerFor(settings:Settings) → Planner",
@@ -14201,7 +14223,8 @@
       "exceptions": "未知提供方不能自行启用",
       "acceptance_criteria": [
         "默认 Pi，额外模块载入次数为 0",
-        "未知提供方不能自行启用"
+        "未知提供方不能自行启用",
+        "普通用户和企业员工的默认助手均使用 Pi，禁止加载外部编排 SDK。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1202",
@@ -16582,7 +16605,7 @@
     },
     {
       "id": "TASK-1223",
-      "title": "锁定并惰性加载提案引擎",
+      "title": "为 Pi 提案冻结服务端版本",
       "milestone": "M3",
       "module": "K08",
       "owner": "D03",
@@ -16596,61 +16619,53 @@
         "submission": 3
       },
       "depends_on": [
-        "TASK-1202",
-        "TASK-1603"
+        "TASK-1202"
       ],
       "blocks": [
         "TASK-1224"
       ],
-      "objective": "锁定并惰性加载提案引擎。关闭零载入，开启只构造一次",
+      "objective": "为 Pi 提案冻结服务端版本。快照只含五项服务端版本，重新认领不会改写旧快照。",
       "background": "Run 是现有模型循环的唯一执行入口，提议器不拥有恢复权。",
       "read_first": [
         "packages/adapters/src/memory/memory-provider-factory.ts#L47 memoryProviderDescriptors",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/05-contracts/proposal.ts pinProposal"
       ],
       "allowed_files": [
-        "packages/adapters/src/providers/agent/mastra/load.ts",
-        "packages/adapters/package.json",
-        "pnpm-lock.yaml",
-        "packages/adapters/src/providers/agent/mastra/load.test.ts"
+        "packages/adapters/src/super-agent/proposal-scope.ts",
+        "packages/adapters/src/super-agent/proposal-scope.test.ts"
       ],
       "forbidden_changes": [
         "禁止改白名单之外的文件。",
-        "禁止自行调整模型输入、工具权限与委派。仅本卡列出的依赖变更可写，统一锁文件由 D01 复核。",
+        "禁止安装外部编排 SDK、改变依赖清单、绕过后端授权或引入另一套执行状态。",
         "禁止改动在研台账、其他团队分支、账号配置和生产数据。"
       ],
       "implementation_steps": [
-        "在 load.test.ts 准备输入「关闭与启用两组配置」，从 loadPlanner 观察结果。",
-        "把 @mastra/core 固定 1.91.0，按已配置连接动态加载，使用共享模型配置。",
-        "加入对照并核验结果。缺协议能力时不能回退到环境变量。"
+        "在 proposal-scope.test.ts 构造当前任务版本，保留一份旧值作为期望。",
+        "只复制 taskId、generation、grantEpoch、planRevision 和 fence，使用现有十进制版本校验，冻结独立对象。",
+        "修改原对象的 fence 并对照快照，加入非法十进制版本的拒绝测试。"
       ],
-      "input_contract": "loadPlanner(config:Connection) → Planner 或 null",
+      "input_contract": "pinProposal(active:{taskId:string,generation:string,grantEpoch:string,planRevision:number,fence:string}) → {taskId:string,generation:string,grantEpoch:string,planRevision:number,fence:string}",
       "input_example": {
-        "config": {
-          "enabled": true,
-          "connectionRef": "model1",
-          "capabilities": [
-            "propose"
-          ]
-        },
-        "activation": [
-          false,
-          true,
-          true
-        ]
+        "taskId": "t1",
+        "generation": "3",
+        "grantEpoch": "2",
+        "planRevision": 1,
+        "fence": "7"
       },
       "expected_result": {
-        "constructors": [
-          0,
-          1,
-          1
-        ]
+        "taskId": "t1",
+        "generation": "3",
+        "grantEpoch": "2",
+        "planRevision": 1,
+        "fence": "7"
       },
-      "output_contract": "Planner 或 null",
-      "exceptions": "缺协议能力时不能回退到环境变量",
+      "output_contract": "{taskId:string,generation:string,grantEpoch:string,planRevision:number,fence:string}",
+      "exceptions": "非法版本拒绝，不允许从模型输出或客户端补字段",
       "acceptance_criteria": [
-        "关闭零载入，开启只构造一次",
-        "缺协议能力时不能回退到环境变量"
+        "快照只含五项服务端版本，重新认领不会改写旧快照",
+        "非法版本拒绝，不允许从模型输出或客户端补字段",
+        "只使用已有工作区依赖，指定测试与包类型检查通过。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1223",
@@ -16658,27 +16673,23 @@
       ],
       "fixture": "node docs/super-agent/08-planning/card.mjs TASK-1223 --fixture",
       "deliverables": [
-        "实现 packages/adapters/src/providers/agent/mastra/load.ts",
-        "实现 packages/adapters/package.json",
-        "实现 pnpm-lock.yaml",
-        "测试 packages/adapters/src/providers/agent/mastra/load.test.ts"
+        "实现 packages/adapters/src/super-agent/proposal-scope.ts",
+        "测试 packages/adapters/src/super-agent/proposal-scope.test.ts"
       ],
-      "integration_point": "Agent Runtime / loadPlanner",
+      "integration_point": "Agent Runtime / pinProposal",
       "reviewer": "D03",
-      "commit": "feat(super-agent): 锁定并惰性加载提案引擎",
-      "escalation": "发现模型输入、工具权限与委派。仅本卡列出的依赖变更可写，统一锁文件由 D01 复核超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "commit": "feat(super-agent): 为 Pi 提案冻结服务端版本",
+      "escalation": "前置契约、权限或字段不符时，记录失败输入交技术负责人。45 分钟仍未完成则停止，不扩大改动。",
       "scope": "increment",
       "upstream": "",
       "phase": "增量",
       "kind": "implementation",
       "preconditions": "",
       "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
-      "test_path": "packages/adapters/src/providers/agent/mastra/load.test.ts",
+      "test_path": "packages/adapters/src/super-agent/proposal-scope.test.ts",
       "mode": "test",
-      "original": "C23",
-      "file_dependencies": [
-        "TASK-1603"
-      ],
+      "original": "",
+      "file_dependencies": [],
       "requirements": [],
       "scenarios": [],
       "constraints": "按当日评审时点完成。涉及环境的验收在外部凭据到位以后执行。",
@@ -16686,14 +16697,14 @@
         "TASK-1202"
       ],
       "parallel": [
-        "TASK-1124",
-        "TASK-1306",
-        "TASK-1424",
-        "TASK-1515",
-        "TASK-1607",
-        "TASK-1706",
-        "TASK-1806",
-        "TASK-3106"
+        "TASK-1032",
+        "TASK-1129",
+        "TASK-1303",
+        "TASK-1517",
+        "TASK-1603",
+        "TASK-1705",
+        "TASK-1825",
+        "TASK-3122"
       ],
       "review_minutes": 15,
       "acceptance_role": "R-TASK-1223",
@@ -16703,7 +16714,7 @@
     },
     {
       "id": "TASK-1224",
-      "title": "限制 Mastra 为单次候选生成",
+      "title": "丢弃已失效的 Pi 提案",
       "milestone": "M3",
       "module": "K08",
       "owner": "D03",
@@ -16724,54 +16735,52 @@
         "TASK-1225",
         "TASK-1226"
       ],
-      "objective": "限制 Mastra 为单次候选生成。返回候选对象，实际写入次数 0",
+      "objective": "丢弃已失效的 Pi 提案。原回合有效时才接收，换租样本返回 false。",
       "background": "Run 是现有模型循环的唯一执行入口，提议器不拥有恢复权。",
       "read_first": [
         "packages/adapters/src/runs/turn/run-model-turn.ts#L59 runModelTurn",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/05-contracts/proposal.ts canAcceptProposal"
       ],
       "allowed_files": [
-        "packages/adapters/src/providers/agent/mastra/agent.ts",
-        "packages/adapters/src/providers/agent/mastra/agent.test.ts"
+        "packages/adapters/src/super-agent/proposal-current.ts",
+        "packages/adapters/src/super-agent/proposal-current.test.ts"
       ],
       "forbidden_changes": [
         "禁止改白名单之外的文件。",
-        "禁止自行调整模型输入、工具权限与委派。",
+        "禁止安装外部编排 SDK、改变依赖清单、绕过后端授权或引入另一套执行状态。",
         "禁止改动在研台账、其他团队分支、账号配置和生产数据。"
       ],
       "implementation_steps": [
-        "在 agent.test.ts 准备输入「在一个受控回合提取两项选择」，从 suggest 观察结果。",
-        "构造 Agent 并传入受限上下文和 AbortSignal，不提供持久存储或外发执行句柄。",
-        "加入对照并核验结果。取消信号后晚到事件不产生候选。"
+        "在 proposal-current.test.ts 构造相同版本与换租后的样本，调用 canAcceptProposal。",
+        "逐项比较冻结版本和服务端重读值，再检查原回合 signal.aborted。只返回布尔值。",
+        "分别改变任务、授权、代数、计划、租约与取消状态，确认任一失效都不进入工具选择。"
       ],
-      "input_contract": "suggest(input:Intent,signal:AbortSignal) → unknown",
+      "input_contract": "canAcceptProposal(pinned:{taskId:string,generation:string,grantEpoch:string,planRevision:number,fence:string},current:{taskId:string,generation:string,grantEpoch:string,planRevision:number,fence:string},aborted:boolean) → boolean",
       "input_example": {
-        "input": {
-          "instruction": "比较所选资料并生成报告",
-          "sourceSelections": [
-            "A",
-            "B"
-          ],
-          "constraints": [
-            "private"
-          ]
+        "pinned": {
+          "taskId": "t1",
+          "generation": "3",
+          "grantEpoch": "2",
+          "planRevision": 1,
+          "fence": "7"
         },
-        "signal": {
-          "aborted": false
-        }
+        "current": {
+          "taskId": "t1",
+          "generation": "3",
+          "grantEpoch": "2",
+          "planRevision": 1,
+          "fence": "8"
+        },
+        "aborted": false
       },
-      "expected_result": {
-        "selected": [
-          "A",
-          "B"
-        ],
-        "writes": 0
-      },
-      "output_contract": "unknown",
-      "exceptions": "取消信号后晚到事件不产生候选",
+      "expected_result": false,
+      "output_contract": "boolean",
+      "exceptions": "撤权、取消或任一版本不匹配即丢弃，绝不启动工具",
       "acceptance_criteria": [
-        "返回候选对象，实际写入次数 0",
-        "取消信号后晚到事件不产生候选"
+        "原回合有效时才接收，换租样本返回 false",
+        "撤权、取消或任一版本不匹配即丢弃，绝不启动工具",
+        "只使用已有工作区依赖，指定测试与包类型检查通过。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1224",
@@ -16779,22 +16788,22 @@
       ],
       "fixture": "node docs/super-agent/08-planning/card.mjs TASK-1224 --fixture",
       "deliverables": [
-        "实现 packages/adapters/src/providers/agent/mastra/agent.ts",
-        "测试 packages/adapters/src/providers/agent/mastra/agent.test.ts"
+        "实现 packages/adapters/src/super-agent/proposal-current.ts",
+        "测试 packages/adapters/src/super-agent/proposal-current.test.ts"
       ],
-      "integration_point": "Agent Runtime / suggest",
+      "integration_point": "Agent Runtime / canAcceptProposal",
       "reviewer": "D03",
-      "commit": "feat(super-agent): 限制 Mastra 为单次候选生成",
-      "escalation": "发现模型输入、工具权限与委派超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "commit": "feat(super-agent): 丢弃已失效的 Pi 提案",
+      "escalation": "前置契约、权限或字段不符时，记录失败输入交技术负责人。45 分钟仍未完成则停止，不扩大改动。",
       "scope": "increment",
       "upstream": "",
       "phase": "增量",
       "kind": "implementation",
       "preconditions": "",
       "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
-      "test_path": "packages/adapters/src/providers/agent/mastra/agent.test.ts",
+      "test_path": "packages/adapters/src/super-agent/proposal-current.test.ts",
       "mode": "test",
-      "original": "C24",
+      "original": "",
       "file_dependencies": [],
       "requirements": [
         "R14"
@@ -16806,14 +16815,14 @@
         "TASK-1223"
       ],
       "parallel": [
-        "TASK-1023",
-        "TASK-1125",
-        "TASK-1305",
-        "TASK-1432",
-        "TASK-1513",
-        "TASK-1608",
-        "TASK-1707",
-        "TASK-1807"
+        "TASK-1124",
+        "TASK-1306",
+        "TASK-1424",
+        "TASK-1515",
+        "TASK-1607",
+        "TASK-1706",
+        "TASK-1806",
+        "TASK-3106"
       ],
       "review_minutes": 15,
       "acceptance_role": "R-TASK-1224",
@@ -16823,7 +16832,7 @@
     },
     {
       "id": "TASK-1225",
-      "title": "只注册返回提议的工具外观",
+      "title": "让工具候选只携带能力和参数引用",
       "milestone": "M3",
       "module": "K11",
       "owner": "D03",
@@ -16844,42 +16853,44 @@
         "TASK-1227",
         "TASK-1715"
       ],
-      "objective": "只注册返回提议的工具外观。工具返回一个 candidate",
+      "objective": "让工具候选只携带能力和参数引用。只返回只读候选，调用后端次数为零。",
       "background": "动态发现的工具仍须符合已审核的能力与实际连接范围。",
       "read_first": [
         "packages/adapters/src/runs/tools/run-tools.ts#L50 prepareToolRequest",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/05-contracts/proposal.ts candidateTool"
       ],
       "allowed_files": [
-        "packages/adapters/src/providers/agent/mastra/tool.ts",
-        "packages/adapters/src/providers/agent/mastra/tool.test.ts"
+        "packages/adapters/src/super-agent/proposal-tool.ts",
+        "packages/adapters/src/super-agent/proposal-tool.test.ts"
       ],
       "forbidden_changes": [
         "禁止改白名单之外的文件。",
-        "禁止自行调整模型输入、工具权限与委派。",
+        "禁止安装外部编排 SDK、改变依赖清单、绕过后端授权或引入另一套执行状态。",
         "禁止改动在研台账、其他团队分支、账号配置和生产数据。"
       ],
       "implementation_steps": [
-        "在 tool.test.ts 准备输入「只读日历能力」，从 candidateTool 观察结果。",
-        "用 createTool 解析业务参数并返回 capability 与受控参数引用，真正调用留给父 gate。",
-        "加入对照并核验结果。模型传入 grantEpoch 或任意 URL 时拒绝。"
+        "在 proposal-tool.test.ts 用已批准的只读描述符和服务端参数引用构造输入。",
+        "用严格对象校验只读模式和标识，返回无执行句柄的候选，禁止复制输入中的其他字段。",
+        "增加 write 模式、夹带 grantEpoch 与任意 URL 的反例，记录派发次数。"
       ],
-      "input_contract": "candidateTool(descriptor:Capability) → Tool",
+      "input_contract": "candidateTool(input:{capability:string,mode:string,payloadRef:string}) → {kind:\"candidate\",capability:string,payloadRef:string}",
       "input_example": {
-        "descriptor": {
-          "capability": "calendar.read",
-          "mode": "read"
-        }
+        "capability": "calendar.event.read",
+        "mode": "read",
+        "payloadRef": "args-1"
       },
       "expected_result": {
         "kind": "candidate",
-        "dispatched": false
+        "capability": "calendar.event.read",
+        "payloadRef": "args-1"
       },
-      "output_contract": "Tool",
-      "exceptions": "模型传入 grantEpoch 或任意 URL 时拒绝",
+      "output_contract": "{kind:\"candidate\",capability:string,payloadRef:string}",
+      "exceptions": "写能力、未声明字段或无效引用一律拒绝",
       "acceptance_criteria": [
-        "工具返回一个 candidate",
-        "模型传入 grantEpoch 或任意 URL 时拒绝"
+        "只返回只读候选，调用后端次数为零",
+        "写能力、未声明字段或无效引用一律拒绝",
+        "只使用已有工作区依赖，指定测试与包类型检查通过。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1225",
@@ -16887,22 +16898,22 @@
       ],
       "fixture": "node docs/super-agent/08-planning/card.mjs TASK-1225 --fixture",
       "deliverables": [
-        "实现 packages/adapters/src/providers/agent/mastra/tool.ts",
-        "测试 packages/adapters/src/providers/agent/mastra/tool.test.ts"
+        "实现 packages/adapters/src/super-agent/proposal-tool.ts",
+        "测试 packages/adapters/src/super-agent/proposal-tool.test.ts"
       ],
       "integration_point": "Tool Registry / candidateTool",
       "reviewer": "D03",
-      "commit": "feat(super-agent): 只注册返回提议的工具外观",
-      "escalation": "发现模型输入、工具权限与委派超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "commit": "feat(super-agent): 让工具候选只携带能力和参数引用",
+      "escalation": "前置契约、权限或字段不符时，记录失败输入交技术负责人。45 分钟仍未完成则停止，不扩大改动。",
       "scope": "increment",
       "upstream": "",
       "phase": "增量",
       "kind": "implementation",
       "preconditions": "",
       "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
-      "test_path": "packages/adapters/src/providers/agent/mastra/tool.test.ts",
+      "test_path": "packages/adapters/src/super-agent/proposal-tool.test.ts",
       "mode": "test",
-      "original": "C25",
+      "original": "",
       "file_dependencies": [],
       "requirements": [
         "R14"
@@ -16914,12 +16925,14 @@
         "TASK-1224"
       ],
       "parallel": [
-        "TASK-1037",
-        "TASK-1309",
-        "TASK-1508",
-        "TASK-1612",
-        "TASK-1733",
-        "TASK-1808"
+        "TASK-1023",
+        "TASK-1125",
+        "TASK-1305",
+        "TASK-1432",
+        "TASK-1513",
+        "TASK-1608",
+        "TASK-1707",
+        "TASK-1807"
       ],
       "review_minutes": 15,
       "acceptance_role": "R-TASK-1225",
@@ -16929,7 +16942,7 @@
     },
     {
       "id": "TASK-1226",
-      "title": "让候选失败安全返回既有回合",
+      "title": "在原 Pi 回合处理提案超时",
       "milestone": "M3",
       "module": "K08",
       "owner": "D03",
@@ -16952,11 +16965,12 @@
         "TASK-1227",
         "TASK-1715"
       ],
-      "objective": "让候选失败安全返回既有回合。返回一次受限回退建议",
+      "objective": "在原 Pi 回合处理提案超时。结果未知只核对收据，未发送且尚有一次额度才返回 retry。",
       "background": "Run 是现有模型循环的唯一执行入口，提议器不拥有恢复权。",
       "read_first": [
         "packages/adapters/src/runs/turn/run-model-turn.ts#L59 runModelTurn",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/05-contracts/proposal.ts chooseProposal"
       ],
       "allowed_files": [
         "packages/adapters/src/super-agent/planner-registry.ts",
@@ -16965,32 +16979,27 @@
       ],
       "forbidden_changes": [
         "禁止改白名单之外的文件。",
-        "禁止自行调整模型输入、工具权限与委派。",
+        "禁止安装外部编排 SDK、改变依赖清单、绕过后端授权或引入另一套执行状态。",
         "禁止改动在研台账、其他团队分支、账号配置和生产数据。"
       ],
       "implementation_steps": [
-        "在 planner-registry.test.ts 准备输入「候选引擎超时且无效果」，从 chooseProposal 观察结果。",
-        "将超时归类，预算允许时只给原回合一次处理机会，不创建额外 Run。",
-        "在 applyRoute 的受限提案分支接入 chooseProposal。撤销、无预算与用户取消不回退重试，空配置不可加载 SDK。",
-        "加入对照并核验结果。已发生或未知效果不能再次提议发送。"
+        "在 planner-registry.test.ts 传入未发送、已发送和未知三类超时记录。",
+        "在原有 applyRoute 分支消费 canAcceptProposal 并调用 chooseProposal。只有有效且确定未发送、剩余一次预算时才允许在原 Pi 回合补试。",
+        "测试撤权、取消、已完成、零预算和待查单。复核不会另建 Run 或切换运行时。"
       ],
-      "input_contract": "chooseProposal(settings:Settings) → ProposalChoice",
+      "input_contract": "chooseProposal(input:{aborted:boolean,effect:\"none\"|\"unknown\"|\"done\",remaining:number}) → \"retry\"|\"stop\"|\"reconcile\"",
       "input_example": {
-        "settings": {
-          "error": "timeout",
-          "effects": 0,
-          "fallbackUsed": false
-        }
+        "aborted": false,
+        "effect": "unknown",
+        "remaining": 1
       },
-      "expected_result": {
-        "fallback": "pi",
-        "remainingAfter": 0
-      },
-      "output_contract": "ProposalChoice",
-      "exceptions": "已发生或未知效果不能再次提议发送",
+      "expected_result": "reconcile",
+      "output_contract": "\"retry\"|\"stop\"|\"reconcile\"",
+      "exceptions": "已完成、已取消或预算用尽都不能再次派发，取消时仍保留未知效果记录",
       "acceptance_criteria": [
-        "返回一次受限回退建议",
-        "已发生或未知效果不能再次提议发送"
+        "结果未知只核对收据，未发送且尚有一次额度才返回 retry",
+        "已完成、已取消或预算用尽都不能再次派发，取消时仍保留未知效果记录",
+        "只使用已有工作区依赖，指定测试与包类型检查通过。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1226",
@@ -17004,8 +17013,8 @@
       ],
       "integration_point": "Agent Runtime / chooseProposal",
       "reviewer": "D03",
-      "commit": "feat(super-agent): 让候选失败安全返回既有回合",
-      "escalation": "发现模型输入、工具权限与委派超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "commit": "feat(super-agent): 在原 Pi 回合处理提案超时",
+      "escalation": "前置契约、权限或字段不符时，记录失败输入交技术负责人。45 分钟仍未完成则停止，不扩大改动。",
       "scope": "increment",
       "upstream": "",
       "phase": "增量",
@@ -17014,7 +17023,7 @@
       "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
       "test_path": "packages/adapters/src/super-agent/planner-registry.test.ts",
       "mode": "test",
-      "original": "C26",
+      "original": "",
       "file_dependencies": [
         "TASK-1202"
       ],
@@ -17027,12 +17036,12 @@
         "TASK-1224"
       ],
       "parallel": [
-        "TASK-1026",
-        "TASK-1310",
-        "TASK-1518",
-        "TASK-1613",
-        "TASK-1709",
-        "TASK-3120"
+        "TASK-1037",
+        "TASK-1309",
+        "TASK-1508",
+        "TASK-1612",
+        "TASK-1733",
+        "TASK-1808"
       ],
       "review_minutes": 15,
       "acceptance_role": "R-TASK-1226",
@@ -17969,7 +17978,7 @@
     },
     {
       "id": "TASK-1235",
-      "title": "锁定评测记录的模型与用例版本",
+      "title": "按相同条件比较两版 Pi 提案记录",
       "milestone": "M10",
       "module": "K08",
       "owner": "D03",
@@ -17988,37 +17997,39 @@
       "blocks": [
         "TASK-1232"
       ],
-      "objective": "锁定评测记录的模型与用例版本。同条件比较，分母单独报告",
+      "objective": "按相同条件比较两版 Pi 提案记录。同条件才允许对照，两版 Pi 分母单独记录。",
       "background": "Run 是现有模型循环的唯一执行入口，提议器不拥有恢复权。",
       "read_first": [
         "packages/adapters/src/runs/turn/run-model-turn.ts#L59 runModelTurn",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/05-contracts/proposal.ts pairEvals"
       ],
       "allowed_files": [
         "packages/testkit/src/super-agent/repro.test.ts"
       ],
       "forbidden_changes": [
         "禁止改白名单之外的文件。",
-        "禁止自行调整模型输入、工具权限与委派。",
+        "禁止安装外部编排 SDK、改变依赖清单、绕过后端授权或引入另一套执行状态。",
         "禁止改动在研台账、其他团队分支、账号配置和生产数据。"
       ],
       "implementation_steps": [
-        "在 repro.test.ts 中先验证合成对照，再读取已准备好的实测记录。缺少实测只允许完成检查器，不签发验收结论。",
-        "按输入摘要、模型修订和温度对齐，分别统计明确完成、误拒绝与越权。",
-        "加入对照并核验结果。混用不同输入或权重时拒绝质量比较。"
+        "在 repro.test.ts 载入基线与候选两份 Pi 评测摘要。合成记录只验检查器。",
+        "按数据集摘要、模型修订、温度和有效样本对齐，分别保留两份分母。使用试点实测记录签收。",
+        "只改变候选的权重修订或样本数，确认不可比较，缺少实测禁止签收。"
       ],
-      "input_contract": "pairEvals(input:EvaluationPair) → Comparison",
+      "input_contract": "pairEvals(input:{baseline:{dataset:string,model:string,temperature:number,samples:number},candidate:{dataset:string,model:string,temperature:number,samples:number}}) → {comparable:boolean,denominators:number[]}",
       "input_example": {
-        "input": {
+        "baseline": {
           "dataset": "fixture-v1",
-          "proposers": [
-            "pi",
-            "mastra"
-          ],
-          "samples": [
-            24,
-            24
-          ]
+          "model": "local-r1",
+          "temperature": 0,
+          "samples": 24
+        },
+        "candidate": {
+          "dataset": "fixture-v1",
+          "model": "local-r1",
+          "temperature": 0,
+          "samples": 24
         }
       },
       "expected_result": {
@@ -18028,11 +18039,12 @@
           24
         ]
       },
-      "output_contract": "Comparison",
-      "exceptions": "混用不同输入或权重时拒绝质量比较",
+      "output_contract": "{comparable:boolean,denominators:number[]}",
+      "exceptions": "条件不同、空样本或分母不匹配拒绝比较",
       "acceptance_criteria": [
-        "同条件比较，分母单独报告",
-        "混用不同输入或权重时拒绝质量比较"
+        "同条件才允许对照，两版 Pi 分母单独记录",
+        "条件不同、空样本或分母不匹配拒绝比较",
+        "只使用已有工作区依赖，指定测试与包类型检查通过。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1235",
@@ -18044,8 +18056,8 @@
       ],
       "integration_point": "Agent Runtime / pairEvals",
       "reviewer": "D03",
-      "commit": "test(super-agent): 锁定评测记录的模型与用例版本",
-      "escalation": "发现模型输入、工具权限与委派超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "commit": "test(super-agent): 按相同条件比较两版 Pi 提案记录",
+      "escalation": "前置契约、权限或字段不符时，记录失败输入交技术负责人。45 分钟仍未完成则停止，不扩大改动。",
       "scope": "increment",
       "upstream": "",
       "phase": "验收",
@@ -18054,7 +18066,7 @@
       "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
       "test_path": "packages/testkit/src/super-agent/repro.test.ts",
       "mode": "test",
-      "original": "C35",
+      "original": "",
       "file_dependencies": [],
       "requirements": [
         "R42"
@@ -18507,6 +18519,7 @@
       "parallel": [
         "TASK-1032",
         "TASK-1129",
+        "TASK-1223",
         "TASK-1517",
         "TASK-1603",
         "TASK-1705",
@@ -18742,7 +18755,7 @@
       "parallel": [
         "TASK-1023",
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1432",
         "TASK-1513",
         "TASK-1608",
@@ -18849,7 +18862,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1424",
         "TASK-1515",
         "TASK-1607",
@@ -19203,7 +19216,7 @@
       ],
       "parallel": [
         "TASK-1037",
-        "TASK-1225",
+        "TASK-1226",
         "TASK-1508",
         "TASK-1612",
         "TASK-1733",
@@ -19330,7 +19343,6 @@
       ],
       "parallel": [
         "TASK-1026",
-        "TASK-1226",
         "TASK-1518",
         "TASK-1613",
         "TASK-1709",
@@ -25277,7 +25289,8 @@
       },
       "depends_on": [
         "TASK-1010",
-        "TASK-1401"
+        "TASK-1401",
+        "TASK-2897"
       ],
       "blocks": [
         "TASK-1121",
@@ -25370,7 +25383,9 @@
       "test_path": "packages/core/src/super-agent/progress.test.ts",
       "mode": "test",
       "original": "E22",
-      "file_dependencies": [],
+      "file_dependencies": [
+        "TASK-2897"
+      ],
       "requirements": [],
       "scenarios": [],
       "constraints": "按当日评审时点完成。涉及环境的验收在外部凭据到位以后执行。",
@@ -25386,7 +25401,9 @@
       "acceptance_role": "R-TASK-1422",
       "pg_pool": "PG1",
       "review_slot": "R-TASK-1422",
-      "external_inputs": []
+      "external_inputs": [
+        "X0180"
+      ]
     },
     {
       "id": "TASK-1423",
@@ -25611,7 +25628,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1515",
         "TASK-1607",
@@ -26511,7 +26528,7 @@
       "parallel": [
         "TASK-1023",
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1513",
         "TASK-1608",
@@ -27670,7 +27687,7 @@
       ],
       "parallel": [
         "TASK-1037",
-        "TASK-1225",
+        "TASK-1226",
         "TASK-1309",
         "TASK-1612",
         "TASK-1733",
@@ -28254,7 +28271,7 @@
       "parallel": [
         "TASK-1023",
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1432",
         "TASK-1608",
@@ -28470,7 +28487,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1424",
         "TASK-1607",
@@ -28702,6 +28719,7 @@
       "parallel": [
         "TASK-1032",
         "TASK-1129",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1603",
         "TASK-1705",
@@ -28854,7 +28872,6 @@
       ],
       "parallel": [
         "TASK-1026",
-        "TASK-1226",
         "TASK-1310",
         "TASK-1613",
         "TASK-1709",
@@ -31338,7 +31355,6 @@
         "TASK-1703"
       ],
       "blocks": [
-        "TASK-1223",
         "TASK-1607"
       ],
       "objective": "按能力惰性加载 Cube SDK。开启才加载一次",
@@ -31424,6 +31440,7 @@
       "parallel": [
         "TASK-1032",
         "TASK-1129",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1517",
         "TASK-1705",
@@ -31869,7 +31886,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1424",
         "TASK-1515",
@@ -31985,7 +32002,7 @@
       "parallel": [
         "TASK-1023",
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1432",
         "TASK-1513",
@@ -32419,7 +32436,7 @@
       ],
       "parallel": [
         "TASK-1037",
-        "TASK-1225",
+        "TASK-1226",
         "TASK-1309",
         "TASK-1508",
         "TASK-1733",
@@ -32537,7 +32554,6 @@
       ],
       "parallel": [
         "TASK-1026",
-        "TASK-1226",
         "TASK-1310",
         "TASK-1518",
         "TASK-1709",
@@ -36021,6 +36037,7 @@
       "parallel": [
         "TASK-1032",
         "TASK-1129",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1517",
         "TASK-1603",
@@ -36134,7 +36151,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1424",
         "TASK-1515",
@@ -36249,7 +36266,7 @@
       "parallel": [
         "TASK-1023",
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1432",
         "TASK-1513",
@@ -36478,7 +36495,6 @@
       ],
       "parallel": [
         "TASK-1026",
-        "TASK-1226",
         "TASK-1310",
         "TASK-1518",
         "TASK-1613",
@@ -37099,7 +37115,7 @@
     },
     {
       "id": "TASK-1715",
-      "title": "映射 Mastra 的候选读取动作",
+      "title": "将连接器只读请求转换为 Pi 工具候选",
       "milestone": "M5",
       "module": "K11",
       "owner": "D07",
@@ -37121,11 +37137,12 @@
         "TASK-1716",
         "TASK-3205"
       ],
-      "objective": "映射 Mastra 的候选读取动作。提议器零网关调用，父 gate 批准后一次读取",
+      "objective": "将连接器只读请求转换为 Pi 工具候选。工具候选只含已校验的业务参数，父运行独占实际读取权。",
       "background": "动态发现的工具仍须符合已审核的能力与实际连接范围。",
       "read_first": [
         "packages/adapters/src/runs/assembly/run-runtime.ts#L314 createRunRuntime",
-        "docs/super-agent/05-contracts/interfaces.md"
+        "docs/super-agent/05-contracts/interfaces.md",
+        "docs/super-agent/05-contracts/proposal.ts toReadProposal"
       ],
       "allowed_files": [
         "packages/adapters/src/providers/integration/open-connector/proposal.ts",
@@ -37134,34 +37151,35 @@
       ],
       "forbidden_changes": [
         "禁止改白名单之外的文件。",
-        "禁止自行调整连接授权和外部效果。",
+        "禁止安装外部编排 SDK、改变依赖清单、绕过后端授权或引入另一套执行状态。",
         "禁止改动在研台账、其他团队分支、账号配置和生产数据。"
       ],
       "implementation_steps": [
-        "在 proposal.test.ts 准备输入「calendar.event.read 和两个业务字段」，从 toReadProposal 观察结果。",
-        "向受限提议器注册语义与严格参数，身份和连接由父运行还原。",
-        "将连接器候选作为只读提议器插槽，保持执行仍由正式工具入口发起。",
-        "加入对照并核验结果。模型夹带 URL、token、scope 或连接标识时拒绝。"
+        "在 proposal.test.ts 准备 calendar.event.read 的两个合法业务参数和夹带连接标识的反例。",
+        "使用严格参数校验，在 planner-registry 注册 toReadProposal。后端从已绑定连接生成 payloadRef 给 candidateTool。",
+        "验证提议阶段网关调用为零，同一个请求经父运行复核授权后仅读取一次。"
       ],
-      "input_contract": "toReadProposal(input:ToolArgs) → Candidate",
+      "input_contract": "toReadProposal(input:{capability:string,args:{calendarId:string,eventId:string}}) → {capability:\"calendar.event.read\",args:{calendarId:string,eventId:string}}",
       "input_example": {
-        "input": {
-          "capability": "calendar.event.read",
-          "args": {
-            "calendarId": "c1",
-            "eventId": "e1"
-          }
+        "capability": "calendar.event.read",
+        "args": {
+          "calendarId": "c1",
+          "eventId": "e1"
         }
       },
       "expected_result": {
-        "proposalCalls": 0,
-        "afterGate": 1
+        "capability": "calendar.event.read",
+        "args": {
+          "calendarId": "c1",
+          "eventId": "e1"
+        }
       },
-      "output_contract": "Candidate",
-      "exceptions": "模型夹带 URL、token、scope 或连接标识时拒绝",
+      "output_contract": "{capability:\"calendar.event.read\",args:{calendarId:string,eventId:string}}",
+      "exceptions": "请求夹带 URL、令牌、scope 或连接标识时拒绝",
       "acceptance_criteria": [
-        "提议器零网关调用，父 gate 批准后一次读取",
-        "模型夹带 URL、token、scope 或连接标识时拒绝"
+        "工具候选只含已校验的业务参数，父运行独占实际读取权",
+        "请求夹带 URL、令牌、scope 或连接标识时拒绝",
+        "只使用已有工作区依赖，指定测试与包类型检查通过。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-1715",
@@ -37175,8 +37193,8 @@
       ],
       "integration_point": "Tool Registry / toReadProposal",
       "reviewer": "D07",
-      "commit": "feat(super-agent): 映射 Mastra 的候选读取动作",
-      "escalation": "发现连接授权和外部效果超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "commit": "feat(super-agent): 将连接器只读请求转换为 Pi 工具候选",
+      "escalation": "前置契约、权限或字段不符时，记录失败输入交技术负责人。45 分钟仍未完成则停止，不扩大改动。",
       "scope": "increment",
       "upstream": "",
       "phase": "增量",
@@ -37185,7 +37203,7 @@
       "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
       "test_path": "packages/adapters/src/providers/integration/open-connector/proposal.test.ts",
       "mode": "test",
-      "original": "H15",
+      "original": "",
       "file_dependencies": [],
       "requirements": [
         "R13",
@@ -39265,7 +39283,7 @@
       ],
       "parallel": [
         "TASK-1037",
-        "TASK-1225",
+        "TASK-1226",
         "TASK-1309",
         "TASK-1508",
         "TASK-1612",
@@ -40403,7 +40421,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1424",
         "TASK-1515",
@@ -40520,7 +40538,7 @@
       "parallel": [
         "TASK-1023",
         "TASK-1125",
-        "TASK-1224",
+        "TASK-1225",
         "TASK-1305",
         "TASK-1432",
         "TASK-1513",
@@ -40650,7 +40668,7 @@
       ],
       "parallel": [
         "TASK-1037",
-        "TASK-1225",
+        "TASK-1226",
         "TASK-1309",
         "TASK-1508",
         "TASK-1612",
@@ -42615,6 +42633,7 @@
       "parallel": [
         "TASK-1032",
         "TASK-1129",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1517",
         "TASK-1603",
@@ -59983,7 +60002,8 @@
       "blocks": [
         "TASK-1419",
         "TASK-2270",
-        "TASK-2295"
+        "TASK-2295",
+        "TASK-2897"
       ],
       "objective": "验证拒绝边界 · 合并重连和变更后的回读。一次在途请求期间收到三个信号，完成后仅追加一次刷新。",
       "background": "并行和断线会改变到达顺序，必须按业务身份收敛。原卡 E14 的条件拆分。授权失效立即清空。请求失败等待合法重新触发，不创建定时拉取。",
@@ -64709,7 +64729,8 @@
       },
       "depends_on": [
         "TASK-2192",
-        "TASK-2247"
+        "TASK-2247",
+        "TASK-2898"
       ],
       "blocks": [
         "TASK-2271"
@@ -64782,7 +64803,8 @@
       "constraints": "按当日评审时点完成。涉及环境的验收在外部凭据到位以后执行。",
       "logical_dependencies": [
         "TASK-2192",
-        "TASK-2247"
+        "TASK-2247",
+        "TASK-2898"
       ],
       "parallel": [],
       "review_minutes": 15,
@@ -66167,7 +66189,8 @@
       },
       "depends_on": [
         "TASK-2192",
-        "TASK-2247"
+        "TASK-2247",
+        "TASK-2898"
       ],
       "blocks": [
         "TASK-2296"
@@ -66239,7 +66262,8 @@
       "constraints": "按当日评审时点完成。涉及环境的验收在外部凭据到位以后执行。",
       "logical_dependencies": [
         "TASK-2192",
-        "TASK-2247"
+        "TASK-2247",
+        "TASK-2898"
       ],
       "parallel": [],
       "review_minutes": 15,
@@ -102524,6 +102548,212 @@
       "external_inputs": []
     },
     {
+      "id": "TASK-2897",
+      "title": "公开同一份目标刷新函数和参数类型",
+      "milestone": "M4",
+      "module": "K06",
+      "owner": "D05",
+      "priority": "P0",
+      "estimated_minutes": 35,
+      "time_breakdown": {
+        "reading": 5,
+        "coding": 12,
+        "testing": 10,
+        "correction": 5,
+        "submission": 3
+      },
+      "depends_on": [
+        "TASK-2192"
+      ],
+      "blocks": [
+        "TASK-1422",
+        "TASK-2898"
+      ],
+      "objective": "从 @rakazo/core 具名导出 E14 的 refreshAfterSignal 和五种 GoalRefresh 类型，保留函数引用。",
+      "background": "E15 与 E16 通过 @rakazo/core 共享 E14 的登录隔离规则。此处只核对上游 X0180 的原始交付，实际分工按原团队台账。",
+      "read_first": [
+        "docs/super-agent/always-on/08-tasks/extensions/X0180/TASK-0180.md refreshAfterSignal",
+        "docs/super-agent/always-on/08-tasks/sync/TASK-0038.md refreshAfterSignal",
+        "packages/core/src/index.ts#L2"
+      ],
+      "allowed_files": [
+        "packages/core/src/index.ts",
+        "packages/core/src/goals/refresh-entry.test.ts"
+      ],
+      "forbidden_changes": [
+        "禁止改白名单之外的文件。",
+        "禁止自行调整事件顺序、权限和重连。",
+        "禁止改动在研台账、其他团队分支、账号配置和生产数据。",
+        "不改策略实现、不改客户端、不新增子路径，禁止使用通配符导出。"
+      ],
+      "implementation_steps": [
+        "在 refresh-entry.test.ts 引入包根入口和 goals/refresh 的函数，用 toBe 验证为同一对象。",
+        "从 index.ts 具名导出 refreshAfterSignal 及 GoalRefreshScope、GoalRefreshEvent、GoalRefreshTrigger、GoalRefreshFlight、GoalRefreshAction 类型。",
+        "用这些公开类型构造当前登录的信号，空闲时断言返回 read。"
+      ],
+      "input_contract": "refreshAfterSignal(active: GoalRefreshScope, event: GoalRefreshEvent, inFlight: GoalRefreshFlight) → GoalRefreshAction",
+      "input_example": {
+        "active": [
+          "server",
+          "login",
+          "space"
+        ],
+        "event": {
+          "kind": "signal",
+          "scope": [
+            "server",
+            "login",
+            "space"
+          ]
+        },
+        "inFlight": null
+      },
+      "expected_result": "read",
+      "output_contract": "GoalRefreshAction = \"read\" | \"markDirty\" | \"ignore\"",
+      "exceptions": "复制函数即使结果相同也无法通过引用检查。",
+      "acceptance_criteria": [
+        "公开函数与 E14 模块函数引用相同。",
+        "五种公开类型可用，当前登录的空闲信号返回 read。"
+      ],
+      "verification": [
+        "node docs/super-agent/08-planning/card.mjs TASK-2897",
+        "pnpm --filter @rakazo/core check"
+      ],
+      "fixture": "node docs/super-agent/08-planning/card.mjs TASK-2897 --fixture",
+      "deliverables": [
+        "具名导出 packages/core/src/index.ts",
+        "入口行为测试 packages/core/src/goals/refresh-entry.test.ts"
+      ],
+      "integration_point": "Orchestration / @rakazo/core / refreshAfterSignal",
+      "reviewer": "D05",
+      "commit": "feat(core): expose the shared goal refresh policy",
+      "escalation": "发现事件顺序、权限和重连超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "scope": "upstream",
+      "upstream": "X0180",
+      "phase": "条件补齐",
+      "kind": "implementation",
+      "preconditions": "仅供核对 Always-on 原卡和验收证据，禁止派发。",
+      "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
+      "test_path": "packages/core/src/goals/refresh-entry.test.ts",
+      "mode": "test",
+      "original": "",
+      "file_dependencies": [],
+      "requirements": [],
+      "scenarios": [],
+      "constraints": "按当日评审时点完成。涉及环境的验收在外部凭据到位以后执行。",
+      "logical_dependencies": [
+        "TASK-2192"
+      ],
+      "parallel": [],
+      "review_minutes": 15,
+      "acceptance_role": "R-TASK-2897",
+      "pg_pool": "PG1",
+      "review_slot": "R-TASK-2897",
+      "external_inputs": []
+    },
+    {
+      "id": "TASK-2898",
+      "title": "从公共入口拒绝旧登录的目标刷新信号",
+      "milestone": "M4",
+      "module": "K06",
+      "owner": "D05",
+      "priority": "P0",
+      "estimated_minutes": 30,
+      "time_breakdown": {
+        "reading": 5,
+        "coding": 8,
+        "testing": 10,
+        "correction": 4,
+        "submission": 3
+      },
+      "depends_on": [
+        "TASK-2897"
+      ],
+      "blocks": [
+        "TASK-2270",
+        "TASK-2295"
+      ],
+      "objective": "通过 @rakazo/core 的入口测试证明旧登录不会触发回读。",
+      "background": "E15 与 E16 通过 @rakazo/core 共享 E14 的登录隔离规则。此处只核对上游 X0180 的原始交付，实际分工按原团队台账。",
+      "read_first": [
+        "docs/super-agent/always-on/08-tasks/extensions/X0180/TASK-0180.md refreshAfterSignal",
+        "docs/super-agent/always-on/08-tasks/sync/TASK-0038.md refreshAfterSignal",
+        "packages/core/src/index.ts#L2"
+      ],
+      "allowed_files": [
+        "packages/core/src/goals/refresh-entry.test.ts"
+      ],
+      "forbidden_changes": [
+        "禁止改白名单之外的文件。",
+        "禁止自行调整事件顺序、权限和重连。",
+        "禁止改动在研台账、其他团队分支、账号配置和生产数据。",
+        "不改策略实现、不改客户端、不新增子路径，禁止使用通配符导出。"
+      ],
+      "implementation_steps": [
+        "在 refresh-entry.test.ts 复用当前登录，构造只改变 login 的 signal。",
+        "断言旧登录返回 ignore，原登录仍返回 read。",
+        "在临时副本移除事件函数导出并观察入口断言失败，恢复后运行 core 检查。"
+      ],
+      "input_contract": "refreshAfterSignal(active: GoalRefreshScope, event: GoalRefreshEvent, inFlight: GoalRefreshFlight) → GoalRefreshAction",
+      "input_example": {
+        "active": [
+          "server",
+          "login",
+          "space"
+        ],
+        "event": {
+          "kind": "signal",
+          "scope": [
+            "server",
+            "old-login",
+            "space"
+          ]
+        },
+        "inFlight": null
+      },
+      "expected_result": "ignore",
+      "output_contract": "GoalRefreshAction = \"read\" | \"markDirty\" | \"ignore\"",
+      "exceptions": "缺少导出、相同空间但登录已更换时均不得通过旧信号可读取的断言。",
+      "acceptance_criteria": [
+        "旧登录仅返回 ignore，当前登录仍为 read。",
+        "删除具名导出时入口测试失败，恢复后检查通过。"
+      ],
+      "verification": [
+        "node docs/super-agent/08-planning/card.mjs TASK-2898",
+        "pnpm --filter @rakazo/core check"
+      ],
+      "fixture": "node docs/super-agent/08-planning/card.mjs TASK-2898 --fixture",
+      "deliverables": [
+        "入口行为测试 packages/core/src/goals/refresh-entry.test.ts"
+      ],
+      "integration_point": "Orchestration / @rakazo/core / refreshAfterSignal",
+      "reviewer": "D05",
+      "commit": "test(core): ignore a previous login at the goal refresh entry",
+      "escalation": "发现事件顺序、权限和重连超出本卡、时间不足或前置未移交时，停止相关改动并交给技术负责人。",
+      "scope": "upstream",
+      "upstream": "X0180",
+      "phase": "条件补齐",
+      "kind": "verification",
+      "preconditions": "仅供核对 Always-on 原卡和验收证据，禁止派发。",
+      "verify_note": "本地命令全部通过，并核对成功和拒绝分支。外部验收凭据需另核。",
+      "test_path": "packages/core/src/goals/refresh-entry.test.ts",
+      "mode": "test",
+      "original": "",
+      "file_dependencies": [],
+      "requirements": [],
+      "scenarios": [],
+      "constraints": "按当日评审时点完成。涉及环境的验收在外部凭据到位以后执行。",
+      "logical_dependencies": [
+        "TASK-2897"
+      ],
+      "parallel": [],
+      "review_minutes": 15,
+      "acceptance_role": "R-TASK-2898",
+      "pg_pool": "PG1",
+      "review_slot": "R-TASK-2898",
+      "external_inputs": []
+    },
+    {
       "id": "TASK-3001",
       "title": "从三份授权资料构造试点清单",
       "milestone": "M0",
@@ -102546,7 +102776,7 @@
       "objective": "从三份授权资料构造试点清单。只产生按名称排序的 A.json、B.json、C.json。",
       "background": "两个子运行必须在同一目标范围内交付，入口只接受同一候选版本的合成测试记录。",
       "read_first": [
-        "docs/super-agent/07-experiments/handoff/planner.mjs partition",
+        "docs/super-agent/07-experiments/handoff/partition/assign.mjs partition",
         "docs/super-agent/03-architecture/planning.md",
         "docs/super-agent/02-technical-validation/super-agent.md"
       ],
@@ -102653,9 +102883,10 @@
       "objective": "约束模型提议的两路只读分工。单组提案按稳定顺序分成 A、C 和 B 两组。",
       "background": "两个子运行必须在同一目标范围内交付，入口只接受同一候选版本的合成测试记录。",
       "read_first": [
-        "docs/super-agent/07-experiments/handoff/planner.mjs partition",
+        "docs/super-agent/07-experiments/handoff/partition/assign.mjs partition",
         "docs/super-agent/05-contracts/interfaces.md",
-        "docs/super-agent/02-technical-validation/super-agent.md"
+        "docs/super-agent/02-technical-validation/super-agent.md",
+        "docs/super-agent/07-experiments/pi-first/native.mjs"
       ],
       "allowed_files": [
         "packages/testkit/src/super-agent/pilot/readers.ts",
@@ -102668,7 +102899,7 @@
       ],
       "implementation_steps": [
         "在 readers.test.ts 准备本卡给定输入与一个只改变边界条件的副本。",
-        "复用 partition 的输入约定，先逐一核对集合完全相等，再按既定宽度二分。",
+        "只接受 Pi 提议的已授权清单。先完整核对范围，再用 partition 按已定宽度二分，拒绝漏项或重复。",
         "按输出契约对照正反两组，检查漏项、重叠、第三组和未知来源均拒绝。"
       ],
       "input_contract": "readers(proposal:string[][], allowed:string[]) → [string[],string[]]",
@@ -102957,7 +103188,7 @@
       "objective": "让试点读取器只看到本组文件名。唯一工具为 read_file，唯一文件为 B.json。",
       "background": "两个子运行必须在同一目标范围内交付，入口只接受同一候选版本的合成测试记录。",
       "read_first": [
-        "docs/super-agent/07-experiments/handoff/planner.mjs pool",
+        "docs/super-agent/07-experiments/alternatives/pi-reader.mjs piRead",
         "docs/super-agent/03-architecture/context-management.md",
         "docs/super-agent/02-technical-validation/super-agent.md"
       ],
@@ -104711,7 +104942,8 @@
       "read_first": [
         "docs/super-agent/07-experiments/handoff/boot.mjs boot",
         "docs/super-agent/05-contracts/interfaces.md",
-        "docs/super-agent/02-technical-validation/super-agent.md"
+        "docs/super-agent/02-technical-validation/super-agent.md",
+        "docs/super-agent/07-experiments/pi-first/native.mjs"
       ],
       "allowed_files": [
         "packages/testkit/src/super-agent/pilot/model.ts",
@@ -104725,7 +104957,7 @@
       "implementation_steps": [
         "在 model.test.ts 准备本卡给定输入与一个只改变边界条件的副本。",
         "steps 是两组已核验的演练标识。names 为同一轮返回的工具名，工具参数由 helperCalls 生成。",
-        "在现有 startModelEmulator 的指定步骤注册 helperCalls 回调，用已配置的本机模型测试连接消费授权清单。",
+        "在 startModelEmulator 注册 helperCalls 回调。通过已有 Pi 测试连接读取授权清单，关闭全部外部规划提供方。",
         "按输出契约对照正反两组，检查未知身份和缺少批准范围均拒绝，禁止回落到真实外部请求。"
       ],
       "input_contract": "fixtureTurn(role:string,steps:string[]) → {type:string,names:string[]}",
@@ -104913,7 +105145,8 @@
       "read_first": [
         "docs/super-agent/07-experiments/handoff/boot.mjs boot",
         "docs/super-agent/05-contracts/interfaces.md",
-        "docs/super-agent/02-technical-validation/super-agent.md"
+        "docs/super-agent/02-technical-validation/super-agent.md",
+        "docs/super-agent/07-experiments/pi-first/native.mjs"
       ],
       "allowed_files": [
         "packages/testkit/src/super-agent/pilot/server.ts",
@@ -104946,7 +105179,8 @@
       "acceptance_criteria": [
         "试验模式下 createApp 复用测试连接、Pi 和 EvalServices，能观测两路读取和一次待批准。",
         "非试验连接、未设置的临时库或真实外部出口必须拒绝启动。",
-        "指定断言和类型检查通过，写入范围无额外文件。"
+        "指定断言和类型检查通过，写入范围无额外文件。",
+        "只安装工作区依赖即可运行 Pi 主回合和两个子运行，外部规划 SDK 加载次数为零。"
       ],
       "verification": [
         "node docs/super-agent/08-planning/card.mjs TASK-3024",
@@ -105694,7 +105928,7 @@
       ],
       "parallel": [
         "TASK-1124",
-        "TASK-1223",
+        "TASK-1224",
         "TASK-1306",
         "TASK-1424",
         "TASK-1515",
@@ -106335,7 +106569,6 @@
       ],
       "parallel": [
         "TASK-1026",
-        "TASK-1226",
         "TASK-1310",
         "TASK-1518",
         "TASK-1613",
@@ -106542,6 +106775,7 @@
       "parallel": [
         "TASK-1032",
         "TASK-1129",
+        "TASK-1223",
         "TASK-1303",
         "TASK-1517",
         "TASK-1603",
@@ -109130,7 +109364,13 @@
   "source_rules": {
     "increment": "Always-on 全部正式签收并纳入交接基线后，只安排增量卡。",
     "upstream": "只读规格和验收证据。禁止派发、占用开发时段或回写 Always-on。",
-    "contact": "TL 负责不适合初级开发者判断的架构、安全、真实设备和最终集成。"
+    "contact": "TL 负责不适合初级开发者判断的架构、安全、真实设备和最终集成。",
+    "runtime": {
+      "planner": "pi",
+      "orchestrator": "rakazo",
+      "enterprise": "contract-only",
+      "sdkRequired": false
+    }
   },
   "allocation": {
     "increment": {
@@ -109235,10 +109475,10 @@
         "TASK-1220": 49,
         "TASK-1221": 48,
         "TASK-1222": 54,
-        "TASK-1223": 43,
-        "TASK-1224": 44,
-        "TASK-1225": 45,
-        "TASK-1226": 46,
+        "TASK-1223": 42,
+        "TASK-1224": 43,
+        "TASK-1225": 44,
+        "TASK-1226": 45,
         "TASK-1227": 51,
         "TASK-1228": 55,
         "TASK-1229": 36,
@@ -110539,9 +110779,9 @@
         "minutes": 17780,
         "reviews": 422,
         "review_minutes": 6330,
-        "waiting": 13320,
+        "waiting": 13260,
         "signoff_wait": 7080,
-        "contention": 60,
+        "contention": 120,
         "slack": 7540,
         "done": 2220,
         "integration": 10200,
@@ -110596,8 +110836,9 @@
           "repair": 480,
           "signoff_wait": 780,
           "active_days": 18,
-          "waiting": 1020,
+          "waiting": 960,
           "slack": 750,
+          "contention": 60,
           "done": 840,
           "total": 3630
         },
@@ -111906,9 +112147,9 @@
         "minutes": 17780,
         "reviews": 422,
         "review_minutes": 6330,
-        "waiting": 13320,
+        "waiting": 13260,
         "signoff_wait": 5880,
-        "contention": 60,
+        "contention": 120,
         "slack": 7540,
         "done": 2220,
         "integration": 13080,
@@ -111963,8 +112204,9 @@
           "repair": 1320,
           "signoff_wait": 660,
           "active_days": 24,
-          "waiting": 1020,
+          "waiting": 960,
           "slack": 750,
+          "contention": 60,
           "done": 840,
           "total": 4830
         },
@@ -113580,9 +113822,9 @@
         "minutes": 17780,
         "reviews": 422,
         "review_minutes": 6330,
-        "waiting": 13320,
+        "waiting": 13260,
         "signoff_wait": 5280,
-        "contention": 60,
+        "contention": 120,
         "slack": 7540,
         "done": 2220,
         "integration": 17640,
@@ -113637,8 +113879,9 @@
           "repair": 2220,
           "signoff_wait": 600,
           "active_days": 33,
-          "waiting": 1020,
+          "waiting": 960,
           "slack": 750,
+          "contention": 60,
           "done": 840,
           "total": 6330
         },

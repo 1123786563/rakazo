@@ -1,0 +1,19 @@
+{
+  "mode": "recorded-model",
+  "runtime": "Pi",
+  "orchestration": "Rakazo prototype",
+  "sdkResolutions": 0,
+  "plan": ["A", "B", "C"],
+  "groups": [["A", "C"], ["B"]],
+  "peak": 2,
+  "retries": 1,
+  "toolReads": ["A", "B", "B", "C"],
+  "modelCalls": 9,
+  "completed": [1, 2, 3],
+  "sha256": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+  "bytes": 210,
+  "requests": 1,
+  "effects": 1,
+  "state": "complete",
+  "production": "NOT_VERIFIED"
+}

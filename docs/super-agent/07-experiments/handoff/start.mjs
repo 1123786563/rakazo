@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import data from "../assistant/sources.json" with { type: "json" };
+import { forbidSdk } from "../pi-first/guard.mjs";
 import { boot, trace } from "./boot.mjs";
 import { durableJoin } from "./collector.mjs";
-import { journey } from "./journey.mjs";
 import { compose, pool } from "./planner.mjs";
 import { assignment, goal } from "./team.prompt.ts";
 
+const legacy = process.argv.includes("--legacy-mastra");
+const resolutions = legacy ? null : forbidSdk();
 const log = { generations: [] };
 const receive = process.argv.includes("--crash-join") ? await durableJoin(log) : null;
-const ai = await pool(log);
+const ai = await pool(log, legacy ? "legacy-mastra" : "pi");
 const text = (text) => ({ type: "text", text });
 const call = (name, id, args) => ({ type: "tool", name, id, arguments: args });
 const assigned = [],
@@ -56,7 +58,7 @@ async function dispatch(body, req) {
   }
   if (input.includes(goal) && !assigned.length) {
     req.role = "plan";
-    assigned.push(...(await ai.propose(process.argv.includes("--sources"))));
+    assigned.push(...(await ai.propose(!legacy || process.argv.includes("--sources"))));
     return {
       type: "tools",
       calls: assigned.map((g, n) => ({
@@ -117,12 +119,21 @@ try {
     const { restart } = await import("./restart-api.mjs");
     await restart(dispatch, log);
   } else {
+    const { journey } = await import("./journey.mjs");
     const lab = await boot(dispatch, process.argv.includes("--fault"));
     try {
       await journey(lab, log, () => ({ attachment, report }));
     } finally {
       await lab.close();
     }
+  }
+  if (resolutions) {
+    log.sdkResolutions = resolutions();
+    assert.equal(log.sdkResolutions, 0);
+  }
+  if (process.argv.includes("--crash-api")) {
+    delete log.start;
+    assert(log.generations.every((g) => Number.isFinite(g.start) && g.finishMs >= g.start));
   }
   writeFileSync(process.env.RAKAZO_TEST_RESULT, JSON.stringify(log));
 } finally {

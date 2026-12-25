@@ -503,7 +503,10 @@ test("handoff ignores unrelated claims and preserves rejection details after loc
   db.apply(request("claim", 0, { id: "B01", actor: "B", base: review.base }));
   assert.equal(mine().token, before.token);
   db.apply(request("claim", 0, { base: review.base }));
+  assert.deepEqual(mine().items[0].swarm.files, first.files);
   db.apply(submit(1));
+  assert.equal(mine().items[0].swarm, undefined);
+  assert.equal(handoff(db.snapshot(), reviewer.A).items[0].swarm, undefined);
   db.apply(
     request("review-local", 2, {
       actor: reviewer.A,

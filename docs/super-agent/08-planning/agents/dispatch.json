@@ -14,7 +14,7 @@
   },
   "slots": 76,
   "completed": 422,
-  "upstream": 179,
+  "upstream": 180,
   "pendingDenied": true,
   "mappingRejections": [
     "B10.dependencyCodes",
@@ -74,5 +74,5 @@
   ],
   "requests": 422,
   "foreignInitiatorsRejected": 3798,
-  "proof": "7ad270e5ab4b9f3150a2248511660cb86ac6315789c3f47144166b7c894223ce"
+  "proof": "804a3283ccedb1f4dc8fb065d14727095c480e9e6c64eab7a88af57a729cddb2"
 }

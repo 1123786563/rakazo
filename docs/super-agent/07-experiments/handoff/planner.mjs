@@ -10,8 +10,6 @@ import { fromSources, partition } from "./partition/assign.mjs";
 import { prompts } from "./partition/cases.prompt.ts";
 import { choose, extract, goal, plan } from "./team.prompt.ts";
 
-const req = createRequire(resolve(".tmp/sa-audit/bridge/package.json"));
-const { Agent } = await import(pathToFileURL(req.resolve("@mastra/core/agent")));
 const weights = resolve(".tmp/sa-audit/open/Qwen3-4B-Instruct-2507-4bit");
 const inventory = Object.fromEntries(data.map((d) => [d.company, d.source + ".json"]));
 
@@ -46,7 +44,22 @@ export function compose(rows, originals) {
   ].join("\n");
 }
 
-export async function pool(log) {
+export async function pool(log, runtime = "pi") {
+  assert(["pi", "legacy-mastra"].includes(runtime));
+  const native = runtime === "pi";
+  const pi = native ? await import("../personal-agent/pi-plan.mjs") : null;
+  const Agent = native
+    ? null
+    : (
+        await import(
+          pathToFileURL(
+            createRequire(resolve(".tmp/sa-audit/bridge/package.json")).resolve(
+              "@mastra/core/agent",
+            ),
+          )
+        )
+      ).Agent;
+  log.planner = runtime;
   const workers = await Promise.all(
     [0, 1].map(async () => {
       const child = spawn(
@@ -84,6 +97,27 @@ export async function pool(log) {
   );
   const infer = async (role, system, facts, slot) => {
     const input = JSON.stringify(facts);
+    const query = async () => {
+      const from = Date.now();
+      log.start ??= from;
+      const origin = log.start;
+      const raw = await workers[slot].request([
+        { role: "system", content: system },
+        { role: "user", content: input },
+      ]);
+      assert.equal(raw.finish, "stop");
+      log.generations.push({
+        role,
+        slot,
+        start: from - origin,
+        finishMs: Date.now() - origin,
+        ...raw,
+      });
+      return raw;
+    };
+    if (native) {
+      return JSON.parse(await pi.propose(query, { id: role, system, prompt: input }));
+    }
     const model = {
       specificationVersion: "v3",
       provider: "mlx",
@@ -91,19 +125,7 @@ export async function pool(log) {
       supportedUrls: {},
       async doGenerate({ prompt }) {
         assert.equal(prompt.at(-1).content.at(-1).text, input);
-        const from = Date.now();
-        const raw = await workers[slot].request([
-          { role: "system", content: system },
-          { role: "user", content: input },
-        ]);
-        assert.equal(raw.finish, "stop");
-        log.generations.push({
-          role,
-          slot,
-          start: from - log.start,
-          finishMs: Date.now() - log.start,
-          ...raw,
-        });
+        const raw = await query();
         return {
           content: [{ type: "text", text: raw.text }],
           finishReason: { unified: "stop", raw: "stop" },

@@ -64,6 +64,9 @@ def basic(b):
     check(set(b['allocation'])==set(b['critical'])=={'increment'},'increment-only')
     check(b['calendar']['anchor']=='next-workday-after-handoff' and 'start'not in b['calendar']
           and b['calendar']['handoff_date'] is None and b['calendar']['zone']=='Asia/Shanghai','handoff-calendar')
+    runtime=b['source_rules'].get('runtime')
+    check(runtime==dict(planner='pi',orchestrator='rakazo',enterprise='contract-only',sdkRequired=False)
+          and runtime['sdkRequired'] is False,'native-runtime')
     ts=b['tasks'];table=ids(ts)
     check(len(ts)==len(table),'duplicate-id')
     check(b['calendar']['capacity']==480 and b['calendar']['review']==15 and b['calendar']['senior_signoff']==15 and b['calendar']['owner_cap']==45,'capacity')
@@ -75,6 +78,11 @@ def basic(b):
         check(any(t.get('pg_pool')==pool['id'] and t['owner'] in pool['members'] for pool in pools),'task-pool',k)
         check(t['acceptance_role']in [t['review_slot'],'TL'],'senior',k)
         check(t.get('scope')in ['increment','upstream'] and bool(t['upstream'])==(t['scope']=='upstream'),'scope',k)
+        if t['scope']=='increment':
+            requested = [t.get(x) for x in ['allowed_files','verification','implementation_steps','input_example','title']]
+            check(not re.search(r'@mastra/|/agent/mastra/|\bmastra\b',json.dumps(requested,ensure_ascii=False),re.I),'native-task',k)
+            if k in {'TASK-1223','TASK-1224','TASK-1225','TASK-1226','TASK-1235','TASK-1715'}:
+                check(not t['original'] and all(f.endswith(('.ts','.tsx')) for f in t['allowed_files']),'native-runner',k)
         check(t['kind']in ['implementation','verification']and t['priority']in ['P0','P1'],'classification',k)
         check(t['module']in b['modules']and t['milestone']in {m['id']for m in b['milestones']},'module',k)
         for field in 'title objective background phase read_first allowed_files forbidden_changes implementation_steps input_contract input_example output_contract exceptions acceptance_criteria verification fixture deliverables integration_point commit escalation verify_note test_path'.split():
@@ -269,6 +277,11 @@ def mutations(b):
         finally:obj[key]=prior
         done.append(reason)
     def check_links():coverage(b,table,anc)
+    probe(b['source_rules']['runtime'],'planner','enterprise','native-runtime')
+    probe(b['source_rules']['runtime'],'sdkRequired',True,'native-runtime')
+    probe(table['TASK-1223'],'implementation_steps',['install @mastra/core','load','assert'],'native-task')
+    probe(table['TASK-1224'],'original','C24','native-runner')
+    probe(table['TASK-1223'],'allowed_files',[*table['TASK-1223']['allowed_files'],'pnpm-lock.yaml'],'native-runner')
     for field,value in [('mode','wait'),('context','parent'),('spawned_by','peer'),('reuse',True),('key',['id']),('blocking','all'),('access','write')]:
         probe(b['agents']['review'],field,value,'review-policy')
     probe(b['agents']['pools'][0],'members',b['agents']['code'][:6],'database-pools')

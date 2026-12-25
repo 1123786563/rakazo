@@ -1,5 +1,7 @@
 # PoC-03　从 Mastra 流到可恢复的会话
 
+[首版路径](../08-decisions/ADR-021.md)由 Pi 产生内部事件，Rakazo 记录与授权，再投影到 AG-UI 和 assistant-ui。本文用 Mastra 作协议输入的对照保留，前端协议不依赖该 SDK。
+
 **保留 Rakazo 的领域事实，按需投影为 AG-UI。** 实测 Mastra 1.91.0 的错误流先发 `error`，随后还有 `step-finish` 和 `finish`。只认最后一个事件会把出错的半句当作成功。工具回执也可能早于正文完成。两者需要分开记录。
 
 ## 假设、候选和判据

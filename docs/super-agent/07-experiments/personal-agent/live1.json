@@ -1,0 +1,835 @@
+{
+  "mode": "live",
+  "node": "26.15.1",
+  "versions": {
+    "@mastra/core": "1.91.0",
+    "@ag-ui/client": "1.0.7",
+    "@earendil-works/pi-agent-core": "1.7.0"
+  },
+  "model": {
+    "python": "3.14.10",
+    "mlx": "0.32.5",
+    "lm": "0.32.2",
+    "transformers": "5.27.1",
+    "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "files": 11,
+    "temperature": 0,
+    "maximum": 140,
+    "thinking": false
+  },
+  "trialSource": "de4f0bac8264b0c46cf7d136053f0a8ac74a20f5ee8f22861a685bf2b1b53943",
+  "piSource": "2d93d9ebea3168f9c2e6fb1039b97304d3ca591ae21e5f4359c6976d4a079da9",
+  "guarded": "D round 0",
+  "orders": ["DAC", "ACD", "CDA", "DCA", "CAD", "ADC"],
+  "rows": [
+    {
+      "round": 0,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 14835.628,
+      "firstProgressMs": 4407.547,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 1,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 9515.465,
+      "firstProgressMs": 1766.188,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 1,
+      "route": "A",
+      "fault": "ok",
+      "totalMs": 9923.338,
+      "firstProgressMs": 1194.932,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Mastra", "Mastra", "Mastra"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "snapshots": {
+          "writes": 11,
+          "status": "success",
+          "bytes": 1412
+        },
+        "audit": [
+          "step:A",
+          "step:B",
+          "step:C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "join",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 1,
+      "route": "C",
+      "fault": "ok",
+      "totalMs": 8819.266,
+      "firstProgressMs": 1359.163,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "route": "A",
+      "fault": "ok",
+      "totalMs": 12066.51,
+      "firstProgressMs": 1776.644,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Mastra", "Mastra", "Mastra"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "snapshots": {
+          "writes": 11,
+          "status": "success",
+          "bytes": 1410
+        },
+        "audit": [
+          "step:A",
+          "step:B",
+          "step:C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "join",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "route": "C",
+      "fault": "ok",
+      "totalMs": 9135.2,
+      "firstProgressMs": 1471.578,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 8051.743,
+      "firstProgressMs": 1451.116,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "route": "C",
+      "fault": "ok",
+      "totalMs": 8631.333,
+      "firstProgressMs": 1383.18,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 10767.659,
+      "firstProgressMs": 1470.378,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "route": "A",
+      "fault": "ok",
+      "totalMs": 10062.068,
+      "firstProgressMs": 1446.006,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Mastra", "Mastra", "Mastra"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "snapshots": {
+          "writes": 11,
+          "status": "success",
+          "bytes": 1404
+        },
+        "audit": [
+          "step:A",
+          "step:B",
+          "step:C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "join",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 10780.62,
+      "firstProgressMs": 1883.627,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "route": "C",
+      "fault": "ok",
+      "totalMs": 10439.253,
+      "firstProgressMs": 1441.08,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "route": "A",
+      "fault": "ok",
+      "totalMs": 8796.902,
+      "firstProgressMs": 1111.261,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Mastra", "Mastra", "Mastra"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "snapshots": {
+          "writes": 11,
+          "status": "success",
+          "bytes": 1404
+        },
+        "audit": [
+          "step:A",
+          "step:B",
+          "step:C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "join",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "route": "C",
+      "fault": "ok",
+      "totalMs": 9194.357,
+      "firstProgressMs": 890.939,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "route": "A",
+      "fault": "ok",
+      "totalMs": 7147.301,
+      "firstProgressMs": 909.827,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Mastra", "Mastra", "Mastra"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "snapshots": {
+          "writes": 11,
+          "status": "success",
+          "bytes": 1404
+        },
+        "audit": [
+          "step:A",
+          "step:B",
+          "step:C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "join",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 5,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 6489.998,
+      "firstProgressMs": 884.142,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "route": "A",
+      "fault": "ok",
+      "totalMs": 6942.491,
+      "firstProgressMs": 1126.347,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Mastra", "Mastra", "Mastra"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "snapshots": {
+          "writes": 11,
+          "status": "success",
+          "bytes": 1404
+        },
+        "audit": [
+          "step:A",
+          "step:B",
+          "step:C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "join",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "route": "D",
+      "fault": "ok",
+      "totalMs": 7665.471,
+      "firstProgressMs": 1408.976,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    },
+    {
+      "round": 6,
+      "route": "C",
+      "fault": "ok",
+      "totalMs": 7458.036,
+      "firstProgressMs": 1251.17,
+      "input": 461,
+      "output": 125,
+      "calls": ["three", "read-A", "read-B", "read-C", "extract-A", "extract-B", "extract-C"],
+      "readers": ["Pi", "Pi", "Pi"],
+      "seen": [
+        "正在核对 3 份资料。\n",
+        "甲 · 2026-12-01 · 新增离线阅读\n",
+        "乙 · 2026-12-08 · 支持批量导出\n",
+        "丙 · 2026-12-16 · 增加共享审批\n",
+        "报告已送达。"
+      ],
+      "outcome": {
+        "state": "complete",
+        "epoch": 1,
+        "owner": "parent",
+        "hash": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+        "receipt": "accepted-1",
+        "facts": ["A", "B", "C"],
+        "requests": 1,
+        "effects": 1,
+        "bytes": 210,
+        "audit": [
+          "ready:A,B,C",
+          "read:A",
+          "read:B",
+          "read:C",
+          "save:A",
+          "save:B",
+          "save:C",
+          "dispatch",
+          "receipt"
+        ]
+      }
+    }
+  ]
+}

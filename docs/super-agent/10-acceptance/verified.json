@@ -16,6 +16,45 @@
     "recordedUnitPassesPerCleanRound": 339,
     "routing": 15
   },
+  "native": {
+    "manifests": 26,
+    "enterpriseSdkResolved": false,
+    "native": {
+      "mode": "recorded-model",
+      "runtime": "Pi",
+      "orchestration": "Rakazo prototype",
+      "sdkResolutions": 0,
+      "plan": ["A", "B", "C"],
+      "groups": [["A", "C"], ["B"]],
+      "peak": 2,
+      "retries": 1,
+      "toolReads": ["A", "B", "B", "C"],
+      "modelCalls": 9,
+      "completed": [1, 2, 3],
+      "sha256": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+      "bytes": 210,
+      "requests": 1,
+      "effects": 1,
+      "state": "complete",
+      "production": "NOT_VERIFIED"
+    },
+    "typedCards": ["1223", "1224", "1225", "1226", "1235", "1715"],
+    "portCases": 43,
+    "archivedApiRestarts": {
+      "allow": {
+        "effects": 1,
+        "overlapMs": 4567,
+        "bytes": 395
+      },
+      "deny": {
+        "effects": 0,
+        "overlapMs": 3196,
+        "bytes": 395
+      }
+    },
+    "archivedOptionalSdk": "1.91.0",
+    "production": "NOT_VERIFIED"
+  },
   "evidence": {
     "uiJourneys": 7,
     "singleGroupProposals": 7,
@@ -87,7 +126,7 @@
     "devicePreflight": {
       "sample": "SYNTHETIC",
       "pairs": 1,
-      "rejected": 29,
+      "rejected": 35,
       "physicalDevicesVerified": 0,
       "production": "NOT_VERIFIED"
     },
@@ -100,7 +139,7 @@
     "reviewBriefs": 422,
     "foreignInitiatorsRejected": 3798,
     "handoffSimulation": {
-      "upstream": 179,
+      "upstream": 180,
       "mappingRejections": [
         "B10.dependencyCodes",
         "A03.regression",
@@ -144,8 +183,8 @@
         "blocking": "dependents-and-shared-writes",
         "reuse": false
       },
-      "owner_reviewers": 975,
-      "review_slots": 975,
+      "owner_reviewers": 977,
+      "review_slots": 977,
       "pools": {
         "PG1": ["D01", "D02", "D03", "D04", "D05"],
         "PG2": ["D06", "D07", "D08", "D09", "D10"]
@@ -154,17 +193,17 @@
         "PG1": 63,
         "PG2": 14
       },
-      "tasks": 975,
+      "tasks": 977,
       "increment": 422,
-      "conditional": 553,
-      "upstream": 179,
-      "active_edges": 1117,
-      "direct_consumers": 82,
-      "sources_used": 98,
-      "external_edges": 130,
-      "edges": 2109,
+      "conditional": 555,
+      "upstream": 180,
+      "active_edges": 1116,
+      "direct_consumers": 83,
+      "sources_used": 99,
+      "external_edges": 131,
+      "edges": 2113,
       "file_edges": 154,
-      "files": 1063,
+      "files": 1064,
       "owners": 10,
       "modules": 20,
       "mounts": 61,
@@ -182,8 +221,13 @@
       "allocations": {
         "increment": [76, 76]
       },
-      "typed_additions": 56,
+      "typed_additions": 62,
       "rejected_mutations": [
+        "native-runtime",
+        "native-runtime",
+        "native-task",
+        "native-runner",
+        "native-runner",
         "review-policy",
         "review-policy",
         "review-policy",
@@ -246,21 +290,21 @@
         "budget"
       ],
       "fixtures": {
-        "executed": 975,
-        "digest": "33f76952bffd7d03505f1d41b1a779bfa5270f4d9f878d90ca804377ea06874f",
+        "executed": 977,
+        "digest": "a27251d6fed564e272e559f735205ab8f40d50dc2d3979dd008b3f54c0a1f735",
         "mode": "NOT_VERIFIED"
       },
       "derived": {
-        ".md": 1003,
+        ".md": 1005,
         ".csv": 3
       },
       "csv_fields": 50,
-      "source": "e7b69937491f83d65602c2aff16d758e6b45d1421879af4fb73a98ead15c2bed",
+      "source": "80bea13619957c46d54e9f44c01f86de320f0cabf829e072693e166fc2891fb2",
       "xlsx": {
         "formulas": 54,
-        "checked_cells": 56281,
+        "checked_cells": 56356,
         "worksheets": 9,
-        "data_rows": 4669,
+        "data_rows": 4676,
         "filtered_tables": 8
       }
     },
@@ -286,23 +330,23 @@
         "finish": "Day 36"
       }
     },
-    "workbookSha256": "f47f7979da8f2f5ee1670929a3d89b5f90b3067dd3b09072668cce3e8d53e700"
+    "workbookSha256": "4742ba41e0e5fb56274870b3f13c0fc4b91af88afa9ace2bbae34c43be5ebe50"
   },
   "documentation": {
     "diagrams": {
       "formal": 17,
-      "total": 46,
+      "total": 47,
       "manifestGraphs": 1
     },
     "links": {
-      "documents": 2102,
-      "localLinks": 46876,
-      "anchors": 2478,
-      "externalReferences": 108,
+      "documents": 2108,
+      "localLinks": 47065,
+      "anchors": 2487,
+      "externalReferences": 118,
       "errors": 0
     },
-    "records": 72,
-    "decisions": 20
+    "records": 75,
+    "decisions": 21
   },
   "history": {
     "tasks": 916,

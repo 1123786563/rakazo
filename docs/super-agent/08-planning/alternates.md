@@ -37,7 +37,7 @@
 | Day 12 | D04  | 09:00      | [TASK-1126](../09-tasks/D04/TASK-1126.md) | D04        |
 | Day 13 | D01  | 09:00      | [TASK-1022](../09-tasks/D01/TASK-1022.md) | D01        |
 | Day 13 | D02  | 09:00      | [TASK-1308](../09-tasks/D02/TASK-1308.md) | D02        |
-| Day 13 | D03  | 15:00      | [TASK-1226](../09-tasks/D03/TASK-1226.md) | D03        |
+| Day 13 | D03  | 14:00      | [TASK-1226](../09-tasks/D03/TASK-1226.md) | D03        |
 | Day 13 | D04  | 09:00      | [TASK-1114](../09-tasks/D04/TASK-1114.md) | D04        |
 | Day 13 | D05  | 10:00      | [TASK-1424](../09-tasks/D05/TASK-1424.md) | D05        |
 | Day 13 | D06  | 15:00      | [TASK-1610](../09-tasks/D06/TASK-1610.md) | D06        |
@@ -46,7 +46,7 @@
 | Day 13 | D09  | 11:00      | [TASK-1806](../09-tasks/D09/TASK-1806.md) | D09        |
 | Day 14 | D01  | 09:00      | [TASK-3101](../09-tasks/D01/TASK-3101.md) | D01        |
 | Day 14 | D02  | 09:00      | [TASK-1324](../09-tasks/D02/TASK-1324.md) | D02        |
-| Day 14 | D03  | 10:00      | [TASK-1227](../09-tasks/D03/TASK-1227.md) | D03        |
+| Day 14 | D03  | 09:00      | [TASK-1227](../09-tasks/D03/TASK-1227.md) | D03        |
 | Day 14 | D06  | 09:00      | [TASK-1610](../09-tasks/D06/TASK-1610.md) | D06        |
 | Day 14 | D07  | 09:00      | [TASK-1728](../09-tasks/D07/TASK-1728.md) | D07        |
 | Day 14 | D08  | 09:00      | [TASK-1509](../09-tasks/D08/TASK-1509.md) | D08        |
