@@ -120,6 +120,18 @@ function isWaitInputRef(value: Prisma.JsonValue): boolean {
   );
 }
 
+function isConnectionBinding(
+  value: Prisma.JsonValue,
+): value is ApprovalAction["connectionBindings"][number] {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    typeof value.sourceId === "string" &&
+    typeof value.bindingRef === "string"
+  );
+}
+
 function isWaitVersion(value: Prisma.JsonValue | undefined): boolean {
   return (
     typeof value === "string" && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= maxVersion
@@ -408,14 +420,16 @@ async function decideGoalAnswerIn(
       )
         conflict("stale");
 
+      const { connectionBindings } = progress;
+      if (!connectionBindings.every(isConnectionBinding)) conflict("invalidated");
+
       const permit = await validateApprovalIn(
         tx,
         session,
         { member: memberId, messageId, actionId, previewDigest },
         {
           inputs,
-          connectionBindings:
-            progress.connectionBindings as unknown as ApprovalAction["connectionBindings"],
+          connectionBindings,
           generation,
           grantEpoch: action.grantEpoch.toString(),
           connectionVersion: action.connectionVersion.toString(),

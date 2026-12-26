@@ -3,7 +3,7 @@ import { goalJobKey } from "@rakazo/adapter-kit";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import { deferred } from "@rakazo/core/test-async";
 import { unwrapJobPayload, wrapJobPayload } from "@rakazo/logging";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
@@ -338,17 +338,17 @@ describePostgres("goal answer T5 (PostgreSQL)", () => {
     return rows[0]!.now;
   }
 
-  async function waitForWaiter(holder: number) {
-    const deadline = performance.now() + 4_000;
-    while (performance.now() < deadline) {
-      const blocked = await reader.pool.query(
-        "select pid from pg_stat_activity where wait_event_type = 'Lock' and $1::int = any(pg_blocking_pids(pid))",
-        [holder],
-      );
-      if (blocked.rows.length) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error("The second transaction did not wait for the lock");
+  function waitForWaiter(holder: number) {
+    return vi.waitFor(
+      async () => {
+        const blocked = await reader.pool.query(
+          "select pid from pg_stat_activity where wait_event_type = 'Lock' and $1::int = any(pg_blocking_pids(pid))",
+          [holder],
+        );
+        expect(blocked.rows.length).toBeGreaterThan(0);
+      },
+      { timeout: 4_000, interval: 20 },
+    );
   }
 
   it("records approval and replaces deadline protection on the original run and batch", async () => {
