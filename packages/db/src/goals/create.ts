@@ -50,6 +50,84 @@ async function sourcesOf(
     .sort((a, b) => (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0));
 }
 
+export type DraftPermitSelection = Pick<CreateGoalIntent, "threadId" | "botId">;
+
+export interface DraftPermit {
+  readonly sources: readonly string[];
+  readonly currency: string;
+  readonly capMicros: "0";
+  readonly endsAt: string;
+  readonly version: string;
+}
+
+async function lockDraftScope(
+  tx: Prisma.TransactionClient,
+  { spaceId, userId }: Pick<CreateGoalScope, "spaceId" | "userId">,
+  { threadId, botId }: DraftPermitSelection,
+) {
+  await lockSpaceForContentCreation(tx, { spaceId, userId });
+  const [membership] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "space_members" WHERE "spaceId" = ${spaceId} AND "userId" = ${userId}
+    FOR UPDATE
+  `;
+  if (!membership) throw new IsolationError();
+  const [chat] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "threads"
+    WHERE "id" = ${threadId} AND "spaceId" = ${spaceId}
+      AND "memberUserId" = ${userId} AND "memberBotId" = ${botId}
+    FOR UPDATE
+  `;
+  if (!chat) throw new IsolationError();
+
+  return membership;
+}
+
+async function loadDraftPermitIn(
+  tx: Prisma.TransactionClient,
+  scope: Pick<CreateGoalScope, "spaceId"> & DraftPermitSelection,
+  memberId: string,
+) {
+  const { threadId, botId } = scope;
+  const [permit] = await tx.$queryRaw<
+    Array<{
+      sources: string[];
+      currency: string;
+      expires_at: Date;
+      version: bigint;
+    }>
+  >`
+    SELECT sources, currency, expires_at, version FROM goal_draft_permits
+    WHERE space_id = ${scope.spaceId} AND member_id = ${memberId}
+      AND thread_id = ${threadId} AND bot_id = ${botId}
+      AND revoked_at IS NULL AND expires_at > clock_timestamp()
+      AND sources <@ ARRAY(
+        SELECT id FROM connections
+        WHERE id = ANY(sources) AND "spaceId" = ${scope.spaceId}
+        ORDER BY id FOR SHARE
+      )
+  `;
+  return permit;
+}
+
+export async function readDraftPermitIn(
+  tx: Prisma.TransactionClient,
+  scope: Pick<CreateGoalScope, "spaceId" | "userId">,
+  { threadId, botId }: DraftPermitSelection,
+): Promise<DraftPermit | null> {
+  const member = await lockDraftScope(tx, scope, { threadId, botId });
+  return runAsSystemInTransaction(tx, "read the caller's draft permit", async () => {
+    const permit = await loadDraftPermitIn(tx, { ...scope, threadId, botId }, member.id);
+    if (!permit) return null;
+    return {
+      sources: permit.sources,
+      currency: permit.currency,
+      capMicros: "0",
+      endsAt: permit.expires_at.toISOString(),
+      version: permit.version.toString(),
+    };
+  });
+}
+
 /**
  * Creates a goal in the caller's transaction, once per creation key, with its sources and the
  * receipt of its creation. It starts nothing: no run, schedule or timer.
@@ -70,24 +148,13 @@ export async function createGoalIn(
   tx: Prisma.TransactionClient,
   scope: CreateGoalScope,
   validatedIntent: CreateGoalIntent,
+  draftPermitVersion?: bigint,
 ): Promise<GoalView> {
   const { spaceId, userId } = scope;
   const digest = createHash("sha256").update(canonicalGoalIntent(validatedIntent)).digest("hex");
   const underTenant = currentDbContext()?.kind === "tenant";
 
-  await lockSpaceForContentCreation(tx, { spaceId, userId });
-  const [membership] = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT "id" FROM "space_members" WHERE "spaceId" = ${spaceId} AND "userId" = ${userId}
-    FOR UPDATE
-  `;
-  if (!membership) throw new IsolationError();
-  const [chat] = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT "id" FROM "threads"
-    WHERE "id" = ${validatedIntent.threadId} AND "spaceId" = ${spaceId}
-      AND "memberUserId" = ${userId} AND "memberBotId" = ${validatedIntent.botId}
-    FOR UPDATE
-  `;
-  if (!chat) throw new IsolationError();
+  const membership = await lockDraftScope(tx, scope, validatedIntent);
 
   // The request role may read a goal but not change it. The write runs as the system, on the
   // caller's own connection and transaction, after the checks above.
@@ -127,6 +194,25 @@ export async function createGoalIn(
         phase: existing.phase,
         sources: await sourcesOf(tx, existing.id),
       };
+    }
+
+    if (draftPermitVersion !== undefined) {
+      const { threadId, botId, sourceSelections, budgetSelection, policySelection } =
+        validatedIntent;
+      await tx.$queryRaw`
+        SELECT 1 AS locked FROM lock_goal_draft_permit(${spaceId}, ${membership.id}, ${threadId}, ${botId})
+      `;
+      const permit = await loadDraftPermitIn(tx, { spaceId, threadId, botId }, membership.id);
+      if (
+        !permit ||
+        permit.version !== draftPermitVersion ||
+        permit.currency !== budgetSelection.currency ||
+        budgetSelection.capMicros !== "0" ||
+        policySelection.outbound !== undefined ||
+        sourceSelections.some((ref) => !permit.sources.includes(ref))
+      ) {
+        throw new IsolationError();
+      }
     }
 
     const goalId = randomUUID();

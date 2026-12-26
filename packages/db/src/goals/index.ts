@@ -7,8 +7,8 @@ import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.j
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
 import type { ControlGoalCommand, ControlResult } from "./control.js";
 import { controlGoalIn } from "./control.js";
-import type { GoalView } from "./create.js";
-import { createGoalIn } from "./create.js";
+import type { DraftPermit, DraftPermitSelection, GoalView } from "./create.js";
+import { createGoalIn, readDraftPermitIn } from "./create.js";
 import type { GoalHistoryCursor, GoalHistoryPage } from "./history.js";
 import { readGoalHistory } from "./history.js";
 import type { RecordedDecision } from "./journal.js";
@@ -190,10 +190,9 @@ async function mapGoalErrors<T>(delegate: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createGoalDb<C = never>(
-  prisma: PrismaClient,
-  continuation?: GoalControlContinuation<C>,
-): {
+export type { DraftPermit, DraftPermitSelection } from "./create.js";
+
+type GoalDb<C> = {
   readonly goals: {
     create(scope: GoalSession, input: CreateGoalIntent): Promise<GoalView>;
     /** Creates a goal in the caller's member tenant transaction. */
@@ -220,7 +219,36 @@ export function createGoalDb<C = never>(
       input: { goalId: string; after?: GoalHistoryCursor | null; limit: number },
     ): Promise<GoalHistoryPage>;
   };
-} {
+};
+
+type DraftPermitDb = {
+  readonly goals: {
+    readDraftPermit(
+      scope: GoalSession,
+      selection: DraftPermitSelection,
+    ): Promise<DraftPermit | null>;
+    createPermittedDraft(
+      scope: GoalSession,
+      input: CreateGoalIntent,
+      permitVersion: string,
+    ): Promise<GoalView>;
+  };
+};
+
+export function createGoalDb(
+  prisma: PrismaClient,
+  continuation: undefined,
+  purpose: "draft-permit",
+): DraftPermitDb;
+export function createGoalDb<C = never>(
+  prisma: PrismaClient,
+  continuation?: GoalControlContinuation<C>,
+): GoalDb<C>;
+export function createGoalDb<C = never>(
+  prisma: PrismaClient,
+  continuation?: GoalControlContinuation<C>,
+  purpose?: "draft-permit",
+): GoalDb<C> | DraftPermitDb {
   const encryption = contentEncryptionOf(prisma);
 
   function inTenant<T>(
@@ -240,6 +268,33 @@ export function createGoalDb<C = never>(
     checkCreate(input);
     if (!encryption) throw new Error("Goal creation needs content encryption.");
     return { ...tenant, encryption };
+  }
+
+  if (purpose === "draft-permit") {
+    return {
+      goals: {
+        async readDraftPermit(scope, selection) {
+          const tenant = checkSession(scope);
+          if (
+            !hasShape(selection, ["threadId", "botId"]) ||
+            !isNonemptyString(selection.threadId) ||
+            !isNonemptyString(selection.botId)
+          )
+            throw new IsolationError();
+          return inTenant(tenant, (tx) => readDraftPermitIn(tx, tenant, selection));
+        },
+        async createPermittedDraft(scope, input, permitVersion) {
+          const context = creationContext(scope, input);
+          if (
+            typeof permitVersion !== "string" ||
+            !/^[1-9][0-9]{0,18}$/.test(permitVersion) ||
+            BigInt(permitVersion) > 9223372036854775807n
+          )
+            throw new IsolationError();
+          return inTenant(context, (tx) => createGoalIn(tx, context, input, BigInt(permitVersion)));
+        },
+      },
+    };
   }
 
   async function applyControl<T extends object>(
