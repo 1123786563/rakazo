@@ -787,20 +787,33 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
     await insert(yenFirst);
     expect(await stored(yen)).toEqual([yenFirst]);
 
-    // A sole window may change its goal's currency: it is not its own conflict. The goal then
-    // permits only the new one.
+    // A sole window fixes its goal's currency too: a system update of its currency is refused
+    // and leaves the row as it was, and a later window must still use the goal's currency.
     await expect(
       system.$executeRaw`UPDATE "goal_budget_windows" SET "currency" = 'EUR'
         WHERE "goalId" = ${yen} AND "startsAt" = ${JAN_1}::timestamptz`,
-    ).resolves.toBe(1);
-    await expect(insert(window(yen, FEB_1, MAR_1, { currency: "JPY" }))).rejects.toSatisfy(
+    ).rejects.toSatisfy(currencyRefused);
+    expect(await stored(yen)).toEqual([yenFirst]);
+    await expect(insert(window(yen, FEB_1, MAR_1, { currency: "EUR" }))).rejects.toSatisfy(
       currencyRefused,
     );
-    await insert(window(yen, FEB_1, MAR_1, { currency: "EUR" }));
-    expect(await stored(yen)).toEqual([
-      window(yen, JAN_1, FEB_1, { currency: "EUR" }),
-      window(yen, FEB_1, MAR_1, { currency: "EUR" }),
-    ]);
+    await insert(window(yen, FEB_1, MAR_1, { currency: "JPY" }));
+    expect(await stored(yen)).toEqual([yenFirst, window(yen, FEB_1, MAR_1, { currency: "JPY" })]);
+
+    // A sole window that already holds and spends keeps its currency: renaming it would rewrite
+    // settled amounts as another currency.
+    const spent = await addGoal(ada, "sole-spent");
+    const sole = window(spent, JAN_1, FEB_1, {
+      capMicros: 0n,
+      heldMicros: 9n,
+      spentMicros: 101n,
+    });
+    await insert(sole);
+    await expect(
+      system.$executeRaw`UPDATE "goal_budget_windows" SET "currency" = 'EUR'
+        WHERE "goalId" = ${spent} AND "startsAt" = ${JAN_1}::timestamptz`,
+    ).rejects.toSatisfy(currencyRefused);
+    expect(await stored(spent)).toEqual([sole]);
   });
 
   it("takes its windows with the goal and leaves other goals' windows alone", async () => {
@@ -865,6 +878,20 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
             'USD', 100)`,
       ),
     ).rejects.toThrow(/row-level security/);
+    // A request role is refused for every insert into a goal whose windows she cannot read,
+    // whatever the overlap and currency checks would answer: one refusal, no hidden answer.
+    expect(await visibleTo(as(ada), theirs)).toEqual([]);
+    const probes = [
+      window(theirs, JAN_15, FEB_15),
+      window(theirs, FEB_1, MAR_1, { currency: "EUR" }),
+      window(theirs, FEB_1, MAR_1),
+    ];
+    for (const probe of probes) {
+      await expect(
+        runAsTenant(as(ada), () => prisma.$executeRawUnsafe(PG_INSERT, ...pgValues(probe))),
+      ).rejects.toSatisfy(refused("42501", /row-level security/));
+    }
+    expect(await stored(theirs)).toEqual([window(theirs, JAN_1, FEB_1)]);
     await expect(
       runAsTenant(as(ada), () => prisma.$executeRawUnsafe('TRUNCATE "goal_budget_windows"')),
     ).rejects.toSatisfy(refused("42501", /permission denied/));

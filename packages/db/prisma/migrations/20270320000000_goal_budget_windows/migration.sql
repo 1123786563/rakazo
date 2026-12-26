@@ -39,18 +39,22 @@ BEGIN
   END IF;
 END $$;
 
--- Windows of one goal never overlap, and every window of a goal uses the goal's one currency.
--- A foreign key cannot say that: a time range and a per-goal choice are not rows of a table. The
--- check takes the goal row lock first, so two writers of one goal's windows wait for each other
--- and the second reads what the first committed. The row being updated is left out of its own
--- check by its old key, so moving a window away from every neighbour, or updating only its
--- amounts, is never refused. The overlap is checked before the currency, so a window that both
--- overlaps and uses another currency is refused for the overlap. A start another window already
--- holds is left to the primary key: the overlap check passes over rows that start at the same
--- instant, so a second window at that start is refused as a duplicate key.
+-- Windows of one goal never overlap, and every window of a goal uses the goal's one currency,
+-- fixed from the goal's first window on. A foreign key cannot say that: a time range and a
+-- per-goal choice are not rows of a table. The check takes the goal row lock first, so two
+-- writers of one goal's windows wait for each other and the second reads what the first
+-- committed. The row being updated is left out of its own check by its old key, so moving a
+-- window away from every neighbour, or updating only its amounts, is never refused; a change of
+-- an existing window's currency is refused even when no other window shares its goal yet. The
+-- overlap is checked before the currency, so a window that both overlaps and uses another
+-- currency is refused for the overlap. A start another window already holds is left to the
+-- primary key: the overlap check passes over rows that start at the same instant, so a second
+-- window at that start is refused as a duplicate key.
 -- The function runs as the owner and searches only the system catalogs, then the temporary
 -- schema: a trigger sees what its caller may read, and a rule has to hold for a caller who
--- reads neither.
+-- reads neither. It therefore admits a system context only, before any window is read: a
+-- request role gets the refusal row security itself gives, never an answer computed over
+-- windows it may not read.
 -- The check reads the committed windows of the goal in the statement's snapshot after the lock
 -- is granted. That is airtight at READ COMMITTED, the default. A transaction at REPEATABLE
 -- READ or SERIALIZABLE whose snapshot predates a concurrent writer's commit can still insert
@@ -61,6 +65,10 @@ END $$;
 CREATE FUNCTION goal_budget_window_fits_its_goal() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
+  IF NOT public.app_rls_bypass() THEN
+    RAISE EXCEPTION 'new row violates row-level security policy for table "goal_budget_windows"'
+      USING ERRCODE = '42501';
+  END IF;
   PERFORM 1 FROM public.goals g WHERE g."id" = NEW."goalId" FOR UPDATE;
   IF EXISTS (
     SELECT 1 FROM public.goal_budget_windows w
@@ -73,6 +81,10 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A goal budget window may not overlap another window of its goal'
       USING ERRCODE = '23P01';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW."currency" IS DISTINCT FROM OLD."currency" THEN
+    RAISE EXCEPTION 'A goal budget window uses the currency of its goal'
+      USING ERRCODE = '23514';
   END IF;
   IF EXISTS (
     SELECT 1 FROM public.goal_budget_windows w

@@ -4626,7 +4626,7 @@ model GoalBudgetWindow {
   startsAt    DateTime @db.Timestamptz(6)
   /// Right-open end of the window; after the start.
   endsAt      DateTime @db.Timestamptz(6)
-  /// The one currency every window of the goal uses.
+  /// The one currency every window of the goal uses, fixed from the goal's first window on.
   currency    String
   capMicros   BigInt
   heldMicros  BigInt   @default(0)
@@ -4638,6 +4638,7 @@ model GoalBudgetWindow {
   // CHECKs goal_budget_windows_endsAt_check (endsAt > startsAt), goal_budget_windows_capMicros_check,
   // goal_budget_windows_heldMicros_check and goal_budget_windows_spentMicros_check (>= 0) are
   // created in SQL, as is the trigger goal_budget_window_fits_its_goal, which refuses a window
-  // overlapping another of its goal (23P01) and a currency other than its goal's (23514).
+  // overlapping another of its goal (23P01), a currency other than its goal's or a change of an
+  // existing window's currency (23514), and any write from outside a system context (42501).
   @@map("goal_budget_windows")
 }
