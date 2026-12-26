@@ -1,7 +1,9 @@
-import type { WatchBinding } from "@rakazo/contracts";
-import { WatchBindingSchema } from "@rakazo/contracts";
+import type { RoutineEventFilter, StoredRoutineWatchState, WatchBinding } from "@rakazo/contracts";
+import { StoredRoutineWatchStateSchema, WatchBindingSchema } from "@rakazo/contracts";
 import { TRANSFERRED_WATCH_ERROR, transferredToolWatch } from "./routine-watch-binding.js";
+import { RoutineWatchError, RoutineWatchToolFailure } from "./routine-watch-errors.js";
 import type { Reading } from "./routine-watch-reading.js";
+import { compareReading } from "./routine-watch-reading.js";
 
 /** A valid reading of an authorized watch: the digest of what it read and the binding it came through. */
 export type WatchVersion = Pick<Reading, "fingerprint"> & WatchBinding;
@@ -74,4 +76,49 @@ export function observeWatch(
   return seen.fingerprint === last.fingerprint
     ? { kind: "unchanged", version: seen }
     : { kind: "candidate", version: seen };
+}
+
+function lastValidVersion(previous: StoredRoutineWatchState | null): WatchVersion | null {
+  if (!previous?.fingerprint) return null;
+  const { fingerprint, installId, installName, routeKey } = previous;
+  return {
+    fingerprint,
+    ...(installId === undefined ? {} : { installId }),
+    ...(installName === undefined ? {} : { installName }),
+    ...(routeKey === undefined ? {} : { routeKey }),
+  };
+}
+
+type WatchCheckReading = Reading & WatchBinding & { onQuiet?: () => Promise<void> };
+
+type WatchOutcome = { changed: boolean; state: StoredRoutineWatchState };
+
+/** One check of a change trigger through `observeWatch`. A failed read is offered as a fault, never
+ * equal to the last reading, and thrown again so the check keeps its own failure handling. A valid
+ * reading gets a verdict first: a rebound or transferred binding is refused before any comparison.
+ * Only then does the condition in `compareReading` decide whether the routine runs, and it also
+ * records the state to save.
+ */
+export async function judgeRoutineWatch(
+  watchState: unknown,
+  now: Date,
+  filter: RoutineEventFilter | undefined,
+  read: () => Promise<WatchCheckReading>,
+): Promise<{ outcome: WatchOutcome; reading: WatchCheckReading }> {
+  const previous = StoredRoutineWatchStateSchema.safeParse(watchState).data ?? null;
+  const lastValid = lastValidVersion(previous);
+  let reading: WatchCheckReading;
+  try {
+    reading = await read();
+  } catch (error) {
+    const fault = (error instanceof Error ? error.message : String(error)) || "Watch read failed";
+    if (observeWatch(lastValid, { fault }).kind === "unavailable") throw error;
+    throw new Error("A watch fault must be unavailable");
+  }
+  const verdict = observeWatch(lastValid, reading);
+  if (verdict.kind === "unavailable") {
+    if (verdict.fault === REBOUND_WATCH_ERROR) throw new RoutineWatchToolFailure(verdict.fault);
+    throw new RoutineWatchError(verdict.fault);
+  }
+  return { outcome: compareReading(previous, reading, now, filter), reading };
 }

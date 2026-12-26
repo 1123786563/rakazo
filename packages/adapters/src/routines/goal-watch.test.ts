@@ -1,9 +1,16 @@
 import type { WatchBinding } from "@rakazo/contracts";
 import { TRANSFERRED_WATCH_ROUTE } from "@rakazo/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WatchObservation, WatchVerdict, WatchVersion } from "./goal-watch.js";
-import { observeWatch, REBOUND_WATCH_ERROR } from "./goal-watch.js";
+import { judgeRoutineWatch, observeWatch, REBOUND_WATCH_ERROR } from "./goal-watch.js";
+import { checkRoutineWatch, tickRoutineWatch } from "./routine-watch.js";
 import { TRANSFERRED_WATCH_ERROR, watchRouteKey } from "./routine-watch-binding.js";
+import {
+  RoutineWatchError,
+  RoutineWatchRetry,
+  RoutineWatchToolFailure,
+} from "./routine-watch-errors.js";
+import { readItems } from "./routine-watch-reading.js";
 
 // The routing identity a binding pins, built by the same function the read path uses.
 const routeKey = watchRouteKey({
@@ -213,5 +220,202 @@ describe("observeWatch", () => {
     expect(() =>
       observeWatch(undefined as unknown as WatchVersion | null, { fault: "forbidden" }),
     ).toThrow(TypeError);
+  });
+});
+
+describe("judgeRoutineWatch and the wired check path", () => {
+  const now = new Date("2026-01-15T09:00:00Z");
+  const later = new Date("2026-01-15T09:05:00Z");
+  const reading = async () => ({ fingerprint: "h1", detail: null, ...bound });
+  const at = (index: number) => new Date(now.getTime() + index * 300_000);
+  const httpDeps = (respond: () => Response) =>
+    ({
+      http: {
+        fetch: async () => respond(),
+        resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
+      },
+    }) as unknown as Parameters<typeof checkRoutineWatch>[0];
+  const routine = {
+    id: "watch-routine-1",
+    spaceId: "watch-space-1",
+    userId: "watch-user-1",
+    botId: "watch-bot-1",
+    watch: { kind: "http", url: "https://example.com/status", everyMinutes: 5 },
+    watchState: null,
+  };
+
+  it("records only a baseline and advances the check position for 168 equal readings, then one candidate", async () => {
+    const baseline = await judgeRoutineWatch(null, now, undefined, reading);
+    expect(baseline.outcome).toMatchObject({
+      changed: false,
+      state: { outcome: "baseline", checkedAt: now.toISOString(), fingerprint: "h1" },
+    });
+    let state = { ...baseline.outcome.state, ...bound };
+    for (let index = 1; index <= 168; index++) {
+      const { outcome } = await judgeRoutineWatch(state, at(index), undefined, reading);
+      expect(outcome).toMatchObject({
+        changed: false,
+        state: { outcome: "unchanged", fingerprint: "h1", checkedAt: at(index).toISOString() },
+      });
+      state = { ...outcome.state, ...bound };
+    }
+    const h2 = async () => ({ fingerprint: "h2", detail: null, ...bound });
+    const { outcome: changed } = await judgeRoutineWatch(state, at(169), undefined, h2);
+    expect(changed).toMatchObject({
+      changed: true,
+      state: { outcome: "changed", fingerprint: "h2" },
+    });
+    const { outcome: equal } = await judgeRoutineWatch(
+      { ...changed.state, ...bound },
+      at(170),
+      undefined,
+      h2,
+    );
+    expect(equal).toMatchObject({
+      changed: false,
+      state: { outcome: "unchanged", fingerprint: "h2" },
+    });
+  });
+
+  it("applies the routine condition to a changed candidate", async () => {
+    const items = (status: string) => async () => readItems([{ id: 1, status }], ["id", "status"]);
+    const filter = { where: { status: ["urgent"] } };
+    const { outcome: open } = await judgeRoutineWatch(null, now, filter, items("open"));
+    const { outcome: matched } = await judgeRoutineWatch(
+      open.state,
+      later,
+      filter,
+      items("urgent"),
+    );
+    expect(matched).toMatchObject({ changed: true, state: { outcome: "changed" } });
+    expect(matched.state.fingerprint).toBe((await items("urgent")()).fingerprint);
+    const { outcome: closed } = await judgeRoutineWatch(open.state, later, filter, items("closed"));
+    expect(closed).toMatchObject({ changed: false, state: { outcome: "unchanged" } });
+    expect(closed.state.fingerprint).toBe((await items("closed")()).fingerprint);
+    expect(closed.state.detail).toEqual(expect.any(String));
+  });
+
+  it("keeps the last valid version across a refused 84th recheck and offers no change on recovery", async () => {
+    const baseline = await judgeRoutineWatch(null, now, undefined, reading);
+    let state = { ...baseline.outcome.state, ...bound };
+    for (let index = 1; index <= 83; index++) {
+      const { outcome } = await judgeRoutineWatch(state, at(index), undefined, reading);
+      expect(outcome).toMatchObject({ changed: false, state: { outcome: "unchanged" } });
+      state = { ...outcome.state, ...bound };
+    }
+    const refused = new Error("Forbidden");
+    const before = { ...state };
+    await expect(
+      judgeRoutineWatch(state, at(84), undefined, async () => {
+        throw refused;
+      }),
+    ).rejects.toBe(refused);
+    expect(state).toStrictEqual(before);
+    const { outcome: recovered } = await judgeRoutineWatch(state, at(85), undefined, reading);
+    expect(recovered).toMatchObject({
+      changed: false,
+      state: { outcome: "unchanged", fingerprint: "h1" },
+    });
+  });
+
+  it("refuses a rebound or transferred reading before comparing it with the baseline", async () => {
+    const { outcome } = await judgeRoutineWatch(null, now, undefined, reading);
+    const state = { ...outcome.state, ...bound };
+    await expect(
+      judgeRoutineWatch(state, later, undefined, async () => ({
+        ...(await reading()),
+        routeKey: otherRouteKey,
+      })),
+    ).rejects.toThrow(new RoutineWatchToolFailure(REBOUND_WATCH_ERROR));
+    await expect(
+      judgeRoutineWatch(state, later, undefined, async () => ({
+        ...(await reading()),
+        routeKey: TRANSFERRED_WATCH_ROUTE,
+      })),
+    ).rejects.toThrow(new RoutineWatchError(TRANSFERRED_WATCH_ERROR));
+  });
+
+  it("checks the real HTTP watch path through observeWatch without a model or a notice", async () => {
+    let body = "ready";
+    let status = 200;
+    const deps = httpDeps(() => new Response(body, { status }));
+    const first = await checkRoutineWatch(deps, routine, now);
+    expect(first).toMatchObject({
+      changed: false,
+      state: { outcome: "baseline", fingerprint: expect.any(String), checkedAt: now.toISOString() },
+    });
+    const steady = await checkRoutineWatch(deps, { ...routine, watchState: first.state }, later);
+    expect(steady).toMatchObject({
+      changed: false,
+      state: { outcome: "unchanged", fingerprint: first.state.fingerprint },
+    });
+    // A refused check throws its own retry error and leaves the saved state as it was.
+    status = 502;
+    await expect(
+      checkRoutineWatch(deps, { ...routine, watchState: steady.state }, at(2)),
+    ).rejects.toBeInstanceOf(RoutineWatchRetry);
+    expect(steady.state.fingerprint).toBe(first.state.fingerprint);
+    // The same body after the refusal is still not a change.
+    status = 200;
+    const recovered = await checkRoutineWatch(
+      deps,
+      { ...routine, watchState: steady.state },
+      at(3),
+    );
+    expect(recovered).toMatchObject({
+      changed: false,
+      state: { outcome: "unchanged", fingerprint: first.state.fingerprint },
+    });
+    body = "changed";
+    const changed = await checkRoutineWatch(
+      deps,
+      { ...routine, watchState: recovered.state },
+      at(4),
+    );
+    expect(changed).toMatchObject({ changed: true, state: { outcome: "changed" } });
+    expect(changed.state.fingerprint).not.toBe(first.state.fingerprint);
+  });
+
+  it("refuses a saved binding the check no longer reads through", async () => {
+    const deps = httpDeps(() => new Response("ready", { status: 200 }));
+    const boundState = {
+      checkedAt: now.toISOString(),
+      outcome: "unchanged",
+      fingerprint: "h1",
+      detail: null,
+      routeKey,
+    };
+    await expect(
+      checkRoutineWatch(deps, { ...routine, watchState: boundState }, later),
+    ).rejects.toBeInstanceOf(RoutineWatchToolFailure);
+  });
+
+  it("uses the injected clock for the check position and the next wake", async () => {
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    const deps = {
+      prisma: { routine: { updateMany } },
+      jobs: { enqueue: vi.fn(async () => undefined) },
+      http: {
+        fetch: async () => new Response("ready"),
+        resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
+      },
+      now: () => later,
+    } as unknown as Parameters<typeof tickRoutineWatch>[0];
+    const target = { threadId: "thread-1", botId: "watch-bot-1" };
+    const tickRoutine = { ...routine, name: "Status" };
+    expect(Date.now()).not.toBe(later.getTime());
+    await expect(tickRoutineWatch(deps, tickRoutine, target, now)).resolves.toEqual({ run: false });
+    expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: now },
+      data: {
+        nextRunAt: new Date(later.getTime() + 300_000),
+        watchState: {
+          checkedAt: later.toISOString(),
+          fingerprint: expect.any(String),
+          outcome: "baseline",
+          detail: null,
+        },
+      },
+    });
   });
 });
