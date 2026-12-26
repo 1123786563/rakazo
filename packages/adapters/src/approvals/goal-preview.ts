@@ -116,6 +116,32 @@ function freezeDeep(value: unknown, seen: WeakSet<object> = new WeakSet()): void
 const NOT_PLAIN = "An approval preview needs a frozen request of plain data";
 
 /**
+ * Built-in objects keep their state in internal slots JSON cannot see. Wearing a plain
+ * prototype hides the slot and would preview and store them as `{}` instead of refusing.
+ */
+const BUILT_IN: ReadonlyArray<(value: unknown) => boolean> = [
+  types.isArgumentsObject,
+  types.isAnyArrayBuffer,
+  types.isArrayBufferView,
+  types.isBoxedPrimitive,
+  types.isCryptoKey,
+  types.isDate,
+  types.isExternal,
+  types.isGeneratorObject,
+  types.isKeyObject,
+  types.isMap,
+  types.isMapIterator,
+  types.isModuleNamespaceObject,
+  types.isNativeError,
+  types.isPromise,
+  types.isRegExp,
+  types.isSet,
+  types.isSetIterator,
+  types.isWeakMap,
+  types.isWeakSet,
+];
+
+/**
  * PostgreSQL JSONB stores no U+0000 and no unpaired surrogate, so text carrying either could be
  * shown here yet never stored and read back by D14. A whole surrogate pair is one character.
  */
@@ -134,9 +160,9 @@ function storableText(value: string): string {
 
 /**
  * A fresh plain copy of `value`, each property read once. Only what JSON carries is accepted:
- * own enumerable data properties, plain objects, whole arrays, finite numbers and text JSONB
- * stores. A getter, a hidden property or a proxy could read or change otherwise than it digests,
- * so each is refused.
+ * own enumerable data properties, ordinary objects, whole arrays, finite numbers and text JSONB
+ * stores. A getter, a hidden property, a proxy or another built-in object wearing a plain
+ * prototype could read, change or vanish otherwise than it digests, so each is refused.
  */
 function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknown {
   if (value === null || typeof value === "boolean") return value;
@@ -145,7 +171,12 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
     if (!Number.isFinite(value)) throw new TypeError(NOT_PLAIN);
     return value;
   }
-  if (typeof value !== "object" || types.isProxy(value)) throw new TypeError(NOT_PLAIN);
+  if (
+    typeof value !== "object" ||
+    types.isProxy(value) ||
+    BUILT_IN.some((builtIn) => builtIn(value))
+  )
+    throw new TypeError(NOT_PLAIN);
   const array = Array.isArray(value);
   const prototype = Object.getPrototypeOf(value);
   if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null)
@@ -198,6 +229,14 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   // carrying plain properties, is refused before the request is frozen.
   const stored = JSON.parse(JSON.stringify(request)) as Record<string, unknown>;
   if (goalActionRequestDigest(stored) !== requestDigest) throw new TypeError(NOT_PLAIN);
+  // Plain data clones back as plain data: a built-in wearing a plain prototype clones as itself
+  // or refuses to clone at all. structuredClone nests less deeply than JSON, so a RangeError
+  // there leaves the answer to the checks already made.
+  try {
+    plainCopyOf(structuredClone(request));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw new TypeError(NOT_PLAIN);
+  }
   freezeDeep(request);
   const destination = object(read.destination, "a destination");
   const { reversible } = read;

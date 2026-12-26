@@ -420,6 +420,39 @@ describe("buildApprovalPreview", () => {
     expect(Object.isFrozen(target)).toBe(false);
   });
 
+  it("refuses a proxy without reading through its traps", () => {
+    let reads = 0;
+    const trap = new Proxy(
+      { id: "group1", label: "甲组" },
+      {
+        get(target, key, receiver) {
+          reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+        getOwnPropertyDescriptor(target, key) {
+          reads += 1;
+          return Reflect.getOwnPropertyDescriptor(target, key);
+        },
+        getPrototypeOf(target) {
+          reads += 1;
+          return Reflect.getPrototypeOf(target);
+        },
+        ownKeys(target) {
+          reads += 1;
+          return Reflect.ownKeys(target);
+        },
+        preventExtensions(target) {
+          reads += 1;
+          return Reflect.preventExtensions(target);
+        },
+      },
+    );
+
+    expect(() => buildApprovalPreview(frozen({ args: { trap } }))).toThrow(TypeError);
+    expect(() => buildApprovalPreview(frozen({ destination: trap }))).toThrow(TypeError);
+    expect(reads).toBe(0);
+  });
+
   it("refuses a boxed primitive that carries plain properties", () => {
     const boxedBoolean = Object.assign(Object.setPrototypeOf(Object(false), Object.prototype), {
       id: "group1",
@@ -433,6 +466,66 @@ describe("buildApprovalPreview", () => {
     expect(Object.isFrozen(boxedBoolean)).toBe(false);
     expect(() => buildApprovalPreview(frozen({ args: { count: boxedNumber } }))).toThrow(TypeError);
     expect(() => buildApprovalPreview(frozen({ args: { name: boxedText } }))).toThrow(TypeError);
+  });
+
+  it("refuses built-in objects wearing a plain prototype, nested as well as shown", () => {
+    const plainPrototype = <T extends object>(
+      value: T,
+      prototype: object | null = Object.prototype,
+    ) => Object.setPrototypeOf(value, prototype);
+    const namedSymbol = Object.assign(plainPrototype(Object(Symbol("synthetic"))), {
+      id: "group1",
+      label: "甲组",
+    });
+    const builtIns: Array<[string, object]> = [
+      ["boxed Symbol", plainPrototype(Object(Symbol("synthetic")))],
+      ["boxed Symbol without a prototype", plainPrototype(Object(Symbol("synthetic")), null)],
+      ["boxed Symbol with plain properties", namedSymbol],
+      ["boxed BigInt", plainPrototype(Object(1n))],
+      ["boxed Boolean", plainPrototype(Object(false))],
+      ["boxed Number", plainPrototype(Object(1))],
+      ["boxed String", plainPrototype(Object("甲"))],
+      ["Map", plainPrototype(new Map([["a", 1]]))],
+      ["Set", plainPrototype(new Set([1]))],
+      ["Date", plainPrototype(new Date(0))],
+      ["RegExp", plainPrototype(/a/)],
+      ["Error", plainPrototype(new TypeError("x"))],
+      ["Promise", plainPrototype(Promise.resolve(1))],
+      ["WeakMap", plainPrototype(new WeakMap())],
+      ["WeakSet", plainPrototype(new WeakSet())],
+      ["typed array", plainPrototype(new Uint8Array([1]))],
+      ["ArrayBuffer", plainPrototype(new ArrayBuffer(4))],
+      ["array iterator", plainPrototype([1][Symbol.iterator]())],
+      [
+        "generator",
+        plainPrototype(
+          (function* () {
+            yield 1;
+          })(),
+        ),
+      ],
+      ["Intl formatter", plainPrototype(new Intl.DateTimeFormat("en"))],
+      ["Blob", plainPrototype(new Blob(["x"]))],
+      ["array with a plain prototype", Object.setPrototypeOf([1, 2], Object.prototype)],
+      ["array without a prototype", Object.setPrototypeOf([1, 2], null)],
+    ];
+
+    for (const [name, value] of builtIns) {
+      expect.soft(() => buildApprovalPreview(frozen({ args: { value } })), name).toThrow(TypeError);
+      expect
+        .soft(() => buildApprovalPreview(frozen({ args: { deep: [{ value }] } })), name)
+        .toThrow(TypeError);
+      expect
+        .soft(() => buildApprovalPreview(frozen({ destination: value })), name)
+        .toThrow(TypeError);
+    }
+    expect(Object.isFrozen(namedSymbol)).toBe(false);
+
+    const plain = Object.assign(Object.create(null) as Record<string, unknown>, {
+      list: [1, { ok: true }],
+    });
+    expect(buildApprovalPreview(frozen({ args: plain })).preview).toEqual(shown);
+    expect(buildApprovalPreview(frozen({ args: { deep: [{ ok: true }] } })).preview).toEqual(shown);
   });
 
   it("leaves the frozen request digesting as the preview and its digest say", () => {
