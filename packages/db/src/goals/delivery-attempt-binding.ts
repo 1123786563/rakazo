@@ -1,0 +1,147 @@
+import type { Prisma } from "../database/client.js";
+import { currentDbContext } from "../database/row-security.js";
+import { IsolationError } from "../database/scope.js";
+
+type DeliveryAttempt = {
+  readonly goalId: string;
+  readonly deliveryKey: string;
+  readonly recipientKey: string;
+  readonly channel: string;
+  readonly generation: bigint;
+  readonly grantEpoch: bigint;
+  readonly attempt: bigint;
+  readonly actionId: string | null;
+  readonly actionAttempt: bigint | null;
+  readonly effectId: string | null;
+};
+
+type Destination = {
+  readonly id: string;
+  readonly provider: string;
+  readonly address: string;
+  readonly installationId: string | null;
+};
+
+type Binding = DeliveryAttempt & { readonly channelRowId: string };
+
+function requireSystem() {
+  if (currentDbContext()?.kind !== "system") throw new IsolationError();
+}
+
+export async function readDeliveryAttemptBindingIn(
+  tx: Prisma.TransactionClient,
+  channelRowId: string,
+): Promise<Binding | undefined> {
+  requireSystem();
+  const [binding] = await tx.$queryRaw<Binding[]>`
+    SELECT "channelRowId", "goalId", "deliveryKey", "recipientKey", channel,
+           generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId"
+    FROM goal_delivery_attempt_bindings WHERE "channelRowId" = ${channelRowId}
+  `;
+  return binding;
+}
+
+/**
+ * B22 must have proved current send ownership in this system transaction before the channel row
+ * is queued. This final write checks the locked claim and destination again, without using the
+ * provider handle or changing any channel field. A conflict must abort a new queue handoff.
+ */
+export async function bindDeliveryAttemptIn(
+  tx: Prisma.TransactionClient,
+  claim: DeliveryAttempt & {
+    readonly leaseUntil: Date;
+    readonly payloadHash: string;
+    readonly bodyRef: string | null;
+    readonly requestHash: string | null;
+    readonly connectionVersion: bigint | null;
+  },
+  channelRow: { readonly id: string } & (
+    | { readonly kind: "dm"; readonly identityId: string }
+    | { readonly kind: "group" | "team"; readonly threadId: string }
+  ),
+  destination: Destination,
+): Promise<"bound" | "replayed" | "conflict"> {
+  requireSystem();
+  const {
+    goalId,
+    deliveryKey,
+    recipientKey,
+    channel,
+    generation,
+    grantEpoch,
+    attempt,
+    actionId,
+    actionAttempt,
+    effectId,
+    leaseUntil,
+  } = claim;
+
+  const identityId = channelRow.kind === "dm" ? channelRow.identityId : null;
+  const threadId = channelRow.kind === "dm" ? null : channelRow.threadId;
+  const [result] = await tx.$queryRaw<[{ eligible: boolean; inserted: boolean }]>`
+    WITH eligible AS (
+    SELECT o.id, d."goalId", d."deliveryKey", d."recipientKey", d.channel,
+           d.generation, d."grantEpoch", d.attempt, d."actionId", a.attempt, a."effectId"
+    FROM goal_outbox d
+    JOIN goals g ON g.id = d."goalId"
+    JOIN space_members m ON m.id = g."membershipId" AND m."spaceId" = g."spaceId"
+      AND m."userId" = g."ownerId"
+    JOIN messaging_identities i ON i.id = d."recipientKey" AND i."spaceId" = g."spaceId"
+      AND i."userId" = g."ownerId" AND i."botId" = g."botId"
+    JOIN threads t ON t.id = g."threadId" AND t."spaceId" = g."spaceId"
+      AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
+    JOIN messaging_outbound o ON o.id = ${channelRow.id}
+      AND o.kind = ${channelRow.kind}
+      AND o."identityId" IS NOT DISTINCT FROM ${identityId}::text
+      AND o."threadId" IS NOT DISTINCT FROM ${threadId}::text
+    LEFT JOIN goal_actions a ON a."goalId" = d."goalId" AND a."actionId" = d."actionId"
+    LEFT JOIN goal_batches b ON b."goalId" = a."goalId" AND b."batchId" = a."batchId"
+    LEFT JOIN external_effects e ON e.id = a."effectId" AND e."spaceId" = g."spaceId"
+      AND e."runId" = b."runId"
+    WHERE d."goalId" = ${goalId} AND d."deliveryKey" = ${deliveryKey}
+      AND d."recipientKey" = ${recipientKey} AND d.channel = ${channel} AND d.channel = 'external'
+      AND d.generation = ${generation} AND d."grantEpoch" = ${grantEpoch}
+      AND d."payloadHash" = ${claim.payloadHash} AND d."bodyRef" IS NOT DISTINCT FROM ${claim.bodyRef}::text
+      AND a."requestHash" = ${claim.requestHash}::text AND a."connectionVersion" = ${claim.connectionVersion}::bigint
+      AND d.attempt = ${attempt} AND d.state = 'sending' AND d."leaseUntil" = ${leaseUntil}
+      AND d."leaseUntil" > clock_timestamp()
+      AND g.generation = d.generation AND g."grantEpoch" = d."grantEpoch"
+      AND g.phase IN ('idle','ready','running','waiting_input','waiting_resource')
+      AND (g."endsAt" IS NULL OR g."endsAt" > clock_timestamp())
+      AND o."idempotencyKey" = ${`goal-delivery:${deliveryKey}`}
+      AND (${identityId}::text IS NULL OR i.id = ${identityId}::text)
+      AND i.id = ${destination.id} AND i.provider = ${destination.provider}
+      AND i.address = ${destination.address} AND i."installationId" IS NOT DISTINCT FROM ${destination.installationId}::text
+      AND d."actionId" = ${actionId}::text AND a.attempt = ${actionAttempt}::bigint
+      AND a."effectId" = ${effectId}::text AND a."grantEpoch" = d."grantEpoch"
+      AND a."expiresAt" > clock_timestamp()
+      AND ((a.state = 'approved' AND e.status = 'approved')
+        OR (a.state = 'sending' AND e.status = 'executing'))
+    ), written AS (
+      INSERT INTO goal_delivery_attempt_bindings (
+        "channelRowId", "goalId", "deliveryKey", "recipientKey", channel,
+        generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId"
+      )
+      SELECT * FROM eligible ON CONFLICT DO NOTHING RETURNING 1
+    )
+    SELECT EXISTS (SELECT 1 FROM eligible) AS eligible,
+           EXISTS (SELECT 1 FROM written) AS inserted
+  `;
+  if (result.inserted) return "bound";
+  if (!result.eligible) return "conflict";
+
+  const binding = await readDeliveryAttemptBindingIn(tx, channelRow.id);
+  return binding &&
+    binding.goalId === goalId &&
+    binding.deliveryKey === deliveryKey &&
+    binding.recipientKey === recipientKey &&
+    binding.channel === channel &&
+    binding.generation === generation &&
+    binding.grantEpoch === grantEpoch &&
+    binding.attempt === attempt &&
+    binding.actionId === actionId &&
+    binding.actionAttempt === actionAttempt &&
+    binding.effectId === effectId
+    ? "replayed"
+    : "conflict";
+}
