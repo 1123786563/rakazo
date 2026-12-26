@@ -1,0 +1,217 @@
+import type { JobPublisher } from "@rakazo/adapter-kit";
+import { goalJobKey } from "@rakazo/adapter-kit";
+import type { NoWorkReason, PrismaClient } from "@rakazo/db";
+import {
+  IsolationError,
+  lockGoalForWork,
+  runAsSystemInTransaction,
+  withTransactionRetry,
+} from "@rakazo/db";
+import { wakeRun } from "../runs/wakeups/wake-run.js";
+import type { PageProtection, PageTransaction, VerifiedPage } from "./fanout.js";
+import { createPageAcceptor, PageUnboundError } from "./fanout.js";
+import { createStartBatch } from "./start-batch.js";
+
+/** What takes a target's work over once the page's transaction has committed. */
+export type Takeover =
+  /** The run this process woke: its attempt backup covers it. */
+  | { readonly kind: "run"; readonly runId: string; readonly backupKey: string }
+  /** A batch of the goal is open and holds the continuation. */
+  | { readonly kind: "open_batch"; readonly runId: string }
+  /** An event of the page waits behind a gap: the page's backup re-reads the source. */
+  | { readonly kind: "page_backup"; readonly key: string }
+  /** Nothing is to wake: the goal waits or is stopped, or its Space takes no work. */
+  | { readonly kind: "none" };
+
+/** How one target of the page stands once the transaction has committed. */
+export interface TargetReceipt {
+  readonly goalId: string;
+  /** `started` when this call opened the target's batch; otherwise why no batch was opened. */
+  readonly disposition: "started" | NoWorkReason;
+  readonly takeover: Takeover;
+}
+
+/**
+ * The page's receipt. The same page sent again hands the same receipt back: the page stored
+ * nothing new and opened no second batch.
+ */
+export interface PageReceipt {
+  readonly sourceId: string;
+  /** How far every target that holds the page has received its source without a gap. */
+  readonly committed: bigint;
+  /** The targets that hold the page, in goal order. */
+  readonly targets: readonly TargetReceipt[];
+}
+
+/** The page's receipt and the runs this process woke after the transaction committed. */
+export interface IngestResult {
+  readonly receipt: PageReceipt;
+  readonly wakeups: readonly string[];
+}
+
+/** A target as T1 matched it, before any of its rows are locked. */
+interface PageTarget {
+  readonly goalId: string;
+  readonly epoch: string;
+}
+
+/** T1 waits for the locks a page needs; a saturated pool frees a connection before it expires. */
+const PAGE_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
+
+/**
+ * Takes one verified page of a shared source into every target bound to it, in one transaction:
+ * the page is matched to its targets, each target receives the page, and every target that may
+ * work has its next batch opened in the same transaction. After the transaction commits, each
+ * newly opened run is woken in this process, whether or not a backup consumer is running.
+ */
+export function createPageIngest(
+  prisma: PrismaClient,
+  jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancelIn">,
+  protection: PageProtection,
+  now: () => Date = () => new Date(),
+): { ingest(verifiedPage: VerifiedPage): Promise<IngestResult> } {
+  const acceptor = createPageAcceptor(jobs, protection, now);
+  const startBatch = createStartBatch(jobs, now);
+
+  /** What takes a target's work over once its batch could not be opened. */
+  const takeoverOf = async (
+    tx: PageTransaction,
+    goalId: string,
+    reason: NoWorkReason,
+    generation: string,
+    stored: boolean,
+  ): Promise<Takeover> => {
+    if (reason === "batch_open") {
+      const open = await runAsSystemInTransaction(tx, "read a goal's open batch", () =>
+        tx.goalBatch.findFirst({
+          where: { goalId, state: "open" },
+          select: { runId: true },
+        }),
+      );
+      return open?.runId ? { kind: "open_batch", runId: open.runId } : { kind: "none" };
+    }
+    if (reason === "nothing_ready" && stored) {
+      return {
+        kind: "page_backup",
+        key: goalJobKey({ stage: protection.stage, workId: goalId, generation }).key,
+      };
+    }
+    return { kind: "none" };
+  };
+
+  return {
+    async ingest(verifiedPage: VerifiedPage): Promise<IngestResult> {
+      const opened = await withTransactionRetry(() =>
+        prisma.$transaction(async (tx: PageTransaction) => {
+          const targets: PageTarget[] = (
+            await runAsSystemInTransaction(tx, "match a source page's targets", () =>
+              tx.goalSource.findMany({
+                where: { sourceId: verifiedPage.sourceId, enabled: true },
+                orderBy: { goalId: "asc" },
+                select: { goalId: true, epoch: true },
+              }),
+            )
+          ).map((row) => ({ goalId: row.goalId, epoch: String(row.epoch) }));
+          if (targets.length === 0) throw new PageUnboundError();
+          const ids = targets.map((target) => target.goalId);
+
+          // Each target's work locks come before the first goal row, in target order.
+          for (const target of targets) await lockGoalForWork(tx, target.goalId);
+
+          // The goal rows follow, in the order acceptPageIn takes them. A sequence number read
+          // here is the one the page starts from: no other transaction writes the row until commit.
+          const locked = await runAsSystemInTransaction(
+            tx,
+            "lock a source page's targets",
+            () =>
+              tx.$queryRaw<Array<{ id: string; nextSeq: bigint }>>`
+              SELECT "id", "nextSeq" FROM "goals" WHERE "id" = ANY(${ids}::text[])
+              ORDER BY "id" FOR UPDATE`,
+          );
+          const before = new Map(locked.map((row) => [row.id, row.nextSeq]));
+
+          const bindings = targets.map((target) => ({
+            goalId: target.goalId,
+            sourceId: verifiedPage.sourceId,
+            epoch: target.epoch,
+          }));
+          const committed = await acceptor.acceptPageIn(tx, verifiedPage, bindings);
+
+          const reread = await runAsSystemInTransaction(tx, "reread a source page's targets", () =>
+            tx.goal.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, generation: true, nextSeq: true },
+            }),
+          );
+          const current = new Map(reread.map((row) => [row.id, row]));
+          // acceptPageIn passes over a binding that is off or was bound again since T1 matched it:
+          // that goal holds nothing of the page and gets no batch from it.
+          const bindingsNow = await runAsSystemInTransaction(
+            tx,
+            "reread a source page's bindings",
+            () =>
+              tx.goalSource.findMany({
+                where: { sourceId: verifiedPage.sourceId, goalId: { in: ids } },
+                select: { goalId: true, epoch: true, mode: true, enabled: true },
+              }),
+          );
+          const sources = new Map(bindingsNow.map((row) => [row.goalId, row]));
+
+          // acceptPageIn refused a page without events, so the page has its last event.
+          const lastEvent = verifiedPage.events[verifiedPage.events.length - 1];
+          if (!lastEvent) throw new TypeError("A source page carries at least one event");
+
+          const receipts: TargetReceipt[] = [];
+          const wakeups: string[] = [];
+          for (const target of targets) {
+            // The same binding acceptPageIn received the page under: on, the matched epoch and mode.
+            const source = sources.get(target.goalId);
+            if (!source?.enabled || String(source.epoch) !== target.epoch) continue;
+            if (!verifiedPage.events.every((event) => event.stream.mode === source.mode)) continue;
+            const goal = current.get(target.goalId);
+            const previous = before.get(target.goalId);
+            if (!goal || !previous) throw new IsolationError();
+            const generation = String(goal.generation);
+            const started = await startBatch.startBatchIn(tx, {
+              goalId: target.goalId,
+              eventKey: lastEvent.eventKey,
+              generation,
+              stage: "attempt",
+            });
+            if ("code" in started) {
+              receipts.push({
+                goalId: target.goalId,
+                disposition: started.reason,
+                takeover: await takeoverOf(
+                  tx,
+                  target.goalId,
+                  started.reason,
+                  generation,
+                  goal.nextSeq > previous,
+                ),
+              });
+              continue;
+            }
+            receipts.push({
+              goalId: target.goalId,
+              disposition: "started",
+              takeover: { kind: "run", runId: started.runId, backupKey: started.backupKey },
+            });
+            wakeups.push(started.runId);
+          }
+          return { committed, receipts, wakeups };
+        }, PAGE_TRANSACTION),
+      );
+
+      for (const runId of opened.wakeups) await wakeRun(jobs, runId);
+      return {
+        receipt: {
+          sourceId: verifiedPage.sourceId,
+          committed: opened.committed,
+          targets: opened.receipts,
+        },
+        wakeups: opened.wakeups,
+      };
+    },
+  };
+}
