@@ -1,6 +1,11 @@
 import { ClientError } from "@rakazo/core";
 import type { GoalSession, PrismaClient } from "@rakazo/db";
-import { IsolationError, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
+import {
+  contentEncryptionOf,
+  IsolationError,
+  runAsTenant,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
 import { listGoals, readGoal, readGoalHistory } from "@rakazo/db/goal-queries";
 
 /**
@@ -144,6 +149,7 @@ async function asCallerError<T>(read: () => Promise<T>): Promise<T> {
 
 /** The real reads: each one a short transaction under the signed-in reader's own tenant context. */
 export function goalReadPorts(prisma: PrismaClient): GoalReadPorts {
+  const encryption = contentEncryptionOf(prisma);
   const inTransaction = <T>(
     session: GoalSession,
     query: (tx: GoalQueryTransaction) => Promise<T>,
@@ -154,9 +160,9 @@ export function goalReadPorts(prisma: PrismaClient): GoalReadPorts {
 
   return {
     get: (session, goalId, knownRevision) =>
-      inTransaction(session, (tx) => readGoal(tx, session, goalId, knownRevision)),
+      inTransaction(session, (tx) => readGoal(tx, session, goalId, knownRevision, encryption)),
     list: (session, filter, after, limit) =>
-      inTransaction(session, (tx) => listGoals(tx, session, filter, after, limit)),
+      inTransaction(session, (tx) => listGoals(tx, session, filter, after, limit, encryption)),
     history: (session, goalId, after, limit) =>
       inTransaction(session, (tx) => readGoalHistory(tx, session, goalId, after, limit)),
   };
