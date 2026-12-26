@@ -261,6 +261,24 @@ export class RunJobPublisher implements JobPublisher, JobQueueOrder {
  * Takes runs other processes hand over, and recovers runs whose process died or whose
  * start was lost. Neither is on the path a new run takes to start.
  */
+/**
+ * Runs the generic scan may hand to a worker in `lane`. A delegated goal is never among them: its
+ * execution right moves only through the takeover that names its exact batch.
+ */
+export function laneScanWhere(lane: "interactive" | "background", now: Date): Prisma.RunWhereInput {
+  return {
+    trigger:
+      lane === "background"
+        ? { in: ["routine", "reaction"] }
+        : { notIn: ["routine", "reaction", "goal"] },
+    OR: [
+      { status: "queued", AND: [{ OR: [{ wakeAt: null }, { wakeAt: { lte: now } }] }] },
+      { status: { in: ["leased", "running"] }, leaseExpiresAt: { lte: now } },
+      { status: { in: ["waiting_input", "waiting_takeover"] }, wakeAt: { lte: now } },
+    ],
+  };
+}
+
 export class RunWorkerHost implements JobWorkerHost {
   private unsubscribe: (() => Promise<void>) | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -452,16 +470,10 @@ export class RunWorkerHost implements JobWorkerHost {
   private async scanLane(lane: "interactive" | "background"): Promise<void> {
     const cursor = this.cursors[lane];
     const now = new Date();
-    const due: Prisma.RunWhereInput = {
-      OR: [{ wakeAt: null }, { wakeAt: { lte: now } }],
-    };
     const batchSize = this.options.batchSize ?? 100;
     const rows = await this.prisma.run.findMany({
       where: {
-        trigger:
-          lane === "background"
-            ? { in: ["routine", "reaction"] }
-            : { notIn: ["routine", "reaction"] },
+        ...laneScanWhere(lane, now),
         ...(cursor
           ? {
               AND: [
@@ -474,11 +486,6 @@ export class RunWorkerHost implements JobWorkerHost {
               ],
             }
           : {}),
-        OR: [
-          { status: "queued", AND: [due] },
-          { status: { in: ["leased", "running"] }, leaseExpiresAt: { lte: now } },
-          { status: { in: ["waiting_input", "waiting_takeover"] }, wakeAt: { lte: now } },
-        ],
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: batchSize,
