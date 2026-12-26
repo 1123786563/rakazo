@@ -12,6 +12,7 @@ import type {
   ReadOnlyWaitReason,
 } from "./goal-read.js";
 import { executeReadOnlyGoal, READ_ONLY_CAPABILITY } from "./goal-read.js";
+import { assembleReadOnlyGoal } from "./run-assembly.js";
 
 const MAX_VERSION = 9223372036854775807n;
 const GOAL_ID = "g1";
@@ -73,6 +74,60 @@ function expectInvalid(claim: unknown, context: unknown): void {
     TypeError,
   );
 }
+
+describe("read-only assembly after a run is held", () => {
+  const hold = {
+    run: {
+      id: "r1",
+      trigger: "goal",
+      spaceId: "s1",
+      userId: "u1",
+      threadId: "t1",
+      botId: "bot1",
+    },
+    lease: { valid: true },
+  };
+
+  it("leaves the ordinary run for ordinary assembly without reading goal inputs", () => {
+    expect(
+      assembleReadOnlyGoal({ ...hold, run: { ...hold.run, trigger: "user" } }, null),
+    ).toBeUndefined();
+  });
+
+  it("hands a held target through the deterministic processor before model or tool setup", () => {
+    const claim = baseClaim();
+    const draft = assembleReadOnlyGoal(hold, { claim, context: baseContext() });
+    expect(draft).toEqual(executeReadOnlyGoal(claim, baseContext()));
+    expect(draft).toMatchObject({ kind: "draft", usage: ZERO_USAGE });
+    const receipt = { stepKey: "p1@2", ...freshReference(GOAL_ID, "p1@2", "150") };
+    expect(
+      assembleReadOnlyGoal(hold, { claim, context: baseContext({ receipts: [receipt] }) }),
+    ).toMatchObject({
+      kind: "draft",
+      reference: { artifactRef: receipt.artifactRef },
+      reused: true,
+      usage: ZERO_USAGE,
+    });
+    const context = baseContext({ source: { stepKey: "p1@2", quoteMicros: "140" } });
+    expect(assembleReadOnlyGoal(hold, { claim, context })).toMatchObject({
+      kind: "unchanged",
+      usage: ZERO_USAGE,
+    });
+  });
+
+  it("returns a zero-usage wait for missing evidence, lost ownership, or a foreign run", () => {
+    expect(assembleReadOnlyGoal(hold, null)).toEqual(waitsWith("missing_checkpoint"));
+    expect(
+      assembleReadOnlyGoal(hold, { claim: baseClaim(), context: baseContext({ receipts: [] }) }),
+    ).toEqual(waitsWith("missing_checkpoint"));
+    expect(assembleReadOnlyGoal({ ...hold, lease: { valid: false } }, null)).toEqual(
+      waitsWith("stale_generation"),
+    );
+    expect(
+      assembleReadOnlyGoal(hold, { claim: baseClaim({ runId: "r2" }), context: baseContext() }),
+    ).toEqual(waitsWith("unauthorized"));
+  });
+});
 
 describe("draft on a changed snapshot", () => {
   it("returns a fresh draft with a deterministic reference and zero usage", () => {
