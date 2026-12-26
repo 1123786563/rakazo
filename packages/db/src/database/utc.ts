@@ -1,3 +1,4 @@
+import { bestEffort } from "@rakazo/logging";
 import type { Prisma } from "./client.js";
 
 /** Prisma binds a Date without its zone, even for a timestamptz column. Some callers
@@ -17,7 +18,7 @@ export async function withUtcDatesIn<T>(
     result = await write();
   } catch (error) {
     // A failed statement already aborted the transaction.
-    await set(zone).catch(() => undefined);
+    await bestEffort("restore transaction time zone", set(zone));
     throw error;
   }
   await set(zone);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { preparation } from "./parallel.mjs";
-import { bookPath, dir, modules, read, reviewer, sourceCreator, taskName } from "./plan.mjs";
+import { bookPath, dir, modules, read, reviewer, root, sourceCreator, taskName } from "./plan.mjs";
 
 const stages = [
   "基线与隔离",
@@ -171,6 +171,17 @@ const forbidden = [
   "apps/api/src/router.ts",
   "apps/desktop/src/main/index.ts",
 ];
+// The published line is part of a card's identity. When it has become empty, move
+// only the rendered link to the named symbol and keep the approved specification intact.
+function sourceLine(card) {
+  const path = join(root, card.path);
+  if (!existsSync(path)) return card.line;
+  const lines = readFileSync(path, "utf8").split("\n");
+  if (lines[card.line - 1]?.trim()) return card.line;
+  const found = lines.findIndex((line) => line.includes(card.symbol));
+  return found === -1 ? card.line : found + 1;
+}
+
 export function renderCard(plan, c) {
   const local = bookPath(c),
     prefix = relative(dirname(local), ".") + "/",
@@ -192,14 +203,16 @@ export function renderCard(plan, c) {
   const w = pos(c.id),
     wave = w === -1 ? "增补" : waveLabel(w);
   const adj = plan.waves[w]?.filter((id) => id && id !== c.id) ?? [];
-  const children = c.extension ? [] : plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
+  const children = c.extension
+    ? []
+    : plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
   const m = stagesByMechanism[Number(c.mechanism.slice(1)) - 1];
   const [scenario, criterion] = journey[Number(c.journey.slice(1)) - 1];
   const relocate = (s) => s.replaceAll(/\]\((?!https?:)/g, "](" + research);
   const producer = sourceCreator(plan, c);
   const source = producer
     ? link(producer) + " 新建的 " + code(c.path + " · " + c.symbol)
-    : rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+    : rootLink(repo, c.path + "#L" + sourceLine(c), code(c.path + " · " + c.symbol));
   const slice = preparation(plan, c);
   const mechanism = rootLink(
     research,
