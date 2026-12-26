@@ -43,8 +43,9 @@ export async function readDeliveryAttemptBindingIn(
 
 /**
  * B22 must have proved current send ownership in this system transaction before the channel row
- * is queued. This final write checks the locked claim and destination again, without using the
- * provider handle or changing any channel field. A conflict must abort a new queue handoff.
+ * is queued. Pass B23's insert-or-read handoff as enqueueIn. A row seen before that call,
+ * or returned from another transaction's insert, can only reuse an existing binding.
+ * A conflict must abort a new queue handoff.
  */
 export async function bindDeliveryAttemptIn(
   tx: Prisma.TransactionClient,
@@ -55,11 +56,11 @@ export async function bindDeliveryAttemptIn(
     readonly requestHash: string | null;
     readonly connectionVersion: bigint | null;
   },
-  channelRow: { readonly id: string } & (
+  channelRow:
     | { readonly kind: "dm"; readonly identityId: string }
-    | { readonly kind: "group" | "team"; readonly threadId: string }
-  ),
+    | { readonly kind: "group" | "team"; readonly threadId: string },
   destination: Destination,
+  enqueueIn: () => Promise<string>,
 ): Promise<"bound" | "replayed" | "conflict"> {
   requireSystem();
   const {
@@ -76,12 +77,22 @@ export async function bindDeliveryAttemptIn(
     leaseUntil,
   } = claim;
 
+  const idempotencyKey = `goal-delivery:${deliveryKey}`;
+  const existing = await tx.messagingOutbound.findUnique({
+    where: { idempotencyKey },
+    select: { id: true },
+  });
+  const channelRowId = await enqueueIn();
+  if (existing && existing.id !== channelRowId) return "conflict";
+
   const identityId = channelRow.kind === "dm" ? channelRow.identityId : null;
   const threadId = channelRow.kind === "dm" ? null : channelRow.threadId;
   const [result] = await tx.$queryRaw<[{ eligible: boolean; inserted: boolean }]>`
     WITH eligible AS (
     SELECT o.id, d."goalId", d."deliveryKey", d."recipientKey", d.channel,
-           d.generation, d."grantEpoch", d.attempt, d."actionId", a.attempt, a."effectId"
+           d.generation, d."grantEpoch", d.attempt AS delivery_attempt, d."actionId",
+           a.attempt AS action_attempt, a."effectId",
+           (o.xmin = pg_current_xact_id()::xid AND ${existing === null}) AS fresh
     FROM goal_outbox d
     JOIN goals g ON g.id = d."goalId"
     JOIN space_members m ON m.id = g."membershipId" AND m."spaceId" = g."spaceId"
@@ -90,7 +101,7 @@ export async function bindDeliveryAttemptIn(
       AND i."userId" = g."ownerId" AND i."botId" = g."botId"
     JOIN threads t ON t.id = g."threadId" AND t."spaceId" = g."spaceId"
       AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
-    JOIN messaging_outbound o ON o.id = ${channelRow.id}
+    JOIN messaging_outbound o ON o.id = ${channelRowId}
       AND o.kind = ${channelRow.kind}
       AND o."identityId" IS NOT DISTINCT FROM ${identityId}::text
       AND o."threadId" IS NOT DISTINCT FROM ${threadId}::text
@@ -108,7 +119,7 @@ export async function bindDeliveryAttemptIn(
       AND g.generation = d.generation AND g."grantEpoch" = d."grantEpoch"
       AND g.phase IN ('idle','ready','running','waiting_input','waiting_resource')
       AND (g."endsAt" IS NULL OR g."endsAt" > clock_timestamp())
-      AND o."idempotencyKey" = ${`goal-delivery:${deliveryKey}`}
+      AND o."idempotencyKey" = ${idempotencyKey}
       AND (${identityId}::text IS NULL OR i.id = ${identityId}::text)
       AND i.id = ${destination.id} AND i.provider = ${destination.provider}
       AND i.address = ${destination.address} AND i."installationId" IS NOT DISTINCT FROM ${destination.installationId}::text
@@ -122,7 +133,9 @@ export async function bindDeliveryAttemptIn(
         "channelRowId", "goalId", "deliveryKey", "recipientKey", channel,
         generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId"
       )
-      SELECT * FROM eligible ON CONFLICT DO NOTHING RETURNING 1
+      SELECT id, "goalId", "deliveryKey", "recipientKey", channel, generation,
+             "grantEpoch", delivery_attempt, "actionId", action_attempt, "effectId"
+      FROM eligible WHERE fresh ON CONFLICT DO NOTHING RETURNING 1
     )
     SELECT EXISTS (SELECT 1 FROM eligible) AS eligible,
            EXISTS (SELECT 1 FROM written) AS inserted
@@ -130,7 +143,7 @@ export async function bindDeliveryAttemptIn(
   if (result.inserted) return "bound";
   if (!result.eligible) return "conflict";
 
-  const binding = await readDeliveryAttemptBindingIn(tx, channelRow.id);
+  const binding = await readDeliveryAttemptBindingIn(tx, channelRowId);
   return binding &&
     binding.goalId === goalId &&
     binding.deliveryKey === deliveryKey &&

@@ -5,6 +5,7 @@ import {
   readDeliveryAttemptBindingIn,
 } from "@rakazo/db/goal-delivery-attempt-binding";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Prisma } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
@@ -133,14 +134,6 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
         UPDATE goal_outbox SET state = 'sending', attempt = 1, "leaseUntil" = ${leaseUntil}
         WHERE "goalId" = ${goalId} AND "deliveryKey" = ${staged.deliveryKey}
       `;
-      const queued = await tx.messagingOutbound.create({
-        data: {
-          idempotencyKey: `goal-delivery:${staged.deliveryKey}`,
-          kind: "dm",
-          identityId: identity.id,
-          body: "sample",
-        },
-      });
       return {
         claim: {
           goalId,
@@ -159,23 +152,54 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
           requestHash: goalActionRequestDigest(request),
           connectionVersion: 1n,
         },
-        channel: { id: queued.id, kind: "dm" as const, identityId: identity.id },
+        channel: { id: randomUUID(), kind: "dm" as const, identityId: identity.id },
       };
     });
     return { claim, channel, destination, session: { spaceId: chat.spaceId, userId: chat.userId } };
+  }
+
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+
+  async function enqueue(tx: Prisma.TransactionClient, { claim, channel }: Fixture) {
+    const idempotencyKey = `goal-delivery:${claim.deliveryKey}`;
+    const [row] = await tx.messagingOutbound.createManyAndReturn({
+      data: {
+        id: channel.id,
+        idempotencyKey,
+        kind: channel.kind,
+        identityId: channel.identityId,
+        body: "sample",
+      },
+      skipDuplicates: true,
+      select: { id: true },
+    });
+    return (
+      row?.id ??
+      (
+        await tx.messagingOutbound.findUniqueOrThrow({
+          where: { idempotencyKey },
+          select: { id: true },
+        })
+      ).id
+    );
+  }
+
+  function bind(tx: Prisma.TransactionClient, fixture: Fixture) {
+    return bindDeliveryAttemptIn(tx, fixture.claim, fixture.channel, fixture.destination, () =>
+      enqueue(tx, fixture),
+    );
   }
 
   const read = (id: string) =>
     asSystem(second.prisma).$transaction((tx) => readDeliveryAttemptBindingIn(tx, id));
 
   it("concurrently records and independently reads one original attempt", async () => {
-    const { claim, channel, destination, session } = await setup();
+    const fixture = await setup();
+    const { claim, channel, session } = fixture;
     expect(await read(channel.id)).toBeUndefined();
     const results = await Promise.all(
       [db, second].map((connection) =>
-        asSystem(connection.prisma).$transaction((tx) =>
-          bindDeliveryAttemptIn(tx, claim, channel, destination),
-        ),
+        asSystem(connection.prisma).$transaction((tx) => bind(tx, fixture)),
       ),
     );
     expect(results.sort()).toEqual(["bound", "replayed"]);
@@ -201,16 +225,16 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
   });
 
   it("refuses a different live attempt without overwriting the original channel key", async () => {
-    const { claim, channel, destination } = await setup();
+    const fixture = await setup();
+    const { claim, channel, destination } = fixture;
     const system = asSystem(db.prisma);
-    const bind = (attempt: typeof claim, to = destination) =>
-      system.$transaction((tx) => bindDeliveryAttemptIn(tx, attempt, channel, to));
-    expect(await bind({ ...claim, actionAttempt: 6n })).toBe("conflict");
-    expect(await read(channel.id)).toBeUndefined();
-    expect(await bind(claim)).toBe("bound");
-    expect(await bind(claim, { ...destination, address: "wrong@example.test" })).toBe("conflict");
+    const send = (attempt: typeof claim, to = destination) =>
+      system.$transaction((tx) => bind(tx, { ...fixture, claim: attempt, destination: to }));
+    expect(await send(claim)).toBe("bound");
+    expect(await send({ ...claim, actionAttempt: 6n })).toBe("conflict");
+    expect(await send(claim, { ...destination, address: "wrong@example.test" })).toBe("conflict");
     await system.$executeRaw`UPDATE goal_outbox SET attempt = 2 WHERE "goalId" = ${claim.goalId}`;
-    expect(await bind({ ...claim, attempt: 2n })).toBe("conflict");
+    expect(await send({ ...claim, attempt: 2n })).toBe("conflict");
     await expect(system.$executeRaw`
       UPDATE goal_delivery_attempt_bindings SET attempt = 2 WHERE "channelRowId" = ${channel.id}
     `).resolves.toBe(0);
@@ -223,15 +247,31 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
     expect(row.idempotencyKey).toBe(`goal-delivery:${claim.deliveryKey}`);
   });
 
+  it("does not attribute a committed unbound channel row to a later attempt", async () => {
+    const fixture = await setup();
+    const { claim, channel } = fixture;
+    const system = asSystem(db.prisma);
+    await system.$transaction((tx) => enqueue(tx, fixture));
+    await system.$executeRaw`UPDATE goal_outbox SET attempt = 2 WHERE "goalId" = ${claim.goalId}`;
+    expect(
+      await system.$transaction((tx) => bind(tx, { ...fixture, claim: { ...claim, attempt: 2n } })),
+    ).toBe("conflict");
+    expect(await read(channel.id)).toBeUndefined();
+  });
+
   it("rolls back a newly recorded binding and refuses tenant inserts", async () => {
-    const { claim, channel, destination, session } = await setup();
+    const fixture = await setup();
+    const { claim, channel, session } = fixture;
     await expect(
       asSystem(db.prisma).$transaction(async (tx) => {
-        expect(await bindDeliveryAttemptIn(tx, claim, channel, destination)).toBe("bound");
+        expect(await bind(tx, fixture)).toBe("bound");
         throw new Error("rollback channel handoff");
       }),
     ).rejects.toThrow("rollback channel handoff");
     expect(await read(channel.id)).toBeUndefined();
+    expect(
+      await asSystem(second.prisma).messagingOutbound.findUnique({ where: { id: channel.id } }),
+    ).toBeNull();
     await expect(
       runAsTenant(session, () =>
         db.prisma.$transaction(
