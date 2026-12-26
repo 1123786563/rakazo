@@ -1,0 +1,202 @@
+import { randomUUID } from "node:crypto";
+import type { MessagingSurface } from "@rakazo/adapter-kit";
+import { messagingSendJobKey } from "@rakazo/adapter-kit";
+import { deliveryKey } from "@rakazo/core";
+import { deferred } from "@rakazo/core/test-async";
+import type { PrismaClient } from "@rakazo/db";
+import { asSystem, createDb, createPool } from "@rakazo/db";
+import { unwrapJobPayload } from "@rakazo/logging";
+import type { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { MESSAGING_SEND_STALE_MS, MessagingOutboundQueue } from "./messaging-outbound-queue.js";
+
+const runtimeUrl = process.env.DATABASE_URL;
+const ownerUrl = process.env.DATABASE_MIGRATION_URL;
+const describePostgres =
+  process.env.VERIFY_DATABASE === "1" && runtimeUrl && ownerUrl ? describe : describe.skip;
+
+describePostgres("goal delivery handoff", () => {
+  let db: ReturnType<typeof createDb>;
+  let system: PrismaClient;
+  let owner: Pool;
+  let jobs: GraphileJobPublisher;
+
+  beforeAll(() => {
+    db = createDb(runtimeUrl!);
+    system = asSystem(db.prisma);
+    owner = createPool(ownerUrl!);
+    jobs = new GraphileJobPublisher(db.pool);
+  });
+
+  afterAll(async () => {
+    await jobs?.close();
+    await owner?.end();
+    if (db) {
+      await db.prisma.$disconnect();
+      await db.pool.end();
+    }
+  });
+
+  function fixture(publisher = jobs) {
+    const threadId = `fixture:${randomUUID()}`;
+    const lane = { identityId: null, threadId };
+    const key = deliveryKey(randomUUID(), "1", "recipient-1", "external");
+    const intent = { kind: "team" as const, threadId, body: "approved result" };
+    const effects = new Map<string, string>();
+    const sendToThread = vi.fn<MessagingSurface["sendToThread"]>(async (request) => {
+      const dedupeKey = request.idempotencyKey;
+      if (!dedupeKey) throw new Error("The receiver requires an idempotency key");
+      const handle = effects.get(dedupeKey) ?? "fixture-handle";
+      effects.set(dedupeKey, handle);
+      return { handle };
+    });
+    const queue = new MessagingOutboundQueue({
+      prisma: system,
+      messaging: {
+        describe: () => ({
+          id: "fixture",
+          contractVersion: "1",
+          adapterVersion: "0.1.0",
+          capabilities: { providers: [] },
+        }),
+        platforms: () => [],
+        handleWebhook: () => null,
+        onInbound: () => undefined,
+        sendToThread,
+        openDirectThread: vi.fn(),
+        acknowledge: vi.fn(),
+      },
+      events: { sendUserMessage: vi.fn(), notify: vi.fn() },
+      jobs: publisher,
+      artifacts: { get: vi.fn() },
+    });
+    return { effects, intent, key, lane, queue, sendToThread };
+  }
+
+  async function readLane(threadId: string) {
+    const { rows } = await owner.query<{
+      id: string;
+      idempotencyKey: string;
+      providerHandle: string | null;
+    }>(
+      `SELECT id, "idempotencyKey", "providerHandle" FROM messaging_outbound WHERE "threadId" = $1`,
+      [threadId],
+    );
+    return rows;
+  }
+
+  async function readJob(outboundId: string) {
+    const { rows } = await owner.query<{ key: string; payload: unknown; revision: number }>(
+      "SELECT key, payload, revision FROM graphile_worker._private_jobs WHERE key = $1",
+      [messagingSendJobKey(outboundId)],
+    );
+    return rows;
+  }
+
+  it("replays one mapping and its original channel job, then uses only the channel sender", async () => {
+    const { intent, key, lane, queue, sendToThread } = fixture();
+    const handoff = () => system.$transaction((tx) => queue.handoffIn(tx, key, intent));
+    const results = await Promise.all([handoff(), handoff()]);
+    const id = results[0];
+    expect(results).toEqual([id, id]);
+    expect(await readLane(intent.threadId)).toEqual([
+      { id, idempotencyKey: `goal-delivery:${key}`, providerHandle: null },
+    ]);
+    const before = await readJob(id);
+    expect(before).toHaveLength(1);
+    expect(unwrapJobPayload(before[0]?.payload).payload).toEqual({ outboundId: id });
+    await expect(handoff()).resolves.toBe(id);
+    expect(await readJob(id)).toEqual(before);
+    await expect(
+      system.$transaction((tx) => queue.handoffIn(tx, key, { ...intent, body: "changed result" })),
+    ).rejects.toThrow("different destination or content");
+    await expect(
+      system.$transaction((tx) =>
+        queue.handoffIn(tx, key, { ...intent, threadId: `${intent.threadId}-changed` }),
+      ),
+    ).rejects.toThrow("different destination or content");
+    expect(await readJob(id)).toEqual(before);
+    expect(sendToThread).not.toHaveBeenCalled();
+
+    await queue.send([lane]);
+    await queue.sendJob(id);
+    await expect(handoff()).resolves.toBe(id);
+    expect(sendToThread).toHaveBeenCalledTimes(1);
+    expect(await readLane(intent.threadId)).toEqual([
+      { id, idempotencyKey: `goal-delivery:${key}`, providerHandle: "fixture-handle" },
+    ]);
+    expect(await readJob(id)).toEqual([]);
+  });
+
+  it("rolls back the channel row, its mapping and the backup together", async () => {
+    const failed = new GraphileJobPublisher(db.pool);
+    const enqueueIn = failed.enqueueIn.bind(failed);
+    let abortedId: string | undefined;
+    failed.enqueueIn = async (tx, job) => {
+      await enqueueIn(tx, job);
+      if (job.name !== "messaging.send") throw new Error("Unexpected backup job");
+      abortedId = job.payload.outboundId;
+      throw new Error("handoff fault after channel and backup writes");
+    };
+    const { intent, key, lane, queue, sendToThread } = fixture(failed);
+    await expect(system.$transaction((tx) => queue.handoffIn(tx, key, intent))).rejects.toThrow(
+      "handoff fault after channel and backup writes",
+    );
+    expect(abortedId).toBeDefined();
+    expect(await readLane(intent.threadId)).toEqual([]);
+    expect(await readJob(abortedId!)).toEqual([]);
+    expect(sendToThread).not.toHaveBeenCalled();
+
+    failed.enqueueIn = enqueueIn;
+    const id = await system.$transaction((tx) => queue.handoffIn(tx, key, intent));
+    expect(id).not.toBe(abortedId);
+    await queue.send([lane]);
+    await queue.sendJob(id);
+    expect(sendToThread).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the original delivery key to an idempotent receiver after a lost reply", async () => {
+    const { effects, intent, key, queue, sendToThread } = fixture();
+    const id = await system.$transaction((tx) => queue.handoffIn(tx, key, intent));
+    const requestStarted = deferred();
+    const response = deferred();
+    const accept = sendToThread.getMockImplementation()!;
+    sendToThread.mockImplementationOnce(async (request, context) => {
+      const result = await accept(request, context);
+      requestStarted.resolve();
+      await response.promise;
+      return result;
+    });
+
+    const first = queue.sendJob(id);
+    try {
+      await Promise.race([
+        requestStarted.promise,
+        first.then(() => {
+          throw new Error("The first request did not reach the receiver");
+        }),
+      ]);
+      const stale = new Date(Date.now() - MESSAGING_SEND_STALE_MS - 5_000);
+      await system.messagingOutbound.update({
+        where: { id },
+        data: { updatedAt: stale, claimedAt: stale },
+      });
+      await queue.sendJob(id);
+    } finally {
+      response.resolve();
+      await first;
+    }
+
+    expect(sendToThread).toHaveBeenCalledTimes(2);
+    expect(sendToThread.mock.calls.map(([request]) => request.idempotencyKey)).toEqual([
+      `goal-delivery:${key}`,
+      `goal-delivery:${key}`,
+    ]);
+    expect(effects.size).toBe(1);
+    expect(await readLane(intent.threadId)).toEqual([
+      { id, idempotencyKey: `goal-delivery:${key}`, providerHandle: "fixture-handle" },
+    ]);
+    expect(await readJob(id)).toEqual([]);
+  });
+});
