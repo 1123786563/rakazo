@@ -953,6 +953,18 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     expect(scheduled(...refusals)).toBe(0);
   });
 
+  it("refuses an operation it does not know as malformed input, and writes nothing", async () => {
+    const goal = await scene(ada, "resume-bad-op", { phase: "paused", uncertain: 0 });
+    const stop = {
+      ...resumeCommand(goal, randomUUID(), 2n),
+      op: "stop",
+    } as unknown as ControlGoalCommand;
+    const refusal = await sendAndKeep(ada, stop);
+    expect(refusal).toBeInstanceOf(TypeError);
+    expect(await stored(goal)).toEqual({ goal: pausedAt2, receipts: [] });
+    expect(scheduled(refusal)).toBe(0);
+  });
+
   it("resumes in a system context as the system, and reviews an unknown effect just the same", async () => {
     const inSystem = (goalId: string) =>
       runAsSystem(reason, () =>

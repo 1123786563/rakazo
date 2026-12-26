@@ -98,6 +98,9 @@ export async function controlGoalIn(
   scope: GoalSession,
   command: ControlGoalCommand,
 ): Promise<ControlResult> {
+  // An operation this function does not know is malformed input, never taken for a resume.
+  if (command.op !== "pause" && command.op !== "resume")
+    throw new TypeError("A control command is a pause or a resume.");
   const underTenant = currentDbContext()?.kind === "tenant";
   if (underTenant) await requireGoalScope(tx, scope, command.goalId);
   // The request role may read a goal but not change it. The lock and the writes run as the
