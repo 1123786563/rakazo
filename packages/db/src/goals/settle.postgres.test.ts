@@ -431,6 +431,82 @@ describePostgres("settleIn (PostgreSQL)", () => {
     await expect(balances(fixture.goalId)).resolves.toEqual([balance(7n, 0n)]);
   });
 
+  it("refuses a dispatch whose payer, goal or bound differs from the reservation without writing", async () => {
+    const fixture = await funded();
+    const value = binding(fixture);
+    const before = await snapshot(fixture.goalId);
+    for (const wrong of [
+      { ...value, payerRef: "wrong-payer" },
+      { ...value, goalId: randomUUID() },
+      { ...value, upperMicros: 8n },
+    ]) {
+      await expect(consume(wrong)).resolves.toBe(false);
+      expect(await snapshot(fixture.goalId)).toEqual(before);
+    }
+    await expect(consume(value)).resolves.toBe(true);
+    await expectCall(fixture, "unknown");
+  });
+
+  it("rolls back a dispatch and leaves the hold for a later dispatch", async () => {
+    const fixture = await funded();
+    const value = binding(fixture);
+    const before = await snapshot(fixture.goalId);
+    const rollback = new Error("rollback dispatch");
+    await expect(
+      tenant(() =>
+        runtime.prisma.$transaction(async (tx) => {
+          expect(await consumeReservationIn(tx, value)).toBe(true);
+          expect(await snapshot(fixture.goalId)).toEqual(before);
+          throw rollback;
+        }, LONG),
+      ),
+    ).rejects.toBe(rollback);
+    expect(await snapshot(fixture.goalId)).toEqual(before);
+    await expectCall(fixture, "held");
+    await expect(consume(value)).resolves.toBe(true);
+    await expect(consume(value)).resolves.toBe(false);
+    await expectCall(fixture, "unknown");
+  });
+
+  it.each(["paused", "deleting"] as const)(
+    "keeps a late receipt on the original window across a real cutoff while %s",
+    async (status) => {
+      const fixture = await funded("123");
+      const { goalId, callId } = fixture;
+      await expect(consume(binding(fixture))).resolves.toBe(true);
+      await expect(settle(callId)).resolves.toEqual(unknown(fixture));
+      const [today] = await owner.prisma.$queryRaw<Array<{ cutoff: Date }>>`
+        SELECT date_trunc('day', now()) AS cutoff`;
+      const cutoff = today!.cutoff;
+      await system.$executeRaw`
+        UPDATE "goal_budget_windows" SET "endsAt" = ${cutoff.toISOString()}::timestamptz
+        WHERE "goalId" = ${goalId}`;
+      await open(goalId, cutoff, fixture.nextEnd);
+      const where = { id: home.goal.spaceId };
+      await system.space.update({
+        where,
+        data:
+          status === "paused"
+            ? { pausedAt: new Date() }
+            : { deletingAt: new Date(), deletionClaimId: randomUUID() },
+      });
+      try {
+        await expect(settle(callId)).resolves.toEqual(unknown(fixture));
+        await expect(balances(goalId)).resolves.toEqual([balance(7n, 0n), balance(0n, 0n)]);
+        await expect(settle(callId, receipt)).resolves.toEqual(charged(fixture));
+        const first = await snapshot(goalId);
+        await expect(settle(callId, receipt)).resolves.toEqual(charged(fixture));
+        expect(await snapshot(goalId)).toEqual(first);
+        await expect(balances(goalId)).resolves.toEqual([balance(0n, 5n), balance(0n, 0n)]);
+      } finally {
+        await system.space.update({
+          where,
+          data: { pausedAt: null, deletingAt: null, deletionClaimId: null },
+        });
+      }
+    },
+  );
+
   it.each(["paused", "deleting"] as const)(
     "refuses dispatch in a %s Space but settles receipts",
     async (status) => {
