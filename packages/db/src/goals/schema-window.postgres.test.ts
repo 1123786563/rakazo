@@ -5,6 +5,7 @@ import { createDb } from "../database/client.js";
 import {
   asSystem,
   drainUnscopedDatabaseAccess,
+  ROW_SECURITY_MODELS,
   runAsSystem,
   runAsTenant,
 } from "../database/row-security.js";
@@ -125,6 +126,13 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
     heldMicros: 0n,
     spentMicros: 0n,
     ...extra,
+  });
+  // The same window as the model reads it: instants are Dates, and these all fall on a whole
+  // second.
+  const dated = (row: BudgetWindow) => ({
+    ...row,
+    startsAt: new Date(row.startsAt),
+    endsAt: new Date(row.endsAt),
   });
 
   const CAST: Record<string, string> = {
@@ -964,5 +972,125 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
       }
     });
     expect(await stored(adjacent)).toEqual([window(adjacent, JAN_1, FEB_1), secondRow]);
+  });
+
+  it("reaches the table through the model from a system context and reads its windows back from its goal", async () => {
+    const goalId = await addGoal(ada, "model-reach");
+    const first = window(goalId, JAN_1, FEB_1, { heldMicros: 2n, spentMicros: 3n });
+    const second = window(goalId, FEB_1, MAR_1, { capMicros: 5_000_000_000n });
+    const plain = { ...second, heldMicros: 0n, spentMicros: 0n };
+    expect(await system.goalBudgetWindow.create({ data: dated(first) })).toEqual(dated(first));
+    // heldMicros and spentMicros hold zero when the caller leaves them out.
+    expect(
+      await system.goalBudgetWindow.create({
+        data: {
+          goalId,
+          startsAt: new Date(FEB_1),
+          endsAt: new Date(MAR_1),
+          currency: "USD",
+          capMicros: second.capMicros,
+        },
+      }),
+    ).toEqual(dated(plain));
+    // The table itself holds every column as written, read by its owner on another pool.
+    expect(await stored(goalId)).toEqual([first, plain]);
+
+    // The same rows read through the model from the owner's second pool, in start order.
+    expect(
+      await runAsSystem(reason, () =>
+        owner.prisma.goalBudgetWindow.findMany({
+          where: { goalId },
+          orderBy: { startsAt: "asc" },
+        }),
+      ),
+    ).toEqual([dated(first), dated(plain)]);
+    // A window is found by its key and names the goal it belongs to; from the goal the windows
+    // read oldest first.
+    expect(
+      await runAsSystem(reason, () =>
+        owner.prisma.goalBudgetWindow.findUnique({
+          where: { goalId_startsAt: { goalId, startsAt: new Date(FEB_1) } },
+          select: {
+            currency: true,
+            capMicros: true,
+            goal: { select: { id: true, ownerId: true } },
+          },
+        }),
+      ),
+    ).toEqual({
+      currency: "USD",
+      capMicros: 5_000_000_000n,
+      goal: { id: goalId, ownerId: ada.userId },
+    });
+    expect(
+      await system.goal.findUnique({
+        where: { id: goalId },
+        select: {
+          budgetWindows: {
+            orderBy: { startsAt: "asc" },
+            select: { startsAt: true, currency: true, capMicros: true },
+          },
+        },
+      }),
+    ).toEqual({
+      budgetWindows: [
+        { startsAt: new Date(JAN_1), currency: "USD", capMicros: 100n },
+        { startsAt: new Date(FEB_1), currency: "USD", capMicros: 5_000_000_000n },
+      ],
+    });
+  });
+
+  it("treats the model as a protected table: a read without a context reaches nothing and is logged", async () => {
+    const goalId = await addGoal(ada, "model-unscoped");
+    await insert(window(goalId, JAN_1, FEB_1));
+    expect(ROW_SECURITY_MODELS.has("GoalBudgetWindow")).toBe(true);
+
+    // No context reaches the stored row, and the call is logged for the run to fail on.
+    expect(await prisma.goalBudgetWindow.findMany({ where: { goalId } })).toEqual([]);
+    expect(drainUnscopedDatabaseAccess()).toContainEqual(
+      expect.stringMatching(/^GoalBudgetWindow\.findMany\n/),
+    );
+  });
+
+  it("lets the request role read her own goal's windows through the model and take no write", async () => {
+    const own = await addGoal(ada, "model-rls-own");
+    const mate = await addGoal(bea, "model-rls-mate");
+    await system.goalBudgetWindow.create({ data: dated(window(own, JAN_1, FEB_1)) });
+    await system.goalBudgetWindow.create({
+      data: dated(window(own, FEB_1, MAR_1, { capMicros: 250n })),
+    });
+    await system.goalBudgetWindow.create({ data: dated(window(mate, JAN_1, FEB_1)) });
+    const before = await stored(own);
+
+    const visible = (goalId: string) =>
+      runAsTenant(as(ada), () =>
+        prisma.goalBudgetWindow.findMany({
+          where: { goalId },
+          orderBy: { startsAt: "asc" },
+          select: { startsAt: true, capMicros: true },
+        }),
+      );
+    expect(await visible(own)).toEqual([
+      { startsAt: new Date(JAN_1), capMicros: 100n },
+      { startsAt: new Date(FEB_1), capMicros: 250n },
+    ]);
+    expect(await visible(mate)).toEqual([]);
+
+    // The request role has no policy for a write: its insert is refused, and an update or a
+    // delete reaches no row.
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalBudgetWindow.create({ data: dated(window(own, MAR_1, APR_1)) }),
+      ),
+    ).rejects.toThrow(/violates row-level security/);
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalBudgetWindow.updateMany({ where: { goalId: own }, data: { heldMicros: 99n } }),
+      ),
+    ).resolves.toEqual({ count: 0 });
+    await expect(
+      runAsTenant(as(ada), () => prisma.goalBudgetWindow.deleteMany({ where: { goalId: own } })),
+    ).resolves.toEqual({ count: 0 });
+    expect(await stored(own)).toEqual(before);
   });
 });
