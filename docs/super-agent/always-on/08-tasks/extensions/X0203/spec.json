@@ -1,0 +1,44 @@
+{
+  "number": 203,
+  "module": "database",
+  "id": "X0203",
+  "lane": "D",
+  "title": "用原冻结请求复核已批准动作的连接绑定",
+  "stage": "G4",
+  "mechanism": "M07",
+  "journey": "J05",
+  "costs": [
+    10,
+    25,
+    25,
+    15,
+    5
+  ],
+  "deps": [
+    "D16",
+    "X0200"
+  ],
+  "symbol": "ExternalEffect",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 2088,
+  "evidence": "approval",
+  "writes": [
+    "=packages/db/src/goals/approval-check.ts",
+    "=packages/db/package.json"
+  ],
+  "test": "packages/db/src/goals/approved-goal-binding.postgres.test.ts",
+  "deliver": "复用 D16 有序来源锁和连接锁，增加 DB 受控子路径的已批准绑定核对。调用方持原 Goal、批次、动作和效果锁。保持 D16 原答复行为。",
+  "good": "同批次已批准动作可从锁内原请求摘要恢复精确来源、变更代和连接，真实来源和连接完全匹配时通过只读检查。",
+  "bad": "替换为同代同主的其他连接、撤权、跨批次或摘要缺失均拒绝，零领取和零调用。",
+  "contract": "已批准动作的连接绑定只接受经摘要和原批次钉住的持久化请求",
+  "input": {
+    "actionId": "synthetic-action",
+    "batchId": "synthetic-batch",
+    "sourceId": "synthetic-source"
+  },
+  "expected": "原连接未变时通过，第二连接提交撤权或换绑后真实检查拒绝，原批准和原效果无写。",
+  "method": "从批准锁链复用共享锁及当前来源、连接比对，按原动作的 requestHash 固定原 effect.request，检查目标、批次、Run 和主体。独立 PostgreSQL 测原答复回归与已批准连接变更。",
+  "mutation": "隔离副本绕开原连接 ID 或摘要核对，变更与错请求反例必须失败，恢复后复跑。",
+  "limit": "只做只读的原批准绑定复核。保留原有待答授权并要求调用方在最后锁后判截止。发布专用子路径，无包根导出，无预算、领取、设备派发或外发。",
+  "existingTest": false
+}
