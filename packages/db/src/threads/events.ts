@@ -813,7 +813,10 @@ export async function finalizeRun(
   realtime?: RealtimeFanout,
   analytics?: ProductAnalytics,
 ): Promise<FinalizeRunResult | false> {
-  const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, input));
+  const finish = input.goalUnchanged
+    ? { ...input, goalUnchanged: { ...input.goalUnchanged } }
+    : input;
+  const committed = await withTransactionRetry(() => finalizeRunOnce(prisma, finish));
   if (!committed) return false;
   await notifyRealtime(realtime, committed.threadId, committed.seq);
   await publishSpaceChange(realtime, input.spaceId, "runs");
@@ -836,7 +839,6 @@ export async function finalizeRun(
   };
 }
 
-// Snapshot reads can hold the thread lock for 15s, longer than Prisma's default timeout.
 const FINALIZE_TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 };
 
 async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
@@ -857,8 +859,8 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
-    const closedGoal =
-      writableRun?.trigger === "goal" ? await finishGoalBatchAtRunEnd(tx, input) : null;
+    if (input.goalUnchanged && writableRun?.status !== "running") return null;
+    const closedGoal = await finishGoalBatchAtRunEnd(tx, input, writableRun?.trigger);
     if (closedGoal) await input.onGoalClosedIn?.(tx, closedGoal);
     const now = new Date();
     const { spaceId, threadId, botId } = input;
@@ -920,7 +922,6 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
     const retryable =
       input.outcome === "failed" && (await settleFailedRunSteering(tx, input, writableRun?.userId));
     let firstResponse = false;
-    // Clients get the blocks without the kept calls, in the message and in its event alike.
     const { blocks: replyBlocks, toolHistory: steps } = splitToolHistory(
       input.outcome === "completed"
         ? completedRunBlocks(input.blocks, writableRun?.startedAt ?? null, now)
@@ -969,7 +970,7 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
       runId: input.runId,
       payload:
         input.outcome === "completed"
-          ? { explicitSilence: input.explicitSilence }
+          ? { explicitSilence: input.goalUnchanged ? true : input.explicitSilence }
           : { error: input.error, ...(retryable ? { retryable: true } : {}) },
     });
     await tx.event.deleteMany({

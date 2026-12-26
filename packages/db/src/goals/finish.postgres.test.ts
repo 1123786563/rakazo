@@ -578,6 +578,111 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       expect(await storedCheckpoints(staged.goalId)).toEqual([savedResult(staged)]);
     });
 
+    const unchangedFor = (staged: Staged) => ({
+      goalId: staged.goalId,
+      batchId: staged.batch.batchId,
+      runId: staged.batch.runId,
+      generation: "1",
+      memberId: membershipId,
+      attemptId: staged.attemptId,
+      holder: "w1",
+      fence: 4,
+    });
+
+    it("confirms an unchanged batch once without publishing a result", async () => {
+      const staged = await stageThread("t6-unchanged");
+      await system.goal.update({
+        where: { id: staged.goalId },
+        data: { resultVersion: { increment: 1 } },
+      });
+      await system.$transaction((tx) =>
+        checkpointIn(tx, fenceOf(staged.goalId, staged.batch), 4, 0n, resultReceipt),
+      );
+      const before = await storedCheckpoints(staged.goalId);
+      const onGoalClosedIn = vi.fn();
+      const input = { ...inputFor(staged), goalUnchanged: unchangedFor(staged), onGoalClosedIn };
+
+      expect(await finishThread(input)).toEqual({ continuationRunId: null });
+      expect(await finishThread(input)).toBe(false);
+      await expectTerminal(input, "completed");
+      expect(onGoalClosedIn).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        goalId: staged.goalId,
+        batchId: staged.batch.batchId,
+        runId: staged.batch.runId,
+        state: "closed",
+        applied: [1n, 2n],
+        checkpointVersion: 1n,
+        resultVersion: 1n,
+      });
+      expect(await goalState(staged.goalId)).toMatchObject({
+        phase: "idle",
+        checkpointVersion: 1n,
+        resultVersion: 1n,
+      });
+      expect(await storedCheckpoints(staged.goalId)).toEqual(before);
+      expect((await batchState(staged.goalId, staged.batch.batchId)).state).toBe("closed");
+      expect((await inboxState(staged.goalId)).map(({ state }) => state)).toEqual([
+        "applied",
+        "applied",
+        "ready",
+      ]);
+      expect(
+        await inspect.event.findMany({
+          where: { runId: input.runId, type: { in: ["thread.message.created", "run.completed"] } },
+          select: { type: true, payload: true },
+        }),
+      ).toEqual([
+        { type: "run.completed", payload: expect.objectContaining({ explicitSilence: true }) },
+      ]);
+    });
+
+    it.each([
+      "goalId",
+      "batchId",
+      "runId",
+      "generation",
+      "memberId",
+      "attemptId",
+      "holder",
+      "fence",
+    ] as const)("rejects unchanged for a stale %s", async (key) => {
+      const staged = await stageThread(`t6-unchanged-${key}`);
+      const input = inputFor(staged);
+      await expectThreadRefusal(
+        staged,
+        {
+          ...input,
+          goalUnchanged: { ...unchangedFor(staged), [key]: key === "fence" ? 3 : "stale" },
+        },
+        StaleCheckpointError,
+      );
+    });
+
+    it("rejects unchanged from the old worker after the run's fence advances", async () => {
+      const staged = await stageThread("t6-unchanged-taken-over");
+      const input = { ...inputFor(staged), goalUnchanged: unchangedFor(staged) };
+      await system.run.update({
+        where: { id: input.runId },
+        data: { leaseOwner: "w2", leaseFence: 5 },
+      });
+      await expectThreadRefusal(staged, input, CheckpointLeaseLostError);
+    });
+
+    it("keeps an unchanged batch recoverable when its transactional follow-up fails", async () => {
+      const staged = await stageThread("t6-unchanged-rollback");
+      await expectThreadRefusal(
+        staged,
+        {
+          ...inputFor(staged),
+          goalUnchanged: unchangedFor(staged),
+          onGoalClosedIn: async () => {
+            throw new Error("follow-up failed");
+          },
+        },
+        Error,
+      );
+    });
+
     it("hands the closed batch to onGoalClosedIn inside the transaction, before the run ends", async () => {
       const staged = await stageThread("t6-on-closed");
       const seen: ClosedBatch[] = [];
