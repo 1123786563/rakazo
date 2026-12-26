@@ -4476,16 +4476,22 @@ model GoalSource {
 /// its source and with its goal. Arming, rescheduling, firing and cancelling belong to writers
 /// that decide the winner on version, due time and state; the table only keeps the row.
 model GoalTimer {
-  goalId  String
-  timerId String
+  goalId      String
+  timerId     String
   /// The number of this schedule of the timer; a reschedule takes the next one.
-  version BigInt
+  version     BigInt
   /// When the timer is due, as an instant: the clock compares instants. The zone it was set in
   /// is kept beside it, so the time can be told again the way the member wrote it.
-  dueAt   DateTime @db.Timestamptz(3)
-  zone    String
+  dueAt       DateTime @db.Timestamptz(3)
+  zone        String
   /// armed | fired | cancelled
-  state   String
+  state       String
+  /// The source binding generation read when this schedule was armed.
+  sourceEpoch BigInt?
+  /// The goal authorization generation read when this schedule was armed.
+  grantEpoch  BigInt?
+  /// The source connection read when this schedule was armed.
+  bindingRef  String?
 
   source GoalSource @relation(fields: [goalId, timerId], references: [goalId, sourceId], onDelete: Cascade)
 
