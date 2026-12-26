@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { findUnreferenced, readBaseline } from "./no-unreferenced-exports.mjs";
+import { findUnreferenced, newlyUnreferenced, readBaseline } from "./no-unreferenced-exports.mjs";
 
 test("flags an export only its own file mentions", () => {
   const fixture = mkdtempSync(path.join(tmpdir(), "unreferenced-exports-"));
@@ -22,6 +22,31 @@ test("flags an export only its own file mentions", () => {
   assert.deepEqual(findUnreferenced(fixture, Object.keys(sources)), [
     "packages/core/src/a.ts:unused",
   ]);
+});
+
+test("a scoped check compares names, excludes old failures and honours outside references", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "export-delta-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = "packages/core/src/keys.ts";
+  const testFile = "packages/core/src/keys.test.ts";
+  const other = "packages/core/src/use.ts";
+  mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  const before = new Map([
+    [file, "export type Old = 0;\nexport type Existing = 1;\nexport type Lost = 2;"],
+    [testFile, "use(Lost);"],
+  ]);
+  writeFileSync(
+    path.join(root, file),
+    "export type New = 1;\nexport type Existing = 1;\nexport type Lost = 2;\nexport type Kept = 3;",
+  );
+  writeFileSync(path.join(root, testFile), "use(Other);");
+  writeFileSync(path.join(root, other), "use(Kept, Newer);");
+  assert.deepEqual(newlyUnreferenced(root, before, [file, testFile, other]), [
+    `${file}:Lost`,
+    `${file}:New`,
+  ]);
+  writeFileSync(path.join(root, testFile), "use(Lost, New);");
+  assert.deepEqual(newlyUnreferenced(root, before, [file, testFile, other]), []);
 });
 
 test("the baseline matches today's unreferenced exports", () => {

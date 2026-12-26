@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { claimRun } from "../../../../packages/adapters/src/runs/lifecycle/run-lifecycle.ts";
-import { recordUsage } from "../../../../packages/db/src/billing/usage.ts";
-import { createDb } from "../../../../packages/db/src/database/client.ts";
-import { asSystem } from "../../../../packages/db/src/database/row-security.ts";
-import { RUN_TURN_CHECKPOINT_KIND } from "../../../../packages/db/src/runs/run-turn-checkpoint.ts";
-import { finalizeRun } from "../../../../packages/db/src/threads/events.ts";
 import { one, seed } from "./seed.mjs";
+import { workspace } from "./workspace.mjs";
+
+const { claimRun } = await workspace("@rakazo/adapters/testing/always-on");
+const { recordUsage, createDb, asSystem, RUN_TURN_CHECKPOINT_KIND, finalizeRun } =
+  await workspace("@rakazo/db");
+const { ProductEventType } = await workspace("@rakazo/contracts");
 
 async function claimAndFinish(pool, prisma, actor, trigger) {
   const task = randomUUID(),
@@ -68,11 +68,11 @@ async function claimAndFinish(pool, prisma, actor, trigger) {
     one(
       pool,
       `SELECT r.status AS run,t.status AS task,old.status AS previous,a.status AS current,
-    (SELECT count(*)::int FROM events WHERE "runId"=$1 AND type='run.completed') AS completed,
+    (SELECT count(*)::int FROM events WHERE "runId"=$1 AND type=$3) AS completed,
     (SELECT count(*)::int FROM external_effects WHERE "runId"=$1 AND kind=$2) AS checkpoints
     FROM runs r JOIN tasks t ON r."taskId"=t.id JOIN attempts old ON old."runId"=r.id AND old.fence=1
       JOIN attempts a ON a."runId"=r.id AND a.fence=2 WHERE r.id=$1`,
-      [id, RUN_TURN_CHECKPOINT_KIND],
+      [id, RUN_TURN_CHECKPOINT_KIND, ProductEventType.enum["run.completed"]],
     );
   await assert.rejects(
     finalizeRun(prisma, {

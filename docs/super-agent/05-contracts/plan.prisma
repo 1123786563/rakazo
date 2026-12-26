@@ -1,0 +1,68 @@
+// 仅增量。validate-prisma.mjs 将本文件接到工作区 schema 的隔离副本。
+model AgentPlan {
+  taskId      String    @map("task_id")
+  revision    Int
+  goalId      String    @map("goal_id")
+  batchId     String    @map("batch_id")
+  generation  BigInt
+  version     BigInt    @default(1)
+  phase       String
+  criteriaRef String    @map("criteria_ref")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  task        Task      @relation(fields: [taskId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  batch       GoalBatch @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: NoAction)
+  steps       AgentStep[]
+
+  @@id([taskId, revision])
+  @@index([goalId, batchId, revision(sort: Desc)], map: "agent_plan_history")
+  @@map("agent_plans")
+}
+
+model AgentStep {
+  taskId       String                @map("task_id")
+  revision     Int
+  key          String                @map("step_key")
+  mode         String
+  state        String
+  objectiveRef String                @map("objective_ref")
+  sourceDigest String                @map("source_digest")
+  childRunId   String?               @unique(map: "agent_steps_child_run_id_key") @map("child_run_id")
+  attemptNo    Int                   @default(0) @map("attempt_no")
+  plan         AgentPlan             @relation(fields: [taskId, revision], references: [taskId, revision], onDelete: NoAction, onUpdate: NoAction)
+  childRun     Run?                  @relation(fields: [childRunId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  dependencies AgentStepDependency[] @relation("DependentStep")
+  dependents   AgentStepDependency[] @relation("RequiredStep")
+  evidence     AgentEvidence[]
+
+  @@id([taskId, revision, key])
+  @@map("agent_steps")
+}
+
+model AgentStepDependency {
+  taskId      String    @map("task_id")
+  revision    Int
+  stepKey     String    @map("step_key")
+  requiresKey String    @map("requires_key")
+  step        AgentStep @relation("DependentStep", fields: [taskId, revision, stepKey], references: [taskId, revision, key], onDelete: NoAction, onUpdate: NoAction)
+  requires    AgentStep @relation("RequiredStep", fields: [taskId, revision, requiresKey], references: [taskId, revision, key], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([taskId, revision, stepKey, requiresKey])
+  @@index([taskId, revision, requiresKey], map: "agent_dependents")
+  @@map("agent_step_dependencies")
+}
+
+model AgentEvidence {
+  taskId      String    @map("task_id")
+  revision    Int
+  stepKey     String    @map("step_key")
+  evidenceKey String    @map("evidence_key")
+  sourceRef   String    @map("source_ref")
+  digest      String
+  resultRef   String?   @map("result_ref")
+  verdict     String
+  observedAt  DateTime  @map("observed_at") @db.Timestamptz(6)
+  step        AgentStep @relation(fields: [taskId, revision, stepKey], references: [taskId, revision, key], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([taskId, revision, stepKey, evidenceKey])
+  @@map("agent_evidence")
+}

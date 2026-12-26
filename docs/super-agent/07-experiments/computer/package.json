@@ -1,0 +1,8 @@
+{
+  "name": "rakazo-computer-exp-08",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@cubesandbox/sdk": "0.9.1"
+  }
+}

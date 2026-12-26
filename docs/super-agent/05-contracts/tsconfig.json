@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "target": "es2024",
+    "types": ["node"],
+    "paths": {
+      "@rakazo/core": ["../../../apps/api/node_modules/@rakazo/core/src/index.ts"],
+      "@rakazo/adapter-kit": [
+        "../../../packages/testkit/node_modules/@rakazo/adapter-kit/src/index.ts"
+      ],
+      "zod": ["../../../packages/contracts/node_modules/zod/index.d.ts"]
+    }
+  },
+  "include": ["./*.ts", "./*.d.mts", "../10-acceptance/observation.ts"]
+}

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { checkLinks } from "./links.mjs";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
 const root = resolve(here, "..");
@@ -191,9 +193,9 @@ assert.equal(
   regression.total,
 );
 assert.equal(regression.failed + regression.pending, 0);
-const quality = run(["lab/quality.mjs"]);
+const quality = run(["lab/evaluation/quality.mjs"]);
 assert.deepEqual(quality.trials, saved("quality").trials);
-const retrieval = run(["--import", "tsx", "lab/retrieval.mjs"]);
+const retrieval = run(["--conditions=rakazo-lab", "--import", "tsx", "lab/retrieval.mjs"]);
 assert.deepEqual(retrieval, saved("retrieval"));
 assert.equal(retrieval.notes.length, 17);
 assert.equal(retrieval.outbound, 0);
@@ -215,7 +217,7 @@ for (const zone of ["UTC", "Asia/Tokyo"]) {
   for (const key of ["daily", "oneShotParsing", "delivery"])
     assert.deepEqual(now[key], before[key]);
 }
-const inference = run(["lab/score.mjs"]);
+const inference = run(["lab/evaluation/score.mjs"]);
 assert.deepEqual(inference, saved("inference"));
 const calls = inference.primary.calls + inference.followup.calls;
 assert.equal(calls, 1560);
@@ -401,40 +403,12 @@ for (const match of read("database.md").matchAll(
 for (const [line, label] of modelAt)
   assert.equal(schema[line - 1], `model ${label} {`, `Schema line ${line} moved`);
 assert(modelAt.size >= 12);
-let anchors = 0,
-  documents = 0;
-for (const file of [
-  ...readdirSync(root).filter((f) => f.endsWith(".md")),
-  "lab/README.md",
+const links = checkLinks("**/*.md", [
   "../architecture/always-on-protocol.md",
   "../architecture/diagrams.md",
-]) {
-  const doc = read(file);
-  assert.equal((doc.match(/^`{3}/gm) ?? []).length % 2, 0, file);
-  for (const [, href] of doc.matchAll(/\]\(([^)\s]+)\)/g)) {
-    if (href.startsWith("https://")) continue;
-    const [name, fragment] = href.split("#");
-    if (name.endsWith("/")) {
-      assert(readdirSync(join(root, dirname(file), name)).length > 0, href);
-      continue;
-    }
-    const target = read(name ? join(dirname(file), decodeURIComponent(name)) : file);
-    if (fragment?.startsWith("L")) {
-      const n = Number(fragment.slice(1));
-      assert(n > 0 && target.split("\n")[n - 1]?.trim(), href);
-      anchors++;
-    } else if (fragment) {
-      const slugs = [...target.matchAll(/^#+\s+(.+)$/gm)].map((m) =>
-        m[1].trim().toLowerCase().replaceAll(" ", "-"),
-      );
-      assert(slugs.includes(decodeURIComponent(fragment)), href);
-    }
-  }
-  documents++;
-}
+]);
 console.log({
-  documents,
-  anchors,
+  ...links,
   mechanisms: sections.length,
   dimensions: labels.length,
   kills,

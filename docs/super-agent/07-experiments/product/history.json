@@ -1,0 +1,210 @@
+{
+  "name": "Qwen3-4B-Instruct-2507-4bit",
+  "about": {
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "mlx": "0.32.5",
+    "lm": "0.32.2"
+  },
+  "cases": [
+    {
+      "id": "absent",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "incomplete scope"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"雪柏\"]}",
+          "finish": "stop",
+          "input": 284,
+          "output": 15
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"蓝舟-32.json\",\"雪柏-25.json\"]}",
+          "finish": "stop",
+          "input": 354,
+          "output": 23
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": [],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "compare",
+      "end": "blocked",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "guard": "report cardinality"
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files", "read_file", "read_file", "read_file", "read_file"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"蓝舟\",\"砂丘\",\"枫塔\"]}",
+          "finish": "stop",
+          "input": 293,
+          "output": 18
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"蓝舟-32.json\",\"枫塔-81.json\",\"枫塔-25.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 366,
+          "output": 37
+        },
+        {
+          "text": "{\"op\":\"write_file\",\"sources\":[\"蓝舟-32.json\",\"枫塔-81.json\",\"枫秋-25.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 579,
+          "output": 37
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": ["蓝舟-32.json", "枫塔-81.json", "枫塔-25.json", "砂丘-17.json"],
+      "report": null,
+      "ok": false
+    },
+    {
+      "id": "narrow",
+      "end": "done",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2,
+        "sources": ["砂丘-17.json", "北灯-54.json"],
+        "gaps": [22],
+        "notification": {
+          "kind": "completion",
+          "sameBot": true,
+          "hasRunId": false,
+          "sameThread": true,
+          "sameRunAfterRead": true
+        },
+        "artifact": {
+          "matches": true,
+          "bytes": 188,
+          "digest": "38ca3d89085088a312aa731d8afdd4441108dd4a17de63ac0d004e4ad7a712ba",
+          "blocks": 1,
+          "secondSession": 200,
+          "foreignThread": 404,
+          "download": 200,
+          "cache": 304,
+          "foreignWithEtag": 404,
+          "anonymous": 401
+        }
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": ["list_files", "read_file", "read_file", "write_file", "attach_file"],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"list_files\",\"companies\":[\"北灯\",\"砂丘\"]}",
+          "finish": "stop",
+          "input": 285,
+          "output": 15
+        },
+        {
+          "text": "{\"op\":\"read_file\",\"files\":[\"北灯-54.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 355,
+          "output": 23
+        },
+        {
+          "text": "{\"op\":\"write_file\",\"sources\":[\"北灯-54.json\",\"砂丘-17.json\"]}",
+          "finish": "stop",
+          "input": 485,
+          "output": 23
+        },
+        {
+          "text": "{\"op\":\"attach_file\"}",
+          "finish": "stop",
+          "input": 529,
+          "output": 7
+        },
+        {
+          "text": "{\"op\":\"done\"}",
+          "finish": "stop",
+          "input": 557,
+          "output": 6
+        }
+      ],
+      "discovered": [
+        "北灯-54.json",
+        "枫塔-25.json",
+        "枫塔-81.json",
+        "砂丘-17.json",
+        "蓝舟-32.json"
+      ],
+      "read": ["北灯-54.json", "砂丘-17.json"],
+      "report": "# 最近的产品变化\n\n- 砂丘 · 2026-12-01 · 支持日历导出 [砂丘-17.json]\n- 北灯 · 2026-12-23 · 增加离线检索 [北灯-54.json]\n\n相邻发布日期间隔为 22 天。\n",
+      "ok": true
+    },
+    {
+      "id": "unspecified",
+      "end": "clarify",
+      "output": {
+        "sameRun": true,
+        "sendRequests": 2
+      },
+      "procedures": {
+        "/rpc/models/connect": 1,
+        "/rpc/approvalRules/set": 4,
+        "/rpc/computer/uploadFile": 5,
+        "/rpc/threads/send": 1,
+        "/rpc/threads/get": 1
+      },
+      "tools": [],
+      "cleanup": true,
+      "decisions": [
+        {
+          "text": "{\"op\":\"clarify\"}",
+          "finish": "stop",
+          "input": 268,
+          "output": 7
+        }
+      ],
+      "discovered": [],
+      "read": [],
+      "report": null,
+      "ok": true
+    }
+  ],
+  "passed": 2
+}

@@ -108,6 +108,7 @@ async function conversation(
     speaker?: string;
     queuedBefore?: number;
     receipt?: string;
+    routeTurn?: AgentRunRequest["routeTurn"];
     picture?: "available" | "removed" | "tool";
     secrets?: string[];
     update?: "progress" | "approval";
@@ -171,6 +172,7 @@ async function conversation(
         runId: `run-${turn}`,
         sourceMessageId: `ask-${turn}`,
         promptSpeaker: speaker,
+        routeTurn: turns[turn]?.routeTurn,
         // Notes that change every turn ride on the prompt, as the app's current time does.
         prompt: `${ask}\n\n<current_time>\nTurn ${turn}\n</current_time>`,
         instructionDigests: turns[turn]?.instructionDigests,
@@ -217,7 +219,7 @@ async function conversation(
         model: {
           cacheCapabilities,
           provider: "anthropic",
-          id: "claude-sonnet-4-5",
+          id: "claude-sonnet-4-6",
           apiKey: "fixture-key",
           contextWindow: 200_000,
           maxTokens: 1024,
@@ -255,6 +257,21 @@ async function conversation(
 }
 
 describe("Pi turn transcript", () => {
+  it("routes only the initial text request, without changing the tool list or the stored user message", async () => {
+    const routeTurn = vi.fn<NonNullable<AgentRunRequest["routeTurn"]>>(async () => "routing-hint");
+    const { bodies, history } = await conversation([
+      { ask: "Save a", routeTurn, steps: [[{ id: "toolu_a", file: "a" }], "Saved a"] },
+      { ask: "Describe this", routeTurn, picture: "available", steps: ["Blue"] },
+    ]);
+    expect(routeTurn).toHaveBeenCalledExactlyOnceWith(["save_note"], expect.any(AbortSignal));
+    const first = bodies[0]![0]!;
+    expect(first.tools.map((tool) => tool.name)).toEqual(["save_note"]);
+    expect(JSON.stringify(first.messages.at(-1))).toContain("routing-hint");
+    expect(JSON.stringify(first.system)).not.toContain("routing-hint");
+    expect(JSON.stringify(bodies[1]![0]!.messages.at(-1))).not.toContain("routing-hint");
+    expect(history[0]!.content).toBe("Save a");
+  });
+
   it("starts each turn's request with the last one of the turn before and its reply", async () => {
     const { bodies } = await conversation([
       {

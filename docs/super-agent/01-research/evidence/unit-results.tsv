@@ -1,0 +1,19 @@
+round	file	status	passed	failed	skipped	setupError	sourceSha256
+unit-1	packages/adapters/src/bots/group-handoff.test.ts	failed	0	0	0	Invalid URL	1368c5b2d33094a74f395a461fa67c39206cf84311d9315bf03692e9122140cb
+unit-1	packages/adapters/src/messaging/bot-messages.test.ts	failed	0	0	0	Invalid URL	210aac573bcb0e744de9f212a9ab126933db5f43e0dbf0d9290760c5c175b8eb
+unit-1	packages/adapters/src/tasks/background-helpers.test.ts	failed	0	0	0	Invalid URL	541d251e4df4f2ce55495b7761b9cd0006f300c60a94946727ac1f1f3b7651b6
+unit-1	packages/core/src/bots/bot-messages.test.ts	failed	0	0	0	Invalid URL	cfd39773306eb8afbabc86301bad484e196033a76bdd3ac3ba2132869c6a2e23
+unit-1	packages/core/src/composer/group-mentions.test.ts	failed	0	0	0	Invalid URL	27ad0e776946ce33734cb7f0bf489a3f2e29230053253444b9af2430bc102069
+unit-1	packages/db/src/bots/bot-access.test.ts	failed	0	0	0	Invalid URL	139128618f555a32be74814e526c12a0cbbef518abc203a5b48f989b3e633cf3
+clean-1	packages/adapters/src/bots/group-handoff.test.ts	passed	27	0	0	-	1368c5b2d33094a74f395a461fa67c39206cf84311d9315bf03692e9122140cb
+clean-1	packages/adapters/src/messaging/bot-messages.test.ts	passed	124	0	0	-	210aac573bcb0e744de9f212a9ab126933db5f43e0dbf0d9290760c5c175b8eb
+clean-1	packages/adapters/src/tasks/background-helpers.test.ts	passed	30	0	0	-	541d251e4df4f2ce55495b7761b9cd0006f300c60a94946727ac1f1f3b7651b6
+clean-1	packages/core/src/bots/bot-messages.test.ts	passed	51	0	0	-	cfd39773306eb8afbabc86301bad484e196033a76bdd3ac3ba2132869c6a2e23
+clean-1	packages/core/src/composer/group-mentions.test.ts	passed	104	0	0	-	27ad0e776946ce33734cb7f0bf489a3f2e29230053253444b9af2430bc102069
+clean-1	packages/db/src/bots/bot-access.test.ts	passed	3	0	0	-	139128618f555a32be74814e526c12a0cbbef518abc203a5b48f989b3e633cf3
+clean-2	packages/adapters/src/bots/group-handoff.test.ts	passed	27	0	0	-	1368c5b2d33094a74f395a461fa67c39206cf84311d9315bf03692e9122140cb
+clean-2	packages/adapters/src/messaging/bot-messages.test.ts	passed	124	0	0	-	210aac573bcb0e744de9f212a9ab126933db5f43e0dbf0d9290760c5c175b8eb
+clean-2	packages/adapters/src/tasks/background-helpers.test.ts	passed	30	0	0	-	541d251e4df4f2ce55495b7761b9cd0006f300c60a94946727ac1f1f3b7651b6
+clean-2	packages/core/src/bots/bot-messages.test.ts	passed	51	0	0	-	cfd39773306eb8afbabc86301bad484e196033a76bdd3ac3ba2132869c6a2e23
+clean-2	packages/core/src/composer/group-mentions.test.ts	passed	104	0	0	-	27ad0e776946ce33734cb7f0bf489a3f2e29230053253444b9af2430bc102069
+clean-2	packages/db/src/bots/bot-access.test.ts	passed	3	0	0	-	139128618f555a32be74814e526c12a0cbbef518abc203a5b48f989b3e633cf3

@@ -1,0 +1,185 @@
+{
+  "commit": "82a936168598e4b50ec7f7ad0da033b90511f399",
+  "node": "v26.15.1",
+  "runtime": "deno 2.9.9 (stable, release, aarch64-apple-darwin)",
+  "files": [
+    {
+      "path": "packages/adapters/src/runs/turn/turn-checkpoint.test.ts",
+      "sha256": "71d574b580b2ba4d3b04d54b1d83405c0e1b6b0c054cafea6338d8da4354d73f",
+      "tests": [
+        {
+          "name": "turn checkpoint removes one-time positions from choice labels saved for resume",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint keeps a redacted ask_user waiting for its answer",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint keeps a redacted use_tool waiting for its answer",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint keeps reply metadata when the shared latitude rounds to one degree",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint round trips deterministically and preserves its original prefix",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint drops the aborted assistant tail while retaining the pending call",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint drops signed reasoning on the same model after location redaction",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint strips thinking when the model changes",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint replaces an expired recovery reference while keeping the connector preview",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint omits meeting transcript evidence from new and previously saved checkpoints",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint restored results use the same newest-first budget and remain shortened on rebuild (retrieval)",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint restored results use the same newest-first budget and remain shortened on rebuild (current)",
+          "status": "passed"
+        },
+        {
+          "name": "turn checkpoint prunes restored stale screenshots through the existing context policy",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "path": "packages/adapters/src/runtime/pi/pi-runtime-checkpoint.test.ts",
+      "sha256": "cadef9a0836a38f0dd8232fcd2feee2036223787af8eebd50bde23e519640c82",
+      "tests": [
+        {
+          "name": "resumes a deferred script child before unstarted siblings without repeating earlier actions",
+          "status": "passed"
+        },
+        {
+          "name": "isAnsweredOnResumeCall keeps a direct question or takeover answered, and every other direct call runnable",
+          "status": "passed"
+        },
+        {
+          "name": "isAnsweredOnResumeCall treats use_tool as answered only when it names a question or takeover",
+          "status": "passed"
+        },
+        {
+          "name": "isAnsweredOnResumeCall reads the wrapped name from JSON text, including when the inner arguments are JSON text",
+          "status": "passed"
+        },
+        {
+          "name": "isAnsweredOnResumeResult recognises a direct result by its tool name",
+          "status": "passed"
+        },
+        {
+          "name": "isAnsweredOnResumeResult recognises a use_tool result only when that call wrapped a question or takeover",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "path": "packages/adapters/src/runtime/pi/tools/code-mode/code-mode.test.ts",
+      "sha256": "261734e8b0aafb7ff15d92638c6d3bcbde3a273576d39790d1fc0c05a3bf0226",
+      "tests": [
+        {
+          "name": "keeps nested pages intact even near the tool budget without exposing them to the model",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode records sizes and nested outcomes without storing secrets or raw tool data",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode runs a saved inbox script before the next model choice with fresh data and matching scope",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode ends a successful quiet replay without a model request and saves it again",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode does not silence failed checks or treat returned data as a control signal",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode keeps the turn open for a shell result that arrives after a quiet check",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode reports a script exception as a failed result during saved replay",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode does not promote failed, one-off or later scripts",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode runs an unstarted timer script after approval without promoting it",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode keeps concurrent reads and writes on the originating host and discards VM state",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode rejects attempts to supply a different identity and validates nested arguments",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode cancels a write before dispatch and clears the script before another approval",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode charges each call to the turn budget and stops before an over-budget write",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode stops before a write can use a JSON result exceeding the sandbox limit",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode stops before a write can use a text result exceeding the sandbox limit",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode redacts run secrets before a script can transform them",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode resumes only the approved child of a saved script and keeps earlier actions",
+          "status": "passed"
+        },
+        {
+          "name": "isolated code mode resumes only the approved child of a new script and keeps earlier actions",
+          "status": "passed"
+        },
+        {
+          "name": "reserves code_mode for the sandbox even when a connector claims the name",
+          "status": "passed"
+        },
+        {
+          "name": "keeps direct tools available when the configured runtime is missing or a directory",
+          "status": "passed"
+        },
+        {
+          "name": "limits code mode to exact bot IDs and rechecks access before executing",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

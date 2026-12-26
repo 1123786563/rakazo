@@ -1,0 +1,47 @@
+{
+  "plan": {
+    "ok": true,
+    "tasks": 916,
+    "increment": 366,
+    "upstreamCards": 178,
+    "developers": 10,
+    "files": 931,
+    "edges": 1800,
+    "modules": 20,
+    "requirements": 43,
+    "milestones": 8,
+    "calendars": 4,
+    "longest": 45
+  },
+  "ready": {
+    "independent": 97,
+    "initial": 25,
+    "pending": 269,
+    "owners": 10,
+    "negative": 3
+  },
+  "rejected": 35,
+  "samples": 916,
+  "executed": 8,
+  "trials": 6,
+  "strictTypes": true,
+  "milestones": 8,
+  "production": "NOT_VERIFIED",
+  "productionExit": 2,
+  "diagrams": {
+    "formal": 17,
+    "total": 46,
+    "manifestGraphs": 1
+  },
+  "links": {
+    "documents": 2101,
+    "localLinks": 55921,
+    "anchors": 2478,
+    "externalReferences": 108,
+    "errors": 0
+  },
+  "records": 72,
+  "decisions": 20,
+  "designReview": 17,
+  "mounts": 56
+}

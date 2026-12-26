@@ -1,0 +1,9 @@
+{
+  "facts": ["waiting_resource", "waiting_input", "running", "completed"],
+  "offline": "ECONNREFUSED",
+  "oldGrant": 403,
+  "staleVersion": 412,
+  "reacquired": 200,
+  "commits": [1, 0],
+  "receipt": "3d645c15532fd634ecce80a5c495d8b0379dbede84410a96a89f7b28b2b534d4"
+}

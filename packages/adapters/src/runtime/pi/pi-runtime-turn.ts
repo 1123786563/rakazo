@@ -221,8 +221,15 @@ export async function preparePiTurn(
       const script = request.routineScript;
       const tool = script?.code && getTools().find((t) => t.name === "code_mode");
       if (!tool || !script?.code) {
-        currentPrompt = prompt;
-        await agent.prompt(prompt, images?.length ? images : undefined);
+        const hint =
+          !initialSteering.length && !images?.length && !request.compactSession
+            ? await request.routeTurn?.(
+                getTools().map((tool) => tool.name),
+                signal,
+              )
+            : undefined;
+        currentPrompt = hint ? `${prompt}\n\n${hint}` : prompt;
+        await agent.prompt(currentPrompt, images?.length ? images : undefined);
         return;
       }
       const args = { code: script.code, save: true };

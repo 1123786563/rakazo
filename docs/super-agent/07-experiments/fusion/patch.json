@@ -1,0 +1,107 @@
+{
+  "rounds": 2,
+  "results": {
+    "first": {
+      "mode": "first",
+      "vite": "8.4.4",
+      "stylexLayout": true,
+      "tailwind": true,
+      "localized": true,
+      "reactPart": true,
+      "observations": "7374f81c96dc474b0e26a7a932755e590fd0360acbb9e9080b19da7f7167b321",
+      "cases": [
+        {
+          "name": "wide-reject",
+          "effects": 0
+        },
+        {
+          "name": "narrow-approve",
+          "effects": 1
+        },
+        {
+          "name": "stale",
+          "effects": 1
+        },
+        {
+          "name": "uncertain",
+          "effects": 1
+        },
+        {
+          "name": "revoked",
+          "effects": 0
+        },
+        {
+          "name": "electron-approve",
+          "effects": 1
+        },
+        {
+          "name": "electron-reject",
+          "effects": 0
+        }
+      ]
+    },
+    "last": {
+      "mode": "last",
+      "vite": "8.4.4",
+      "stylexLayout": true,
+      "tailwind": true,
+      "localized": true,
+      "reactPart": true,
+      "observations": "7374f81c96dc474b0e26a7a932755e590fd0360acbb9e9080b19da7f7167b321",
+      "cases": [
+        {
+          "name": "wide-reject",
+          "effects": 0
+        },
+        {
+          "name": "narrow-approve",
+          "effects": 1
+        },
+        {
+          "name": "stale",
+          "effects": 1
+        },
+        {
+          "name": "uncertain",
+          "effects": 1
+        },
+        {
+          "name": "revoked",
+          "effects": 0
+        },
+        {
+          "name": "electron-approve",
+          "effects": 1
+        },
+        {
+          "name": "electron-reject",
+          "effects": 0
+        }
+      ]
+    },
+    "disabled": {
+      "mode": "disabled",
+      "vite": "8.4.4",
+      "stylexLayout": false,
+      "tailwind": true,
+      "localized": true,
+      "reactPart": true
+    }
+  },
+  "packages": {
+    "node_modules/@astryxdesign/cli": {
+      "version": "0.7.34",
+      "integrity": "sha512-48hPXi50DeOsJmrjjAttdHqy/Vz5+nqwI5U46HKZLCN112XQdbaJp7yNwpsasV5p0EpXoIVHQUorCH6EiJ4Qvw=="
+    },
+    "node_modules/@astryxdesign/core": {
+      "version": "0.7.34",
+      "integrity": "sha512-zyrxTM4b5gPbO7ObtKGG5Q2/OawXShXePetT8tcsA7s/ZUJcRXFCvCVPg3pP7BNOYJP7zG1TIYyKqCOB50m7MA=="
+    },
+    "node_modules/@astryxdesign/theme-neutral": {
+      "version": "0.7.34",
+      "integrity": "sha512-8Noep3xCEsarKEsGJBO5vCf+q8q5O+MqRJzUrnXihh+sRqFzZhQnY27Xws9GJsbUdwqU9UPjgg0btVt4InNe1Q=="
+    }
+  },
+  "compare": "0.7.33",
+  "sameObservations": true
+}
