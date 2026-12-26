@@ -1,14 +1,24 @@
 import { useLingui } from "@lingui/react/macro";
 import type { GoalView } from "@rakazo/contracts";
-import { useState, useSyncExternalStore } from "react";
-import { Modal, View } from "react-native";
+import type { ClientScope, PendingClientCommand } from "@rakazo/core";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { Alert, Modal, Platform, View } from "react-native";
 import { SheetBar, SheetBarClose } from "../../components/native/sheet-bar";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
-import { currentApiBase, rpc, selectedSpaceId, subscribeSpaceSelection } from "../api/api";
+import {
+  captureApiRequestContext,
+  currentApiBase,
+  currentSpaceSelectionGeneration,
+  rpc,
+  selectedSpaceId,
+  subscribeSpaceSelection,
+} from "../api/api";
 import { currentSessionAccountGeneration, subscribeSessionGeneration } from "../api/session";
 import { useSheetPadding } from "../layout/side-insets";
+import { showIOSActionSheet } from "../native/ios-action-sheet";
 import { useMobileTokens } from "../native/native";
 import { currentForeground, useAppForeground } from "../platform/app-foreground";
+import { GoalControls } from "./GoalControls";
 import { useMobileGoalSync } from "./sync";
 
 /** Native navigation the host supplies. The detail opens above this list, so system Back returns to the same Space. */
@@ -127,44 +137,55 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     setProjection(null);
     select(null);
   }
+  const readVersion = useRef(0);
+  function holdsScope([server, login, readSpace]: ClientScope) {
+    return (
+      currentForeground() &&
+      server === currentApiBase() &&
+      login === String(currentSessionAccountGeneration()) &&
+      readSpace === selectedSpaceId()
+    );
+  }
+  async function read(scope: ClientScope, signal: AbortSignal) {
+    const [server, login, readSpace] = scope;
+    const version = ++readVersion.current;
+    const isCurrent = () => version === readVersion.current && !signal.aborted && holdsScope(scope);
+    try {
+      const items: GoalView[] = [];
+      let after: string | undefined;
+      do {
+        if (!isCurrent()) return;
+        const page = await rpc(
+          "goals/list",
+          { limit: 50, after },
+          { signal, skipSpaceAuthRecovery: true },
+        );
+        items.push(...page.items);
+        after = page.nextCursor ?? undefined;
+      } while (after);
+      if (isCurrent()) {
+        setProjection({ server, account: Number(login), space: readSpace, items });
+        select((current) => (items.some((item) => item.id === current?.goalId) ? current : null));
+      }
+    } catch {
+      if (isCurrent()) {
+        setProjection(null);
+        select(null);
+      }
+    }
+  }
+  const pending = useRef<PendingClientCommand | null>(null);
+  const busy = useRef(false);
+  const [controlling, setControlling] = useState(false);
   useMobileGoalSync({
     enabled,
     clear: () => {
+      readVersion.current++;
+      pending.current = null;
       setProjection(null);
       select(null);
     },
-    read: async ([server, login, readSpace], signal) => {
-      const isCurrent = () =>
-        !signal.aborted &&
-        currentForeground() &&
-        server === currentApiBase() &&
-        login === String(currentSessionAccountGeneration()) &&
-        readSpace === selectedSpaceId();
-      try {
-        const items: GoalView[] = [];
-        let after: string | undefined;
-        do {
-          if (!isCurrent()) return;
-          const page = await rpc(
-            "goals/list",
-            { limit: 50, after },
-            { signal, skipSpaceAuthRecovery: true },
-          );
-          items.push(...page.items);
-          after = page.nextCursor ?? undefined;
-        } while (after);
-        if (isCurrent()) {
-          setProjection({ server, account: Number(login), space: readSpace, items });
-          select((current) => (items.some((item) => item.id === current?.goalId) ? current : null));
-        }
-      } catch {
-        // A revoked Space or a server without this RPC leaves the original Activity available.
-        if (isCurrent()) {
-          setProjection(null);
-          select(null);
-        }
-      }
-    },
+    read,
   });
   const authorizedItems =
     enabled &&
@@ -178,6 +199,123 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     selection && selection.space === authorizedItems?.space
       ? authorizedItems.items.find((goal) => goal.id === selection.goalId)
       : undefined;
+  const current = useRef({ goal: selectedGoal, account });
+  current.current = { goal: selectedGoal, account };
+  async function openControls() {
+    if (busy.current || !selectedGoal || !authorizedItems) return;
+    const scope: ClientScope = [authorizedItems.server, String(account), authorizedItems.space];
+    const selectionGeneration = currentSpaceSelectionGeneration();
+    const mayAct = () =>
+      holdsScope(scope) && selectionGeneration === currentSpaceSelectionGeneration();
+    const goalId = selectedGoal.id;
+    const title = selectedGoal.title;
+    const stored = pending.current;
+    const retry =
+      stored?.scope.every((value, index) => value === scope[index]) &&
+      stored.request.goalId === goalId
+        ? stored
+        : null;
+    busy.current = true;
+    setControlling(true);
+    const controller = new AbortController();
+    try {
+      const plan = await GoalControls(
+        {
+          open: (entries) =>
+            new Promise((resolve) => {
+              if (Platform.OS === "ios") {
+                const destructiveButtonIndex = entries.findIndex((entry) => entry.destructive);
+                showIOSActionSheet(
+                  {
+                    title,
+                    options: [...entries.map((entry) => entry.title), t`Cancel`],
+                    cancelButtonIndex: entries.length,
+                    ...(destructiveButtonIndex >= 0 ? { destructiveButtonIndex } : {}),
+                  },
+                  (index) => resolve(entries[index]?.id ?? null),
+                );
+              } else {
+                const actions = entries.map((entry) => ({
+                  text: entry.title,
+                  onPress: () => resolve(entry.id),
+                }));
+                Alert.alert(
+                  title,
+                  undefined,
+                  actions.length < 3
+                    ? [
+                        ...actions,
+                        { text: t`Cancel`, style: "cancel", onPress: () => resolve(null) },
+                      ]
+                    : actions,
+                  { cancelable: true, onDismiss: () => resolve(null) },
+                );
+              }
+            }),
+          confirmStop: (goalTitle) =>
+            new Promise((resolve) =>
+              Alert.alert(
+                t`Stop ${goalTitle}?`,
+                undefined,
+                [
+                  { text: t`Cancel`, style: "cancel", onPress: () => resolve(false) },
+                  { text: t`Stop`, style: "destructive", onPress: () => resolve(true) },
+                ],
+                { cancelable: true, onDismiss: () => resolve(false) },
+              ),
+            ),
+        },
+        () => {
+          const live = current.current;
+          return mayAct() && live.goal?.id === goalId
+            ? { goal: live.goal, account: live.account }
+            : null;
+        },
+        { scope, pending: retry },
+      );
+      if (!plan || !mayAct()) return;
+      if (plan.action === "refresh") {
+        pending.current = null;
+      } else {
+        const { op, goalId, commandId, expectedRevision } = plan.request;
+        if (op !== "pause" && op !== "resume" && op !== "stop") return;
+        const requestContext = await captureApiRequestContext(scope[2]);
+        if (
+          !mayAct() ||
+          current.current.goal?.id !== goalId ||
+          !current.current.goal.allowedCommands.includes(op)
+        )
+          return;
+        pending.current = plan.pending;
+        await rpc(
+          "goals/command",
+          { op, goalId, commandId, expectedRevision },
+          { requestContext, signal: controller.signal, skipSpaceAuthRecovery: true },
+        );
+        if (pending.current === plan.pending) pending.current = null;
+      }
+      if (mayAct()) await read(scope, controller.signal);
+    } catch (error) {
+      if (!mayAct()) return;
+      if (
+        error instanceof Error &&
+        "status" in error &&
+        typeof error.status === "number" &&
+        error.status >= 400 &&
+        error.status < 500
+      ) {
+        pending.current = null;
+        setProjection(null);
+        select(null);
+        await read(scope, controller.signal);
+      } else {
+        Alert.alert(t`Could not confirm the goal change`);
+      }
+    } finally {
+      busy.current = false;
+      setControlling(false);
+    }
+  }
   const close = () => select(null);
   return (
     <>
@@ -198,6 +336,16 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
             <View style={{ paddingHorizontal: 16 }}>
               <SettingsGroup>
                 <SettingsRow title={selectedGoal.title} />
+                {selectedGoal.allowedCommands.some(
+                  (op) => op === "pause" || op === "resume" || op === "stop",
+                ) && (
+                  <SettingsRow
+                    title={t`Actions`}
+                    chevron="down"
+                    disabled={controlling}
+                    onPress={() => void openControls()}
+                  />
+                )}
                 {selectedGoal.latestResult && (
                   <SettingsRow title={selectedGoal.latestResult.title} />
                 )}
