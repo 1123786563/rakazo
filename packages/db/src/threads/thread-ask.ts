@@ -44,15 +44,16 @@ import {
   readJsonColumn,
   reportJsonColumnOnce,
 } from "../database/json-column.js";
-import { runAsSystemInTransaction } from "../database/row-security.js";
 import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
+import { bindGoalAnswerEntries } from "../goals/answer.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
 import {
   RUN_TURN_CHECKPOINT_KIND,
   retireIntroTurnCheckpoint,
 } from "../runs/run-turn-checkpoint.js";
 import { publishSpaceChange } from "../spaces/space-changes.js";
+import { APPROVAL_EXPIRED_RESULT, findPendingAsk, goalCardIn } from "./ask-queries.js";
 import { choiceAskCheckpoint, multiSelectAnswer, resumeChoiceLabel } from "./choice-ask.js";
 import { notifyCommittedEvent, notifyRealtime } from "./event-stream.js";
 import type { FinalizeRunResult } from "./events.js";
@@ -67,6 +68,18 @@ import {
 import { createThreadMessageInTransaction, loadMessageAuthor } from "./messages.js";
 import { editOutgoingDraft } from "./outgoing-draft.js";
 import { createPendingSteeringRun, releaseUnreadHandovers } from "./thread-steering.js";
+
+export type {
+  GoalAnswerReceipt,
+  GoalAnswerResult,
+  GoalAnswerSession,
+  GoalDecision,
+  GoalResumeIntent,
+} from "../goals/answer.js";
+export { APPROVAL_EXPIRED_RESULT, PENDING_ASK_SCAN } from "./ask-queries.js";
+
+export const { commitGoalAnswerRunInput, expireGoalAnswerIn } =
+  bindGoalAnswerEntries(appendEventInTransaction);
 
 export const STRATEGIC_INITIATIVE_NONCE_PREFIX = "strategic-initiative";
 
@@ -149,13 +162,6 @@ export interface AnswerRunInput {
   expired?: boolean;
 }
 
-/** What a call whose approval card expired unanswered returns to the bot. */
-export const APPROVAL_EXPIRED_RESULT = {
-  error:
-    "Nobody answered the approval request in time, so this was not done. Don't retry in this run; mention it in your reply.",
-  expired: true,
-} as const;
-
 /** What request_secret returns to the bot once the user dismissed its card. */
 const DISMISSED_SECRET_RESULT = { ok: false, dismissed: true } as const;
 const DISMISSED_SECRET_PROMPT = "The user dismissed this request.";
@@ -181,46 +187,9 @@ export interface RunSecretWriter {
   }): Promise<void>;
 }
 
-/** How many of a run's newest bot messages a card lookup scans. */
-export const PENDING_ASK_SCAN = 50;
-
 /** True when typed text can answer the ask: a question, not an approval or a request for a secret. */
 export function isTextAnswerableAsk(ask: Extract<MessageBlock, { kind: "ask" }>) {
   return !isApprovalAskBlock(ask) && !isSecretAskBlock(ask);
-}
-
-async function findPendingAsk(
-  tx: Prisma.TransactionClient,
-  input: { threadId: string; runId: string },
-) {
-  const messages = await tx.message.findMany({
-    where: {
-      threadId: input.threadId,
-      runId: input.runId,
-      role: "bot",
-    },
-    orderBy: { seq: "desc" },
-    take: PENDING_ASK_SCAN,
-    select: { id: true, blocks: true },
-  });
-  for (const message of messages) {
-    const pendingAsk = pendingAskIn(message);
-    if (pendingAsk) return { messageId: message.id, pendingAsk: pendingAsk.ask };
-  }
-  return null;
-}
-
-/** A card a goal action waits on takes only its frozen decision (TASK-0108). It is read as the
- * system, so the refusal never depends on whether the answerer can still read the goal. */
-function goalCardIn(tx: Prisma.TransactionClient, messageId: string): Promise<boolean> {
-  return runAsSystemInTransaction(tx, "refuse a legacy answer to a goal card", async () => {
-    const [row] = await tx.$queryRaw<{ bypass: boolean; count: number }[]>`
-      SELECT app_rls_bypass() AS bypass, (SELECT count(*)::int FROM goal_actions
-        WHERE "waitMessageId" = ${messageId}) AS count`;
-    // A missing system read would make a hidden goal card look like an ordinary question.
-    if (row?.bypass === false) throw new Error("A legacy answer cannot check for a goal card.");
-    return (row?.count ?? 0) > 0;
-  });
 }
 
 /** The in-transaction answer step: entries commit it, then record, notify and publish. */
