@@ -119,6 +119,8 @@ const READS: Record<ReadChangeKind, readonly Procedure[]> = {
 export const isReadChangeKind = (kind: string): kind is ReadChangeKind =>
   Object.hasOwn(READS, kind);
 
+export const GOAL_CAPABILITY_QUERY = "goal-capability";
+
 export const preferencesChanges = new EventTarget();
 
 export function isOnboardingChecklistIncomplete(data: unknown): boolean {
@@ -190,8 +192,11 @@ export async function spaceChanged(kind: ReadChangeKind, client = queryClient): 
       if (path.slice(-2).join("/") === "botAvatars/generation")
         return affectsAvatarGeneration(kind);
       if (kind === "capabilities") {
-        return CAPABILITY_READ_PATHS.some(
-          (procedure) => path.slice(-procedure.split("/").length).join("/") === procedure,
+        return (
+          segment === GOAL_CAPABILITY_QUERY ||
+          CAPABILITY_READ_PATHS.some(
+            (procedure) => path.slice(-procedure.split("/").length).join("/") === procedure,
+          )
         );
       }
       if (kind === "collections" && (path[2] === "collections" || path[2] === "calendar")) {
@@ -231,13 +236,16 @@ export async function applyGoalSignal(
     return [];
   const filters: QueryFilters = {
     predicate: (query) => {
-      const [path, options] = query.queryKey;
-      if (
-        !Array.isArray(path) ||
-        path[0] !== `user:${activeScope[1]}` ||
-        path[1] !== `space:${activeScope[2]}`
-      )
-        return false;
+      const [path, options, segment] = query.queryKey;
+      if (!Array.isArray(path) || path[0] !== `user:${activeScope[1]}`) return false;
+      if (segment === GOAL_CAPABILITY_QUERY) {
+        return (
+          event !== "signal" &&
+          query.isActive() &&
+          (path[1] === `space:${activeScope[2]}` || path[1] === "space:")
+        );
+      }
+      if (path[1] !== `space:${activeScope[2]}`) return false;
       const procedure = path.slice(-2).join(".");
       if (procedure === "goals.list") return true;
       if (procedure !== "goals.get") return false;
