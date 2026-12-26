@@ -21,6 +21,8 @@ const view = (fields: Partial<GoalResultView> = {}): GoalResultView => ({
   latestResult: { version: "2", title: "报价对比", artifactRef: "f1" },
   delivery: "accepted",
   budget,
+  lastProgress: null,
+  allowedCommands: ["review"],
   ...fields,
 });
 const allowed: GoalResultAccess = { canRead: true };
@@ -37,6 +39,7 @@ describe("goal result display", () => {
       version: "2",
       title: "报价对比",
       state: "accepted",
+      lastProgress: null,
       cost: budget,
       actions: [{ kind: "open", version: "2", artifactRef: "f1" }],
     });
@@ -96,6 +99,36 @@ describe("goal result display", () => {
     expect(kinds(blind)).toEqual(["verify"]);
     expect(JSON.stringify(blind)).not.toContain("f1");
     expect(blind).not.toMatchObject({ state: "confirmed", delivered: expect.anything() });
+  });
+
+  it("does not offer verification when the server has not allowed review", () => {
+    const display = projectGoalResult(
+      view({ delivery: "uncertain", allowedCommands: ["pause"] }),
+      revoked,
+    );
+    expect(display).toMatchObject({ version: "2", state: "unknown", actions: [] });
+  });
+
+  it("projects only public progress and precise budget fields", () => {
+    const lastProgress = {
+      summary: "已保存报价",
+      at: "2026-12-26T00:00:00Z",
+      internalId: "run-99",
+    };
+    const scopedBudget = {
+      ...budget,
+      spent: "9007199254740993",
+      held: "2",
+      unknownCalls: 3,
+      payerRef: "internal-payer",
+    };
+    expect(projectGoalResult(view({ lastProgress, budget: scopedBudget }), allowed)).toMatchObject({
+      lastProgress: { summary: lastProgress.summary, at: lastProgress.at },
+      cost: { ...budget, spent: scopedBudget.spent, unknownCalls: 3 },
+    });
+    const display = projectGoalResult(view({ lastProgress, budget: scopedBudget }), allowed);
+    expect(display?.lastProgress).not.toHaveProperty("internalId");
+    expect(display?.cost).not.toHaveProperty("payerRef");
   });
 
   it("opens nothing for a result without an artifact", () => {

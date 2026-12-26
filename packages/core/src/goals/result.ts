@@ -4,7 +4,10 @@ import type { GoalView } from "@rakazo/contracts";
  * What of a GoalView a result detail is built from: the stored result, how far its delivery is
  * known to have got, and the cost so far.
  */
-export type GoalResultView = Pick<GoalView, "latestResult" | "delivery" | "budget">;
+export type GoalResultView = Pick<
+  GoalView,
+  "latestResult" | "delivery" | "budget" | "lastProgress" | "allowedCommands"
+>;
 
 /**
  * What the server grants this viewer on the result. Reading it, opening its artifact and
@@ -32,6 +35,7 @@ export type GoalResultDisplay = {
   readonly version: string;
   readonly title: string;
   readonly state: GoalResultState;
+  readonly lastProgress: GoalView["lastProgress"];
   readonly cost: GoalView["budget"];
   readonly actions: readonly GoalResultAction[];
 };
@@ -52,6 +56,16 @@ export function projectGoalResult(
   if (access?.canRead === true && result.artifactRef !== null)
     actions.push({ kind: "open", version: result.version, artifactRef: result.artifactRef });
   // An unknown send is checked against the channel; it is never resent blindly.
-  if (state === "unknown") actions.push({ kind: "verify", version: result.version });
-  return { version: result.version, title: result.title, state, cost: view.budget, actions };
+  if (state === "unknown" && view.allowedCommands.includes("review"))
+    actions.push({ kind: "verify", version: result.version });
+  const { unit, cap, held, spent, unknownCalls } = view.budget;
+  const lastProgress = view.lastProgress;
+  return {
+    version: result.version,
+    title: result.title,
+    state,
+    lastProgress: lastProgress && { summary: lastProgress.summary, at: lastProgress.at },
+    cost: { unit, cap, held, spent, unknownCalls },
+    actions,
+  };
 }
