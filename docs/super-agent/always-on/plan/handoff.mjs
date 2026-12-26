@@ -47,10 +47,10 @@ export function handoff({ plan, state, members }, actor) {
             delegate: {
               mode: "async",
               target: {
-                providerInstanceId: "codex",
-                driverKind: "codex",
-                model: "gpt-6.2-sol",
-                options: { reasoningEffort: "low", serviceTier: "priority" },
+                providerInstanceId: "claudeAgent",
+                driverKind: "claudeAgent",
+                model: "claude-opus-5-5",
+                options: { fastMode: false, ultracode: false, effort: "medium" },
               },
               ...(review ? { role: "review" } : {}),
             },

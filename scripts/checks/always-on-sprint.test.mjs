@@ -14,6 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkBaseline } from "../../docs/super-agent/always-on/plan/claim.mjs";
+import {
+  validateNeverRemoteAddition,
+  validateScope,
+} from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
 import {
   handoff,
@@ -236,4 +240,27 @@ test("preparations distinguish a new suite from an exclusive existing one, and d
     () => checkBaseline(snapshot, receipt, "claim", git("rev-parse", "HEAD"), dir),
     /预做基线文件已变/,
   );
+});
+
+test("the sealed title supplement requires exactly its neverRemote registration", () => {
+  const card = plan.map.get("X0193");
+  const published = extend(base, onDisk(base)).map.get(card.id);
+  const { file, column } = card.neverRemoteAddition;
+  assert.deepEqual(card.spec, published.spec);
+  assert.deepEqual(card.files, [...published.files, file]);
+  assert.throws(() => validateScope(card, published.files), /缺少密封列登记/);
+  validateScope(card, card.files);
+
+  const prior = { checked: ["checked.ciphertext"], neverRemote: ["other.ciphertext"] };
+  const valid = { ...prior, neverRemote: [...prior.neverRemote, column] };
+  const check = (next) =>
+    validateNeverRemoteAddition(card, JSON.stringify(prior), JSON.stringify(next));
+  check(valid);
+  assert.throws(() => check(prior), /密封列须仅登记一次/);
+  assert.throws(
+    () => check({ ...valid, neverRemote: [...valid.neverRemote, column] }),
+    /密封列须仅登记一次/,
+  );
+  assert.throws(() => check({ ...valid, checked: [] }), /只允许在 neverRemote 新增/);
+  assert.throws(() => check({ ...valid, neverRemote: [column] }), /只允许在 neverRemote 新增/);
 });
