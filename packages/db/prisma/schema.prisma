@@ -1201,6 +1201,8 @@ model Goal {
   grantEpoch        BigInt    @default(1)
   nextSeq           BigInt    @default(1)
   checkpointVersion BigInt    @default(0)
+  /// Latest result published to the owner. Zero before the first publication.
+  resultVersion     BigInt    @default(0)
   /// Result version the owner has read. Null until the first markRead.
   readVersion       BigInt?
   createdAt         DateTime  @default(now())
