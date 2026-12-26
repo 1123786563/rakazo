@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import type { PrismaClient } from "@rakazo/db";
 import {
   asSystem,
   commitGoalAnswerRunInput,
@@ -32,8 +33,8 @@ describePostgres("submitGoalAnswer (PostgreSQL)", () => {
   const membershipId = randomUUID();
   let writer: ReturnType<typeof createDb>;
   let reader: ReturnType<typeof createDb>;
-  let system: ReturnType<typeof asSystem>;
-  let read: ReturnType<typeof asSystem>;
+  let system: PrismaClient;
+  let read: PrismaClient;
   let connectionId: string;
   const keys: string[] = [];
   const tenant = { userId, spaceId };

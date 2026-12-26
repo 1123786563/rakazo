@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import { deferred } from "@rakazo/core/test-async";
-import type { Prisma } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
 import { asSystem, commitGoalAnswerRunInput, createDb, runAsTenant } from "@rakazo/db";
 import { wrapJobPayload } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,8 +43,8 @@ describePostgres("goal approval deadline T5 (PostgreSQL)", () => {
   const membershipId = randomUUID();
   let writer: ReturnType<typeof createDb>;
   let reader: ReturnType<typeof createDb>;
-  let system: ReturnType<typeof asSystem>;
-  let read: ReturnType<typeof asSystem>;
+  let system: PrismaClient;
+  let read: PrismaClient;
   let connectionId: string;
   const keys: string[] = [];
   const tenant = { userId, spaceId };
@@ -368,7 +368,7 @@ describePostgres("goal approval deadline T5 (PostgreSQL)", () => {
     expect(after.effects).toEqual([]);
     expect(await s.expire()).toMatchObject({
       outcome: "resolved",
-      receipt: expect.objectContaining({ commandId: first?.receipt.commandId, decision: "deny" }),
+      receipt: expect.objectContaining({ commandId: first?.receipt?.commandId, decision: "deny" }),
     });
     expect(await s.state()).toEqual(after);
   });

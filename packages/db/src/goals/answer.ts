@@ -408,7 +408,8 @@ async function decideGoalAnswerIn(
         { member: memberId, messageId, actionId, previewDigest },
         {
           inputs,
-          connectionBindings: progress.connectionBindings as ApprovalAction["connectionBindings"],
+          connectionBindings:
+            progress.connectionBindings as unknown as ApprovalAction["connectionBindings"],
           generation,
           grantEpoch: action.grantEpoch.toString(),
           connectionVersion: action.connectionVersion.toString(),

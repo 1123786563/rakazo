@@ -3,7 +3,7 @@ import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import { deferred } from "@rakazo/core/test-async";
 import { unwrapJobPayload, wrapJobPayload } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Prisma } from "../database/client.js";
+import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import {
@@ -50,8 +50,8 @@ describePostgres("goal answer T5 (PostgreSQL)", () => {
   const membershipId = randomUUID();
   let writer: ReturnType<typeof createDb>;
   let reader: ReturnType<typeof createDb>;
-  let system: ReturnType<typeof asSystem>;
-  let read: ReturnType<typeof asSystem>;
+  let system: PrismaClient;
+  let read: PrismaClient;
   let connectionId: string;
   const keys: string[] = [];
   const tenant = { userId, spaceId };
