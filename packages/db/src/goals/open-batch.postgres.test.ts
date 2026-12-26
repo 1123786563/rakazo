@@ -413,9 +413,10 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     );
     await allReached.promise;
     gate.resolve();
-    const results = await Promise.all(pending);
-
-    // Which node wins is not fixed; that exactly one does is.
+    const settled = await Promise.allSettled(pending);
+    // Which node wins is not fixed; that both answer, exactly one with a batch, is.
+    expect(settled.map((node) => node.status)).toEqual(["fulfilled", "fulfilled"]);
+    const results = settled.flatMap((node) => (node.status === "fulfilled" ? [node.value] : []));
     const opened = results.filter((result) => result.code === "batch");
     expect(opened).toHaveLength(1);
     expect(results.filter((result) => result.code === "noWork")).toEqual([
@@ -738,6 +739,27 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
       code: "batch",
       events: [1n],
     });
+
+    // A caller the goal is not visible to: another member of the Space.
+    const watcher = await member("context-other");
+    const asWatcher = { spaceId: space, userId: watcher.userId };
+    const watchedGoal = (await addGoal(ada, "context-watched")).id;
+    await addSource(watchedGoal);
+    await stored(watchedGoal, [{ seq: 1n, sourceId: "feed" }]);
+    expect(
+      await runAsTenant(asWatcher, () => prisma.goal.count({ where: { id: watchedGoal } })),
+    ).toBe(0);
+    const watched = await runAsTenant(asWatcher, () =>
+      prisma.$transaction(
+        async (tx) => ({
+          chat: await lockGoalForWork(tx, watchedGoal),
+          result: await openBatchIn(tx, watchedGoal, "1"),
+        }),
+        { maxWait: 10_000, timeout: 20_000 },
+      ),
+    );
+    expect(watched.chat).toBe(ada.threadId);
+    expect(watched.result).toMatchObject({ code: "batch", events: [1n] });
   });
 
   it("refuses a missing goal and a malformed generation", async () => {
@@ -999,6 +1021,30 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     });
   });
 
+  it("takes the Space's work lock before the goal's chat, so a pause in flight still reaches the chat", async () => {
+    const ada = await member("space-first");
+    const { id: goalId } = await addGoal(ada, "space-first");
+    await addSource(goalId);
+    await stored(goalId, [{ seq: 1n, sourceId: "feed" }]);
+    const pauser = await barrierClient("the Space's work lock");
+    try {
+      await pauser.query("BEGIN");
+      // As a pause does: the Space's work lock alone, then, to cancel runs, the chat.
+      await pauser.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [space]);
+      const { rows: own } = await pauser.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const opening = track(open(goalId));
+      await waitForBlockedOn(own[0]!.pid, "the batch");
+      // The call waits for the Space and holds no chat, so the pauser takes the chat at once.
+      await pauser.query("SET LOCAL lock_timeout = '2s'");
+      await pauser.query('SELECT "id" FROM "threads" WHERE "id" = $1 FOR UPDATE', [ada.threadId]);
+      await pauser.query("COMMIT");
+      expect(await opening).toMatchObject({ code: "batch", events: [1n] });
+    } finally {
+      await pauser.query("ROLLBACK").catch(() => undefined);
+      pauser.release();
+    }
+  });
+
   it("keeps the Space's work lock until its transaction ends, so a pause waits for the batch being written", async () => {
     const ada = await member("written");
     const { id: goalId } = await addGoal(ada, "written");
@@ -1118,7 +1164,12 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
         release.resolve();
       }
       await mover;
-      expect(await opening, name).toEqual({ code: "noWork", reason: "unauthorized" });
+      // An answer, not a failed call: no Task is tried for the goal as it is now.
+      const settled = await opening.then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      expect(settled, name).toEqual({ value: { code: "noWork", reason: "unauthorized" } });
       expect(await stateOf(who, goalId), name).toMatchObject({
         batches: [],
         runs: [],
