@@ -99,21 +99,32 @@ export function assembleGoalContext(
   const instructionsBytes = Buffer.byteLength(instructions, "utf8");
   let room = byteLimit - instructionsBytes;
   let bytes = instructionsBytes;
-  const inputs: GoalContextInput[] = [];
+  const listedInputs = batch.inputs ?? [];
+  const considered = new Set<string>();
+  const inlined = new Set<string>();
   const omitted: string[] = [];
-  const seenRefs = new Set<string>();
-  for (const input of batch.inputs ?? []) {
-    if (seenRefs.has(input.ref)) continue;
-    seenRefs.add(input.ref);
-    // A body is never cut: one that does not fit whole stays out, so no multi-byte text is broken.
-    const bodyBytes = Buffer.byteLength(input.body, "utf8");
-    if (bodyBytes <= room) {
-      inputs.push(input);
-      room -= bodyBytes;
-      bytes += bodyBytes;
-    } else if (!checkpointRefs.has(input.ref)) {
-      omitted.push(input.ref);
+  // A body no checkpoint carries can be read only here, so it takes the room before what a
+  // verified checkpoint already carries by reference.
+  for (const carried of [false, true]) {
+    for (const input of listedInputs) {
+      if (considered.has(input.ref) || checkpointRefs.has(input.ref) !== carried) continue;
+      considered.add(input.ref);
+      // A body is never cut: one that does not fit whole stays out, so no multi-byte text is
+      // broken.
+      const bodyBytes = Buffer.byteLength(input.body, "utf8");
+      if (bodyBytes <= room) {
+        inlined.add(input.ref);
+        room -= bodyBytes;
+        bytes += bodyBytes;
+      } else if (!carried) omitted.push(input.ref);
     }
+  }
+  const inputs: GoalContextInput[] = [];
+  const emitted = new Set<string>();
+  for (const input of listedInputs) {
+    if (!inlined.has(input.ref) || emitted.has(input.ref)) continue;
+    emitted.add(input.ref);
+    inputs.push(input);
   }
 
   return {
