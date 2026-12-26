@@ -154,6 +154,23 @@ describePostgres("explicit goal draft permits", () => {
       await runAsTenant(actor(), async () => {
         expect(await prisma.$queryRaw`SELECT 1 FROM goal_draft_permits`).toEqual([]);
       });
+      await admin.prisma.$executeRaw`
+        UPDATE goal_draft_permits SET version = 2, sources = ARRAY[${inbox}, ${archive}]::text[]
+        WHERE member_id = ${ada.membershipId}
+      `;
+      const disconnected = intent();
+      expect(await goals.readDraftPermit(actor(), selection())).toMatchObject({
+        sources: [inbox, archive],
+        version: "2",
+      });
+      await system.connection.delete({ where: { id: archive } });
+      await expect(goals.readDraftPermit(actor(), selection())).resolves.toBeNull();
+      await expect(goals.createPermittedDraft(actor(), disconnected, "2")).rejects.toThrow();
+      expect(await system.goal.count({ where: { creationKey: disconnected.commandId } })).toBe(0);
+      await admin.prisma.$executeRaw`
+        UPDATE goal_draft_permits SET version = 3, sources = ARRAY[${inbox}]::text[]
+        WHERE member_id = ${ada.membershipId}
+      `;
       const projection = await createGoalDb(
         other.prisma,
         undefined,
@@ -163,32 +180,32 @@ describePostgres("explicit goal draft permits", () => {
         sources: [inbox],
         currency: "USD",
         capMicros: "0",
-        version: "1",
+        version: "3",
       });
       const request = intent();
       await expect(
-        goals.createPermittedDraft(actor(), { ...request, sourceSelections: [archive] }, "1"),
+        goals.createPermittedDraft(actor(), { ...request, sourceSelections: [archive] }, "3"),
       ).rejects.toThrow();
       await expect(
         goals.createPermittedDraft(
           actor(),
           { ...request, budgetSelection: { capMicros: "1", currency: "USD" } },
-          "1",
+          "3",
         ),
       ).rejects.toThrow();
       await expect(
         goals.createPermittedDraft(
           actor(),
           { ...request, budgetSelection: { capMicros: "0", currency: "CAD" } },
-          "1",
+          "3",
         ),
       ).rejects.toThrow();
       await admin.prisma.$executeRaw`
-        UPDATE goal_draft_permits SET version = 2 WHERE member_id = ${ada.membershipId}
+        UPDATE goal_draft_permits SET version = 4 WHERE member_id = ${ada.membershipId}
       `;
-      await expect(goals.createPermittedDraft(actor(), request, "1")).rejects.toThrow();
+      await expect(goals.createPermittedDraft(actor(), request, "3")).rejects.toThrow();
       expect(await system.goal.count({ where: { creationKey: request.commandId } })).toBe(0);
-      const created = await goals.createPermittedDraft(actor(), request, "2");
+      const created = await goals.createPermittedDraft(actor(), request, "4");
       expect(
         await Promise.all([
           system.run.count({ where: { spaceId: space } }),
@@ -201,19 +218,19 @@ describePostgres("explicit goal draft permits", () => {
       expect(created.sources.map((source) => source.sourceId)).toEqual([inbox]);
       expect(await asSystem(other.prisma).goal.count({ where: { id: created.id } })).toBe(1);
       await admin.prisma.$executeRaw`
-        UPDATE goal_draft_permits SET version = 3, expires_at = clock_timestamp()
+        UPDATE goal_draft_permits SET version = 5, expires_at = clock_timestamp()
         WHERE member_id = ${ada.membershipId}
       `;
       const fresh = intent();
-      await expect(goals.createPermittedDraft(actor(), fresh, "3")).rejects.toThrow();
+      await expect(goals.createPermittedDraft(actor(), fresh, "5")).rejects.toThrow();
       await admin.prisma.$executeRaw`
-        UPDATE goal_draft_permits SET version = 4, revoked_at = clock_timestamp(),
+        UPDATE goal_draft_permits SET version = 6, revoked_at = clock_timestamp(),
           expires_at = clock_timestamp() + interval '1 hour'
         WHERE member_id = ${ada.membershipId}
       `;
-      await expect(goals.createPermittedDraft(actor(), fresh, "4")).rejects.toThrow();
+      await expect(goals.createPermittedDraft(actor(), fresh, "6")).rejects.toThrow();
       expect(await system.goal.count({ where: { creationKey: fresh.commandId } })).toBe(0);
-      await expect(goals.createPermittedDraft(actor(), request, "2")).resolves.toEqual(created);
+      await expect(goals.createPermittedDraft(actor(), request, "4")).resolves.toEqual(created);
     } finally {
       await Promise.all([admin.prisma.$disconnect(), other.prisma.$disconnect()]);
       await Promise.all([admin.pool.end(), other.pool.end()]);

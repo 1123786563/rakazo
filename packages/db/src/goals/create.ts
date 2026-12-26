@@ -82,6 +82,33 @@ async function lockDraftScope(
   return membership;
 }
 
+async function loadDraftPermitIn(
+  tx: Prisma.TransactionClient,
+  scope: Pick<CreateGoalScope, "spaceId"> & DraftPermitSelection,
+  memberId: string,
+) {
+  const { threadId, botId } = scope;
+  const [permit] = await tx.$queryRaw<
+    Array<{
+      sources: string[];
+      currency: string;
+      expires_at: Date;
+      version: bigint;
+    }>
+  >`
+    SELECT sources, currency, expires_at, version FROM goal_draft_permits
+    WHERE space_id = ${scope.spaceId} AND member_id = ${memberId}
+      AND thread_id = ${threadId} AND bot_id = ${botId}
+      AND revoked_at IS NULL AND expires_at > clock_timestamp()
+      AND sources <@ ARRAY(
+        SELECT id FROM connections
+        WHERE id = ANY(sources) AND "spaceId" = ${scope.spaceId}
+        ORDER BY id FOR SHARE
+      )
+  `;
+  return permit;
+}
+
 export async function readDraftPermitIn(
   tx: Prisma.TransactionClient,
   scope: Pick<CreateGoalScope, "spaceId" | "userId">,
@@ -89,24 +116,7 @@ export async function readDraftPermitIn(
 ): Promise<DraftPermit | null> {
   const member = await lockDraftScope(tx, scope, { threadId, botId });
   return runAsSystemInTransaction(tx, "read the caller's draft permit", async () => {
-    const [permit] = await tx.$queryRaw<
-      Array<{
-        sources: string[];
-        currency: string;
-        expires_at: Date;
-        version: bigint;
-      }>
-    >`
-      SELECT sources, currency, expires_at, version FROM goal_draft_permits
-      WHERE space_id = ${scope.spaceId} AND member_id = ${member.id}
-        AND thread_id = ${threadId} AND bot_id = ${botId}
-        AND revoked_at IS NULL AND expires_at > clock_timestamp()
-        AND NOT EXISTS (
-          SELECT 1 FROM unnest(sources) AS permitted(ref)
-          LEFT JOIN connections ON connections.id = permitted.ref
-          WHERE connections."spaceId" IS DISTINCT FROM ${scope.spaceId}
-        )
-    `;
+    const permit = await loadDraftPermitIn(tx, { ...scope, threadId, botId }, member.id);
     if (!permit) return null;
     return {
       sources: permit.sources,
@@ -192,18 +202,15 @@ export async function createGoalIn(
       await tx.$queryRaw`
         SELECT 1 AS locked FROM lock_goal_draft_permit(${spaceId}, ${membership.id}, ${threadId}, ${botId})
       `;
-      const [permit] = await tx.$queryRaw<Array<{ allowed: boolean }>>`
-        SELECT true AS allowed FROM goal_draft_permits
-        WHERE space_id = ${spaceId} AND member_id = ${membership.id}
-          AND thread_id = ${threadId} AND bot_id = ${botId}
-          AND version = ${draftPermitVersion} AND revoked_at IS NULL
-          AND expires_at > clock_timestamp() AND currency = ${budgetSelection.currency}
-          AND NOT EXISTS (
-            SELECT 1 FROM jsonb_array_elements_text(${JSON.stringify(sourceSelections)}::jsonb) AS requested(ref)
-            WHERE NOT (requested.ref = ANY(sources))
-          )
-      `;
-      if (!permit || budgetSelection.capMicros !== "0" || policySelection.outbound !== undefined) {
+      const permit = await loadDraftPermitIn(tx, { spaceId, threadId, botId }, membership.id);
+      if (
+        !permit ||
+        permit.version !== draftPermitVersion ||
+        permit.currency !== budgetSelection.currency ||
+        budgetSelection.capMicros !== "0" ||
+        policySelection.outbound !== undefined ||
+        sourceSelections.some((ref) => !permit.sources.includes(ref))
+      ) {
         throw new IsolationError();
       }
     }
