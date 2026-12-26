@@ -1,10 +1,17 @@
+import {
+  approvalModeFromPreference,
+  planActionGate,
+  toolRequiresExplicitApproval,
+} from "@rakazo/core";
 import { describe, expect, it, vi } from "vitest";
+import type { RunContext } from "../assembly/run-context.js";
 import { refusalCode } from "../turn/tool-refusal.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import type { GoalToolScope, ToolGateOutcome } from "./run-tools.js";
 import {
   currentGoalToolScope,
   gateToolCallUnderGoal,
+  goalAskPreference,
   narrowGoalToolScope,
   prepareToolRequest,
   runWithGoalToolScope,
@@ -16,6 +23,18 @@ const MAIN_EXECUTION = JSON.stringify(["pi-tool", "main", "c1"]);
 function toolRequest(name: string, args = {}): ToolRequest {
   return { name, args, heldForApproval: false, ignoresAllowRules: false } as ToolRequest;
 }
+
+/** A run with the given approval preference; its rule loader only shows that it survives. */
+function runContextWith(enabled: boolean, skipApprovals: boolean): RunContext {
+  return {
+    trust: {
+      loadApprovalRules: async () => [],
+      loadAutoReviewPreference: async () => ({ enabled, skipApprovals }),
+      searchResultUrls: new Set<string>(),
+    },
+  } as unknown as RunContext;
+}
+const runContext = runContextWith(true, false);
 
 function allowingGate(request: ToolRequest) {
   const outcome = { call: { name: request.name, args: request.args } } as ToolGateOutcome;
@@ -93,6 +112,22 @@ describe("prepareToolRequest", () => {
   });
 });
 
+describe("goalAskPreference", () => {
+  it("reads Auto as Ask, so the gate asks a person instead of letting a review answer", () => {
+    expect(goalAskPreference({ enabled: true, skipApprovals: false })).toEqual({
+      enabled: false,
+      skipApprovals: false,
+    });
+  });
+
+  it.each([
+    ["Ask", { enabled: false, skipApprovals: false }],
+    ["Never ask", { enabled: true, skipApprovals: true }],
+  ])("leaves %s as the owner set it", (_label, saved) => {
+    expect(goalAskPreference(saved)).toBe(saved);
+  });
+});
+
 describe("goal tool scope boundaries", () => {
   it("uses the strictest decision in a batch and names the action that needs approval", () => {
     expect(
@@ -137,6 +172,7 @@ describe("goal tool scope boundaries", () => {
         });
         const deleted = toolRequest("delete");
         const refused = await gateToolCallUnderGoal(
+          runContext,
           deleted,
           MAIN_EXECUTION,
           allowingGate(deleted).gate,
@@ -146,14 +182,19 @@ describe("goal tool scope boundaries", () => {
         );
 
         const sent = toolRequest("send");
-        const asked = await gateToolCallUnderGoal(sent, MAIN_EXECUTION, allowingGate(sent).gate);
+        const asked = await gateToolCallUnderGoal(
+          runContext,
+          sent,
+          MAIN_EXECUTION,
+          allowingGate(sent).gate,
+        );
         expect(refusalCode("result" in asked ? asked.result : undefined)).toBe(
           "goal_action_needs_approval",
         );
         expect(sent.heldForApproval).toBe(true);
       });
       expect(nested).toEqual(taskBookScope);
-      return gateToolCallUnderGoal(request, MAIN_EXECUTION, gate);
+      return gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate);
     });
 
     expect(result).toBe(outcome);
@@ -177,11 +218,16 @@ describe("goal tool scope boundaries", () => {
         });
 
         const asking = vi.fn(async () => held);
-        expect(await gateToolCallUnderGoal(main, MAIN_EXECUTION, asking)).toBe(held);
+        expect(await gateToolCallUnderGoal(runContext, main, MAIN_EXECUTION, asking)).toBe(held);
         expect(main.heldForApproval).toBe(true);
 
         const helperGate = allowingGate(helper);
-        const refused = await gateToolCallUnderGoal(helper, HELPER_EXECUTION, helperGate.gate);
+        const refused = await gateToolCallUnderGoal(
+          runContext,
+          helper,
+          HELPER_EXECUTION,
+          helperGate.gate,
+        );
         expect(refusalCode("result" in refused ? refused.result : undefined)).toBe(
           "goal_action_denied",
         );
@@ -203,9 +249,14 @@ describe("goal tool scope boundaries", () => {
       const deleteCall = toolRequest("delete");
       const refusing = { gate: vi.fn(async () => ({ result: { error: "not reached" } })) };
       expect(
-        await gateToolCallUnderGoal(read, MAIN_EXECUTION, allowingGate(read).gate),
+        await gateToolCallUnderGoal(runContext, read, MAIN_EXECUTION, allowingGate(read).gate),
       ).toHaveProperty("call");
-      const refused = await gateToolCallUnderGoal(deleteCall, MAIN_EXECUTION, refusing.gate);
+      const refused = await gateToolCallUnderGoal(
+        runContext,
+        deleteCall,
+        MAIN_EXECUTION,
+        refusing.gate,
+      );
       expect(refusalCode("result" in refused ? refused.result : undefined)).toBe(
         "goal_action_denied",
       );
@@ -241,7 +292,7 @@ describe("gateToolCallUnderGoal", () => {
     const { outcome, gate } = allowingGate(request);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(result).toBe(outcome);
@@ -264,7 +315,7 @@ describe("gateToolCallUnderGoal", () => {
     });
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(result).toBe(outcome);
@@ -276,7 +327,7 @@ describe("gateToolCallUnderGoal", () => {
     const { gate } = allowingGate(request);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(refusalCode("result" in result ? result.result : undefined)).toBe(
@@ -294,7 +345,7 @@ describe("gateToolCallUnderGoal", () => {
     const { gate } = allowingGate(request);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, executionId, gate),
+      gateToolCallUnderGoal(runContext, request, executionId, gate),
     );
 
     expect(refusalCode("result" in result ? result.result : undefined)).toBe("goal_action_denied");
@@ -306,7 +357,7 @@ describe("gateToolCallUnderGoal", () => {
     const { outcome, gate } = allowingGate(request);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, HELPER_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, HELPER_EXECUTION, gate),
     );
 
     expect(result).toBe(outcome);
@@ -320,13 +371,13 @@ describe("gateToolCallUnderGoal", () => {
     const result = await runWithGoalToolScope(taskBookScope, async () => {
       const narrowed = narrowGoalToolScope(taskBookScope, { allowed: [] });
       const refused = await runWithGoalToolScope(narrowed, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+        gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
       );
       expect(refusalCode("result" in refused ? refused.result : undefined)).toBe(
         "goal_action_denied",
       );
       expect(gate).not.toHaveBeenCalled();
-      return gateToolCallUnderGoal(request, MAIN_EXECUTION, gate);
+      return gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate);
     });
 
     expect(result).toBe(outcome);
@@ -337,7 +388,7 @@ describe("gateToolCallUnderGoal", () => {
     const request = toolRequest("delete");
     const { outcome, gate } = allowingGate(request);
 
-    expect(await gateToolCallUnderGoal(request, MAIN_EXECUTION, gate)).toBe(outcome);
+    expect(await gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate)).toBe(outcome);
     expect(gate).toHaveBeenCalledTimes(1);
     expect(request.heldForApproval).toBe(false);
   });
@@ -348,7 +399,7 @@ describe("gateToolCallUnderGoal", () => {
     const { outcome, gate } = allowingGate(request);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(result).toBe(outcome);
@@ -363,7 +414,7 @@ describe("gateToolCallUnderGoal", () => {
     const { gate } = allowingGate(request);
 
     const result = await runWithGoalToolScope(bothWays, () =>
-      gateToolCallUnderGoal(request, HELPER_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, HELPER_EXECUTION, gate),
     );
 
     expect(refusalCode("result" in result ? result.result : undefined)).toBe("goal_action_denied");
@@ -383,7 +434,7 @@ describe("gateToolCallUnderGoal", () => {
       const { gate } = allowingGate(request);
 
       const result = await runWithGoalToolScope(taskBookScope, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate, batchTool),
+        gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate, batchTool),
       );
 
       expect(refusalCode("result" in result ? result.result : undefined)).toBe(
@@ -399,7 +450,7 @@ describe("gateToolCallUnderGoal", () => {
       const { outcome, gate } = allowingGate(reads);
       expect(
         await runWithGoalToolScope(taskBookScope, () =>
-          gateToolCallUnderGoal(reads, MAIN_EXECUTION, gate, batchTool),
+          gateToolCallUnderGoal(runContext, reads, MAIN_EXECUTION, gate, batchTool),
         ),
       ).toBe(outcome);
 
@@ -410,7 +461,7 @@ describe("gateToolCallUnderGoal", () => {
       const asking = vi.fn(async () => held);
       expect(
         await runWithGoalToolScope(taskBookScope, () =>
-          gateToolCallUnderGoal(mixed, MAIN_EXECUTION, asking, batchTool),
+          gateToolCallUnderGoal(runContext, mixed, MAIN_EXECUTION, asking, batchTool),
         ),
       ).toBe(held);
       expect(mixed.heldForApproval).toBe(true);
@@ -423,7 +474,7 @@ describe("gateToolCallUnderGoal", () => {
       const { gate } = allowingGate(request);
 
       const result = await runWithGoalToolScope(taskBookScope, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate, batchTool),
+        gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate, batchTool),
       );
 
       expect(refusalCode("result" in result ? result.result : undefined)).toBe(
@@ -433,38 +484,105 @@ describe("gateToolCallUnderGoal", () => {
     });
   });
 
-  it("makes a connector call that needs a person an approval only a person can give", async () => {
-    const tool = { name: "send", explicitApproval: false } as unknown as NonNullable<
-      ToolRequest["resolvedTool"]
-    >;
-    const request = { ...toolRequest("send"), resolvedTool: tool };
-    const outcome = { result: { error: "Waiting for the owner's answer." } };
-    const gate = vi.fn(async () => {
-      expect(request.resolvedTool).toMatchObject({ name: "send", explicitApproval: true });
-      return outcome;
+  it("hands the gate a context that asks a person for an action the goal reserves for one", async () => {
+    const request = toolRequest("save_page");
+    const held = { result: { error: "Waiting for the owner's answer." } };
+    const gate = vi.fn(async (gated: RunContext) => {
+      expect(await gated.trust.loadAutoReviewPreference()).toEqual({
+        enabled: false,
+        skipApprovals: false,
+      });
+      expect(gated.trust.loadApprovalRules).toBe(runContext.trust.loadApprovalRules);
+      expect(gated.trust.searchResultUrls).toBe(runContext.trust.searchResultUrls);
+      return held;
     });
 
-    const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+    const result = await runWithGoalToolScope(
+      { allowed: [], requiresApproval: ["save_page"], disabled: [] },
+      () => gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
-    expect(result).toBe(outcome);
-    expect(tool.explicitApproval).toBe(false);
+    expect(result).toBe(held);
+    expect(request.heldForApproval).toBe(true);
+    expect(request.ignoresAllowRules).toBe(true);
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(gate.mock.calls[0]?.[0]).not.toBe(runContext);
+    expect(runContext.trust.loadAutoReviewPreference).not.toBe(
+      gate.mock.calls[0]?.[0].trust.loadAutoReviewPreference,
+    );
   });
 
-  it("leaves a call the gate needs no answer for marked as it was", async () => {
-    const tool = { name: "read", explicitApproval: false } as unknown as NonNullable<
-      ToolRequest["resolvedTool"]
-    >;
-    const request = { ...toolRequest("read"), resolvedTool: tool };
-    const { outcome, gate } = allowingGate(request);
+  it.each([
+    ["an allowed read", "read", MAIN_EXECUTION, false],
+    ["a helper's allowed read", "read", HELPER_EXECUTION, false],
+    ["the approved replay of an action needing a person", "send", MAIN_EXECUTION, true],
+  ])("hands the gate the run's own context for %s", async (_label, name, executionId, replay) => {
+    const request = toolRequest(name);
+    if (replay) request.nextApprovedTool = name;
+    const gate = vi.fn(
+      async (gated: RunContext) =>
+        ({ call: { name, args: gated ? request.args : {} } }) as unknown as ToolGateOutcome,
+    );
 
-    expect(
-      await runWithGoalToolScope(taskBookScope, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-      ),
-    ).toBe(outcome);
-    expect(request.resolvedTool).toBe(tool);
+    await runWithGoalToolScope(taskBookScope, () =>
+      gateToolCallUnderGoal(runContext, request, executionId, gate),
+    );
+
+    expect(gate).toHaveBeenCalledWith(runContext);
+  });
+
+  it("turns an Auto review into a person's ask for a built-in write the goal reserves", async () => {
+    const name = "save_page";
+    const request = toolRequest(name);
+    const gate = vi.fn(async (gated: RunContext) => {
+      const mode = approvalModeFromPreference(await gated.trust.loadAutoReviewPreference());
+      const plan = planActionGate({
+        resolved: {
+          decision: "allow",
+          source: "default",
+          matchingRules: [],
+          decisiveRules: [],
+        },
+        mode,
+        mandatory: toolRequiresExplicitApproval(name),
+        consequential: request.heldForApproval,
+        checkerConfigured: mode === "auto",
+      });
+      return (plan === "ask"
+        ? { result: { waitingForApproval: true } }
+        : { call: { name } }) as unknown as ToolGateOutcome;
+    });
+
+    const result = await runWithGoalToolScope(
+      { allowed: [], requiresApproval: [name], disabled: [] },
+      () => gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
+    );
+
+    expect(result).toEqual({ result: { waitingForApproval: true } });
+    expect(gate).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Never ask as the owner set it, and still refuses the call that needed a person", async () => {
+    const request = toolRequest("save_page");
+    const never = runContextWith(true, true);
+    const gate = vi.fn(
+      async (gated: RunContext) =>
+        ({ call: { name: gated ? "save_page" : "" } }) as unknown as ToolGateOutcome,
+    );
+
+    const result = await runWithGoalToolScope(
+      { allowed: [], requiresApproval: ["save_page"], disabled: [] },
+      () => gateToolCallUnderGoal(never, request, MAIN_EXECUTION, gate),
+    );
+
+    const gated = gate.mock.calls[0]?.[0] as RunContext;
+    expect(await gated.trust.loadAutoReviewPreference()).toEqual({
+      enabled: true,
+      skipApprovals: true,
+    });
+    expect(refusalCode("result" in result ? result.result : undefined)).toBe(
+      "goal_action_needs_approval",
+    );
   });
 
   it("completes an effect the gate claimed when it refuses the call that needed a person", async () => {
@@ -476,7 +594,7 @@ describe("gateToolCallUnderGoal", () => {
     const gate = vi.fn(async () => claimed);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(gate).toHaveBeenCalledTimes(1);
@@ -495,7 +613,7 @@ describe("gateToolCallUnderGoal", () => {
     } as unknown as ToolGateOutcome;
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, async () => unclaimed),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, async () => unclaimed),
     );
 
     expect(finish).not.toHaveBeenCalled();
@@ -516,7 +634,7 @@ describe("gateToolCallUnderGoal", () => {
     };
 
     const result = await runWithGoalToolScope(scope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(result).toBe(outcome);
@@ -532,7 +650,7 @@ describe("gateToolCallUnderGoal", () => {
     const gate = vi.fn(async () => outcome);
 
     const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      gateToolCallUnderGoal(runContext, request, MAIN_EXECUTION, gate),
     );
 
     expect(result).toBe(outcome);
