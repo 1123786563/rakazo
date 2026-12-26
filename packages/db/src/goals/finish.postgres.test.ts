@@ -4,8 +4,14 @@ import { deferred } from "@rakazo/core/test-async";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { asSystem } from "../database/row-security.js";
-import { appendEventInTransaction } from "../threads/events.js";
+import { asSystem, runAsSystemInTransaction, runAsTenant } from "../database/row-security.js";
+import { IsolationError } from "../database/scope.js";
+import {
+  appendEventInTransaction,
+  finalizeGoalRun,
+  finalizeRun as finalizeThreadRun,
+} from "../threads/events.js";
+import { RunHistoryWriteError } from "../threads/messages.js";
 import type { StepReceipt } from "./checkpoint.js";
 import {
   CheckpointConflictError,
@@ -16,6 +22,9 @@ import {
   StaleCheckpointError,
 } from "./checkpoint.js";
 import type { ClosedBatch, FinishFence } from "./finish.js";
+
+type ThreadFinishInput = Parameters<typeof finalizeThreadRun>[1];
+
 import { finalizeRun } from "./finish.js";
 import { recordDecisionIn } from "./journal.js";
 import type { OpenBatch } from "./open-batch.js";
@@ -45,7 +54,6 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
   const organization = `goal-finish-org-${suffix}`;
   const space = `goal-finish-space-${suffix}`;
   let runtime: ReturnType<typeof createDb>;
-  let reader: ReturnType<typeof createDb>;
   let owner: ReturnType<typeof createDb>;
   let system: PrismaClient;
   let inspect: PrismaClient;
@@ -149,6 +157,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         ...options.claim,
       },
     });
+    await system.goal.update({ where: { id: goalId }, data: { phase: "running" } });
     const attempt = await system.attempt.create({
       data: { runId: batch.runId, fence: options.claim?.leaseFence ?? 4, status: "running" },
       select: { id: true },
@@ -213,17 +222,16 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
     return { closed, event };
   };
 
-  // Every read below runs on the second connection (the table owner's pool or a second runtime
-  // pool), so it only sees what committed.
+  // Read committed state through the table owner's separate pool.
   const storedCheckpoints = (goalId: string) =>
-    asSystem(owner.prisma, "read committed receipts").goalCheckpoint.findMany({
+    inspect.goalCheckpoint.findMany({
       where: { goalId },
       orderBy: { version: "asc" },
     });
   const goalState = (goalId: string) =>
     inspect.goal.findUniqueOrThrow({
       where: { id: goalId },
-      select: { phase: true, checkpointVersion: true, generation: true },
+      select: { phase: true, checkpointVersion: true, generation: true, resultVersion: true },
     });
   const batchState = (goalId: string, batchId: string) =>
     inspect.goalBatch.findUniqueOrThrow({
@@ -267,11 +275,18 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
   // events still attached, the later arrival still ready, the task queued and no finish event.
   const expectUntouched = async (
     staged: Staged,
-    expected: { batchState?: string; runStatus?: string; generation?: bigint; phase?: string } = {},
+    expected: {
+      batchState?: string;
+      runStatus?: string;
+      taskStatus?: string;
+      generation?: bigint;
+      phase?: string;
+    } = {},
   ) => {
     expect(await storedCheckpoints(staged.goalId)).toEqual([]);
     expect(await goalState(staged.goalId)).toEqual({
-      phase: expected.phase ?? "ready",
+      phase: expected.phase ?? "running",
+      resultVersion: 0n,
       checkpointVersion: 0n,
       generation: expected.generation ?? 1n,
     });
@@ -283,7 +298,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       { seq: 2n, state: "attached", batchId: staged.batch.batchId },
       { seq: 3n, state: "ready", batchId: null },
     ]);
-    expect((await taskState(staged.batch.taskId)).status).toBe("queued");
+    expect((await taskState(staged.batch.taskId)).status).toBe(expected.taskStatus ?? "queued");
     expect((await runState(staged.batch.runId)).status).toBe(expected.runStatus ?? "running");
     expect(await completedEvents(staged.batch.runId)).toEqual([]);
   };
@@ -356,7 +371,15 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       state: "closed",
       checkpointVersion: version,
       applied: [1n, 2n],
+      resultVersion: 1n,
     });
+    await expectPublished({ goalId, batch }, version);
+  };
+
+  const expectPublished = async (
+    { goalId, batch }: Pick<Staged, "goalId" | "batch">,
+    version = 1n,
+  ) => {
     expect(await batchState(goalId, batch.batchId)).toEqual({
       state: "closed",
       generation: batch.generation,
@@ -369,6 +392,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
     ]);
     expect(await goalState(goalId)).toEqual({
       phase: "idle",
+      resultVersion: 1n,
       checkpointVersion: version,
       generation: batch.generation,
     });
@@ -388,10 +412,9 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
 
   beforeAll(async () => {
     runtime = createDb(runtimeUrl!);
-    reader = createDb(runtimeUrl!);
     owner = createDb(migrationUrl!);
     system = asSystem(runtime.prisma);
-    inspect = asSystem(reader.prisma, "test readback");
+    inspect = asSystem(owner.prisma, "test readback");
     userId = `goal-finish-user-${suffix}`;
     await system.organization.create({
       data: {
@@ -462,11 +485,379 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
     } finally {
       await runtime.prisma.$disconnect();
       await runtime.pool.end();
-      await reader.prisma.$disconnect();
-      await reader.pool.end();
       await owner.prisma.$disconnect();
       await owner.pool.end();
     }
+  });
+
+  describe("finalizing through thread history", () => {
+    const inputFor = ({ batch, attemptId }: Staged) =>
+      ({
+        spaceId: space,
+        threadId,
+        botId,
+        runId: batch.runId,
+        taskId: batch.taskId,
+        attemptId,
+        leaseOwner: "w1",
+        leaseFence: 4,
+        outcome: "completed",
+        blocks: [],
+      }) satisfies ThreadFinishInput;
+
+    const finishThread = (input: ThreadFinishInput) =>
+      runAsTenant({ spaceId: space, userId }, () => finalizeThreadRun(runtime.prisma, input));
+
+    const stageThread = async (name: string) => {
+      const staged = await stage(name);
+      await system.task.update({ where: { id: staged.batch.taskId }, data: { status: "running" } });
+      return staged;
+    };
+
+    const terminalEvents = (runId: string) =>
+      inspect.event.findMany({
+        where: { runId, type: { in: ["run.completed", "run.failed"] } },
+        select: { type: true },
+      });
+
+    const expectTerminal = async (
+      { runId, taskId, attemptId }: Pick<ThreadFinishInput, "runId" | "taskId" | "attemptId">,
+      status: ThreadFinishInput["outcome"],
+    ) => {
+      expect(await inspect.run.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+        status,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        completedAt: expect.any(Date),
+      });
+      expect(await attemptState(attemptId)).toMatchObject({ status, finishedAt: expect.any(Date) });
+      expect(await taskState(taskId)).toMatchObject({ status });
+      expect(await terminalEvents(runId)).toEqual([{ type: `run.${status}` }]);
+    };
+
+    const expectThreadUntouched = async (
+      staged: Staged,
+      input: Pick<ThreadFinishInput, "runId">,
+      before: Awaited<ReturnType<typeof runState>>,
+      phase = "running",
+    ) => {
+      await expectUntouched(staged, { phase, taskStatus: "running" });
+      expect(await runState(staged.batch.runId)).toEqual(before);
+      expect(await inspect.run.findUniqueOrThrow({ where: { id: input.runId } })).toMatchObject({
+        completedAt: null,
+      });
+      expect(await attemptState(staged.attemptId)).toEqual({
+        status: "running",
+        fence: 4,
+        finishedAt: null,
+      });
+      expect(await terminalEvents(input.runId)).toEqual([]);
+    };
+
+    const expectThreadRefusal = async (
+      staged: Staged,
+      input: ThreadFinishInput,
+      error: new (...args: never[]) => Error,
+      phase = "running",
+    ) => {
+      const before = await runState(staged.batch.runId);
+      expect(before).toMatchObject({ status: "running", leaseOwner: expect.any(String) });
+      expect(before.leaseExpiresAt).toBeInstanceOf(Date);
+
+      await expect(finishThread(input)).rejects.toBeInstanceOf(error);
+      await expectThreadUntouched(staged, input, before, phase);
+    };
+
+    it("commits the run terminal state and the claimed goal result together", async () => {
+      const staged = await stageThread("t6-completed");
+      const input = { ...inputFor(staged), goalReceipt: resultReceipt };
+      expect(await goalState(staged.goalId)).toMatchObject({ phase: "running", resultVersion: 0n });
+
+      expect(await finishThread(input)).not.toBe(false);
+
+      await expectTerminal(input, "completed");
+      await expectPublished(staged);
+      expect(await storedCheckpoints(staged.goalId)).toEqual([savedResult(staged)]);
+    });
+
+    it("hands the closed batch to onGoalClosedIn inside the transaction, before the run ends", async () => {
+      const staged = await stageThread("t6-on-closed");
+      const seen: ClosedBatch[] = [];
+      const input = {
+        ...inputFor(staged),
+        goalReceipt: resultReceipt,
+        onGoalClosedIn: async (tx: Prisma.TransactionClient, closed: ClosedBatch) => {
+          seen.push(closed);
+          await runAsSystemInTransaction(tx, "read what the hook can see", async () => {
+            expect(
+              await tx.goal.findUniqueOrThrow({
+                where: { id: staged.goalId },
+                select: { phase: true, resultVersion: true },
+              }),
+            ).toEqual({ phase: "idle", resultVersion: 1n });
+            expect(
+              await tx.run.findUniqueOrThrow({
+                where: { id: staged.batch.runId },
+                select: { status: true, leaseOwner: true },
+              }),
+            ).toEqual({ status: "running", leaseOwner: "w1" });
+          });
+        },
+      } satisfies ThreadFinishInput;
+
+      expect(await finishThread(input)).not.toBe(false);
+
+      expect(seen).toEqual([
+        {
+          goalId: staged.goalId,
+          batchId: staged.batch.batchId,
+          runId: staged.batch.runId,
+          state: "closed",
+          checkpointVersion: 1n,
+          applied: [1n, 2n],
+          resultVersion: 1n,
+        },
+      ]);
+      await expectTerminal(input, "completed");
+      await expectPublished(staged);
+      expect(await storedCheckpoints(staged.goalId)).toEqual([savedResult(staged)]);
+    });
+
+    it("rolls the whole finish back when onGoalClosedIn throws", async () => {
+      const staged = await stageThread("t6-on-closed-throws");
+      const before = await runState(staged.batch.runId);
+      expect(before).toMatchObject({ status: "running", leaseOwner: expect.any(String) });
+      const fault = new Error("the closed batch was not accepted");
+      const seen: ClosedBatch[] = [];
+      const input = {
+        ...inputFor(staged),
+        goalReceipt: resultReceipt,
+        onGoalClosedIn: async (_tx: Prisma.TransactionClient, closed: ClosedBatch) => {
+          seen.push(closed);
+          throw fault;
+        },
+      } satisfies ThreadFinishInput;
+
+      const refused = await finishThread(input).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(refused).toBe(fault);
+      expect(seen).toHaveLength(1);
+      await expectThreadUntouched(staged, input, before);
+    });
+
+    it("refuses a paused Space's goal run before it waits on the thread", async () => {
+      const staged = await stageThread("t6-space-paused");
+      const before = await runState(staged.batch.runId);
+      const input = { ...inputFor(staged), goalReceipt: resultReceipt };
+      await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
+      try {
+        await inspect.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
+          // With the thread held, a finish that refused only after locking it would wait here.
+          await expect(finishThread(input)).rejects.toBeInstanceOf(IsolationError);
+        }, transactionOptions);
+        await expectThreadUntouched(staged, input, before);
+      } finally {
+        await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+      }
+    });
+
+    it("takes the Space work lock before the thread lock when a goal receipt is present", async () => {
+      const staged = await stageThread("t6-space-lock-first");
+      const input = { ...inputFor(staged), goalReceipt: resultReceipt };
+      const fault = new Error("release the holder");
+      let finish:
+        | Promise<{ ok: true; value: unknown } | { ok: false; reason: unknown }>
+        | undefined;
+      await expect(
+        inspect.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${space}, 0))`;
+          await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
+          const [holder] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
+          const waiting = deferred<number>();
+          finish = finishThread(input).then(
+            (value) => ({ ok: true as const, value }),
+            (reason: unknown) => ({ ok: false as const, reason }),
+          );
+          await vi.waitFor(
+            async () => {
+              const [waiter] = await tx.$queryRaw<Array<{ pid: number }>>`
+                SELECT l.pid FROM pg_locks l
+                WHERE NOT l.granted AND l.locktype = 'advisory'
+                  AND ${holder.pid}::int = ANY(pg_blocking_pids(l.pid))
+              `;
+              expect(waiter).toBeDefined();
+              if (!waiter) throw new Error("The finisher is not waiting for the Space lock");
+              waiting.resolve(waiter.pid);
+            },
+            { timeout: 10_000, interval: 50 },
+          );
+          const waiterPid = await waiting.promise;
+          // The only lock it waits for is the Space work lock: it has not reached the thread.
+          const [asked] = await tx.$queryRaw<[{ locktypes: string[] }]>`
+            SELECT array_agg(DISTINCT locktype::text) AS locktypes FROM pg_locks
+            WHERE pid = ${waiterPid}::int AND NOT granted
+          `;
+          expect(asked.locktypes).toEqual(["advisory"]);
+          throw fault;
+        }, transactionOptions),
+      ).rejects.toBe(fault);
+      if (!finish) throw new Error("The finisher never started");
+      const outcome = await finish;
+      if (!outcome.ok) throw outcome.reason;
+      expect(outcome.value).not.toBe(false);
+      await expectTerminal(input, "completed");
+      await expectPublished(staged);
+    });
+
+    it("rejects a paused goal without committing any terminal writes", async () => {
+      const staged = await stageThread("t6-paused");
+      await system.goal.update({ where: { id: staged.goalId }, data: { phase: "paused" } });
+      await expectThreadRefusal(
+        staged,
+        { ...inputFor(staged), goalReceipt: resultReceipt },
+        StaleCheckpointError,
+        "paused",
+      );
+    });
+
+    it.each([
+      { label: "old fence", lease: { leaseOwner: "w2", leaseFence: 5 } },
+      { label: "expired lease", lease: { leaseExpiresAt: new Date(0) } },
+    ])("rejects an $label without committing any terminal writes", async ({ label, lease }) => {
+      const staged = await stageThread(`t6-${label.replaceAll(" ", "-")}`);
+      await system.run.update({ where: { id: staged.batch.runId }, data: lease });
+      await expectThreadRefusal(
+        staged,
+        { ...inputFor(staged), goalReceipt: resultReceipt },
+        CheckpointLeaseLostError,
+      );
+    });
+
+    it("rolls back the goal result when the run update matches no task", async () => {
+      const staged = await stageThread("t6-wrong-task");
+      await expectThreadRefusal(
+        staged,
+        { ...inputFor(staged), taskId: randomUUID(), goalReceipt: resultReceipt },
+        RunHistoryWriteError,
+      );
+    });
+
+    it("rolls back the goal result and run update when the attempt is absent", async () => {
+      const staged = await stageThread("t6-missing-attempt");
+      await expectThreadRefusal(
+        staged,
+        { ...inputFor(staged), attemptId: randomUUID(), goalReceipt: resultReceipt },
+        Error,
+      );
+    });
+
+    it("returns false on replay and keeps one result and one completion event", async () => {
+      const staged = await stageThread("t6-replay");
+      const input = { ...inputFor(staged), goalReceipt: resultReceipt };
+      expect(await finishThread(input)).not.toBe(false);
+
+      expect(await finishThread(input)).toBe(false);
+
+      await expectTerminal(input, "completed");
+      await expectPublished(staged);
+      expect(await storedCheckpoints(staged.goalId)).toEqual([savedResult(staged)]);
+    });
+
+    it("rejects a completed goal run without a receipt", async () => {
+      const staged = await stageThread("t6-missing-receipt");
+      await expectThreadRefusal(staged, inputFor(staged), InvalidReceiptError);
+    });
+
+    it("records run failure and leaves the goal batch open for recovery", async () => {
+      const staged = await stageThread("t6-failed");
+      const onGoalClosedIn = vi.fn();
+      const input = {
+        ...inputFor(staged),
+        outcome: "failed",
+        error: "Step failed",
+        goalReceipt: resultReceipt,
+        onGoalClosedIn,
+      } satisfies ThreadFinishInput;
+
+      expect(await finishThread(input)).not.toBe(false);
+
+      expect(onGoalClosedIn).not.toHaveBeenCalled();
+      await expectTerminal(input, "failed");
+      await expectUntouched(staged, { runStatus: "failed", taskStatus: "failed" });
+    });
+
+    // A run that no goal started: same chat, bot, task and lease as a goal's coordinator run.
+    const stageOrdinaryRun = async (name: string) => {
+      const scope = { spaceId: space, threadId, botId };
+      const task = await system.task.create({
+        data: { ...scope, userId, status: "running", prompt: `Ordinary task ${name}` },
+      });
+      const run = await system.run.create({
+        data: {
+          ...scope,
+          userId,
+          taskId: task.id,
+          status: "running",
+          trigger: "user",
+          leaseOwner: "w1",
+          leaseFence: 4,
+          leaseExpiresAt: liveLease(),
+        },
+      });
+      const attempt = await system.attempt.create({
+        data: { runId: run.id, fence: 4, status: "running" },
+      });
+      return {
+        ...scope,
+        runId: run.id,
+        taskId: task.id,
+        attemptId: attempt.id,
+        leaseOwner: "w1",
+        leaseFence: 4,
+        outcome: "completed" as const,
+        blocks: [],
+      };
+    };
+
+    it("completes a non-goal run without a goal receipt or a read of goal batches", async () => {
+      const onGoalClosedIn = vi.fn();
+      const input = {
+        ...(await stageOrdinaryRun("plain")),
+        onGoalClosedIn,
+      } satisfies ThreadFinishInput;
+
+      await inspect.$transaction(async (tx) => {
+        await tx.$executeRaw`LOCK TABLE goal_batches IN ACCESS EXCLUSIVE MODE`;
+        // The table is held: a finish that read goal batches here would wait for the holder.
+        expect(await finishThread(input)).not.toBe(false);
+      }, transactionOptions);
+
+      expect(onGoalClosedIn).not.toHaveBeenCalled();
+      await expectTerminal(input, "completed");
+    });
+
+    it("ignores a goal receipt on a run that no goal started", async () => {
+      const onGoalClosedIn = vi.fn();
+      const input = {
+        ...(await stageOrdinaryRun("receipt")),
+        goalReceipt: resultReceipt,
+        onGoalClosedIn,
+      } satisfies ThreadFinishInput;
+
+      expect(await finishThread(input)).not.toBe(false);
+
+      expect(onGoalClosedIn).not.toHaveBeenCalled();
+      await expectTerminal(input, "completed");
+      expect(await inspect.goalBatch.count({ where: { runId: input.runId } })).toBe(0);
+    });
+
+    it("exports the goal finisher under a separate name", () => {
+      expect(finalizeGoalRun).toBe(finalizeRun);
+      expect(finalizeGoalRun).not.toBe(finalizeThreadRun);
+    });
   });
 
   describe("closing a batch", () => {
@@ -508,7 +899,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
           where: { goalId, seq: { in: [...batch.events] }, state: "ready" },
           data: { state: "attached", batchId },
         });
-        await tx.goal.update({ where: { id: goalId }, data: { phase: "ready" } });
+        await tx.goal.update({ where: { id: goalId }, data: { phase: "running" } });
       });
 
       expect(batchId).not.toBe(run.id);
@@ -516,7 +907,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       expect(closed).toMatchObject({ batchId, runId: run.id, applied: [1n, 2n] });
       expect(await storedCheckpoints(goalId)).toEqual([savedResult({ goalId, batch })]);
       expect(await batchState(goalId, batchId)).toMatchObject({ state: "closed" });
-      expect(await goalState(goalId)).toMatchObject({ phase: "idle" });
+      expect(await goalState(goalId)).toMatchObject({ phase: "idle", resultVersion: 1n });
     });
 
     it("closes the batch with its result and confirms its events while keeping later arrivals ready", async () => {
@@ -568,6 +959,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       ]);
       expect(await goalState(staged.goalId)).toEqual({
         phase: "ready",
+        resultVersion: 1n,
         checkpointVersion: 1n,
         generation: 1n,
       });
@@ -640,6 +1032,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         where: { id: batch.runId },
         data: { status: "running", leaseOwner: "w1", leaseFence: 4, leaseExpiresAt: liveLease() },
       });
+      await system.goal.update({ where: { id: goalId }, data: { phase: "running" } });
       const other = await stage("other-members");
       await system.goalBatch.update({
         where: { goalId_batchId: { goalId: other.goalId, batchId: other.batch.batchId } },
@@ -694,6 +1087,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       expect(await finalize(fenceOf(first.goalId, first.batch), receipt)).toMatchObject({
         checkpointVersion: 1n,
         applied: [1n, 2n],
+        resultVersion: 1n,
       });
 
       const second = await openedBatch(first.goalId);
@@ -702,6 +1096,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         where: { id: second.runId },
         data: { status: "running", leaseOwner: "w2", leaseFence: 7, leaseExpiresAt: liveLease() },
       });
+      await system.goal.update({ where: { id: first.goalId }, data: { phase: "running" } });
       const fence = fenceOf(first.goalId, second, { holder: "w2", leaseFence: 7 });
       expect(
         await system.$transaction((tx) =>
@@ -717,10 +1112,12 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         state: "closed",
         checkpointVersion: 1n,
         applied: [3n],
+        resultVersion: 2n,
       });
       expect(await storedCheckpoints(first.goalId)).toEqual(previous);
       expect(await goalState(first.goalId)).toEqual({
         phase: "idle",
+        resultVersion: 2n,
         checkpointVersion: 2n,
         generation: 1n,
       });
@@ -746,6 +1143,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         where: { id: second.runId },
         data: { status: "running", leaseOwner: "w1", leaseFence: 4, leaseExpiresAt: liveLease() },
       });
+      await system.goal.update({ where: { id: first.goalId }, data: { phase: "running" } });
       const fence = fenceOf(first.goalId, second);
       const before = await storedCheckpoints(first.goalId);
       for (const [label, other] of [
@@ -764,7 +1162,8 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         );
         expect(await storedCheckpoints(first.goalId)).toEqual(before);
         expect(await goalState(first.goalId)).toEqual({
-          phase: "ready",
+          phase: "running",
+          resultVersion: 1n,
           checkpointVersion: 1n,
           generation: 1n,
         });
@@ -812,6 +1211,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         state: "closed",
         checkpointVersion: 1n,
         applied: [1n, 2n],
+        resultVersion: 1n,
       });
       expect(await storedCheckpoints(staged.goalId)).toHaveLength(1);
     });
@@ -1071,7 +1471,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       await expectUntouched(moved);
     });
 
-    it("keeps a pause recorded while the batch was open, and closes once the goal is ready again", async () => {
+    it("keeps a pause recorded while the batch was open, and closes only after the goal is claimed again", async () => {
       const staged = await stage("paused-before-finish");
       const decide = (commandId: string, phase: string, revision: bigint) =>
         system.$transaction((tx) =>
@@ -1095,6 +1495,12 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         code: "applied",
         phase: "ready",
       });
+      await expect(
+        finalize(fenceOf(staged.goalId, staged.batch), resultReceipt),
+      ).rejects.toBeInstanceOf(StaleCheckpointError);
+      await expectUntouched(staged, { phase: "ready" });
+
+      await system.goal.update({ where: { id: staged.goalId }, data: { phase: "running" } });
       await expectClosed(
         staged,
         await finalize(fenceOf(staged.goalId, staged.batch), resultReceipt),
@@ -1317,6 +1723,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         state: "closed",
         checkpointVersion: 1n,
         applied: [1n, 2n],
+        resultVersion: 1n,
       });
       expect(await storedCheckpoints(longest.goalId)).toEqual([
         {
@@ -1346,6 +1753,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         state: "closed",
         checkpointVersion: 1n,
         applied: [1n, 2n],
+        resultVersion: 1n,
       });
 
       const overlong = await stage("overlong-tokens");
