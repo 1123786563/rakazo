@@ -1,0 +1,15 @@
+{
+  "node": "26.15.1",
+  "settings": {
+    "version": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "lock": "45s",
+    "idle": "90s"
+  },
+  "controlBlocked": true,
+  "lockError": "55P03",
+  "lockMs": 45019,
+  "idleError": "25P03",
+  "recoveredMs": 90056,
+  "committed": 2,
+  "rolledBack": 2
+}

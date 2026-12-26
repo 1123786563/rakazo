@@ -12,17 +12,14 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createDb } from "../../../../packages/db/src/database/client.ts";
-import { asSystem } from "../../../../packages/db/src/database/row-security.ts";
-import {
-  answerRunInput,
-  pauseRunForInput,
-} from "../../../../packages/db/src/threads/thread-ask.ts";
 import { claim, deliver, execute, finish, receive, work } from "./engine.mjs";
 import { isolated, repo, runOnce, tx } from "./postgres.mjs";
 import { withReceiver } from "./receiver.mjs";
 import { install } from "./role.mjs";
 import { goal, lockGoal, one, seed, stamp } from "./seed.mjs";
+import { workspace } from "./workspace.mjs";
+
+const { createDb, asSystem, answerRunInput, pauseRunForInput } = await workspace("@rakazo/db");
 
 const first = { source: "stock", key: "quote:1", version: 1, value: 100 };
 const newer = { source: "stock", key: "quote:2", version: 2, value: 105 };

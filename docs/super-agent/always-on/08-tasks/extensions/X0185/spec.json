@@ -1,0 +1,54 @@
+{
+  "number": 185,
+  "module": "sync",
+  "id": "X0185",
+  "lane": "C",
+  "title": "公开批次、权限、成本与通知的共享判定函数",
+  "stage": "G2",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    20,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "C07",
+    "C08",
+    "D01",
+    "D06",
+    "B19",
+    "B21",
+    "X0182"
+  ],
+  "symbol": "containsMeetingTranscript",
+  "path": "packages/core/src/index.ts",
+  "line": 2,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/src/index.ts"
+  ],
+  "test": "packages/core/src/goals/runtime-entry.test.ts",
+  "deliver": "通过 @rakazo/core 公开已有实现 canStartGoal selectBatch decideGoalAction decideGoalActions maxCallCost deliveryKey decideNotice。只提供具名入口和所需类型，保留已有出口。",
+  "good": "以包自引用导入并逐项核对函数引用和真实类型。",
+  "bad": "逐个撤销出口后对应测试或消费者编译必须失败。",
+  "contract": "@rakazo/core → canStartGoal selectBatch decideGoalAction decideGoalActions maxCallCost deliveryKey decideNotice",
+  "input": {
+    "names": [
+      "canStartGoal",
+      "selectBatch",
+      "decideGoalAction",
+      "decideGoalActions",
+      "maxCallCost",
+      "deliveryKey",
+      "decideNotice"
+    ]
+  },
+  "expected": "入口引用与源模块一致，无第二份实现。",
+  "method": "核对生产者过审版本，复跑原模块测试及 core 类型检查、导入边界检查。",
+  "mutation": "在隔离检出逐个移除出口并复跑，记录每个失败与恢复后的全绿结果。",
+  "limit": "禁止重写算法或把 Node 依赖引入跨端根入口。",
+  "existingTest": false
+}

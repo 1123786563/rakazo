@@ -1,0 +1,15 @@
+broadcast {"botIds":["a","b"],"namesNobody":true}
+reply {"botIds":["b"],"namesNobody":false}
+chip-over-reply {"botIds":["a"],"alertUserIds":[],"namesNobody":false}
+person-only {"botIds":[],"alertUserIds":["p"],"namesNobody":false}
+mixed {"botIds":["b","a"],"alertUserIds":["p"],"namesNobody":false}
+longest-mention {"botIds":["b"],"alertUserIds":[],"namesNobody":false}
+stale-reply {"botIds":["a","b"],"namesNobody":true}
+hop 1 exhausted false
+hop 100 exhausted false
+hop 101 exhausted true
+unlisted view/edit/manage [false,false,false]
+editor view/edit/manage [true,true,false]
+private-editor view/edit/manage [true,false,false]
+bot-owner view/edit/manage [true,true,true]
+space-owner view/edit/manage [true,true,true]

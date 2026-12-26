@@ -1,0 +1,38 @@
+{
+  "piFirstPass": {
+    "passed": 293,
+    "failed": 1,
+    "pending": 0,
+    "file": "codemode-park-kill.test.ts",
+    "error": "ERR_MODULE_NOT_FOUND",
+    "missing": "@earendil-works/chord/src/sqlite/index.ts"
+  },
+  "rakazoWithoutDeno": {
+    "passed": 23,
+    "failed": 0,
+    "pending": 17,
+    "file": "code-mode.test.ts"
+  },
+  "piCleanReproduction": {
+    "pi": {
+      "matched": true,
+      "comparison": "raw_bytes"
+    },
+    "upstream": {
+      "matched": true,
+      "comparison": "raw_bytes"
+    },
+    "hook": {
+      "matched": true,
+      "comparison": "raw_bytes"
+    },
+    "handoff": {
+      "matched": true,
+      "comparison": "raw_bytes"
+    },
+    "writers": {
+      "matched": true,
+      "comparison": "raw_bytes"
+    }
+  }
+}

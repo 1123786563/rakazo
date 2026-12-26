@@ -1,0 +1,45 @@
+{
+  "number": 202,
+  "module": "database",
+  "id": "X0202",
+  "lane": "A",
+  "title": "为已收目标事件保留私有报价快照",
+  "stage": "G4",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    10,
+    20,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "X0193",
+    "B09"
+  ],
+  "symbol": "ExternalEffect",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 2088,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/db/prisma/schema.prisma",
+    "+packages/db/prisma/migrations/20270326000000_goal_inbox_quote_snapshot/migration.sql",
+    "=packages/adapters/src/secrets/secret-holder-columns.json"
+  ],
+  "test": "packages/db/src/goals/quote-snapshot-schema.postgres.test.ts",
+  "deliver": "给 GoalInbox 增加可空报价快照密文列，登记实际列名到现有 neverRemote 清单，保持已收件的 hash 和 inputRef 样式。",
+  "good": "现有无密文写路径和旧行正常，系统事务能持久保存并回读密文，既有成员可见范围保持，未授权成员读不到收件或密文。",
+  "bad": "错成员、写入回滚和越权读取均没有可见快照，既有成员也没有直接写入权，清单覆盖实际列名。",
+  "contract": "GoalInbox 可空私有快照密文槽与原有事件摘要独立，兼容旧写方",
+  "input": {
+    "goal": "synthetic-goal",
+    "seq": 1,
+    "snapshotCiphertext": "synthetic-test-ciphertext"
+  },
+  "expected": "独立系统连接回读已提交密文，现有普通收件、旧行及应用权限保持。",
+  "method": "使用真实历史迁移、Prisma、应用角色和系统入口验证新旧行和 RLS 权限；只发布存储和隐私登记。封包、绑定、验签写入和授权解封另卡。",
+  "mutation": "隔离副本将新增列变成必填或去掉相应应用角色隔离，旧写入或隔离反例必须失败，恢复后复跑。",
+  "limit": "只加可空列，不回填，不从正文摘要重建快照，不公开暴露列，不改变普通 webhook 或应用权限。",
+  "existingTest": false
+}

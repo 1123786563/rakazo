@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const report = readFileSync(new URL("evidence/report.md.txt", import.meta.url));
+const digest = createHash("sha256").update(report).digest("hex");
+const input = JSON.parse(readFileSync(new URL("../assistant/sources.json", import.meta.url)));
+const lines = report.toString().split("\n");
+const table = lines
+  .filter((v) => v.includes(".json"))
+  .map((v) =>
+    v
+      .split("|")
+      .slice(1, -1)
+      .map((x) => x.trim()),
+  );
+assert.deepEqual(
+  table,
+  input.map((i) => [i.company, i.date, i.update, i.source + ".json"]),
+);
+const dates = table.map((v) => Date.parse(v[1]));
+const gaps = dates.slice(1).map((d, i) => (d - dates[i]) / 86400000);
+assert(report.toString().includes(gaps.join(" 天和 ") + " 天"));
+function verify(r) {
+  assert(r.sameRun && r.mobileRead && r.webJoinedMs <= r.desktopExitMs && r.activeAtExit.length);
+  assert(
+    r.desktopExitMs < r.pendingAt && r.pendingAt <= r.approvedAt && r.approvedAt <= r.finishedMs,
+  );
+  assert.deepEqual([r.foreignApproval, r.staleApproval, r.replay, r.before], [404, 409, 409, 0]);
+  assert(["allow", "deny"].includes(r.decision));
+  assert.equal(r.effects, r.decision === "allow" ? 1 : 0);
+  const helpers = r.runs.filter((v) => v.trigger === "helper");
+  assert.equal(helpers.length, 2);
+  assert(helpers.every((h) => h.tools.includes("read_file")));
+  assert(r.runs.every((run) => run.status === "completed"));
+  assert.equal(
+    r.overlapMs,
+    Math.min(...helpers.map((h) => h.finished)) - Math.max(...helpers.map((h) => h.started)),
+  );
+  assert(r.overlapMs > 0);
+  const callbacks = r.runs.filter((v) => v.trigger === "helper_result");
+  assert.equal(callbacks.length, 2);
+  const finish = callbacks.filter((v) => v.tools.includes("attach_file"));
+  assert.equal(finish.length, 1);
+  assert(finish[0].started >= Math.max(...helpers.map((h) => h.finished)));
+  assert.deepEqual(finish[0].attempts, ["waiting_input", "completed"]);
+  assert.deepEqual(
+    r.reads
+      .filter((v) => !v.fault)
+      .map((v) => v.name)
+      .sort(),
+    ["A.json", "B.json", "C.json"],
+  );
+  assert.deepEqual(
+    r.reads.filter((v) => v.fault).map((v) => v.name),
+    r.retry ? ["C.json"] : [],
+  );
+  assert.equal(r.requests.filter((v) => v.response === "write_file").length, 1);
+  assert.equal(r.requests.filter((v) => v.response === "attach_file").length, 1);
+  assert.equal(r.requests.filter((v) => v.response === "CRM_CREATE_NOTE").length, 1);
+  assert.equal(r.report, report.toString());
+  assert.equal(r.download.sha256, digest);
+  assert.deepEqual(
+    [r.download.status, r.download.other, r.download.guest, r.download.cache],
+    [200, 404, 401, 304],
+  );
+  if (r.mobileChannel === "ios-web")
+    assert.deepEqual(r.phoneDownload, { sameArtifact: true, bytes: report.length, digest });
+  assert.equal(
+    r.generations.reduce((sum, g) => sum + g.input, 0),
+    r.inputTokens,
+  );
+  assert.equal(
+    r.generations.reduce((sum, g) => sum + g.output, 0),
+    r.outputTokens,
+  );
+  assert(r.generations.every((g) => g.finishMs <= r.pendingAt));
+  return {
+    channel: r.mobileChannel,
+    outcome: r.decision,
+    firstResponse: r.runs.find((v) => v.trigger === "user").response,
+    overlap: r.overlapMs,
+    elapsed: r.finishedMs,
+    approvalWait: r.approvedAt - r.pendingAt,
+    logicalRequests: r.requests.length,
+    tokenInput: r.inputTokens,
+    tokenOutput: r.outputTokens,
+    reads: r.reads.length,
+    failures: r.reads.filter((v) => v.fault).length,
+    effects: r.effects,
+    bytes: report.length,
+  };
+}
+const inputs = process.argv.slice(2);
+const paths = inputs.length
+  ? inputs
+  : ["pilot", "deny", "ios", "repeat", "deny-repeat"].map(
+      (v) => new URL("evidence/" + v + ".json", import.meta.url),
+    );
+const samples = paths.map((v) => JSON.parse(readFileSync(v)));
+const rows = samples.map(verify);
+let rejected = 0;
+for (const f of [
+  (r) => r.effects++,
+  (r) => r.reads.pop(),
+  (r) => r.runs.pop(),
+  (r) => (r.overlapMs = 0),
+  (r) => (r.report = r.report.replace("8 天", "7 天")),
+  (r) => (r.download.other = 304),
+  (r) => (r.replay = 200),
+  (r) => (r.webJoinedMs = r.finishedMs),
+]) {
+  const broken = structuredClone(samples[0]);
+  f(broken);
+  assert.throws(() => verify(broken));
+  rejected++;
+}
+console.log(JSON.stringify({ rows, rejected, gaps, digest }, null, 2));

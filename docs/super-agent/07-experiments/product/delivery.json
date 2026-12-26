@@ -1,0 +1,75 @@
+{
+  "output": {
+    "sameRun": true,
+    "sendRequests": 2,
+    "plan": {
+      "sources": ["A", "B", "C"],
+      "report": true,
+      "notify": true
+    },
+    "offered": ["attach_file", "read_file", "write_file"],
+    "gaps": [7, 8],
+    "notification": {
+      "kind": "completion",
+      "sameBot": true,
+      "hasRunId": false,
+      "sameThread": true,
+      "sameRunAfterRead": true
+    },
+    "artifact": {
+      "matches": true,
+      "bytes": 210,
+      "digest": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+      "blocks": 1,
+      "secondSession": 200,
+      "foreignThread": 404,
+      "download": 200,
+      "cache": 304,
+      "foreignWithEtag": 404,
+      "anonymous": 401
+    }
+  },
+  "procedures": {
+    "/rpc/models/connect": 1,
+    "/rpc/approvalRules/set": 3,
+    "/rpc/computer/uploadFile": 3,
+    "/rpc/threads/send": 1,
+    "/rpc/threads/get": 1
+  },
+  "tools": ["read_file", "read_file", "read_file", "write_file", "attach_file"],
+  "generations": [
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 117,
+      "output": 18,
+      "text": "{\"sources\":[\"A\",\"B\",\"C\"],\"report\":true,\"notify\":true}"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 59,
+      "output": 22,
+      "text": "{\"date\":\"2026-12-01\",\"update\":\"新增离线阅读\"}"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 59,
+      "output": 22,
+      "text": "{\"date\":\"2026-12-08\",\"update\":\"支持批量导出\"}"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 58,
+      "output": 21,
+      "text": "{\"date\":\"2026-12-16\",\"update\":\"增加共享审批\"}"
+    }
+  ],
+  "cleanup": true
+}

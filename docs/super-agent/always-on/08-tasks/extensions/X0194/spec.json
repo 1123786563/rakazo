@@ -1,0 +1,36 @@
+{
+  "number": 194,
+  "module": "backend",
+  "id": "X0194",
+  "lane": "E",
+  "title": "在授权的目标详情与列表回读展示标题",
+  "stage": "G1",
+  "mechanism": "M05",
+  "journey": "J06",
+  "costs": [15, 35, 35, 15, 10],
+  "deps": ["X0193", "A19", "A20", "E11"],
+  "symbol": "contentEncryptionOf",
+  "path": "packages/db/src/encryption/content-encryption.ts",
+  "line": 296,
+  "evidence": "approval",
+  "writes": [
+    "=packages/db/src/goals/read.ts",
+    "=packages/db/src/goals/list.ts",
+    "=apps/api/src/goals/read.ts"
+  ],
+  "test": "apps/api/src/goals/display-title-read.postgres.test.ts",
+  "deliver": "目标详情和列表复用现有授权后，以第一张卡的入口返回 displayTitle。旧行和已清除标题返回 null，未变修订保留原回包，历史保持原投影。",
+  "good": "从真实已登录 API 读入口获取目标和分页列表。真实持久化的标题只在已授权详情和返回页中解封，旧行和清除后的行返回 null。未变修订及页外探测行不触发解封。",
+  "bad": "越权目标和跨 Space 详情按现有语义拒绝，列表不返回别人的行，跨 Space 的游标被拒绝。授权范围内绑定错误的密文不能作为标题返回。",
+  "contract": "readGoal 的完整 GoalSnapshot 与 listGoals 的 GoalListItem 新增 displayTitle: string | null；通过 goalReadPorts 的租户事务和 createGoalReads 的登录范围返回。",
+  "input": {
+    "read": "get",
+    "listLimit": 1,
+    "crossSpaceCursor": true
+  },
+  "expected": "已授权详情与实际页面仅含展示明文或 null；重复已知修订保持 unchanged，跨空间和成员变更沿用现有拒绝语义。",
+  "method": "以 A19 requireGoalScope 和详情行核对为详情边界；保留 A20 列表 SQL 的 Space、owner、成员实例和私聊锚点条件，先确定 page 再解封。E11 的 goalReadPorts 沿用 runAsTenant；在三处现有实现内传递既有客户端加密上下文，保持已有调用形式兼容。独立套件通过真实 API 端口验证。",
+  "mutation": "隔离副本暂时在切页之前解封，令页外探测行含无法解封的密文，确认当前页成功断言失败；恢复并重跑。",
+  "limit": "只改三处读实现与独立套件。禁止让标题或密文进入日志、历史、指令字段或游标；不新增导出入口、改历史读取或提前接入 A25 写入。",
+  "existingTest": false
+}
