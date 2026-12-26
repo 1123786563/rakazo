@@ -114,11 +114,11 @@ export async function bindDeliveryAttemptIn(
       AND d.generation = ${generation} AND d."grantEpoch" = ${grantEpoch}
       AND d."payloadHash" = ${claim.payloadHash} AND d."bodyRef" IS NOT DISTINCT FROM ${claim.bodyRef}::text
       AND a."requestHash" = ${claim.requestHash}::text AND a."connectionVersion" = ${claim.connectionVersion}::bigint
-      AND d.attempt = ${attempt} AND d.state = 'sending' AND d."leaseUntil" = ${leaseUntil}
+      AND d.attempt = ${attempt} AND d.state = 'sending' AND d."leaseUntil" = ${leaseUntil.toISOString()}::timestamptz
       AND d."leaseUntil" > clock_timestamp()
       AND g.generation = d.generation AND g."grantEpoch" = d."grantEpoch"
       AND g.phase IN ('idle','ready','running','waiting_input','waiting_resource')
-      AND (g."endsAt" IS NULL OR g."endsAt" > clock_timestamp())
+      AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))
       AND o."idempotencyKey" = ${idempotencyKey}
       AND (${identityId}::text IS NULL OR i.id = ${identityId}::text)
       AND i.id = ${destination.id} AND i.provider = ${destination.provider}

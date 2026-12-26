@@ -4,6 +4,7 @@ import type { Prisma } from "../database/client.js";
 import { JsonObject } from "../database/json-column.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { withUtcDatesIn } from "../database/utc.js";
 import { requireGoalScope } from "./scope.js";
 
 /** The send of one business action of a goal, frozen before anything leaves the process. */
@@ -197,7 +198,7 @@ export async function stageGoalActionIn(
     // The deadline is judged on the clock read once the goal, the batch and the effect are held:
     // the wait for any of them may itself have used up the time left.
     const [clock] = await tx.$queryRaw<Array<{ now: Date }>>`
-      SELECT clock_timestamp() AS "now"
+      SELECT clock_timestamp() AT TIME ZONE 'UTC' AS "now"
     `;
     if (!clock) throw new Error("the database returned no clock");
     if (intent.expiresAt.getTime() <= clock.now.getTime()) throw new GoalActionExpiredError();
@@ -207,20 +208,22 @@ export async function stageGoalActionIn(
       select: { actionId: true },
     });
     if (bound) throw new GoalActionConflictError();
-    await tx.goalAction.create({
-      data: {
-        goalId: intent.goalId,
-        actionId: intent.actionId,
-        batchId: intent.batchId,
-        effectId: effect.effectId,
-        requestHash: intent.requestHash,
-        intentRef: intent.intentRef ?? null,
-        grantEpoch: intent.policyVersion,
-        connectionVersion: intent.connectionVersion,
-        expiresAt: intent.expiresAt,
-        state: "approved",
-      },
-    });
+    await withUtcDatesIn(tx, () =>
+      tx.goalAction.create({
+        data: {
+          goalId: intent.goalId,
+          actionId: intent.actionId,
+          batchId: intent.batchId,
+          effectId: effect.effectId,
+          requestHash: intent.requestHash,
+          intentRef: intent.intentRef ?? null,
+          grantEpoch: intent.policyVersion,
+          connectionVersion: intent.connectionVersion,
+          expiresAt: intent.expiresAt,
+          state: "approved",
+        },
+      }),
+    );
     return intent.actionId;
   });
 }

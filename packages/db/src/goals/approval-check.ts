@@ -476,9 +476,10 @@ export async function validateApprovalIn(
       botId: string | null;
       generation: bigint;
       grantEpoch: bigint;
+      endsAt: Date | null;
     }>
   >`
-    SELECT "spaceId", "ownerId", "membershipId", "threadId", "botId", "generation", "grantEpoch"
+    SELECT "spaceId", "ownerId", "membershipId", "threadId", "botId", "generation", "grantEpoch", "endsAt"
     FROM "goals" WHERE "id" = ${goalId} FOR SHARE
   `;
   if (
@@ -579,7 +580,8 @@ export async function validateApprovalIn(
   if (!(judged instanceof Date) || Number.isNaN(judged.getTime())) {
     throw new TypeError("validateApprovalIn needs a valid database clock reading");
   }
-  if (judged.getTime() >= row.expiresAt.getTime()) return invalidated("expired");
+  if (judged >= row.expiresAt || (goal.endsAt && judged >= goal.endsAt))
+    return invalidated("expired");
 
   return Object.freeze({
     outcome: "permit",

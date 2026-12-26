@@ -74,7 +74,10 @@ function inputHashOf(command: ControlGoalCommand): string {
  * Actions and deliveries being sent, of unknown outcome or settled, fired timers and every
  * completed row stay as they were for reconciliation. Nothing is deleted and no ledger is touched.
  */
-async function endUnstartedWorkIn(tx: Prisma.TransactionClient, goalId: string): Promise<void> {
+export async function endUnstartedWorkIn(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+): Promise<void> {
   await tx.$executeRaw`
     UPDATE "goal_actions" SET "state" = 'invalidated'
     WHERE "goalId" = ${goalId} AND "state" IN ('pending', 'approved')`;

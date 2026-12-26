@@ -164,7 +164,8 @@ export async function storeQuoteSnapshotIn(
 ) {
   if (currentDbContext()?.kind !== "system") throw new IsolationError();
   const [authorised] = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT g.id FROM goals g
+    WITH locked AS MATERIALIZED (
+    SELECT g.id,g."endsAt" FROM goals g
     JOIN space_members m ON m.id=g."membershipId" AND m."spaceId"=g."spaceId" AND m."userId"=g."ownerId"
     JOIN goal_sources s ON s."goalId"=g.id AND s."sourceId"=${row.sourceId}
     JOIN connections c ON c.id=s."bindingRef" AND c."spaceId"=g."spaceId"
@@ -179,6 +180,7 @@ export async function storeQuoteSnapshotIn(
         SELECT 1 FROM goal_inbox_quote_snapshots q WHERE q."goalId"=i."goalId" AND q.seq=i.seq
       )
     FOR SHARE OF g,m,s,c,i
+    ) SELECT id FROM locked WHERE "endsAt" IS NULL OR "endsAt" > (clock_timestamp() AT TIME ZONE 'UTC')
   `;
   if (!authorised) throw new IsolationError();
   const prepared = preparedKeys.get(keys);

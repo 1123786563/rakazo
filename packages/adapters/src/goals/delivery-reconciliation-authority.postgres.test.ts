@@ -1,17 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import type { Prisma } from "@rakazo/db";
-import {
-  asSystem,
-  createDb,
-  IsolationError,
-  provisionMessagingIdentity,
-  runAsSystem,
-  runAsTenant,
-  stageDeliveryIn,
-} from "@rakazo/db";
+import { asSystem, createDb, IsolationError, matchesDeliveryResult, runAsTenant } from "@rakazo/db";
 import { bindDeliveryAttemptIn } from "@rakazo/db/goal-delivery-attempt-binding";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { stageOwnerDelivery } from "./delivery.fixture.js";
 import { authorizeDeliveryLookupIn } from "./send-claim.js";
 
 const url = process.env.DATABASE_URL;
@@ -34,131 +26,37 @@ describePostgres("goal delivery reconciliation authority (PostgreSQL)", () => {
   });
 
   async function setup() {
-    const goalId = randomUUID();
-    const address = `binding-${goalId}@example.test`;
-    const chat = await runAsSystem("delivery attribution fixture", () =>
-      provisionMessagingIdentity(db.prisma, { provider: "email", address }),
-    );
-    const system = asSystem(db.prisma);
-    const member = await system.spaceMember.findFirstOrThrow({
-      where: { spaceId: chat.spaceId, userId: chat.userId },
-    });
-    const identity = await system.messagingIdentity.findFirstOrThrow({
-      where: { botId: chat.botId, userId: chat.userId },
-    });
-    const thread = await system.thread.upsert({
-      where: { memberBotId_memberUserId: { memberBotId: chat.botId, memberUserId: chat.userId } },
-      create: {
-        spaceId: chat.spaceId,
-        userId: chat.userId,
-        memberBotId: chat.botId,
-        memberUserId: chat.userId,
-      },
-      update: {},
-    });
-    const destination = {
-      id: identity.id,
-      address,
-      provider: identity.provider,
-      installationId: identity.installationId,
-    };
-    const request = { destination, attachment: "approved-body", audience: "owner" };
-    const generation = 8n;
-    const grantEpoch = 9n;
-    const effectId = randomUUID();
     const leaseUntil = new Date(Date.now() + 300_000);
-    const { claim, channel } = await system.$transaction(async (tx) => {
-      const anchor = {
-        spaceId: chat.spaceId,
-        botId: chat.botId,
-        userId: chat.userId,
-        threadId: thread.id,
-      };
-      await tx.goal.create({
-        data: {
-          id: goalId,
-          spaceId: anchor.spaceId,
-          ownerId: anchor.userId,
-          membershipId: member.id,
-          botId: anchor.botId,
-          threadId: anchor.threadId,
-          creationKey: goalId,
-          creationHash: "hash",
-          instructionRef: "instruction",
-          policyRef: "policy",
-          generation,
-          grantEpoch,
-          revision: 4n,
-        },
-      });
-      const task = await tx.task.create({
-        data: { ...anchor, prompt: "Send a sample", status: "queued" },
-      });
-      const run = await tx.run.create({
-        data: { ...anchor, taskId: task.id, status: "running", trigger: "user" },
-      });
-      await tx.goalBatch.create({
-        data: { goalId, batchId: "b1", runId: run.id, state: "closed", generation },
-      });
-      await tx.externalEffect.create({
-        data: {
-          id: effectId,
-          spaceId: anchor.spaceId,
-          runId: run.id,
-          kind: "send",
-          status: "approved",
-          idempotencyKey: effectId,
-          request,
-        },
-      });
-      await tx.goalAction.create({
-        data: {
-          goalId,
-          batchId: "b1",
-          actionId: "a1",
-          state: "approved",
-          effectId,
-          requestHash: goalActionRequestDigest(request),
-          grantEpoch,
-          connectionVersion: 1n,
-          attempt: 7n,
-          expiresAt: leaseUntil,
-        },
-      });
-      const [staged] = await stageDeliveryIn(
-        tx,
-        { goalId, artifactRef: "approved-body", version: "4" },
-        { recipientKey: identity.id, channels: ["external"] },
-        { actionId: "a1" },
-      );
-      if (!staged) throw new Error("Missing fixture delivery");
-      await tx.$executeRaw`
-        UPDATE goal_outbox SET state = 'sending', attempt = 1, "leaseUntil" = ${leaseUntil}
-        WHERE "goalId" = ${goalId} AND "deliveryKey" = ${staged.deliveryKey}
-      `;
-      return {
-        claim: {
-          goalId,
-          workId: staged.workId,
-          deliveryKey: staged.deliveryKey,
-          recipientKey: identity.id,
-          channel: "external",
-          generation,
-          grantEpoch,
-          attempt: 1n,
-          actionId: "a1",
-          actionAttempt: 7n,
-          effectId,
-          leaseUntil,
-          payloadHash: staged.payloadHash,
-          bodyRef: staged.bodyRef,
-          requestHash: goalActionRequestDigest(request),
-          connectionVersion: 1n,
-        },
-        channel: { id: randomUUID(), kind: "dm" as const, identityId: identity.id },
-      };
+    const { goalId, identity, destination, generation, effectId, requestHash, row, session } =
+      await stageOwnerDelivery(db.prisma, { generation: 8n, expiresAt: leaseUntil });
+    const system = asSystem(db.prisma);
+    await system.goalOutbox.updateMany({
+      where: { goalId, deliveryKey: row.deliveryKey },
+      data: { state: "sending", attempt: 1n, leaseUntil },
     });
-    return { claim, channel, destination, session: { spaceId: chat.spaceId, userId: chat.userId } };
+    return {
+      claim: {
+        goalId,
+        workId: row.workId,
+        deliveryKey: row.deliveryKey,
+        recipientKey: identity.id,
+        channel: row.channel,
+        generation,
+        grantEpoch: 9n,
+        attempt: 1n,
+        actionId: "a1",
+        actionAttempt: 7n,
+        effectId,
+        leaseUntil,
+        payloadHash: row.payloadHash,
+        bodyRef: row.bodyRef,
+        requestHash,
+        connectionVersion: 1n,
+      },
+      channel: { id: randomUUID(), kind: "dm" as const, identityId: identity.id },
+      destination,
+      session,
+    };
   }
 
   type Fixture = Awaited<ReturnType<typeof setup>>;
@@ -269,6 +167,20 @@ describePostgres("goal delivery reconciliation authority (PostgreSQL)", () => {
       where: { goalId: key.goalId },
     });
     expect(saved).toMatchObject({ state: "uncertain", attempt: key.attempt, leaseUntil: null });
+  });
+
+  it("ties a frozen attachment to the specific publication and recipient", async () => {
+    const { request, artifactRef, row } = await stageOwnerDelivery(db.prisma);
+    expect(matchesDeliveryResult(request, row)).toBe(true);
+    for (const attachment of [artifactRef, artifactRef + "@3", artifactRef + "@04"]) {
+      expect(matchesDeliveryResult({ ...request, attachment, inputs: [attachment] }, row)).toBe(
+        false,
+      );
+    }
+    expect(matchesDeliveryResult({ ...request, recipientKey: "another" }, row)).toBe(false);
+    expect(matchesDeliveryResult({ ...request, inputs: [...request.inputs, "other@1"] }, row)).toBe(
+      false,
+    );
   });
 
   it("preserves unbound and revoked attempts rather than declaring them stale", async () => {

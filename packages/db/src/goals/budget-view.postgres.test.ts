@@ -342,6 +342,33 @@ describePostgres("goal budget view (PostgreSQL)", () => {
     return { input, service: createGoalBudgetService(runtime.prisma) };
   }
 
+  it.each(["generation", "batch", "deadline", "window"] as const)(
+    "refuses first dispatch after the %s no longer covers a reservation",
+    async (reason) => {
+      const { input, service } = await serviceFixture();
+      const { goalId, callId, runId } = input;
+      const db = asSystem(runtime.prisma);
+      await runAsTenant(input, () => service.reserve(input));
+      if (reason === "generation")
+        await db.goal.update({ where: { id: goalId }, data: { generation: { increment: 1n } } });
+      if (reason === "batch")
+        await db.goalBatch.update({ where: { runId }, data: { state: "closed" } });
+      if (reason === "deadline")
+        await db.goal.update({ where: { id: goalId }, data: { endsAt: new Date(0) } });
+      if (reason === "window")
+        await db.goalBudgetWindow.updateMany({
+          where: { goalId },
+          data: { endsAt: new Date(Date.now() - 1000) },
+        });
+      await expect(runAsTenant(input, () => service.consume(input))).rejects.toMatchObject({
+        code: "stale",
+      });
+      expect(await db.goalReservation.findUniqueOrThrow({ where: { callId } })).toMatchObject({
+        state: "held",
+      });
+    },
+  );
+
   it("binds once, verifies replays, and consumes only once", async () => {
     const { input, service } = await serviceFixture();
     await runAsTenant(input, async () => {

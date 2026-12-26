@@ -1,7 +1,7 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
-import { lockGoalForWork, runAsSystemInTransaction } from "@rakazo/db";
+import { lockGoalForWork, runAsSystemInTransaction, withUtcDatesIn } from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
 
 /** The claim a worker holds on the goal work a wait freezes: the run and the attempt it pauses. */
@@ -320,7 +320,10 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
               checkpointVersion: goal.checkpointVersion,
               generation: batch.generation,
             },
-            data: { checkpointVersion: version },
+            data: {
+              checkpointVersion: version,
+              ...(staged && { phase: "waiting_input", revision: { increment: 1n } }),
+            },
           });
           if (advanced.count !== 1) throw new WaitStaleError();
           await tx.goalCheckpoint.create({
@@ -334,30 +337,34 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
             },
           });
 
-          await tx.goalAction.create({
-            data: {
-              goalId,
-              actionId,
-              batchId,
-              requestHash: created ? previewDigest.slice("ap1:".length) : previewDigest,
-              effectId: created?.effectId,
-              intentRef,
-              grantEpoch,
-              connectionVersion,
-              expiresAt,
-              waitMessageId,
-              state: "pending",
-            },
-          });
+          await withUtcDatesIn(tx, () =>
+            tx.goalAction.create({
+              data: {
+                goalId,
+                actionId,
+                batchId,
+                requestHash: created ? previewDigest.slice("ap1:".length) : previewDigest,
+                effectId: created?.effectId,
+                intentRef,
+                grantEpoch,
+                connectionVersion,
+                expiresAt,
+                waitMessageId,
+                state: "pending",
+              },
+            }),
+          );
 
           // The deadline protection takes over the ordinary attempt backup's key: due at the
           // deadline, with no margin.
+          const deadline =
+            staged && goal.endsAt && goal.endsAt < expiresAt ? goal.endsAt : expiresAt;
           await createGoalBackups(jobs, () => base).coverIn(
             tx,
             "attempt",
             runId,
             batch.generation.toString(),
-            (expiresAt.getTime() - base.getTime()) / 1000,
+            (deadline.getTime() - base.getTime()) / 1000,
             0,
           );
 

@@ -174,7 +174,7 @@ export function goalBatchScope(run: GoalInputScope, state: "open" | "closed") {
     AND g."spaceId" = ${run.spaceId} AND g."ownerId" = ${run.userId}
     AND g."threadId" = ${run.threadId} AND g."botId" = ${run.botId}
     AND g."policyRef" = 'read'
-    AND (g."endsAt" IS NULL OR g."endsAt" > clock_timestamp())`;
+    AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))`;
 }
 
 /**

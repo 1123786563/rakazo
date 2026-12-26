@@ -2,7 +2,13 @@ import type { JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import type { Prisma } from "@rakazo/db";
-import { currentDbContext, deliveryWorkId, IsolationError, spaceTakesWork } from "@rakazo/db";
+import {
+  currentDbContext,
+  deliveryWorkId,
+  IsolationError,
+  matchesDeliveryResult,
+  spaceTakesWork,
+} from "@rakazo/db";
 import { readDeliveryAttemptBindingIn } from "@rakazo/db/goal-delivery-attempt-binding";
 import { createGoalBackups } from "./backup.js";
 
@@ -139,7 +145,7 @@ async function lockDelivery(
   const [action] = key.actionId
     ? await tx.$queryRaw<Action[]>`
         SELECT "actionId", "batchId", "requestHash", "intentRef", "effectId", "grantEpoch", "connectionVersion",
-               "expiresAt", attempt, state FROM goal_actions
+               "expiresAt" AT TIME ZONE 'UTC' AS "expiresAt", attempt, state FROM goal_actions
         WHERE "goalId"=${goalId} AND "actionId"=${key.actionId} FOR UPDATE
       `
     : [];
@@ -152,7 +158,8 @@ async function lockDelivery(
     : [];
   const [delivery] = await tx.$queryRaw<Delivery[]>`
     SELECT "goalId", "deliveryKey", "recipientKey", channel, "actionId", "grantEpoch", generation,
-           "payloadHash", "bodyRef", "notBefore", state, attempt, "leaseUntil" FROM goal_outbox
+           "payloadHash", "bodyRef", "notBefore" AT TIME ZONE 'UTC' AS "notBefore", state, attempt,
+           "leaseUntil" AT TIME ZONE 'UTC' AS "leaseUntil" FROM goal_outbox
     WHERE "goalId"=${goalId} AND "deliveryKey"=${key.deliveryKey}
       AND "recipientKey"=${key.recipientKey} AND channel=${key.channel} FOR UPDATE
   `;
@@ -165,7 +172,9 @@ async function lockDelivery(
 }
 
 async function databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
-  const [{ now }] = await tx.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`;
+  const [{ now }] = await tx.$queryRaw<
+    [{ now: Date }]
+  >`SELECT clock_timestamp() AT TIME ZONE 'UTC' AS now`;
   return now;
 }
 
@@ -242,8 +251,8 @@ async function updateDelivery(
   notBefore: Date,
 ) {
   const updated = await tx.$executeRaw`
-    UPDATE goal_outbox SET state=${state}, attempt=${attempt}, "leaseUntil"=${leaseUntil},
-                            "notBefore"=${notBefore}
+    UPDATE goal_outbox SET state=${state}, attempt=${attempt}, "leaseUntil"=${leaseUntil?.toISOString() ?? null}::timestamptz,
+                            "notBefore"=${notBefore.toISOString()}::timestamptz
     WHERE "goalId"=${delivery.goalId} AND "deliveryKey"=${delivery.deliveryKey}
       AND "recipientKey"=${delivery.recipientKey} AND channel=${delivery.channel}
       AND generation=${delivery.generation} AND attempt=${delivery.attempt}
@@ -330,7 +339,7 @@ export async function authorizeDeliveryLookupIn(
     frozen.provider !== destination.provider ||
     frozen.installationId !== destination.installationId ||
     request.audience !== "owner" ||
-    request.attachment !== delivery.bodyRef
+    !matchesDeliveryResult(request, delivery)
   )
     return PENDING;
 

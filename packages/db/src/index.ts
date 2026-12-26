@@ -57,6 +57,7 @@ export * from "./database/row-id.js";
 export * from "./database/row-security.js";
 export * from "./database/scope.js";
 export * from "./database/transaction-retry.js";
+export { withUtcDatesIn } from "./database/utc.js";
 export * from "./encryption/content-crypto.js";
 export * from "./encryption/content-encryption.js";
 export * from "./encryption/content-keys.js";
@@ -82,7 +83,7 @@ export type {
   DeliveryState,
   ResultRef,
 } from "./goals/outbox.js";
-export { deliveryWorkId, stageDeliveryIn } from "./goals/outbox.js";
+export { deliveryWorkId, matchesDeliveryResult, stageDeliveryIn } from "./goals/outbox.js";
 export type {
   Conflict,
   EventBinding,

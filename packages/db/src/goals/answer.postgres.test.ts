@@ -695,6 +695,38 @@ describePostgres("goal answer T5 (PostgreSQL)", () => {
     expect(await s.state()).toEqual(before);
   });
 
+  it.each([true, false])(
+    "ends the batch when the goal expires before the card (bound %s)",
+    async (bound) => {
+      const s = await fixture({ bound });
+      const { decision: _, ...pending } = s.command;
+      const endsAt = new Date(0);
+      await system.goal.update({ where: { id: pending.goalId }, data: { endsAt } });
+      const before = await s.state();
+      await expect(s.answer()).rejects.toMatchObject({ kind: "CONFLICT", code: "expired" });
+      expect(await s.state()).toEqual(before);
+      const expire = () =>
+        s.transaction((tx) => expireGoalAnswerIn(tx, session, pending, async () => endsAt));
+      const first = await expire();
+      expect(first).toMatchObject({
+        outcome: "expired",
+        resume: null,
+        receipt: { decision: "deny" },
+      });
+      const after = await s.state();
+      expect(after.goal?.phase).toBe("stopped");
+      expect(after.effects).toMatchObject(
+        bound ? [{ status: "denied", result: { expired: true } }] : [],
+      );
+      expect(after.actions).toMatchObject([{ state: "expired" }]);
+      expect(after.runs).toMatchObject([{ status: "cancelled" }]);
+      expect(after.batches).toMatchObject([{ state: "aborted" }]);
+      expect(after.backups).toEqual([]);
+      expect(await expire()).toEqual({ outcome: "resolved", resume: null, receipt: first.receipt });
+      expect(await s.state()).toEqual(after);
+    },
+  );
+
   it("expires the original card once and returns the persisted receipt on replay", async () => {
     const s = await fixture({ c24: true, bound: true });
     const pending = { ...s.command, commandId: randomUUID() };

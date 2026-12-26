@@ -165,6 +165,31 @@ type Checked = {
   readonly deliveries: readonly CheckedDelivery[];
 };
 
+function deliveryPayloadHash(artifactRef: string, version: string) {
+  return createHash("sha256")
+    .update(JSON.stringify(["goal-result", artifactRef, version]))
+    .digest("hex");
+}
+
+/** The persisted body reference is unversioned. Only its original frozen revision
+ * and recipient, bound by the outbox digest, can identify an earlier send. */
+export function matchesDeliveryResult(
+  request: unknown,
+  delivery: { recipientKey: string; bodyRef: string | null; payloadHash: string },
+) {
+  const { bodyRef, payloadHash, recipientKey } = delivery;
+  if (!bodyRef || !isRecord(request) || request.recipientKey !== recipientKey) return false;
+  const { attachment } = request;
+  if (typeof attachment !== "string" || !attachment.startsWith(bodyRef + "@")) return false;
+  const version = attachment.slice(bodyRef.length + 1);
+  return (
+    VERSION.test(version) &&
+    BigInt(version) <= MAX_VERSION &&
+    hasOnlyDeliveryInput(request, attachment) &&
+    deliveryPayloadHash(bodyRef, version) === payloadHash
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -335,9 +360,7 @@ export async function stageDeliveryIn(
     if (versionNumber > goal.resultVersion) throw new ResultNotReadyError();
     if (channels.includes("external") && actionId === null) throw new DeliveryNotApprovedError();
 
-    const payloadHash = createHash("sha256")
-      .update(JSON.stringify(["goal-result", artifactRef, version]))
-      .digest("hex");
+    const payloadHash = deliveryPayloadHash(artifactRef, version);
 
     // Every requested channel is checked before any row is written: one changed digest refuses
     // the whole staging, leaving the other channels untouched. A goal id rename carries its rows
@@ -347,8 +370,8 @@ export async function stageDeliveryIn(
     for (const entry of checked.deliveries) {
       const rows = await tx.$queryRaw<OutboxRow[]>`
         SELECT "goalId", "deliveryKey", "recipientKey", "channel", "generation", "grantEpoch",
-               "actionId", "bodyRef", "payloadHash", "notBefore", "state", "attempt",
-               "leaseUntil", "receiptRef"
+               "actionId", "bodyRef", "payloadHash", "notBefore" AT TIME ZONE 'UTC' AS "notBefore", "state", "attempt",
+               "leaseUntil" AT TIME ZONE 'UTC' AS "leaseUntil", "receiptRef"
         FROM "goal_outbox"
         WHERE "goalId" = ${goalId}
           AND "recipientKey" = ${recipientKey}
@@ -438,8 +461,8 @@ export async function stageDeliveryIn(
           ${artifactRef}, ${payloadHash}, clock_timestamp(), 'pending'
         )
         RETURNING "goalId", "deliveryKey", "recipientKey", "channel", "generation", "grantEpoch",
-                  "actionId", "bodyRef", "payloadHash", "notBefore", "state", "attempt",
-                  "leaseUntil", "receiptRef"
+                  "actionId", "bodyRef", "payloadHash", "notBefore" AT TIME ZONE 'UTC' AS "notBefore", "state", "attempt",
+                  "leaseUntil" AT TIME ZONE 'UTC' AS "leaseUntil", "receiptRef"
       `;
       rows.push({ code: "staged", workId: entry.workId, ...staged });
     }

@@ -57,7 +57,7 @@ export function createGoalToolResolver(
       "resolve the approved tool of the active goal attempt",
       () => prisma.$queryRaw<Approved[]>`
       SELECT a."goalId",a."batchId",a."actionId",a."effectId",a."grantEpoch" AS "policyVersion",
-             a."requestHash",a."connectionVersion",a."expiresAt",a."intentRef",
+             a."requestHash",a."connectionVersion",a."expiresAt" AT TIME ZONE 'UTC' AS "expiresAt",a."intentRef",
              e."idempotencyKey" AS "effectKey",e.request AS input
       FROM runs r
       JOIN attempts t ON t."runId"=r.id AND t.fence=r."leaseFence"
@@ -89,7 +89,7 @@ export function createGoalToolResolver(
             AND r.status='running' AND r."leaseFence"=${fence} AND r."leaseOwner"=${workerId}
             AND r."leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')
             AND g.phase IN ('ready','running')
-            AND (g."endsAt" IS NULL OR g."endsAt">clock_timestamp())
+            AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))
         `,
       );
       if (!active) return null;

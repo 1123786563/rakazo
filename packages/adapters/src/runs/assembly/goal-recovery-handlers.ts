@@ -241,10 +241,10 @@ export function goalRecoveryHandlers(
             (g."spaceId" = ${trial?.spaceId ?? null} AND g."policyRef" = 'read'))
           AND (${options?.spaceId ?? null}::text IS NULL OR g."spaceId" = ${options?.spaceId ?? null})
           AND g."phase" NOT IN ('paused','stopped')
-          AND (g."endsAt" IS NULL OR g."endsAt" > CURRENT_TIMESTAMP)
+          AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))
           AND (${after?.goalId ?? null}::text IS NULL OR
             (t."dueAt", t."goalId", t."timerId") >
-            (${after?.scheduledFor ?? null}::timestamptz, ${after?.goalId ?? null}::text, ${after?.timerId ?? null}::text))
+            (${after?.scheduledFor.toISOString() ?? null}::timestamptz, ${after?.goalId ?? null}::text, ${after?.timerId ?? null}::text))
         ORDER BY t."dueAt", t."goalId", t."timerId" LIMIT 1`,
     );
     if (disposed || ticket !== revision) return;

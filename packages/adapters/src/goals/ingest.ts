@@ -380,6 +380,7 @@ export function createResumeReplay(
         JOIN connections c ON c.id=s."bindingRef" AND c."spaceId"=g."spaceId"
           AND (c."userId" IS NULL OR c."userId"=g."ownerId") AND c.status='connected'
         WHERE g.id=${goalId} AND g."spaceId"=${spaceId} AND g."ownerId"=${userId}
+          AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))
           AND g.revision=${revision} AND g.phase IN ('idle','ready','running')
           AND s.enabled AND s.mode IN ('delta','snapshot')
         ORDER BY s."sourceId"`,
@@ -393,14 +394,16 @@ export function createResumeReplay(
           if (!(await lockGoalForWork(tx, goalId))) return;
           return runAsSystemInTransaction(tx, "recheck resumed page before catch-up", async () => {
             const [current] = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT g.id FROM goals g JOIN goal_sources s ON s."goalId"=g.id
+            WITH locked AS MATERIALIZED (
+            SELECT g.id,g."endsAt" FROM goals g JOIN goal_sources s ON s."goalId"=g.id
             JOIN connections c ON c.id=s."bindingRef" AND c."spaceId"=g."spaceId"
               AND (c."userId" IS NULL OR c."userId"=g."ownerId") AND c.status='connected'
             WHERE g.id=${goalId} AND g."spaceId"=${spaceId} AND g."ownerId"=${userId}
               AND g.revision=${revision} AND g.generation=${generation} AND g.phase IN ('idle','ready','running')
               AND s.enabled AND s."sourceId"=${sourceId} AND s."bindingRef"=${bindingRef}
               AND s.mode=${mode} AND s.epoch=${epoch}
-            FOR UPDATE OF g FOR SHARE OF c`;
+            FOR UPDATE OF g FOR SHARE OF c
+            ) SELECT id FROM locked WHERE "endsAt" IS NULL OR "endsAt" > (clock_timestamp() AT TIME ZONE 'UTC')`;
             if (!current) return;
             if (!response) {
               // Without permission to fetch a high-water mark, only the next position needs
