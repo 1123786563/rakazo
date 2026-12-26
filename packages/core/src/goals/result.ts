@@ -1,10 +1,20 @@
 import type { GoalView } from "@rakazo/contracts";
 
+type ReadBudget = {
+  readonly currency: string;
+  readonly cap: bigint;
+  readonly held: bigint;
+  readonly spent: bigint;
+  readonly unknownCount: number;
+};
+
 /**
  * What of a GoalView a result detail is built from: the stored result, how far its delivery is
  * known to have got, and the cost so far.
  */
-export type GoalResultView = Pick<GoalView, "latestResult" | "delivery" | "budget">;
+export type GoalResultView = Pick<GoalView, "latestResult" | "delivery"> & {
+  readonly budget: GoalView["budget"] | ReadBudget;
+};
 
 /**
  * What the server grants this viewer on the result. Reading it, opening its artifact and
@@ -36,22 +46,33 @@ export type GoalResultDisplay = {
   readonly actions: readonly GoalResultAction[];
 };
 
+export function goalResultState(delivery: GoalView["delivery"]): GoalResultState {
+  if (delivery === "accepted" || delivery === "confirmed") return delivery;
+  return delivery === "uncertain" ? "unknown" : "saved";
+}
+
 export function projectGoalResult(
   view: GoalResultView | null | undefined,
   access: GoalResultAccess | null | undefined,
 ): GoalResultDisplay | null {
   const result = view?.latestResult;
   if (!view || !result) return null;
-  const state: GoalResultState =
-    view.delivery === "accepted" || view.delivery === "confirmed"
-      ? view.delivery
-      : view.delivery === "uncertain"
-        ? "unknown"
-        : "saved";
+  const state = goalResultState(view.delivery);
   const actions: GoalResultAction[] = [];
   if (access?.canRead === true && result.artifactRef !== null)
     actions.push({ kind: "open", version: result.version, artifactRef: result.artifactRef });
   // An unknown send is checked against the channel; it is never resent blindly.
   if (state === "unknown") actions.push({ kind: "verify", version: result.version });
-  return { version: result.version, title: result.title, state, cost: view.budget, actions };
+  const { budget } = view;
+  const cost =
+    "currency" in budget
+      ? {
+          unit: budget.currency,
+          cap: budget.cap.toString(),
+          held: budget.held.toString(),
+          spent: budget.spent.toString(),
+          unknownCalls: budget.unknownCount,
+        }
+      : budget;
+  return { version: result.version, title: result.title, state, cost, actions };
 }

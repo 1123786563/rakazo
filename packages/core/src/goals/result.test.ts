@@ -122,3 +122,32 @@ describe("goal result display", () => {
     expect(display?.cost.unknownCalls).toBe(3);
   });
 });
+
+it("projects scoped budget micros exactly without exposing internal payer counters", () => {
+  const read = {
+    currency: "USD",
+    startsAt: "2026-12-27T00:00:00.123456Z",
+    cap: 9007199254740995n,
+    held: 4n,
+    spent: 9007199254740993n,
+    unknownCount: 1,
+    available: -2n,
+    settledUpper: 9007199254740992n,
+    estimateDifference: 1n,
+    excludedCalls: 1,
+  };
+  const display = projectGoalResult(view({ budget: read, delivery: "uncertain" }), revoked);
+  expect(display).toEqual({
+    version: "2",
+    title: "报价对比",
+    state: "unknown",
+    cost: {
+      unit: "USD",
+      cap: "9007199254740995",
+      held: "4",
+      spent: "9007199254740993",
+      unknownCalls: 1,
+    },
+    actions: [{ kind: "verify", version: "2" }],
+  });
+});
