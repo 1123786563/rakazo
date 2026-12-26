@@ -138,7 +138,7 @@ export function createGoalBudgetService(db: PrismaClient) {
           throw new UsageAttributionMismatchError();
         }
         const { startsAt, endsAt, capMicros, currency } = window;
-        const start = startsAt.toISOString();
+        const start = startsAt.toISOString().replace(/Z$/, "000Z");
         const end = endsAt.toISOString();
         const commandKey = `budget-denied:${callId}`;
         const inputHash = createHash("sha256")
@@ -185,9 +185,20 @@ export function createGoalBudgetService(db: PrismaClient) {
         if (existing && !existing.matches) throw new ReservationConflictError();
         if (!existing)
           await openBudgetWindowIn(tx, goalId, { startsAt, endsAt, capMicros }, currency);
+        const [before] = await tx.$queryRaw<[{ t: string }]>`
+          SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS t
+        `;
         const reserve = await reserveIn(tx, goalId, callId, payerRef, upperMicros, priceVersion);
         if (reserve.code === "blocked") {
           if (reserve.reason === "no_window") return reserve;
+          // Bracket D08's decision so crossing a window boundary cannot journal a denial.
+          const [after] = await tx.$queryRaw<[{ covered: boolean }]>`
+            SELECT "startsAt" <= ${before.t}::timestamptz
+              AND clock_timestamp() < "endsAt" AS covered
+            FROM "goal_budget_windows"
+            WHERE "goalId" = ${goalId} AND "startsAt" = ${start}::timestamptz
+          `;
+          if (!after?.covered) throw new ReservationConflictError();
           await runAsSystemInTransaction(tx, "append a goal budget denial", () =>
             tx.goalJournal.create({
               data: {
@@ -204,8 +215,7 @@ export function createGoalBudgetService(db: PrismaClient) {
           );
           return denied;
         }
-        if (Date.parse(reserve.startsAt) !== startsAt.getTime())
-          throw new ReservationConflictError();
+        if (reserve.startsAt !== start) throw new ReservationConflictError();
         await recordUsageIn(tx, callId, input);
         if (reserve.replayed) return { ...reserve, replayed: true as const };
         return {
