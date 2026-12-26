@@ -4,6 +4,9 @@ const MAX_WORK_ID_CHARS = 192;
 const GENERATION = /^[1-9][0-9]{0,18}$/;
 const MAX_GENERATION = 9223372036854775807n;
 
+/** A staged delivery has one attempt timeout and a margin before recovery. */
+export const GOAL_DELIVERY_PROTECTION = { timeoutSeconds: 300, marginSeconds: 30 } as const;
+
 export type GoalJobStage = "timer" | "attempt" | "delivery";
 
 /** What a scheduled goal job may carry: identifiers and versions, never content, routes or queues. */

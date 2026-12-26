@@ -216,6 +216,7 @@ export type FinalizeRunInput = FinalizeRunBase &
       }
     | {
         outcome: "failed";
+        goalSetupFailed?: true;
         error: string;
         retryable?: boolean;
         /** Reply text the user saw streaming before the failure, kept as a bot message. */
@@ -857,9 +858,8 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
-    // Close the batch while the run still holds its lease. Both changes commit together.
     const closedGoal = await finishGoalBatchAtRunEnd(tx, input, writableRun);
-
+    if (closedGoal === "lost") return null;
     const now = new Date();
     const { spaceId, threadId, botId } = input;
     const scope = { spaceId, threadId, botId };

@@ -712,6 +712,22 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       await expectPublished(staged);
     });
 
+    it.each(["aborted", "closed", "expired"])(
+      "keeps the thread untouched for an %s goal batch",
+      async (state) => {
+        const staged = await stageThread("stale-" + state);
+        if (state === "expired")
+          await system.goal.update({ where: { id: staged.goalId }, data: { endsAt: new Date(0) } });
+        else
+          await system.goalBatch.update({ where: { runId: staged.batch.runId }, data: { state } });
+        await expect(
+          finishThread({ ...inputFor(staged), goalReceipt: resultReceipt }),
+        ).rejects.toBeInstanceOf(StaleCheckpointError);
+        expect(await terminalEvents(staged.batch.runId)).toEqual([]);
+        expect(await storedCheckpoints(staged.goalId)).toEqual([]);
+      },
+    );
+
     it("rejects a paused goal without committing any terminal writes", async () => {
       const staged = await stageThread("t6-paused");
       await system.goal.update({ where: { id: staged.goalId }, data: { phase: "paused" } });

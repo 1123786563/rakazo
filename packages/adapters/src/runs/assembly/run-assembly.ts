@@ -476,7 +476,7 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
   );
   const input = singleReadInput(rows);
   // The batch lost its one readable binding, or its goal's authorization, after the claim.
-  if (!input) return handBackGoalRun(hold);
+  if (!input || (goalTrial.quoteKeys && rows.length !== 1)) return handBackGoalRun(hold);
   if (!lease.valid) return;
   const { goalId, batchId, generation, sourceId, bindingRef, epoch, seq } = input;
   const stepKey = `read:${seq}`;
@@ -532,7 +532,17 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
       });
     }
     if (!result || !lease.valid || signal.aborted) return;
-    if (result.kind === "draft") {
+    if (result.kind === "draft" || result.kind === "unchanged") {
+      const evidence =
+        result.kind === "draft"
+          ? { goalReceipt: { stepKey: result.stepKey, ...result.reference } }
+          : {
+              unchangedQuote: {
+                seq,
+                grantEpoch: input.grantEpoch,
+                keys: await prepareQuoteSnapshotKeys(deps.prisma, spaceId, "read"),
+              },
+            };
       const backups = createGoalBackups(deps.jobs);
       const handoff = createHandoff(deps.jobs);
       let nextRunId: string | undefined;
@@ -547,7 +557,7 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
         leaseFence: fence,
         outcome: "completed",
         blocks: [],
-        goalReceipt: { stepKey: result.stepKey, ...result.reference },
+        ...evidence,
         onGoalClosedIn: (tx: Prisma.TransactionClient, closed: ClosedBatch) =>
           runAsSystemInTransaction(tx, "confirm the goal read and hand off", async () => {
             nextRunId = undefined;
@@ -571,6 +581,11 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
               )
             )
               throw new GoalReadAuthorizationLost();
+            if (evidence.goalReceipt)
+              await tx.goal.update({
+                where: { id: goalId },
+                data: { revision: { increment: 1n } },
+              });
             await backups.releaseIn(tx, "attempt", runId, String(generation));
             nextRunId = await handoff.closeAndHandoffIn(tx, closed);
           }),
@@ -580,9 +595,7 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
       if (nextRunId) await wakeRun(deps.jobs, nextRunId);
       return;
     }
-    throw new GoalReadRefusedError(
-      result.kind === "wait" ? `${result.kind}: ${result.reason}` : result.kind,
-    );
+    throw new GoalReadRefusedError(`${result.kind}: ${result.reason}`);
   } catch (error) {
     if (lostToAnotherAttempt(error)) return;
     // The authorization went away while the read ran. The whole completion rolled back; the run

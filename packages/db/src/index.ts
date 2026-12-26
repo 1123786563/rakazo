@@ -69,7 +69,7 @@ export { createGoalBudgetService } from "./goals/budget-service.js";
 export type { BudgetView, BudgetViewScope, BudgetViewWindow } from "./goals/budget-view.js";
 export { readBudgetView } from "./goals/budget-view.js";
 export type { CheckpointBatch, StepReceipt } from "./goals/checkpoint.js";
-export { CheckpointLeaseLostError, checkpointIn } from "./goals/checkpoint.js";
+export { CheckpointLeaseLostError, checkpointIn, lockGoalAttemptIn } from "./goals/checkpoint.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
 export { advanceCursorIn } from "./goals/cursor.js";
 export { createGoalDb } from "./goals/index.js";

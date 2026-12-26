@@ -145,10 +145,9 @@ export async function lockGoalForWork(
  * Under the goal row the call reads the goal again and answers `noWork`, writing nothing, when
  * the caller names another generation, a batch is open, the goal is not idle, the Space takes no
  * work, or the member, chat or bot the goal is bound to is gone. A goal that is gone by then is
- * not found. Otherwise the events that may run are the inbox's `ready` and `gap` rows of the
+ * not found. Otherwise the events that may run are the ready rows of the
  * goal's live bindings: a source that is off or
- * was bound again neither runs nor blocks. `selectBatch` picks from them, for the generation
- * named, in arrival order, stopping a source at its gap, within `BATCH_EVENT_LIMIT`. Nothing
+ * was bound again neither runs nor blocks. A gap holds back later versions of its source. Nothing
  * picked is `noWork` as well; otherwise the Task, the Run, the batch and the binding of exactly
  * the picked arrival numbers are written together, and the goal passes from idle to ready.
  *
@@ -175,9 +174,15 @@ export async function openBatchIn(
     if (!chatId) return noWork("unauthorized");
 
     const [goal] = await tx.$queryRaw<
-      Array<{ spaceId: string; ownerId: string; phase: string; generation: bigint }>
+      Array<{
+        spaceId: string;
+        ownerId: string;
+        phase: string;
+        generation: bigint;
+        endsAt: Date | null;
+      }>
     >`
-      SELECT "spaceId", "ownerId", "phase", "generation"
+      SELECT "spaceId", "ownerId", "phase", "generation", "endsAt"
       FROM "goals" WHERE "id" = ${id} FOR UPDATE
     `;
     if (!goal) throw new IsolationError();
@@ -194,24 +199,45 @@ export async function openBatchIn(
     if (open) return noWork("batch_open");
     if (goal.phase !== "idle") return noWork("not_idle");
 
-    const waiting = await tx.$queryRaw<
-      Array<{ seq: bigint; sourceId: string; generation: bigint; state: string }>
-    >`
-      SELECT i."seq", i."sourceId", i."generation", i."state"
-      FROM "goal_inbox" i
-      JOIN "goal_sources" s
-        ON s."goalId" = i."goalId" AND s."sourceId" = i."sourceId"
-      WHERE i."goalId" = ${id} AND i."state" IN ('ready', 'gap')
-        AND s."enabled" AND s."epoch" = i."epoch"
+    if (goal.endsAt) {
+      const [{ now }] = await tx.$queryRaw<
+        [{ now: Date }]
+      >`SELECT clock_timestamp() AT TIME ZONE 'UTC' AS now`;
+      if (goal.endsAt <= now) return noWork("unauthorized");
+    }
+
+    // A delta is eligible only once every earlier version is available. Its place across
+    // streams is the arrival of the last prerequisite, with version order breaking ties.
+    // Bound the rows returned even when a single source has a large backlog.
+    const waiting = await tx.$queryRaw<Array<{ seq: bigint; sourceId: string; quote: boolean }>>`
+      WITH positions AS (
+        SELECT i.seq, i."sourceId", i.state,
+               CASE WHEN s.mode='delta' THEN coalesce(i."sourceVersion",i.seq) ELSE i.seq END AS position
+        FROM goal_inbox i
+        JOIN goal_sources s ON s."goalId"=i."goalId" AND s."sourceId"=i."sourceId"
+          AND s.enabled AND s.epoch=i.epoch
+        WHERE i."goalId"=${id} AND i.generation=${current} AND i.state IN ('ready','gap')
+      ), streams AS (
+        SELECT *, bool_or(state='gap') OVER source AS blocked, max(seq) OVER source AS available
+        FROM positions WINDOW source AS (PARTITION BY "sourceId" ORDER BY position,seq)
+      ), prefix AS (
+        SELECT * FROM streams WHERE NOT blocked
+        ORDER BY available,position,seq LIMIT ${BATCH_EVENT_LIMIT}
+      )
+      SELECT p.seq,p."sourceId",q.seq IS NOT NULL AS quote
+      FROM prefix p LEFT JOIN goal_inbox_quote_snapshots q ON q."goalId"=${id} AND q.seq=p.seq
+      ORDER BY p.available,p.position,p.seq
     `;
-    // Every row left is of a live binding, so each is authorized; the selector drops the ones
-    // of another generation and those behind a gap of their source.
+    // A private quote has one receipt. Leave all later inputs for the handoff and
+    // return arrival numbers in the same canonical order as any other batch.
+    const quote = waiting.findIndex((row) => row.quote);
+    const prefix = quote < 0 ? waiting : waiting.slice(0, Math.max(1, quote));
     const { selected } = selectBatch(
-      waiting.map((row) => ({
+      prefix.map((row) => ({
         seq: row.seq.toString(),
         source: row.sourceId,
-        generation: row.generation.toString(),
-        state: row.state,
+        generation,
+        state: "ready",
         authorized: true,
       })),
       generation,

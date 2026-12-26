@@ -6,7 +6,7 @@ import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import { setSpacePaused } from "../spaces/space-pause.js";
+import { cancelPausedSpaceRuns, setSpacePaused } from "../spaces/space-pause.js";
 import type { OpenBatch, OpenBatchResult } from "./open-batch.js";
 import { BATCH_EVENT_LIMIT, lockGoalForWork, openBatchIn } from "./open-batch.js";
 import type { EventBinding, ReceiveResult, SourceEnvelope } from "./receive.js";
@@ -481,6 +481,72 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     expect(state.runs).toHaveLength(1);
     expect(state.tasks).toHaveLength(1);
   });
+
+  it("takes the oldest missing delta before later arrivals, within the batch bound", async () => {
+    const { id } = await addGoal(await member("reverse"), "reverse");
+    await addSource(id, "feed", { mode: "delta" });
+    const last = BigInt(BATCH_EVENT_LIMIT + 1);
+    await stored(id, [
+      { seq: 1n, sourceId: "feed", state: "gap", sourceVersion: last + 2n },
+      ...Array.from({ length: Number(last) }, (_, i) => ({
+        seq: BigInt(i + 2),
+        sourceId: "feed",
+        sourceVersion: last - BigInt(i),
+      })),
+    ]);
+    expect(batchOf(await open(id)).events).toEqual(
+      Array.from({ length: BATCH_EVENT_LIMIT }, (_, i) => BigInt(i + 3)),
+    );
+  });
+
+  it.each(["pause", "space", "source"] as const)(
+    "retires an open batch on %s without replaying its input",
+    async (mode) => {
+      const who = await member("retire-" + mode);
+      const { id: goalId } = await addGoal(who, "retire-" + mode);
+      await addSource(goalId);
+      const binding = bindingOf(goalId);
+      await deliver(binding, envelopeOf(binding, { eventKey: "prior" }));
+      const { runId, batchId } = batchOf(await open(goalId));
+      const scope = { spaceId: space, userId: who.userId };
+      const { goals } = root.createGoalDb(prisma);
+      const current = () => system.goal.findUniqueOrThrow({ where: { id: goalId } });
+      const command = async () => ({
+        goalId,
+        expectedRevision: (await current()).revision,
+        commandId: randomUUID(),
+      });
+      if (mode === "space") {
+        await setSpacePaused(system, space, true);
+        try {
+          await cancelPausedSpaceRuns(system, { notify: async () => {} }, space, runId);
+        } finally {
+          await setSpacePaused(system, space, false);
+        }
+      } else if (mode === "source") {
+        await goals.revise(scope, { ...(await command()), patch: { sourceSelections: [] } });
+      } else {
+        await goals.command(scope, { ...(await command()), op: "pause" });
+        await goals.command(scope, { ...(await command()), op: "resume" });
+      }
+      const updated = await current();
+      expect(updated.phase).toBe("idle");
+      expect(await system.run.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+        status: "cancelled",
+      });
+      expect(await system.goalBatch.findUniqueOrThrow({ where: { runId } })).toMatchObject({
+        state: "aborted",
+      });
+      expect(await system.goalInbox.findFirstOrThrow({ where: { goalId } })).toMatchObject({
+        state: "held",
+        batchId,
+      });
+      if (mode !== "source") {
+        await deliver(binding, envelopeOf(binding, { eventKey: "after" }));
+        expect(batchOf(await open(goalId, String(updated.generation))).events).toEqual([2n]);
+      }
+    },
+  );
 
   it("selects the ready events of the current generation and binding in arrival order, stops a source at its gap and leaves the rest", async () => {
     const ada = await member("select");

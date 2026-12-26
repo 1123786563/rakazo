@@ -897,6 +897,27 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     expect(scheduled(outcome, again)).toBe(0);
   });
 
+  it.each(["sending", "uncertain"])(
+    "holds a resume while an external delivery is %s even if the action is still approved",
+    async (state) => {
+      const goalId = await scene(ada, "outbound-" + state, { phase: "paused", uncertain: 0 });
+      await addActions(goalId, ["approved"]);
+      await addDeliveries(goalId, [
+        {
+          deliveryKey: "outbound",
+          channel: "external",
+          actionId: "a1",
+          state,
+          attempt: 1n,
+          leaseUntil: state === "sending" ? new Date("2040-01-01T00:00:00Z") : null,
+        },
+      ]);
+      const before = await deliveriesOf(goalId);
+      expect(await send(ada, resumeCommand(goalId, randomUUID(), 2n))).toEqual(reviewed);
+      expect(await deliveriesOf(goalId)).toEqual(before);
+    },
+  );
+
   it("resumes past actions whose outcome is known, and holds the resume while one is still being sent", async () => {
     // Waiting on its card, approved but not sent, refused, past its deadline, withdrawn,
     // confirmed, and known not to have happened.

@@ -22,6 +22,7 @@ import type { Bot, Prisma, PrismaClient } from "@rakazo/db";
 import {
   appendEventInTransaction,
   databaseOutage,
+  lockGoalAttemptIn,
   retryWhileDatabaseUnavailable,
   spaceTakesWork,
   THREAD_LOCK_TRANSACTION_OPTIONS,
@@ -177,6 +178,7 @@ export async function failRunBeforeTurn(
     leaseOwner: lease.workerId,
     leaseFence: lease.fence,
     outcome: "failed",
+    ...(run.trigger === "goal" && { goalSetupFailed: true }),
     error: message,
     // Nothing has run yet, so the reply can start afresh once the sign-in is renewed.
     retryable:
@@ -236,53 +238,50 @@ export async function enqueueSteeringContinuation(
  */
 export async function renewRunLease(
   deps: ExecutorDeps,
-  runId: string,
+  run: string | { id: string; trigger: string },
   workerId: string,
   fence: number,
   leaseSeconds: number = GOAL_RUN_LEASE_SECONDS,
   marginSeconds: number = GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
 ): Promise<boolean> {
-  const result = await deps.prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "runs"
-      WHERE "id" = ${runId} AND "status" = 'running'
-        AND "leaseOwner" = ${workerId} AND "leaseFence" = ${fence}
-      FOR UPDATE
-    `;
-    if (locked.length !== 1) {
-      const goal = await tx.goalBatch.findUnique({ where: { runId }, select: { batchId: true } });
-      return { renewed: false, goal: !!goal };
-    }
-    // The row is locked: the database clock is read now, so a renewal that waited for the lock
-    // still lasts its whole length.
-    const [clock] = await tx.$queryRaw<Array<{ base: string }>>`
-      SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "base"
-    `;
-    const base = new Date(clock!.base);
-    const renewed = await tx.run.updateMany({
+  const runId = typeof run === "string" ? run : run.id;
+  const source =
+    typeof run === "string"
+      ? await deps.prisma.run.findUnique({ where: { id: runId }, select: { trigger: true } })
+      : run;
+  if (!source) return false;
+  if (source.trigger !== "goal") {
+    const renewed = await deps.prisma.run.updateMany({
+      where: {
+        id: runId,
+        trigger: { not: "goal" },
+        status: "running",
+        leaseOwner: workerId,
+        leaseFence: fence,
+      },
+      data: { leaseExpiresAt: new Date(Date.now() + leaseSeconds * 1000) },
+    });
+    return renewed.count === 1;
+  }
+  const renewed = await deps.prisma.$transaction(async (tx) => {
+    const attempt = await lockGoalAttemptIn(tx, runId, workerId, fence);
+    if (!attempt) return false;
+    await tx.run.update({
       where: { id: runId },
-      data: { leaseExpiresAt: new Date(base.getTime() + leaseSeconds * 1000) },
+      data: { leaseExpiresAt: new Date(attempt.now.getTime() + leaseSeconds * 1000) },
     });
-    const batch = await tx.goalBatch.findUnique({
-      where: { runId },
-      select: { generation: true },
-    });
-    if (renewed.count !== 1) return { renewed: false, goal: !!batch };
-    // A run of no goal batch has no backup to move.
-    if (batch) {
-      await createGoalBackups(deps.jobs, () => base).coverIn(
-        tx,
-        "attempt",
-        runId,
-        batch.generation.toString(),
-        leaseSeconds,
-        marginSeconds,
-      );
-    }
-    return { renewed: true, goal: !!batch };
+    await createGoalBackups(deps.jobs, () => attempt.now).coverIn(
+      tx,
+      "attempt",
+      runId,
+      attempt.generation.toString(),
+      leaseSeconds,
+      marginSeconds,
+    );
+    return true;
   }, THREAD_LOCK_TRANSACTION_OPTIONS);
-  if (result.goal) observeGoalRuntime("write", 1, result.renewed ? "applied" : "stale");
-  return result.renewed;
+  observeGoalRuntime("write", 1, renewed ? "applied" : "stale");
+  return renewed;
 }
 
 /** Consecutive setup failures, including this one, after which a run fails instead of retrying. */
@@ -401,7 +400,7 @@ function computerRunRequeueData(
 }
 
 export async function writeComputerRunRequeue(
-  deps: ExecutorDeps,
+  deps: { prisma: Pick<Prisma.TransactionClient, "run"> },
   runId: string,
   workerId: string,
   fence: number,
@@ -817,32 +816,50 @@ export async function retryRunSetup(
     ? providerOutageRetryDelay(priorFailures)
     : computerRetryDelay(fence);
   // One instant for the run and its wake-up job, so neither runs before the other.
-  const retryAt = new Date(Date.now() + retryDelay);
-  const released = await whileDatabaseDown("run requeue", () =>
+  const requeue = (tx: Pick<Prisma.TransactionClient, "run">, at: Date) =>
     writeComputerRunRequeue(
-      deps,
+      { prisma: tx },
       runId,
       workerId,
       fence,
       resumeCheckpoint,
       heldForTakeover,
       retryForever ? null : "Run setup failed; retrying",
-      retryAt,
-    ),
-  );
-  if (released) {
-    await whileDatabaseDown("run requeue", () =>
-      deps.prisma.attempt.update({
-        where: { id: attempt.id },
-        data: {
-          status: "setup_failed",
-          error: retryForever
-            ? null
-            : truncatePlainText(setupMessage, RUN_SETUP_FAILURE_REASON_MAX),
-          finishedAt: new Date(),
-        },
-      }),
+      at,
     );
+  const failed = (tx: Pick<Prisma.TransactionClient, "attempt">, finishedAt: Date) =>
+    tx.attempt.update({
+      where: { id: attempt.id },
+      data: {
+        status: "setup_failed",
+        error: retryForever ? null : truncatePlainText(setupMessage, RUN_SETUP_FAILURE_REASON_MAX),
+        finishedAt,
+      },
+    });
+  const retryAt = await whileDatabaseDown("run requeue", async () => {
+    if (run.trigger !== "goal") {
+      const at = new Date(Date.now() + retryDelay);
+      if (!(await requeue(deps.prisma, at))) return null;
+      return at;
+    }
+    return deps.prisma.$transaction(async (tx) => {
+      const live = await lockGoalAttemptIn(tx, runId, workerId, fence);
+      if (!live) return null;
+      const at = new Date(live.now.getTime() + retryDelay);
+      if (!(await requeue(tx, at))) return null;
+      await failed(tx, live.now);
+      await createGoalBackups(deps.jobs, () => at).dueNowIn(
+        tx,
+        "attempt",
+        runId,
+        String(live.generation),
+      );
+      return at;
+    }, THREAD_LOCK_TRANSACTION_OPTIONS);
+  });
+  if (retryAt) {
+    if (run.trigger !== "goal")
+      await whileDatabaseDown("run requeue", () => failed(deps.prisma, new Date()));
     if (retryForever || dispatchHandedOff) {
       await wakeRun(deps.jobs, runId, { at: retryAt });
       return;

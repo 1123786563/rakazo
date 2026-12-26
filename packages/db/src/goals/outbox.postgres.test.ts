@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { goalJobKey } from "@rakazo/adapter-kit";
 import { deliveryKey } from "@rakazo/core";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
@@ -659,6 +660,20 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       { channel: "external", actionId: "send-finished", bodyRef: artifactId },
       { channel: "inbox", actionId: null, bodyRef: artifactId },
     ]);
+    const keys = (await stored(goalId)).map(
+      (row) =>
+        goalJobKey({
+          stage: "delivery",
+          workId: deliveryWorkId(goalId, row.deliveryKey),
+          generation: String(row.generation),
+        }).key,
+    );
+    const covered = await system.$queryRaw<Array<{ key: string }>>`
+      SELECT j.key FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id=j.task_id
+      WHERE t.identifier='goal.recover' AND j.key=ANY(${keys}::text[]) AND j.job_queue_id IS NULL
+        AND j.locked_at IS NULL AND j.attempts<j.max_attempts AND isfinite(j.run_at)
+    `;
+    expect(covered.map((job) => job.key).sort()).toEqual(keys.sort());
     expect(await system.goalCheckpoint.findMany({ where: { goalId } })).toMatchObject([
       { stepKey: "result@1", progress: { artifactRef: artifactId, digest: hash } },
     ]);

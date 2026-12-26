@@ -329,7 +329,7 @@ export async function archiveBot(
         status: { in: [...ACTIVE_RUN_STATUSES] },
         ...(options?.keepRunId ? { id: { not: options.keepRunId } } : {}),
       },
-      select: { id: true, taskId: true, userId: true, spaceId: true },
+      select: { id: true, taskId: true, trigger: true, userId: true, spaceId: true },
     }),
     // Members' private routines are hidden from whoever archives the bot, but stop with it too.
     runAsSystem("bot archive routines", () =>
@@ -451,7 +451,7 @@ export async function destroyBot(
     }),
     deps.prisma.run.findMany({
       where: { botId: bot.id, status: { in: [...ACTIVE_RUN_STATUSES] } },
-      select: { id: true, taskId: true, userId: true, spaceId: true },
+      select: { id: true, taskId: true, trigger: true, userId: true, spaceId: true },
     }),
     // Members' private routines are hidden from whoever removes the bot; their wakeups go too.
     runAsSystem("bot removal routines", () =>
@@ -768,6 +768,7 @@ async function detachBotFromGroups(tx: Prisma.TransactionClient, botId: string) 
         select: {
           id: true,
           taskId: true,
+          trigger: true,
           userId: true,
           spaceId: true,
           botId: true,

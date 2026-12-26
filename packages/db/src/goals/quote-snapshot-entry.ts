@@ -496,3 +496,42 @@ export async function provePreviousQuoteIn(
   }
   return wait;
 }
+
+/** Confirm an unchanged quote from its sealed input and the preceding published draft.
+ * An unchanged read has no new receipt of its own. */
+export async function unchangedQuoteIn(
+  keys: QuoteSnapshotKeys,
+  tx: Prisma.TransactionClient,
+  claim: QuoteClaim,
+) {
+  const proof = await provePreviousQuoteIn(keys, tx, claim);
+  if (proof.kind !== "proved") return false;
+  const { anchor } = proof;
+  const result = await withHeldQuotes(tx, claim, false, async ([row], live) => {
+    if (!row || anchor.version !== row.checkpointVersion) return false;
+    const current = openHeldQuote(keys, row);
+    if (current.kind !== "quote") return false;
+    const digest = createHash("sha256")
+      .update(JSON.stringify([claim.goalId, anchor.stepKey, current.quoteMicros]))
+      .digest("hex");
+    if (digest !== anchor.digest) return false;
+    // Drafts are immutable. Only a matching published receipt may justify an unchanged read.
+    const draft = await tx.goalPrivateDraft.findUnique({
+      where: {
+        ref: anchor.artifactRef,
+        goalId: claim.goalId,
+        stepKey: anchor.stepKey,
+        grantEpoch: claim.grantEpoch,
+      },
+      select: { contentCiphertext: true },
+    });
+    return (
+      !!draft &&
+      !!preparedKeys
+        .get(keys)
+        ?.verifyDraft(row, anchor, claim.grantEpoch, draft.contentCiphertext) &&
+      (await live())
+    );
+  });
+  return result === true;
+}

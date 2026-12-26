@@ -1,4 +1,5 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
+import { GOAL_DELIVERY_PROTECTION } from "@rakazo/adapter-kit";
 import type {
   ActionRef,
   ClosedBatch,
@@ -14,9 +15,6 @@ import {
   stageDeliveryIn,
 } from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
-
-const DELIVERY_TIMEOUT_SECONDS = 300;
-const DELIVERY_MARGIN_SECONDS = 30;
 
 interface FinishResult {
   readonly closed: ClosedBatch;
@@ -124,8 +122,8 @@ export function createHandoff(
             "delivery",
             row.workId,
             row.generation.toString(),
-            DELIVERY_TIMEOUT_SECONDS,
-            DELIVERY_MARGIN_SECONDS,
+            GOAL_DELIVERY_PROTECTION.timeoutSeconds,
+            GOAL_DELIVERY_PROTECTION.marginSeconds,
           );
         }
       }
