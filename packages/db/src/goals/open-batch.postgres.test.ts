@@ -321,6 +321,10 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     await addSource(goalId);
     const binding = bindingOf(goalId);
     await deliver(binding, envelopeOf(binding));
+    // Another goal of the same member, with a ready event of the same arrival number.
+    const other = (await addGoal(ada, "first-other")).id;
+    await addSource(other);
+    await stored(other, [{ seq: 1n, sourceId: "feed" }]);
 
     const batch = batchOf(await open(goalId));
     expect(batch.batchId).toBe(batch.runId);
@@ -355,6 +359,12 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
       goal: { phase: "ready", generation: 1n },
     });
     expect(batch).toMatchObject({ code: "batch", generation: 1n, events: [1n] });
+    // The other goal's event is not the batch's.
+    expect(await stateOf(ada, other)).toMatchObject({
+      batches: [],
+      inbox: [{ seq: 1n, state: "ready", batchId: null }],
+      goal: { phase: "idle" },
+    });
 
     // An event that arrives while the batch is open is stored ready and bound to nothing: the
     // open batch holds the continuation, so nothing else is opened for it.
@@ -714,6 +724,17 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
       after: own,
     });
     expect((await stateOf(ada, goalId)).goal.phase).toBe("ready");
+
+    // A caller that has no context of its own gets the work done all the same.
+    const bare = await member("context-free");
+    const bareGoal = (await addGoal(bare, "context-free")).id;
+    await addSource(bareGoal);
+    await stored(bareGoal, [{ seq: 1n, sourceId: "feed" }]);
+    expect(await prisma.$transaction((tx) => lockGoalForWork(tx, bareGoal))).toBe(bare.threadId);
+    expect(await prisma.$transaction((tx) => openBatchIn(tx, bareGoal, "1"))).toMatchObject({
+      code: "batch",
+      events: [1n],
+    });
   });
 
   it("refuses a missing goal and a malformed generation", async () => {
