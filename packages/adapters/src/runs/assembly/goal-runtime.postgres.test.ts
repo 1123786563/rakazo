@@ -856,75 +856,95 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(await jobCount(opened.backupKey)).toBe(0);
     });
 
-    it("does not claim a batch whose events come from two bindings", async () => {
-      const { spaceId, userId, goalId, sourceId, bindingRef } = await timerFixture();
-      const secondSource = randomUUID();
-      await db.goalSource.create({
-        data: { goalId, sourceId: secondSource, bindingRef, mode: "append" },
-      });
-      await db.goalInbox.createMany({
-        data: [
-          {
-            goalId,
-            seq: 1n,
-            sourceId,
-            epoch: 1n,
-            generation: 7n,
-            eventKey: "k1",
-            kind: "change",
-            payloadHash: "h1",
-            state: "ready",
+    it.each(["both bindings connected", "one binding disconnected"])(
+      "does not claim a batch whose events come from two bindings with %s",
+      async (mode) => {
+        const { spaceId, userId, goalId, sourceId } = await timerFixture();
+        const secondSource = randomUUID();
+        const { id: secondBinding } = await db.connection.create({
+          data: {
+            spaceId,
+            userId,
+            connectorId: "mail",
+            provider: "imap",
+            displayName: "Second inbox",
+            status: "connected",
           },
-          {
-            goalId,
-            seq: 2n,
-            sourceId: secondSource,
-            epoch: 1n,
-            generation: 7n,
-            eventKey: "k2",
-            kind: "change",
-            payloadHash: "h2",
-            state: "ready",
-          },
-        ],
-      });
-      const opened = await runAsSystem("open a mixed goal batch", () =>
-        db.$transaction((tx) =>
-          createStartBatch(jobs).startBatchIn(tx, {
-            goalId,
-            eventKey: "k1",
-            generation: "7",
-            stage: "attempt",
+        });
+        await db.goalSource.create({
+          data: { goalId, sourceId: secondSource, bindingRef: secondBinding, mode: "append" },
+        });
+        await db.goalInbox.createMany({
+          data: [
+            {
+              goalId,
+              seq: 1n,
+              sourceId,
+              epoch: 1n,
+              generation: 7n,
+              eventKey: "k1",
+              kind: "change",
+              payloadHash: "h1",
+              state: "ready",
+            },
+            {
+              goalId,
+              seq: 2n,
+              sourceId: secondSource,
+              epoch: 1n,
+              generation: 7n,
+              eventKey: "k2",
+              kind: "change",
+              payloadHash: "h2",
+              state: "ready",
+            },
+          ],
+        });
+        const opened = await runAsSystem("open a mixed goal batch", () =>
+          db.$transaction((tx) =>
+            createStartBatch(jobs).startBatchIn(tx, {
+              goalId,
+              eventKey: "k1",
+              generation: "7",
+              stage: "attempt",
+            }),
+          ),
+        );
+        if (!("runId" in opened)) throw new Error("A mixed goal batch must open");
+        if (mode === "one binding disconnected") {
+          await db.connection.update({
+            where: { id: secondBinding },
+            data: { status: "disconnected" },
+          });
+        }
+        const backup = goalJobKey({ stage: "attempt", workId: opened.runId, generation: "7" });
+        expect(backup.key).toBe(opened.backupKey);
+        const options = trial(spaceId);
+        const underTest = host(worker, options);
+        expect(await inspect.goalBatch.count({ where: { goalId } })).toBe(1);
+        await runAsTenant({ spaceId, userId }, () =>
+          underTest.runtime.executor.continueRun(opened.runId, "probe-worker"),
+        );
+        await underTest.runtime.goal!.startAttempt({
+          runId: opened.runId,
+          batchId: opened.runId,
+          generation: "7",
+          backupKey: backup.key,
+        });
+        await expect(underTest.recover(backup.payload)).rejects.toBeInstanceOf(RetryJobLaterError);
+        expect(
+          await inspect.run.findUniqueOrThrow({
+            where: { id: opened.runId },
+            include: { attempts: true },
           }),
-        ),
-      );
-      if (!("runId" in opened)) throw new Error("A mixed goal batch must open");
-      const backup = goalJobKey({ stage: "attempt", workId: opened.runId, generation: "7" });
-      expect(backup.key).toBe(opened.backupKey);
-      const options = trial(spaceId);
-      const underTest = host(worker, options);
-      expect(await inspect.goalBatch.count({ where: { goalId } })).toBe(1);
-      await runAsTenant({ spaceId, userId }, () =>
-        underTest.runtime.executor.continueRun(opened.runId, "probe-worker"),
-      );
-      await underTest.runtime.goal!.startAttempt({
-        runId: opened.runId,
-        batchId: opened.runId,
-        generation: "7",
-        backupKey: backup.key,
-      });
-      await expect(underTest.recover(backup.payload)).rejects.toBeInstanceOf(RetryJobLaterError);
-      expect(
-        await inspect.run.findUniqueOrThrow({
-          where: { id: opened.runId },
-          include: { attempts: true },
-        }),
-      ).toMatchObject({ status: "queued", leaseFence: 0, attempts: [] });
-      expect(
-        await inspect.goalInbox.findMany({ where: { goalId }, orderBy: { seq: "asc" } }),
-      ).toMatchObject([{ state: "attached" }, { state: "attached" }]);
-      expect(options.read).not.toHaveBeenCalled();
-      expect(await jobCount(backup.key)).toBe(1);
-    }, 20_000);
+        ).toMatchObject({ status: "queued", leaseFence: 0, attempts: [] });
+        expect(
+          await inspect.goalInbox.findMany({ where: { goalId }, orderBy: { seq: "asc" } }),
+        ).toMatchObject([{ state: "attached" }, { state: "attached" }]);
+        expect(options.read).not.toHaveBeenCalled();
+        expect(await jobCount(backup.key)).toBe(1);
+      },
+      20_000,
+    );
   },
 );
