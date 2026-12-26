@@ -29,6 +29,7 @@ const reservation = {
   priceVersion: "price1",
   modelRef: "m1",
   payer: "customer",
+  payerRef: "payer-one",
   upperMicros: 9n,
   committed: true,
 } satisfies CommittedModelReservation;
@@ -69,21 +70,28 @@ describe("model call budget", () => {
   it.each([
     { limitMicros: 9n, heldMicros: 9n, upperMicros: 9n, payer: "customer" },
     { limitMicros: 10n, heldMicros: 4n, upperMicros: 4n, payer: "customer" },
-    { limitMicros: 9n, heldMicros: 9n, upperMicros: 9n, payer: "operator" },
+    {
+      limitMicros: 9n,
+      heldMicros: 9n,
+      upperMicros: 9n,
+      payer: "operator",
+      payerRef: "operator-account",
+    },
   ] as const)(
     "records and sends one change with a $payer reservation ($heldMicros/$limitMicros)",
-    async ({ limitMicros, heldMicros, upperMicros, payer }) => {
+    async ({ limitMicros, heldMicros, upperMicros, payer, payerRef = "payer-one" }) => {
       const entry = {
         callId: "call1",
         goalId: reservation.goalId,
         priceVersion: reservation.priceVersion,
         modelRef: "m1",
         payer,
+        payerRef,
         upperMicros,
       };
       const decision = beforeModelCall(
         { ...request, limitMicros, heldMicros },
-        { ...reservation, payer, upperMicros },
+        { ...reservation, payer, payerRef, upperMicros },
       );
       expect(decision).toEqual({ kind: "permit", ...entry });
       expect(Object.isFrozen(decision)).toBe(true);
@@ -91,7 +99,7 @@ describe("model call budget", () => {
       expect(reservationBindingOf(decision)).toEqual({
         callId: entry.callId,
         goalId: entry.goalId,
-        payerRef: payer,
+        payerRef: entry.payerRef,
         priceVersion: entry.priceVersion,
         upperMicros,
       });
@@ -146,6 +154,8 @@ describe("model call budget", () => {
     { goalId: "" },
     { priceVersion: undefined },
     { priceVersion: "" },
+    { payerRef: undefined },
+    { payerRef: "" },
   ])("rejects invalid reservation binding fields %o", async (fields) => {
     await expectWait(
       request,

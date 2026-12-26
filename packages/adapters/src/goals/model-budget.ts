@@ -18,6 +18,8 @@ export interface CommittedModelReservation {
   priceVersion: string;
   modelRef: string;
   payer: GoalModelPayer;
+  /** The concrete payer the server froze on the reservation; `payer` is only its class. */
+  payerRef: string;
   upperMicros: bigint;
   committed: boolean;
 }
@@ -39,20 +41,22 @@ export interface ModelCallPermit {
   readonly priceVersion: string;
   readonly modelRef: string;
   readonly payer: GoalModelPayer;
+  readonly payerRef: string;
   readonly upperMicros: bigint;
 }
 
 export type ReservationBinding = {
   callId: string;
   goalId: string;
-  payerRef: GoalModelPayer;
+  /** The frozen payer of the reservation, as D09 compares it. */
+  payerRef: string;
   priceVersion: string;
   upperMicros: bigint;
 };
 
 export function reservationBindingOf(permit: ModelCallPermit): ReservationBinding {
-  const { callId, goalId, payer, priceVersion, upperMicros } = permit;
-  return { callId, goalId, payerRef: payer, priceVersion, upperMicros };
+  const { callId, goalId, payerRef, priceVersion, upperMicros } = permit;
+  return { callId, goalId, payerRef, priceVersion, upperMicros };
 }
 
 export interface ModelCallWait {
@@ -95,6 +99,7 @@ export function beforeModelCall(
     !nonemptyString(committedReservation.priceVersion) ||
     !nonemptyString(committedReservation.modelRef) ||
     (committedReservation.payer !== "customer" && committedReservation.payer !== "operator") ||
+    !nonemptyString(committedReservation.payerRef) ||
     !nonnegativeBigint(committedReservation.upperMicros)
   ) {
     return { kind: "wait", reason: "uncommitted_reservation" };
@@ -118,6 +123,7 @@ export function beforeModelCall(
     priceVersion: committedReservation.priceVersion,
     modelRef: request.modelRef,
     payer: committedReservation.payer,
+    payerRef: committedReservation.payerRef,
     upperMicros: committedReservation.upperMicros,
   });
 }
@@ -128,6 +134,7 @@ export interface RecordedModelCall {
   priceVersion: string;
   modelRef: string;
   payer: GoalModelPayer;
+  payerRef: string;
   upperMicros: bigint;
 }
 
@@ -156,8 +163,8 @@ export async function sendPermittedModelCall(
   if (decision.kind === "wait") return { sent: false, reason: decision.reason };
   if (!(await attempt.consume(decision))) return { sent: false, reason: "permit_spent" };
 
-  const { callId, goalId, priceVersion, modelRef, payer, upperMicros } = decision;
-  await attempt.record({ callId, goalId, priceVersion, modelRef, payer, upperMicros });
+  const { callId, goalId, priceVersion, modelRef, payer, payerRef, upperMicros } = decision;
+  await attempt.record({ callId, goalId, priceVersion, modelRef, payer, payerRef, upperMicros });
   await attempt.send();
   return { sent: true };
 }
