@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { normalizeCreateGoal } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
+import type { CheckpointBatch, StepReceipt } from "@rakazo/db";
 import {
   advanceCursorIn,
   bindSourceIn,
+  CheckpointLeaseLostError,
+  checkpointIn,
   createGoalDb,
   lockGoalForWork,
   openBatchIn,
   receiveIn,
 } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
@@ -251,7 +254,13 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
   });
 
   it("exposes exactly seven goal methods and preserves the existing root helpers", () => {
-    expect(Object.keys(goals).sort()).toEqual([
+    const db = createGoalDb(writer.prisma);
+    for (const entry of [db, db.goals]) {
+      expect("checkpointIn" in entry, "checkpointIn must stay server-only").toBe(false);
+      expect("CheckpointLeaseLostError" in entry).toBe(false);
+    }
+    expect(Reflect.ownKeys(db)).toEqual(["goals"]);
+    expect(Reflect.ownKeys(db.goals).sort()).toEqual([
       "command",
       "create",
       "createIn",
@@ -260,6 +269,16 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
       "list",
       "revise",
     ]);
+    expect(checkpointIn).toBeTypeOf("function");
+    expectTypeOf<Parameters<typeof checkpointIn>[1]>().toEqualTypeOf<CheckpointBatch>();
+    expectTypeOf<Parameters<typeof checkpointIn>[4]>().toEqualTypeOf<StepReceipt>();
+    const leaseLost = new CheckpointLeaseLostError();
+    expect(leaseLost).toBeInstanceOf(ClientError);
+    expect(leaseLost).toMatchObject({
+      kind: "CONFLICT",
+      code: "lease_lost",
+      name: "CheckpointLeaseLostError",
+    });
     for (const helper of [advanceCursorIn, bindSourceIn, lockGoalForWork, openBatchIn, receiveIn]) {
       expect(helper).toBeTypeOf("function");
     }
