@@ -19,6 +19,11 @@
       "development": "./src/goals/query-entry.ts",
       "default": "./src/goals/query-entry.ts"
     },
+    "./goal-quote-snapshot": {
+      "types": "./src/goals/quote-snapshot-entry.ts",
+      "development": "./src/goals/quote-snapshot-entry.ts",
+      "default": "./src/goals/quote-snapshot-entry.ts"
+    },
     "./goal-read-position": {
       "types": "./src/goals/read-position-entry.ts",
       "development": "./src/goals/read-position-entry.ts",
