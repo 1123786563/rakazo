@@ -5,6 +5,7 @@ import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { setSpacePaused } from "../spaces/space-pause.js";
 import type { OpenBatch, OpenBatchResult } from "./open-batch.js";
 import { BATCH_EVENT_LIMIT, lockGoalForWork, openBatchIn } from "./open-batch.js";
 import type { EventBinding, ReceiveResult, SourceEnvelope } from "./receive.js";
@@ -45,6 +46,7 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let system: PrismaClient;
   let botId = "";
+  let founderId = "";
   let connectionId = "";
   const userIds: string[] = [];
 
@@ -254,6 +256,19 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     }
   };
 
+  // The backend a transaction in this file runs on.
+  const backendOf = (tx: Prisma.TransactionClient) =>
+    tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`.then(([own]) => own!.pid);
+
+  // The backend a held transaction reports, or its failure when the transaction ends first.
+  const heldBy = (reported: Promise<number>, held: Promise<unknown>) =>
+    Promise.race([
+      reported,
+      held.then(() => {
+        throw new Error("the held transaction ended before it reported its backend");
+      }),
+    ]);
+
   beforeAll(async () => {
     db = createDb(databaseUrl!);
     reader = createDb(databaseUrl!);
@@ -264,6 +279,7 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     });
     await system.space.create({ data: { id: space, organizationId: organization, name: "Goals" } });
     const founder = await member("founder", false);
+    founderId = founder.userId;
     botId = (
       await system.bot.create({
         data: { spaceId: space, userId: founder.userId, name: "Planner", color: "blue" },
@@ -806,5 +822,206 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     expect((await stateOf(ada, goalId)).inbox).toEqual([
       { seq: 1n, state: "attached", batchId: batchOf(opened).batchId },
     ]);
+  });
+
+  it("takes the goal's member and chat shared, so a transaction that holds them keeps no other from taking them", async () => {
+    const ada = await member("shared");
+    const { id: goalId } = await addGoal(ada, "shared");
+    const holding = deferred<number>();
+    const release = deferred<void>();
+    const holder = track(
+      runAsSystem(reason, () =>
+        prisma.$transaction(
+          async (tx) => {
+            await lockGoalForWork(tx, goalId);
+            holding.resolve(await backendOf(tx));
+            await release.promise;
+          },
+          { maxWait: 10_000, timeout: 20_000 },
+        ),
+      ),
+    );
+    let answered: string | null | undefined;
+    const later = track(
+      runAsSystem(reason, () =>
+        prisma.$transaction(
+          async (tx) => {
+            answered = await lockGoalForWork(tx, goalId);
+          },
+          { maxWait: 10_000, timeout: 20_000 },
+        ),
+      ),
+    );
+    try {
+      // The holder has the member and the chat, and keeps them.
+      await heldBy(holding.promise, holder);
+      await vi.waitFor(() => expect(answered).toBe(ada.threadId), {
+        interval: 100,
+        timeout: 4_000,
+      });
+    } finally {
+      release.resolve();
+      await Promise.allSettled([holder, later]);
+    }
+  });
+
+  it("waits for a pause of the Space that is in flight, and then opens nothing", async () => {
+    const ada = await member("pausing");
+    const { id: goalId } = await addGoal(ada, "pausing");
+    await addSource(goalId);
+    await stored(goalId, [{ seq: 1n, sourceId: "feed" }]);
+    const pauser = await barrierClient("the Space's work lock");
+    try {
+      await pauser.query("BEGIN");
+      // As a pause does: the Space's work lock alone, then the pause, in one transaction.
+      await pauser.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [space]);
+      const { rows: own } = await pauser.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const opening = track(open(goalId));
+      await waitForBlockedOn(own[0]!.pid, "the batch");
+      await pauser.query('UPDATE "spaces" SET "pausedAt" = now() WHERE "id" = $1', [space]);
+      await pauser.query("COMMIT");
+      expect(await opening).toEqual({ code: "noWork", reason: "unauthorized" });
+    } finally {
+      await pauser.query("ROLLBACK").catch(() => undefined);
+      pauser.release();
+      await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+    }
+    expect(await stateOf(ada, goalId)).toMatchObject({
+      batches: [],
+      runs: [],
+      tasks: [],
+      inbox: [{ seq: 1n, state: "ready", batchId: null }],
+      goal: { phase: "idle" },
+    });
+  });
+
+  it("keeps the Space's work lock until its transaction ends, so a pause waits for the batch being written", async () => {
+    const ada = await member("written");
+    const { id: goalId } = await addGoal(ada, "written");
+    await addSource(goalId);
+    await stored(goalId, [{ seq: 1n, sourceId: "feed" }]);
+    const written = deferred<number>();
+    const release = deferred<void>();
+    const writing = track(
+      runAsSystem(reason, () =>
+        prisma.$transaction(
+          async (tx) => {
+            expect(await openBatchIn(tx, goalId, "1")).toMatchObject({
+              code: "batch",
+              events: [1n],
+            });
+            written.resolve(await backendOf(tx));
+            await release.promise;
+          },
+          { maxWait: 10_000, timeout: 20_000 },
+        ),
+      ),
+    );
+    // The batch is written, and the transaction that wrote it is still open.
+    const pid = await heldBy(written.promise, writing);
+    const pausing = track(runAsSystem(reason, () => setSpacePaused(prisma, space, true)));
+    try {
+      await waitForBlockedOn(pid, "the pause");
+    } finally {
+      release.resolve();
+    }
+    await writing;
+    expect(await pausing).toBe(true);
+    expect((await stateOf(ada, goalId)).runs).toHaveLength(1);
+    await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+  });
+
+  it("waits for the goal's member to finish leaving, and then opens nothing", async () => {
+    const ada = await member("leaving");
+    const { id: goalId } = await addGoal(ada, "leaving");
+    await addSource(goalId);
+    await stored(goalId, [{ seq: 1n, sourceId: "feed" }]);
+    const leaver = await barrierClient("the goal's member");
+    try {
+      await leaver.query("BEGIN");
+      await leaver.query('DELETE FROM "space_members" WHERE "id" = $1', [ada.membershipId]);
+      const { rows: own } = await leaver.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const opening = track(open(goalId));
+      await waitForBlockedOn(own[0]!.pid, "the batch");
+      await leaver.query("COMMIT");
+      expect(await opening).toEqual({ code: "noWork", reason: "unauthorized" });
+    } finally {
+      await leaver.query("ROLLBACK").catch(() => undefined);
+      leaver.release();
+    }
+    expect(await stateOf(ada, goalId)).toMatchObject({
+      batches: [],
+      runs: [],
+      tasks: [],
+      inbox: [{ seq: 1n, state: "ready", batchId: null }],
+      goal: { phase: "idle" },
+    });
+  });
+
+  it("opens nothing for a goal that lost its chat or bot, or got another one, while the call waited for its row", async () => {
+    const otherBot = await system.bot.create({
+      data: { spaceId: space, userId: founderId, name: "Other", color: "red" },
+      select: { id: true },
+    });
+    const changes: Array<[string, (who: Owner) => Promise<Prisma.GoalUncheckedUpdateInput>]> = [
+      ["chat", async () => ({ threadId: null })],
+      ["bot", async () => ({ botId: null })],
+      [
+        "another bot's chat",
+        async (who) => ({
+          botId: otherBot.id,
+          threadId: (
+            await system.thread.create({
+              data: {
+                spaceId: space,
+                userId: who.userId,
+                memberBotId: otherBot.id,
+                memberUserId: who.userId,
+              },
+              select: { id: true },
+            })
+          ).id,
+        }),
+      ],
+    ];
+    for (const [index, [name, changeOf]] of changes.entries()) {
+      const who = await member(`moved-${index}`);
+      const { id: goalId } = await addGoal(who, `moved-${index}`);
+      await addSource(goalId);
+      await stored(goalId, [{ seq: 1n, sourceId: "feed" }]);
+      const change = await changeOf(who);
+      const moved = deferred<number>();
+      const release = deferred<void>();
+      const mover = track(
+        runAsSystem(reason, () =>
+          prisma.$transaction(
+            async (tx) => {
+              await tx.$queryRaw`SELECT "id" FROM "goals" WHERE "id" = ${goalId} FOR UPDATE`;
+              await tx.goal.update({ where: { id: goalId }, data: change });
+              moved.resolve(await backendOf(tx));
+              await release.promise;
+            },
+            { maxWait: 10_000, timeout: 20_000 },
+          ),
+        ),
+      );
+      // The goal row is held with its change, and the transaction that holds it is still open.
+      const pid = await heldBy(moved.promise, mover);
+      const opening = track(open(goalId));
+      try {
+        await waitForBlockedOn(pid, "the batch");
+      } finally {
+        release.resolve();
+      }
+      await mover;
+      expect(await opening, name).toEqual({ code: "noWork", reason: "unauthorized" });
+      expect(await stateOf(who, goalId), name).toMatchObject({
+        batches: [],
+        runs: [],
+        tasks: [],
+        inbox: [{ seq: 1n, state: "ready", batchId: null }],
+        goal: { phase: "idle" },
+      });
+    }
   });
 });

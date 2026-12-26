@@ -1,5 +1,5 @@
 import { selectBatch } from "@rakazo/core";
-import type { Prisma } from "../database/client.js";
+import { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import { spaceTakesWork } from "../spaces/spaces.js";
@@ -56,6 +56,36 @@ function goalIdOf(value: unknown): string {
   return value;
 }
 
+/** Where the work of a goal is placed: the bot it is bound to, and the chat that bot has there. */
+interface Anchor {
+  readonly id: string;
+  readonly botId: string;
+}
+
+/**
+ * The member's private chat with the goal's bot, which the goal's runs are placed in. Null once
+ * the member the goal was created under is gone from the Space, or the chat or the bot is gone.
+ * With `hold`, the member and the chat are locked shared until the transaction ends.
+ */
+async function anchorOf(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+  hold: boolean,
+): Promise<Anchor | null> {
+  const [anchor] = await tx.$queryRaw<Array<Anchor>>`
+    SELECT t."id", t."memberBotId" AS "botId"
+    FROM "goals" g
+    JOIN "space_members" m
+      ON m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
+    JOIN "threads" t
+      ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
+      AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
+    WHERE g."id" = ${goalId}
+    ${hold ? Prisma.sql`FOR SHARE OF m, t` : Prisma.empty}
+  `;
+  return anchor ?? null;
+}
+
 /**
  * Takes, before any row of the goal is locked, what work on the goal needs: the Space's work
  * lock, and shared the member the goal was created under and their private chat with its bot.
@@ -80,18 +110,7 @@ export async function lockGoalForWork(
     if (!placed) throw new IsolationError();
     // A Space that is paused or being deleted starts no work; its lock holds to the end.
     if (!(await spaceTakesWork(tx, placed.spaceId))) return null;
-
-    const [anchor] = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT t."id" FROM "goals" g
-      JOIN "space_members" m
-        ON m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
-      JOIN "threads" t
-        ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
-        AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
-      WHERE g."id" = ${id}
-      FOR SHARE OF m, t
-    `;
-    return anchor?.id ?? null;
+    return (await anchorOf(tx, id, true))?.id ?? null;
   });
 }
 
@@ -133,23 +152,17 @@ export async function openBatchIn(
     if (!chatId) return noWork("unauthorized");
 
     const [goal] = await tx.$queryRaw<
-      Array<{
-        spaceId: string;
-        ownerId: string;
-        botId: string | null;
-        threadId: string | null;
-        phase: string;
-        generation: bigint;
-      }>
+      Array<{ spaceId: string; ownerId: string; phase: string; generation: bigint }>
     >`
-      SELECT "spaceId", "ownerId", "botId", "threadId", "phase", "generation"
+      SELECT "spaceId", "ownerId", "phase", "generation"
       FROM "goals" WHERE "id" = ${id} FOR UPDATE
     `;
     if (!goal) throw new IsolationError();
-    // The goal lost its chat or its bot, or was bound to another chat while this call waited.
-    if (!goal.threadId || !goal.botId || goal.threadId !== chatId) {
-      return noWork("unauthorized");
-    }
+    // The goal was read again under its row: it may have lost its member, chat or bot, or have
+    // been bound to another chat, while this call waited for the row. The member and the chat
+    // found first are held to the end, so they did not change.
+    const anchor = await anchorOf(tx, id, false);
+    if (anchor?.id !== chatId) return noWork("unauthorized");
     if (goal.generation !== current) return noWork("stale_generation");
     const open = await tx.goalBatch.findFirst({
       where: { goalId: id, state: "open" },
@@ -187,8 +200,8 @@ export async function openBatchIn(
     const task = await tx.task.create({
       data: {
         spaceId: goal.spaceId,
-        botId: goal.botId,
-        threadId: goal.threadId,
+        botId: anchor.botId,
+        threadId: chatId,
         userId: goal.ownerId,
         prompt: taskPrompt(id),
         status: "queued",
@@ -198,8 +211,8 @@ export async function openBatchIn(
     const run = await tx.run.create({
       data: {
         spaceId: goal.spaceId,
-        botId: goal.botId,
-        threadId: goal.threadId,
+        botId: anchor.botId,
+        threadId: chatId,
         taskId: task.id,
         userId: goal.ownerId,
         status: "queued",
