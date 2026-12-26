@@ -9,6 +9,8 @@ import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecyc
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
 import type { AssemblyTiming } from "./assembly-timing.js";
 import { assemblyTiming } from "./assembly-timing.js";
+import type { ReadOnlyClaim, ReadOnlyContext, ReadOnlyGoalResult } from "./goal-read.js";
+import { executeReadOnlyGoal } from "./goal-read.js";
 import {
   prepareRunComputer,
   resolveRunCapabilities,
@@ -21,6 +23,36 @@ import type { ConnectedRun } from "./run-assembly-records.js";
 import { connectRun, loadRunRecords, loadSavedTurn } from "./run-assembly-records.js";
 import { loadComputerInstructions } from "./run-computer-instructions.js";
 import { loadModelFallbacks } from "./run-model-fallbacks.js";
+
+type ReadOnlyAssemblyHold = {
+  run: Pick<RunHold["run"], "id" | "trigger" | "spaceId" | "userId" | "threadId" | "botId">;
+  lease: Pick<RunHold["lease"], "valid">;
+};
+
+export type ReadOnlyAssemblyInput = { claim: ReadOnlyClaim; context: ReadOnlyContext };
+
+/** Consumes only server-loaded input for the current hold, before ordinary setup starts. */
+export function assembleReadOnlyGoal(
+  hold: ReadOnlyAssemblyHold,
+  input: ReadOnlyAssemblyInput | null,
+): ReadOnlyGoalResult | undefined {
+  const { run } = hold;
+  if (run.trigger !== "goal") return undefined;
+  const usage = { modelCalls: 0, outboundSends: 0 } as const;
+  if (!hold.lease.valid) return { kind: "wait", reason: "stale_generation", usage };
+  if (!input) return { kind: "wait", reason: "missing_checkpoint", usage };
+  const { claim, context } = input;
+  if (
+    claim.runId !== run.id ||
+    context.account.spaceId !== run.spaceId ||
+    context.account.userId !== run.userId ||
+    context.chat.id !== run.threadId ||
+    context.chat.memberBotId !== run.botId
+  ) {
+    return { kind: "wait", reason: "unauthorized", usage };
+  }
+  return executeReadOnlyGoal(claim, context);
+}
 
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
