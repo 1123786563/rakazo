@@ -875,10 +875,10 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
             new Proxy(tx, {
               get(target, property, receiver) {
                 if (property !== "$queryRaw") return Reflect.get(target, property, receiver);
-                return (
-                  strings: TemplateStringsArray & { readonly 0: string },
-                  ...values: unknown[]
-                ) => query(strings[0], () => target.$queryRaw(strings, ...values));
+                return (raw: TemplateStringsArray | Prisma.Sql, ...values: unknown[]) =>
+                  query("sql" in raw ? raw.sql : (raw[0] ?? ""), () =>
+                    target.$queryRaw(raw, ...values),
+                  );
               },
             }),
           ),
@@ -916,6 +916,59 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
       await claimRun(deps, run, "deleted", { batchId: current.runId, generation: "2" }),
     ).toBeFalsy();
   });
+
+  it.each([
+    { timing: "due", now: DUE, expected: "obsolete" },
+    { timing: "early", now: EARLY, expected: "rearm" },
+  ])(
+    "returns $expected when both rows move after locking the old chat ($timing)",
+    async ({ timing, now, expected }) => {
+      const current = await prepared(`anchor-race-${timing}`, { run: WORKING });
+      const nextKey = await cover("attempt", current.runId, "3");
+      const nextRows = await rowsByKey(nextKey);
+      expect(nextRows).toEqual([registeredRow(current.runId, "3")]);
+
+      const otherBot = await system.bot.create({
+        data: { spaceId: space, userId, name: "Other bot", color: "blue" },
+      });
+      const otherChat = await system.thread.create({
+        data: { spaceId: space, userId, memberUserId: userId, memberBotId: otherBot.id },
+      });
+      const recovery = recoveryWithQueryHook(async (sql, execute) => {
+        const result = await execute();
+        if (sql.includes('SELECT t."id", t."memberBotId"')) {
+          expect(result).toEqual([{ id: threadId, botId }]);
+          const count = await readback.$transaction(
+            (tx) => tx.$executeRaw`
+          WITH moved AS (
+            UPDATE goals SET "threadId" = ${otherChat.id}
+            WHERE id = ${current.goalId} RETURNING id
+          )
+          UPDATE runs SET "threadId" = ${otherChat.id}
+          FROM moved WHERE runs.id = ${current.runId}
+        `,
+          );
+          expect(count).toBe(1);
+        }
+        return result;
+      });
+
+      const outcome = await recoverAt(current.runId, "2", now, recovery);
+      const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+      expect(run.threadId).toBe(otherChat.id);
+      expect(await rowsByKey(nextKey)).toEqual(nextRows);
+      if (timing === "due") {
+        const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+        expect(
+          await claimRun(deps, run, "taker", { batchId: current.runId, generation: "2" }),
+        ).toBeUndefined();
+      }
+      expect(outcome).toBe(expected);
+      expect(await rowsByKey(current.key)).toEqual(
+        timing === "early" ? [rearmedRow(current.runId, "2", LEASE_UNTIL)] : [],
+      );
+    },
+  );
 
   it("propagates an unexpected goal lookup error and preserves protection", async () => {
     const current = await prepared("goal-lookup-error", { run: WORKING });

@@ -117,7 +117,8 @@ async function decideAttempt(
     (placed.endsAt === null || placed.endsAt.getTime() > now) &&
     placed.spaceId === run.spaceId &&
     placed.botId === run.botId &&
-    placed.threadId === run.threadId;
+    placed.threadId === chatId &&
+    run.threadId === chatId;
 
   if (
     run.status === "waiting_input" ||
