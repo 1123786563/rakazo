@@ -1,0 +1,123 @@
+{
+  "pools": [
+    {
+      "key": "PG1",
+      "name": "rakazo-always-on-pg",
+      "port": 5541,
+      "image": "5bf055c7e002",
+      "version": 180007,
+      "databases": 0,
+      "roles": 0
+    },
+    {
+      "key": "PG2",
+      "name": "rakazo-super-agent-pg2",
+      "port": 5542,
+      "image": "5bf055c7e002",
+      "version": 180007,
+      "databases": 0,
+      "roles": 0
+    }
+  ],
+  "peak": [
+    {
+      "key": "PG1",
+      "name": "rakazo-always-on-pg",
+      "port": 5541,
+      "image": "5bf055c7e002",
+      "version": 180007,
+      "databases": 10,
+      "roles": 10
+    },
+    {
+      "key": "PG2",
+      "name": "rakazo-super-agent-pg2",
+      "port": 5542,
+      "image": "5bf055c7e002",
+      "version": 180007,
+      "databases": 10,
+      "roles": 10
+    }
+  ],
+  "after": [
+    {
+      "key": "PG1",
+      "name": "rakazo-always-on-pg",
+      "port": 5541,
+      "image": "5bf055c7e002",
+      "version": 180007,
+      "databases": 0,
+      "roles": 0
+    },
+    {
+      "key": "PG2",
+      "name": "rakazo-super-agent-pg2",
+      "port": 5542,
+      "image": "5bf055c7e002",
+      "version": 180007,
+      "databases": 0,
+      "roles": 0
+    }
+  ],
+  "usage": ["rakazo-always-on-pg 287.6MiB / 7.816GiB", "rakazo-super-agent-pg2 68.88MiB / 512MiB"],
+  "simultaneous": 20,
+  "deniedCrossDatabase": 40,
+  "continuedWhileReviewHeld": 19,
+  "faultCleanup": true,
+  "results": {
+    "D01": {
+      "written": 3,
+      "crossOrganizationRejected": 1,
+      "crossWorkspaceRejected": 1
+    },
+    "D02": {
+      "takeovers": 1,
+      "expiredWrites": 0,
+      "invalidWorkersRejected": 4,
+      "completed": 1,
+      "duplicatesRejected": 2
+    },
+    "D03": {
+      "lateWrites": 0,
+      "wrongRunWrites": 0,
+      "wrongParentWrites": 0,
+      "acceptedWrites": 1,
+      "duplicateWrites": 0
+    },
+    "D04": {
+      "created": 1,
+      "replayReceipts": 0,
+      "totalReceipts": 1
+    },
+    "D05": {
+      "cursor": 4,
+      "events": 4,
+      "messages": 3
+    },
+    "D06": {
+      "accepted": 3,
+      "generation": 3,
+      "rejected": 9
+    },
+    "D07": {
+      "dispatches": 1,
+      "receipts": 1
+    },
+    "D08": {
+      "cancelledWrites": 0,
+      "foreignWrites": 0,
+      "ownerWrites": 1,
+      "replayWrites": 0
+    },
+    "D09": {
+      "waiting": 1,
+      "denied": 9,
+      "resumed": 1,
+      "replayed": 0
+    },
+    "D10": {
+      "delivered": 5,
+      "denied": 2
+    }
+  }
+}

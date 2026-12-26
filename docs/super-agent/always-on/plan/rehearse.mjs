@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import { verifyChanges } from "./evidence.mjs";
 import { bookPath, dir, hash, lanes, loadPlan, root, simulate } from "./plan.mjs";
 
 const plan = loadPlan();
@@ -72,6 +73,7 @@ try {
     "board.mjs",
     "handoff.mjs",
     "plan.mjs",
+    "parallel.mjs",
     "team.mjs",
     "ten.md",
     "ledger.mjs",
@@ -81,6 +83,14 @@ try {
   ])
     copy(join(lab, name));
   for (const c of plan.cards) copy(join(lab, "../08-tasks", bookPath(c)));
+  copy("scripts/checks/no-unreferenced-exports.mjs");
+  copy("scripts/checks/ratchets.mjs");
+  copy("scripts/checks/file-kinds.mjs");
+  copy("scripts/checks/ratchets/max-file-lines.mjs");
+  copy("scripts/checks/ratchets/max-file-lines.baseline.json");
+  copy("biome.jsonc");
+  for (const file of readdirSync(join(root, "scripts/biome")))
+    if (file.endsWith(".grit")) copy("scripts/biome/" + file);
   copy(join(lab, "../08-tasks/index.md"));
   const inputs = new Set(
     plan.cards.flatMap((c) => [
@@ -91,7 +101,11 @@ try {
     ]),
   );
   for (const file of inputs) if (existsSync(join(root, file))) copy(file);
-  mkdirSync(join(cwd, "node_modules"));
+  mkdirSync(join(cwd, "node_modules/.bin"), { recursive: true });
+  symlinkSync(
+    join(root, "node_modules/@biomejs/biome/bin/biome"),
+    join(cwd, "node_modules/.bin/biome"),
+  );
   symlinkSync(join(root, "node_modules/vitest"), join(cwd, "node_modules/vitest"), "dir");
   put("pnpm-workspace.yaml", "verifyDepsBeforeRun: false\n");
   mkdirSync(join(cwd, "bin"));
@@ -102,6 +116,32 @@ try {
   git("add", "--", ".");
   git("-c", "commit.gpgSign=false", "commit", "-qm", "Minimal source baseline");
   const base = git("rev-parse", "HEAD");
+  const watch = plan.map.get("B16");
+  const watchSource = readFileSync(join(cwd, watch.path), "utf8");
+  const module = watch.scope.find((entry) => entry.add).file;
+  put(watch.test, "export {};\n");
+  put(module, "// split\n".repeat(77));
+  put(watch.path, "// existing\n".repeat(1072));
+  assert.throws(() => verifyChanges(watch, { base }, cwd), /max-file-lines/);
+  put(watch.path, "// existing\n".repeat(998));
+  verifyChanges(watch, { base }, cwd);
+  put(watch.path, watchSource);
+  rmSync(join(cwd, module));
+  rmSync(join(cwd, watch.test));
+  // A test-only card used to pass scope checks even with a formatting error.
+  const testOnly = plan.map.get("D27");
+  mkdirSync(dirname(join(cwd, testOnly.test)), { recursive: true });
+  put(testOnly.test, "export   {};\n");
+  verifyChanges(testOnly, { base }, cwd);
+  const lintModes = [{ preparing: true }, { preparedHead: base }];
+  for (const mode of lintModes)
+    assert.throws(
+      () => verifyChanges(testOnly, { base, ...mode }, cwd),
+      /Formatter would have printed/,
+    );
+  put(testOnly.test, "export {};\n");
+  for (const mode of lintModes) verifyChanges(testOnly, { base, ...mode }, cwd);
+  rmSync(join(cwd, testOnly.test));
   const initial = run("status");
   assert.equal(run("check", "TASK-0008").id, "A02");
   assert.equal(run("check").cards, plan.cards.length);
@@ -241,13 +281,16 @@ it("rejects a different cap or thread",()=>{
   expect(intent(first)).not.toEqual(intent({...first,budgetSelection:{capMicros:"11"}}));
   expect(intent(first)).not.toEqual(intent({...first,threadId:"t2"}));
 });`;
-  put(first.files[0], implementation.replace("...value, ", "...value, budgetSelection:null, "));
   put(first.test, spec);
+  put(first.files[0], implementation + "\nexport type UnusedFixtureType = 1;");
+  deny("extra unreferenced export", /新增未引用导出/, ...submit);
+  put(first.files[0], implementation.replace("...value, ", "...value, budgetSelection:null, "));
   deny("wrong behavior", /AssertionError|expected .*not to/, ...submit);
   put(first.files[0], implementation);
   put(first.test, spec.replace('it("rejects', 'it.skip("rejects'));
   deny("skipped control", /跳过|正反例/, ...submit);
   put(first.test, spec);
+  assert.equal(run("check-changes", "A01").base, base);
   const submitted = await duringTest(submit, "H", "A", "dependent");
   assert.equal(submitted.saved.run.passed, 2);
   const atReview = five();
@@ -385,6 +428,13 @@ it("rejects a different cap or thread",()=>{
         },
         plan: plan.stamp,
         synthetic: true,
+        fileLines: { refused: 1072, allowed: [998, 77] },
+        scopedLint: {
+          scopeOnlyAccepted: true,
+          preparationRejected: true,
+          integrationRejected: true,
+          correctedPassed: true,
+        },
         ci: "manual assertion fixture, no remote run",
         initial: initial.lanes.map((l) => l.card.id),
         claims: { issued: 5, winners, held: all.lanes.map((l) => l.card.id) },

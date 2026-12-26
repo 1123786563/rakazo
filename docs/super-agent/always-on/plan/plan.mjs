@@ -24,6 +24,11 @@ function worktreeRoot() {
 }
 export const root = worktreeRoot();
 export const lanes = [..."ABCDE"];
+export const isDeveloper = (actor) =>
+  typeof actor === "string" &&
+  /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(actor) &&
+  actor !== "PLAN" &&
+  !actor.startsWith("review-");
 export const reviewer = { A: "C", B: "D", C: "E", D: "A", E: "B" };
 export const hash = (value) => createHash("sha256").update(value).digest("hex");
 export const read = (path) => readFileSync(join(dir, path), "utf8");
@@ -63,6 +68,16 @@ const plain = (value) =>
   !/[\r\n`<>]|\]\(|\b(?:TODO|TBD|FIXME)\b/.test(
     value.replaceAll("→", "").replaceAll(" > ", "").replaceAll(" < ", ""),
   );
+const regressionFiles = {
+  E15: "apps/web/src/pages/shell/use-browser-notifications.test.tsx",
+  A03: "packages/db/src/goals/schema-goal.postgres.test.ts",
+  C01: "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts",
+};
+function suite(test) {
+  const pg = test.endsWith(".postgres.test.ts");
+  const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
+  return { test, pg, command };
+}
 export function compile(input, extension = false) {
   assert(input && typeof input === "object" && !Array.isArray(input), "任务必须是一个 JSON 对象");
   const { id, number, lane, costs, deps, writes, test } = input;
@@ -139,7 +154,7 @@ export function compile(input, extension = false) {
       /\.test\.tsx?$/.test(test),
     id + " 指定安全的测试文件",
   );
-  const pg = test.endsWith(".postgres.test.ts");
+  const { pg, command } = suite(test);
   assert(!test.includes(".postgres.") || pg, id + " 数据库用例必须使用 .postgres.test.ts");
   assert(
     suites.some((pattern) => matchesGlob(test, pattern)),
@@ -162,27 +177,27 @@ export function compile(input, extension = false) {
   // B07 splits dispatch from the shared registry to stay within the file length limit.
   const splitGoalJob =
     id === "B07" && writes?.includes("+packages/adapter-kit/src/jobs/goal-job.ts");
+  const actionAttemptCheck = "=scripts/checks/no-hand-rolled-leases.test.mjs";
+  const allowsActionAttemptCheck = id === "A10" && writes?.includes(actionAttemptCheck);
   assert(
-    Array.isArray(writes) && writes.length <= (splitGoalJob ? 4 : 3),
+    Array.isArray(writes) && writes.length <= (splitGoalJob || allowsActionAttemptCheck ? 4 : 3),
     id + " 超过实现文件上限请拆卡",
   );
   const scope = writes.map((value) => {
     assert(
       typeof value === "string" &&
         /^[+=]/.test(value) &&
-        filePath.test(value.slice(1)) &&
-        !value.includes(".test."),
+        (filePath.test(value.slice(1)) ||
+          (allowsActionAttemptCheck && value === actionAttemptCheck)) &&
+        (!value.includes(".test.") || (allowsActionAttemptCheck && value === actionAttemptCheck)),
       id + " 限定实现文件路径",
     );
     return { file: value.slice(1), add: value[0] === "+" };
   });
-  // A new RunTrigger must be classified by the existing exhaustive privacy test.
-  // Retain the original claim identity. The extra suite is pinned by the submission snapshot.
-  const regression =
-    id === "C01" ? "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts" : undefined;
+  // The companion suite participates in both the write lock and the submission snapshot.
+  const regression = regressionFiles[id];
   const files = [...scope.map((s) => s.file), test, ...(regression ? [regression] : [])];
   assert(new Set(files).size === files.length, id + " 重复的文件路径");
-  const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
   return {
     ...spec,
     spec,
@@ -193,10 +208,33 @@ export function compile(input, extension = false) {
     pg,
     command,
     regression,
+    regressionSuite: regression && suite(regression),
     extension,
   };
 }
-export function graph(cards) {
+export function preparationRules(source) {
+  const rules = new Map();
+  for (const rule of JSON.parse(source)) {
+    const { id, needs, scope, kind } = rule;
+    assert(/^[A-E]\d{2}$/.test(id) && !rules.has(id), "重复或无效的预做卡 " + id);
+    assert(
+      Array.isArray(needs) &&
+        needs.length &&
+        new Set(needs).size === needs.length &&
+        needs.every((k) => /^[A-E]\d{2}$/.test(k)),
+      id + " 预做前置不完整",
+    );
+    assert(typeof scope === "string" && scope.trim(), id + " 预做范围缺失");
+    assert(
+      [undefined, "module", "postgres-module", "migration", "receipt", "attempt"].includes(kind),
+      id + " 未知预做类型",
+    );
+    rules.set(id, rule);
+  }
+  return rules;
+}
+
+export function graph(cards, preparations = preparationRules(read("preparations.json"))) {
   const map = new Map(cards.map((card) => [card.id, card]));
   assert.equal(map.size, cards.length, "卡号重复");
   const ancestors = new Map(),
@@ -250,7 +288,7 @@ export function graph(cards) {
       .map((k) => map.get(k))
       .sort(order)[0];
   }
-  return { cards, map, ancestors, writes, children, ordered, critical };
+  return { cards, map, ancestors, writes, children, ordered, critical, preparations };
 }
 
 export function simulate(plan, strategy = "priority") {
@@ -284,7 +322,7 @@ export function loadPlan() {
     .flat()
     .filter(Boolean)
     .map((id) => plan.map.get(id));
-  const stamp = hash(JSON.stringify(cards.map((c) => c.text)));
+  const stamp = hash(JSON.stringify([cards.map((c) => c.text), [...plan.preparations.values()]]));
   return { ...plan, waves, order, stamp };
 }
 export function extend(base, specs) {
@@ -298,32 +336,94 @@ export function extend(base, specs) {
     ids.add(c.id);
     last = c.number;
   }
-  const plan = graph([...base.cards, ...extras]);
+  const plan = graph([...base.cards, ...extras], base.preparations);
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
 }
+// Apply later public entry points only in the live graph. The published task
+// text and the proof of a claim made before the entry point stay immutable.
+const consumers = new Map([
+  ["packages/db/src/goals/read-position-entry.postgres.test.ts", ["E20"]],
+  ["packages/core/src/goals/recovery-entry.test.ts", ["D22"]],
+  [
+    "packages/core/src/goals/runtime-entry.test.ts",
+    ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"],
+  ],
+  ["packages/core/src/node/action-entry.test.ts", ["D14"]],
+  ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
+  ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
+  ["packages/core/src/goals/refresh-entry.test.ts", ["E15", "E16"]],
+  ["packages/core/src/node/goal-intent-entry.test.ts", ["A18"]],
+  ["packages/core/src/goals/client-command-entry.test.ts", ["E26", "E27"]],
+]);
+// These dependencies connect full implementations. A reviewed module still
+// uses the original, narrower inputs until its integration pass.
+const integrationInputs = new Map([
+  ["packages/db/src/goals/result-version.postgres.test.ts", ["C19", "E19"]],
+]);
+
+export function livePlan(plan) {
+  const required = new Map();
+  const integration = new Map();
+  for (const extra of plan.cards) {
+    if (!extra.extension) continue;
+    for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
+    for (const key of integrationInputs.get(extra.test) ?? []) {
+      const inputs = integration.get(key) ?? [];
+      inputs.push(extra.id);
+      integration.set(key, inputs);
+    }
+  }
+  if (!required.size && !integration.size) return plan;
+  const cards = plan.cards.map((c) => {
+    const entry = required.get(c.id);
+    const deps = [
+      ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
+    ];
+    return deps.length === c.deps.length ? c : { ...c, ...(entry ? { entry } : {}), deps };
+  });
+  const live = graph(cards, plan.preparations);
+  return { ...plan, ...live, order: plan.order.map((c) => live.map.get(c.id)) };
+}
+
 export function lookup(plan, code) {
   const c = plan.map.get(code) ?? plan.cards.find((x) => taskName(x) === code);
   assert(c, "没有这张卡 " + code);
   return c;
 }
-export function preflight(plan, only) {
+export function sourceCreator(plan, c) {
+  return [...plan.ancestors.get(c.id)].find((key) =>
+    plan.map.get(key).scope.some((s) => s.add && s.file === c.path),
+  );
+}
+export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const files = new Map(),
     evidence = new Set();
   const targets = only ? [only] : plan.cards;
+  const planned = [];
   for (const c of targets) {
-    if (!files.has(c.path)) files.set(c.path, readFileSync(join(root, c.path), "utf8").split("\n"));
-    const lines = files.get(c.path);
-    assert(
-      lines.some((line) => line.includes(c.symbol)),
-      c.id + " 源码入口已失效 " + c.path + " " + c.symbol,
-    );
+    const producer = allowPlannedSource && sourceCreator(plan, c);
+    if (producer && !existsSync(join(root, c.path))) {
+      planned.push({ id: c.id, producer });
+    } else {
+      if (!files.has(c.path))
+        files.set(c.path, readFileSync(join(root, c.path), "utf8").split("\n"));
+      assert(
+        files.get(c.path).some((line) => line.includes(c.symbol)),
+        c.id + " 源码入口已失效 " + c.path + " " + c.symbol,
+      );
+    }
     if (!evidence.has(c.evidence)) {
       const record = JSON.parse(read("../results/" + c.evidence + ".json"));
       assert(Object.keys(record).length, c.id + " 缺少对照结果");
       evidence.add(c.evidence);
     }
-    if (c.regression) assert(existsSync(join(root, c.regression)), c.id + " 缺少配套回归文件");
+    if (c.regression)
+      assert(
+        existsSync(join(root, c.regression)) ||
+          [...plan.ancestors.get(c.id)].some((id) => plan.map.get(id).test === c.regression),
+        c.id + " 缺少配套回归文件或前置 " + c.regression,
+      );
     for (const { file, add } of c.scope) {
       const upstream = [...plan.ancestors.get(c.id)].some((d) =>
         plan.map.get(d).scope.some((s) => s.add && s.file === file),
@@ -357,13 +457,21 @@ export function preflight(plan, only) {
   const end = plan.waves.at(-1).filter(Boolean);
   assert(
     end.length === 1 &&
-      plan.ancestors.get(end[0]).size === plan.cards.filter((c) => !c.extension).length - 1,
+      plan.cards.every(
+        (c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id),
+      ),
     "联合验收遗漏独立分支",
   );
   const shifted = targets
-    .filter((c) => !files.get(c.path)[c.line - 1]?.includes(c.symbol))
+    .filter((c) => files.has(c.path) && !files.get(c.path)[c.line - 1]?.includes(c.symbol))
     .map((c) => c.id);
-  return { cards: targets.length, sources: files.size, evidence: evidence.size, shifted };
+  return {
+    cards: targets.length,
+    sources: files.size,
+    evidence: evidence.size,
+    shifted,
+    ...(planned.length ? { planned } : {}),
+  };
 }
 
 export function schedule(plan) {

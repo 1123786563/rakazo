@@ -1,0 +1,254 @@
+{
+  "mode": "first",
+  "vite": "8.4.4",
+  "checks": {
+    "extracted": true,
+    "translated": true,
+    "summary": true,
+    "host": true
+  },
+  "sources": {
+    "/ui-web/src/components/ui/button.tsx": 1,
+    "/ui-web/src/components/ui/input.tsx": 1,
+    "/ui-tokens/src/index.ts": 1,
+    "/@astryxdesign/core/": 449,
+    "/@assistant-ui/react/": 21,
+    "/@ag-ui/core/": 2
+  },
+  "assets": [
+    {
+      "file": "MenuBottomSheet-gC7VMIao.js",
+      "bytes": 74375,
+      "gzip": 25167,
+      "sha256": "a590045d7474a5221e5c8ee751864aef31d3bddeb5818c098cbe3832764a76eb"
+    },
+    {
+      "file": "MenuBottomSheetActionList-BtIqfP5K.js",
+      "bytes": 28683,
+      "gzip": 11767,
+      "sha256": "f538aeb2c61142f96aa29014f86ad1a91cccfaf5e97964354d6cd5f017445cc6"
+    },
+    {
+      "file": "SwipeActionsLayer-C3OQ3Xgr.js",
+      "bytes": 97208,
+      "gzip": 28776,
+      "sha256": "98720e3f6e5ae9c83f5b309ad76c36cfb603d0d61bca81645d3ee3f94bede576"
+    },
+    {
+      "file": "Tooltip-B2wmWVin.js",
+      "bytes": 72,
+      "gzip": 79,
+      "sha256": "5a6ae372f1cec383e1b48d1d6c3626ebf567a1e4e78367e97504fecd89552685"
+    },
+    {
+      "file": "Tooltip-BZdJ1jzz.js",
+      "bytes": 2805,
+      "gzip": 1253,
+      "sha256": "f269fa83b2fb015ac9c4a0e51ea733d7a39e72e0833de38d6ac23488f7681042"
+    },
+    {
+      "file": "accessibleName-BtB75Ogg.js",
+      "bytes": 64462,
+      "gzip": 21221,
+      "sha256": "fb9e8980f2e65ceff0ccc93bebe475bd36f8dc4d47b91281e69e8481d2762bd7"
+    },
+    {
+      "file": "bot-avatar-colors-B7_HxCf_.js",
+      "bytes": 70172,
+      "gzip": 20534,
+      "sha256": "58a19a29334b05a9ba11d5b8fe8bd1dd96e1cef223a48c36ea914c5fff9f3cc4"
+    },
+    {
+      "file": "cutText-BurW9Yle.js",
+      "bytes": 1264,
+      "gzip": 717,
+      "sha256": "4d71aac8917607305371e7bcd237c416a2ac059b5a6ba652aaa76a70d81cea22"
+    },
+    {
+      "file": "figtree-latin-400-normal-g7Dtegnw.woff2",
+      "bytes": 11384,
+      "gzip": 11359,
+      "sha256": "8f98dd642986f1fa39c45b89665a57372897c235b36028e0e4a136e43dc5f8ab"
+    },
+    {
+      "file": "figtree-latin-500-normal-BWnGEVsr.woff2",
+      "bytes": 11432,
+      "gzip": 11455,
+      "sha256": "953a6a4294b1205a1b4d4b9e5529478e8c9e1c5a67a9aa24a551414cd85b6f51"
+    },
+    {
+      "file": "figtree-latin-600-normal-Cv_xCTDl.woff2",
+      "bytes": 11544,
+      "gzip": 11567,
+      "sha256": "367d713287918784702563518f59239989da815c80d3c7337686b9816635a08b"
+    },
+    {
+      "file": "figtree-latin-700-normal-th6qEP7c.woff2",
+      "bytes": 11376,
+      "gzip": 11382,
+      "sha256": "7ec4f08d09f91d349917dd6592f6aaae66d8fe1bbd58fa24707961e79236616e"
+    },
+    {
+      "file": "figtree-latin-ext-400-normal-CXAzuTZb.woff2",
+      "bytes": 6188,
+      "gzip": 6211,
+      "sha256": "3f58126100ed4da09c54adcfb8fa9f642be69101d1e18dc4c0a5489ee9b904c5"
+    },
+    {
+      "file": "figtree-latin-ext-500-normal-Du0rIuHj.woff2",
+      "bytes": 6156,
+      "gzip": 6179,
+      "sha256": "65f0ca6dc939a76e0d63fd7b1fae1039d0a8963d2ce68a00ec20122a452e3b08"
+    },
+    {
+      "file": "figtree-latin-ext-600-normal-DJlfifZj.woff2",
+      "bytes": 6240,
+      "gzip": 6263,
+      "sha256": "066f04a662a3b3f740f2e711548003e12c2475375e58a59477aa440c8fd03a17"
+    },
+    {
+      "file": "figtree-latin-ext-700-normal-CS4sQkGV.woff2",
+      "bytes": 6172,
+      "gzip": 6195,
+      "sha256": "b3252ef48dfbfc51b2e7eecb4de8414dec694c4c83a16ef7afd319796235ef72"
+    },
+    {
+      "file": "focusReturn-7wF7wF-H.js",
+      "bytes": 8869,
+      "gzip": 3288,
+      "sha256": "444dd4d01d829f04fb353e200a71ef66c6c469b67973daf31d3488d94d072663"
+    },
+    {
+      "file": "illustrated-avatar-CQKM993F.js",
+      "bytes": 12583,
+      "gzip": 6214,
+      "sha256": "b24f104ee2b6f6422bbfcf4a80a19e9a13a52ef44231da7d1bf2996bde2cda03"
+    },
+    {
+      "file": "index-IbPOePxF.js",
+      "bytes": 210847,
+      "gzip": 66591,
+      "sha256": "687c49960feb75f18ecc2442bdb71905ed8050374e16d334b5395096d8bc1a2c"
+    },
+    {
+      "file": "input-BEoUyMmx.js",
+      "bytes": 66213,
+      "gzip": 22341,
+      "sha256": "3445b8eb3aa2d1d8aabc41e28f2068049709a0a97b72dc85572dc917f817dde9"
+    },
+    {
+      "file": "interactiveHost-CKzHuoXI.js",
+      "bytes": 514,
+      "gzip": 353,
+      "sha256": "65cbbe3f174aef8df74f5cba89641e308cb53146768e07a9054c521f0dd21996"
+    },
+    {
+      "file": "jsx-runtime-B4jDPngP.js",
+      "bytes": 431,
+      "gzip": 300,
+      "sha256": "d1ee493db66d71af6347c9cb7c46fa07af621253f8867a75407c66f54c933a5d"
+    },
+    {
+      "file": "layerClickBoundary-B9TdPq94.js",
+      "bytes": 41706,
+      "gzip": 14716,
+      "sha256": "a875df6683c7b0aac84c9082bf4333d578165b4e8ec13ea5d7eca1620c2b6b80"
+    },
+    {
+      "file": "layers-BYx-Ta4I.css",
+      "bytes": 1167,
+      "gzip": 459,
+      "sha256": "5ba8c4cf474f759828aa0f753f6e68c4765daa000a637525e371ca86d12feb0c"
+    },
+    {
+      "file": "menuItemRoles-BE6VerHG.js",
+      "bytes": 118694,
+      "gzip": 39189,
+      "sha256": "3b504455673255c6729fc1340580b59c2a907310cc2c2f398c9f836a6435c5af"
+    },
+    {
+      "file": "mergeProps-C26ZLWXh.js",
+      "bytes": 16990,
+      "gzip": 6468,
+      "sha256": "237206752555db8ad686374687c0750c5a536b969e6f3bad3c3381c29071ae18"
+    },
+    {
+      "file": "preload-helper-R788qrqa.js",
+      "bytes": 1715,
+      "gzip": 887,
+      "sha256": "2fb070a377ef68b74eb98f6551be4426c45f3784203cc3dd2c38d49e87b51cf5"
+    },
+    {
+      "file": "primaryClick-CfkX8t2s.js",
+      "bytes": 42523,
+      "gzip": 13236,
+      "sha256": "c04b59b0f6cc6d1498cbd9c07068bfb5c7199d3e607bb46da12104b335ec86c0"
+    },
+    {
+      "file": "react-DFLa_1q0.js",
+      "bytes": 7857,
+      "gzip": 3010,
+      "sha256": "876852d65c01fe4a2023377cfd88c7d93332068b65043054e6366f0a1a9ea214"
+    },
+    {
+      "file": "react-dom-CyEgID9w.js",
+      "bytes": 3890,
+      "gzip": 1402,
+      "sha256": "c225edd1e0576922d3c70b3eba481cea43a75582cb1ce9a9473b402cd8a3d4ca"
+    },
+    {
+      "file": "reducedMotion-CrojsC87.js",
+      "bytes": 45127,
+      "gzip": 15678,
+      "sha256": "6713e992b680e9e6ea464f83e189167e38551ae77d7931f497fa13cfbd4f75b8"
+    },
+    {
+      "file": "reset-CNXNujbV.css",
+      "bytes": 2960,
+      "gzip": 1087,
+      "sha256": "27e7e9e299ab79485a2c2af801a2d4a1d6c73774f0c8ef5c61c2fc0ba5738941"
+    },
+    {
+      "file": "resolveSnapPoint-RUaCaGKB.js",
+      "bytes": 5929,
+      "gzip": 2206,
+      "sha256": "05ea1fa86207e01b080d598f4b8867079f046e015a4fc7f0c80695e4789c1b95"
+    },
+    {
+      "file": "rolldown-runtime-1eMudH7S.js",
+      "bytes": 647,
+      "gzip": 376,
+      "sha256": "9463cc42819996797e5cb92f3c0794dc15e714c15519913af2f01a0cc50f3bae"
+    },
+    {
+      "file": "selectionLock-2-bbeN4m.js",
+      "bytes": 5301,
+      "gzip": 2128,
+      "sha256": "6f32dbd66be19bff0dd44f5b7d32114353d4ce6b2bc4b243db8c5b9b12419eda"
+    },
+    {
+      "file": "styles-Clr6NJfL.css",
+      "bytes": 372527,
+      "gzip": 55229,
+      "sha256": "484a9d3c13cdf3351e392c00e008992172f52c4a7aee13b816189e4911913d8d"
+    },
+    {
+      "file": "useBackdropPress-CEXd6Kd9.js",
+      "bytes": 48018,
+      "gzip": 14371,
+      "sha256": "cb579825677acd1846531fcb586e4fd279344dac9561f76c22418190667426b6"
+    },
+    {
+      "file": "workspace-W6EkdGO5.css",
+      "bytes": 405910,
+      "gzip": 62690,
+      "sha256": "e091e9bad789ab3b20845fcfb40f9f7565fce9881e0b396a04592f81442cb3c8"
+    },
+    {
+      "file": "workspace-XuUGcLQK.js",
+      "bytes": 845134,
+      "gzip": 254787,
+      "sha256": "697b85976656eca831f5b6b9b7dd55f4f63b87988ed336c33c03b452f125c42a"
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "generations": [
+    {
+      "role": "plan",
+      "slot": 0,
+      "start": 0,
+      "finishMs": 987,
+      "text": "{\"files\":[\"A.json\",\"B.json\",\"C.json\"],\"output\":\"report\"}",
+      "finish": "stop",
+      "input": 151,
+      "output": 17
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 1522,
+      "finishMs": 1935,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"A.json\"]}",
+      "finish": "stop",
+      "input": 76,
+      "output": 12
+    },
+    {
+      "role": "select-1",
+      "slot": 1,
+      "start": 1374,
+      "finishMs": 2745,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"B.json\"]}",
+      "finish": "stop",
+      "input": 73,
+      "output": 12
+    },
+    {
+      "role": "extract-0",
+      "slot": 0,
+      "start": 2573,
+      "finishMs": 3554,
+      "text": "{\"date\": \"2026-12-01\", \"update\": \"新增离线阅读\"}",
+      "finish": "stop",
+      "input": 71,
+      "output": 25
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 3583,
+      "finishMs": 4171,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"C.json\"]}",
+      "finish": "stop",
+      "input": 78,
+      "output": 12
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 4252,
+      "finishMs": 4930,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"C.json\"]}",
+      "finish": "stop",
+      "input": 78,
+      "output": 12
+    },
+    {
+      "role": "extract-0",
+      "slot": 0,
+      "start": 5026,
+      "finishMs": 5726,
+      "text": "{\"date\": \"2026-12-16\", \"update\": \"增加共享审批\"}",
+      "finish": "stop",
+      "input": 70,
+      "output": 24
+    },
+    {
+      "role": "extract-1",
+      "slot": 1,
+      "start": 6141,
+      "finishMs": 6962,
+      "text": "{\"date\": \"2026-12-08\", \"update\": \"支持批量导出\"}",
+      "finish": "stop",
+      "input": 72,
+      "output": 25
+    }
+  ],
+  "planner": "pi",
+  "model": {
+    "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+    "mlx": "0.32.5",
+    "lm": "0.32.2"
+  },
+  "proposal": {
+    "files": ["A.json", "B.json", "C.json"],
+    "output": "report"
+  },
+  "groups": [["A.json", "C.json"], ["B.json"]],
+  "retry": {
+    "slot": 0,
+    "received": "TEMPORARY_READ_UNAVAILABLE",
+    "scope": "single-read"
+  },
+  "experiment": "api-restart-at-approval",
+  "process": {
+    "signal": "SIGKILL",
+    "differentProcess": true,
+    "oldSessions": 4,
+    "restoredSameRefs": true
+  },
+  "before": {
+    "overlapMs": 4567,
+    "distinctHelpers": 2,
+    "originalReused": true,
+    "reads": [
+      {
+        "name": "A.json",
+        "fault": false
+      },
+      {
+        "name": "C.json",
+        "fault": true
+      },
+      {
+        "name": "C.json",
+        "fault": false
+      },
+      {
+        "name": "B.json",
+        "fault": false
+      }
+    ],
+    "waiting": "waiting_input",
+    "attempts": 1,
+    "attachment": {
+      "bytes": 395,
+      "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+      "codes": [200, 304, 404, 401]
+    },
+    "effects": 0
+  },
+  "restored": {
+    "attachment": {
+      "bytes": 395,
+      "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+      "codes": [200, 304, 404, 401]
+    },
+    "attempts": 1,
+    "waiting": "waiting_input"
+  },
+  "after": {
+    "decision": "allow",
+    "answerCodes": [404, 409, 200, 409],
+    "after": "answered",
+    "attempts": 2,
+    "runCount": 5,
+    "completed": 5,
+    "effects": 1,
+    "replayedReads": 0,
+    "attachment": {
+      "bytes": 395,
+      "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+      "codes": [200, 304, 404, 401]
+    }
+  },
+  "modelRequests": {
+    "before": 12,
+    "waiting": 0,
+    "after": 1
+  },
+  "sdkResolutions": 0
+}

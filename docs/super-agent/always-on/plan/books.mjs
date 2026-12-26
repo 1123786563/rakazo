@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { bookPath, dir, modules, read, reviewer, taskName } from "./plan.mjs";
+import { preparation } from "./parallel.mjs";
+import { bookPath, dir, modules, read, reviewer, sourceCreator, taskName } from "./plan.mjs";
 
 const stages = [
   "基线与隔离",
@@ -128,6 +129,11 @@ const command = "node docs/super-agent/always-on/plan/board.mjs";
 const rootLink = (prefix, path, text) => "[" + text + "](" + prefix + path + ")";
 const bookRoot = join(dir, "../08-tasks");
 function fileChange(c, file) {
+  if (
+    c.test === "packages/db/src/goals/result-version.postgres.test.ts" &&
+    file.endsWith("schema.prisma")
+  )
+    return "只为 Goal 增加初值为 0 的 resultVersion BigInt，保留既有读位和检查点。";
   if (c.id === "B07" && file === c.path) return "在共享登记表加入 goal.recover 恢复项。";
   if (c.id === "B07" && file === "packages/adapter-kit/src/jobs/goal-job.ts")
     return "实现载荷校验、GoalJobHandlers 和 dispatchGoalJob。";
@@ -140,6 +146,12 @@ function fileChange(c, file) {
   if (file.endsWith("row-security.ts"))
     return "把新模型注册到现有访问控制清单，核对普通角色可用的操作。";
   if (file.endsWith("migration.sql")) return "在新迁移落实下方键、权限和约束，保留旧版读写能力。";
+  if (c.id === "A10" && file === "scripts/checks/no-hand-rolled-leases.test.mjs")
+    return "仅登记 GoalAction.attempt 的精确例外，说明该字段用于发送尝试计数。";
+  if (c.id === "C13" && file.endsWith("/goal-claim.ts"))
+    return "抽出认领时的目标、批次和代数检查，保持同一事务和锁顺序。普通执行仍走原入口。";
+  if (c.id === "C09" && file === "packages/db/src/index.ts")
+    return "导出 `openBatchIn`、其前置锁 `lockGoalForWork` 及本卡类型，保留原有导出。";
   if (file.endsWith("/index.ts")) return "只导出本卡约定的受控调用和类型，保留原有导出。";
   if (file.endsWith("/GoalList.tsx")) return "在现有目标列表接入本卡交互，复用已鉴权状态。";
   if (file.endsWith("/app-contract.ts"))
@@ -191,11 +203,17 @@ export function renderCard(plan, c) {
   const w = pos(c.id),
     wave = w === -1 ? "增补" : waveLabel(w);
   const adj = plan.waves[w]?.filter((id) => id && id !== c.id) ?? [];
-  const children = plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
+  const children = c.extension
+    ? []
+    : plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
   const m = stagesByMechanism[Number(c.mechanism.slice(1)) - 1];
   const [scenario, criterion] = journey[Number(c.journey.slice(1)) - 1];
   const relocate = (s) => s.replaceAll(/\]\((?!https?:)/g, "](" + research);
-  const source = rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+  const producer = sourceCreator(plan, c);
+  const source = producer
+    ? link(producer) + " 新建的 " + code(c.path + " · " + c.symbol)
+    : rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+  const slice = preparation(plan, c);
   const mechanism = rootLink(
     research,
     "mechanisms.md#" + m.heading.toLowerCase().replaceAll(" ", "-").replaceAll("&", ""),
@@ -241,6 +259,16 @@ export function renderCard(plan, c) {
     "- 预计测试时间　" + c.costs[2] + " 分钟",
     "- 预计总时间　" + c.minutes + " 分钟",
     "- 前置任务　" + (c.deps.length ? links(c.deps) : "无，可独立领取"),
+    ...(slice
+      ? [
+          "- 可独立预做　" +
+            links(slice.needs) +
+            " 通过后按" +
+            guide("README.md#独立预做", "预做规则") +
+            "领取。" +
+            slice.scope,
+        ]
+      : []),
     "- 可并行任务　" + (adj.length ? links(adj) : "按实时就绪表选择无写入冲突的任务"),
     "- 直接后继　" + (children.length ? links(children) : "见实时交接记录"),
     "- 关联接口契约　" + contract,
@@ -287,7 +315,9 @@ export function renderCard(plan, c) {
       " 的边界。",
     "- " +
       (c.deps.length
-        ? "读取 " + links(c.deps) + " 的通过记录。合入对应产出后再建立本卡分支。"
+        ? (slice ? "完整集成时读取 " : "读取 ") +
+          links(c.deps) +
+          " 的通过记录。合入对应产出后再建立本卡分支。"
         : "阅读" + guide("README.md", "首批领卡说明") + "。本卡不需要未实现的下游接口。"),
     "",
     "## 4. 修改范围",
@@ -304,7 +334,13 @@ export function renderCard(plan, c) {
       ? [
           "| " +
             code(c.regression) +
-            " | 扩展 | 在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。 |",
+            " | 扩展 | " +
+            (c.id === "E15"
+              ? "更新订阅能力断言，保留桌面通知覆盖，验证目标信号回读。"
+              : c.id === "A03"
+                ? "只更新策略上线前的本人不可读断言，保留无身份、越权和写入拒绝检查。"
+                : "在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。") +
+            " |",
         ]
       : []),
     "",
@@ -325,7 +361,7 @@ export function renderCard(plan, c) {
       code(c.test) +
       " 写出能反映本卡风险的失败断言。",
     ...todo.map((sentence, i) => i + 2 + ". " + sentence + "。"),
-    ...(c.regression
+    ...(c.id === "C01"
       ? [
           "   - 范围补遗　检查 " +
             rootLink(repo, c.regression + "#L265", "触发器穷举表") +
@@ -362,6 +398,11 @@ export function renderCard(plan, c) {
     "",
     "- " + (migration ? "数据库约束" : "调用或测试边界") + "　" + code(c.contract),
     "- 成功与回读　" + c.expected,
+    ...(c.id === "C09"
+      ? [
+          "- 同事务组合　调用方从数据库包根调用 `lockGoalForWork` → `receiveIn` → `openBatchIn`。先取工作锁和成员、私聊共享锁，再接收并开批。用并发回归覆盖另一事务先锁私聊行再取目标行的交错。",
+        ]
+      : []),
     "- 事件与事务　" +
       (migration
         ? "新增结构沿用现有迁移路径。建表与回归不发布业务事件。"
@@ -395,18 +436,35 @@ export function renderCard(plan, c) {
     "从仓库根执行。现在可运行任务预检。",
     "",
     "```sh",
-    command + " check " + c.id,
+    ...(c.pg
+      ? [
+          "shared=$(git rev-parse --path-format=absolute --git-common-dir)",
+          'plan="$(dirname "$shared")/docs/super-agent/always-on/plan"',
+          'RAKAZO_BOARD_WORKTREE=1 node "$plan/board.mjs" check ' + c.id,
+        ]
+      : [command + " check " + c.id]),
     "```",
     "",
     "实现后再运行以下命令。预检不能代替这些行为测试。",
     "",
     "```sh",
-    ...(migration || c.regression
+    ...(migration || (c.regression && c.id !== "E15")
       ? ["(cd packages/db && node node_modules/prisma/build/index.js generate)"]
       : []),
-    c.command,
-    ...(c.regression ? ["pnpm exec vitest run " + c.regression] : []),
-    command + " verify " + c.id,
+    ...(c.pg
+      ? [
+          "# me 使用领取人代号，复核时使用简报的 pgOwner。沿用上方 plan。",
+          "# verify 在共享容器的临时库中执行下列命令",
+          "# " + c.command,
+          ...(c.regression ? ["# " + c.regressionSuite.command] : []),
+          'RAKAZO_BOARD_WORKTREE=1 node "$plan/agents/pg.mjs" "$me" run node "$plan/board.mjs" verify ' +
+            c.id,
+        ]
+      : [
+          c.command,
+          ...(c.regression ? [c.regressionSuite.command] : []),
+          command + " verify " + c.id,
+        ]),
     "```",
     "",
     "## 11. 验收标准",
@@ -415,7 +473,13 @@ export function renderCard(plan, c) {
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
     ...(c.regression
-      ? ["- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。"]
+      ? [
+          c.id === "E15"
+            ? "- [ ] 通知钩子与回读测试均通过，保留桌面提醒并显式请求目标信号。"
+            : c.id === "A03"
+              ? "- [ ] 本卡和 A02 两套数据库测试分别通过。对独立目标核实本人读一行、同空间其他成员与空身份读零行，请求角色不能写入。不得依赖其他测试留下的行数。"
+              : "- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。",
+        ]
       : []),
     "- [ ] 故障对照能复现错误，恢复后指定文件至少两条行为用例通过，无跳过，无范围外变更。",
     "- [ ] " +

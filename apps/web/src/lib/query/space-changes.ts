@@ -1,7 +1,12 @@
 import type { OnboardingChecklist, SpaceChangeKind } from "@rakazo/contracts";
 import { affectsAvatarGeneration, CAPABILITY_READ_PATHS } from "@rakazo/contracts";
-import { refreshQueriesAfterInFlight, refreshQueriesAfterSignal } from "@rakazo/core";
-import type { QueryFilters } from "@tanstack/react-query";
+import type { GoalRefreshScope, GoalRefreshTrigger } from "@rakazo/core";
+import {
+  refreshAfterSignal,
+  refreshQueriesAfterInFlight,
+  refreshQueriesAfterSignal,
+} from "@rakazo/core";
+import type { QueryClient, QueryFilters, QueryKey } from "@tanstack/react-query";
 import { queryClient } from "./query";
 import type { RpcClient } from "./rpc";
 
@@ -146,11 +151,13 @@ export async function refreshOnboardingChecklist(client = queryClient): Promise<
   await refreshQueriesAfterInFlight(client, filters);
 }
 
-const hasScopeInput = (options: unknown) => {
+const inputOf = (options: unknown) => {
   const input =
     options && typeof options === "object" && "input" in options ? options.input : undefined;
-  return Boolean(input && typeof input === "object" && "scope" in input && input.scope);
+  return input && typeof input === "object" ? (input as Record<string, unknown>) : undefined;
 };
+
+const hasScopeInput = (options: unknown) => Boolean(inputOf(options)?.scope);
 
 export function refreshSpaceMembers() {
   const filters: QueryFilters = {
@@ -204,4 +211,47 @@ export async function spaceChanged(kind: ReadChangeKind, client = queryClient): 
   else await refreshQueriesAfterSignal(client, filters);
   await checklistRefresh;
   if (kind === "preferences") preferencesChanges.dispatchEvent(new Event("change"));
+}
+
+/**
+ * Reads again the current identity's goal list and the goal open on screen. The shared policy
+ * answers first, so another server, login or Space, a timer and every other read stay untouched.
+ * A read in flight finishes first. Returns the keys it made stale.
+ */
+export async function applyGoalSignal(
+  client: QueryClient,
+  activeScope: GoalRefreshScope | null,
+  openedGoal: string | undefined,
+  event: GoalRefreshTrigger = "signal",
+): Promise<QueryKey[]> {
+  if (
+    !activeScope ||
+    refreshAfterSignal(activeScope, { kind: event, scope: activeScope }, null) !== "read"
+  )
+    return [];
+  const filters: QueryFilters = {
+    predicate: (query) => {
+      const [path, options] = query.queryKey;
+      if (
+        !Array.isArray(path) ||
+        path[0] !== `user:${activeScope[1]}` ||
+        path[1] !== `space:${activeScope[2]}`
+      )
+        return false;
+      const procedure = path.slice(-2).join(".");
+      if (procedure === "goals.list") return true;
+      if (procedure !== "goals.get") return false;
+      // A closed goal's detail is not read; one open on screen is, whichever it is.
+      return openedGoal === undefined ? query.isActive() : inputOf(options)?.goalId === openedGoal;
+    },
+  };
+  const matched = client
+    .getQueryCache()
+    .findAll(filters)
+    .map((query) => query.queryKey);
+  if (matched.length === 0) return [];
+  await refreshQueriesAfterInFlight(client, filters);
+  // Sign-out may empty the cache while a read finishes; those keys were not made stale.
+  const cache = client.getQueryCache();
+  return matched.filter((queryKey) => cache.find({ queryKey, exact: true }) !== undefined);
 }

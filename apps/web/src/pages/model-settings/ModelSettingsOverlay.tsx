@@ -183,7 +183,7 @@ export function ModelSettingsOverlay({
     mainModelKey,
     enabled: Boolean(me && !firstConnection),
   });
-  const { mainSeesImages, hasMoreModels, moreModelSummary } = moreModelsSection(
+  const { mainSeesImages, hasMoreModels, moreModelSummary, routingSections } = moreModelsSection(
     mainRole,
     mediaModels,
   );
@@ -547,6 +547,23 @@ export function ModelSettingsOverlay({
               {moreModelsMounted ? (
                 <>
                   {!promoteComputerModel ? computerModelSection : null}
+                  {routingSections.map(({ role, title, defaultLabel }) => (
+                    <ModelRoleSettings
+                      key={role}
+                      userId={me.userId}
+                      spaceId={me.spaceId}
+                      scope={scope}
+                      credentials={credentials}
+                      modelRole={role}
+                      title={title}
+                      defaultLabel={defaultLabel}
+                      providers={providers}
+                      providerLabel={providerLabel}
+                      onConnect={(next, intent) => openConnection(next, intent, null, role)}
+                      onManage={(_id, credentialId) => openProvider(credentialId)}
+                      panel={connectionAt === role ? panelFor(true) : null}
+                    />
+                  ))}
                   <MediaModelSettings
                     userId={me.userId}
                     spaceId={me.spaceId}

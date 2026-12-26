@@ -1,5 +1,7 @@
 # assistant-ui 读取主助手的授权视图
 
+**第一阶段增补**　卡片路径遵循 [ADR-022](../08-decisions/ADR-022.md) 与 [PoC-09](../07-experiments/a2ui/README.md)。普通文字和工具流保留原有守卫。受控活动先按消息身份匹配，禁止直接依赖相邻顺序。
+
 主助手只保留一个对话入口。用户可以在会话里看进度、核对待批准的具体版本，再到另一端继续。建议 Web 与 Electron 在这一页按需加载 assistant-ui，沿用现有消息卡片和服务端命令。Expo 共用投影和动作，保留原生交互。
 
 ## 版本与实测范围
@@ -12,15 +14,15 @@
 
 服务端输出 [GoalView 与 Wait](../always-on/interfaces.md#客户端可见投影) 的可见子集、会话消息及其修订。客户端按服务器、登录实例、空间和目标隔离缓存。长整型修订用十进制字符串传输，比较时保留整数精度。先核对身份，再比较版本。版本与事件游标分别管理。
 
-| 来源与约束 | assistant-ui 接点 | 交互与回写 |
-| --- | --- | --- |
-| 已授权消息列表 | `useExternalStoreRuntime({messages, convertMessage, isRunning, onNew})`，用 `AssistantRuntimeProvider` 包裹当前线程 | 传入新快照。简化消息由 `convertMessage` 生成 `ThreadMessageLike`，保留稳定 `id` 和 `role` |
-| 可见文本及临时增量 | `ThreadPrimitive.Messages`、`MessagePrimitive.Root`、`MessagePrimitive.Parts` 和 `{type:"text",text}` | 按消息号替换当前版本。重连不把旧缓存再次追加到正文 |
-| 工具和可见结果 | `{type:"tool-call",toolCallId,toolName,args,result}` 接 `tools.Fallback` 或专用卡片 | [按调用号关联](../07-experiments/bridge/assistant-ui.mjs#L12)。卡片只显示业务名称和可验证结果。缺回执时禁止显示成功 |
-| 待答 `Wait.kind = "approval"` | 待答卡引用消息、动作、预览和审批版本 | 只发送命令号、目标、运行、待答引用、版本、预览摘要和决定。服务端校验权限、时限、预算和冻结版本 |
-| 任务运行或停止 | `isRunning` 与 `onCancel` | 每次停止指向明确的 Run 或目标。收到授权状态后再更新终态，等待查单的效果保持可见 |
-| 新输入、补充说明或重试 | `onNew` 或现有业务命令 | 发送意图并携带命令号。相同命令重传取原收据，拒绝旧版本的新决定。禁止由渲染回调直接启动第二个模型 |
-| 附件、产物与引用 | 沿用现有卡片和受控打开入口 | 只显示已授权标题。打开时复验可见性，不把永久下载地址写入流或本地缓存 |
+| 来源与约束                    | assistant-ui 接点                                                                                                   | 交互与回写                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 已授权消息列表                | `useExternalStoreRuntime({messages, convertMessage, isRunning, onNew})`，用 `AssistantRuntimeProvider` 包裹当前线程 | 传入新快照。简化消息由 `convertMessage` 生成 `ThreadMessageLike`，保留稳定 `id` 和 `role`                           |
+| 可见文本及临时增量            | `ThreadPrimitive.Messages`、`MessagePrimitive.Root`、`MessagePrimitive.Parts` 和 `{type:"text",text}`               | 按消息号替换当前版本。重连不把旧缓存再次追加到正文                                                                  |
+| 工具和可见结果                | `{type:"tool-call",toolCallId,toolName,args,result}` 接 `tools.Fallback` 或专用卡片                                 | [按调用号关联](../07-experiments/bridge/assistant-ui.mjs#L12)。卡片只显示业务名称和可验证结果。缺回执时禁止显示成功 |
+| 待答 `Wait.kind = "approval"` | 待答卡引用消息、动作、预览和审批版本                                                                                | 只发送命令号、目标、运行、待答引用、版本、预览摘要和决定。服务端校验权限、时限、预算和冻结版本                      |
+| 任务运行或停止                | `isRunning` 与 `onCancel`                                                                                           | 每次停止指向明确的 Run 或目标。收到授权状态后再更新终态，等待查单的效果保持可见                                     |
+| 新输入、补充说明或重试        | `onNew` 或现有业务命令                                                                                              | 发送意图并携带命令号。相同命令重传取原收据，拒绝旧版本的新决定。禁止由渲染回调直接启动第二个模型                    |
+| 附件、产物与引用              | 沿用现有卡片和受控打开入口                                                                                          | 只显示已授权标题。打开时复验可见性，不把永久下载地址写入流或本地缓存                                                |
 
 只有表中的消息、工具、等待、点击和取消后呈现完成了隔离实验。真实发送、`onCancel` 绑定、附件和业务授权还需开发。工具显示参数来自 [AG-UI 的公开投影](ag-ui.md)，最终操作依据仍是授权读取。
 

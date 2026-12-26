@@ -8,11 +8,11 @@
 
 用户把三份更新交给同一个助手，可以换端批准保存，再在其他端看到同一结果。若宽屏、窄屏和桌面显示不同报告，或拒绝、过期、重复答复产生额外写入，假设不成立。若无回执时页面显示成功，或撤权后仍可见内容，同样判失败。
 
-| 候选 | 验证方式 | 判定 |
-| --- | --- | --- |
-| 原样例只在本地修改批准状态 | 在空目录复制基线文件并构建，再补回合成输入 | 基线缺 `sources.json`，构建报 `UNRESOLVED_IMPORT`。补回后能显示，原页面的本地状态无法证明保存和跨端同步 |
-| Web 和桌面共享 Astryx 与 StyleX，Expo 使用原生组件 | 同一轮使用本机 HTTP 服务、Chrome、Electron 和 RN 组件树，核对显示内容与接收端记录 | 实验范围内通过。系统弹窗由替身接管，无法据此确认设备体验 |
-| 三端直接复用 Astryx 按钮 | 将同一包的 `Button` 作为 Expo 入口打包，再在无 DOM 的 RN 组件环境中挂载 | Metro 能生成包。挂载触发 `ReferenceError: document is not defined`。不采用此直接复用路径 |
+| 候选                                               | 验证方式                                                                          | 判定                                                                                                    |
+| -------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 原样例只在本地修改批准状态                         | 在空目录复制基线文件并构建，再补回合成输入                                        | 基线缺 `sources.json`，构建报 `UNRESOLVED_IMPORT`。补回后能显示，原页面的本地状态无法证明保存和跨端同步 |
+| Web 和桌面共享 Astryx 与 StyleX，Expo 使用原生组件 | 同一轮使用本机 HTTP 服务、Chrome、Electron 和 RN 组件树，核对显示内容与接收端记录 | 实验范围内通过。系统弹窗由替身接管，无法据此确认设备体验                                                |
+| 三端直接复用 Astryx 按钮                           | 将同一包的 `Button` 作为 Expo 入口打包，再在无 DOM 的 RN 组件环境中挂载           | Metro 能生成包。挂载触发 `ReferenceError: document is not defined`。不采用此直接复用路径                |
 
 ## 环境和输入
 
@@ -20,12 +20,12 @@
 
 [三条合成资料](surfaces/sources.json)分别为甲的离线阅读、乙的批量导出、丙的共享审批。会话请求和助手摘要固定，进度展开后显示已读取和核对的步骤。第 1 版报告的操作是保存到个人资料库，只有自己可见、免费、可移除。过期对照在客户端不知情时把版本和修订改为 2。
 
-| 证据类别 | 边界 |
-| --- | --- |
-| 实际调用 | Vite 生产构建、Astryx CLI、StyleX 编译、浏览器 DOM 与键盘、隔离 Electron 窗口、回环 HTTP 与 SSE、Expo 两个平台的 Hermes 导出、Jest Expo 组件渲染和按钮回调 |
-| 替身 | 单报告内存服务代替登录、权限、持久化和资料库。权限开关产生 403，接收后隐去凭据产生未知。RN 用 Node 的 fetch 接真实回环 HTTP，并以测试替身接收 Alert 的按钮与回调。没有用真实模型、外部渠道或用户数据 |
-| 推断 | 一个投影可以驱动两种呈现。原生入口值得保留。是否要引入第二套 Web 样式体系仍取决于现有页面的接入成本 |
-| 尚未验证 | 物理设备、系统确认框、原生平台色、深链、前后台恢复、键盘与安全区、读屏、撤权后的多账户缓存和离线竞争。未运行 Rakazo Web 或桌面 E2E，未接生产 RPC、真实文件交付、assistant-ui 或 AG-UI 流 |
+| 证据类别 | 边界                                                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 实际调用 | Vite 生产构建、Astryx CLI、StyleX 编译、浏览器 DOM 与键盘、隔离 Electron 窗口、回环 HTTP 与 SSE、Expo 两个平台的 Hermes 导出、Jest Expo 组件渲染和按钮回调                                           |
+| 替身     | 单报告内存服务代替登录、权限、持久化和资料库。权限开关产生 403，接收后隐去凭据产生未知。RN 用 Node 的 fetch 接真实回环 HTTP，并以测试替身接收 Alert 的按钮与回调。没有用真实模型、外部渠道或用户数据 |
+| 推断     | 一个投影可以驱动两种呈现。原生入口值得保留。是否要引入第二套 Web 样式体系仍取决于现有页面的接入成本                                                                                                  |
+| 尚未验证 | 物理设备、系统确认框、原生平台色、深链、前后台恢复、键盘与安全区、读屏、撤权后的多账户缓存和离线竞争。未运行 Rakazo Web 或桌面 E2E，未接生产 RPC、真实文件交付、assistant-ui 或 AG-UI 流             |
 
 ## 复跑
 
@@ -53,15 +53,15 @@ ln -s ../probe/node_modules "$WORK/baseline/node_modules"
 
 ## 观测和证据
 
-| 场景 | 实际观察 | 记录 |
-| --- | --- | --- |
-| 主题与会话 | Chrome 1280 × 840 显示三栏。键盘 Enter 展开进度。标题颜色随主题改变。390 × 844 改为单页，返回时保留进度。采样画面均无页面级横向溢出 | [宽屏浅色](surfaces/evidence/wide-light.png) · [宽屏深色](surfaces/evidence/wide-dark.png) · [窄屏浅色](surfaces/evidence/narrow-light.png) · [窄屏报告](surfaces/evidence/narrow-report.png) · [窄屏保存](surfaces/evidence/narrow-saved.png) |
-| 桌面主题 | 初始宿主为深色，自动化页却是浅色。清除 Playwright 的媒体覆盖后，宿主与渲染器同为深色，切到浅色后又同时变更。强制浅色可重现不一致 | [逐次读值](surfaces/evidence/electron-theme.jsonl) · [桌面深色](surfaces/evidence/electron-dark.png) · [桌面浅色](surfaces/evidence/electron-light.png) |
-| 桌面审批及重开 | Electron 45.7.0 开启 sandbox、contextIsolation，关闭 nodeIntegration，渲染器不能直接取到 require 和 process。桌面批准写一份，拒绝零份。浏览器同步结果，重复信号后桌面重载只看到一份结果 | [浏览器与桌面交互](surfaces/evidence/interactions.json) 的 electron-approve、electron-reject |
-| 过期、重复、失权 | 第 1 版迟到返回 409，写零份。页面改显第 2 版，重新同意只写第 2 版。重复批准返回 409，仍只有一份。撤权后读写都返回 403，页面清空会话、报告和旧按钮 | 同一记录中的 stale、narrow-approve、revoked |
-| 回执不明 | 接收端写入一份，服务只返回未知状态。页面不显示成功，不提供再次批准按钮 | 同一记录中的 uncertain |
-| 移动端交互与跨端结果 | RN 组件树分别允许和拒绝。两轮各收到一个答复请求，每条 `goal.changed` 有两个在线观察端。两端回读结果均与原生组件一致，接收端分别写一份和零份 | [跨端请求、显示文案与写入](surfaces/evidence/native.json) |
-| 原生边界 | 两份 Hermes 包均生成。Web 按钮在无 DOM 组件环境下访问 `useAnnounceRenderedText` 中的 document。改用 RN 组件后能挂载、按下按钮并回读 | [Metro 清单](surfaces/evidence/native-export.json) · [构建与反例](surfaces/evidence/build.json) |
+| 场景                 | 实际观察                                                                                                                                                                                | 记录                                                                                                                                                                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 主题与会话           | Chrome 1280 × 840 显示三栏。键盘 Enter 展开进度。标题颜色随主题改变。390 × 844 改为单页，返回时保留进度。采样画面均无页面级横向溢出                                                     | [宽屏浅色](surfaces/evidence/wide-light.png) · [宽屏深色](surfaces/evidence/wide-dark.png) · [窄屏浅色](surfaces/evidence/narrow-light.png) · [窄屏报告](surfaces/evidence/narrow-report.png) · [窄屏保存](surfaces/evidence/narrow-saved.png) |
+| 桌面主题             | 初始宿主为深色，自动化页却是浅色。清除 Playwright 的媒体覆盖后，宿主与渲染器同为深色，切到浅色后又同时变更。强制浅色可重现不一致                                                        | [逐次读值](surfaces/evidence/electron-theme.jsonl) · [桌面深色](surfaces/evidence/electron-dark.png) · [桌面浅色](surfaces/evidence/electron-light.png)                                                                                        |
+| 桌面审批及重开       | Electron 45.7.0 开启 sandbox、contextIsolation，关闭 nodeIntegration，渲染器不能直接取到 require 和 process。桌面批准写一份，拒绝零份。浏览器同步结果，重复信号后桌面重载只看到一份结果 | [浏览器与桌面交互](surfaces/evidence/interactions.json) 的 electron-approve、electron-reject                                                                                                                                                   |
+| 过期、重复、失权     | 第 1 版迟到返回 409，写零份。页面改显第 2 版，重新同意只写第 2 版。重复批准返回 409，仍只有一份。撤权后读写都返回 403，页面清空会话、报告和旧按钮                                       | 同一记录中的 stale、narrow-approve、revoked                                                                                                                                                                                                    |
+| 回执不明             | 接收端写入一份，服务只返回未知状态。页面不显示成功，不提供再次批准按钮                                                                                                                  | 同一记录中的 uncertain                                                                                                                                                                                                                         |
+| 移动端交互与跨端结果 | RN 组件树分别允许和拒绝。两轮各收到一个答复请求，每条 `goal.changed` 有两个在线观察端。两端回读结果均与原生组件一致，接收端分别写一份和零份                                             | [跨端请求、显示文案与写入](surfaces/evidence/native.json)                                                                                                                                                                                      |
+| 原生边界             | 两份 Hermes 包均生成。Web 按钮在无 DOM 组件环境下访问 `useAnnounceRenderedText` 中的 document。改用 RN 组件后能挂载、按下按钮并回读                                                     | [Metro 清单](surfaces/evidence/native-export.json) · [构建与反例](surfaces/evidence/build.json)                                                                                                                                                |
 
 ## 独立重放
 

@@ -1,0 +1,30 @@
+{
+  "base": "16b0fdafb452cc99d1d1a88a6212f21c837873c0",
+  "working": "884741e882d84edc8deecb49c66a3de045816034",
+  "exports": {
+    "before": {
+      "base": 2,
+      "withoutNewWork": 2,
+      "all": 5
+    },
+    "after": {
+      "base": 2,
+      "withoutNewWork": 2,
+      "all": 2
+    }
+  },
+  "sameRemainingEntries": true,
+  "formatOnlyUnchangedInputs": [
+    "docs/super-agent/09-tasks/specs/A.json",
+    "docs/super-agent/09-tasks/specs/B.json",
+    "docs/super-agent/09-tasks/specs/C.json",
+    "docs/super-agent/09-tasks/specs/D.json",
+    "docs/super-agent/09-tasks/specs/E.json",
+    "docs/super-agent/09-tasks/specs/F.json",
+    "docs/super-agent/09-tasks/specs/G.json",
+    "docs/super-agent/09-tasks/specs/H.json",
+    "docs/super-agent/09-tasks/specs/I.json",
+    "docs/super-agent/09-tasks/specs/J.json"
+  ],
+  "productFilesChanged": 0
+}

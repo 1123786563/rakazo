@@ -4,7 +4,7 @@ import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem } from "../database/row-security.js";
 import { setSpaceSettingOverride } from "../spaces/space-settings.js";
-import { getModelRole, updateModelRole } from "./model-roles.js";
+import { getModelRole, routingModelSettings, updateModelRole } from "./model-roles.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -154,6 +154,45 @@ describePostgres("model roles (PostgreSQL)", () => {
       { position: 0, provider: "openai-compatible", modelId: "llama", thinkingLevel: "low" },
       { position: 1, provider: "azure", modelId: "gpt-5", thinkingLevel: null },
     ]);
+  });
+
+  it("loads both routing roles from one scope, keeping a revoked primary disabled", async () => {
+    const account = { ...scope, scope: "account" as const };
+    const first = { provider: "azure", modelId: "first", credentialId: anthropic };
+    const second = { provider: "openai-compatible", modelId: "second", credentialId: compatible };
+    const empty = { primary: null, backups: [] };
+    await updateModelRole(prisma, account, "intent", { primary: first, backups: [second] });
+    await updateModelRole(prisma, account, "toolRouting", { primary: second });
+    expect(await routingModelSettings(prisma, scope)).toEqual({
+      intent: { primary: first, backups: [second] },
+      toolRouting: { primary: second, backups: [] },
+    });
+    await setSpaceSettingOverride(prisma, scope, "models", true);
+    try {
+      await updateModelRole(prisma, scope, "intent", { primary: second, backups: [] });
+      await updateModelRole(prisma, scope, "toolRouting", empty);
+      expect(await routingModelSettings(prisma, scope)).toEqual({
+        intent: { primary: second, backups: [] },
+        toolRouting: empty,
+      });
+      expect(
+        (await routingModelSettings(prisma, { userId, spaceId: otherSpaceId })).intent.primary,
+      ).toEqual(first);
+      await prisma.organization.update({
+        where: { id: organizationId },
+        data: { allowPersonalModels: false },
+      });
+      expect(await routingModelSettings(prisma, scope)).toEqual({
+        intent: empty,
+        toolRouting: empty,
+      });
+    } finally {
+      await prisma.organization.update({
+        where: { id: organizationId },
+        data: { allowPersonalModels: true },
+      });
+      await setSpaceSettingOverride(prisma, scope, "models", false);
+    }
   });
 
   it("keeps the account's models apart from a Space's own copy", async () => {

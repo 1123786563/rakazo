@@ -4,8 +4,14 @@ import type { ModelCatalogEntry } from "./model-connections.js";
 import { ModelBackupChoiceSchema, modelChoiceListSchema } from "./model-connections.js";
 
 /** Add purposes here; connections, persistence, pickers and backups stay shared. */
-export const ModelRoleSchema = z.enum(["main", "approval", "computer"]);
+export const ROUTING_MODEL_ROLES = ["intent", "toolRouting"] as const;
+export type RoutingModelRole = (typeof ROUTING_MODEL_ROLES)[number];
+export const ModelRoleSchema = z.enum(["main", "approval", "computer", ...ROUTING_MODEL_ROLES]);
 export type ModelRole = z.infer<typeof ModelRoleSchema>;
+export function isRoutingModelRole(role: ModelRole): role is RoutingModelRole {
+  return role === "intent" || role === "toolRouting";
+}
+
 export const ModelRoleChoiceSchema = ModelBackupChoiceSchema.extend({
   thinkingLevel: ThinkingLevelSchema.nullable().optional(),
   /** The connection this row runs on; omitted rows use the provider's connection or the deployment's. */
@@ -39,5 +45,6 @@ export type ModelRoleView = z.infer<typeof ModelRoleViewSchema>;
 
 export function modelSupportsRole(entry: ModelCatalogEntry, role: ModelRole): boolean {
   if (role === "approval") return true;
+  if (isRoutingModelRole(role)) return entry.protocol === "decisions";
   return entry.protocol !== "decisions" && (role !== "computer" || entry.images !== false);
 }

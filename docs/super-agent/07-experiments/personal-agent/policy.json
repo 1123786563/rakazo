@@ -1,0 +1,151 @@
+{
+  "concurrency": [
+    {
+      "runtime": "Pi",
+      "concurrent": 8,
+      "replies": ["mine", "team", "other", "peer", "ops", "removed", "disabled", "expired"]
+    },
+    {
+      "runtime": "Mastra",
+      "concurrent": 8,
+      "replies": ["mine", "team", "other", "peer", "ops", "removed", "disabled", "expired"]
+    }
+  ],
+  "approval": [
+    {
+      "change": "omitted",
+      "seen": ["old", "old"],
+      "workflow": "success",
+      "business": "blocked",
+      "effects": 0
+    },
+    {
+      "change": "former",
+      "seen": ["old", "old"],
+      "workflow": "success",
+      "business": "blocked",
+      "effects": 0
+    },
+    {
+      "change": "replacement",
+      "seen": ["old", "new"],
+      "workflow": "success",
+      "business": "approved",
+      "effects": 1
+    },
+    {
+      "change": "otherOrg",
+      "seen": ["old", "new"],
+      "workflow": "success",
+      "business": "blocked",
+      "effects": 0
+    },
+    {
+      "change": "revision",
+      "seen": ["old", "new"],
+      "workflow": "success",
+      "business": "blocked",
+      "effects": 0
+    },
+    {
+      "change": "removed",
+      "seen": ["old", "new"],
+      "workflow": "success",
+      "business": "blocked",
+      "effects": 0
+    },
+    {
+      "change": "deny",
+      "seen": ["old", "new"],
+      "workflow": "success",
+      "business": "declined",
+      "effects": 0
+    }
+  ],
+  "chain": [
+    {
+      "scenario": "boundary",
+      "amount": 1000,
+      "domain": {
+        "pauses": ["manager"],
+        "result": "approved"
+      },
+      "workflow": {
+        "pauses": ["manager"],
+        "result": "approved"
+      }
+    },
+    {
+      "scenario": "large",
+      "amount": 1001,
+      "domain": {
+        "pauses": ["manager", "finance"],
+        "result": "approved"
+      },
+      "workflow": {
+        "pauses": ["manager", "finance"],
+        "result": "approved"
+      }
+    },
+    {
+      "scenario": "managerDeclines",
+      "amount": 1001,
+      "domain": {
+        "pauses": ["manager"],
+        "result": "declined"
+      },
+      "workflow": {
+        "pauses": ["manager"],
+        "result": "declined"
+      }
+    },
+    {
+      "scenario": "financeDeclines",
+      "amount": 1001,
+      "domain": {
+        "pauses": ["manager", "finance"],
+        "result": "declined"
+      },
+      "workflow": {
+        "pauses": ["manager", "finance"],
+        "result": "declined"
+      }
+    },
+    {
+      "scenario": "staleFinance",
+      "amount": 1001,
+      "domain": {
+        "pauses": ["manager", "finance"],
+        "result": "blocked"
+      },
+      "workflow": {
+        "pauses": ["manager", "finance"],
+        "result": "blocked"
+      }
+    },
+    {
+      "scenario": "newFinance",
+      "amount": 1001,
+      "domain": {
+        "pauses": ["manager", "finance"],
+        "result": "approved"
+      },
+      "workflow": {
+        "pauses": ["manager", "finance"],
+        "result": "approved"
+      }
+    },
+    {
+      "scenario": "sameReviewer",
+      "amount": 1001,
+      "domain": {
+        "pauses": ["manager", "finance"],
+        "result": "blocked"
+      },
+      "workflow": {
+        "pauses": ["manager", "finance"],
+        "result": "blocked"
+      }
+    }
+  ]
+}

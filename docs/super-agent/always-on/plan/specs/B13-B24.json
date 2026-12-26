@@ -116,7 +116,10 @@
     "path": "packages/adapters/src/routines/routine-watch.ts",
     "line": 730,
     "evidence": "budget",
-    "writes": ["=packages/adapters/src/routines/routine-watch.ts"],
+    "writes": [
+      "+packages/adapters/src/routines/goal-watch.ts",
+      "=packages/adapters/src/routines/routine-watch.ts"
+    ],
     "test": "packages/adapters/src/routines/goal-watch.test.ts",
     "deliver": "对已授权 watch 的无变化结果只推进检查位置，首次建立基线不通知。",
     "good": "首轮加 168 次等值检查，模型和通知均零次。随后一次变化只产生一个候选。",
@@ -129,7 +132,7 @@
       "fault": "forbidden"
     },
     "expected": "基线加 168 次等值检查只有观察记录，h2 产生一项变化候选，失败保留最近有效值。",
-    "method": "先区分读取失败与有效内容，再比较规范摘要。首次只记录基线，无变化时更新检查位置，有变化时向原收件边界提供候选。",
+    "method": "在独立判定文件中先区分读取失败与有效内容，再比较规范摘要。完整集成时从现有检查入口调用判定，复用或提取已有分支并遵守行数上限，首次只记录基线，无变化时更新检查位置，有变化时向原收件边界提供候选。",
     "mutation": "在第 84 次注入拒绝读取，确认诊断为不可读、基线仍为 h1。恢复同值后不能凭空产生变化。",
     "limit": "计数点放在模型、推送和设备的调用边界。无变化分支不得唤起推理。",
     "existingTest": false

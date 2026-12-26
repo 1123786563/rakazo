@@ -1,0 +1,59 @@
+[
+  {
+    "name": "@ag-ui/client",
+    "version": "1.0.8",
+    "license": "MIT",
+    "dist.integrity": "sha512-ufCEBUPEukh19+m4wi7xilIuhujojQI6XOMJ+SkGofjjjQ/Va33zt/VgNAmfsE+vqiweq6YXMogK1RJ/6L0NnA==",
+    "peerDependencies": {
+      "zod": "^3.25.18 || ^4.0.0"
+    }
+  },
+  {
+    "name": "@ag-ui/core",
+    "version": "1.0.8",
+    "license": "MIT",
+    "dist.integrity": "sha512-B9iVSPxklKeTU7Pp712Gk1ZJdwSlAg3fRSvxLEuUArLwpbbO5sZVPwT+eudiUBqJTnZLqiMBe7QSQ4th+iSBdQ==",
+    "peerDependencies": {
+      "zod": "^3.25.18 || ^4.0.0"
+    }
+  },
+  {
+    "name": "@ag-ui/encoder",
+    "version": "1.0.8",
+    "license": "MIT",
+    "dist.integrity": "sha512-i1ua4MMK1cyvxn+RGIn4Tbkt/RnlnUWZAXGAYg3PbKD1MdA5cKy9qdF5UxsUxK8cZv7PpqnV3GzQvmnN4XZDtQ==",
+    "peerDependencies": {
+      "zod": "^3.25.18 || ^4.0.0"
+    }
+  },
+  {
+    "name": "@astryxdesign/core",
+    "version": "0.7.35",
+    "license": "MIT",
+    "dist.integrity": "sha512-rNbo8wPfyZDrLcPq3dBGffhIEma3Mqc8wFcXzbCjanSMviTFzzsC4SoA7rnaKQzFL2DCG0U5xzQT/naxLJafAQ==",
+    "peerDependencies": {
+      "react": ">=19.0.0",
+      "react-dom": ">=19.0.0",
+      "@stylexjs/stylex": "^0.19.0"
+    }
+  },
+  {
+    "name": "@astryxdesign/cli",
+    "version": "0.7.35",
+    "license": "MIT",
+    "dist.integrity": "sha512-00M5gIBoTz+LpywN0+yRZq2kFOALie/S/zLyQJr++eTp2dGpL/nBcQbU5ek6b07rnIy5DDVFAOa8yojRO318fQ==",
+    "peerDependencies": {
+      "@astryxdesign/core": "*"
+    }
+  },
+  {
+    "name": "@astryxdesign/theme-neutral",
+    "version": "0.7.35",
+    "license": "MIT",
+    "dist.integrity": "sha512-pxtmXIOG3Mx8yru8E7566mmR4HyW2WS+Xt5Z5F+nx6elA6nCEGcHVB2V3qOO4xZUfwU1CKqmvR1TJxyHsEwKuQ==",
+    "peerDependencies": {
+      "react": ">=19",
+      "@astryxdesign/core": "0.7.35"
+    }
+  }
+]

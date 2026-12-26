@@ -1,48 +1,50 @@
-# Rakazo Super Agent 设计
+# 基于 Rakazo 的 Mira 式跨平台 Super Agent
 
-这份目录定义一个以 Rakazo 为长期任务所有者、以 Mira 为交互参考的 Super Agent。用户只需要向一个协调助手交代目标，助手负责拆分、委派、跟进、请求确认、恢复和交付结果。
+**第一阶段加入 A2UI 1.0。** 报告进度、已核对来源与格式选择使用受限组件。普通选择复用原问题，敏感操作留在受信任的审批和接管界面。[架构](03-architecture/generative-ui.md) · [原型与反例](07-experiments/a2ui/README.md) · [40 张任务卡及排期](08-planning/a2ui.md) · [ADR-022](08-decisions/ADR-022.md)
 
-## 研究边界
+**第一阶段采用 Pi 与 Rakazo 原生编排。** Pi 负责模型提案和工具回合，Rakazo 负责任务拆解、并行、授权、恢复和交付。Mastra 只在独立兼容实验中加载。后续企业版可通过两个中性接口接入。[已确认的决定](08-decisions/ADR-021.md) · [禁载实测](07-experiments/pi-first/README.md) · [企业接口](05-contracts/enterprise.md)
 
-- **Measured**　Rakazo 的现有 Run、Attempt、电脑运行、通知和移动端路由来自代码和探针，入口包括 `packages/adapters/src/runs/lifecycle/run-attempt.ts`、`packages/adapters/src/runs/executor/executor.ts`、`packages/adapter-kit/src/notifications.ts`、`apps/mobile/app/_layout.tsx`。
-- **Measured**　本地 Mira `0.0.919` 已通过原生可访问性树完成登录后导航、工作区选择、只读运行停止、成员、事项、自动化、全景、应用、插件和模型设置观察。没有提交外部消息、连接外部服务或保存自动化。结果见 [`mira-product-analysis.md`](01-research/mira-product-analysis.md)。
-- **Inferred**　Mira 的单一协调助手、侧栏、聊天区、可收起详情区适合作为 Rakazo 的产品布局。
-- **Unverified**　Mira 的真实调度实现、手机端内部协议和生产数据模型没有被读取，也没有被当作事实复制。
+**工程派工只认 [Always-on](always-on/plan/README.md)。** [统一编排与隔离回放](08-planning/unified/README.md)汇总迁移、首批候选和切换条件。十个 Code Agent 共用现有任务池。实际领取人每版发起空白上下文的独立审核。历史双容器试验见[实验记录](07-experiments/agents/README.md)。
 
-## 设计原则
+**正式产品先验证一条真实委托。** 已在隔离环境用真实 Rakazo 服务、PostgreSQL、两个 Pi 子运行与本机模型生成同一份报告，桌面退出后由其他登录会话审批和取件。两个实体设备尚未签收，开放式规划仍有失败。正式试点等待上游交接，完整产品仍未验收。
 
-1. PostgreSQL 是 Goal、Batch、Task、Run、Attempt、Action 和 Outbox 的权威来源。
-2. Mastra 只在一次 Run 中生成受限候选计划或工具调用。它不拥有持久恢复状态。
-3. AG-UI 传输事件，assistant-ui 负责对话呈现，Web、Electron 和 Expo 读取同一投影。
-4. 连接器和 CubeSandbox 都默认关闭。写操作需要审批、稳定 actionId、回执和查单。
-5. 客户端不轮询。收到不含正文的变更信号后，重新授权读取最新投影。
-6. 移动端优先使用原生导航、按钮、菜单、Alert、Picker 和 Switch。
+[负责人摘要](00-executive-summary.md) · [可下载的项目计划](08-planning/project-plan.xlsx) · [逐项验收](10-acceptance/design-review.md) · [产品决策，17 项待确认](11-product-decisions.md)
 
-## 目录
+## 第一次评审直接打开什么
 
-- [`02-product`](02-product/product-definition.md)　产品边界、行为和用户故事
-- [`03-architecture`](03-architecture/overview.md)　运行时、编排、恢复、安全和可观测性
-- [`04-integrations`](04-integrations/mastra.md)　Mastra、AG-UI、assistant-ui、CubeSandbox、Open Connector 的实测
-- [`05-platforms`](05-platforms/web.md)　三端实现策略
-- [`06-contracts`](06-contracts/database.md)　数据库、API、事件、类型和错误
-- [`07-experiments`](07-experiments/assistant/results.json)　探针、样本和结果
-- [`08-decisions`](08-decisions/index.md)　架构决策记录
-- [`09-tasks`](09-tasks/index.md)　158 张一小时任务卡
-- [`10-plan`](10-plan/schedule.md)　十人排期、依赖、关键路径和风险
-- [`11-acceptance`](11-acceptance/overview.md)　联合验收旅程
-- [`12-open-decisions`](12-open-decisions/product-decisions.md)　仍需产品决策的项目
+| 用途           | 从这里开始                                                                                                                                                                                                                                       | 需要据此作出的判断                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 看真实用户流程 | [主链试验](02-technical-validation/super-agent.md) · [报告原件](07-experiments/handoff/evidence/report.md.txt) · [审批](07-experiments/handoff/evidence/approval.png) · [取件](07-experiments/handoff/evidence/report.png)                       | 是否满足双设备试点前置。分清真实 RPC、模型、协议替身和模拟器                                                                        |
+| 查源码和产品   | [执行路径](01-research/rakazo-architecture.md) · [功能清单](01-research/rakazo-feature-inventory.md) · [资产复用](01-research/rakazo-reuse-matrix.md) · [工时补充](01-research/effort-delta.md) · [Mira 三端](01-research/feature-comparison.md) | 无需重做的现有能力与尚未交付的在研能力分别有哪些                                                                                    |
+| 核技术结论     | [九个 PoC 和十二组 EXP](02-technical-validation/experiment-results.md) · [依赖、许可与补丁](02-technical-validation/dependency-versions.md) · [21 份 ADR](08-decisions/index.md)                                                                 | Pi 负责提案与回合，Rakazo 负责调度。哪些能力仅在企业版按需开放                                                                      |
+| 确定工程边界   | [系统图与职责](03-architecture/system-overview.md) · [正式图集](03-architecture/diagrams.md) · [状态所有权](03-architecture/state-ownership.md) · [三端](04-platforms/README.md)                                                                 | 哪个事务拥有计划、运行、审批、效果和交付                                                                                            |
+| 开始试做       | [端口与 Fake](05-contracts/interfaces.md) · [API](05-contracts/api.md) · [事件](05-contracts/events.md) · [Prisma 与 SQL](05-contracts/database.md) · [目标文件](07-migration/target-structure.md)                                               | 接口可以独立测试。数据库演练存在上游替代表，按 [迁移](07-migration/migration-plan.md) 与 [回退](07-migration/rollback-plan.md) 实施 |
+| 分配工作       | [十人任务](08-planning/tasks.md) · [文件所有权](08-planning/file-ownership.md) · [分工](08-planning/team-ownership.md) · [依赖](08-planning/dependency-graph.md) · [里程碑](08-planning/milestones.md)                                           | M0 只安排 D02 至 D05 及技术负责人。TASK-3016 通过前不发后续正式卡                                                                   |
+| 判断能否交付   | [十六项场景](10-acceptance/scenarios.md) · [原始结果](10-acceptance/results.json) · [模型指标](10-acceptance/agent-evaluation.md) · [发布清单](10-acceptance/release-checklist.md) · [检查方法](10-acceptance/verification.md)                   | 原型利于技术选型，发布需要候选版本证据、授权和真实接收记录                                                                          |
 
-## Poteto 原则的落地
+## 采用哪份计划
 
-Foundational Thinking 先确定六个核心实体，Model the Domain 用状态机替代散落布尔值，Boundary Discipline 在模型、连接器、沙箱和客户端边界解析权限，Make Operations Idempotent 依赖稳定 actionId 和查单，Build the Lever 使用实验探针与校验器，Prove It Works 统计接收端副作用，Sequence Work into Verifiable Units 先做契约和夹具再做 UI，Experience First 保持单一协调助手和可收起详情区域。
+[切换前核对](08-planning/handoff.md)覆盖 182 张原卡。557 个只读分片指回上游，X0182 直接引用原卡。462 张增量卡转换为 464 张候选，尚未进入实时台账。以下是保持原范围、等全部交接再开工的预算对照。Day 01 按交接后首个上海工作日计算。
 
-## 当前验证快照
+| 情形                                          | 增量卡 | 主责和独立审核 | 试点签收 | 十线启动 | MVP    | 完整验收 | 单列技术负责人 |
+| --------------------------------------------- | -----: | -------------- | -------- | -------- | ------ | -------- | -------------- |
+| [常规](08-planning/daily/increment-normal.md) |    462 | 440 小时 25 分 | Day 07   | Day 08   | Day 23 | Day 28   | 94 小时 45 分  |
 
-- `node docs/super-agent/09-tasks/validate-tasks.mjs`　158 张任务、10 条开发线、8 个里程碑通过。
-- `node docs/super-agent/always-on/lab/verify.mjs`　150 项数据库回归、1,459 项离线基线通过。
-- `node docs/super-agent/always-on/lab/verify-controls.mjs`　9 组 mutation control 全部拒绝错误变体并恢复通过。
-- Mastra、AG-UI、assistant-ui bridge 在隔离安装目录复跑通过。
-- CubeSandbox 本地容器探针通过命令、PTY、二进制文件和过期引用四项检查。
-- Open Connector probe 通过权限隔离、稳定幂等键和撤销令牌检查，并复现 SDK 默认重试造成两次写入。
+日历包含准备、设备核验、集成、返工和观察。正式放行以证据为准。查看 [三档预测](08-planning/daily-schedule.md)、[负载](08-planning/workload.md)、[关键路径](08-planning/critical-path.md)、[估时校准](08-planning/calibration.md) 和 [风险](08-planning/risks.md)。
 
-`pnpm checks` 当前还有两个与本次文档无关的基线状态问题。动态 import 规则已修复，剩余是仓库既有未引用导出基线需要由维护者决定是否运行 `node scripts/checks/no-unreferenced-exports.mjs --tighten`。本次没有改动该基线。
+[backlog.json](08-planning/backlog.json) 是增量定义与预算来源。[任务 CSV](08-planning/backlog.csv)、[逐卡时段](08-planning/calendar.csv)、[依赖 CSV](08-planning/edges.csv) 和 [Excel](08-planning/project-plan.xlsx) 均从同一份数据生成。实时进度和写权只从 Always-on 读取，禁止用预算日期替代签收。
+
+## 从仓库根复核
+
+```sh
+export PATH=/opt/homebrew/bin:$PATH
+python3 -B docs/super-agent/10-acceptance/verify.py --fixtures
+```
+
+[检查归档](10-acceptance/verified.json) 记录本次可复核证据与已知缺口。命令不调用外部生产服务，不在真实账号执行操作。实际模型、PostgreSQL、桌面浏览器与隔离界面重跑另见 [试验入口](02-technical-validation/experiment-results.md) 和 [分层检查](10-acceptance/integration-tests.md)。
+
+## 版本和范围
+
+2026 年 12 月 25 日，上海。首轮工程基线 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`，复核基线 `884741e882d84edc8deecb49c66a3de045816034`。本轮只提供研究、设计、隔离验证和开发计划，未迁移产品依赖，未在正式环境启用新功能。
+
+保留 [首轮快照](baseline.md)、[原始计划](09-tasks/tasks.json) 和旧 10-plan、11-acceptance 作为追溯材料。首轮编号 A 至 J、旧里程碑与排期已由本轮取代。旧文档中的技术证据按原试验日期解读。与本轮存在差异时，使用本页指向的新契约、新日历和新增 ADR。

@@ -1,0 +1,10 @@
+{"name":"inputs","value":{"integration":"a4462c03541340ba75b306f8bb59faa1cce585c0","outbox":"a6753a1167f72d9fa88765414428c418268a26f3","postgresMajor":18}}
+{"name":"sending_without_deadline","value":"23514"}
+{"name":"before_commit","value":{"state":"pending","jobs":0,"processLease":"visible","overlap":"LeaseHeldError","fence":1,"attemptHidden":"1"}}
+{"name":"after_commit_and_callback","value":{"state":"sending","attempt":"1","deadlinePersisted":true,"jobs":1,"processLease":"released","firstFence":1,"secondFence":3}}
+{"name":"rolled_back_claim","value":{"state":"sending","jobs":1,"processLease":"released"}}
+{"name":"deadline_and_receipts","value":{"expired":1,"blindReplay":0,"sameAttemptReceipt":1,"staleReceipt":0,"finalReceipt":"receipt-1"}}
+{"name":"transaction_claim_race","value":{"withoutProcessLease":true,"winners":[0,1],"backupJobs":1}}
+{"name":"journal_policy_fixture","value":{"requestRole":"rakazo_app","publicationLikeRowAccepted":true,"noOutbox":true,"goalRevision":30,"checkpointVersion":21}}
+{"name":"publication_counter_control","value":{"deliveryRows":0,"unpublishedInvisible":true,"markVersions":[3,2,1,2],"updates":[0,1,0,0],"finalRead":"2"}}
+{"name":"job_key_shape","value":{"rawDeliveryKey":"rejected","distinctAttemptKeys":true}}
