@@ -2,7 +2,8 @@ import type { JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import type { Prisma } from "@rakazo/db";
-import { deliveryWorkId } from "@rakazo/db";
+import { currentDbContext, deliveryWorkId, IsolationError, spaceTakesWork } from "@rakazo/db";
+import { readDeliveryAttemptBindingIn } from "@rakazo/db/goal-delivery-attempt-binding";
 import { createGoalBackups } from "./backup.js";
 
 type Goal = {
@@ -249,6 +250,91 @@ async function updateDelivery(
       AND state=${delivery.state}
   `;
   if (updated !== 1) throw new Error("The locked goal delivery could not be updated");
+}
+
+type ReconciliationKey = Pick<
+  Sending,
+  "workId" | "generation" | "attempt" | "actionAttempt" | "connectionVersion"
+> & { channelRowId: string };
+
+const PENDING = { kind: "pending" } as const;
+const STALE = { kind: "stale" } as const;
+const AUTHORIZED = { kind: "authorized" } as const;
+
+/** Reacquire in the writeback transaction after any external lookup. This grants no send permit. */
+export async function authorizeDeliveryLookupIn(
+  tx: Prisma.TransactionClient,
+  key: ReconciliationKey,
+) {
+  if (currentDbContext()?.kind !== "system") throw new IsolationError();
+  goalJobKey({ stage: "delivery", workId: key.workId, generation: String(key.generation) });
+
+  const [goalId] = key.workId.split("/");
+  const [ownerSpace] = await tx.$queryRaw<{ spaceId: string }[]>`
+    SELECT "spaceId" FROM goals WHERE id=${goalId}
+  `;
+  if (!ownerSpace || !(await spaceTakesWork(tx, ownerSpace.spaceId))) return PENDING;
+  const current = await lockDelivery(tx, key.workId);
+  if (!current) return PENDING;
+  const { goal, delivery, action, effect } = current;
+  if (goal.spaceId !== ownerSpace.spaceId || !current.readable) return PENDING;
+  if (key.generation < goal.generation || key.generation < delivery.generation) return STALE;
+  if (
+    delivery.state !== "uncertain" ||
+    delivery.channel !== "external" ||
+    delivery.generation !== key.generation ||
+    delivery.attempt !== key.attempt ||
+    !action ||
+    action.attempt !== key.actionAttempt ||
+    action.connectionVersion !== key.connectionVersion ||
+    !validBinding(current, await databaseNow(tx))
+  )
+    return PENDING;
+
+  const binding = await readDeliveryAttemptBindingIn(tx, key.channelRowId);
+  if (
+    !binding ||
+    binding.goalId !== delivery.goalId ||
+    binding.deliveryKey !== delivery.deliveryKey ||
+    binding.recipientKey !== delivery.recipientKey ||
+    binding.channel !== delivery.channel ||
+    binding.generation !== delivery.generation ||
+    binding.grantEpoch !== delivery.grantEpoch ||
+    binding.attempt !== delivery.attempt ||
+    binding.actionId !== action.actionId ||
+    binding.actionAttempt !== action.attempt ||
+    binding.effectId !== action.effectId
+  )
+    return PENDING;
+
+  const [destination] = await tx.$queryRaw<Destination[]>`
+    SELECT i.id, i.address, i.provider, i."installationId"
+    FROM messaging_identities i
+    JOIN messaging_outbound o ON o.id=${binding.channelRowId}
+      AND o."idempotencyKey"=${`goal-delivery:${delivery.deliveryKey}`}
+      AND o.kind='dm' AND o."identityId"=i.id AND o."threadId" IS NULL
+    WHERE i.id=${delivery.recipientKey} AND i."spaceId"=${goal.spaceId}
+      AND i."userId"=${goal.ownerId} AND i."botId"=${goal.botId}
+    FOR SHARE OF i,o
+  `;
+  const request = effect?.request;
+  if (!destination || !request || typeof request !== "object" || Array.isArray(request))
+    return PENDING;
+  const frozen = request.destination;
+  if (
+    !frozen ||
+    typeof frozen !== "object" ||
+    Array.isArray(frozen) ||
+    frozen.id !== destination.id ||
+    frozen.address !== destination.address ||
+    frozen.provider !== destination.provider ||
+    frozen.installationId !== destination.installationId ||
+    request.audience !== "owner" ||
+    request.attachment !== delivery.bodyRef
+  )
+    return PENDING;
+
+  return validBinding(current, await databaseNow(tx)) ? AUTHORIZED : PENDING;
 }
 
 /** B22 claim and pre-send ownership use the caller's system transaction. */
