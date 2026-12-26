@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
 import { verifyCheckout, workspace } from "./checkout.mjs";
@@ -7,6 +15,7 @@ import { checkBaseline } from "./claim.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, waitForChange } from "./handoff.mjs";
+import { integrate } from "./integrate.mjs";
 import {
   current,
   missingDependencies,
@@ -108,6 +117,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   assert(
     readOnly ||
       [
+        "integrate",
         "take",
         "claim",
         "prepare",
@@ -145,6 +155,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
   const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
   try {
+    if (op === "integrate") {
+      assert((!actor || actor === "--apply") && !id, "integrate [--apply]");
+      return print(integrate(db.snapshot(), actor === "--apply"));
+    }
     if (op === "take") {
       assert(
         actor && (!id || id === "--wait") && !version && !arg && !extra.length,
@@ -385,7 +399,31 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     const result = db.apply(request);
     const after = db.history(c.id).at(-1);
     assert(after.rev >= result.rev, "未能回读提交");
+    let integration;
+    if (
+      (op === "review-local" || op === "accept") &&
+      !result.prepared &&
+      git(root, "branch", "--list", "always-on/integration")
+    ) {
+      try {
+        integration = integrate(db.snapshot(), true, false);
+        const log = openSync(resolve(location, "../always-on-cleanup.log"), "a", 0o600);
+        try {
+          const child = spawn(process.execPath, [join(dir, "board.mjs"), "integrate", "--apply"], {
+            cwd: resolve(dir, "../../../.."),
+            detached: true,
+            stdio: ["ignore", log, log],
+          });
+          child.unref();
+        } finally {
+          closeSync(log);
+        }
+      } catch (error) {
+        integration = { retry: "integrate --apply", error: error.message };
+      }
+    }
     print({
+      integration,
       saved: result,
       current: { status: after.status, rev: after.rev },
       next: next(plan, db.state(), result.owner, members).card?.id ?? null,

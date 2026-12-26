@@ -284,3 +284,9 @@ node docs/super-agent/always-on/plan/live-board.mjs
 打开命令输出的本机地址。看板只读共享台账，在领卡、送验、阻塞或审核登记后推送更新。先看影响后续的任务，点击后查看只差该卡的后继、预做范围和完整前置。成员一栏可展开已通过预做、等待集成的任务。已送审只代表台账已收到提交，审核是否在跑需核对宿主会话。
 
 需要离线分享时，使用 `node docs/super-agent/always-on/plan/live-board.mjs --snapshot > board-snapshot.html` 导出当前快照。
+
+### 本地归集与清理
+
+在主工作区创建一次 `git branch always-on/integration main`，保持集成分支未检出。所有成员使用主工作区的 `board.mjs`。完整卡通过独立审核或正式验收后，台账先保存，再按依赖顺序从送审基线归集差异。预做不触发归集。查看返回的 `integration.conflicts` 和 `cleanup.errors`，有冲突时保留原提交，其他独立卡继续。归集不代表 CI 通过。
+
+运行 `node docs/super-agent/always-on/plan/board.mjs integrate` 预览，追加 `--apply` 补跑。仅删除指向已归集过审提交且未检出的同名任务分支。主工作树保留，切走旧分支后下轮回收。相邻 rakazo-worktrees 目录下按卡号命名的独立审核工作树，过审一小时后检查干净状态、锁和忽略文件，先将 .tmp 留存于 Git 公共目录的 always-on-review-archive，再无强制参数移除。其他临时目录留给作者核实。

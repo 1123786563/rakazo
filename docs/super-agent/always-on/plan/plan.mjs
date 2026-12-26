@@ -177,16 +177,18 @@ export function compile(input, extension = false) {
   // B07 splits dispatch from the shared registry to stay within the file length limit.
   const splitGoalJob =
     id === "B07" && writes?.includes("+packages/adapter-kit/src/jobs/goal-job.ts");
+  const actionAttemptCheck = "=scripts/checks/no-hand-rolled-leases.test.mjs";
+  const allowsActionAttemptCheck = id === "A10" && writes?.includes(actionAttemptCheck);
   assert(
-    Array.isArray(writes) && writes.length <= (splitGoalJob ? 4 : 3),
+    Array.isArray(writes) && writes.length <= (splitGoalJob || allowsActionAttemptCheck ? 4 : 3),
     id + " 超过实现文件上限请拆卡",
   );
   const scope = writes.map((value) => {
     assert(
       typeof value === "string" &&
         /^[+=]/.test(value) &&
-        filePath.test(value.slice(1)) &&
-        !value.includes(".test."),
+        (filePath.test(value.slice(1)) || (allowsActionAttemptCheck && value === actionAttemptCheck)) &&
+        (!value.includes(".test.") || (allowsActionAttemptCheck && value === actionAttemptCheck)),
       id + " 限定实现文件路径",
     );
     return { file: value.slice(1), add: value[0] === "+" };

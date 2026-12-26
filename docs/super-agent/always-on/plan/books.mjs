@@ -141,6 +141,10 @@ function fileChange(c, file) {
   if (file.endsWith("row-security.ts"))
     return "把新模型注册到现有访问控制清单，核对普通角色可用的操作。";
   if (file.endsWith("migration.sql")) return "在新迁移落实下方键、权限和约束，保留旧版读写能力。";
+  if (c.id === "A10" && file === "scripts/checks/no-hand-rolled-leases.test.mjs")
+    return "仅登记 GoalAction.attempt 的精确例外，说明该字段用于发送尝试计数。";
+  if (c.id === "C09" && file === "packages/db/src/index.ts")
+    return "导出 `openBatchIn`、其前置锁 `lockGoalForWork` 及本卡类型，保留原有导出。";
   if (file.endsWith("/index.ts")) return "只导出本卡约定的受控调用和类型，保留原有导出。";
   if (file.endsWith("/GoalList.tsx")) return "在现有目标列表接入本卡交互，复用已鉴权状态。";
   if (file.endsWith("/app-contract.ts"))
@@ -385,6 +389,11 @@ export function renderCard(plan, c) {
     "",
     "- " + (migration ? "数据库约束" : "调用或测试边界") + "　" + code(c.contract),
     "- 成功与回读　" + c.expected,
+    ...(c.id === "C09"
+      ? [
+          "- 同事务组合　调用方从数据库包根调用 `lockGoalForWork` → `receiveIn` → `openBatchIn`。先取工作锁和成员、私聊共享锁，再接收并开批。用并发回归覆盖另一事务先锁私聊行再取目标行的交错。",
+        ]
+      : []),
     "- 事件与事务　" +
       (migration
         ? "新增结构沿用现有迁移路径。建表与回归不发布业务事件。"

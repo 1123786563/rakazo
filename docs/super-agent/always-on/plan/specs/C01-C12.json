@@ -298,7 +298,7 @@
     "evidence": "races",
     "writes": ["+packages/db/src/goals/open-batch.ts", "=packages/db/src/index.ts"],
     "test": "packages/db/src/goals/open-batch.postgres.test.ts",
-    "deliver": "实现 openBatchIn，重读目标状态，在同一事务创建独立 Task、Run 和 open 批并绑定本次收件。从 db 只导出受控的开批函数。",
+    "deliver": "实现 openBatchIn，重读目标状态，在同一事务创建独立 Task、Run 和 open 批并绑定本次收件。从数据库包根导出受控开批函数及其前置锁函数。",
     "good": "两节点从同一首项开批，回读一条 Task、一条 Run、一个 open 批。",
     "bad": "另一普通事件在运行中到达时保留为 ready。无可用项或暂停时三表均无新增。",
     "contract": "openBatchIn(tx, goalId, generation) → batch | noWork",
