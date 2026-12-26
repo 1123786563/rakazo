@@ -33,6 +33,12 @@ describe("buildApprovalPreview", () => {
     expect(preview).toEqual(shown);
   });
 
+  it("shows an action that can be undone as reversible", () => {
+    const { preview } = buildApprovalPreview(frozen({ reversible: true }));
+
+    expect(preview).toEqual({ ...shown, reversible: true });
+  });
+
   it("gives the same digest each time the same frozen request is read", () => {
     const first = buildApprovalPreview(frozen()).previewDigest;
     const reordered: FrozenApprovalRequest = {
@@ -49,10 +55,10 @@ describe("buildApprovalPreview", () => {
     expect(buildApprovalPreview(reordered).previewDigest).toBe(first);
   });
 
-  it("digests the shown fields with the same function as the frozen request", () => {
+  it("digests the frozen request with the digest D14 records for it", () => {
     const { previewDigest } = buildApprovalPreview(frozen());
 
-    expect(previewDigest).toBe(`ap1:${goalActionRequestDigest(shown)}`);
+    expect(previewDigest).toBe(`ap1:${goalActionRequestDigest(frozen())}`);
   });
 
   it("keeps the group id and the shown words out of the digest in clear", () => {
@@ -110,7 +116,7 @@ describe("buildApprovalPreview", () => {
     }
   });
 
-  it("distinguishes requests with different credentials and connection details in the request digest alone", () => {
+  it("moves the digest for a request that differs only where the person cannot look, as D14 does", () => {
     const clean = frozen();
     const withCredentials = frozen({
       credential: "test-only-credential",
@@ -118,9 +124,9 @@ describe("buildApprovalPreview", () => {
     });
 
     expect(goalActionRequestDigest(withCredentials)).not.toBe(goalActionRequestDigest(clean));
-    expect(buildApprovalPreview(withCredentials).previewDigest).toBe(
-      buildApprovalPreview(clean).previewDigest,
-    );
+    const { previewDigest } = buildApprovalPreview(withCredentials);
+    expect(previewDigest).not.toBe(buildApprovalPreview(clean).previewDigest);
+    expect(previewDigest).toBe(`ap1:${goalActionRequestDigest(withCredentials)}`);
   });
 
   it("keeps plaintext credentials and connection details out of the preview and its digest", () => {
@@ -142,7 +148,35 @@ describe("buildApprovalPreview", () => {
 
     expect(JSON.stringify(preview)).not.toContain(marker);
     expect(preview).toEqual(shown);
-    expect(previewDigest).toBe(clean.previewDigest);
+    expect(previewDigest).toMatch(/^ap1:[a-f0-9]{64}$/);
+    expect(previewDigest).not.toContain(marker);
+    expect(previewDigest).not.toBe(clean.previewDigest);
+  });
+
+  it("covers only the frozen request it was built from", () => {
+    const approval = buildApprovalPreview(frozen()).previewDigest;
+    const approvalHash = approval.slice("ap1:".length);
+    const alternatives = [
+      frozen({ destination: { id: "group2", label: "甲组" } }),
+      frozen({ artifact: "报价@2" }),
+      frozen({ amountMicros: "11" }),
+      frozen({ credential: "test-only-credential" }),
+    ];
+
+    for (const other of alternatives) {
+      expect(goalActionRequestDigest(other)).not.toBe(approvalHash);
+      expect(buildApprovalPreview(other).previewDigest).not.toBe(approval);
+    }
+  });
+
+  it("reads a request back as D14 stored it", () => {
+    const request = frozen();
+    const restored = JSON.parse(JSON.stringify(request)) as FrozenApprovalRequest;
+
+    expect(goalActionRequestDigest(restored)).toBe(goalActionRequestDigest(request));
+    expect(buildApprovalPreview(restored).previewDigest).toBe(
+      buildApprovalPreview(request).previewDigest,
+    );
   });
 
   it("refuses a frozen request whose checkable fields are missing or unclear", () => {
@@ -213,6 +247,18 @@ describe("buildApprovalPreview", () => {
     }).toThrow(TypeError);
     expect(() => {
       preview.amount.micros = "0";
+    }).toThrow(TypeError);
+    expect(() => {
+      preview.artifact.version = 2;
+    }).toThrow(TypeError);
+    expect(() => {
+      preview.artifact.name = "报价单";
+    }).toThrow(TypeError);
+    expect(() => {
+      preview.destination.id = "group2";
+    }).toThrow(TypeError);
+    expect(() => {
+      preview.amount.currency = "EUR";
     }).toThrow(TypeError);
     expect(() => {
       preview.reversible = true;

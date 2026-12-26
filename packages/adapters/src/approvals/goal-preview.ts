@@ -15,7 +15,7 @@ export type ApprovalPreview = {
 
 /**
  * The declared fields of the frozen request a person may check. Anything else the request
- * carries, such as connection details or a credential, stays out of the preview and its digest.
+ * carries, such as connection details or a credential, stays out of the preview.
  */
 export type FrozenApprovalRequest = {
   destination: { id: string; label: string };
@@ -30,8 +30,8 @@ export type FrozenApprovalRequest = {
 };
 
 /**
- * Names the fields and shape a digest covers. A later preview that shows or binds different
- * fields takes a new tag, so an approval of this preview covers nothing it did not show.
+ * Sets a preview digest apart from the request hash it carries. A later preview that binds
+ * something else takes a new tag, so an approval of this preview covers nothing else.
  */
 const PREVIEW_TAG = "ap1";
 
@@ -70,8 +70,9 @@ function deadlineOf(value: unknown): string {
 }
 
 /**
- * The preview digest identifies what the person checked. Fields they cannot check stay out
- * of both the preview and its digest. The goal action's request hash identifies the exact request.
+ * Projects the fields a person checks from a frozen request. The digest is the one D14 records
+ * for the whole frozen request, after the preview tag, so an approval of this preview covers
+ * exactly that request: any change to it needs a new approval.
  */
 export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   preview: ApprovalPreview;
@@ -96,6 +97,6 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
     expiresAt: deadlineOf(request.expiresAt),
     reversible,
   });
-  const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(preview)}`;
+  const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(request)}`;
   return Object.freeze({ preview, previewDigest });
 }
