@@ -1,3 +1,4 @@
+// experimental local prerequisite for the D08 draft (A12 / TASK-0070), not part of D08
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac } from "node:crypto";
 import { getLogger } from "@rakazo/logging";
@@ -239,6 +240,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "GoalCheckpoint",
   "GoalAction",
   "GoalBudgetWindow",
+  "GoalReservation",
 ]);
 
 /**

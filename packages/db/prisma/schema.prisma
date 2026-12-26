@@ -1,3 +1,4 @@
+// experimental local prerequisite for the D08 draft (A12 / TASK-0070), not part of D08
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -1219,6 +1220,7 @@ model Goal {
   inbox    GoalInbox[]
   /// Budget windows of the goal, oldest first by their start.
   budgetWindows GoalBudgetWindow[]
+  reservations GoalReservation[]
 
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
@@ -4634,10 +4636,28 @@ model GoalBudgetWindow {
 
   goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+  reservations GoalReservation[]
+
   @@id([goalId, startsAt])
   // CHECKs goal_budget_windows_endsAt_check (endsAt > startsAt), goal_budget_windows_capMicros_check,
   // goal_budget_windows_heldMicros_check and goal_budget_windows_spentMicros_check (>= 0) are
   // created in SQL, as is the trigger goal_budget_window_fits_its_goal, which refuses a window
   // overlapping another of its goal (23P01) and a currency other than its goal's (23514).
   @@map("goal_budget_windows")
+}
+
+model GoalReservation {
+  callId       String   @id
+  goalId       String
+  startsAt     DateTime @db.Timestamptz(6)
+  payerRef     String
+  upperMicros  BigInt
+  state        String
+  actualMicros BigInt?
+
+  goal   Goal             @relation(fields: [goalId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  window GoalBudgetWindow @relation(fields: [goalId, startsAt], references: [goalId, startsAt], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([goalId, startsAt])
+  @@map("goal_reservations")
 }
