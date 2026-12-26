@@ -2,12 +2,7 @@ import type { GoalJobStage, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { isTerminal } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import {
-  IsolationError,
-  lockGoalForWork,
-  runAsSystemInTransaction,
-  withTransactionRetry,
-} from "@rakazo/db";
+import { lockGoalForWork, runAsSystemInTransaction, withTransactionRetry } from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
 
 export type GoalRecoveryOutcome = "rearm" | "claim" | "obsolete";
@@ -58,10 +53,7 @@ async function decideAttempt(
   // A goal whose Space takes no work, or whose member, chat or bot is gone, has no taker: the
   // claim flow refuses it under these same locks, which come first. Its future protection
   // stays until it falls due.
-  const chatId = await lockGoalForWork(tx, located.goalId).catch((error) => {
-    if (error instanceof IsolationError) return null;
-    throw error;
-  });
+  const chatId = await lockGoalForWork(tx, located.goalId);
 
   // Lock order: the goal's Space, member and chat, then goal, batch and run, all shared;
   // recovery rewrites none of these rows.
@@ -107,15 +99,16 @@ async function decideAttempt(
   if (goal.phase === "stopped" || batch.state !== "open" || isTerminal(run.status)) {
     return obsolete;
   }
-  // The claim flow takes work only before the goal's grant ends and only where the goal is
-  // anchored. Past either nobody can take this work, so there is nothing left to protect.
-  if (
-    (placed.endsAt !== null && placed.endsAt.getTime() <= now) ||
-    placed.spaceId !== run.spaceId ||
-    placed.botId !== run.botId ||
-    placed.threadId !== run.threadId
-  )
-    return obsolete;
+  // The claim flow takes due work only while the goal may attempt, its grant has not ended, the
+  // run sits at the goal's anchor and the goal may work here. Past any of these nobody takes the
+  // work once it falls due; until then a protection still in the future stays where it is.
+  const claimable =
+    mayAttempt(goal.phase) &&
+    chatId !== null &&
+    (placed.endsAt === null || placed.endsAt.getTime() > now) &&
+    placed.spaceId === run.spaceId &&
+    placed.botId === run.botId &&
+    placed.threadId === run.threadId;
 
   if (
     run.status === "waiting_input" ||
@@ -128,14 +121,14 @@ async function decideAttempt(
 
   if (run.status === "queued") {
     if (wakeAt !== null && wakeAt > now) return { outcome: "rearm", until: new Date(wakeAt) };
-    return mayAttempt(goal.phase) && chatId !== null ? { outcome: "claim" } : obsolete;
+    return claimable ? { outcome: "claim" } : obsolete;
   }
 
   if (run.status === "leased" || run.status === "running") {
     // The claim flow takes only a run whose lease expiry has passed, so a lease without one has no taker.
     if (leaseUntil === null) return obsolete;
     if (leaseUntil > now) return { outcome: "rearm", until: new Date(leaseUntil) };
-    return mayAttempt(goal.phase) && chatId !== null ? { outcome: "claim" } : obsolete;
+    return claimable ? { outcome: "claim" } : obsolete;
   }
 
   return obsolete;
@@ -146,9 +139,10 @@ async function decideAttempt(
  * re-reads the attempt's goal, batch and run at `dbNow` in one transaction and decides what the
  * job leaves for that stage, work id and generation: `rearm` registers the next protection for
  * the same key, `claim` leaves the due work for the caller's takeover without touching the key,
- * and `obsolete` clears exactly this job's key. A waiting goal, a lease without an expiry, a
- * goal past its grant, a run away from the goal's anchor and a goal whose Space, member, chat
- * or bot cannot take work are never handed over to claim: the claim flow would refuse them.
+ * and `obsolete` clears exactly this job's key. A protection still in the future stays until it
+ * falls due. Work that is due is handed over to `claim` only when the claim flow would take it:
+ * never for a waiting goal, a lease without an expiry, a goal past its grant, a run away from the
+ * goal's anchor, or a goal whose Space, member, chat or bot cannot work; those clear the key.
  */
 export function createGoalRecovery(deps: GoalRecoveryDeps): {
   recover(
