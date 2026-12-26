@@ -924,6 +924,129 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     ).toBeFalsy();
   });
 
+  it.each([
+    ...["queued", "leased", "running"].flatMap((status) =>
+      ["control", "early", "due"].map((timing) => ({ field: "bot", status, timing })),
+    ),
+    ...["space", "member"].flatMap((field) =>
+      ["early", "due"].map((timing) => ({ field, status: "running", timing })),
+    ),
+  ])(
+    "rechecks the locked chat's $field for $status work ($timing)",
+    async ({ field, status, timing }) => {
+      const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+      const runOptions =
+        status === "queued" ? { status, wakeAt: LEASE_UNTIL } : { ...WORKING, status };
+      const current = await prepared(`identity-${field}-${status}-${timing}`, { run: runOptions });
+      const nextKey = await cover("attempt", current.runId, "3");
+      const goalUpdate: Prisma.GoalUncheckedUpdateInput = {};
+      const runUpdate: Prisma.RunUncheckedUpdateInput = {};
+      if (field === "bot" && timing !== "control") {
+        const other = await system.bot.create({
+          data: { spaceId: space, userId, name: "Other bot", color: "blue" },
+        });
+        goalUpdate.botId = runUpdate.botId = other.id;
+      } else if (field === "space") {
+        const other = await system.space.create({
+          data: { id: randomUUID(), organizationId: organization, name: "Other Space" },
+        });
+        goalUpdate.spaceId = runUpdate.spaceId = other.id;
+      } else if (field === "member") {
+        const id = randomUUID();
+        await system.user.create({
+          data: { id, name: "Other member", email: `${id}@example.test`, emailVerified: false },
+        });
+        await system.member.create({
+          data: {
+            id: randomUUID(),
+            organizationId: organization,
+            userId: id,
+            role: "member",
+            createdAt: T0,
+          },
+        });
+        const other = await system.spaceMember.create({
+          data: {
+            id: randomUUID(),
+            organizationId: organization,
+            spaceId: space,
+            userId: id,
+            createdAt: T0,
+          },
+        });
+        goalUpdate.ownerId = id;
+        goalUpdate.membershipId = other.id;
+      }
+
+      let sawAnchor = false;
+      const hooked = recoveryWithQueryHook(async (sql, execute) => {
+        const result = await execute();
+        if (!sawAnchor && sql.includes('SELECT t."id", t."memberBotId"')) {
+          sawAnchor = true;
+          expect(result).toEqual([{ id: threadId, botId }]);
+          if (timing !== "control") {
+            await readback.$transaction(async (tx) => {
+              await tx.goal.update({ where: { id: current.goalId }, data: goalUpdate });
+              if (field !== "member") {
+                await tx.run.update({ where: { id: current.runId }, data: runUpdate });
+              }
+            });
+          }
+        }
+        return result;
+      });
+
+      // Space and owner drift are rejected by the write trigger. Inject the inconsistent
+      // binding in this test database while leaving the foreign keys in force.
+      const owner =
+        field === "bot"
+          ? null
+          : new Pool({
+              connectionString: process.env.DATABASE_MIGRATION_URL ?? databaseUrl,
+              max: 1,
+            });
+      const now = timing === "early" ? EARLY : DUE;
+      const outcome = await (async () => {
+        try {
+          await owner?.query("ALTER TABLE goals DISABLE TRIGGER goal_binding_belongs_to_owner");
+          try {
+            return await recoverAt(current.runId, "2", now, hooked);
+          } finally {
+            await owner?.query("ALTER TABLE goals ENABLE TRIGGER goal_binding_belongs_to_owner");
+          }
+        } finally {
+          await owner?.end();
+        }
+      })();
+      expect(sawAnchor).toBe(true);
+      const currentRows = await rowsByKey(current.key);
+      const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+      const lease = await claimRun(deps, run, "taker", {
+        batchId: current.runId,
+        generation: "2",
+      });
+
+      if (timing === "control") {
+        expect(lease?.fence).toBe(run.leaseFence + 1);
+        expect(outcome).toBe("claim");
+        expect(currentRows).toEqual([current.row]);
+      } else {
+        expect(lease).toBeUndefined();
+        if (timing === "early") {
+          expect(outcome).toBe("rearm");
+          expect(currentRows).toEqual([rearmedRow(current.runId, "2", LEASE_UNTIL)]);
+          expect(await rowsByKey(nextKey)).toEqual([registeredRow(current.runId, "3")]);
+          expect(await recoverAt(current.runId, "2", DUE)).toBe("obsolete");
+          expect(await rowsByKey(current.key)).toEqual([]);
+        } else {
+          expect(outcome).toBe("obsolete");
+          expect(currentRows).toEqual([]);
+        }
+      }
+      expect(await rowsByKey(nextKey)).toEqual([registeredRow(current.runId, "3")]);
+    },
+  );
+
   // Each row may be re-bound alone or together, to the same member's chat with another bot.
   it.each([
     { moved: "both", timing: "due", now: DUE, expected: "obsolete" },
@@ -946,9 +1069,11 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
       const otherChat = await system.thread.create({
         data: { spaceId: space, userId, memberUserId: userId, memberBotId: otherBot.id },
       });
+      let movedOnce = false;
       const recovery = recoveryWithQueryHook(async (sql, execute) => {
         const result = await execute();
-        if (sql.includes('SELECT t."id", t."memberBotId"')) {
+        if (!movedOnce && sql.includes('SELECT t."id", t."memberBotId"')) {
+          movedOnce = true;
           expect(result).toEqual([{ id: threadId, botId }]);
           const count = await readback.$transaction((tx) => {
             if (moved === "goal") {

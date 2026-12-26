@@ -108,12 +108,25 @@ async function decideAttempt(
   if (goal.phase === "stopped" || batch.state !== "open" || isTerminal(run.status)) {
     return obsolete;
   }
+  // The goal may have moved before its row was locked. Recheck the same membership and chat
+  // binding as lockGoalForWork without acquiring any more locks.
+  const [anchor] = await tx.$queryRaw<Array<{ id: string; botId: string }>>`
+    SELECT t."id", t."memberBotId" AS "botId"
+    FROM "goals" g
+    JOIN "space_members" m
+      ON m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
+    JOIN "threads" t
+      ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
+      AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
+    WHERE g."id" = ${located.goalId}
+  `;
   // The claim flow takes due work only while the goal may attempt, its grant has not ended, the
   // run sits at the goal's anchor and the goal may work here. Past any of these nobody takes the
   // work once it falls due; until then a protection still in the future stays where it is.
   const claimable =
     mayAttempt(goal.phase) &&
     chatId !== null &&
+    anchor?.id === chatId &&
     (placed.endsAt === null || placed.endsAt.getTime() > now) &&
     placed.spaceId === run.spaceId &&
     placed.botId === run.botId &&
