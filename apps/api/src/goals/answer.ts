@@ -1,5 +1,10 @@
-import type { GoalAnswerCommand, GoalAnswerDeps, GoalAnswerOutcome } from "@rakazo/adapters";
-import { submitGoalAnswer, wakeRun } from "@rakazo/adapters";
+import type {
+  GoalAnswerCommand,
+  GoalAnswerDeps,
+  GoalAnswerOutcome,
+  GoalAttemptStart,
+} from "@rakazo/adapters";
+import { submitGoalAnswer } from "@rakazo/adapters";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -12,6 +17,10 @@ import { publishGoalChangeIn } from "@rakazo/db/goal-read-position";
 
 type GoalAnswerSession = Readonly<{ userId: string; spaceId: string }>;
 
+export interface GoalAnswerRuntime {
+  readonly goal?: { readonly startAttempt: (intent: GoalAttemptStart) => Promise<void> };
+}
+
 export type GoalAnswerSubmit = (
   session: GoalAnswerSession,
   command: GoalAnswerCommand,
@@ -21,9 +30,11 @@ export type GoalAnswerSubmit = (
 export function createGoalAnswerService({
   prisma,
   jobs,
+  runtime,
 }: {
   prisma: PrismaClient;
-  jobs: GoalAnswerDeps["jobs"] & Parameters<typeof wakeRun>[0];
+  jobs: GoalAnswerDeps["jobs"];
+  runtime: GoalAnswerRuntime;
 }): GoalAnswerSubmit {
   const deps: GoalAnswerDeps = {
     jobs,
@@ -38,7 +49,11 @@ export function createGoalAnswerService({
           prisma.$transaction((tx) => publishGoalChangeIn(tx, membership)),
         ),
       ),
-    startAttempt: ({ runId }) => wakeRun(jobs, runId),
+    startAttempt: async (intent) => {
+      const goal = runtime.goal;
+      if (!goal) throw new ClientError("FORBIDDEN", "Goal answers are disabled for this Space.");
+      await goal.startAttempt(intent);
+    },
   };
   return (session, command) => submitGoalAnswer(deps, session, command);
 }

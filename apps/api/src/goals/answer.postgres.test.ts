@@ -1,12 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRouterClient } from "@orpc/server";
-import { goalJobKey, runContinueJob, runJobKey } from "@rakazo/adapter-kit";
-import { GraphileJobPublisher } from "@rakazo/adapters";
+import { goalJobKey, runJobKey } from "@rakazo/adapter-kit";
+import {
+  createRunRuntime,
+  GraphileJobPublisher,
+  InMemoryRealtimeFanout,
+  LocalArtifactStore,
+} from "@rakazo/adapters";
 import { ClientError } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { PrismaClient } from "@rakazo/db";
-import { asSystem, createDb, goalChangesTopic } from "@rakazo/db";
-import { unwrapJobPayload } from "@rakazo/logging";
+import { asSystem, createDb, createThreadEvents, goalChangesTopic } from "@rakazo/db";
 import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mountRpcRoute } from "../http/rpc-route.js";
@@ -16,8 +23,14 @@ import type { GoalAnswerSubmit } from "./answer.js";
 import { createGoalAnswerService } from "./answer.js";
 
 const url = process.env.DATABASE_URL;
+type RuntimeParams = Parameters<typeof createRunRuntime>;
+type GoalRunTrial = NonNullable<RuntimeParams[2]["goalTrial"]>;
 describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router", () => {
   let db: ReturnType<typeof createDb>;
+  let observer: typeof db;
+  let observed: PrismaClient;
+  let dataDir: string;
+  const disposers: (() => Promise<void>)[] = [];
   const organizationId = randomUUID();
   const spaceId = randomUUID();
   let system: PrismaClient;
@@ -83,6 +96,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     db = createDb(url!, { encryptContent: true });
     system = asSystem(db.prisma);
     jobs = new GraphileJobPublisher(db.pool);
+    observer = createDb(url!, { encryptContent: true });
+    observed = asSystem(observer.prisma);
+    dataDir = await mkdtemp(join(tmpdir(), "goal-answer-"));
     const setup = system;
     const createdAt = new Date();
     await setup.organization.create({
@@ -129,8 +145,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       await setup.organization.deleteMany({ where: { id: organizationId } });
       await setup.user.deleteMany({ where: { id: userId } });
     } finally {
+      await jobs?.close();
       await db.prisma.$disconnect();
       await db.pool.end();
+      await observer?.prisma.$disconnect();
+      await observer?.pool.end();
+      if (dataDir) await rm(dataDir, { recursive: true, force: true });
     }
   });
 
@@ -274,17 +294,55 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     ]);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  afterEach(async () => {
+    try {
+      await Promise.all(disposers.splice(0).map((dispose) => dispose()));
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
-  async function fixture() {
+  function host(goalTrial?: GoalRunTrial) {
+    const realtime = new InMemoryRealtimeFanout();
+    const runtime = createRunRuntime(
+      {
+        dataDir,
+        defaultProvider: "fake",
+        defaultModel: "example",
+        webOrigin: "http://localhost:5173",
+        encryptionKey: "test-key",
+      } as RuntimeParams[0],
+      { stack: { connector: {} }, integrationSettings: {} } as unknown as RuntimeParams[1],
+      {
+        prisma: db.prisma,
+        jobs,
+        events: createThreadEvents(db.prisma, realtime),
+        realtime,
+        runtime: {
+          run() {
+            throw new Error("A read-only goal must not invoke a model");
+          },
+        },
+        pageRevisionRuntime: {},
+        artifacts: new LocalArtifactStore(dataDir),
+        billingEnabled: true,
+        goalTrial,
+      } as unknown as RuntimeParams[2],
+    );
+    disposers.push(async () => {
+      runtime.disposeGoalWakes();
+      await realtime.close();
+    });
+    return runtime;
+  }
+
+  async function fixture({ withTrial = true, producersEnabled = true } = {}) {
     const goalId = randomUUID();
     const runId = randomUUID();
     const batchId = "batch";
     const actionId = "send";
     const { id: botId } = await system.bot.create({
-      data: { ...tenant, name: "Planner", color: "blue" },
+      data: { ...tenant, name: "Planner", color: "blue", conversationMode: "private" },
     });
     const { id: threadId } = await system.thread.create({
       data: { ...tenant, memberUserId: userId, memberBotId: botId },
@@ -300,7 +358,6 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
         taskId,
         status: "waiting_input",
         trigger: "goal",
-        leaseFence: 3,
         checkpoint: "original checkpoint",
       },
     });
@@ -340,7 +397,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
           creationKey: goalId,
           creationHash: "create",
           instructionRef: "brief",
-          policyRef: "policy",
+          policyRef: "read",
           phase: "running",
           generation: 3n,
           grantEpoch: 4n,
@@ -359,6 +416,21 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
           epoch: 5n,
           mode: "append",
           enabled: true,
+        },
+      });
+      await tx.goalInbox.create({
+        data: {
+          goalId,
+          batchId,
+          seq: 1n,
+          sourceId: "mail",
+          epoch: 5n,
+          generation: 3n,
+          eventKey: "brief",
+          kind: "signal",
+          inputRef: inputs[0],
+          payloadHash: "brief",
+          state: "attached",
         },
       });
       await tx.goalCheckpoint.create({
@@ -437,7 +509,49 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
         where: { goalId_commandKey: { goalId, commandKey } },
       });
     const enqueue = vi.spyOn(jobs, "enqueue");
-    const submit = createGoalAnswerService({ prisma: db.prisma, jobs });
+    const enqueueIn = vi.spyOn(jobs, "enqueueIn");
+    const read = vi.fn<GoalRunTrial["read"]>(async () => ({ quoteMicros: "0" }));
+    const runtime = host(
+      withTrial
+        ? {
+            spaceId,
+            producer: 1,
+            api: 1,
+            worker: 1,
+            allowedTools: ["read"],
+            read,
+            producersEnabled,
+          }
+        : undefined,
+    );
+    const startAttempt = runtime.goal && vi.spyOn(runtime.goal, "startAttempt");
+    const submit = createGoalAnswerService({ prisma: db.prisma, jobs, runtime });
+
+    async function expectAttempt(claimed: boolean) {
+      expect(
+        await observed.run.findUniqueOrThrow({
+          where: { id: runId },
+          select: { status: true, leaseFence: true, leaseOwner: true },
+        }),
+      ).toEqual({
+        status: claimed ? "completed" : "queued",
+        leaseFence: claimed ? 1 : 0,
+        leaseOwner: null,
+      });
+      expect(
+        await observed.attempt.findMany({
+          where: { runId },
+          select: { status: true, fence: true },
+        }),
+      ).toEqual(claimed ? [{ status: "completed", fence: 1 }] : []);
+      expect(read).toHaveBeenCalledTimes(claimed ? 1 : 0);
+      const continuation = expect.objectContaining({ name: "run.continue" });
+      expect(enqueue).not.toHaveBeenCalledWith(continuation);
+      expect(enqueueIn).not.toHaveBeenCalledWith(expect.anything(), continuation);
+      expect(await queuedJobs()).not.toContainEqual(
+        expect.objectContaining({ identifier: "run.continue" }),
+      );
+    }
     return {
       command,
       goal,
@@ -445,6 +559,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       snapshot,
       committed,
       enqueue,
+      expectAttempt,
+      startAttempt,
+      intent: { runId, batchId, generation: "3", backupKey: key },
       client: (goalTrial: RouterDeps["goalTrial"]) =>
         createRouterClient(router(goalTrial && { ...goalTrial, answer: submit }), {
           context: { actor },
@@ -476,7 +593,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     expect(f.enqueue).not.toHaveBeenCalled();
   });
 
-  it("projects the stored receipt and wakes the original run once", async () => {
+  it("projects the stored receipt and claims the original run once through the trial", async () => {
     const f = await fixture();
     const { runId, approvalVersion } = f.command;
     const before = await f.goal();
@@ -492,16 +609,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     expect(output.pendingRevision).not.toBe(before.revision.toString());
     expect(output.pendingRevision).not.toBe(before.checkpointVersion.toString());
     expect(output.pendingRevision).not.toBe(before.resultVersion.toString());
-    const state = await f.snapshot();
-    expect(state.run.status).toBe("queued");
-    const wake = state.jobs.find(({ identifier }) => identifier === "run.continue");
-    expect(unwrapJobPayload(wake?.payload).payload).toEqual({ runId });
-    expect(f.enqueue).toHaveBeenCalledExactlyOnceWith(runContinueJob(runId));
+    expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(true);
   });
 
-  it("replays the original projection without a new write, signal, or wake", async () => {
+  it("replays the original projection without a new write, signal, or attempt", async () => {
     const f = await fixture();
-    const { goalId, runId } = f.command;
+    const { goalId } = f.command;
     const client = f.client(trial);
     const listener = await db.pool.connect();
     const topic = goalChangesTopic({ spaceId, memberId: membershipId });
@@ -529,6 +643,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       await listener.query("listen rakazo_events");
       const first = await client.goals.answer(f.command);
       expect(first.pendingRevision).toBe((await f.committed()).revision.toString());
+      await f.expectAttempt(true);
       await drainSignals();
       expect(signals).toEqual([JSON.stringify({ type: "goals" })]);
 
@@ -540,7 +655,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       await drainSignals();
       expect(signals).toHaveLength(1);
       expect(await f.snapshot()).toEqual(before);
-      expect(f.enqueue).toHaveBeenCalledExactlyOnceWith(runContinueJob(runId));
+      expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+      await f.expectAttempt(true);
     } finally {
       listener.off("notification", notified);
       await listener.query("unlisten rakazo_events").finally(() => listener.release());
@@ -563,10 +679,11 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       code: "already_resolved",
     });
     expect(await f.snapshot()).toEqual(before);
-    expect(f.enqueue).toHaveBeenCalledExactlyOnceWith(runContinueJob(f.command.runId));
+    expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(true);
   });
 
-  it("commits just one decision when two clients answer in opposite ways", async () => {
+  it("commits one decision and claims once when two clients answer in opposite ways", async () => {
     const f = await fixture();
     const { runId } = f.command;
     const denied = { ...f.command, commandId: randomUUID(), decision: "deny" as const };
@@ -590,8 +707,30 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       decision: receipt?.reason,
       pendingRevision: receipt?.revision.toString(),
     });
-    expect(f.enqueue).toHaveBeenCalledExactlyOnceWith(runContinueJob(runId));
+    expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(true);
   });
+
+  it.each([
+    { label: "the runtime has no trial", withTrial: false, producersEnabled: true },
+    { label: "the trial has stopped producing", withTrial: true, producersEnabled: false },
+  ])(
+    "returns the receipt without claiming when $label",
+    async ({ withTrial, producersEnabled }) => {
+      const f = await fixture({ withTrial, producersEnabled });
+      await expect(f.client(trial).goals.answer(f.command)).resolves.toEqual({
+        runId: f.command.runId,
+        decision: f.command.decision,
+        pendingRevision: "8",
+      });
+      if (withTrial) {
+        expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+      } else {
+        expect(f.startAttempt).toBeUndefined();
+      }
+      await f.expectAttempt(false);
+    },
+  );
 
   it.each([
     {
@@ -656,7 +795,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       decision: "deny",
       pendingRevision: (await f.committed()).revision.toString(),
     });
-    expect(f.enqueue).toHaveBeenCalledExactlyOnceWith(runContinueJob(command.runId));
+    expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(true);
   });
 
   it("marks a result read independently of its pending answer", async () => {
@@ -687,6 +827,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       decision: "approve",
       pendingRevision: "8",
     });
-    expect(f.enqueue).toHaveBeenCalledExactlyOnceWith(runContinueJob(f.command.runId));
+    expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(true);
   });
 });
