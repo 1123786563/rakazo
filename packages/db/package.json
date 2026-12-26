@@ -19,6 +19,11 @@
       "development": "./src/billing/spending.ts",
       "default": "./src/billing/spending.ts"
     },
+    "./goal-private-draft": {
+      "types": "./src/goals/private-draft.ts",
+      "development": "./src/goals/private-draft.ts",
+      "default": "./src/goals/private-draft.ts"
+    },
     "./goal-queries": {
       "types": "./src/goals/query-entry.ts",
       "development": "./src/goals/query-entry.ts",
