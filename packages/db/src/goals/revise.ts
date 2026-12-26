@@ -8,22 +8,16 @@ import { IdempotencyConflictError, StaleRevisionError } from "./journal.js";
 import type { GoalScope, GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 
-/** A display preference of a goal: its title, or null to clear it. */
-interface GoalDisplayPreference {
-  readonly title?: string | null;
-}
-
 /**
  * The fields a revise changes. Omitted keys leave the goal as it is; clearing is explicit with
- * null. Instruction, policy and budget changes are unsupported.
+ * null. Instruction, policy, budget and display changes are unsupported: no stored field holds
+ * a goal's display preference, so one is refused here instead of being accepted and dropped.
  */
 interface ReviseGoalPatch {
   /** A string selects an append source. An empty list removes all sources. */
   readonly sourceSelections?: readonly (string | SourceSelection)[];
   /** Only null is accepted: it clears the goal's schedule. Setting a new one is not yet supported. */
   readonly schedule?: null;
-  /** A display preference only: it changes no work, approval or timer. */
-  readonly display?: GoalDisplayPreference;
 }
 
 /** A revise as a request sends it: the goal it names, its command key, the revision it read and the patch. */
@@ -46,7 +40,6 @@ export interface ReviseResult {
 interface CheckedPatch {
   readonly sourceSelections?: readonly SourceSelection[];
   readonly scheduleCleared: boolean;
-  readonly display?: GoalDisplayPreference;
 }
 
 interface CheckedCommand extends Omit<ReviseGoalCommand, "patch"> {
@@ -54,9 +47,8 @@ interface CheckedCommand extends Omit<ReviseGoalCommand, "patch"> {
 }
 
 const MODES: ReadonlySet<string> = new Set(["append", "snapshot", "delta"]);
-const PATCH_FIELDS = new Set(["sourceSelections", "schedule", "display"]);
+const PATCH_FIELDS = new Set(["sourceSelections", "schedule"]);
 const SELECTION_FIELDS: ReadonlySet<string> = new Set(["ref", "mode", "connection"]);
-const DISPLAY_FIELDS: ReadonlySet<string> = new Set(["title"]);
 
 function byText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -115,15 +107,6 @@ function checkSelections(value: unknown): readonly SourceSelection[] {
   return checked.sort((a, b) => byText(a.ref, b.ref));
 }
 
-function checkDisplay(value: unknown): GoalDisplayPreference {
-  const settings = plain(value, "A display preference");
-  for (const key of Object.keys(settings)) {
-    if (!DISPLAY_FIELDS.has(key)) throw new TypeError(`Unknown display preference "${key}"`);
-  }
-  if (settings.title === undefined) return {};
-  return { title: settings.title === null ? null : text(settings.title, "a display title") };
-}
-
 function checkPatch(patch: unknown): CheckedPatch {
   const raw = plain(patch, "A revise patch");
   for (const key of Object.keys(raw)) {
@@ -135,11 +118,10 @@ function checkPatch(patch: unknown): CheckedPatch {
     throw new TypeError("Only clearing the schedule with null is supported");
   }
   const scheduleCleared = raw.schedule === null;
-  const display = raw.display === undefined ? undefined : checkDisplay(raw.display);
-  if (sourceSelections === undefined && !scheduleCleared && display === undefined) {
+  if (sourceSelections === undefined && !scheduleCleared) {
     throw new TypeError("A revise needs at least one change");
   }
-  return { sourceSelections, scheduleCleared, display };
+  return { sourceSelections, scheduleCleared };
 }
 
 function checkCommand(command: unknown): CheckedCommand {
@@ -174,7 +156,7 @@ function checkSession(scope: unknown): GoalSession {
 // Selections are ordered and absent keys stay out, so one content written another way matches.
 function inputHashOf(command: CheckedCommand): string {
   const parts: unknown[] = ["revise", command.goalId, command.expectedRevision.toString()];
-  const { sourceSelections, scheduleCleared, display } = command.patch;
+  const { sourceSelections, scheduleCleared } = command.patch;
   if (sourceSelections !== undefined) {
     parts.push([
       "sourceSelections",
@@ -182,7 +164,6 @@ function inputHashOf(command: CheckedCommand): string {
     ]);
   }
   if (scheduleCleared) parts.push(["schedule", null]);
-  if (display !== undefined) parts.push(["display", display]);
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
@@ -244,8 +225,8 @@ async function replaceSourcesIn(
 
 /**
  * Apply a revision under the member, chat and goal locks. Check the original receipt before
- * the revision so retries survive later edits. Only a change in scope withdraws approvals.
- * A display edit changes just the revision and receipt, with no title text in history.
+ * the revision so retries survive later edits. Only a change in scope withdraws approvals; a
+ * revise that changes nothing semantic still records its new revision and receipt.
  */
 export async function reviseGoalIn(
   tx: Prisma.TransactionClient,

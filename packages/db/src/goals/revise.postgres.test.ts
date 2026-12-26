@@ -521,7 +521,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     ).toEqual({ revision: 2n, generation: 2n, grantEpoch: 2n });
   });
 
-  it("bumps only the revision and records the receipt for a display preference, leaving work, approvals and timers alone", async () => {
+  it("refuses a display preference before writing, and a revise that changes nothing semantic records only a new revision", async () => {
     const p1 = ref("rev2-p1");
     await addConnection(p1);
     const goal = await addGoal("rev2");
@@ -538,10 +538,25 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     await addInbox(goal, 1n, p1);
     const before = await stored(goal);
 
+    // No stored field holds a goal's display preference, so a display revise is refused and
+    // never accepted only to be dropped.
+    for (const display of [{ title: "Quarterly quotes" }, { title: null }, {}]) {
+      const refusal = await attempt(
+        ada,
+        revise(goal, randomUUID(), 1n, { display } as unknown as ReviseGoalCommand["patch"]),
+      );
+      expect(refusal).toBeInstanceOf(TypeError);
+    }
+    expect(await stored(goal)).toEqual(before);
+
+    // Selecting the sources the goal already binds changes nothing semantic: the revision and
+    // the receipt move on, while work, approvals and timers stay exactly as they were.
     const k1 = randomUUID();
-    expect(
-      await send(ada, revise(goal, k1, 1n, { display: { title: "Quarterly quotes" } })),
-    ).toEqual({ code: "applied", revision: 2n, changedSources: [] });
+    expect(await send(ada, revise(goal, k1, 1n, { sourceSelections: [p1] }))).toEqual({
+      code: "applied",
+      revision: 2n,
+      changedSources: [],
+    });
     const after = await stored(goal);
     expect(after.goal).toEqual({ ...before.goal, revision: 2n });
     expect(after.sources).toEqual(before.sources);
@@ -553,34 +568,6 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       receipt(k1, 2n, "member", {
         changedSources: [],
       }),
-    ]);
-
-    // Clearing the title is explicit with null; a display preference naming no title changes none.
-    const k2 = randomUUID();
-    expect(await send(ada, revise(goal, k2, 2n, { display: { title: null } }))).toEqual({
-      code: "applied",
-      revision: 3n,
-      changedSources: [],
-    });
-    const k3 = randomUUID();
-    expect(await send(ada, revise(goal, k3, 3n, { display: {} }))).toEqual({
-      code: "applied",
-      revision: 4n,
-      changedSources: [],
-    });
-    const cleared = await stored(goal);
-    expect(cleared.goal).toEqual({ ...before.goal, revision: 4n });
-    expect(cleared.sources).toEqual(before.sources);
-    expect(cleared.timers).toEqual(before.timers);
-    expect(cleared.actions).toEqual(before.actions);
-    expect(cleared.batches).toEqual(before.batches);
-    expect(cleared.inbox).toEqual(before.inbox);
-    expect(cleared.receipts).toEqual([
-      receipt(k1, 2n, "member", {
-        changedSources: [],
-      }),
-      receipt(k2, 3n, "member", { changedSources: [] }),
-      receipt(k3, 4n, "member", { changedSources: [] }),
     ]);
   });
 
@@ -599,11 +586,13 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     await addBatch(goal, "b1");
     await addAction(goal, "b1", "a-pending", "pending");
 
-    // A display revise leaves the schedule out: every timer keeps its state.
+    // A revise that leaves the schedule out keeps every timer's state.
     const k1 = randomUUID();
-    expect(
-      await send(ada, revise(goal, k1, 1n, { display: { title: "Still scheduled" } })),
-    ).toEqual({ code: "applied", revision: 2n, changedSources: [] });
+    expect(await send(ada, revise(goal, k1, 1n, { sourceSelections: [p1, p2, p3] }))).toEqual({
+      code: "applied",
+      revision: 2n,
+      changedSources: [],
+    });
     const kept = await stored(goal);
     expect(kept.goal).toMatchObject({ revision: 2n, generation: 1n, grantEpoch: 1n });
     expect(kept.timers.map((timer) => [timer.timerId, timer.state])).toEqual([
@@ -722,7 +711,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     await addBatch(goal, "b1");
     await addAction(goal, "b1", "a-pending", "pending");
     const k1 = randomUUID();
-    await send(ada, revise(goal, k1, 1n, { display: { title: "Moved" } }));
+    await send(ada, revise(goal, k1, 1n, { sourceSelections: [p1] }));
     const before = await stored(goal);
     expect(before.goal).toMatchObject({ revision: 2n, generation: 1n, grantEpoch: 1n });
 
@@ -739,7 +728,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     // One written against a version the goal has not reached is refused just the same.
     const ahead = await attempt(
       ada,
-      revise(goal, randomUUID(), 3n, { display: { title: "Future" } }),
+      revise(goal, randomUUID(), 3n, { sourceSelections: [{ ref: p2, mode: "append" }] }),
     );
     expect(ahead).toBeInstanceOf(StaleRevisionError);
     expect((ahead as StaleRevisionError).code).toBe("stale");
@@ -786,7 +775,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
 
     // After the goal moves on, the replay still returns the first receipt at its recorded revision.
     const k2 = randomUUID();
-    expect(await send(ada, revise(goal, k2, 2n, { display: { title: "Later" } }))).toEqual({
+    expect(await send(ada, revise(goal, k2, 2n, { schedule: null }))).toEqual({
       code: "applied",
       revision: 3n,
       changedSources: [],
@@ -808,16 +797,15 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const goal = await addGoal("rev6");
     const other = await addGoal("rev6-other", bea);
     const k1 = randomUUID();
-    expect(await send(ada, revise(goal, k1, 1n, { display: { title: "One" } }))).toEqual({
+    expect(await send(ada, revise(goal, k1, 1n, { schedule: null }))).toEqual({
       code: "applied",
       revision: 2n,
       changedSources: [],
     });
     const before = await stored(goal);
     const conflicts: Array<[string, ReviseGoalCommand]> = [
-      ["another title", revise(goal, k1, 1n, { display: { title: "Other" } })],
-      ["another field", revise(goal, k1, 1n, { schedule: null })],
-      ["another revision", revise(goal, k1, 2n, { display: { title: "One" } })],
+      ["another patch", revise(goal, k1, 1n, { sourceSelections: [] })],
+      ["another revision", revise(goal, k1, 2n, { schedule: null })],
     ];
     for (const [label, value] of conflicts) {
       const conflict = await attempt(ada, value);
@@ -826,7 +814,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       expect(await stored(goal), label).toEqual(before);
     }
     // A command key belongs to its goal: the same number on another goal is another command.
-    expect(await send(bea, revise(other, k1, 1n, { display: { title: "Other goal" } }))).toEqual({
+    expect(await send(bea, revise(other, k1, 1n, { schedule: null }))).toEqual({
       code: "applied",
       revision: 2n,
       changedSources: [],
@@ -866,7 +854,6 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
         revise(goal, key(), 1n, {
           instruction: undefined,
           schedule: undefined,
-          display: undefined,
         }),
       ],
       ["a non-list source selection", revise(goal, key(), 1n, { sourceSelections: p1 })],
@@ -900,23 +887,21 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
           sourceSelections: [{ ref: p1, mode: "append", connection: 5 }],
         }),
       ],
-      ["a blank display title", revise(goal, key(), 1n, { display: { title: "  " } })],
-      ["a number display title", revise(goal, key(), 1n, { display: { title: 5 } })],
-      ["an unknown display field", revise(goal, key(), 1n, { display: { colour: "red" } })],
+      ["a display preference", revise(goal, key(), 1n, { display: { title: "T" } })],
+      ["a display clear", revise(goal, key(), 1n, { display: { title: null } })],
       ["a null display", revise(goal, key(), 1n, { display: null })],
-      ["a list display", revise(goal, key(), 1n, { display: [] })],
       ["a null patch", revise(goal, key(), 1n, null)],
       ["a list patch", revise(goal, key(), 1n, [])],
       [
         "a number expectedRevision",
-        revise(goal, key(), 1 as unknown as bigint, { display: { title: "T" } }),
+        revise(goal, key(), 1 as unknown as bigint, { schedule: null }),
       ],
       [
         "a text expectedRevision",
-        revise(goal, key(), "1" as unknown as bigint, { display: { title: "T" } }),
+        revise(goal, key(), "1" as unknown as bigint, { schedule: null }),
       ],
-      ["a blank command key", revise(goal, "", 1n, { display: { title: "T" } })],
-      ["a missing goal id", revise("", key(), 1n, { display: { title: "T" } })],
+      ["a blank command key", revise(goal, "", 1n, { schedule: null })],
+      ["a missing goal id", revise("", key(), 1n, { schedule: null })],
       ["a command that is not an object", null],
     ];
     for (const [label, value] of cases) {
@@ -929,7 +914,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
   it("keeps a revise to the member's own goal in their Space, member instance and private chat", async () => {
     const goal = await addGoal("rev8");
     const k1 = randomUUID();
-    await send(ada, revise(goal, k1, 1n, { display: { title: "Own" } }));
+    await send(ada, revise(goal, k1, 1n, { schedule: null }));
     const before = await stored(goal);
 
     const cases: Array<[string, GoalSession, string]> = [
@@ -940,13 +925,13 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     for (const [label, session, target] of cases) {
       const refusal = await attemptAs(
         session,
-        revise(target, randomUUID(), 2n, { display: { title: "Foreign" } }),
+        revise(target, randomUUID(), 2n, { schedule: null }),
       );
       expect(refusal, label).toBeInstanceOf(IsolationError);
     }
     // Sending the member's own command key from another member gives none of its receipt back.
     expect(
-      await attemptAs(sessionOf(bea), revise(goal, k1, 1n, { display: { title: "Own" } })),
+      await attemptAs(sessionOf(bea), revise(goal, k1, 1n, { schedule: null })),
     ).toBeInstanceOf(IsolationError);
     expect(await stored(goal)).toEqual(before);
 
@@ -954,12 +939,12 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const calUser = await addUser("cal");
     const cal = await join(calUser, home);
     const left = await addGoal("rev8-left", cal);
-    await send(cal, revise(left, randomUUID(), 1n, { display: { title: "Before leaving" } }));
+    await send(cal, revise(left, randomUUID(), 1n, { schedule: null }));
     const leftBefore = await stored(left);
     await system.spaceMember.delete({ where: { id: cal.membershipId } });
-    expect(
-      await attempt(cal, revise(left, randomUUID(), 2n, { display: { title: "After leaving" } })),
-    ).toBeInstanceOf(IsolationError);
+    expect(await attempt(cal, revise(left, randomUUID(), 2n, { schedule: null }))).toBeInstanceOf(
+      IsolationError,
+    );
     expect(await attempt(cal, revise(left, randomUUID(), 1n, { schedule: null }))).toBeInstanceOf(
       IsolationError,
     );
@@ -969,14 +954,14 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const deeUser = await addUser("dee");
     const dee = await join(deeUser, home);
     const switched = await addGoal("rev8-bot", dee);
-    await send(dee, revise(switched, randomUUID(), 1n, { display: { title: "Right bot" } }));
+    await send(dee, revise(switched, randomUUID(), 1n, { schedule: null }));
     const switchedBefore = await stored(switched);
     await system.thread.update({
       where: { id: dee.threadId },
       data: { memberBotId: otherBotId },
     });
     expect(
-      await attempt(dee, revise(switched, randomUUID(), 2n, { display: { title: "Wrong bot" } })),
+      await attempt(dee, revise(switched, randomUUID(), 2n, { schedule: null })),
     ).toBeInstanceOf(IsolationError);
     expect(await stored(switched)).toEqual(switchedBefore);
 
@@ -988,13 +973,13 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const eveChat = { spaceId: space, botId: eveBot.id };
     const eve = await join(eveUser, eveChat);
     const orphaned = await addGoal("rev8-orphan", eve, eveChat);
-    await send(eve, revise(orphaned, randomUUID(), 1n, { display: { title: "Before deletion" } }));
+    await send(eve, revise(orphaned, randomUUID(), 1n, { schedule: null }));
     const orphanedBefore = await stored(orphaned);
     expect(orphanedBefore.goal.revision).toBe(2n);
     expect(orphanedBefore.receipts).toHaveLength(1);
     await system.bot.delete({ where: { id: eveBot.id } });
     expect(
-      await attempt(eve, revise(orphaned, randomUUID(), 2n, { display: { title: "After" } })),
+      await attempt(eve, revise(orphaned, randomUUID(), 2n, { schedule: null })),
     ).toBeInstanceOf(IsolationError);
     const orphanedAfter = await stored(orphaned);
     // Deleting the bot took its private chat with it; the goal keeps its receipt and writes nothing.
@@ -1028,7 +1013,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     expect(
       await sendAsSystem(
         sessionOf(ada),
-        revise(goalId("nowhere"), randomUUID(), 1n, { display: { title: "Missing" } }),
+        revise(goalId("nowhere"), randomUUID(), 1n, { schedule: null }),
       ),
     ).toBeInstanceOf(IsolationError);
     // The replay in a system context hands back the same first receipt.
@@ -1105,7 +1090,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
           const result = await reviseGoalIn(
             tx,
             sessionOf(ada),
-            revise(goal, first, 1n, { display: { title: "First" } }),
+            revise(goal, first, 1n, { schedule: null }),
           );
           const [backend] = await tx.$queryRaw<Array<{ pid: number }>>`
             SELECT pg_backend_pid() AS pid
@@ -1118,10 +1103,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       ),
     );
     const holder = await entered.promise;
-    const second = sendAsSystem(
-      sessionOf(ada),
-      revise(goal, randomUUID(), 1n, { display: { title: "Second" } }),
-    );
+    const second = sendAsSystem(sessionOf(ada), revise(goal, randomUUID(), 1n, { schedule: null }));
     // PostgreSQL itself shows the second session waiting on the first one's lock.
     const monitor = await runAsSystem(reason, () => db.pool.connect());
     try {
