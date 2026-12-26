@@ -3,7 +3,7 @@ import { ClientError } from "@rakazo/core";
 import { createRowId } from "../database/row-id.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
-import { withLockedReservation } from "../goals/settle.js";
+import { InvalidSettlementError, settleIn, withLockedReservation } from "../goals/settle.js";
 import {
   hasFinalModelCost,
   RECONCILED_ESTIMATE_COST_SOURCE,
@@ -179,19 +179,16 @@ export class UsageConflictError extends ClientError {
 
 const TOKEN = /^[^\s\p{Cc}\p{Cs}]{1,256}$/u;
 
-// 2^43: up to here Number(n) / 1e6 rounds back to n through the Float costUsd column.
-const MAX_MEASURED_MICROS = 8_796_093_022_208n;
-
 type LockedUsage = Pick<
   MeasuredUsageAttribution,
   "spaceId" | "userId" | "provider" | "model" | "fundingSource"
-> & { id: string; costUsd: number | null; pricingVersion: string | null };
+> & { id: string; costSource: string | null; currency: string; pricingVersion: string | null };
 
 export async function recordUsageIn(
   tx: Prisma.TransactionClient,
   callId: string,
   attribution: MeasuredUsageAttribution,
-  actualMicros: bigint,
+  actualMicros?: bigint,
 ): Promise<RecordedUsage> {
   if (typeof attribution !== "object" || attribution === null) throw new InvalidUsageError();
   const {
@@ -219,15 +216,16 @@ export async function recordUsageIn(
     ].every((value) => typeof value === "string" && TOKEN.test(value)) ||
     (fundingSource !== "customer" && fundingSource !== "operator") ||
     typeof upperMicros !== "bigint" ||
-    typeof actualMicros !== "bigint" ||
-    actualMicros < 0n ||
-    actualMicros > MAX_MEASURED_MICROS
+    (actualMicros !== undefined &&
+      (typeof actualMicros !== "bigint" ||
+        actualMicros < 0n ||
+        actualMicros > 9_223_372_036_854_775_807n))
   ) {
     throw new InvalidUsageError();
   }
 
-  const usd = Number(actualMicros) / 1e6;
-  return withLockedReservation<RecordedUsage>(tx, callId, async (reservation) => {
+  type LockedWork = Parameters<typeof withLockedReservation<unknown>>[2];
+  const checkBinding = async (reservation: Parameters<LockedWork>[0]) => {
     if (
       reservation.goalId !== goalId ||
       reservation.payerRef !== payerRef ||
@@ -238,13 +236,6 @@ export async function recordUsageIn(
     ) {
       throw new UsageAttributionMismatchError();
     }
-    if (
-      reservation.state === "released" ||
-      (reservation.state === "settled" && reservation.actualMicros !== actualMicros)
-    ) {
-      throw new UsageConflictError();
-    }
-
     const credit = await tx.modelCreditEntry.findUnique({
       where: { callId },
       select: { organizationId: true, spaceId: true, userId: true, provider: true, model: true },
@@ -259,48 +250,78 @@ export async function recordUsageIn(
     ) {
       throw new UsageAttributionMismatchError();
     }
+  };
 
-    const lockUsage = () => tx.$queryRaw<LockedUsage[]>`
-      SELECT "id", "spaceId", "userId", "provider", "model", "fundingSource", "costUsd", "pricingVersion"
+  if (actualMicros !== undefined) {
+    const state = await withLockedReservation(tx, callId, async (reservation) => {
+      await checkBinding(reservation);
+      if (
+        reservation.state === "held" ||
+        reservation.state === "released" ||
+        (reservation.state === "settled" && reservation.actualMicros !== actualMicros)
+      ) {
+        throw new UsageConflictError();
+      }
+      return reservation.state;
+    });
+    if (state === "unknown") {
+      const result = await settleIn(tx, callId, { actualMicros });
+      if (result.code !== "settled") throw new InvalidSettlementError();
+    }
+  }
+
+  return withLockedReservation<RecordedUsage>(
+    tx,
+    callId,
+    async (reservation, window) => {
+      await checkBinding(reservation);
+      if (reservation.state === "released") throw new UsageConflictError();
+
+      const currency = window.currency.toLowerCase();
+      const costSource = actualMicros === undefined ? null : MEASURED_COST_SOURCE;
+      const usd =
+        actualMicros !== undefined && currency === "usd" ? Number(actualMicros) / 1e6 : null;
+      const lockUsage = () => tx.$queryRaw<LockedUsage[]>`
+      SELECT "id", "spaceId", "userId", "provider", "model", "fundingSource", "costSource", "currency", "pricingVersion"
       FROM "usage_records" WHERE "callId" = ${callId} FOR UPDATE
     `;
-    let [usage] = await lockUsage();
-    if (!usage) {
-      const inserted = await tx.$executeRaw`
+      let [usage] = await lockUsage();
+      if (!usage) {
+        const inserted = await tx.$executeRaw`
         INSERT INTO "usage_records"
           ("id", "callId", "spaceId", "userId", "provider", "model", "fundingSource",
-            "costUsd", "costSource", "pricingVersion", "operationKind")
+            "costUsd", "costSource", "pricingVersion", "currency", "operationKind")
         VALUES
           (${createRowId()}, ${callId}, ${spaceId}, ${userId}, ${provider}, ${model}, ${fundingSource},
-            ${usd}, ${MEASURED_COST_SOURCE}, ${reservation.priceVersion}, 'answer')
+            ${usd}, ${costSource}, ${reservation.priceVersion}, ${currency}, 'answer')
         ON CONFLICT ("callId") DO NOTHING
       `;
-      if (inserted === 1) return "inserted";
-      [usage] = await lockUsage();
-      if (!usage) throw new UsageConflictError();
-    }
+        if (inserted === 1) return "inserted";
+        [usage] = await lockUsage();
+        if (!usage) throw new UsageConflictError();
+      }
 
-    if (
-      usage.spaceId !== spaceId ||
-      usage.userId !== userId ||
-      usage.provider !== provider ||
-      usage.model !== model ||
-      usage.fundingSource !== fundingSource ||
-      (usage.pricingVersion !== null && usage.pricingVersion !== reservation.priceVersion)
-    ) {
-      throw new UsageAttributionMismatchError();
-    }
-    if (usage.costUsd === null) {
-      const changed = await tx.$executeRaw`
-        UPDATE "usage_records"
-        SET "costUsd" = ${usd}, "costSource" = ${MEASURED_COST_SOURCE},
-          "pricingVersion" = ${reservation.priceVersion}
-        WHERE "id" = ${usage.id} AND "costUsd" IS NULL
-      `;
-      if (changed !== 1) throw new UsageConflictError();
+      if (
+        usage.spaceId !== spaceId ||
+        usage.userId !== userId ||
+        usage.provider !== provider ||
+        usage.model !== model ||
+        usage.fundingSource !== fundingSource ||
+        (usage.pricingVersion !== null && usage.pricingVersion !== reservation.priceVersion) ||
+        (usage.costSource === MEASURED_COST_SOURCE && usage.currency !== currency)
+      ) {
+        throw new UsageAttributionMismatchError();
+      }
+      if (usage.costSource === MEASURED_COST_SOURCE || costSource === null) return "duplicate";
+
+      await tx.$executeRaw`
+      UPDATE "usage_records"
+      SET "costUsd" = COALESCE("costUsd", ${usd}), "costSource" = ${costSource},
+        "pricingVersion" = ${reservation.priceVersion}, "currency" = ${currency}
+      WHERE "id" = ${usage.id}
+    `;
       return "filled";
-    }
-    if (Math.round(usage.costUsd * 1e6) === Number(actualMicros)) return "duplicate";
-    throw new UsageConflictError();
-  });
+    },
+    actualMicros === undefined,
+  );
 }
