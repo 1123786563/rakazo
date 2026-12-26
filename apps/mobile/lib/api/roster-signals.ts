@@ -14,6 +14,7 @@ import { useAppForeground } from "../platform/app-foreground";
 import { refreshRpcQueries, refreshRpcQueriesAfterInFlight } from "../query/query";
 import { refreshOrganizationReads, refreshOrganizationUnread } from "../spaces/organizations";
 import { subscribeSpaceSelection } from "./api";
+import type { MobileGoalSignal } from "./api-live";
 import { subscribeRosterSignals } from "./api-live";
 import { subscribeSessionGeneration } from "./session";
 
@@ -24,6 +25,7 @@ function refreshCapabilities() {
 }
 
 const spaceChangeListeners = new Set<(kind: SpaceChangeKind) => void>();
+const goalListeners = new Set<(goal: MobileGoalSignal) => void>();
 let holders = 0;
 let close: (() => void) | undefined;
 
@@ -136,6 +138,10 @@ async function follow(signal: AbortSignal) {
           void refreshRpcQueriesAfterInFlight("spaces/members/list");
           refreshCapabilities();
         },
+        (goal) => {
+          if (connection.signal.aborted) return;
+          for (const listener of goalListeners) listener(goal);
+        },
       );
     } catch (error) {
       failure = error;
@@ -238,4 +244,23 @@ export function useSpaceChanges(
     if (enabled && onForeground && foreground && !wasForeground.current) void onChangeRef.current();
     wasForeground.current = foreground;
   }, [enabled, onForeground, foreground]);
+}
+
+/**
+ * Runs `onSignal` on each goals frame the server sends while enabled: the one each connection
+ * opens with, then one per change. Frames reach it only in the foreground, where `useLiveStream`
+ * keeps the stream open.
+ */
+export function useGoalSignals(onSignal: (goal: MobileGoalSignal) => void, enabled: boolean): void {
+  useLiveStream(enabled);
+  const onSignalRef = useRef(onSignal);
+  onSignalRef.current = onSignal;
+  useEffect(() => {
+    if (!enabled) return;
+    const listener = (goal: MobileGoalSignal) => onSignalRef.current(goal);
+    goalListeners.add(listener);
+    return () => {
+      goalListeners.delete(listener);
+    };
+  }, [enabled]);
 }
