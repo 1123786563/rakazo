@@ -293,12 +293,21 @@ export function currentGoalToolScope(): GoalToolScope | undefined {
 export type ToolGateOutcome = { result: unknown; replayed?: true } | { call: ToolCall };
 
 /** What one proposed call does: the actions of a batch, or else the name of the tool called. */
-function goalCallActions(request: ToolRequest, connectorTool: ConnectorTool | undefined) {
+function goalCallActions(
+  request: ToolRequest,
+  connectorTool: ConnectorTool | undefined,
+  renamedReplay: string | undefined,
+) {
   const batch = connectorTool?.batch ? batchActions(connectorTool.batch, request.args) : undefined;
-  if (!batch) return [request.name];
+  if (!batch) return [renamedReplay ?? request.name];
   // A batch is judged by each action it runs. One that fails to name an action everywhere cannot
   // be shown to be allowed, so it is judged by the batch tool's own name too.
-  return [...new Set([...(batch.complete ? [] : [request.name]), ...batch.actions])];
+  return [
+    ...new Set([
+      ...(renamedReplay ? [renamedReplay] : batch.complete ? [] : [request.name]),
+      ...batch.actions,
+    ]),
+  ];
 }
 
 /**
@@ -320,13 +329,21 @@ export async function gateToolCallUnderGoal(
   connectorTool: ConnectorTool | undefined = request.resolvedTool,
 ): Promise<ToolGateOutcome> {
   const goalScope = currentGoalToolScope();
+  // The resolver returns the key for a renamed replay only after checking the target and
+  // restoring the approved arguments.
+  const { nextApprovedTool, approvedEffectKey } = request;
+  const renamedReplay =
+    approvedEffectKey && nextApprovedTool !== request.name ? nextApprovedTool : undefined;
   const goalCall = goalScope
     ? prepareToolRequest(goalScope, {
-        actions: goalCallActions(request, connectorTool),
+        actions: goalCallActions(request, connectorTool, renamedReplay),
         child: isSubagentToolExecution(executionId),
       })
     : undefined;
-  if (goalCall?.outcome === "deny") {
+  if (
+    goalCall?.outcome === "deny" ||
+    (renamedReplay && goalScope?.disabled.includes(request.name))
+  ) {
     return {
       result: refusal("goal_action_denied", `This goal does not allow ${request.name}.`),
     };

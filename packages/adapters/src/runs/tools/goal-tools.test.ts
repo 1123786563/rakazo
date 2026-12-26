@@ -510,6 +510,7 @@ describe("gateToolCallUnderGoal", () => {
     expect(gate).toHaveBeenCalledTimes(1);
     expect(request.heldForApproval).toBe(false);
     expect(request.ignoresAllowRules).toBe(false);
+    expect(request.goalApproval).toBe(false);
   });
 
   it("refuses a helper's action the goal lists both ways before an allowing gate", async () => {
@@ -685,14 +686,19 @@ describe("gateToolCallUnderGoal", () => {
     );
   });
 
-  it("passes the approved replay of a renamed connector tool through without holding it again", async () => {
-    const request = toolRequest("send_v2");
+  it.each([
+    { allowed: [], requiresApproval: ["send"], policy: "requires approval" },
+    { allowed: ["send"], requiresApproval: [], policy: "allows execution" },
+  ])("passes a verified renamed replay once when the original name $policy", async (policy) => {
+    const args = { to: "a@example.test" };
+    const request = toolRequest("send_v2", args);
     request.nextApprovedTool = "send";
+    request.replayEffectToolName = "send";
     request.approvedEffectKey = "effect-1";
     const { outcome, gate } = allowingGate(request);
     const scope = {
-      allowed: ["read"],
-      requiresApproval: ["send", "send_v2"],
+      allowed: policy.allowed,
+      requiresApproval: policy.requiresApproval,
       disabled: [],
     };
 
@@ -702,9 +708,47 @@ describe("gateToolCallUnderGoal", () => {
 
     expect(result).toBe(outcome);
     expect(gate).toHaveBeenCalledTimes(1);
-    expect(request.heldForApproval).toBe(false);
-    expect(request.ignoresAllowRules).toBe(false);
+    expect(request.args).toBe(args);
+    expect(request).toMatchObject({
+      name: "send_v2",
+      goalApproval: false,
+      heldForApproval: false,
+      ignoresAllowRules: false,
+    });
   });
+
+  it.each([
+    ["the current name is disabled", ["send_v2"], [], ["send"], true, "send"],
+    ["the approved name is disabled", ["send"], [], ["send"], true, "send"],
+    ["the approved name is outside scope", [], ["read"], [], true, "send"],
+    ["only the current name is allowed", [], ["send_v2"], [], true, "send"],
+    ["only the current name requires approval", [], [], ["send_v2"], true, "send"],
+    ["there is only a string alias", [], [], ["send"], false, "send"],
+    ["there is no approved replay", [], [], ["send"], false, undefined],
+  ] as const)(
+    "refuses a renamed call when %s",
+    async (_label, disabled, allowed, requiresApproval, verified, nextApprovedTool) => {
+      const request = toolRequest("send_v2");
+      request.nextApprovedTool = nextApprovedTool;
+      request.replayEffectToolName = verified ? "send" : "send_v2";
+      request.approvedEffectKey = verified ? "effect-1" : undefined;
+      const { gate } = allowingGate(request);
+      const scope = {
+        allowed: [...allowed],
+        requiresApproval: [...requiresApproval],
+        disabled: [...disabled],
+      };
+
+      const result = await runWithGoalToolScope(scope, () =>
+        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
+      );
+
+      expect(refusalCode("result" in result ? result.result : undefined)).toBe(
+        "goal_action_denied",
+      );
+      expect(gate).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps approval available for the main execution when a different tool was approved", async () => {
     const request = toolRequest("send");
