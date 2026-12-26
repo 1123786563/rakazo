@@ -1217,6 +1217,8 @@ model Goal {
   /// Direct as well as through the sources: a goal delete must not depend on the order its
   /// cascades run in.
   inbox    GoalInbox[]
+  /// Budget windows of the goal, oldest first by their start.
+  budgetWindows GoalBudgetWindow[]
 
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
@@ -4613,4 +4615,30 @@ model GoalInbox {
   // partial unique index goal_inbox_version_event_idx (goalId, sourceId, epoch, sourceVersion)
   // WHERE sourceVersion IS NOT NULL AND state NOT IN ('quarantined', 'obsolete').
   @@map("goal_inbox")
+}
+
+/// A budget window of a goal, [startsAt, endsAt): an instant at a shared endpoint belongs only to
+/// the later window. Amounts are whole micro units. Nothing ties heldMicros or spentMicros to the
+/// cap: an overspend is a fact that stays recordable, and the cap limits only new holds.
+model GoalBudgetWindow {
+  goalId      String
+  /// Left-closed start of the window, to the microsecond. A Date keeps the milliseconds only.
+  startsAt    DateTime @db.Timestamptz(6)
+  /// Right-open end of the window; after the start.
+  endsAt      DateTime @db.Timestamptz(6)
+  /// The one currency every window of the goal uses, fixed from the goal's first window on.
+  currency    String
+  capMicros   BigInt
+  heldMicros  BigInt   @default(0)
+  spentMicros BigInt   @default(0)
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([goalId, startsAt])
+  // CHECKs goal_budget_windows_endsAt_check (endsAt > startsAt), goal_budget_windows_capMicros_check,
+  // goal_budget_windows_heldMicros_check and goal_budget_windows_spentMicros_check (>= 0) are
+  // created in SQL, as is the trigger goal_budget_window_fits_its_goal, which refuses a window
+  // overlapping another of its goal (23P01), a currency other than its goal's or a change of an
+  // existing window's currency (23514), and any write from outside a system context (42501).
+  @@map("goal_budget_windows")
 }
