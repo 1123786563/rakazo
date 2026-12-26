@@ -1,4 +1,4 @@
-import { RunStatus } from "@rakazo/contracts";
+import { RunStatus, RunTriggerSchema } from "@rakazo/contracts";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +15,7 @@ import {
   isTerminal,
   messageBypassesTakeoverWait,
   messageSteersRun,
+  PERSON_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
   runStatusSources,
   STOPPED_HELPER_RESULT,
@@ -123,6 +124,16 @@ describe("run state machine", () => {
     expect(isBackgroundRunTrigger("user")).toBe(false);
     expect(isBackgroundRunTrigger("routine")).toBe(false);
     expect(isBackgroundRunTrigger(null)).toBe(false);
+  });
+
+  it("classifies a delegated goal as background work, not user chat", () => {
+    expect(["goal", "user", "tickets"].map(isBackgroundRunTrigger)).toEqual([true, false, true]);
+  });
+
+  it("names the delegation in the contract rather than a routine or the person talking", () => {
+    expect(RunTriggerSchema.parse("goal")).toBe("goal");
+    expect(PERSON_RUN_TRIGGERS).toContain("user");
+    expect(PERSON_RUN_TRIGGERS).not.toContain("goal");
   });
 
   it("lets every active run, and no finished one, be cancelled", () => {
