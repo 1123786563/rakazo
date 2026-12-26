@@ -40,7 +40,8 @@ def ledger(name):
         if "@" in evidence:
             # An original record refers to an intentionally superseded validator.
             path, revision = evidence.rsplit("@", 1)
-            require(re.fullmatch("[a-f0-9]{7,40}", revision) and (BASE / path).is_file(), evidence)
+            require(re.fullmatch("[a-f0-9]{7,40}", revision) and not path.startswith("/") and ".." not in Path(path).parts, evidence)
+            run("git", "cat-file", "-e", f"{revision}:docs/super-agent/{path}")
         else:
             target = (DECISIONS / evidence).resolve()
             require(target.is_relative_to(BASE) and target.is_file(), evidence)
@@ -78,7 +79,7 @@ def main():
     decisions = ledger("decisions.tsv")
     records = ledger("verification.tsv")
     for name, count, folder, width, ids in [
-        ("ADR", 20, DECISIONS, 3, decisions),
+        ("ADR", 22, DECISIONS, 3, decisions),
         ("EXP", 12, BASE / "07-experiments", 2, records),
     ]:
         expected = {f"{name}-{n:0{width}}" for n in range(1, count + 1)}
@@ -97,7 +98,7 @@ def main():
     print(json.dumps(dict(plan=check, ready=ready, rejected=cases["rejected"], samples=samples["decoded"],
                           executed=len(samples["executed"]), trials=6, strictTypes=True,
                           milestones=len(live), production="NOT_VERIFIED", productionExit=2,
-                          diagrams=diagrams, links=links, records=len(records), decisions=20,
+                          diagrams=diagrams, links=links, records=len(records), decisions=22,
                           designReview=17, mounts=len(data["mounts"])), ensure_ascii=False, indent=2))
 
 

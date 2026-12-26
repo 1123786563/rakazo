@@ -1,5 +1,7 @@
 # 以任务结局评价助手
 
+[首版新证据](../07-experiments/pi-first/README.md)以 Pi 规划并执行。下列历史样本按原始条件保留，早期 Mastra 提案的指标不充当 Pi 首版基准。
+
 [计算脚本](metrics.py) 从 [首批五轮](../07-experiments/handoff/evidence/check.json) 与 [汇合中断两轮](../07-experiments/handoff/evidence/restart-journey.json) 重新执行断言，再统计 [原始指标](metrics.json)。七轮使用同一合成任务和受控协议。首次接入时的一次 [解析错误](../07-experiments/handoff/evidence/initial-failure.txt) 属于调试失败，保留但未混入修正后七轮分母。研究结果不能外推成用户成功率。
 
 ```sh

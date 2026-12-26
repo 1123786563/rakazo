@@ -1,7 +1,7 @@
 import { z } from "../05-contracts/zod.mjs";
 
 const metric = z.strictObject({
-  scenario: z.string().regex(/^E(?:0[1-9]|1[0-5])$/),
+  scenario: z.string().regex(/^E(?:0[1-9]|1[0-6])$/),
   seq: z.int().min(1).max(1000),
   step: z.enum([
     "start",
@@ -43,6 +43,11 @@ const metric = z.strictObject({
     "changedBody",
     "otherRows",
     "independent",
+    "activeCards",
+    "answerWrites",
+    "nativeTree",
+    "boundToOwner",
+    "revokedCleared",
   ]),
   value: z.union([z.boolean(), z.int().min(0).max(1_000_000)]),
 });

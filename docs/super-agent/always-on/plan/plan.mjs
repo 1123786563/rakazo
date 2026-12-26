@@ -69,6 +69,7 @@ const plain = (value) =>
     value.replaceAll("→", "").replaceAll(" > ", "").replaceAll(" < ", ""),
   );
 const regressionFiles = {
+  E15: "apps/web/src/pages/shell/use-browser-notifications.test.tsx",
   A03: "packages/db/src/goals/schema-goal.postgres.test.ts",
   C01: "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts",
 };
@@ -314,6 +315,36 @@ export function extend(base, specs) {
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
 }
+// Apply later public entry points only in the live graph. The published task
+// text and the proof of a claim made before the entry point stay immutable.
+const consumers = new Map([
+  ["packages/db/src/goals/read-position-entry.postgres.test.ts", ["E20"]],
+  ["packages/core/src/goals/recovery-entry.test.ts", ["D22"]],
+  ["packages/core/src/goals/runtime-entry.test.ts", ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"]],
+  ["packages/core/src/node/action-entry.test.ts", ["D14"]],
+  ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
+  ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
+  ["packages/core/src/goals/refresh-entry.test.ts", ["E15", "E16"]],
+  ["packages/core/src/node/goal-intent-entry.test.ts", ["A18"]],
+  ["packages/core/src/goals/client-command-entry.test.ts", ["E26", "E27"]],
+]);
+
+export function livePlan(plan) {
+  const required = new Map();
+  if (plan.map.has("E12") && plan.map.has("A26")) required.set("E12", "A26");
+  for (const extra of plan.cards) {
+    if (!extra.extension) continue;
+    for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
+  }
+  if (!required.size) return plan;
+  const cards = plan.cards.map((c) => {
+    const entry = required.get(c.id);
+    return entry && !c.deps.includes(entry) ? { ...c, entry, deps: [...c.deps, entry] } : c;
+  });
+  const live = graph(cards);
+  return { ...plan, ...live, order: plan.order.map((c) => live.map.get(c.id)) };
+}
+
 export function lookup(plan, code) {
   const c = plan.map.get(code) ?? plan.cards.find((x) => taskName(x) === code);
   assert(c, "没有这张卡 " + code);
@@ -385,7 +416,7 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const end = plan.waves.at(-1).filter(Boolean);
   assert(
     end.length === 1 &&
-      plan.ancestors.get(end[0]).size === plan.cards.filter((c) => !c.extension).length - 1,
+      plan.cards.every((c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id)),
     "联合验收遗漏独立分支",
   );
   const shifted = targets

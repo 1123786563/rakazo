@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { git } from "./evidence.mjs";
+import { current, developmentHead } from "./ledger.mjs";
+import { preparationInputs, workCard } from "./parallel.mjs";
+import { hash } from "./plan.mjs";
+
+export function checkBaseline({ plan, state }, c, op, base, cwd) {
+  const before = current(state, c.id);
+  const integrating = op === "claim" && (before.preparing || before.prepared);
+  if (integrating || (op === "prepare" && !before.preparing)) {
+    const slice = workCard(plan, c, { preparing: true });
+    const added = [...slice.scope.filter((s) => s.add).map((s) => s.file), slice.test];
+    assert(
+      !git(cwd, "ls-tree", "--name-only", base, "--", ...added),
+      "须使用未包含预做文件的干净新基线，领取后再移植改动",
+    );
+    for (const s of slice.scope) {
+      if (s.add) continue;
+      assert(git(cwd, "ls-tree", "--name-only", base, "--", s.file), "缺少已有文件 " + s.file);
+      if (integrating)
+        assert(
+          !git(cwd, "diff", "--name-only", before.base, base, "--", s.file),
+          "预做基线文件已变，请核实上游改动 " + s.file,
+        );
+    }
+  }
+  if (!integrating && before.base && before.status === "ready" && before.op !== "release") {
+    assert.equal(
+      git(cwd, "merge-base", before.base, base),
+      before.base,
+      "重新领取时请使用包含原基线的分支",
+    );
+  }
+  const inputs = {};
+  for (const d of op === "prepare" ? preparationInputs(plan, c) : c.deps) {
+    const accepted = state.get(d);
+    const head = developmentHead(accepted);
+    assert(head, "前置尚未通过 " + d);
+    inputs[d] = head;
+    assert.equal(accepted.cardHash, hash(plan.map.get(d).text), "前置规格已变 " + d);
+    assert.equal(git(cwd, "merge-base", head, base), head, "请先集成前置验收提交 " + d);
+  }
+  return inputs;
+}

@@ -18,8 +18,9 @@ import {
   backupChoiceKey,
   canAddModelRoleChoice,
   canMoveModelRoleRow,
-  connectedBackupOptions,
+  connectedRoleOptions,
   filterRoleConnectProviders,
+  isRoutingModelRole,
   MAX_MODEL_BACKUPS,
   modelConnectionNames,
   modelRoleChoiceKey,
@@ -165,9 +166,9 @@ export function ModelRoleSettings({
   const entryFor = (choice: ModelRoleChoice) =>
     catalogEntryFor(state.catalog, choice.provider, choice.modelId);
   const localizedCatalog = state.catalog.map(localizeModelEntry);
-  const options = connectedBackupOptions(localizedCatalog, credentials, role === "computer", false);
+  const options = connectedRoleOptions(localizedCatalog, credentials, role);
   const primaryOptions =
-    role === "main" ? connectedBackupOptions(localizedCatalog, credentials, false, true) : options;
+    role === "main" ? connectedRoleOptions(localizedCatalog, credentials, role, true) : options;
   // What runs when the member chose no first model; named in the empty row.
   const deployment = state.settings?.deploymentPrimary ?? null;
   const modelLabel = (choice: ModelRoleChoice) =>
@@ -262,10 +263,10 @@ export function ModelRoleSettings({
     const primarySlot = slot === "primary" || slot === "empty";
     const includeCli = role === "main" && primarySlot;
     const all = narrowed
-      ? connectedBackupOptions(
+      ? connectedRoleOptions(
           narrowed.catalog.map(localizeModelEntry),
           narrowed.credentials,
-          role === "computer",
+          role,
           includeCli,
         )
       : includeCli
@@ -285,7 +286,11 @@ export function ModelRoleSettings({
           : undefined;
     const others =
       typeof slot === "object" ? rows.filter((row) => !sameModelRoleChoice(row, slot)) : rows;
-    const offerDefault = primarySlot && role !== "main" && !narrowed && deployment !== null;
+    const offerDefault =
+      primarySlot &&
+      role !== "main" &&
+      !narrowed &&
+      (deployment !== null || isRoutingModelRole(role));
     const offerOrganization = primarySlot && !narrowed;
     // A row that names no connection is checked on its provider's first connection.
     const currentKey = current
@@ -343,11 +348,13 @@ export function ModelRoleSettings({
       ],
       connectChoices: narrowed
         ? undefined
-        : filterRoleConnectProviders(providers, state.catalog, includeCli).map((provider) => ({
-            key: connectKey(provider),
-            label: provider.name,
-            modelLabel: provider.name,
-          })),
+        : filterRoleConnectProviders(providers, state.catalog, includeCli, role).map(
+            (provider) => ({
+              key: connectKey(provider),
+              label: provider.name,
+              modelLabel: provider.name,
+            }),
+          ),
       continueTo: (choice) => {
         const provider = providers.find((entry) => connectKey(entry) === choice.key);
         if (!provider) return undefined;

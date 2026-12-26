@@ -14,7 +14,7 @@ node "$p/check-fixtures.mjs"
 [任务源](tasks.json)中的增量卡都有 sample.given、sample.then。given 给出输入与试验条件。单次输入按签名取同名参数。复数键代表多次调用或输入序列，repeat、parallel、events 等是测试驱动参数，不能原样交给业务方法。then 是需要核对的返回值、可见字段子集、页面行为或接收端计数。没有写出的字段仍需符合[公共类型](../06-contracts/types.ts)和数据隔离规则。即使预期为空也必须显式给出 null。上游条件卡保留原始合成输入和文字判据，按相同命令提取。卡内还有专属反例、明确允许的写集和仓库阅读入口。
 
 1. 把参数放入当前卡指定的测试文件，复用该包已有的夹具工具。使用正式产品依赖时引用公共包。禁止产品包导入文档目录，禁止复制待测函数产生预期数据。若代码尚未实现，先用卡内反例观察具体缺口。
-2. 从 given 提取输入。以 [TASK-1318](D/TASK-1318.md) 为例，把 order 和 reply 传给 checkChild。按 then 验证 accept。分别只改 childRunId、sourceDigest 或 grantEpoch 中的一项，应收到隔离结果。未经主服务核验的 reply 只是候选。
+2. 从 given 提取输入。以 [TASK-1318](D02/TASK-1318.md) 为例，把 order 和 reply 传给 checkChild。按 then 验证 accept。分别只改 childRunId、sourceDigest 或 grantEpoch 中的一项，应收到隔离结果。未经主服务核验的 reply 只是候选。
 3. 按上游契约换成实际实现，使用同一组输入重新运行。只交卡内列出的文件和新增断言。由本人另开空白上下文子 Agent，只读核对同一提交并独立复现。生产条件未具备时保留未验证状态。所有样本命令均输出 production=NOT_VERIFIED。
 
 ## 类型、单位和替身的边界

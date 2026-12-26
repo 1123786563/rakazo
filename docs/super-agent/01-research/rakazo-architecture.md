@@ -2,7 +2,9 @@
 
 统一助手可以沿用现有聊天入口。客户端提交带收据的意图，API 在 PostgreSQL 中落单，持有工作的进程直接启动 Run。长期目标需要另接在研的批次和授权协议。最容易误接的两处是成员私聊的可见范围和 `run.continue` 的提交时机。
 
-本次按上海时间 2026-12-25 的磁盘复核。[首轮说明](../baseline.md)引用 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`，本次基准为 `884741e882d84edc8deecb49c66a3de045816034`。两个提交在 `apps`、`packages`、`infra`、根清单、工作区、锁文件及 Turbo 配置上无差异。本轮这部分受跟踪文件也与基准一致。两提交之间 `scripts/checks` 有差异。图索引冻结后，以下定位均直接核过磁盘。[输入指纹](evidence/inputs.tsv)区分基准 Git 对象和实际文件 SHA-256。首轮总览、[原调用链](rakazo-codebase.md)、[任务源](../09-tasks/tasks.json)及交付、答复记录有未提交内容。不能仅检出基准复现这部分。
+本次按上海时间 2026-12-25 的磁盘复核。[首轮说明](../baseline.md)引用 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`，本次基准为 `884741e882d84edc8deecb49c66a3de045816034`。两个提交在 `apps`、`packages`、`infra`、根清单、工作区、锁文件及 Turbo 配置上无差异。ADR-021 复核时使用提交 `1c4d81f95db2c92e5f5f59e557d1828a6ede8afd`。相对原基准，仅有既有 CLI 文件 `apps/api/src/cli/bot-email-policy.ts` 调整导入路径和时机。重建器严格核对这一个差异和当前产品目录与复核提交的一致性。两提交之间 `scripts/checks` 有差异。图索引冻结后，以下定位均直接核过磁盘。[输入指纹](evidence/inputs.tsv)区分基准 Git 对象和实际文件 SHA-256。首轮总览、[原调用链](rakazo-codebase.md)、[任务源](../09-tasks/tasks.json)及交付、答复记录有未提交内容。不能仅检出基准复现这部分。
+
+统一编排复核以 `1d0e1e05cf` 为本轮起点。[原研究后更新的 33 个路径](evidence/research-delta.tsv)列出前后 Git 对象。四个 Pi 依赖在本轮工作区均锁定为 1.11.0，内部包之间的依赖关系未变。原始试验仍按各自运行时的依赖版本解释。旧排期输入通过归档对象复核。
 
 ## 全工作区清单与依赖图
 

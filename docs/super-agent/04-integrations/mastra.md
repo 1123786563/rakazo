@@ -1,6 +1,6 @@
-# Mastra 在单轮执行中的接入
+# Mastra 企业 Agent 与工作流的可选适配
 
-主助手接收目标，Rakazo 保存决策和进度。需要拆解任务、调用受限工具或合并只读结果时，可以在现有运行器内启用 Mastra。关闭后仍由 Pi 执行。用户在其他设备继续时只需同一个目标、待答记录和交付凭据。
+**首版无安装、配置和运行要求。** [ADR-021](../08-decisions/ADR-021.md)保留 Pi 与原生编排。Mastra 只通过 [EnterpriseAgentProvider 和 EnterpriseWorkflowProvider](../05-contracts/enterprise.md)参与组织显式绑定的步骤。实装适配仅在[隔离试验](../07-experiments/pi-first/optional.mjs)中存在。下列原始证据用于后续接入。
 
 ## 版本与证据
 

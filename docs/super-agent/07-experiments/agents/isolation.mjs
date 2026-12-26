@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { group, isolated, status } from "../../08-planning/agents/pg.mjs";
+import { group, isolated, status } from "./pg.mjs";
 
 const { Client } = createRequire(new URL("../../../../packages/db/package.json", import.meta.url))(
   "pg",

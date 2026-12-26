@@ -1,0 +1,17 @@
+{
+  "oldAcceptedPlainChoice": true,
+  "oldStrippedExtraTarget": true,
+  "oldRejectedNested": true,
+  "candidateAcceptedNested": true,
+  "invalidRejected": [
+    "staleThread",
+    "wrongRun",
+    "wrongMessage",
+    "otherKey",
+    "hybrid",
+    "sensitive",
+    "freeform",
+    "badIdentifier"
+  ],
+  "production": "NOT_VERIFIED"
+}

@@ -4,8 +4,17 @@ import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { newlyUnreferenced } from "../../../../scripts/checks/no-unreferenced-exports.mjs";
+import {
+  loadRules,
+  readBaseline,
+  report,
+  scan,
+  violations,
+} from "../../../../scripts/checks/ratchets.mjs";
 import { validateDatabase } from "./agents/pg.mjs";
 import { hash, root } from "./plan.mjs";
+
+const [sizeRule] = await loadRules(undefined, "max-file-lines");
 
 function snapshot(card, read) {
   return hash(JSON.stringify(card.files.map((file) => [file, hash(read(file))])));
@@ -96,14 +105,31 @@ export function validateScope(card, files) {
     );
   const extra = files.filter((f) => !card.files.includes(f));
   assert.equal(extra.length, 0, "超出卡片写入范围 " + extra.join(" "));
+  for (const file of card.required ?? []) assert(files.includes(file), "完整集成缺少变更 " + file);
 }
 
-export function verifyChanges(card, base, cwd = root) {
+export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root) {
   assert(typeof base === "string" && /^[a-f0-9]{40}$/.test(base), "缺少领取时的基线");
   const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
   const files = (changed + added).split("\0").filter(Boolean);
   validateScope(card, files);
+  const sizes = scan([sizeRule], files, cwd).get(sizeRule.name);
+  const oversized = violations(readBaseline(sizeRule), sizes);
+  if (oversized.length) throw Error(report(sizeRule, oversized));
+  // Both rounds must pass scoped lint before the wider CI run.
+  if (preparing || preparedHead || card.required) {
+    const checked = spawnSync(
+      "pnpm",
+      ["exec", "biome", "check", "--diagnostic-level=error", ...card.files],
+      { cwd, encoding: "utf8" },
+    );
+    if (checked.error) throw checked.error;
+    if (checked.status !== 0) {
+      const log = (checked.stdout + checked.stderr).slice(-3000);
+      throw Error(log + "\n本卡文件未通过 Biome 检查，请修复后重跑 check-changes " + card.id);
+    }
+  }
   const sources = files.filter((file) => /\.(?:[cm]?js|[cm]?ts|tsx|jsx)$/.test(file));
   if (!sources.some((file) => !file.includes(".test."))) return;
   const prior = new Set(
