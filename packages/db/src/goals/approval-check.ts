@@ -11,14 +11,14 @@ import { requireGoalScope } from "./scope.js";
  * the Space advisory lock, the member, the chat, the goal, the batch, the action, the effect it
  * names, the sources, then the connections. Everything the client sent is a claim: each value is
  * compared with what the database holds once the locks are taken. The frozen content is what the
- * database holds for it: the request the action's effect sends once it names one, otherwise the
- * input revisions themselves. Its digest must still be the recorded `requestHash`, and a bound
- * request must name exactly the claimed input revisions in the fields that hold its inputs: every
- * claimed revision is there, and those fields name no other. A source binding's identity is its epoch: binding the source again takes
- * the next one, so every enabled source must hold the claimed epoch and bind a connected
- * connection of the goal's owner. The action records that epoch only (connectionVersion), so a
- * binding that names another connection under the same epoch is not a state a writer makes and
- * is not told apart here. The deadline is judged on `clock_timestamp()` read after the locks (through
+ * database holds for it: the effect's request once the action names an effect, otherwise
+ * `{ inputs, connectionBindings }` from the server's frozen action, in its original order.
+ * The SHA-256 digest over stable JSON must equal `requestHash`. A bound request must also
+ * name exactly the claimed input revisions in its input fields. For either request, the
+ * frozen bindings must match the locked enabled sources one-to-one by source and connection,
+ * regardless of order. A rebind invalidates approval even at the same epoch. Each enabled source
+ * must also hold the recorded epoch and bind a connected connection of the goal's owner.
+ * The deadline is judged on `clock_timestamp()` read after the locks (through
  * `dbNow`, at the last step), and a reading at or past `expiresAt` is expired. Nothing is written
  * and nothing is dispatched here: a permit holds for this transaction only, and a card from before
  * a revoked grant was given again (the goal's grantEpoch rose) does not carry over.
@@ -40,6 +40,11 @@ export interface ApprovalCard {
 export interface ApprovalAction {
   /** Frozen input revisions the approval names, each `<id>@<version>` (e.g. `"p1@2"`). */
   readonly inputs: readonly string[];
+  /** Frozen mapping from source to connection instance, supplied by the server. */
+  readonly connectionBindings: readonly {
+    readonly sourceId: string;
+    readonly bindingRef: string;
+  }[];
   /** Decimal version 1..2^63-1 of the goal generation. */
   readonly generation: string;
   /** Decimal version; equals the goal's `grantEpoch` (`answer` approvalVersion). */
@@ -129,6 +134,28 @@ function claimInputs(value: unknown): string[] {
     inputs.push(claimText(value[index], "a frozen input"));
   }
   return inputs;
+}
+
+function readConnectionBindings(value: unknown): ApprovalAction["connectionBindings"] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const bindings: Array<ApprovalAction["connectionBindings"][number]> = [];
+  const sourceIds = new Set<string>();
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return undefined;
+    const { sourceId, bindingRef } = entry as Record<string, unknown>;
+    if (
+      typeof sourceId !== "string" ||
+      sourceId.trim().length === 0 ||
+      typeof bindingRef !== "string" ||
+      bindingRef.trim().length === 0 ||
+      sourceIds.has(sourceId)
+    ) {
+      return undefined;
+    }
+    sourceIds.add(sourceId);
+    bindings.push({ sourceId, bindingRef });
+  }
+  return bindings;
 }
 
 // The digest the action froze in `requestHash`: the exact request it covers. Same formula as
@@ -243,6 +270,7 @@ export async function validateApprovalIn(
   const actionId = claimText(card.actionId, "a card action id");
   const previewDigest = claimText(card.previewDigest, "a card preview digest");
   const inputs = claimInputs(action.inputs);
+  const connectionBindings = readConnectionBindings(action.connectionBindings);
   const generation = claimVersion(action.generation, "a decimal generation version");
   const grantEpoch = claimVersion(action.grantEpoch, "a decimal grant epoch version");
   const connectionVersion = claimVersion(action.connectionVersion, "a decimal connection version");
@@ -304,8 +332,8 @@ export async function validateApprovalIn(
   if (!row) return invalidated("card_unknown");
 
   // The frozen request the approval covers: once the action names the effect that sends it, that
-  // effect's request; before one is named (A10 allows none until sending), the input revisions.
-  let frozen: unknown = { inputs };
+  // effect's request; before one is named, the digest covers both inputs and connection bindings.
+  let frozen: unknown = { inputs, connectionBindings };
   let bound = false;
   if (row.effectId !== null) {
     const [effect] = await tx.$queryRaw<Array<{ request: unknown }>>`
@@ -348,6 +376,7 @@ export async function validateApprovalIn(
   if (row.state !== "pending") return invalidated("not_pending");
   if (member !== scope.memberId) return invalidated("member_changed");
   if (row.intentRef !== previewDigest) return invalidated("preview_changed");
+  if (!connectionBindings) return invalidated("connection_changed");
   if (!frozenContentHolds(row.requestHash, frozen, inputs, bound)) {
     return invalidated("inputs_changed");
   }
@@ -357,14 +386,18 @@ export async function validateApprovalIn(
   if (grantEpoch !== row.grantEpoch || grantEpoch !== goal.grantEpoch) {
     return invalidated("grant_changed");
   }
-  // A source binding's identity is its epoch: bound again, the source takes the next epoch, and
-  // the action records that version. Every enabled source must hold the claimed epoch and bind a
-  // connected connection of the goal's owner.
+  const frozenBindings = new Map(
+    connectionBindings.map(({ sourceId, bindingRef }) => [sourceId, bindingRef]),
+  );
   if (
     connectionVersion !== row.connectionVersion ||
     enabledSources.length === 0 ||
+    frozenBindings.size !== enabledSources.length ||
     enabledSources.some(
-      (source) => source.epoch !== connectionVersion || !connected.has(source.bindingRef),
+      (source) =>
+        frozenBindings.get(source.sourceId) !== source.bindingRef ||
+        source.epoch !== connectionVersion ||
+        !connected.has(source.bindingRef),
     )
   ) {
     return invalidated("connection_changed");

@@ -7,7 +7,11 @@ import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import { SpaceDeletionInProgressError, SpacePausedError } from "../spaces/spaces.js";
+import {
+  lockSpaceForContentCreation,
+  SpaceDeletionInProgressError,
+  SpacePausedError,
+} from "../spaces/spaces.js";
 import type {
   ApprovalAction,
   ApprovalCard,
@@ -34,8 +38,9 @@ const INPUTS = ["p1@2"] as const;
 const EXPIRES = new Date("2026-01-15T12:00:00.000Z");
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-/** The request digest of the frozen inputs: sha256 over the stable JSON of `{ inputs }`. */
-const requestDigest = (inputs: readonly string[]) => sha256(stableJsonValue({ inputs }));
+type Bindings = ApprovalAction["connectionBindings"];
+const requestDigest = (inputs: readonly string[], connectionBindings: Bindings) =>
+  sha256(stableJsonValue({ inputs, connectionBindings }));
 
 type Member = { userId: string; membershipId: string; threadId: string; botId: string };
 
@@ -131,6 +136,7 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     expiresAt?: Date;
     runId?: string;
     withSource?: boolean;
+    withSecondSource?: boolean;
   };
   type VerifyOverrides = {
     session?: GoalSession;
@@ -169,7 +175,6 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     const request = options.effectRequest;
     let runId = options.runId ?? null;
     let effectId: string | null = null;
-    let requestHash = requestDigest(inputs);
     if (request) {
       // The effect is a record of the batch's own run, as the action's trigger requires.
       runId ??= await addRun(member);
@@ -186,19 +191,29 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
           select: { id: true },
         })
       ).id;
-      requestHash = sha256(stableJsonValue(request));
     }
-    const connection = await system.connection.create({
-      data: {
-        spaceId: space,
-        userId: member.userId,
-        connectorId: "mail",
-        provider: "imap",
-        displayName: `Inbox ${id}`,
-        status: "connected",
-      },
-      select: { id: true },
-    });
+    const createConnection = (label: string) =>
+      system.connection.create({
+        data: {
+          spaceId: space,
+          userId: member.userId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: label,
+          status: "connected",
+        },
+        select: { id: true },
+      });
+    const connection = await createConnection(`Inbox ${id}`);
+    const connectionBindings = [{ sourceId, bindingRef: connection.id }];
+    if (options.withSecondSource) {
+      const second = await createConnection(`Second inbox ${id}`);
+      // Put the second source first in the frozen array, opposite the SQL source order.
+      connectionBindings.unshift({ sourceId: `${sourceId}-second`, bindingRef: second.id });
+    }
+    const requestHash = request
+      ? sha256(stableJsonValue(request))
+      : requestDigest(inputs, connectionBindings);
     await system.goal.create({
       data: {
         id: goalId,
@@ -219,16 +234,17 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       data: { goalId, batchId, runId, generation: 3n, state: "open" },
     });
     if (options.withSource !== false) {
-      await system.goalSource.create({
-        data: {
-          goalId,
-          sourceId,
-          bindingRef: connection.id,
-          epoch: 5n,
-          mode: "append",
-          enabled: true,
-        },
-      });
+      for (const binding of connectionBindings) {
+        await system.goalSource.create({
+          data: {
+            goalId,
+            ...binding,
+            epoch: 5n,
+            mode: "append",
+            enabled: true,
+          },
+        });
+      }
     }
     await system.goalAction.create({
       data: {
@@ -254,6 +270,7 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     };
     const action: ApprovalAction = {
       inputs: [...inputs],
+      connectionBindings,
       generation: "3",
       grantEpoch: "4",
       connectionVersion: "5",
@@ -415,9 +432,6 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
   });
 
   it("permits a matching pending approval with every bound field checked", async () => {
-    // The fixture digest is the documented D13 formula over the literal stable JSON.
-    expect(requestDigest(["p1@2"])).toBe(sha256('{"inputs":["p1@2"]}'));
-
     const claimedInputs = ["p1@2"];
     const s = await scenario({ messageId: "msg1", action: { inputs: claimedInputs } });
     const beforeDeadline = new Date(s.expiresAt.getTime() - 1);
@@ -434,7 +448,9 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       threadId: s.member.threadId,
       messageId: "msg1",
       inputs: ["p1@2"],
-      requestHash: requestDigest(["p1@2"]),
+      requestHash: sha256(
+        `{"connectionBindings":[{"bindingRef":"${s.connectionId}","sourceId":"${s.sourceId}"}],"inputs":["p1@2"]}`,
+      ),
       previewDigest: PREVIEW,
       generation: 3n,
       grantEpoch: 4n,
@@ -618,6 +634,94 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     const verdict = expectPermit(await s.verify(), "a bound effect");
     expect(verdict.requestHash).toBe(s.requestHash);
     expect(verdict.inputs).toEqual([...INPUTS]);
+  });
+
+  it.each([false, true])("permits multiple frozen bindings (effect bound: %s)", async (bound) => {
+    const s = await scenario({
+      withSecondSource: true,
+      effectRequest: bound ? BOUND_REQUEST : undefined,
+    });
+    expectPermit(await s.verify());
+    const connectionBindings = [...s.action.connectionBindings].reverse();
+    const reordered = await s.verify({ action: { connectionBindings } });
+    if (bound) expectPermit(reordered);
+    else expectInvalid(reordered, "inputs_changed");
+  });
+
+  it("rejects missing or malformed frozen connection bindings", async () => {
+    const s = await scenario({ effectRequest: BOUND_REQUEST });
+    const [binding] = s.action.connectionBindings;
+    const malformed: Array<[string, unknown]> = [
+      ["missing", undefined],
+      ["not an array", binding],
+      ["empty", []],
+      ["null entry", [null]],
+      ["primitive entry", ["binding"]],
+      ["duplicate sourceId", [binding, { ...binding, bindingRef: "another" }]],
+      ["non-string sourceId", [{ ...binding, sourceId: 42 }]],
+      ["non-string bindingRef", [{ ...binding, bindingRef: 42 }]],
+      ["empty sourceId", [{ ...binding, sourceId: "" }]],
+      ["blank bindingRef", [{ ...binding, bindingRef: " " }]],
+    ];
+    for (const [label, connectionBindings] of malformed) {
+      expectInvalid(
+        await s.verify({ action: { connectionBindings: connectionBindings as Bindings } }),
+        "connection_changed",
+        label,
+      );
+    }
+  });
+
+  it("rejects extra, missing or replaced bindings for enabled sources", async () => {
+    const s = await scenario({ effectRequest: BOUND_REQUEST, withSecondSource: true });
+    const [second, first] = s.action.connectionBindings;
+    const verifyBindings = (connectionBindings: Bindings) =>
+      s.verify({ action: { connectionBindings } });
+    expectInvalid(await verifyBindings([first!]), "connection_changed", "missing enabled source");
+    expectInvalid(
+      await verifyBindings([...s.action.connectionBindings, { ...first!, sourceId: "unknown" }]),
+      "connection_changed",
+      "extra unknown source",
+    );
+    expectInvalid(
+      await verifyBindings([second!, { ...first!, bindingRef: second!.bindingRef }]),
+      "connection_changed",
+      "action claims a different bindingRef at the same epoch",
+    );
+    await system.goalSource.update({
+      where: { goalId_sourceId: { goalId: s.goalId, sourceId: second!.sourceId } },
+      data: { enabled: false },
+    });
+    expectInvalid(await s.verify(), "connection_changed", "extra disabled source");
+  });
+
+  it.each([false, true])("rejects a same-epoch source rebind (effect bound: %s)", async (bound) => {
+    const s = await scenario({
+      withSecondSource: true,
+      effectRequest: bound ? BOUND_REQUEST : undefined,
+    });
+    expectPermit(await s.verify());
+    const replacement = s.action.connectionBindings[0]!.bindingRef;
+    await system.$transaction(async (tx) => {
+      await lockSpaceForContentCreation(tx, s.session);
+      expect(
+        await tx.$executeRaw`
+        UPDATE "goal_sources" SET "bindingRef" = ${replacement}
+        WHERE "goalId" = ${s.goalId} AND "sourceId" = ${s.sourceId} AND "epoch" = 5
+      `,
+      ).toBe(1);
+    });
+    expectInvalid(await s.verify(), "connection_changed");
+    if (!bound) {
+      const connectionBindings = s.action.connectionBindings.map((binding) =>
+        binding.sourceId === s.sourceId ? { ...binding, bindingRef: replacement } : binding,
+      );
+      expectInvalid(
+        await s.verify({ action: { connectionBindings } }),
+        "inputs_changed",
+        "the updated bindings match current sources but not the stored digest",
+      );
+    }
   });
 
   it("returns invalidated inputs_changed when the request the bound effect sends is replaced", async () => {
@@ -906,7 +1010,7 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     });
     expectInvalid(await offline.verify(), "connection_changed", "disconnected connection");
 
-    const foreign = await scenario();
+    const foreign = await scenario({ effectRequest: BOUND_REQUEST });
     const otherMembers = await system.connection.create({
       data: {
         spaceId: space,
@@ -923,43 +1027,32 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       data: { bindingRef: otherMembers.id },
     });
     expectInvalid(
-      await foreign.verify(),
+      await foreign.verify({
+        action: {
+          connectionBindings: [{ sourceId: foreign.sourceId, bindingRef: otherMembers.id }],
+        },
+      }),
       "connection_changed",
       "a connected connection of another member of the Space",
     );
   });
 
   it("checks every enabled source of the goal", async () => {
-    const s = await scenario();
-    const second = await system.connection.create({
-      data: {
-        spaceId: space,
-        userId: ada.userId,
-        connectorId: "mail",
-        provider: "imap",
-        displayName: "Second inbox",
-        status: "connected",
-      },
-      select: { id: true },
-    });
-    const sourceId = `source-extra-${suffix}`;
-    const key = { goalId_sourceId: { goalId: s.goalId, sourceId } };
-    await system.goalSource.create({
-      data: {
-        goalId: s.goalId,
-        sourceId,
-        bindingRef: second.id,
-        epoch: 5n,
-        mode: "append",
-        enabled: true,
-      },
-    });
+    const s = await scenario({ effectRequest: BOUND_REQUEST, withSecondSource: true });
+    const [second, first] = s.action.connectionBindings;
+    const key = { goalId_sourceId: { goalId: s.goalId, sourceId: second!.sourceId } };
     expectPermit(await s.verify());
 
     // A disabled source is not used, whatever its epoch or connection state.
     await system.goalSource.update({ where: key, data: { enabled: false, epoch: 6n } });
-    await system.connection.update({ where: { id: second.id }, data: { status: "disconnected" } });
-    expectPermit(await s.verify(), "with the second source disabled");
+    await system.connection.update({
+      where: { id: second!.bindingRef },
+      data: { status: "disconnected" },
+    });
+    expectPermit(
+      await s.verify({ action: { connectionBindings: [first!] } }),
+      "with the second source disabled and omitted from the frozen bindings",
+    );
 
     // Enabled again at another epoch, it invalidates the claim.
     await system.goalSource.update({ where: key, data: { enabled: true } });
