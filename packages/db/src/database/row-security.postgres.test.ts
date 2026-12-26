@@ -1260,6 +1260,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
     GoalBatch: "goal_batches",
     GoalInbox: "goal_inbox",
     GoalCheckpoint: "goal_checkpoints",
+    GoalPrivateDraft: "goal_private_drafts",
     GoalAction: "goal_actions",
     GoalBudgetWindow: "goal_budget_windows",
     GoalReservation: "goal_reservations",
@@ -1280,12 +1281,16 @@ describePostgres("row-level security (PostgreSQL)", () => {
               FROM pg_policies p WHERE p.schemaname = t.schemaname
                 AND p.tablename = t.tablename AND p.cmd IN ('SELECT','ALL')) AS policies
       FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename ~ '^goal(s$|_)'`);
-    expect(new Set(tables).size).toBe(11);
+    expect(new Set(tables).size).toBe(12);
     for (const [name, t] of Object.entries(family)) {
       expect(models[name]?.dbName, `${t} ${name} client`).toBe(t);
       expect(ROW_SECURITY_MODELS.has(name), `${t} ${name} registry`).toBe(true);
       const row = rows.find((r) => r.t === t);
       expect(row?.enabled, `${t} RLS`).toBe(true);
+      if (t === "goal_private_drafts") {
+        expect(row?.policies).toEqual(["goal_private_drafts_system_read/SELECT/PERMISSIVE"]);
+        continue;
+      }
       const expected =
         t === "goals"
           ? ["goals_tenant/SELECT/PERMISSIVE", "goals_owner/SELECT/RESTRICTIVE"]

@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { deferred } from "@rakazo/core/test-async";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
@@ -208,9 +207,9 @@ describePostgres("private draft schema (PostgreSQL)", () => {
       contentCiphertext: "fixture-ciphertext",
     };
     await system.goalPrivateDraft.create({ data: row });
-    expect(await owner.prisma.goalPrivateDraft.findUnique({ where: { ref: row.ref } })).toEqual(
-      row,
-    );
+    expect(
+      await asSystem(owner.prisma).goalPrivateDraft.findUnique({ where: { ref: row.ref } }),
+    ).toEqual(row);
     await expect(
       system.goalPrivateDraft.create({ data: { ...row, ref: `goal-draft:${randomUUID()}` } }),
     ).rejects.toMatchObject({ code: "P2002" });
