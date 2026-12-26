@@ -1118,6 +1118,35 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     ]);
   });
 
+  it("replays a page after its batch closed without naming the closed batch", async () => {
+    const g = await target("closed-batch", { sourceId: "closed-source" });
+    const first = await ingestAt(recordJobs().jobs).ingest(pageOf("closed-source", eventOf("8")));
+    const batch = await openBatchOf(g.goalId);
+    expect(first.wakeups).toEqual([batch.runId]);
+
+    await system.goalBatch.update({
+      where: { goalId_batchId: { goalId: g.goalId, batchId: batch.runId } },
+      data: { state: "closed" },
+    });
+
+    // A closed batch holds no continuation: the replay names no batch to take over.
+    const replay = recordJobs();
+    const second = await ingestAt(replay.jobs).ingest(pageOf("closed-source", eventOf("8")));
+
+    expect(second).toEqual({
+      receipt: {
+        sourceId: "closed-source",
+        committed: 8n,
+        targets: [{ goalId: g.goalId, disposition: "replayed", takeover: { kind: "none" } }],
+      },
+      wakeups: [],
+    });
+    expect(replay.enqueues).toEqual([]);
+    expect(replay.enqueuedIn).toEqual([]);
+    expect(await batchesOf(g.goalId)).toMatchObject([{ batchId: batch.runId, state: "closed" }]);
+    expect(await runsOf(g.owner.threadId)).toHaveLength(1);
+  });
+
   it("holds a page behind a cursor gap as a gap, with the page's backup as takeover", async () => {
     const g = await target("backlog", { cursorVersion: 6n });
     const before = await queueCounts();
