@@ -8,14 +8,16 @@ import { createMediaGenerationProvider } from "../../media/media-generation-fact
 import { createPaidServiceProvider } from "../../payments/paid-services-factory.js";
 import { promptTaskCallback } from "../../tasks/task-callbacks.js";
 import { createWebProvider } from "../../web/web-provider-factory.js";
-import { assembleRunTurn } from "../assembly/run-assembly.js";
+import type { ReadOnlyGoalResult } from "../assembly/goal-read.js";
+import type { ReadOnlyAssemblyInput } from "../assembly/run-assembly.js";
+import { assembleReadOnlyGoal, assembleRunTurn } from "../assembly/run-assembly.js";
 import {
   notifyRoutineRetryAttemptsExhausted,
   retryRoutineRun,
   wakeRoutine,
 } from "../assembly/run-routines.js";
 import { holdRunForChat } from "../lifecycle/chat-wait.js";
-import type { RunExecutorServices } from "../lifecycle/run-attempt.js";
+import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import {
   claimRunAttempt,
   findContinuableRun,
@@ -27,7 +29,12 @@ import { resolveConnectedRunModel, resolveRunModel } from "../turn/run-model.js"
 import { runModelTurn } from "../turn/run-model-turn.js";
 import type { ExecutorDeps } from "./executor-deps.js";
 
-export function createRunExecutor(executorDeps: ExecutorDeps) {
+type ReadOnlyGoalPort = {
+  prepare(hold: RunHold): Promise<{ input: ReadOnlyAssemblyInput | null } | undefined>;
+  consume(hold: RunHold, result: ReadOnlyGoalResult): Promise<void>;
+};
+
+export function createRunExecutor(executorDeps: ExecutorDeps, readOnlyGoal?: ReadOnlyGoalPort) {
   const contextStrategy = executorDeps.contextStrategy ?? DEFAULT_CONTEXT_STRATEGY;
   const web = executorDeps.web ?? createWebProvider();
   const mediaGeneration = executorDeps.mediaGeneration ?? createMediaGenerationProvider();
@@ -116,16 +123,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     const hold = holdRun(baseDeps, claim);
     // The attempt can switch deadlines while saving its workspace.
     hold.deps.events.finalizeRun = finalizeFor(hold.deps);
+    let selectedReadOnly = false;
     try {
       // Durable run ownership and its heartbeat now carry recovery. Model,
       // integration and computer setup must not occupy a queue dispatch slot.
       onRunStarted?.();
       hold.dispatchHandedOff = Boolean(onRunStarted);
       if (hold.setupFailure) throw hold.setupFailure.error;
+      if (readOnlyGoal && hold.run.trigger === "goal") {
+        const prepared = await readOnlyGoal.prepare(hold);
+        if (prepared) {
+          selectedReadOnly = true;
+          const result = assembleReadOnlyGoal(hold, prepared.input);
+          if (!result) throw new Error("A read-only goal needs a target run hold");
+          if (hold.lease.valid) await readOnlyGoal.consume(hold, result);
+          return;
+        }
+      }
       const turn = await assembleRunTurn(services, hold);
       if (!turn) return;
       await runModelTurn(services, hold, turn, { dispatchedAt, lookupDone, claimedAt });
     } catch (setupError) {
+      if (selectedReadOnly) throw setupError;
       await retryRunSetup(
         hold.deps,
         run,
