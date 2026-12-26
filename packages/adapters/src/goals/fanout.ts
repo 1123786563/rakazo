@@ -83,7 +83,11 @@ function pageOf(value: unknown): VerifiedPage {
   // A binding holds every event of another stream mode, so a page that mixed modes could leave a
   // target with the receipts that came before the first event it holds.
   const { stream } = events[0] as PageEvent;
-  if (events.some((event) => (event as PageEvent).stream?.mode !== stream?.mode)) {
+  const mode = stream?.mode;
+  if (mode !== "append" && mode !== "snapshot" && mode !== "delta") {
+    throw new TypeError("The events of a source page are appended, snapshots or deltas");
+  }
+  if (events.some((event) => (event as PageEvent).stream?.mode !== mode)) {
     throw new TypeError("The events of a source page share one stream mode");
   }
   return { sourceId: nameOf(sourceId, "a source id"), events };

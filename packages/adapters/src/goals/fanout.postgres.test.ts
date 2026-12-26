@@ -32,8 +32,9 @@ type SourceSetup = {
   epoch?: bigint;
   cursorVersion?: bigint;
   enabled?: boolean;
+  generation?: bigint;
 };
-type Target = { goalId: string; binding: EventBinding };
+type Target = { goalId: string; generation: string; binding: EventBinding };
 type Jobs = Pick<JobPublisher, "enqueueIn" | "cancelIn">;
 
 const RECEIVED_AT = "2026-01-15T09:00:00.000Z";
@@ -83,19 +84,27 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
   let connectionId = "";
   let clock = CLAIMED_AT;
 
-  const keyOf = (goalId: string): string => {
-    const key = goalJobKey({ stage: PROTECTION.stage, workId: goalId, generation: "1" }).key;
+  /** The key of a target's takeover backup, remembered so the test that names it removes it. */
+  const keyOf = (target: Target): string => {
+    const key = goalJobKey({
+      stage: PROTECTION.stage,
+      workId: target.goalId,
+      generation: target.generation,
+    }).key;
     created.add(key);
     return key;
   };
   /** The takeover backup one target holds after a page, as the queue stores it. */
-  const protectionOf = (goalId: string, runAt = DUE_AT): JobRow[] => [
-    {
-      identifier: "goal.recover",
-      payload: { version: 1, stage: PROTECTION.stage, workId: goalId, generation: "1" },
-      runAt,
+  const protectionOf = (target: Target, runAt = DUE_AT): JobRow => ({
+    identifier: "goal.recover",
+    payload: {
+      version: 1,
+      stage: PROTECTION.stage,
+      workId: target.goalId,
+      generation: target.generation,
     },
-  ];
+    runAt,
+  });
   const acceptorAt = (jobs: Jobs = publisher) => createPageAcceptor(jobs, PROTECTION, () => clock);
 
   const accept = (
@@ -129,6 +138,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
         creationHash: `hash-${goalId}`,
         instructionRef: `instruction-${goalId}`,
         policyRef: `policy-${goalId}`,
+        generation: setup.generation ?? 1n,
       },
     });
     const sourceId = setup.sourceId ?? "feed";
@@ -145,7 +155,11 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
         enabled: setup.enabled ?? true,
       },
     });
-    return { goalId, binding: { goalId, sourceId, epoch: epoch.toString() } };
+    return {
+      goalId,
+      generation: (setup.generation ?? 1n).toString(),
+      binding: { goalId, sourceId, epoch: epoch.toString() },
+    };
   };
 
   const inboxOf = (goalId: string) =>
@@ -186,7 +200,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
     first: await inboxOf(first.goalId),
     second: await inboxOf(second.goalId),
     cursors: [await cursorOf(first.goalId, sourceId), await cursorOf(second.goalId, sourceId)],
-    jobs: [await jobsByKey(keyOf(first.goalId)), await jobsByKey(keyOf(second.goalId))],
+    jobs: [await jobsByKey(keyOf(first)), await jobsByKey(keyOf(second))],
   });
   const sceneOf = (g1: Target, g2: Target, ...versions: string[]) => ({
     first: versions.map(received),
@@ -195,7 +209,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
       versions.at(-1) === undefined
         ? [7n, 7n]
         : [BigInt(versions.at(-1)!), BigInt(versions.at(-1)!)],
-    jobs: [protectionOf(g1.goalId), protectionOf(g2.goalId)],
+    jobs: [[protectionOf(g1)], [protectionOf(g2)]],
   });
 
   beforeAll(async () => {
@@ -287,6 +301,9 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
     expect(await accept(acceptor, page, newestFirst)).toBe(8n);
     expect(await stateOf(g1, g2)).toEqual(sceneOf(g1, g2, "8"));
 
+    // Two replays follow, the second after the clock moved: nothing new is stored and the
+    // backups keep the due time of the delivery that stored them.
+    clock = new Date("2026-01-15T09:30:00.000Z");
     expect(await accept(acceptor, page, newestFirst)).toBe(8n);
     expect(await accept(acceptor, page, [g1.binding, g2.binding])).toBe(8n);
     expect(await stateOf(g1, g2)).toEqual(sceneOf(g1, g2, "8"));
@@ -307,7 +324,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
     expect(
       await accept(acceptorAt(recording), pageOf("feed", eventOf("8")), [g2.binding, g1.binding]),
     ).toBe(8n);
-    expect(covered).toEqual([keyOf(g1.goalId), keyOf(g2.goalId)]);
+    expect(covered).toEqual([keyOf(g1), keyOf(g2)]);
   });
 
   it("leaves nothing behind when the page fails after the first target was written, and the same page recovers both", async () => {
@@ -345,8 +362,8 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
     expect(await stateOf(g1, g2)).toEqual({
       ...sceneOf(g1, g2, "8"),
       jobs: [
-        protectionOf(g1.goalId, new Date("2026-01-15T09:15:30.000Z")),
-        protectionOf(g2.goalId, new Date("2026-01-15T09:15:30.000Z")),
+        [protectionOf(g1, new Date("2026-01-15T09:15:30.000Z"))],
+        [protectionOf(g2, new Date("2026-01-15T09:15:30.000Z"))],
       ],
     });
   });
@@ -384,13 +401,13 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
 
     const refusal = await refusalOf(acceptor, page, [g1.binding, g2.binding]);
     expect(refusal).toBeInstanceOf(PageConflictError);
-    expect((refusal as PageConflictError).code).toBe("page_conflict");
+    expect(refusal).toMatchObject({ kind: "CONFLICT", code: "page_conflict" });
 
     expect(await stateOf(g1, g2)).toEqual({
       first: [received("8")],
       second: [{ ...received("8"), payloadHash: "first-content" }],
       cursors: [8n, 7n],
-      jobs: [protectionOf(g1.goalId), []],
+      jobs: [[protectionOf(g1)], []],
     });
     expect(await queueSize()).toBe(before);
   });
@@ -407,7 +424,8 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
         epoch: "1",
       }));
 
-    const refusal = await refusalOf(acceptor, page, [g1.binding, ...crowd(MAX_PAGE_RECEIPTS)]);
+    // 51 targets of two events: fewer targets than the limit, more receipts than it.
+    const refusal = await refusalOf(acceptor, page, [g1.binding, ...crowd(MAX_PAGE_RECEIPTS / 2)]);
     expect(refusal).toBeInstanceOf(PageTooLargeError);
     expect(refusal).toMatchObject({ kind: "SERVICE_UNAVAILABLE", code: "page_too_large" });
 
@@ -435,7 +453,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
       first: [received("8")],
       second: [],
       cursors: [8n, 7n],
-      jobs: [protectionOf(g1.goalId), []],
+      jobs: [[protectionOf(g1)], []],
     });
   });
 
@@ -450,7 +468,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
       [{ goalId: rebound.goalId, sourceId: "feed", epoch: "1" }],
     );
     expect(refusal).toBeInstanceOf(PageUnboundError);
-    expect(refusal).toMatchObject({ kind: "CONFLICT" });
+    expect(refusal).toMatchObject({ kind: "CONFLICT", code: "page_unbound" });
     expect(await stateOf(rebound, rebound)).toEqual({
       first: [],
       second: [],
@@ -473,7 +491,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
       first: [received("8")],
       second: [{ ...received("8"), state: "gap" }],
       cursors: [8n, 5n],
-      jobs: [protectionOf(g1.goalId), protectionOf(behind.goalId)],
+      jobs: [[protectionOf(g1)], [protectionOf(behind)]],
     });
 
     // The re-read brings the missing versions: the held event turns ready and the cursor joins.
@@ -487,14 +505,48 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
   it("takes a page of several events as one page per target: a receipt each, one backup, the cursor at the end", async () => {
     const g1 = await target("many-g1", { cursorVersion: 5n });
     const g2 = await target("many-g2", { cursorVersion: 5n });
+    const covered: string[] = [];
+    const recording: Jobs = {
+      enqueueIn: async (tx, job) => {
+        if (job.replaceKey) covered.push(job.replaceKey);
+        await publisher.enqueueIn(tx, job);
+      },
+      cancelIn: (tx, key) => publisher.cancelIn(tx, key),
+    };
 
     expect(
-      await accept(acceptorAt(), pageOf("feed", eventOf("6"), eventOf("7")), [
+      await accept(acceptorAt(recording), pageOf("feed", eventOf("6"), eventOf("7")), [
         g1.binding,
         g2.binding,
       ]),
     ).toBe(7n);
     expect(await stateOf(g1, g2)).toEqual(sceneOf(g1, g2, "6", "7"));
+    // One backup per target, not one per event.
+    expect(covered).toEqual([keyOf(g1), keyOf(g2)]);
+  });
+
+  it("protects a target when only part of the page is new", async () => {
+    const behind = await target("partly", { cursorVersion: 5n });
+    const acceptor = acceptorAt();
+    // The later event arrived on its own first and waits as a gap.
+    expect(await accept(acceptor, pageOf("feed", eventOf("7")), [behind.binding])).toBe(5n);
+
+    clock = new Date("2026-01-15T09:20:00.000Z");
+    expect(
+      await accept(acceptor, pageOf("feed", eventOf("6"), eventOf("7")), [behind.binding]),
+    ).toBe(7n);
+    expect(await inboxOf(behind.goalId)).toEqual([received("7"), received("6")]);
+    // The first event is new, so the page covers the target again at the later due time.
+    expect(await jobsByKey(keyOf(behind))).toEqual([
+      protectionOf(behind, new Date("2026-01-15T09:25:30.000Z")),
+    ]);
+  });
+
+  it("keys the backup by the goal's generation", async () => {
+    const third = await target("third", { generation: 3n });
+
+    expect(await accept(acceptorAt(), pageOf("feed", eventOf("8")), [third.binding])).toBe(8n);
+    expect(await jobsByKey(keyOf(third))).toEqual([protectionOf(third)]);
   });
 
   it("leaves the cursor of an appended source where it is", async () => {
@@ -504,7 +556,7 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
     expect(await accept(acceptorAt(), pageOf("log", appended), [log.binding])).toBe(0n);
     expect(await inboxOf(log.goalId)).toEqual([{ ...received("1"), sourceVersion: null }]);
     expect(await cursorOf(log.goalId, "log")).toBe(0n);
-    expect(await jobsByKey(keyOf(log.goalId))).toEqual(protectionOf(log.goalId));
+    expect(await jobsByKey(keyOf(log))).toEqual([protectionOf(log)]);
   });
 
   it("takes concurrent deliveries of one page as one delivery", async () => {
@@ -524,9 +576,10 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
 
   it("refuses a malformed page or target list before anything is written", async () => {
     const g1 = await target("shape-g1");
+    const g2 = await target("shape-g2");
     const acceptor = acceptorAt();
     const page = pageOf("feed", eventOf("8"));
-    const ofAnotherSource: EventBinding = { goalId: g1.goalId, sourceId: "log", epoch: "1" };
+    const ofAnotherSource: EventBinding = { goalId: g2.goalId, sourceId: "log", epoch: "1" };
     const absent: EventBinding = {
       goalId: `goal-fanout-absent-${suffix}`,
       sourceId: "feed",
@@ -537,8 +590,16 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
       [{ sourceId: "feed", events: [] }, [g1.binding]],
       // A page that mixes stream modes: a target would take the first event and hold the second.
       [{ sourceId: "feed", events: [eventOf("8"), appended] }, [g1.binding]],
+      // A stream mode no source has: every target would hold it, which is not a refusal of the page.
+      [
+        { sourceId: "feed", events: [{ ...eventOf("9"), stream: { mode: "tally" } }] },
+        [g1.binding],
+      ],
+      [page, []],
       [page, [g1.binding, g1.binding]],
       [page, [g1.binding, ofAnotherSource]],
+      [page, [{ goalId: g2.goalId, sourceId: "feed" }]],
+      [page, [{ goalId: "", sourceId: "feed", epoch: "1" }]],
       [page, g1.binding],
     ];
 
