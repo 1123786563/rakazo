@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import { setImmediate } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { GoalJobStage, JobPublisher, NotificationProvider } from "@rakazo/adapter-kit";
@@ -20,7 +21,7 @@ import {
   withTransactionRetry,
 } from "@rakazo/db";
 import { createRecoveryGapReader } from "@rakazo/db/goal-recovery-gaps";
-import { getLogger, unwrapJobPayload } from "@rakazo/logging";
+import { getLogContext, getLogger, runWithLogContext, unwrapJobPayload } from "@rakazo/logging";
 import type { PoolClient } from "pg";
 import { reconcileCallRequests } from "../../calls/call-request.js";
 import { scheduleComputerControlExpiry } from "../../computers/screens/computer-control.js";
@@ -55,6 +56,50 @@ const RECONCILIATION_LOCK_ID = 1;
 type CoverRepairResult = "repaired" | "skipped";
 type Cursor = { at: Date; id: string };
 type ControlCursor = { at: Date | null; id: string };
+
+type GoalHealthObservations = {
+  missing: number;
+  unknown: number;
+  healthy: number;
+  waitingInput: number;
+  rejected?: number;
+};
+
+function goalHealthScope() {
+  return Reflect.ownKeys(getLogContext()).length === 0
+    ? runWithLogContext({}, () => new AsyncResource("goal.health"))
+    : undefined;
+}
+
+let goalHealthOutlet = goalHealthScope();
+
+export function reportGoalHealth(windowSeconds: number, observations: GoalHealthObservations) {
+  if (!Number.isSafeInteger(windowSeconds) || windowSeconds <= 0) return;
+  const counts = {
+    missing: observations.missing,
+    unknown: observations.unknown,
+    healthy: observations.healthy,
+    waitingInput: observations.waitingInput,
+    rejected: observations.rejected ?? 0,
+  };
+  const values = Object.values(counts);
+  if (values.some((value) => !Number.isSafeInteger(value) || value < 0)) return;
+  const total = values.reduce((sum, count) => sum + count, 0);
+  if (!Number.isSafeInteger(total)) return;
+  const report =
+    total === 0
+      ? { status: "no-samples" as const, windowSeconds, total }
+      : { status: "sampled" as const, windowSeconds, total, ...counts };
+  try {
+    goalHealthOutlet ??= goalHealthScope();
+    goalHealthOutlet?.runInAsyncScope(() =>
+      runWithLogContext({}, () => getLogger().info("goal.health", report)),
+    );
+  } catch {
+    // Observability does not hold up recovery, even if a custom logger throws.
+  }
+  return report;
+}
 
 export interface ReconciliationLeadership {
   tryAcquire(): Promise<boolean>;
@@ -293,9 +338,14 @@ export function createJobReconciler(
 
   const findRecoveryGaps = createRecoveryGapReader(deps.prisma);
   const reconcileMissingCovers = async () => {
-    const { refs } = await runAsSystem("find missing goal covers", () =>
-      findRecoveryGaps(undefined, Math.min(batchSize, 100)),
+    const windowSeconds = Math.min(86_400, Math.max(1, Math.ceil(intervalMs / 1000)));
+    const limit = Math.min(batchSize, 100);
+    const { refs, health } = await runAsSystem("find missing goal covers", () =>
+      findRecoveryGaps(undefined, limit, windowSeconds).catch(() =>
+        findRecoveryGaps(undefined, limit),
+      ),
     );
+    if (health) reportGoalHealth(windowSeconds, health);
     for (const candidate of refs) {
       await repairMissingCover(candidate).catch((error: unknown) => {
         report("missing cover repair", error);
