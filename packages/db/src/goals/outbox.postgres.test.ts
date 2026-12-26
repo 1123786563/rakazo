@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { goalJobKey } from "@rakazo/adapter-kit";
 import { deliveryKey } from "@rakazo/core";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
@@ -609,6 +610,29 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     return { goalId, runId, artifactId, hash, input, finish, storeResult, goalReceipt, batch };
   }
 
+  it("reads the sealed private file only while the stored result matches its checkpoint", async () => {
+    const { goalId, input, storeResult, finish, artifactId } = await prepareFinish("visible");
+    await storeResult();
+    expect(await finish()).toBeTruthy();
+    const { goals } = root.createGoalDb(prisma);
+    const read = (knownRevision?: bigint) =>
+      goals.get({ spaceId: space, userId: u1.userId }, { goalId, knownRevision });
+    const saved = await read();
+    if (saved.unchanged) throw new Error("Expected the current result");
+    expect(saved.snapshot.latestResult).toEqual({
+      version: "1",
+      title: input.blocks[0]!.name,
+      artifactRef: artifactId,
+    });
+    await system.artifact.update({
+      where: { id: artifactId },
+      data: { hash: sha256("different") },
+    });
+    const changed = await read(saved.snapshot.revision);
+    if (changed.unchanged) throw new Error("File validity is independent of the command revision");
+    expect(changed.snapshot.latestResult).toBeUndefined();
+  });
+
   it("seals only this run's final private artifact and rolls back both deliveries with the terminal transaction", async () => {
     const { goalId, runId, artifactId, hash, input, finish, storeResult, goalReceipt } =
       await prepareFinish("finalize");
@@ -659,6 +683,20 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       { channel: "external", actionId: "send-finished", bodyRef: artifactId },
       { channel: "inbox", actionId: null, bodyRef: artifactId },
     ]);
+    const keys = (await stored(goalId)).map(
+      (row) =>
+        goalJobKey({
+          stage: "delivery",
+          workId: deliveryWorkId(goalId, row.deliveryKey),
+          generation: String(row.generation),
+        }).key,
+    );
+    const covered = await system.$queryRaw<Array<{ key: string }>>`
+      SELECT j.key FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id=j.task_id
+      WHERE t.identifier='goal.recover' AND j.key=ANY(${keys}::text[]) AND j.job_queue_id IS NULL
+        AND j.locked_at IS NULL AND j.attempts<j.max_attempts AND isfinite(j.run_at)
+    `;
+    expect(covered.map((job) => job.key).sort()).toEqual(keys.sort());
     expect(await system.goalCheckpoint.findMany({ where: { goalId } })).toMatchObject([
       { stepKey: "result@1", progress: { artifactRef: artifactId, digest: hash } },
     ]);

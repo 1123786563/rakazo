@@ -47,7 +47,7 @@ export function resumeActions(actions: RuntimeEvent<"ask">["actions"], coordinat
 
 export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">) {
   const { deps, run, runId, bot, thread, workerId, fence } = ctx;
-  if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+  if (!(await renewRunLease(deps, ctx.run, workerId, fence))) return;
   await publishNarrationBeforeAsk(ctx);
   const safeText = redactSecrets(event.text, ctx.secrets);
   // The bot's own words under its question, capped like an approval card's detail.
@@ -349,7 +349,7 @@ async function isFirstBotOpening({ deps, run, bot }: RunContext): Promise<boolea
 export async function pauseForTakeover(ctx: RunContext, event: RuntimeEvent<"takeover">) {
   const { deps, run, runId, bot, thread, workerId, fence } = ctx;
   const { reply } = ctx.state;
-  if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+  if (!(await renewRunLease(deps, ctx.run, workerId, fence))) return;
   // The user takes over the computer's screen, so it must be up before the run waits.
   await ctx.computer.get("takeover");
   const safeReason = redactSecrets(event.reason, ctx.secrets);

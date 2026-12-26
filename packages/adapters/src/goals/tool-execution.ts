@@ -414,7 +414,7 @@ export async function executeClaimedTool(
       const [deadline] = await tx.$queryRaw<Array<{ valid: boolean; leased: boolean }>>`
         SELECT a."expiresAt" > clock_timestamp()
           AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))
-          AND (${paymentDeadline}::timestamptz IS NULL OR ${paymentDeadline}::timestamptz > clock_timestamp()) AS valid,
+          AND (${paymentDeadline?.toISOString() ?? null}::timestamptz IS NULL OR ${paymentDeadline?.toISOString() ?? null}::timestamptz > clock_timestamp()) AS valid,
           r."leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS leased
         FROM goals g JOIN goal_actions a ON a."goalId"=g.id
         JOIN runs r ON r.id=${locked.effect.runId}

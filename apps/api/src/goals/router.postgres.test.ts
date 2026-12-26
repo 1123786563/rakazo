@@ -82,7 +82,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
         sandboxProvider: "fake",
       },
       events: {},
-      jobs: goalTrial?.replay ? new GraphileJobPublisher(db.pool) : {},
+      jobs: goalTrial?.replay || goalTrial?.activation ? new GraphileJobPublisher(db.pool) : {},
       dataDir: "/tmp/rakazo-goal-test",
     } as unknown as RouterDeps);
     return createRouterClient(router, { context: { actor: who } });
@@ -96,6 +96,92 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     policySelection: { mode: "read" as const },
     budgetSelection: { capMicros: "10", currency: "USD" },
     schedule: { zone: "UTC", at: "09:00" },
+  });
+
+  it("reads only the active budget on another client even for a matching control revision", async () => {
+    const owner = client(reader, trial);
+    const { id: goalId, revision } = await client(writer, trial).goals.create(createInput());
+    const db = asSystem(writer.prisma);
+    const startsAt = new Date(0);
+    await db.goalBudgetWindow.createMany({
+      data: [
+        { goalId, startsAt: new Date(-10000), endsAt: startsAt, currency: "USD", capMicros: 21n },
+        {
+          goalId,
+          startsAt,
+          endsAt: new Date("2099-01-01T00:00:00Z"),
+          currency: "USD",
+          capMicros: 87350000000000001n,
+          heldMicros: 19n,
+          spentMicros: 97n,
+        },
+      ],
+    });
+    await db.goalReservation.create({
+      data: {
+        goalId,
+        callId: randomUUID(),
+        startsAt,
+        payerRef: "private-payer",
+        priceVersion: "v1",
+        state: "unknown",
+        upperMicros: 19n,
+      },
+    });
+    const budget = {
+      unit: "USD",
+      cap: "87350000000000001",
+      held: "19",
+      spent: "97",
+      unknownCalls: 1,
+    };
+    const view = await owner.goals.get({ goalId, revision });
+    expect(view).toMatchObject({ budget });
+    const page = await owner.goals.list({ limit: 20 });
+    expect(page.items.find((item) => item.id === goalId)?.budget).toEqual(budget);
+    expect(JSON.stringify([view, page])).not.toContain("private-payer");
+  });
+
+  it("returns the registered appointment on create and command replay", async () => {
+    const firstAt = new Date(Date.now() + 3_600_000);
+    const { id: source } = await asSystem(writer.prisma).connection.create({
+      data: {
+        spaceId,
+        userId,
+        provider: "imap",
+        connectorId: "mail",
+        displayName: "Read source",
+        status: "connected",
+      },
+    });
+    const goals = client(writer, {
+      ...trial,
+      activation: {
+        authorize: async () => ({ firstAt, grantRef: "trial-read" }),
+        register: () => {},
+      },
+    }).goals;
+    const input = {
+      ...createInput(),
+      sourceSelections: [source],
+      budgetSelection: { capMicros: "0", currency: "USD" },
+    };
+    const created = await goals.create(input);
+    const goalId = created.id;
+    try {
+      const saved = await client(reader, trial).goals.get({ goalId });
+      expect(saved).toMatchObject({ upcoming: { at: firstAt.toISOString(), timezone: "UTC" } });
+      expect(created).toEqual(saved);
+      expect(await goals.create(input)).toEqual(saved);
+      expect((await goals.list({ limit: 50 })).items).toContainEqual(saved);
+    } finally {
+      await goals.command({
+        goalId,
+        commandId: randomUUID(),
+        op: "stop",
+        expectedRevision: created.revision,
+      });
+    }
   });
 
   it("mounts the trial operations and converges across two authenticated clients", async () => {

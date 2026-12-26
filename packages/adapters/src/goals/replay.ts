@@ -188,15 +188,17 @@ export function createReplay(
             mode: string;
             cursorVersion: bigint;
             enabled: boolean;
-            replayUntil: Date | null;
             replayable: boolean;
           }>
         >`
-          SELECT "epoch", "mode", "cursorVersion", "enabled", "replayUntil",
-            ("replayUntil" IS NOT NULL
-              AND "replayUntil" > (clock_timestamp() AT TIME ZONE 'UTC')) AS "replayable"
-          FROM "goal_sources"
-          WHERE "goalId" = ${bound.goalId} AND "sourceId" = ${bound.sourceId} FOR UPDATE
+          WITH locked AS MATERIALIZED (
+            SELECT s."epoch", s."mode", s."cursorVersion", s."enabled", s."replayUntil",g."endsAt"
+            FROM goal_sources s JOIN goals g ON g.id=s."goalId"
+            WHERE s."goalId"=${bound.goalId} AND s."sourceId"=${bound.sourceId} FOR UPDATE OF s
+          )
+          SELECT *, ("replayUntil" IS NULL OR "replayUntil" > (clock_timestamp() AT TIME ZONE 'UTC'))
+            AND ("endsAt" IS NULL OR "endsAt" > (clock_timestamp() AT TIME ZONE 'UTC')) AS replayable
+          FROM locked
         `;
         if (!source) throw new IsolationError();
 
@@ -218,7 +220,7 @@ export function createReplay(
         if (
           !source.enabled ||
           source.mode === "append" ||
-          (source.replayUntil !== null && !source.replayable) ||
+          !source.replayable ||
           // A page of another stream mode than the source's is the stale-page case again: the
           // source cannot take it in, so only the gap is reported and the page is never opened.
           source.mode !== pageMode

@@ -655,6 +655,41 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       listener.release();
     }
   };
+  it("signals the owner once when the active budget and the unknown count change together", async () => {
+    const first = await begin("budget-change");
+    const { goalId } = first;
+    const startsAt = new Date(0);
+    await withSignals(first, async (signals, flushed) => {
+      await system.$transaction(async (tx) => {
+        await tx.goalBudgetWindow.create({
+          data: {
+            goalId,
+            startsAt,
+            endsAt: new Date("2099-01-01T00:00:00Z"),
+            capMicros: 10n,
+            heldMicros: 1n,
+            currency: "USD",
+          },
+        });
+        await tx.goalReservation.create({
+          data: {
+            goalId,
+            startsAt,
+            callId: randomUUID(),
+            payerRef: "payer",
+            state: "unknown",
+            priceVersion: "v1",
+            upperMicros: 1n,
+          },
+        });
+        await flushed();
+        expect(signals).toEqual([]);
+      });
+      await flushed();
+      expect(signals).toEqual([{ type: "goals" }]);
+    });
+  });
+
   it("commits the private result, delivery and backup before signalling or sending", async () => {
     const first = await begin("delivery");
     const deliver = vi.fn();

@@ -515,6 +515,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       ).toBe(0);
     });
 
+    it("does not store the quote or start a batch for an ended subscription", async () => {
+      const f = await fixture();
+      const port = receiver(api, f);
+      await f.db.goal.update({ where: { id: f.goalId }, data: { endsAt: new Date(0) } });
+      await expect(port.receive({ ...f.delivery, body: quoteBody() })).rejects.toBeInstanceOf(
+        IsolationError,
+      );
+      expect(await f.state()).toEqual({ inbox: 0, batches: 0 });
+      expect(await f.readback.goalInboxQuoteSnapshot.count({ where: { goalId: f.goalId } })).toBe(
+        0,
+      );
+      expect(port.started).toHaveLength(0);
+    });
+
     it("rechecks the configured subscription under lock before accepting a quote", async () => {
       const target = await fixture();
       let checks = 0;

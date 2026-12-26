@@ -1235,7 +1235,13 @@ it("promotes the computer-use model when the main model cannot see images", asyn
   await vi.waitFor(() => expect(container.textContent).toContain("Computer-use model"));
   const text = container.textContent ?? "";
   expect(text.indexOf("Computer-use model")).toBeLessThan(text.indexOf("Providers"));
-  expect(text).not.toContain("More models");
+  expect(text).toContain("Computer-use model");
+  const more = [...container.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("More models"),
+  )!;
+  await act(async () => more.click());
+  expect(container.textContent).toContain("Tool routing");
+  expect(container.textContent?.match(/Computer-use model/g)).toHaveLength(1);
 });
 
 it("offers a retry when the first load fails, then shows the model lists", async () => {
@@ -1555,7 +1561,9 @@ it.each(["options", "connection"])(
       await act(async () => {
         for (const listener of [...preferenceListeners]) await listener();
       });
-      expect(container.textContent).not.toContain("More models");
+      expect(container.textContent).not.toContain("Image model");
+      if (loss === "connection") expect(container.textContent).not.toContain("More models");
+      else expect(container.textContent).toContain("Tool routing");
       expect(modelPickerRequest(requestId)?.choices).toEqual([]);
     } finally {
       focus.on = true;

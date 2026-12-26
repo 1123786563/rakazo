@@ -255,10 +255,11 @@ export function createGoalRecovery(deps: GoalRecoveryDeps): {
                 session: { userId, spaceId, jobs: deps.jobs, goalJobKey },
               });
               if (expiry.resume) return "claim";
-              const pending = await tx.goalAction.findUnique({
-                where: { waitMessageId: card.messageId, state: "pending" },
-                select: { expiresAt: true },
-              });
+              const [pending] = await tx.$queryRaw<{ expiresAt: Date }[]>`
+                SELECT least(a."expiresAt" AT TIME ZONE 'UTC',g."endsAt") AS "expiresAt"
+                FROM goal_actions a JOIN goals g ON g.id=a."goalId"
+                WHERE a."waitMessageId"=${card.messageId} AND a.state='pending'
+              `;
               if (!pending) return "obsolete";
               await createGoalBackups(deps.jobs, () => pending.expiresAt).coverIn(
                 tx,

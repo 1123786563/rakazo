@@ -107,7 +107,8 @@ async function readHealth(
     active
       .filter(
         (run) =>
-          run.status === "waiting_input" && (run.phase === "ready" || run.phase === "running"),
+          run.status === "waiting_input" &&
+          ["ready", "running", "waiting_input"].includes(run.phase),
       )
       .map((run) => [
         run.runId,
@@ -140,7 +141,7 @@ async function readHealth(
       JOIN graphile_worker._private_jobs j ON j.key = wanted.key
       JOIN graphile_worker._private_tasks t ON t.id = j.task_id
       WHERE t.identifier = 'goal.recover' AND j.job_queue_id IS NULL AND isfinite(j.run_at)
-        AND j.run_at = a."expiresAt" AND j.run_at > (${at}::timestamp AT TIME ZONE 'UTC')
+        AND j.run_at = least(a."expiresAt",g."endsAt" AT TIME ZONE 'UTC') AND j.run_at > (${at}::timestamp AT TIME ZONE 'UTC')
         AND j.locked_at IS NULL AND j.attempts < j.max_attempts
         AND (a."effectId" IS NULL OR EXISTS (
           SELECT 1 FROM external_effects e

@@ -208,6 +208,25 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
     ]);
   }
 
+  it("keeps the same due instant and the caller's local zone across registration and firing", async () => {
+    const ref = await newSource("different-zone");
+    const registered = await system.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('TimeZone','Asia/Kathmandu',true)`;
+      const wake = await timers.armFollowUpIn(tx, ref, "0", due);
+      const [row] = await tx.$queryRaw<
+        [{ zone: string }]
+      >`SELECT current_setting('TimeZone') AS zone`;
+      expect(row.zone).toBe("Asia/Kathmandu");
+      return wake;
+    }, options);
+    const fired = await system.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('TimeZone','America/New_York',true)`;
+      return timers.fireIn(tx, registered, registered.version, registered.scheduledFor);
+    }, options);
+    expect(fired).toBe("accepted");
+    await expectOneOccurrence(registered, 4n);
+  });
+
   it("Record registration authority and accept just one competing wake", async () => {
     const ref = await newSource("p1");
     const wake = await arm(ref);

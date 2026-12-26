@@ -98,6 +98,42 @@ async function lockRequestGoal(tx: Prisma.TransactionClient, input: GoalBudgetRe
   return locked;
 }
 
+/** The goal is already locked. Lock the exact run before judging the clock, both
+ * when reserving and when a committed reservation first authorizes a dispatch. */
+async function requireLiveBudgetRun(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+  runId: string,
+  callId?: string,
+) {
+  return runAsSystemInTransaction(tx, "check active work before spending goal budget", async () => {
+    const [run] = await tx.$queryRaw<Array<{ live: boolean }>>`
+      WITH locked AS MATERIALIZED (
+        SELECT g.phase,g."endsAt", b.state,b.generation=g.generation AS current,
+               r.status,r."leaseExpiresAt",r."leaseOwner"
+        FROM goals g JOIN goal_batches b ON b."goalId"=g.id
+        JOIN runs r ON r.id=b."runId" AND r."spaceId"=g."spaceId" AND r."userId"=g."ownerId"
+          AND r."threadId"=g."threadId" AND r."botId"=g."botId" AND r.trigger='goal'
+        WHERE g.id=${goalId} AND r.id=${runId}
+        FOR SHARE OF b,r
+      ), checked AS (
+        SELECT *,clock_timestamp() AS stamp FROM locked
+      )
+      SELECT phase IN ('idle','ready','running') AND state='open' AND current AND status='running'
+        AND ("endsAt" IS NULL OR "endsAt" > (stamp AT TIME ZONE 'UTC'))
+        AND (("leaseOwner" IS NULL AND "leaseExpiresAt" IS NULL)
+          OR "leaseExpiresAt" > (stamp AT TIME ZONE 'UTC'))
+        AND (${callId ?? null}::text IS NULL OR EXISTS (
+          SELECT 1 FROM goal_reservations h JOIN goal_budget_windows w USING ("goalId","startsAt")
+          WHERE h."callId"=${callId ?? null}::text AND h."goalId"=${goalId}
+            AND w."startsAt"<=stamp AND w."endsAt">stamp
+        )) AS live FROM checked
+    `;
+    if (!run) throw new UsageAttributionMismatchError();
+    if (!run.live) throw staleHold();
+  });
+}
+
 async function withOriginalCall<T>(
   tx: Prisma.TransactionClient,
   input: GoalBudgetCall,
@@ -205,16 +241,7 @@ export function createGoalBudgetService(db: PrismaClient) {
         if (prior && (prior.inputHash !== inputHash || prior.subjectRef !== runId))
           throw new ReservationConflictError();
 
-        const [boundRun] = await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT r.id FROM "goal_batches" b
-          JOIN "runs" r ON r.id = b."runId"
-          JOIN "goals" g ON g.id = b."goalId"
-          WHERE g.id = ${goalId} AND r.id = ${runId}
-            AND b.generation = g.generation
-            AND r."spaceId" = g."spaceId" AND r."userId" = g."ownerId"
-            AND r."threadId" = g."threadId" AND r."botId" = g."botId"
-        `;
-        if (!boundRun) throw new UsageAttributionMismatchError();
+        await requireLiveBudgetRun(tx, goalId, runId);
         if (prior) return denied;
 
         const [existing] = await tx.$queryRaw<Array<{ matches: boolean }>>`
@@ -257,6 +284,7 @@ export function createGoalBudgetService(db: PrismaClient) {
         }
         if (reserve.startsAt !== start) throw new ReservationConflictError();
         await recordUsageIn(tx, callId, input);
+        if (!reserve.replayed) await requireLiveBudgetRun(tx, goalId, runId, callId);
         if (reserve.replayed) return { ...reserve, replayed: true as const };
         return {
           ...reserve,
@@ -289,21 +317,23 @@ export function createGoalBudgetService(db: PrismaClient) {
       });
     },
     async consume(binding: ReservationBinding, hold?: HeldBudgetQuote) {
-      if (!hold) return transaction((tx) => consumeReservationIn(tx, binding));
-      const assertHeld = await prepareHeldBudgetCheck(db, hold);
+      const assertHeld = hold && (await prepareHeldBudgetCheck(db, hold));
       return transaction(async (tx) => {
-        if (binding.goalId !== hold.goalId || !(await lockGoalForWork(tx, hold.goalId)))
+        if (hold && (binding.goalId !== hold.goalId || !(await lockGoalForWork(tx, hold.goalId))))
           throw staleHold();
         if (!(await consumeReservationIn(tx, binding))) return false;
         const usage = await tx.usageRecord.findUnique({ where: { callId: binding.callId } });
         if (
-          usage?.runId !== hold.runId ||
-          usage.spaceId !== hold.spaceId ||
-          usage.userId !== hold.userId
+          !usage?.runId ||
+          (hold &&
+            (usage.runId !== hold.runId ||
+              usage.spaceId !== hold.spaceId ||
+              usage.userId !== hold.userId))
         )
           throw staleHold();
         // The tentative update has acquired the budget locks. Failure rolls back consumption.
-        await assertHeld(tx);
+        if (assertHeld) await assertHeld(tx);
+        await requireLiveBudgetRun(tx, binding.goalId, usage.runId, binding.callId);
         return true;
       });
     },

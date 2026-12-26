@@ -1,23 +1,25 @@
 import { isDeepStrictEqual } from "node:util";
-import { goalJobKey } from "@rakazo/adapter-kit";
+import { GOAL_DELIVERY_PROTECTION, goalJobKey } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
-import { ClientError } from "@rakazo/core";
-import { unwrapJobPayload } from "@rakazo/logging";
+import { unwrapJobPayload, wrapJobPayload } from "@rakazo/logging";
 import type { Prisma } from "../database/client.js";
-import { runAsSystemInTransaction } from "../database/row-security.js";
+import { runAsSystemInTransaction, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { abortBatchIn } from "./abort-batch.js";
 import { hasOnlyDeliveryInput } from "./approval-check.js";
 import type { StepReceipt } from "./checkpoint.js";
 import {
   CheckpointConflictError,
-  CheckpointLeaseLostError,
   InvalidCheckpointError,
   InvalidReceiptError,
+  lockBatchLeaseIn,
+  lockGoalAttemptIn,
   StaleCheckpointError,
 } from "./checkpoint.js";
 import { lockGoalForWork } from "./open-batch.js";
 import type { ActionRef, DeliveryAudience, DeliveryRow } from "./outbox.js";
 import { ResultNotReadyError, stageDeliveryIn } from "./outbox.js";
+import { unchangedQuoteIn } from "./quote-snapshot-entry.js";
 
 /** The batch whose Run ends, and the worker that still holds the Run's lease at this fence. */
 export interface FinishFence {
@@ -37,7 +39,7 @@ export interface ClosedBatch {
   readonly checkpointVersion: bigint;
   /** Arrival numbers (goal_inbox.seq) of the events this batch confirmed, ascending. */
   readonly applied: readonly bigint[];
-  /** The goal's result version after this batch's result was recorded: the previous one plus one. */
+  /** The current published version. An unchanged read preserves it. */
   readonly resultVersion: bigint;
   /** Already authorized and staged while the batch was open, before the handoff. */
   readonly deliveries?: readonly DeliveryRow[];
@@ -47,6 +49,11 @@ export interface ClosedBatch {
 export interface GoalCompletion {
   /** The goal step's evidence. A single private output file may also supply its receipt. */
   readonly goalReceipt?: StepReceipt;
+  readonly unchangedQuote?: {
+    keys: Parameters<typeof unchangedQuoteIn>[0];
+    seq: bigint;
+    grantEpoch: bigint;
+  };
   /** A requested delivery needs its approval checked before the batch is closed. */
   readonly goalDelivery?: { readonly audience: DeliveryAudience; readonly action?: ActionRef };
   /**
@@ -62,6 +69,8 @@ interface GoalRunFinish extends GoalCompletion {
   readonly leaseOwner: string;
   readonly leaseFence: number;
   readonly outcome: "completed" | "failed";
+  readonly goalSetupFailed?: true;
+  readonly attemptId: string;
   readonly blocks?: readonly MessageBlock[];
   readonly explicitSilence?: boolean;
 }
@@ -78,15 +87,6 @@ const TOKEN_512 = /^[^\s\p{Cc}]{1,512}$/u;
 const TOKEN_128 = /^[^\s\p{Cc}]{1,128}$/u;
 
 const RECEIPT_KEYS = ["stepKey", "artifactRef", "digest"] as const;
-
-type GoalRow = { generation: bigint; checkpointVersion: bigint; resultVersion: bigint };
-type BatchRow = { state: string; generation: bigint; runId: string | null };
-type RunRow = {
-  status: string;
-  leaseOwner: string | null;
-  leaseFence: number;
-  leaseLive: boolean | null;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -170,43 +170,7 @@ async function closeBatch(
   let snapshot = receipt === undefined && artifactId ? undefined : validatedReceipt(receipt);
   const { goalId, batchId, runId, holder, leaseFence } = fence;
 
-  // Lock order: goal, then batch, then run.
-  const [goal] = await tx.$queryRaw<GoalRow[]>`
-    SELECT "generation", "checkpointVersion", "resultVersion"
-    FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
-  `;
-  if (!goal) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
-
-  const [batchRow] = await tx.$queryRaw<BatchRow[]>`
-    SELECT "state", "generation", "runId" FROM "goal_batches"
-    WHERE "goalId" = ${goalId} AND "batchId" = ${batchId} FOR SHARE
-  `;
-  if (
-    batchRow?.state !== "open" ||
-    batchRow.generation !== goal.generation ||
-    batchRow.runId !== runId
-  ) {
-    throw new StaleCheckpointError();
-  }
-
-  // A lease can expire while waiting for the row lock. Read the clock after acquiring it.
-  const [run] = await tx.$queryRaw<RunRow[]>`
-    WITH locked_run AS MATERIALIZED (
-      SELECT "status", "leaseOwner", "leaseFence", "leaseExpiresAt"
-      FROM "runs" WHERE "id" = ${runId} FOR UPDATE
-    )
-    SELECT "status", "leaseOwner", "leaseFence",
-           "leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS "leaseLive"
-    FROM locked_run
-  `;
-  if (
-    run?.status !== "running" ||
-    run.leaseOwner !== holder ||
-    run.leaseFence !== leaseFence ||
-    run.leaseLive !== true
-  ) {
-    throw new CheckpointLeaseLostError();
-  }
+  const { goal } = await lockBatchLeaseIn(tx, { goalId, batchId, holder }, leaseFence, runId);
 
   const resultVersion = goal.resultVersion + 1n;
   let recipient: string | undefined;
@@ -248,7 +212,7 @@ async function closeBatch(
     saved &&
     (!sameProgress(saved.progress, snapshot) ||
       ((artifactId || delivery) &&
-        (saved.generation !== batchRow.generation ||
+        (saved.generation !== goal.generation ||
           saved.batchId !== batchId ||
           saved.schemaVersion !== 1)))
   )
@@ -258,7 +222,7 @@ async function closeBatch(
     where: {
       id: goalId,
       checkpointVersion: goal.checkpointVersion,
-      generation: batchRow.generation,
+      generation: goal.generation,
       phase: "running",
       resultVersion: goal.resultVersion,
     },
@@ -275,7 +239,7 @@ async function closeBatch(
       data: {
         goalId,
         version,
-        generation: batchRow.generation,
+        generation: goal.generation,
         batchId,
         stepKey: snapshot.stepKey,
         progress: { artifactRef: snapshot.artifactRef, digest: snapshot.digest },
@@ -293,6 +257,16 @@ async function closeBatch(
     delivery,
   );
 
+  return confirmBatchIn(tx, fence, version, resultVersion, deliveries);
+}
+
+async function confirmBatchIn(
+  tx: Prisma.TransactionClient,
+  { goalId, batchId, runId }: FinishFence,
+  version: bigint,
+  resultVersion: bigint,
+  deliveries: readonly DeliveryRow[] = [],
+): Promise<ClosedBatch> {
   // Confirm exactly the events this batch attached; other rows of the inbox do not move.
   const confirmed = await tx.$queryRaw<Array<{ seq: bigint }>>`
     UPDATE "goal_inbox" SET "state" = 'applied'
@@ -371,15 +345,19 @@ async function stageResultIn(
 
 /**
  * Takes, before the finalize locks the thread, the locks a goal run's finish needs: the Space's
- * work lock, then the goal's member and chat. Does nothing unless the finish is a completed run
- * carrying a goal receipt or a final attachment. Refuses if the goal may no longer work here
+ * work lock, then the goal's member and chat. A final setup failure also retires its batch. Refuses if the goal may no longer work here
  * (its Space is paused or being deleted, or its anchor is gone).
  */
 export async function lockGoalForRunEnd(
   tx: Prisma.TransactionClient,
   finish: GoalRunFinish,
 ): Promise<void> {
-  if (finish.outcome !== "completed" || (!finish.goalReceipt && !resultAttachment(finish))) return;
+  if (
+    finish.outcome === "failed"
+      ? !finish.goalSetupFailed
+      : !finish.goalReceipt && !finish.unchangedQuote && !resultAttachment(finish)
+  )
+    return;
   await runAsSystemInTransaction(tx, "lock a goal before finalizing its run", async () => {
     const [batch] = await tx.$queryRaw<Array<{ goalId: string }>>`
       SELECT "goalId" FROM "goal_batches" WHERE "runId" = ${finish.runId} AND state = 'open'
@@ -388,17 +366,31 @@ export async function lockGoalForRunEnd(
   });
 }
 
-/**
- * Closes the open goal batch a completed run owns, recording its step's result: called inside the
- * thread finalize transaction before the run ends. Answers null when the run owns no open batch;
- * a completed run that owns one without a receipt is refused.
- */
+/** Called before the terminal run write. A changed batch must roll back if that
+ * write loses its fence. A stale setup failure cannot end even the run. */
 export async function finishGoalBatchAtRunEnd(
   tx: Prisma.TransactionClient,
   finish: GoalRunFinish,
-  run: { trigger: string | null; leaseFence: number; leaseOwner: string | null } | undefined,
-): Promise<ClosedBatch | null> {
-  if (run?.trigger !== "goal" || finish.outcome !== "completed") return null;
+  run:
+    | { status: string; trigger: string | null; leaseFence: number; leaseOwner: string | null }
+    | undefined,
+): Promise<ClosedBatch | "aborted" | "lost" | null> {
+  if (run?.trigger !== "goal" || run.status !== "running") return null;
+  if (finish.outcome === "failed") {
+    if (!finish.goalSetupFailed) return null;
+    return runAsSystemInTransaction(tx, "retire a goal after setup fails", async () => {
+      const { runId, leaseOwner, leaseFence } = finish;
+      const attempt = await lockGoalAttemptIn(tx, runId, leaseOwner, leaseFence);
+      if (!attempt) return "lost" as const;
+      const { goalId, batchId } = attempt;
+      await abortBatchIn(tx, { goalId, batchId, runId });
+      await tx.goal.update({
+        where: { id: goalId },
+        data: { phase: "review", revision: { increment: 1n } },
+      });
+      return "aborted" as const;
+    });
+  }
   // A late automatic result follows normal run finalization: the fenced terminal write loses.
   if (
     !finish.goalReceipt &&
@@ -411,24 +403,64 @@ export async function finishGoalBatchAtRunEnd(
       SELECT "goalId", "batchId" FROM "goal_batches"
       WHERE "runId" = ${finish.runId} AND state = 'open'
     `;
-    if (!batch) return null;
+    if (!batch) throw new StaleCheckpointError();
     const artifactId = resultAttachment(finish);
-    return closeBatch(
-      tx,
-      {
-        goalId: batch.goalId,
-        batchId: batch.batchId,
-        runId: finish.runId,
-        holder: finish.leaseOwner,
-        leaseFence: finish.leaseFence,
-      },
-      finish.goalReceipt,
-      artifactId,
-      goalDelivery,
-    );
+    const fence = {
+      ...batch,
+      runId: finish.runId,
+      holder: finish.leaseOwner,
+      leaseFence: finish.leaseFence,
+    };
+    const unchanged = finish.unchangedQuote;
+    if (unchanged) {
+      if (finish.goalReceipt || goalDelivery || artifactId || finish.blocks?.length)
+        throw new InvalidReceiptError();
+      const { goal } = await lockBatchLeaseIn(tx, fence, fence.leaseFence, fence.runId);
+      const identity = { userId: goal.ownerId, spaceId: goal.spaceId };
+      const verified = await runAsTenant(identity, () =>
+        unchangedQuoteIn(unchanged.keys, tx, {
+          ...identity,
+          ...batch,
+          runId: fence.runId,
+          attemptId: finish.attemptId,
+          generation: goal.generation,
+          grantEpoch: unchanged.grantEpoch,
+          seq: unchanged.seq,
+          workerId: fence.holder,
+          fence: fence.leaseFence,
+        }),
+      );
+      if (!verified) throw new InvalidReceiptError();
+      const closed = await confirmBatchIn(tx, fence, goal.checkpointVersion, goal.resultVersion);
+      if (closed.applied.length !== 1 || closed.applied[0] !== unchanged.seq)
+        throw new StaleCheckpointError();
+      await tx.goal.update({
+        where: { id: batch.goalId },
+        data: { phase: "idle", revision: { increment: 1n } },
+      });
+      return closed;
+    }
+    return closeBatch(tx, fence, finish.goalReceipt, artifactId, goalDelivery);
   });
   if (!closed) return null;
-  const staged = goalDelivery ? closed.deliveries?.filter((row) => row.code === "staged") : [];
+  const staged = closed.deliveries?.filter((row) => row.code === "staged");
+  // Automatic attachments can finish outside a delivery handoff. Cover them in this
+  // transaction; explicit sends still require their caller to schedule the handoff.
+  if (!goalDelivery && staged?.length) {
+    const { timeoutSeconds, marginSeconds } = GOAL_DELIVERY_PROTECTION;
+    for (const { workId, generation } of staged) {
+      const { key, payload } = goalJobKey({
+        stage: "delivery",
+        workId,
+        generation: String(generation),
+      });
+      await tx.$executeRaw`
+        SELECT graphile_worker.add_job('goal.recover', ${JSON.stringify(wrapJobPayload(payload))}::json,
+          run_at => clock_timestamp()+make_interval(secs=>${timeoutSeconds + marginSeconds}::int),
+          job_key => ${key})
+      `;
+    }
+  }
   await onGoalClosedIn?.(tx, closed);
   if (staged?.length) await requireDeliveryBackups(tx, staged);
   return closed;

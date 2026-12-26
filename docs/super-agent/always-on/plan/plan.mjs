@@ -320,7 +320,10 @@ export function extend(base, specs) {
 const consumers = new Map([
   ["packages/db/src/goals/read-position-entry.postgres.test.ts", ["E20"]],
   ["packages/core/src/goals/recovery-entry.test.ts", ["D22"]],
-  ["packages/core/src/goals/runtime-entry.test.ts", ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"]],
+  [
+    "packages/core/src/goals/runtime-entry.test.ts",
+    ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"],
+  ],
   ["packages/core/src/node/action-entry.test.ts", ["D14"]],
   ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
   ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
@@ -416,7 +419,9 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const end = plan.waves.at(-1).filter(Boolean);
   assert(
     end.length === 1 &&
-      plan.cards.every((c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id)),
+      plan.cards.every(
+        (c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id),
+      ),
     "联合验收遗漏独立分支",
   );
   const shifted = targets

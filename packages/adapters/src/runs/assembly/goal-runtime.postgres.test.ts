@@ -782,7 +782,68 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       20_000,
     );
 
-    it("finishes a real private quote snapshot through the restricted attempt and terminal hook", async () => {
+    it.each(["retry", "expired", "exhausted"] as const)(
+      "keeps the batch and recovery consistent on a setup failure (%s)",
+      async (mode) => {
+        const { spaceId, goalId, payload } = await timerFixture();
+        await host(api, trial(spaceId), false).recover(payload);
+        const run = await inspect.run.findFirstOrThrow({ where: { spaceId } });
+        const runId = run.id;
+        if (mode === "exhausted") {
+          await db.run.update({ where: { id: runId }, data: { leaseFence: 7 } });
+          await db.attempt.createMany({
+            data: Array.from({ length: 7 }, (_, i) => ({
+              runId,
+              status: "setup_failed",
+              error: "Fixture",
+              fence: i + 1,
+              finishedAt: new Date(),
+            })),
+          });
+        }
+        const options = trial(spaceId);
+        options.read.mockImplementationOnce(async () => {
+          if (mode === "expired")
+            await db.run.update({ where: { id: runId }, data: { leaseExpiresAt: new Date(0) } });
+          throw new Error("Fixture read failed");
+        });
+        const backupKey = goalJobKey({ stage: "attempt", workId: runId, generation: "7" }).key;
+        jobKeys.add(backupKey);
+        const start = host(worker, options, false).runtime.goal!.startAttempt({
+          runId,
+          batchId: runId,
+          generation: "7",
+          backupKey,
+        });
+        if (mode === "retry") await expect(start).rejects.toThrow("Run setup failed; retrying");
+        else await start;
+        expect(options.read).toHaveBeenCalledOnce();
+        const saved = await inspect.run.findUniqueOrThrow({
+          where: { id: runId },
+          include: { batch: true },
+        });
+        if (mode === "retry") {
+          expect(saved.status).toBe("queued");
+          const [backup] = await inspect.$queryRaw<
+            { at: Date }[]
+          >`SELECT run_at AT TIME ZONE 'UTC' AS at FROM graphile_worker._private_jobs WHERE key=${backupKey}`;
+          expect(backup?.at).toEqual(saved.wakeAt);
+        } else if (mode === "expired") {
+          expect(saved).toMatchObject({
+            status: "running",
+            batch: { state: "open" },
+            leaseExpiresAt: new Date(0),
+          });
+        } else {
+          expect(saved).toMatchObject({ status: "failed", batch: { state: "aborted" } });
+          expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+            phase: "review",
+          });
+        }
+      },
+    );
+
+    it("hands off individual private quotes and confirms an unchanged price without publishing twice", async () => {
       const { spaceId, userId, goalId, sourceId, bindingRef } = await timerFixture();
       const encrypted = createDb(url!, { encryptContent: true });
       disposers.push(async () => {
@@ -803,25 +864,33 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       const opened = await runAsSystem("seed an authorized quote and open its batch", async () => {
         const keys = await prepareQuoteSnapshotKeys(encrypted.prisma, spaceId, "write");
         return encrypted.prisma.$transaction(async (tx) => {
-          const { goalId, sourceId, seq, epoch, eventKey, payloadHash } = scope;
-          await tx.goalInbox.create({
-            data: {
-              goalId,
-              sourceId,
+          const { eventKey } = scope;
+          for (const seq of [1n, 2n, 3n]) {
+            const row = {
+              ...scope,
               seq,
-              epoch,
-              eventKey,
-              payloadHash,
-              generation: 7n,
-              kind: "change",
-              state: "ready",
-            },
-          });
-          await storeQuoteSnapshotIn(keys, tx, scope, {
-            quoteMicros: "12345",
-            quoteVersion: "1",
-            currency: "USD",
-          });
+              eventKey: seq === 1n ? eventKey : `quote-${seq}`,
+              payloadHash: `fixture-quote-${seq}`,
+            };
+            await tx.goalInbox.create({
+              data: {
+                goalId,
+                sourceId,
+                seq,
+                epoch: scope.epoch,
+                eventKey: row.eventKey,
+                payloadHash: row.payloadHash,
+                generation: 7n,
+                kind: "change",
+                state: "ready",
+              },
+            });
+            await storeQuoteSnapshotIn(keys, tx, row, {
+              quoteMicros: seq === 3n ? "12346" : "12345",
+              quoteVersion: String(seq),
+              currency: "USD",
+            });
+          }
           return createStartBatch(jobs).startBatchIn(tx, {
             goalId,
             eventKey,
@@ -854,6 +923,25 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         state: "applied",
       });
       expect(await jobCount(opened.backupKey)).toBe(0);
+      for (const version of [1n, 2n]) {
+        const next = await inspect.goalBatch.findFirstOrThrow({ where: { goalId, state: "open" } });
+        const runId = next.runId!;
+        const backupKey = goalJobKey({ stage: "attempt", workId: runId, generation: "7" }).key;
+        await live.runtime.goal!.startAttempt({
+          runId,
+          batchId: next.batchId,
+          generation: "7",
+          backupKey,
+        });
+        expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+          resultVersion: version,
+          checkpointVersion: version,
+        });
+        expect(await inspect.goalPrivateDraft.count({ where: { goalId } })).toBe(Number(version));
+      }
+      expect(await inspect.goalInbox.count({ where: { goalId, state: "applied" } })).toBe(3);
+      expect(options.read).not.toHaveBeenCalled();
+      expect(modelRun).not.toHaveBeenCalled();
     });
 
     it.each(["both bindings connected", "one binding disconnected"])(

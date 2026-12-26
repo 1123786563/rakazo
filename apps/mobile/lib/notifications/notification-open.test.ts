@@ -1897,6 +1897,25 @@ describe("adversarial goal notification contract", () => {
       });
     });
 
+    it("ignores a delayed sign-in for a superseded goal and consumes the latest tap once", async () => {
+      vi.mocked(snapshotSessionToken).mockResolvedValue(signedOut);
+      await open(tap("pending-first", goalData("goal-1", "space-1")));
+      const session = deferred<SessionSnapshot>();
+      vi.mocked(snapshotSessionToken).mockReturnValueOnce(session.promise);
+      const earlier = openPendingGoal();
+      await open(tap("pending-newer", goalData("goal-2", "space-1")));
+      vi.mocked(snapshotSessionToken).mockResolvedValue(signedIn);
+      vi.mocked(selectedSpaceId).mockReturnValue("space-1");
+      session.resolve(signedIn);
+      expect(await earlier).toBe(false);
+      const opened = await Promise.all([openPendingGoal(), openPendingGoal()]);
+      expect(opened.filter(Boolean)).toHaveLength(1);
+      expect(router.navigate).toHaveBeenCalledExactlyOnceWith({
+        pathname: "/",
+        params: { goalId: "goal-2", spaceId: "space-1" },
+      });
+    });
+
     it("never schedules a pending goal for a signed-out thread tap", async () => {
       vi.mocked(snapshotSessionToken).mockResolvedValue(signedOut);
       await expect(

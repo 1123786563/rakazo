@@ -174,7 +174,7 @@ export function goalBatchScope(run: GoalInputScope, state: "open" | "closed") {
     AND g."spaceId" = ${run.spaceId} AND g."ownerId" = ${run.userId}
     AND g."threadId" = ${run.threadId} AND g."botId" = ${run.botId}
     AND g."policyRef" = 'read'
-    AND (g."endsAt" IS NULL OR g."endsAt" > clock_timestamp())`;
+    AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))`;
 }
 
 /**
@@ -693,7 +693,7 @@ export function holdRun(baseDeps: ExecutorDeps, claim: RunClaim): RunHold {
 
   const heartbeat = setInterval(() => {
     if (lease.completed) return;
-    void Promise.all([renewRunLease(deps, runId, workerId, fence), renewComputerLease()])
+    void Promise.all([renewRunLease(deps, run, workerId, fence), renewComputerLease()])
       .then(([runRenewed, computerRenewed]) => {
         if (lease.completed) return;
         if (runRenewed && computerRenewed) {
@@ -808,6 +808,7 @@ async function cancelRunOfFormerMember(
       select: {
         id: true,
         taskId: true,
+        trigger: true,
         userId: true,
         spaceId: true,
         status: true,

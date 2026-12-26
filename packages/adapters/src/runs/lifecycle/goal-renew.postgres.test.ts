@@ -323,6 +323,30 @@ describePostgres("renewing a goal run's lease moves its protection (PostgreSQL)"
     });
   });
 
+  it.each(["lease", "deadline", "generation", "batch"] as const)(
+    "leaves the backup alone after the %s expires",
+    async (cause) => {
+      const sceneOfRun = await scene(`expired-${cause}`);
+      const { runId, goalId } = sceneOfRun;
+      if (cause === "lease")
+        await system.run.update({ where: { id: runId }, data: { leaseExpiresAt: new Date(0) } });
+      if (cause === "deadline")
+        await system.goal.update({ where: { id: goalId! }, data: { endsAt: new Date(0) } });
+      if (cause === "generation")
+        await system.goal.update({
+          where: { id: goalId! },
+          data: { generation: { increment: 1n } },
+        });
+      if (cause === "batch")
+        await system.goalBatch.update({ where: { runId }, data: { state: "aborted" } });
+      const before = await stateOf(sceneOfRun);
+      expect(await renewRunLease(depsOf(), { id: runId, trigger: "goal" }, OWNER, FENCE)).toBe(
+        false,
+      );
+      expect(await stateOf(sceneOfRun)).toEqual(before);
+    },
+  );
+
   it("counts a lease from the moment its row lock is taken, not from before the wait", async () => {
     const s = await scene("lock-wait");
     const holder = await runAsSystem("hold a run row while its renewal waits", () =>

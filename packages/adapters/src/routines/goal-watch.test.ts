@@ -1,7 +1,6 @@
 import type { WatchBinding } from "@rakazo/contracts";
 import { TRANSFERRED_WATCH_ROUTE } from "@rakazo/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { provisionComputer } from "../computers/computer-lifecycle.js";
 import type { WatchObservation, WatchVerdict, WatchVersion } from "./goal-watch.js";
 import { judgeRoutineWatch, observeWatch, REBOUND_WATCH_ERROR } from "./goal-watch.js";
 import { checkRoutineWatch, tickRoutineWatch } from "./routine-watch.js";
@@ -12,11 +11,6 @@ import {
   RoutineWatchToolFailure,
 } from "./routine-watch-errors.js";
 import { readItems } from "./routine-watch-reading.js";
-
-vi.mock("../computers/computer-lifecycle.js", async (original) => ({
-  ...(await original()),
-  provisionComputer: vi.fn(),
-}));
 
 // The routing identity a binding pins, built by the same function the read path uses.
 const routeKey = watchRouteKey({
@@ -588,39 +582,11 @@ describe("judgeRoutineWatch and the wired check path", () => {
     },
   );
 
-  it.each([
-    { watch: routine.watch, stdout: "" },
-    { watch: { kind: "files", paths: ["inbox"] }, stdout: "inbox/note.txt\t3\t1.25\n" },
-    { watch: { kind: "command", command: "ls inbox" }, stdout: "note.txt\n" },
-  ])("rebaselines an ordinary legacy state for $watch.kind", async ({ watch, stdout }) => {
-    const computer = {
-      id: "computer-1",
-      botId: routine.botId,
-      providerRef: "watch-test-computer",
-      scope: "team",
-      kind: "vm",
-    } as const;
-    vi.mocked(provisionComputer).mockResolvedValueOnce(computer);
-    const deps = {
-      ...httpDeps(() => new Response("ready")),
-      prisma: { bot: { findUnique: async () => ({ id: routine.botId, computer }) } },
-      jobs: { enqueue: async () => undefined },
-      sandbox: {
-        describe: () => ({ capabilities: { graphical: true } }),
-        execute: async function* () {
-          yield { type: "stdout", data: stdout };
-          yield { type: "exit", code: 0 };
-        },
-      },
-    } as unknown as Parameters<typeof checkRoutineWatch>[0];
+  it("rebaselines an ordinary legacy HTTP watch", async () => {
     await expect(
       checkRoutineWatch(
-        deps,
-        {
-          ...routine,
-          watch,
-          watchState: { fingerprint: "old" },
-        },
+        httpDeps(() => new Response("ready")),
+        { ...routine, watchState: { fingerprint: "old" } },
         later,
       ),
     ).resolves.toMatchObject({

@@ -3,6 +3,7 @@ import { ClientError } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { cancelOpenGoalRunIn } from "../runs/cancel-runs.js";
 import type { DecisionReceipt, RecordedDecision } from "./journal.js";
 import { recordDecisionIn, StaleRevisionError } from "./journal.js";
 import type { GoalSession } from "./scope.js";
@@ -73,7 +74,10 @@ function inputHashOf(command: ControlGoalCommand): string {
  * Actions and deliveries being sent, of unknown outcome or settled, fired timers and every
  * completed row stay as they were for reconciliation. Nothing is deleted and no ledger is touched.
  */
-async function endUnstartedWorkIn(tx: Prisma.TransactionClient, goalId: string): Promise<void> {
+export async function endUnstartedWorkIn(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+): Promise<void> {
   await tx.$executeRaw`
     UPDATE "goal_actions" SET "state" = 'invalidated'
     WHERE "goalId" = ${goalId} AND "state" IN ('pending', 'approved')`;
@@ -154,12 +158,14 @@ export async function controlGoalIn(
       receipt = { phase: "paused", revision: command.expectedRevision + 1n };
     } else {
       if (goal.phase !== "paused") throw new InvalidTransitionError(goal.phase, command.op);
-      // An action still being sent or of unknown outcome may already have taken effect. The
-      // goal's actions hold that outcome: an ExternalEffect is reached only through its action.
+      // Both independent outbound attempts and actions may still take effect.
       const [unsettled] = await write(
-        () => tx.$queryRaw<Array<{ actionId: string }>>`
-        SELECT "actionId" FROM "goal_actions"
-        WHERE "goalId" = ${command.goalId} AND "state" IN ('sending', 'uncertain')
+        () => tx.$queryRaw<Array<{ pending: number }>>`
+        SELECT 1 AS pending FROM goal_actions
+        WHERE "goalId" = ${command.goalId} AND state IN ('sending', 'uncertain')
+        UNION ALL
+        SELECT 1 FROM goal_outbox
+        WHERE "goalId" = ${command.goalId} AND channel='external' AND state IN ('sending','uncertain')
         LIMIT 1
       `,
       );
@@ -184,6 +190,7 @@ export async function controlGoalIn(
       data: { generation: { increment: 1n }, grantEpoch: { increment: 1n } },
     });
   await write(raise);
+  await write(() => cancelOpenGoalRunIn(tx, command.goalId));
   if (command.op === "stop") {
     await write(() => endUnstartedWorkIn(tx, command.goalId));
     return { receipt: decision };

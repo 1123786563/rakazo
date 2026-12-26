@@ -50,6 +50,9 @@ const IN_SPACES = `"spaceId" = ANY($1)`;
 const OWN = `"userId" = ANY($2)`;
 const bySpace = { space: IN_SPACES } as const;
 const byUser = { user: OWN } as const;
+const byGoal = {
+  space: `"goalId" IN (SELECT g.id FROM goals g WHERE g."spaceId"=ANY($1))`,
+} as const;
 const SPACE_BOTS = `SELECT b.id FROM bots b WHERE b."spaceId" = ANY($1)`;
 const SPACE_THREADS = `SELECT th.id FROM threads th WHERE th."spaceId" = ANY($1)`;
 const SPACE_COMPUTERS = `SELECT c.id FROM computers c WHERE c."spaceId" = ANY($1)`;
@@ -169,6 +172,19 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
     space: `"messageId" IN (SELECT m.id FROM messages m WHERE m."threadId" IN (${SPACE_THREADS}))`,
   },
   routines: bySpace,
+  goals: bySpace,
+  goal_journal: byGoal,
+  goal_sources: byGoal,
+  goal_timers: byGoal,
+  goal_batches: byGoal,
+  goal_inbox: byGoal,
+  goal_inbox_quote_snapshots: byGoal,
+  goal_checkpoints: byGoal,
+  goal_private_drafts: byGoal,
+  goal_actions: byGoal,
+  goal_outbox: byGoal,
+  goal_budget_windows: byGoal,
+  goal_reservations: byGoal,
   routine_items: bySpace,
   external_effects: bySpace,
   native_calendar_requests: bySpace,
@@ -342,7 +358,7 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   meeting_calendar_authorizations: { skip: TRANSIENT, ...leftWith(IN_SPACES) },
   goal_delivery_attempt_bindings: {
     skip: QUEUED,
-    count: `"goalId" IN (SELECT id FROM goals WHERE ${IN_SPACES})`,
+    ...leftWith(byGoal.space),
   },
   messaging_outbound: { skip: QUEUED, ...leftWith(`"threadId" IN (${SPACE_THREADS})`) },
   messaging_delivery_receipts: { skip: TRANSIENT },

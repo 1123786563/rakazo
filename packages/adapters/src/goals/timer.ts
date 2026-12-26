@@ -9,6 +9,7 @@ import {
   isForeignKeyViolation,
   isUniqueViolation,
   lockGoalForWork,
+  withUtcDatesIn,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { createGoalBackups } from "./backup.js";
@@ -154,32 +155,36 @@ export function createGoalTimers(
 
       if (expectedVersion === "0") {
         try {
-          await tx.goalTimer.create({
-            data: {
-              goalId: timer.goalId,
-              timerId: timer.timerId,
-              version: next,
-              dueAt: dueInstant,
-              zone: timer.zone,
-              state: "armed",
-              ...authority,
-            },
-          });
+          await withUtcDatesIn(tx, () =>
+            tx.goalTimer.create({
+              data: {
+                goalId: timer.goalId,
+                timerId: timer.timerId,
+                version: next,
+                dueAt: dueInstant,
+                zone: timer.zone,
+                state: "armed",
+                ...authority,
+              },
+            }),
+          );
         } catch (error) {
           const refusal = timerRefusalOf(error);
           if (refusal) throw refusal;
           throw error;
         }
       } else {
-        const { count } = await tx.goalTimer.updateMany({
-          where: {
-            goalId: timer.goalId,
-            timerId: timer.timerId,
-            version: BigInt(expectedVersion),
-            state: "armed",
-          },
-          data: { version: next, dueAt: dueInstant, zone: timer.zone, ...authority },
-        });
+        const { count } = await withUtcDatesIn(tx, () =>
+          tx.goalTimer.updateMany({
+            where: {
+              goalId: timer.goalId,
+              timerId: timer.timerId,
+              version: BigInt(expectedVersion),
+              state: "armed",
+            },
+            data: { version: next, dueAt: dueInstant, zone: timer.zone, ...authority },
+          }),
+        );
         if (count !== 1) {
           throw new FollowUpTimerConflictError(
             "The follow-up timer is not armed at the expected generation",
@@ -255,7 +260,7 @@ export function createGoalTimers(
           snapshotVersion: bigint | null;
         }>
       >`
-        SELECT "state", "version", "dueAt", "sourceEpoch", "grantEpoch", "bindingRef", "snapshotVersion" FROM "goal_timers"
+        SELECT "state", "version", "dueAt" AT TIME ZONE 'UTC' AS "dueAt", "sourceEpoch", "grantEpoch", "bindingRef", "snapshotVersion" FROM "goal_timers"
         WHERE "goalId" = ${goalId} AND "timerId" = ${timerId} FOR UPDATE`;
       if (
         timer?.state !== "armed" ||
@@ -278,7 +283,7 @@ export function createGoalTimers(
       // A transaction can start before the deadline and acquire the timer after it.
       const [reading] = await tx.$queryRaw<
         Array<{ stamp: Date }>
-      >`SELECT clock_timestamp() AS stamp`;
+      >`SELECT clock_timestamp() AT TIME ZONE 'UTC' AS stamp`;
       const stamp = reading!.stamp;
       // A follow-up due at or past the deadline can no longer be accepted, so it is refused
       // here rather than re-armed.

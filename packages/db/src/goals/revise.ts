@@ -3,6 +3,7 @@ import type { Prisma } from "../database/client.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import { contentEncryptionOf, sealGoalDisplayTitle } from "../encryption/content-encryption.js";
+import { cancelOpenGoalRunIn } from "../runs/cancel-runs.js";
 import type { SourceMode, SourceSelection } from "./bind.js";
 import { bindSourceIn } from "./bind.js";
 import { IdempotencyConflictError, StaleRevisionError } from "./journal.js";
@@ -272,8 +273,8 @@ export async function reviseGoalIn(
     underTenant ? runAsSystemInTransaction(tx, "revise a goal", fn) : fn();
   return write(async () => {
     // Recheck the binding after waiting for the goal lock.
-    const [goal] = await tx.$queryRaw<Array<{ id: string; revision: bigint }>>`
-      SELECT "id", "revision" FROM "goals"
+    const [goal] = await tx.$queryRaw<Array<{ id: string; revision: bigint; phase: string }>>`
+      SELECT "id", "revision",phase FROM "goals"
       WHERE "id" = ${checked.goalId} AND "spaceId" = ${session.spaceId}
         AND "ownerId" = ${session.userId} AND "membershipId" = ${member.memberId}
         AND "threadId" = ${member.threadId} AND "botId" = ${member.botId}
@@ -325,13 +326,19 @@ export async function reviseGoalIn(
       });
     }
 
+    const changedWork = sourceChange || !!cancelled?.count;
+    const retired = changedWork && (await cancelOpenGoalRunIn(tx, goal.id));
     const revision = goal.revision + 1n;
     await tx.goal.update({
       where: { id: goal.id },
       data: {
         revision,
         ...(displayTitleCiphertext === undefined ? {} : { displayTitleCiphertext }),
-        ...(sourceChange || cancelled?.count ? { generation: { increment: 1n } } : {}),
+        ...(retired &&
+        ["ready", "running", "waiting_input", "waiting_resource"].includes(goal.phase)
+          ? { phase: "idle" }
+          : {}),
+        ...(changedWork ? { generation: { increment: 1n } } : {}),
         ...(sourceChange ? { grantEpoch: { increment: 1n } } : {}),
       },
     });

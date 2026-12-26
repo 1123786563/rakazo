@@ -8,7 +8,7 @@ import type { Prisma } from "@rakazo/db";
 import { asSystem, createDb, createGoalDb, LocalKeyProvider, runAsTenant } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createActivateGoal, trialCreatePort } from "./create.js";
+import { createActivateGoal, trialControlPort, trialCreatePort } from "./create.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres =
@@ -459,6 +459,82 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
       first.wake,
     );
   });
+
+  it.each(["resume", "rebind", "stop", "rollback"] as const)(
+    "keeps the original appointment and its backup consistent on %s",
+    async (mode) => {
+      const scheduledFor = new Date(Date.now() + 3_600_000);
+      const { goal, wake } = await activation().activate({ ...draft(), firstAt: scheduledFor });
+      if (!wake) throw new Error("Expected the initial appointment");
+      const { goalId, timerId } = wake;
+      const key = (generation: string) =>
+        goalJobKey({ stage: "timer", workId: `${goalId}/${timerId}`, generation }).key;
+      backupKeys.add(key("2"));
+      const register = vi.fn<(wake: FollowUpWake) => void>();
+      const failure = new Error("backup unavailable");
+      const controls = trialControlPort(
+        writer.prisma,
+        {
+          cancelIn: publisher.cancelIn.bind(publisher),
+          async enqueueIn(tx, job) {
+            await publisher.enqueueIn(tx, job);
+            if (mode === "rollback") throw failure;
+          },
+        },
+        { authorize: async () => null, register },
+      );
+      const { receipt } = await controls.command(scope, {
+        goalId,
+        expectedRevision: goal.revision,
+        commandId: randomUUID(),
+        op: mode === "stop" ? "stop" : "pause",
+      });
+      expect(await readBackup(key("1"))).toEqual([]);
+      const saved = async () =>
+        observed.goalTimer.findUniqueOrThrow({ where: { goalId_timerId: { goalId, timerId } } });
+      if (mode === "stop") {
+        expect((await saved()).state).toBe("cancelled");
+        expect(register).not.toHaveBeenCalled();
+        return;
+      }
+      if (mode === "rebind") {
+        await system.goalSource.update({
+          where: { goalId_sourceId: { goalId, sourceId: timerId } },
+          data: { epoch: { increment: 1n } },
+        });
+      }
+      const resume = {
+        goalId,
+        expectedRevision: receipt.revision,
+        commandId: randomUUID(),
+        op: "resume",
+      } as const;
+      if (mode === "rollback") {
+        await expect(controls.command(scope, resume)).rejects.toBe(failure);
+        expect(await observed.goal.findUnique({ where: { id: goalId } })).toMatchObject({
+          phase: "paused",
+          revision: receipt.revision,
+        });
+      } else {
+        await controls.command(scope, resume);
+        await controls.command(scope, resume);
+      }
+      if (mode === "resume") {
+        expect(await saved()).toMatchObject({
+          version: 2n,
+          grantEpoch: 3n,
+          sourceEpoch: 1n,
+          dueAt: scheduledFor,
+        });
+        expect(await readBackup(key("2"))).toHaveLength(1);
+        expect(register).toHaveBeenCalledExactlyOnceWith({ ...wake, version: "2" });
+      } else {
+        expect((await saved()).version).toBe(1n);
+        expect(await readBackup(key("2"))).toEqual([]);
+        expect(register).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("registers the committed trial wake and emits one member-only signal", async () => {
     const { intent, grantRef } = draft();

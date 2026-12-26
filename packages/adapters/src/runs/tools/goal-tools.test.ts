@@ -65,16 +65,46 @@ function realGateRun(
     model: "test-reviewer",
     reason: "the owner asked for it",
   }));
+  const run = {
+    id: "run-1",
+    userId: "user-1",
+    spaceId: "space-1",
+    threadId: "thread-1",
+    botId: "bot-1",
+    trigger: "user",
+  };
+  const batch = {
+    goalId: "goal-1",
+    batchId: "batch-1",
+    generation: 1n,
+    runId: run.id,
+    state: "open",
+  };
   const ctx = {
     deps: {
       prisma: {
         attempt: { count: async () => 1 },
+        run: { updateMany: renew },
         $transaction: async (work: (tx: unknown) => Promise<unknown>) =>
           work({
-            $queryRaw: async (sql: TemplateStringsArray) =>
-              sql[0]?.includes("clock_timestamp") ? [{ base: new Date(0) }] : [{ id: "run-1" }],
-            run: { updateMany: renew },
-            goalBatch: { findUnique: async () => null },
+            // Goal renewals read the locked owner, chat, batch and lease before extending them.
+            $queryRaw: async () => [
+              {
+                ...batch,
+                ...run,
+                id: run.threadId,
+                ownerId: run.userId,
+                phase: "running",
+                status: "running",
+                leaseOwner: "worker-1",
+                leaseFence: 1,
+                leaseExpiresAt: new Date(options.renew ? 60_000 : 0),
+                now: new Date(0),
+              },
+            ],
+            run: { update: renew },
+            space: { findUnique: async () => ({ deletingAt: null, pausedAt: null }) },
+            goalBatch: { findUnique: async () => batch },
           }),
         space: {
           findUniqueOrThrow: async () => ({
@@ -104,18 +134,12 @@ function realGateRun(
           },
         },
       },
+      jobs: { enqueueIn: async () => undefined },
       userDevices: { pairedSince: async () => new Date(0) },
       events: { pauseRunForInput: pause },
       autoReview: options.review ? { describe: () => ({ id: "test-reviewer" }), review } : {},
     },
-    run: {
-      id: "run-1",
-      userId: "user-1",
-      spaceId: "space-1",
-      threadId: "thread-1",
-      botId: "bot-1",
-      trigger: "user",
-    },
+    run,
     runId: "run-1",
     bot: { id: "bot-1", name: "Helper", description: "" },
     thread: { id: "thread-1" },
@@ -968,6 +992,17 @@ describe("a goal's action at the real gate", () => {
     expect(run.created).toMatchObject([{ status: "intended" }]);
     expect(run.updates).toEqual([]);
     expect(currentGoalToolScope()).toBeUndefined();
+  });
+
+  it("does not post an approval card after the goal lease expires", async () => {
+    const run = realGateRun({ auto: true, rules: [alwaysAllowSavePage], renew: false });
+    run.ctx.run.trigger = "goal";
+    Object.assign(run.ctx.deps, { resolveGoalTool: async () => ({ scope: savePageScope }) });
+    const result = await applyTool(run.ctx as never, "save_page", {}, MAIN_EXECUTION);
+    expect(result).toEqual(approvalPausedToolResult());
+    expect(run.renew).not.toHaveBeenCalled();
+    expect(run.pause).not.toHaveBeenCalled();
+    expect(run.updates).toEqual([]);
   });
 
   it("asks a person in Auto for a reserved write over a saved Always allow rule, before any claim", async () => {

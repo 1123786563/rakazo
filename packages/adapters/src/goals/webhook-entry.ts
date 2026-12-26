@@ -150,7 +150,8 @@ export function createGoalWebhookReceiver(
                 : undefined,
             async verifyIn(tx) {
               const current = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT g."id" FROM "goals" g
+            WITH locked AS MATERIALIZED (
+            SELECT g."id",g."endsAt" FROM "goals" g
             JOIN "goal_sources" s ON s."goalId"=g."id"
             JOIN "routines" r ON r."id"=s."routineId" AND r."spaceId"=g."spaceId"
               AND r."botId"=g."botId" AND r."userId"=g."ownerId"
@@ -167,7 +168,8 @@ export function createGoalWebhookReceiver(
               AND (r."memberUserId" IS NULL OR r."memberUserId"=g."ownerId")
               AND s."sourceId"=${sourceId} AND s."epoch"=${epoch} AND s."enabled"
               AND s."mode"='append' AND s."bindingRef"=${bindingRef} AND c."status"='connected'
-            FOR SHARE OF s,r,b,k,c`;
+            FOR SHARE OF s,r,b,k,c
+            ) SELECT id FROM locked WHERE "endsAt" IS NULL OR "endsAt" > (clock_timestamp() AT TIME ZONE 'UTC')`;
               if (!current.length) throw new IsolationError();
               if (subscription && binding) {
                 const latest = quoteSubscriptionFor?.(binding);

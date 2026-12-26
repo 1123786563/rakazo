@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useLatestGate } from "@rakazo/chat-ui/hooks";
 import type { GoalView } from "@rakazo/contracts";
 import type { ClientScope, PendingClientCommand } from "@rakazo/core";
+import { readGoalPages } from "@rakazo/core";
 import { goalDetailLines } from "@rakazo/i18n/goal-detail";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, Modal, Platform, ScrollView, View } from "react-native";
@@ -152,18 +153,10 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     const latest = reads.begin();
     const isCurrent = () => latest() && !signal.aborted && holdsScope(scope);
     try {
-      const items: GoalView[] = [];
-      let after: string | undefined;
-      do {
-        if (!isCurrent()) return;
-        const page = await rpc(
-          "goals/list",
-          { limit: 50, after },
-          { signal, skipSpaceAuthRecovery: true },
-        );
-        items.push(...page.items);
-        after = page.nextCursor ?? undefined;
-      } while (after);
+      const { items } = await readGoalPages(
+        (input) => rpc("goals/list", input, { signal, skipSpaceAuthRecovery: true }),
+        isCurrent,
+      );
       if (isCurrent()) {
         setProjection({ server, account: Number(login), space: readSpace, items });
         select((current) => (items.some((item) => item.id === current?.goalId) ? current : null));

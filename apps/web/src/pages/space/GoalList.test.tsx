@@ -629,7 +629,11 @@ it("reads the selected authorized row and removes it when a detail refresh is de
   const first = goal(IDS[0], "Quote approval", "waiting_input");
   const second = goal(IDS[1], "Check delivery", "review");
   transport.bootstrap.mockReset().mockResolvedValue({ me, goalsEnabled: true });
-  transport.goals.list.mockReset().mockResolvedValue({ items: [first, second], nextCursor: null });
+  transport.goals.list
+    .mockReset()
+    .mockImplementation(async ({ after }) =>
+      after ? { items: [second], nextCursor: null } : { items: [first], nextCursor: "older" },
+    );
   transport.goals.get.mockReset().mockResolvedValue(second);
   const client = new QueryClient();
   await render(activity(client, "a", "s"));
@@ -639,7 +643,11 @@ it("reads the selected authorized row and removes it when a detail refresh is de
       "Check delivery Waiting for a check",
     ]),
   );
-  expect(transport.goals.list).toHaveBeenCalledOnce();
+  expect(transport.goals.list).toHaveBeenCalledTimes(2);
+  expect(transport.goals.list).toHaveBeenLastCalledWith(
+    { limit: 50, after: "older" },
+    expect.objectContaining({ context: expect.objectContaining({ expectedUserId: "a" }) }),
+  );
   expect(transport.goals.get).not.toHaveBeenCalled();
   await click(rowButtons()[1]!);
   await settled(() =>
@@ -658,7 +666,7 @@ it("reads the selected authorized row and removes it when a detail refresh is de
   } finally {
     vi.useRealTimers();
   }
-  expect(transport.goals.list).toHaveBeenCalledOnce();
+  expect(transport.goals.list).toHaveBeenCalledTimes(2);
   expect(transport.goals.get).toHaveBeenCalledOnce();
   transport.goals.get.mockRejectedValue(Object.assign(new Error("Denied"), { code: "NOT_FOUND" }));
   await act(async () => {

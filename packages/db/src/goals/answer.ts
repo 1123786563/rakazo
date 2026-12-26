@@ -6,11 +6,14 @@ import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { cancelRunsInTransaction } from "../runs/cancel-runs.js";
 import { APPROVAL_EXPIRED_RESULT } from "../threads/ask-queries.js";
 import type { appendEventInTransaction } from "../threads/events.js";
 import { changeMessageBlocks, pendingAskIn, readMessageBlocks } from "../threads/message-blocks.js";
+import { abortBatchIn } from "./abort-batch.js";
 import type { ApprovalAction } from "./approval-check.js";
 import { databaseNowIn, validateApprovalIn } from "./approval-check.js";
+import { endUnstartedWorkIn } from "./control.js";
 import { IdempotencyConflictError } from "./journal.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
@@ -172,7 +175,7 @@ async function persistAnsweredAskIn(
 
 type GoalExpiryResult =
   | { outcome: "resolved"; receipt: GoalAnswerReceipt | null; resume: null }
-  | { outcome: "expired"; receipt: GoalAnswerReceipt; resume: GoalResumeIntent };
+  | { outcome: "expired"; receipt: GoalAnswerReceipt; resume: GoalResumeIntent | null };
 
 export function bindGoalAnswerEntries(appendEvent: typeof appendEventInTransaction) {
   /** The caller prepares the Space content keys before opening T5 and consumes the resume after commit. */
@@ -234,9 +237,10 @@ async function decideGoalAnswerIn(
         generation: bigint;
         grantEpoch: bigint;
         phase: string;
+        endsAt: Date | null;
       }>
     >`
-      SELECT revision, generation, "grantEpoch", phase FROM goals
+      SELECT revision, generation, "grantEpoch", phase, "endsAt" FROM goals
       WHERE id = ${goalId} AND "spaceId" = ${spaceId} AND "ownerId" = ${userId}
         AND "membershipId" = ${memberId} AND "threadId" = ${threadId} AND "botId" = ${botId}
       FOR UPDATE
@@ -281,9 +285,14 @@ async function decideGoalAnswerIn(
     if (batch?.runId !== runId) conflict("stale");
     const runWhere = { id: runId, spaceId, threadId, botId, userId };
     const [run] = await tx.$queryRaw<
-      Array<{ status: string; leaseOwner: string | null; leaseExpiresAt: Date | null }>
+      Array<{
+        taskId: string;
+        status: string;
+        leaseOwner: string | null;
+        leaseExpiresAt: Date | null;
+      }>
     >`
-      SELECT status, "leaseOwner", "leaseExpiresAt" FROM runs
+      SELECT "taskId",status, "leaseOwner", "leaseExpiresAt" FROM runs
       WHERE id = ${runId} AND "spaceId" = ${spaceId} AND "threadId" = ${threadId}
         AND "botId" = ${botId} AND "userId" = ${userId} FOR UPDATE
     `;
@@ -320,7 +329,7 @@ async function decideGoalAnswerIn(
           goalId,
           subjectRef: actionId,
           ruleVersion: approvalVersion,
-          disposition: "ready",
+          disposition: { in: ["ready", "stopped"] },
           OR: [
             { actorKind: "member", reason: { in: ["approve", "deny"] } },
             { actorKind: "system", reason: "expired" },
@@ -386,7 +395,7 @@ async function decideGoalAnswerIn(
       `;
       decidedAt = await expiryClock();
       if (!Number.isFinite(decidedAt.getTime())) throw new TypeError("Invalid goal expiry clock.");
-      if (decidedAt.getTime() < action.expiresAt.getTime())
+      if (decidedAt < action.expiresAt && (!goal.endsAt || decidedAt < goal.endsAt))
         return { outcome: "resolved", receipt: null, resume: null };
       if (recorded) throw new IdempotencyConflictError();
     } else {
@@ -509,14 +518,36 @@ async function decideGoalAnswerIn(
       { spaceId, threadId, botId, runId },
     );
     if (!updated) conflict("stale");
-    const queued = await tx.run.updateMany({
-      where: { ...runWhere, status: "waiting_input", leaseOwner: null, leaseExpiresAt: null },
-      data: { status: "queued", wakeAt: null },
-    });
-    if (queued.count !== 1) conflict("stale");
+    const ended = !!(expiryClock && goal.endsAt && decidedAt >= goal.endsAt);
+    if (ended) {
+      // This is the exact linked run already checked under the answer locks. A deadline
+      // can resolve a card after the goal ends but cannot restart the expired delegation.
+      await abortBatchIn(tx, { goalId, batchId, runId });
+      const cancelled = await cancelRunsInTransaction(
+        tx,
+        [{ id: runId, taskId: run.taskId, spaceId, userId }],
+        decidedAt,
+      );
+      if (!cancelled.length) conflict("stale");
+      await endUnstartedWorkIn(tx, goalId);
+    } else {
+      const queued = await tx.run.updateMany({
+        where: { ...runWhere, status: "waiting_input", leaseOwner: null, leaseExpiresAt: null },
+        data: { status: "queued", wakeAt: null },
+      });
+      if (queued.count !== 1) conflict("stale");
+    }
 
     const revision = goal.revision + 1n;
-    await tx.goal.update({ where: { id: goalId }, data: { phase: "ready", revision } });
+    const phase = ended ? "stopped" : "ready";
+    await tx.goal.update({
+      where: { id: goalId },
+      data: {
+        phase,
+        revision,
+        ...(ended && { generation: { increment: 1n }, grantEpoch: { increment: 1n } }),
+      },
+    });
     await tx.goalJournal.create({
       data: {
         goalId,
@@ -524,7 +555,7 @@ async function decideGoalAnswerIn(
         revision,
         inputHash,
         actorKind: expiryClock ? "system" : "member",
-        disposition: "ready",
+        disposition: phase,
         subjectRef: actionId,
         reason: expiryClock ? "expired" : command.decision,
         ruleVersion: approvalVersion,
@@ -533,6 +564,7 @@ async function decideGoalAnswerIn(
 
     const { key, payload } = session.goalJobKey({ stage: "attempt", workId: runId, generation });
     await session.jobs.cancelIn(tx, key);
+    if (ended) return { outcome: "expired", receipt: receipt(revision), resume: null };
     await session.jobs.enqueueIn(tx, {
       name: "goal.recover",
       payload,

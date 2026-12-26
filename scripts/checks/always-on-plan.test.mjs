@@ -584,7 +584,10 @@ test("ten seats finish the dependency graph without an early claim, double assig
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
   const members = new Map([...initialMembers(), ...expansion]);
-  const schedule = simulateTeam(plan, members);
+  // Rehearse the dependencies the ledger enforces, including prerequisites added since
+  // the books were published. Check both published schedules against the original plan.
+  const active = db.plan();
+  const schedule = simulateTeam(active, members);
   assert.equal(schedule.actors.length, 10);
   assert.deepEqual(simulateTeam(plan, initialMembers()).waves, plan.waves);
   assert.equal(
@@ -592,7 +595,7 @@ test("ten seats finish the dependency graph without an early claim, double assig
     comparable(read("ten.md")),
     "Run board.mjs schedule",
   );
-  assert.equal(schedule.waves.length, plan.critical.length);
+  assert.equal(schedule.waves.length, active.critical.length);
   assert.equal(schedule.peak, 10);
   assert.equal(new Set(schedule.waves.flat().filter(Boolean)).size, plan.cards.length);
   const done = new Set();
@@ -600,7 +603,7 @@ test("ten seats finish the dependency graph without an early claim, double assig
     const snapshot = db.snapshot();
     const preview = teamPreview(snapshot);
     // Live matching may swap qualified people to free a second role for a slice.
-    // All full cards in the static schedule must still have a seat.
+    // All full cards in the rehearsal must still have a seat.
     const live = Object.values(preview.suggested).map((item) => item.id);
     assert.equal(live.length, new Set(live).size);
     assert(wave.filter(Boolean).every((id) => live.includes(id)));
@@ -614,7 +617,7 @@ test("ten seats finish the dependency graph without an early claim, double assig
     for (const [j, id] of wave.entries()) {
       if (!id) continue;
       const actor = schedule.actors[j],
-        card = plan.map.get(id);
+        card = active.map.get(id);
       assert(members.get(actor).includes(card.lane));
       assert(handoff(snapshot, actor).ready.some((entry) => entry.id === id));
       assert(!done.has(id));
@@ -635,7 +638,7 @@ test("ten seats finish the dependency graph without an early claim, double assig
     for (const [j, id] of wave.entries()) {
       if (!id) continue;
       const actor = schedule.actors[j],
-        card = plan.map.get(id),
+        card = active.map.get(id),
         run = result(card);
       const sent = db.apply({
         op: "submit",

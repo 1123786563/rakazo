@@ -924,6 +924,18 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
       expect(await queueSize()).toBe(before);
     });
 
+    it("leaves the cursor untouched when the goal ends before the source window", async () => {
+      const goal = await target("goal-ended");
+      const key = keyOf(goal);
+      await windowOf(goal, FUTURE);
+      await system.goal.update({ where: { id: goal.goalId }, data: { endsAt: new Date(0) } });
+      const result = await catchUp(replayAt(), goal.binding, "8", "9", pageOf("p1", eventOf("9")));
+      expect(result).toEqual({ code: "gap", from: 9n, to: 9n });
+      expect(await cursorOf(goal.goalId)).toBe(8n);
+      expect(await inboxOf(goal.goalId)).toEqual([]);
+      expect(await jobsByKey(key)).toEqual([]);
+    });
+
     it("keeps an expired UTC replay window closed in a non-UTC transaction", async () => {
       const goal = await target("window-zone");
       const key = keyOf(goal);
