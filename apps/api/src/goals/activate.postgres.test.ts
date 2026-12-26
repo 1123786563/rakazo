@@ -1,3 +1,5 @@
+// The arm port is a fixture for createGoalActivation().armInitialGoalIn, covered by the
+// adapter suite. Wire the real arm port here after the @rakazo/adapters root export lands.
 import { randomBytes, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { GraphileJobPublisher } from "@rakazo/adapters";
@@ -9,14 +11,13 @@ import {
   asSystem,
   createDb,
   createGoalDb,
+  isUniqueViolation,
   LocalKeyProvider,
   runAsSystemInTransaction,
   runAsTenant,
 } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createGoalActivation } from "../../../../packages/adapters/src/goals/activate.js";
-import { FollowUpWakes } from "../../../../packages/adapters/src/goals/timer.js";
 import { createActivateGoal } from "./create.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -174,20 +175,11 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     afterLookup?: (exists: boolean) => Promise<void>;
   } = {}) {
     const backupError = new Error("First backup failed after enqueue");
-    const reachedDue = vi.fn();
-    const now = () => new Date("2026-01-15T08:59:00.000Z");
-    const wakes = new FollowUpWakes({ due: reachedDue });
-    const registered = vi.spyOn(wakes, "register");
     const enqueueIn = vi.fn<GraphileJobPublisher["enqueueIn"]>(async (tx, input) => {
       if (input.replaceKey) backupKeys.add(input.replaceKey);
       await publisher.enqueueIn(tx, input);
       if (failBackup) throw backupError;
     });
-    const adapter = createGoalActivation(
-      { enqueueIn, cancelIn: publisher.cancelIn.bind(publisher) },
-      wakes,
-      now,
-    );
     const createIn = vi.fn<Parameters<typeof createActivateGoal>[0]["createIn"]>(
       async (tx, caller, intent) => {
         const old = await tx.goal.findUnique({
@@ -256,9 +248,35 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     );
     const armInitialGoalIn = vi.fn<Parameters<typeof createActivateGoal>[0]["armInitialGoalIn"]>(
       (tx, timer, dueAt) =>
-        runAsSystemInTransaction(tx, "arm the validated activation timer", () =>
-          adapter.armInitialGoalIn(tx, timer, dueAt),
-        ),
+        runAsSystemInTransaction(tx, "arm the validated activation timer", async () => {
+          try {
+            await tx.goalTimer.create({
+              data: { ...timer, version: 1n, dueAt, state: "armed" },
+            });
+          } catch (error) {
+            if (isUniqueViolation(error)) {
+              throw new ClientError("CONFLICT", "A follow-up timer already exists for this source");
+            }
+            throw error;
+          }
+          const { key, payload } = goalJobKey({
+            stage: "timer",
+            workId: `${timer.goalId}/${timer.timerId}`,
+            generation: "1",
+          });
+          await enqueueIn(tx, {
+            name: "goal.recover",
+            payload,
+            replaceKey: key,
+            availableAt: new Date(dueAt.getTime() + 30_000),
+          });
+          return {
+            goalId: timer.goalId,
+            timerId: timer.timerId,
+            version: "1",
+            scheduledFor: dueAt,
+          };
+        }),
     );
     const activateGoalIn = createActivateGoal({ createIn, recordGrantIn, armInitialGoalIn });
 
@@ -269,92 +287,63 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
 
     return {
       activate,
-      adapter,
       armInitialGoalIn,
       backupError,
       createIn,
       enqueueIn,
-      reachedDue,
       recordGrantIn,
-      registered,
-      wakes,
     };
   }
 
-  it("commits the three bindings, first instant and same-generation backup before scheduling", async () => {
+  it("commits the three bindings, first instant and same-generation backup without creating a run", async () => {
     const input = draft();
     const harness = activation();
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    vi.setSystemTime(new Date("2026-01-15T08:59:00.000Z"));
-    try {
-      const result = await harness.activate(input);
-      const timerId = [...connectionIds].sort()[0];
-      expect(result.wake).toEqual({
+    const result = await harness.activate(input);
+    const timerId = [...connectionIds].sort()[0];
+    expect(result.wake).toEqual({
+      goalId: result.goal.id,
+      timerId,
+      version: "1",
+      scheduledFor: firstAt,
+    });
+    const rows = await readActivation(input.intent.commandId);
+    expect(rows).toHaveLength(1);
+    const [goal] = rows;
+    expect(goal).toMatchObject({ id: result.goal.id, membershipId, threadId, grantEpoch: 1n });
+    expect(goal!.sources.map((source) => source.bindingRef).sort()).toEqual(
+      [...connectionIds].sort(),
+    );
+    expect(goal!.creationHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(goal!.instructionRef).not.toContain(input.intent.instruction);
+    expect(goal!.journals).toHaveLength(2);
+    expect(goal!.journals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          commandKey: input.intent.commandId,
+          inputHash: goal!.creationHash,
+        }),
+        expect.objectContaining({ subjectRef: input.grantRef }),
+      ]),
+    );
+    expect(goal!.sources.flatMap(({ timer }) => (timer ? [timer] : []))).toEqual([
+      {
         goalId: result.goal.id,
         timerId,
-        version: "1",
-        scheduledFor: firstAt,
-      });
-      expect(harness.registered).not.toHaveBeenCalled();
-      const rows = await readActivation(input.intent.commandId);
-      expect(rows).toHaveLength(1);
-      const [goal] = rows;
-      expect(goal).toMatchObject({ id: result.goal.id, membershipId, threadId, grantEpoch: 1n });
-      expect(goal!.sources.map((source) => source.bindingRef).sort()).toEqual(
-        [...connectionIds].sort(),
-      );
-      expect(goal!.creationHash).toMatch(/^[a-f0-9]{64}$/);
-      expect(goal!.instructionRef).not.toContain(input.intent.instruction);
-      expect(goal!.journals).toHaveLength(2);
-      expect(goal!.journals).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            commandKey: input.intent.commandId,
-            inputHash: goal!.creationHash,
-          }),
-          expect.objectContaining({ subjectRef: input.grantRef }),
-        ]),
-      );
-      expect(goal!.sources.flatMap(({ timer }) => (timer ? [timer] : []))).toEqual([
-        {
-          goalId: result.goal.id,
-          timerId,
-          version: 1n,
-          dueAt: firstAt,
-          zone: "UTC",
-          state: "armed",
-        },
-      ]);
-      const { key, payload } = goalJobKey({
-        stage: "timer",
-        workId: `${result.goal.id}/${timerId}`,
-        generation: "1",
-      });
-      expect(await readBackup(key)).toEqual([
-        { key, payload, runAt: backupAt, identifier: "goal.recover" },
-      ]);
-      await harness.adapter.registerGoalActivation(result.wake!, async (wake) => {
-        const timer = await observed.goalTimer.findUnique({
-          where: { goalId_timerId: { goalId: wake.goalId, timerId: wake.timerId } },
-        });
-        if (timer?.state !== "armed") return undefined;
-        return {
-          goalId: timer.goalId,
-          timerId: timer.timerId,
-          version: String(timer.version),
-          scheduledFor: timer.dueAt,
-        };
-      });
-      expect(harness.registered).toHaveBeenCalledExactlyOnceWith(result.wake);
-      await vi.advanceTimersByTimeAsync(59_999);
-      expect(harness.reachedDue).not.toHaveBeenCalled();
-      expect((await counts()).runs).toBe(0);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(harness.reachedDue).toHaveBeenCalledTimes(1);
-    } finally {
-      harness.wakes.dispose();
-      vi.useRealTimers();
-    }
+        version: 1n,
+        dueAt: firstAt,
+        zone: "UTC",
+        state: "armed",
+      },
+    ]);
+    const { key, payload } = goalJobKey({
+      stage: "timer",
+      workId: `${result.goal.id}/${timerId}`,
+      generation: "1",
+    });
+    expect(await readBackup(key)).toEqual([
+      { key, payload, runAt: backupAt, identifier: "goal.recover" },
+    ]);
+    expect((await counts()).runs).toBe(0);
   });
 
   it("rolls back the whole activation when the first backup fails after enqueue", async () => {
@@ -368,7 +357,6 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     const failedKeys = [...backupKeys].filter((key) => !previousKeys.has(key));
     expect(failedKeys).toHaveLength(1);
     expect(await readBackup(failedKeys[0]!)).toEqual([]);
-    expect(harness.registered).not.toHaveBeenCalled();
   });
 
   it("refuses activation before any write when the server withdraws read capability", async () => {
@@ -382,7 +370,6 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     expect(harness.createIn).not.toHaveBeenCalled();
     expect(harness.recordGrantIn).not.toHaveBeenCalled();
     expect(harness.armInitialGoalIn).not.toHaveBeenCalled();
-    expect(harness.registered).not.toHaveBeenCalled();
     expect(await counts()).toEqual(before);
     expect(await readActivation(input.intent.commandId)).toEqual([]);
     expect(backupKeys).toEqual(previousKeys);
