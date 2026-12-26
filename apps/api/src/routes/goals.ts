@@ -9,6 +9,8 @@ import {
 } from "@rakazo/db";
 import { markResultReadIn, publishGoalChangeIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
+import type { GoalAnswerSubmit } from "../goals/answer.js";
+import { createGoalAnswer } from "../goals/answer.js";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler } from "../goals/create.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
@@ -86,6 +88,10 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
   const goals = createGoalDb(deps.prisma).goals;
   const reads = createGoalReads(goalReadPorts(deps.prisma));
   const controls = createGoalControls(goals);
+  // oRPC advertises every contract procedure, so an absent handler would answer with a server
+  // error. Until the composition root binds C28, the procedure refuses with NOT_FOUND.
+  const goalAnswer = (deps as RouterContext["deps"] & { goalAnswer?: GoalAnswerSubmit }).goalAnswer;
+  const answer = goalAnswer && createGoalAnswer({ submit: goalAnswer });
   function allowed(spaceId: string) {
     const trial = deps.goalTrial;
     return (
@@ -101,8 +107,18 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
     if (!allowed(spaceId))
       throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
   }
+  // Closing new producers (E35) must not close answers to cards people already authorized.
+  function requireAnswerSpace(spaceId: string) {
+    if (deps.goalTrial?.spaceId !== spaceId)
+      throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
+  }
   return {
     goals: {
+      answer: authed.goals.answer.handler(({ context: { actor }, input }) => {
+        if (!answer) throw new ClientError("NOT_FOUND", "Goal answers are not available.");
+        requireAnswerSpace(actor.spaceId);
+        return answer(actor, input);
+      }),
       create: authed.goals.create.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
         const goal = await createGoalHandler(

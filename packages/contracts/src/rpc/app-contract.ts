@@ -43,6 +43,7 @@ export const appContract = {
     command: goalWriteRpc.command,
     revise: goalWriteRpc.revise,
     markRead: goalWriteRpc.markRead,
+    answer: goalWriteRpc.answer,
   },
   ...routinesRpc,
   ...artifactsRpc,
