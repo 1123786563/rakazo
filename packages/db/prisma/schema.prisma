@@ -1219,6 +1219,9 @@ model Goal {
   inbox    GoalInbox[]
   /// Budget windows of the goal, oldest first by their start.
   budgetWindows GoalBudgetWindow[]
+  /// Deliveries of the goal's results. Isolated input for the A14 and A27 test drafts only; the
+  /// formal A13 card declares this relation and the GoalOutbox model.
+  outbox   GoalOutbox[]
 
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
@@ -4674,4 +4677,35 @@ model GoalReservation {
   // goal_reservations_move_forward, which keeps what a reservation was made with and lets its
   // state move forward only, and the restrictive policy that refuses a DELETE.
   @@map("goal_reservations")
+}
+
+/// Isolated input for the A14 and A27 test drafts only, never integrated: the formal A13 card
+/// (TASK-0078) declares this model. It mirrors migration 20270322000000_goal_outbox: one delivery
+/// of one result of a goal to one recipient on one channel, staged with its generation, grant
+/// epoch and content digest; what changes afterwards is how the delivery ends.
+model GoalOutbox {
+  goalId       String
+  deliveryKey  String
+  recipientKey String
+  channel      String
+  generation   BigInt
+  grantEpoch   BigInt
+  /// Names the action a send outside the product was staged under; its composite foreign key to
+  /// goal_actions is created in SQL.
+  actionId     String?
+  bodyRef      String?
+  payloadHash  String
+  notBefore    DateTime  @db.Timestamptz(3)
+  state        String
+  attempt      BigInt    @default(0)
+  leaseUntil   DateTime? @db.Timestamptz(3)
+  receiptRef   String?
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([goalId, deliveryKey, recipientKey, channel])
+  // The partial index goal_outbox_due_idx (notBefore, goalId) WHERE state IN ('pending',
+  // 'deferred'), the CHECK constraints, the update trigger, the policies and the restrictive
+  // no-delete policy are created in SQL.
+  @@map("goal_outbox")
 }

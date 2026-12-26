@@ -71,6 +71,7 @@ const SWEEP_BATCH = 100;
 
 /** Statuses of a message waiting for a send. */
 const WAITING = ["pending", "retry"];
+const GOAL_DELIVERY_KEY_PREFIX = "goal-delivery:";
 
 /**
  * The send order every sender agrees on: rows carry explicit per-part createdAt values, and id
@@ -85,6 +86,11 @@ const SEND_ORDER: Prisma.MessagingOutboundOrderByWithRelationInput[] = [
 export type OutboundLane = { identityId: string } | { identityId: null; threadId: string };
 
 export type OutboundRow = Omit<Prisma.MessagingOutboundCreateManyInput, "createdAt">;
+
+type GoalChannelIntent = {
+  body: string;
+  sourceMessageId?: string | null;
+} & ({ kind: "dm"; identityId: string } | { kind: "group" | "team"; threadId: string });
 
 type LaneRow = {
   id: string;
@@ -211,6 +217,47 @@ export class MessagingOutboundQueue {
       await this.deps.jobs.enqueueIn(tx, messagingSendJob(id, backupAt));
     }
     return created.map(({ id }) => id);
+  }
+
+  /** Transfers an already authorized delivery to this queue in the caller's transaction. */
+  async handoffIn(
+    tx: Prisma.TransactionClient,
+    deliveryKey: string,
+    intent: GoalChannelIntent,
+  ): Promise<string> {
+    const lane: OutboundLane =
+      intent.kind === "dm"
+        ? { identityId: intent.identityId }
+        : { identityId: null, threadId: intent.threadId };
+    const idempotencyKey = GOAL_DELIVERY_KEY_PREFIX + deliveryKey;
+    const identityId = lane.identityId;
+    const threadId = lane.identityId === null ? lane.threadId : null;
+    const { body, kind, sourceMessageId = null } = intent;
+    const [created] = await this.recordIn(tx, lane, [
+      { idempotencyKey, kind, identityId, threadId, body, sourceMessageId },
+    ]);
+    if (created) return created;
+    const row = await tx.messagingOutbound.findUniqueOrThrow({
+      where: { idempotencyKey },
+      select: {
+        id: true,
+        kind: true,
+        identityId: true,
+        threadId: true,
+        body: true,
+        sourceMessageId: true,
+      },
+    });
+    if (
+      row.kind !== kind ||
+      row.identityId !== identityId ||
+      row.threadId !== threadId ||
+      row.body !== body ||
+      row.sourceMessageId !== sourceMessageId
+    ) {
+      throw new Error("Goal delivery handoff has a different destination or content");
+    }
+    return row.id;
   }
 
   /** Records rows in a transaction of their own and sends them. */
@@ -986,6 +1033,7 @@ function connectInvitePair(
 /** Outbox keys for unsolicited DMs that reply-only platforms keep inside Rakazo. */
 function isUnsolicitedDirectKey(idempotencyKey: string): boolean {
   return (
+    idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX) ||
     idempotencyKey.startsWith("routine:") ||
     idempotencyKey.startsWith("connect:") ||
     idempotencyKey.startsWith("command:connected:") ||

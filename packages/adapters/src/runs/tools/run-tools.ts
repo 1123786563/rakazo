@@ -3,6 +3,7 @@ import { BACKGROUND_HELPER_TRIGGER, toolResultTaintsRun } from "@rakazo/core";
 import { finishQueryTiming, withQueryTiming } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import {
+  createApprovedEffectReplayQueue,
   isInternalTermination,
   isTerminatingReplyResult,
 } from "../../approvals/approval-effect.js";
@@ -162,6 +163,28 @@ export async function applyTool(
   _route?: unknown,
   observer?: AgentToolExecutionObserver,
 ) {
+  return applyRunTool(ctx, name, args, executionId, observer, false);
+}
+
+/** Execute the frozen invocation of an already claimed goal action. */
+export async function applyApprovedTool(
+  ctx: RunContext,
+  name: string,
+  args: Record<string, unknown>,
+  executionId: string,
+  observer?: AgentToolExecutionObserver,
+): Promise<unknown> {
+  return applyRunTool(ctx, name, args, executionId, observer, true);
+}
+
+async function applyRunTool(
+  ctx: RunContext,
+  name: string,
+  args: Record<string, unknown>,
+  executionId: string,
+  observer: AgentToolExecutionObserver | undefined,
+  approved: boolean,
+) {
   ctx.state.toolStarted = true;
   // Resolve before approval and effect recording. A remote server is a write even
   // though asking to sign in to a catalog app only posts a card.
@@ -186,7 +209,8 @@ export async function applyTool(
     };
   }
   // Refused there: a routine with its owner's computer is never offered update_bot.
-  if (ctx.source.ownerComputerRoutine) return dispatchTool(ctx, name, args, executionId, observer);
+  if (ctx.source.ownerComputerRoutine)
+    return dispatchTool(ctx, name, args, executionId, observer, approved);
   // A bot naming itself in bot_id means its own settings. Dropping it here sends the call down
   // the own path everywhere: preparation, the stored approval, the handler and its taint check.
   if (
@@ -197,9 +221,9 @@ export async function applyTool(
     const { bot_id: _self, ...own } = args;
     args = own;
   }
-  if (name === "update_bot" && ownFieldsBesideInstructions(args).length)
+  if (!approved && name === "update_bot" && ownFieldsBesideInstructions(args).length)
     return applyOwnUpdateWithInstructions(ctx, args, executionId, observer);
-  return dispatchTool(ctx, name, args, executionId, observer);
+  return dispatchTool(ctx, name, args, executionId, observer, approved);
 }
 
 /** The other fields an own update_bot call changes along with its instructions, if it does. */
@@ -286,6 +310,7 @@ async function dispatchTool(
   args: Record<string, unknown>,
   executionId: string,
   observer: AgentToolExecutionObserver | undefined,
+  approved = false,
 ) {
   return withQueryTiming(async () => {
     const started = performance.now();
@@ -299,7 +324,7 @@ async function dispatchTool(
       last = now;
     }
     try {
-      return await dispatchTimedTool(ctx, name, args, executionId, observer, advance);
+      return await dispatchTimedTool(ctx, name, args, executionId, observer, advance, approved);
     } finally {
       advance("done");
       const queries = finishQueryTiming();
@@ -323,6 +348,7 @@ async function dispatchTimedTool(
   executionId: string,
   observer: AgentToolExecutionObserver | undefined,
   advance: (phase: string) => void,
+  approved: boolean,
 ) {
   ctx.context.signal.throwIfAborted();
   // A call turned away before its tool runs is logged by its refusal code. `target` is the
@@ -423,7 +449,11 @@ async function dispatchTimedTool(
   // Even read-only discovery and search can send their arguments to another service.
   const blocked = locationInputRefusal(ctx, args);
   if (blocked) return refuse(blocked);
-  const request = await resolveToolRequest(ctx, name, args, executionId);
+  // A goal claim owns its frozen arguments. The ordinary replay queue may name another effect.
+  const requestContext = approved
+    ? { ...ctx, tools: { ...ctx.tools, approvedReplays: createApprovedEffectReplayQueue([]) } }
+    : ctx;
+  const request = await resolveToolRequest(requestContext, name, args, executionId);
   if ("error" in request) return refuse(request);
   // A catalog call resolves to a connector tool after the checks above; one named like a local
   // tool (message_agent, cloud_agent_*, ...) would otherwise run that local handler instead.
@@ -446,13 +476,40 @@ async function dispatchTimedTool(
   }
   const refused = await prepareToolRequest(ctx, request);
   if (refused) return refuse(refused, request.name);
+  if (approved) {
+    const blocked = locationInputRefusal(ctx, [
+      request.args,
+      request.connectorCall.args,
+      request.effectRequest,
+    ]);
+    if (blocked) return refuse(blocked, request.name);
+  }
   if (await credentialProxySignUpHeld(ctx, request)) {
     request.heldForApproval = true;
     request.ignoresAllowRules = true;
   }
   noteComputerTaskStep(ctx.state.reply, request.name);
   advance("gate");
-  const gate = await gateToolCall(ctx, request, observer);
+  const gate: Awaited<ReturnType<typeof gateToolCall>> = approved
+    ? {
+        call: {
+          name: request.name,
+          args: request.args,
+          executionId,
+          observer,
+          connectorCall: request.connectorCall,
+          effectKey: executionId,
+          applied: undefined,
+          nextApprovedTool: undefined,
+          bypassApproval: false,
+          spend: request.purchase,
+          claimedEffect: false,
+          persistEffectResult: async () => true,
+          finish: async (result) => result,
+          claimOrReturn: async () => undefined,
+        },
+      }
+    : await gateToolCall(ctx, request, observer);
   if ("result" in gate) {
     advance("short_circuit");
     const ownProfile = name === "update_bot" && !argumentGiven(args.bot_id);
