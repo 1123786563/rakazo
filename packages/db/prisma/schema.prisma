@@ -175,6 +175,7 @@ model User {
   @@map("user")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  goals                      Goal[]
 }
 
 /// A row with no answers means the user skipped the survey.
@@ -1116,6 +1117,7 @@ model Space {
   @@map("spaces")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  goals                      Goal[]
 }
 
 /// Limits a Space's owners set for everyone in it. No row means none apply.
@@ -1177,6 +1179,70 @@ model SpaceMember {
   @@index([organizationId, userId])
   @@index([userId, createdAt])
   @@map("space_members")
+}
+
+/// A member's standing delegation, stored as references only. Until the owner policy lands only a
+/// system context reaches the table, and a trigger rejects a chat or membership not the owner's.
+model Goal {
+  id                String    @id
+  spaceId           String
+  ownerId           String
+  membershipId      String
+  botId             String?
+  threadId          String?
+  creationKey       String
+  creationHash      String
+  instructionRef    String
+  policyRef         String
+  endsAt            DateTime?
+  phase             String    @default("idle")
+  generation        BigInt    @default(1)
+  revision          BigInt    @default(1)
+  grantEpoch        BigInt    @default(1)
+  nextSeq           BigInt    @default(1)
+  checkpointVersion BigInt    @default(0)
+  /// Result version the owner has read. Null until the first markRead.
+  readVersion       BigInt?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  space    Space        @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  owner    User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  bot      Bot?         @relation(fields: [botId], references: [id], onDelete: SetNull)
+  thread   Thread?      @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  journals GoalJournal[]
+  /// A connection that one of them names cannot change its Space.
+  sources  GoalSource[]
+  batches  GoalBatch[]
+  /// Direct as well as through the sources: a goal delete must not depend on the order its
+  /// cascades run in.
+  inbox    GoalInbox[]
+
+  @@unique([spaceId, ownerId, creationKey])
+  @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
+  @@map("goals")
+}
+
+/// One decided command of a goal, kept as first written. A second decision under the same key
+/// is refused and no row is rewritten: a correction is a new row under a new key. The text of a
+/// command stays out; the row carries its digest and a reference.
+model GoalJournal {
+  goalId      String
+  commandKey  String
+  revision    BigInt
+  inputHash   String
+  actorKind   String
+  disposition String
+  subjectRef  String?
+  reason      String?
+  ruleVersion String?
+  createdAt   DateTime @default(now())
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@id([goalId, commandKey])
+  @@index([goalId, revision, commandKey])
+  @@map("goal_journal")
 }
 
 model Invitation {
@@ -1510,6 +1576,7 @@ model Bot {
   @@map("bots")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  goals                      Goal[]
 }
 
 model BotMember {
@@ -1629,6 +1696,7 @@ model Thread {
   runs                        Run[]
   routines                    Routine[]
   phoneCalls                  PhoneCall[]
+  goals                       Goal[]
 
   @@index([spaceId])
   @@index([spaceId, userId])
@@ -1849,6 +1917,7 @@ model Run {
   nativeCalendarRequests NativeCalendarRequest[]
   steeringMessages     SteeringMessage[]
   externalMessage      ExternalMessage?
+  batch                GoalBatch?
 
   @@unique([spaceId, clientNonce])
   @@index([status, wakeAt])
@@ -2167,6 +2236,7 @@ model Routine {
   updatedAt      DateTime  @updatedAt
   runs           Run[]
   items          RoutineItem[]
+  goalSources    GoalSource[]
 
   @@index([active, nextRunAt])
   @@index([spaceId, botId])
@@ -4360,4 +4430,152 @@ model BrowserSyncSite {
   @@unique([connectionId, siteKey])
   @@index([spaceId, connectionId])
   @@map("browser_sync_sites")
+}
+
+/// A source bound to a goal, one row per goal and source. The cursor is this goal's alone: two
+/// goals may read one connection and each keeps its own place. A routine belongs to one source at
+/// a time, and the source stays without it once the routine goes.
+model GoalSource {
+  goalId        String
+  sourceId      String
+  /// The connection this source reads. It has to lie in the Space of the goal, which a trigger
+  /// holds: a foreign key would stop the connection from being deleted while a goal names it.
+  bindingRef    String
+  /// The routine that feeds this source. One source holds a routine at a time; when the routine
+  /// is deleted the source stays without it.
+  routineId     String?   @unique
+  ruleRef       String?
+  replayUntil   DateTime?
+  /// The number of the binding this row describes. A source bound again takes the next one, so
+  /// the events of two bindings of one source never look alike.
+  epoch         BigInt    @default(1)
+  /// append | snapshot | delta
+  mode          String
+  /// How far the source has been received without a gap.
+  cursorVersion BigInt    @default(0)
+  cursorRef     String?
+  enabled       Boolean   @default(true)
+
+  goal    Goal         @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  routine Routine?     @relation(fields: [routineId], references: [id], onDelete: SetNull)
+  timer   GoalTimer?   @relation
+  inbox   GoalInbox[]  @relation
+
+  @@id([goalId, sourceId])
+  @@index([bindingRef])
+  @@map("goal_sources")
+}
+
+/// A one-off follow-up of a goal, one per goal and source: a source that holds a routine owns its
+/// next time there and takes no timer, which two triggers hold from either side. A timer goes with
+/// its source and with its goal. Arming, rescheduling, firing and cancelling belong to writers
+/// that decide the winner on version, due time and state; the table only keeps the row.
+model GoalTimer {
+  goalId  String
+  timerId String
+  /// The number of this schedule of the timer; a reschedule takes the next one.
+  version BigInt
+  /// When the timer is due, as an instant: the clock compares instants. The zone it was set in
+  /// is kept beside it, so the time can be told again the way the member wrote it.
+  dueAt   DateTime @db.Timestamptz(3)
+  zone    String
+  /// armed | fired | cancelled
+  state   String
+
+  source GoalSource @relation(fields: [goalId, timerId], references: [goalId, sourceId], onDelete: Cascade)
+
+  @@id([goalId, timerId])
+  // Partial index goal_timers_armed_due_idx (dueAt, goalId) WHERE state = 'armed' is created in SQL.
+  @@map("goal_timers")
+}
+
+model GoalBatch {
+  goalId     String
+  batchId    String
+  runId      String?  @unique
+  /// The goal generation the batch was opened in.
+  generation BigInt
+  /// open | closed | aborted
+  state      String
+
+  goal        Goal             @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  run         Run?             @relation(fields: [runId], references: [id], onDelete: SetNull)
+  inbox       GoalInbox[]      @relation
+  checkpoints GoalCheckpoint[] @relation
+
+  @@id([goalId, batchId])
+  // Partial unique index goal_batches_one_open_idx (goalId) WHERE state = 'open' is created in SQL.
+  @@map("goal_batches")
+}
+
+/// One finished step of a goal: a receipt appended under a new version and never rewritten. A
+/// correction is a new row with a later version. A checkpoint names a real batch of its own
+/// goal, and one step of a goal has one receipt, so an attempt that repeats a finished step
+/// adds nothing.
+model GoalCheckpoint {
+  goalId        String
+  version       BigInt
+  generation    BigInt
+  batchId       String
+  /// The business key of the step, with its own version: never the number of a short-lived attempt.
+  stepKey       String
+  schemaVersion Int      @default(1) @db.SmallInt
+  /// A bounded object that names the result of the step by reference; the content lives elsewhere.
+  progress      Json
+  createdAt     DateTime @default(now())
+
+  // The goal is reached through the batch: the table has no key of its own to goals.
+  batch GoalBatch @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([goalId, version])
+  @@unique([goalId, stepKey])
+  // CHECK goal_checkpoints_version_check (version > 0) and CHECK goal_checkpoints_progress_check
+  // (a JSON object of at most 16 KiB) are created in SQL, as is the trigger that refuses an UPDATE
+  // and the restrictive policy that refuses a DELETE.
+  @@map("goal_checkpoints")
+}
+
+/// One received event of a goal's source, in the order it arrived. The sequence says when an event
+/// came, never how far the source was read: the cursor lives on the source. An event is known
+/// again by its binding and its key, so one key delivered twice under one binding is kept once and
+/// the same key under the next binding is another event. An event may arrive before its batch.
+/// Its goal key is direct as well as through the source, so a goal delete does not depend on the
+/// order its cascades run in.
+model GoalInbox {
+  goalId        String
+  /// The arrival order of the event inside the goal.
+  seq           BigInt
+  sourceId      String
+  /// The number of the binding of the source the event arrived under.
+  epoch         BigInt
+  /// The goal generation when the event arrived.
+  generation    BigInt
+  /// The key the source gives the event.
+  eventKey      String
+  /// The kind of the event, as the runtime protocol names it.
+  kind          String
+  inputRef      String?
+  payloadHash   String
+  /// How far the source had been read when the event arrived; an appended stream has none.
+  sourceVersion BigInt?
+  receivedAt    DateTime @default(now()) @db.Timestamptz(3)
+  /// gap | ready | attached | applied | obsolete | held | quarantined
+  state         String
+  /// The batch the event is attached to; an attached event names a batch of its own goal.
+  batchId       String?
+
+  goal   Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  source GoalSource  @relation(fields: [goalId, sourceId], references: [goalId, sourceId], onDelete: Cascade, onUpdate: Cascade)
+  batch  GoalBatch?  @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: Cascade)
+
+  @@id([goalId, seq])
+  @@unique([goalId, sourceId, epoch, eventKey])
+  // CHECKs goal_inbox_generation_check (generation > 0), goal_inbox_eventKey_check (octet_length(eventKey)
+  // BETWEEN 1 AND 192), goal_inbox_state_check (state in its seven values) and goal_inbox_attached_check
+  // (state <> 'attached' OR batchId IS NOT NULL) are created in SQL.
+  // Partial index goal_inbox_unbound_idx (goalId, seq) WHERE state = 'ready' and partial index
+  // goal_inbox_batch_events_idx (goalId, batchId) WHERE batchId IS NOT NULL are created in SQL, as is the
+  // partial unique index goal_inbox_version_event_idx (goalId, sourceId, epoch, sourceVersion)
+  // WHERE sourceVersion IS NOT NULL AND state NOT IN ('quarantined', 'obsolete').
+  @@map("goal_inbox")
 }
