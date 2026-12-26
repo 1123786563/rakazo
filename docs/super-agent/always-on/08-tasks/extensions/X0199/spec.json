@@ -1,0 +1,38 @@
+{
+  "number": 199,
+  "module": "runtime",
+  "id": "X0199",
+  "lane": "D",
+  "title": "校验群消息候选并交给目标审批门禁",
+  "stage": "G5",
+  "mechanism": "M07",
+  "journey": "J05",
+  "costs": [15, 35, 30, 15, 10],
+  "deps": ["D17", "D15"],
+  "symbol": "gateToolCall",
+  "path": "packages/adapters/src/runs/tools/run-tool-gate.ts",
+  "line": 149,
+  "evidence": "journey",
+  "writes": [
+    "=packages/adapters/src/runs/tools/run-tool-gate.ts",
+    "+packages/adapters/src/goals/tool-proposal.ts"
+  ],
+  "test": "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts",
+  "deliver": "在小型服务端模块校验受限 post_to_group 候选，仅接受授权群及服务端 Artifact 固定版本和内容摘要。现有门禁只加最小交接。",
+  "good": "同空间授权群和服务端 Artifact 固定版本、内容摘要均经授权核对时，真实 gate 将规范请求交给审批端口一次。普通审批链路照常工作。",
+  "bad": "可变路径、版本或内容摘要错配、失权、私聊、跨空间、非 ask、原动作已拒绝或未装配端口时，目标路径没有卡、独立效果或发送。",
+  "contract": "目标群消息候选经门禁校验，再由受信装配调用目标审批交接端口",
+  "input": {
+    "tool": "post_to_group",
+    "group": "synthetic-group-1",
+    "artifactId": "synthetic-artifact-1",
+    "artifactVersion": "2",
+    "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "decision": "ask"
+  },
+  "expected": "只调用目标审批交接端口一次。没有普通 intended、普通批准卡或群消息。",
+  "method": "在 tool-proposal.ts 使用现有群授权和受权 Artifact 读取能力，核对服务端固定版本及内容摘要，再形成 D15 规范请求。由真实 gate 在普通 recordEffect 前最小挂接，保持原有行数上限。单套件对接真实 gate 并回读写入，测试端口只见证交接，C24 和 D32 验证真实 T4。",
+  "mutation": "隔离副本绕过群授权、固定版本、内容摘要或可变路径检查，或者令目标分支落入普通 recordEffect。对应反例必须失败，恢复后复跑。",
+  "limit": "拒绝可变路径，不复制附件、不外发、不另开事务写 intended，不接受模型指定生产调用号。服务端装配端口，现有 gate 保持行数合规。",
+  "existingTest": false
+}
