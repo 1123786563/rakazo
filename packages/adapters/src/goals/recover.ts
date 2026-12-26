@@ -2,7 +2,12 @@ import type { GoalJobStage, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { isTerminal } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import { runAsSystemInTransaction, withTransactionRetry } from "@rakazo/db";
+import {
+  IsolationError,
+  lockGoalForWork,
+  runAsSystemInTransaction,
+  withTransactionRetry,
+} from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
 
 export type GoalRecoveryOutcome = "rearm" | "claim" | "obsolete";
@@ -50,7 +55,16 @@ async function decideAttempt(
   `;
   if (!located) return obsolete;
 
-  // Lock order: goal, then batch, then run, all shared; recovery rewrites none of these rows.
+  // A goal whose Space takes no work, or whose member, chat or bot is gone, has no taker: the
+  // claim flow refuses it under these same locks, which come first. Its future protection
+  // stays until it falls due.
+  const chatId = await lockGoalForWork(tx, located.goalId).catch((error) => {
+    if (error instanceof IsolationError) return null;
+    throw error;
+  });
+
+  // Lock order: the goal's Space, member and chat, then goal, batch and run, all shared;
+  // recovery rewrites none of these rows.
   const [goal] = await tx.$queryRaw<GoalRow[]>`
     SELECT "phase", "generation" FROM "goals" WHERE "id" = ${located.goalId} FOR SHARE
   `;
@@ -70,9 +84,21 @@ async function decideAttempt(
   // Typed Prisma reads decode these timestamps in UTC; raw SQL would read them in the local zone.
   const run = await tx.run.findUnique({
     where: { id: workId },
-    select: { status: true, leaseExpiresAt: true, wakeAt: true },
+    select: {
+      status: true,
+      leaseExpiresAt: true,
+      wakeAt: true,
+      spaceId: true,
+      botId: true,
+      threadId: true,
+    },
   });
   if (!run) return obsolete;
+  const placed = await tx.goal.findUnique({
+    where: { id: located.goalId },
+    select: { endsAt: true, spaceId: true, botId: true, threadId: true },
+  });
+  if (!placed) return obsolete;
 
   const wakeAt = run.wakeAt?.getTime() ?? null;
   const leaseUntil = run.leaseExpiresAt?.getTime() ?? null;
@@ -81,6 +107,15 @@ async function decideAttempt(
   if (goal.phase === "stopped" || batch.state !== "open" || isTerminal(run.status)) {
     return obsolete;
   }
+  // The claim flow takes work only before the goal's grant ends and only where the goal is
+  // anchored. Past either nobody can take this work, so there is nothing left to protect.
+  if (
+    (placed.endsAt !== null && placed.endsAt.getTime() <= now) ||
+    placed.spaceId !== run.spaceId ||
+    placed.botId !== run.botId ||
+    placed.threadId !== run.threadId
+  )
+    return obsolete;
 
   if (
     run.status === "waiting_input" ||
@@ -93,14 +128,14 @@ async function decideAttempt(
 
   if (run.status === "queued") {
     if (wakeAt !== null && wakeAt > now) return { outcome: "rearm", until: new Date(wakeAt) };
-    return mayAttempt(goal.phase) ? { outcome: "claim" } : obsolete;
+    return mayAttempt(goal.phase) && chatId !== null ? { outcome: "claim" } : obsolete;
   }
 
   if (run.status === "leased" || run.status === "running") {
     // The claim flow takes only a run whose lease expiry has passed, so a lease without one has no taker.
     if (leaseUntil === null) return obsolete;
     if (leaseUntil > now) return { outcome: "rearm", until: new Date(leaseUntil) };
-    return mayAttempt(goal.phase) ? { outcome: "claim" } : obsolete;
+    return mayAttempt(goal.phase) && chatId !== null ? { outcome: "claim" } : obsolete;
   }
 
   return obsolete;
@@ -111,8 +146,9 @@ async function decideAttempt(
  * re-reads the attempt's goal, batch and run at `dbNow` in one transaction and decides what the
  * job leaves for that stage, work id and generation: `rearm` registers the next protection for
  * the same key, `claim` leaves the due work for the caller's takeover without touching the key,
- * and `obsolete` clears exactly this job's key. A waiting goal, and a lease without an expiry
- * that the claim flow cannot take, are never handed over to claim.
+ * and `obsolete` clears exactly this job's key. A waiting goal, a lease without an expiry, a
+ * goal past its grant, a run away from the goal's anchor and a goal whose Space, member, chat
+ * or bot cannot take work are never handed over to claim: the claim flow would refuse them.
  */
 export function createGoalRecovery(deps: GoalRecoveryDeps): {
   recover(

@@ -46,6 +46,7 @@ type SceneOptions = {
   generation?: bigint;
   batchGeneration?: bigint;
   batchState?: string;
+  endsAt?: Date | null;
   run?: RunOptions;
 };
 type Recovery = ReturnType<typeof createGoalRecovery>;
@@ -187,7 +188,10 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     }),
   });
 
-  async function addGoal(name: string, options: { phase?: string; generation?: bigint }) {
+  async function addGoal(
+    name: string,
+    options: { phase?: string; generation?: bigint; endsAt?: Date | null },
+  ) {
     const goalId = `recover-goal-${name}-${suffix}`;
     await system.goal.create({
       data: {
@@ -203,6 +207,7 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
         policyRef: `policy-${goalId}`,
         phase: options.phase ?? "ready",
         generation: options.generation ?? 2n,
+        endsAt: options.endsAt ?? null,
       },
     });
     return goalId;
@@ -457,6 +462,116 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
       await expectCleared(current, name);
     }
     expect(takeovers).toBe(0);
+  });
+
+  it("clears its key once the goal's grant has ended, which the claim flow refuses", async () => {
+    const ended: Array<[string, SceneOptions, Date]> = [
+      ["queued", { endsAt: T0 }, DUE],
+      ["leased", { endsAt: T0, run: WORKING }, DUE],
+      ["this-instant", { endsAt: DUE }, DUE],
+      [
+        "waiting",
+        { endsAt: T0, phase: "waiting_input", run: { ...WORKING, wakeAt: LEASE_UNTIL } },
+        EARLY,
+      ],
+    ];
+    const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+    for (const [name, options, now] of ended) {
+      const current = await prepared(`grant-ended-${name}`, options);
+      expect(await recoverAt(current.runId, "2", now), name).toBe("obsolete");
+      await expectCleared(current, name);
+      const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+      if (run.status === "queued" || run.leaseExpiresAt) {
+        expect(await claimRun(deps, run, "late-taker"), name).toBeUndefined();
+      }
+    }
+
+    // A grant still open hands due work over, and the real claimant takes it.
+    const open = await prepared("grant-open", { endsAt: new Date(Date.now() + 3_600_000) });
+    expect(await recoverAt(open.runId, "2", DUE)).toBe("claim");
+    const run = await readback.run.findUniqueOrThrow({ where: { id: open.runId } });
+    expect(await claimRun(deps, run, "taker")).toBeDefined();
+  });
+
+  it("clears its key once the run has left the goal's anchor, which the claim flow refuses", async () => {
+    const otherBotId = (
+      await system.bot.create({
+        data: { spaceId: space, userId, name: "Other planner", color: "blue" },
+        select: { id: true },
+      })
+    ).id;
+    const otherThreadId = (
+      await system.thread.create({
+        data: { spaceId: space, userId, memberBotId: otherBotId, memberUserId: userId },
+        select: { id: true },
+      })
+    ).id;
+    const otherSpace = `recover-space-other-${suffix}`;
+    await system.space.create({
+      data: { id: otherSpace, organizationId: organization, name: "Elsewhere" },
+    });
+    const moves: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+      ["bot-null", { botId: null }, {}],
+      ["thread-null", { threadId: null }, {}],
+      ["thread-moved", { threadId: otherThreadId }, {}],
+      ["bot-moved", { botId: otherBotId }, {}],
+      ["space-moved", {}, { spaceId: otherSpace }],
+    ];
+    const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+    for (const [name, goalMove, runMove] of moves) {
+      const current = await prepared(`anchor-${name}`, {});
+      await system.goal.update({ where: { id: current.goalId }, data: goalMove });
+      if (Object.keys(runMove).length) {
+        await system.run.update({ where: { id: current.runId }, data: runMove });
+      }
+      const before = await stored(current.goalId, current.runId);
+      const key = current.key;
+      expect(await recoverAt(current.runId, "2", DUE), name).toBe("obsolete");
+      expect(await rowsByKey(key), name).toEqual([]);
+      expect(await stored(current.goalId, current.runId), name).toEqual(before);
+      const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+      expect(await claimRun(deps, run, "taker"), name).toBeUndefined();
+    }
+  });
+
+  it("keeps future protection while the Space is paused and clears due work the claim flow refuses", async () => {
+    const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+    const early = await prepared("paused-space-early", { run: WORKING });
+    const due = await prepared("paused-space-due", {});
+    await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
+    try {
+      expect(await recoverAt(early.runId, "2", EARLY)).toBe("rearm");
+      expect(await rowsByKey(early.key)).toEqual([rearmedRow(early.runId, "2", LEASE_UNTIL)]);
+      expect(await recoverAt(due.runId, "2", DUE)).toBe("obsolete");
+      await expectCleared(due, "paused-space");
+      const run = await readback.run.findUniqueOrThrow({ where: { id: due.runId } });
+      expect(await claimRun(deps, run, "taker")).toBeUndefined();
+    } finally {
+      await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+    }
+  });
+
+  it("keeps future protection while the goal's chat anchor is gone and clears due work the claim flow refuses", async () => {
+    const otherBotId = (
+      await system.bot.create({
+        data: { spaceId: space, userId, name: "Another planner", color: "blue" },
+        select: { id: true },
+      })
+    ).id;
+    const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+    const early = await prepared("anchor-gone-early", { run: WORKING });
+    const due = await prepared("anchor-gone-due", {});
+    await system.thread.update({ where: { id: threadId }, data: { memberBotId: otherBotId } });
+    try {
+      expect(await recoverAt(early.runId, "2", EARLY)).toBe("rearm");
+      expect(await rowsByKey(early.key)).toEqual([rearmedRow(early.runId, "2", LEASE_UNTIL)]);
+      expect(await recoverAt(due.runId, "2", DUE)).toBe("obsolete");
+      await expectCleared(due, "anchor-gone");
+      const run = await readback.run.findUniqueOrThrow({ where: { id: due.runId } });
+      expect(await claimRun(deps, run, "taker")).toBeUndefined();
+    } finally {
+      await system.thread.update({ where: { id: threadId }, data: { memberBotId: botId } });
+    }
   });
 
   it("lets exactly one taker continue expired work and rearms the new lease", async () => {
