@@ -17,7 +17,7 @@ export interface ControlGoalCommand {
   readonly goalId: string;
   readonly commandId: string;
   readonly expectedRevision: bigint;
-  readonly op: "pause" | "resume";
+  readonly op: "pause" | "resume" | "stop";
 }
 
 /**
@@ -68,18 +68,41 @@ function inputHashOf(command: ControlGoalCommand): string {
 }
 
 /**
- * Pauses or resumes a goal in the caller's transaction: the receipt says what the command wrote,
- * and a resume that found nothing unknown hands back the one wake its caller consumes after the
- * transaction commits. The goal's row is locked before anything is read, so every check sees the
- * goal as it is when the command gets to act.
+ * Ends the work a stop leaves behind: actions waiting for an answer or approved but not yet sent
+ * are invalidated, armed timers are cancelled, and deliveries not yet dispatched are cancelled.
+ * Actions and deliveries being sent, of unknown outcome or settled, fired timers and every
+ * completed row stay as they were for reconciliation. Nothing is deleted and no ledger is touched.
+ */
+async function endUnstartedWorkIn(tx: Prisma.TransactionClient, goalId: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE "goal_actions" SET "state" = 'invalidated'
+    WHERE "goalId" = ${goalId} AND "state" IN ('pending', 'approved')`;
+  await tx.$executeRaw`
+    UPDATE "goal_timers" SET "state" = 'cancelled'
+    WHERE "goalId" = ${goalId} AND "state" = 'armed'`;
+  await tx.$executeRaw`
+    UPDATE "goal_outbox" SET "state" = 'cancelled'
+    WHERE "goalId" = ${goalId} AND "state" IN ('pending', 'deferred')`;
+}
+
+/**
+ * Pauses, resumes or stops a goal in the caller's transaction: the receipt says what the command
+ * wrote, and a resume that found nothing unknown hands back the one wake its caller consumes
+ * after the transaction commits. The goal's row is locked before anything is read, so every
+ * check sees the goal as it is when the command gets to act.
  *
  * A pause moves a goal that is neither paused nor stopped to `paused`. A resume moves a paused
  * goal to `idle` and hands back a wake naming the new generation; when one of the goal's actions
  * is still being sent or its outcome is unknown, the resume stops the goal in `review` instead,
- * names that reason and hands back no wake. A stopped goal refuses either command with
- * `invalid_transition`, and a goal that is not paused refuses a resume the same way. Each applied
- * command raises the generation and grant epoch by one, so work and approvals that entered under
- * the old generation no longer match; the wake names the generation the resume raised.
+ * names that reason and hands back no wake. A stop moves a goal that has not stopped to
+ * `stopped` from any phase: with the raise it invalidates unanswered or approved-but-unsent
+ * actions, cancels armed timers and cancels deliveries not yet dispatched, while actions and
+ * deliveries being sent, of unknown outcome or settled, fired timers and every completed row
+ * stay as they were. A stopped goal refuses a pause, resume or stop with `invalid_transition`,
+ * and a goal that is not paused refuses a resume the same way. Each applied command raises the
+ * generation and grant epoch by one, so work and approvals that entered under the old generation
+ * no longer match; the wake names the generation the resume raised. Only a resume hands back a
+ * wake or a review reason; a pause or a stop hands back its receipt alone.
  *
  * The command's receipt is recorded once per command key. A key recorded before returns its
  * first receipt and changes nothing, whatever the goal has reached since, and neither a replay
@@ -98,9 +121,9 @@ export async function controlGoalIn(
   scope: GoalSession,
   command: ControlGoalCommand,
 ): Promise<ControlResult> {
-  // An operation this function does not know is malformed input, never taken for a resume.
-  if (command.op !== "pause" && command.op !== "resume")
-    throw new TypeError("A control command is a pause or a resume.");
+  // An operation this function does not know is malformed input, never taken for another one.
+  if (command.op !== "pause" && command.op !== "resume" && command.op !== "stop")
+    throw new TypeError("A control command is a pause, a resume or a stop.");
   const underTenant = currentDbContext()?.kind === "tenant";
   if (underTenant) await requireGoalScope(tx, scope, command.goalId);
   // The request role may read a goal but not change it. The lock and the writes run as the
@@ -122,7 +145,10 @@ export async function controlGoalIn(
   let review: ControlResult["review"];
   if (!recorded) {
     if (command.expectedRevision !== goal.revision) throw new StaleRevisionError();
-    if (command.op === "pause") {
+    if (command.op === "stop") {
+      if (goal.phase === "stopped") throw new InvalidTransitionError(goal.phase, command.op);
+      receipt = { phase: "stopped", revision: command.expectedRevision + 1n };
+    } else if (command.op === "pause") {
       if (!PAUSABLE_PHASES.has(goal.phase))
         throw new InvalidTransitionError(goal.phase, command.op);
       receipt = { phase: "paused", revision: command.expectedRevision + 1n };
@@ -158,6 +184,10 @@ export async function controlGoalIn(
       data: { generation: { increment: 1n }, grantEpoch: { increment: 1n } },
     });
   await write(raise);
+  if (command.op === "stop") {
+    await write(() => endUnstartedWorkIn(tx, command.goalId));
+    return { receipt: decision };
+  }
   if (command.op === "pause") return { receipt: decision };
   if (review) return { receipt: decision, review };
   return {
