@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { threadsRpc } from "../../../../packages/contracts/src/threads/threads-rpc.ts";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { SurfaceRequest } from "../../05-contracts/surface.ts";
 import { pending } from "./decision.mjs";
 import { load } from "./wire.mjs";
 
+const api = createRequire(new URL("../../../../apps/api/package.json", import.meta.url));
+const { appContract } = await import(pathToFileURL(api.resolve("@rakazo/contracts")));
 const { next } = load();
 const { target } = next;
 const surface = {
@@ -26,7 +29,7 @@ const request = {
   clientNonce: surface.nonce,
   answer: { surface },
 };
-const existing = threadsRpc.threads.answer["~orpc"].inputSchema;
+const existing = appContract.threads.answer["~orpc"].inputSchema;
 const parsed = SurfaceRequest.parse(request);
 const db = pending(next);
 assert.equal(db.answer("owner", parsed.answer.surface).status, 200);

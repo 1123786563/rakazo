@@ -11,4 +11,4 @@ node docs/super-agent/07-experiments/dynamic/replay.mjs
 
 ## 局部输入的命名
 
-[主会话提交](../09-tasks/F/TASK-1508.md)的 ThreadSubmission 取当前线程、clientNonce 和用户输入，附件使用原有引用类型。与各端本地存储的草稿分开。[分支归并](../09-tasks/B/TASK-1129.md)的 VerifiedSource 取通过边界检查的来源引用、日期、观察时间与摘要。子运行的完整回传先通过 ChildResult 校验，不能将原回传直接当成已核验事实。
+[主会话提交](../09-tasks/D08/TASK-1508.md)的 ThreadSubmission 取当前线程、clientNonce 和用户输入，附件使用原有引用类型。与各端本地存储的草稿分开。[分支归并](../09-tasks/D04/TASK-1129.md)的 VerifiedSource 取通过边界检查的来源引用、日期、观察时间与摘要。子运行的完整回传先通过 ChildResult 校验，不能将原回传直接当成已核验事实。

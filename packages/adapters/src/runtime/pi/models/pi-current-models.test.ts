@@ -6,7 +6,7 @@ import { listPiCatalog } from "./pi-models.js";
 
 describe("current model compatibility", () => {
   it.each([
-    ["openai", "openai-responses", 1_050_000],
+    ["openai", "openai-responses", 272_000],
     ["openai-codex", "openai-codex-responses", 272_000],
   ] as const)("offers GPT-6.3 Astra through %s", (provider, api, contextWindow) => {
     const id = "gpt-6.3-astra";
@@ -16,7 +16,10 @@ describe("current model compatibility", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       images: true,
-      thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
+      thinkingLevels:
+        provider === "openai-codex"
+          ? ["minimal", "low", "medium", "high", "xhigh", "max"]
+          : ["low", "medium", "high", "xhigh", "max"],
       recommended: false,
     });
     const models = modelsForRequest({ model: { provider, id } }, provider);
@@ -44,7 +47,7 @@ describe("current model compatibility", () => {
       "Claude Sonnet 5.6",
       { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
     ],
-  ] as const)("offers %s through anthropic ahead of Pi's catalog", (id, name, cost) => {
+  ] as const)("offers %s through anthropic", (id, name, cost) => {
     const provider = "anthropic";
     const entries = listPiCatalog().filter(
       (entry) => entry.provider === provider && entry.id === id,
@@ -82,7 +85,7 @@ describe("current model compatibility", () => {
       "Mistral 5 Flash",
       { input: 0.21, output: 0.6, cacheRead: 0.025, cacheWrite: 0 },
     ],
-  ] as const)("offers %s through mistral ahead of Pi's catalog", (id, name, cost) => {
+  ] as const)("offers %s through mistral", (id, name, cost) => {
     const provider = "mistral";
     const entries = listPiCatalog().filter(
       (entry) => entry.provider === provider && entry.id === id,
@@ -141,37 +144,34 @@ describe("current model compatibility", () => {
       65_536,
       { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 0 },
     ],
-  ] as const)(
-    "offers %s/%s ahead of Pi's catalog",
-    (provider, id, name, api, thinkingLevels, maxTokens, cost) => {
-      const entries = listPiCatalog().filter(
-        (entry) => entry.provider === provider && entry.id === id,
-      );
-      expect(entries).toHaveLength(1);
-      expect(entries[0]).toMatchObject({
-        label: name,
-        images: true,
-        reasoning: true,
-        thinkingLevels,
-        contextWindow: 1_048_576,
-        maxTokens,
-        recommended: false,
-      });
-      const model = modelsForRequest({ model: { provider, id } }, provider).getModel(provider, id);
-      expect(model).toMatchObject({
-        id,
-        name,
-        api,
-        provider,
-        reasoning: true,
-        contextWindow: 1_048_576,
-        maxTokens,
-        cost,
-      });
-      expect(model?.input).toContain("image");
-      expect(getSupportedThinkingLevels(model!)).toEqual(thinkingLevels);
-    },
-  );
+  ] as const)("offers %s/%s", (provider, id, name, api, thinkingLevels, maxTokens, cost) => {
+    const entries = listPiCatalog().filter(
+      (entry) => entry.provider === provider && entry.id === id,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      label: name,
+      images: true,
+      reasoning: true,
+      thinkingLevels,
+      contextWindow: 1_048_576,
+      maxTokens,
+      recommended: false,
+    });
+    const model = modelsForRequest({ model: { provider, id } }, provider).getModel(provider, id);
+    expect(model).toMatchObject({
+      id,
+      name,
+      api,
+      provider,
+      reasoning: true,
+      contextWindow: 1_048_576,
+      maxTokens,
+      cost,
+    });
+    expect(model?.input).toContain("image");
+    expect(getSupportedThinkingLevels(model!)).toEqual(thinkingLevels);
+  });
 
   it("disables strict tools for Bedrock Haiku in India", () => {
     const provider = "amazon-bedrock";

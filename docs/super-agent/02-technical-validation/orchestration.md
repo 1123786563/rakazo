@@ -15,7 +15,7 @@
 | Handoff          | 每个读者从[任务行](../07-experiments/alternatives/ledger.mjs)接过当前所有者与代数。旧持有者重复交接返回零行 | 乙保留当前持有权完成重试，最后由丙交还父级                                                              | 需要明确责任移交时可用。三份独立资料没有互相等待的必要             |
 | 动态 DAG         | [依赖图](../07-experiments/alternatives/dag.mjs)计算就绪集合，一轮并发发起三次读取                          | 新建 `retry/B`，把它加入汇合的前置，重新算层。甲、丙的事实保留                                          | 有明确依赖和验证器时采用。对应运行时 C                             |
 | 持久 Workflow    | [Mastra](../07-experiments/alternatives/workflow.mjs)并行读取，汇合后把复核步骤持久化并等待 `resume`        | 由 SDK 仅重试乙。正常路径另有一次暂停和恢复                                                             | 需要跨进程等待的局部流程可用。此处复核信号由试验提供，未接产品审批 |
-| 混合编排         | Mastra Workflow 派发和汇合，Pi 读，Rakazo 按已提交事实决定交付                                              | [步骤重试](../07-experiments/alternatives/workflow.mjs)重新进入乙的 Pi 循环。持久业务行只接受当前代结果 | 作为企业流程兼容对照，首版按 D 执行                     |
+| 混合编排         | Mastra Workflow 派发和汇合，Pi 读，Rakazo 按已提交事实决定交付                                              | [步骤重试](../07-experiments/alternatives/workflow.mjs)重新进入乙的 Pi 循环。持久业务行只接受当前代结果 | 作为企业流程兼容对照，首版按 D 执行                                |
 
 六个名称描述控制逻辑。Supervisor 是基于受限选择的循环，Handoff 是本地所有权交接。没有调用同名厂商网络服务。动态 DAG 与 C、混合与 B 复用同一实现，复跑标签不算新增方案。动态 DAG 此处按层等待，未证明能对任意长链做到最早派发。
 

@@ -1,41 +1,134 @@
-// Explicit offline slices. Original deps and card hashes still govern integration and acceptance.
-const slices = new Map([
-  ["D27", [["D03"], "在 D03 的真实检索入口跑固定样本和过滤顺序反例。D04 接入后复验授权上下文。"]],
-  [
-    "B35",
-    [["B29"], "同包调用通知决策和评分函数，按普通与紧急样本对照。B34 负责真实回执，禁止外发。"],
-  ],
-  ["C29", [["C05"], "只做结构化故障分类与备份意图的离线测试。C17 接入后复验接管，不启动作业。"]],
-  [
-    "C31",
-    [["E05"], "按已有 GoalView 投影成果、权限和费用，不构造数据库接口。D25 接入后核实真实费用。"],
-  ],
-  ["D21", [["D13"], "只做同键恢复决策与过期反例，不发请求。D20 接入后复验实际派发与核权。"]],
-  [
-    "D15",
-    [["D13"], "只做冻结输入的安全预览、敏感字段过滤和摘要测试。D14 接入后核实同一冻结请求。"],
-  ],
-  [
-    "D12",
-    [["D06"], "只判定预算等待原因和已授权窗口的恢复意图，不注册时钟。D11 接入后验证调用和计时。"],
-  ],
-]);
+import { isDeepStrictEqual } from "node:util";
+import { hash } from "./plan.mjs";
+
+// Existing transaction entry points can move early only on these reviewed source revisions.
+const existingTransactions = {
+  C25: ["packages/db/src/threads/thread-ask.ts", "goal-answer-legacy", ["C23", "A10", "A16"]],
+  B15: ["packages/adapters/src/runs/assembly/run-routines.ts", "goal-routine", ["B10", "B08"]],
+  D24: ["apps/api/src/routes/devices.ts", "goal-device", ["D23", "A10", "A15"]],
+};
+
+// Original dependencies and card hashes still govern integration and acceptance.
 
 export function preparation(plan, c) {
-  const entry = slices.get(c.id);
-  if (!entry || c.pg || c.existingTest || c.regression || c.extension) return;
-  const [needs, scope] = entry;
+  const entry = plan.preparations.get(c.id);
+  if (!entry || c.regression || c.extension) return;
+  const { needs, scope, kind } = entry;
+  const postgresModule = kind === "postgres-module";
+  const receipt = kind === "receipt";
+  const attempt = kind === "attempt";
+  if (Boolean(c.existingTest) !== receipt) return;
+  if (Boolean(c.pg) !== (kind === "migration" || postgresModule || attempt)) return;
   if (!needs.every((key) => plan.ancestors.get(c.id).has(key))) return;
-  if (
-    !c.scope.every((s) => s.add) ||
-    !c.files.every(
-      (file) =>
-        file.startsWith("packages/") &&
-        plan.writes.get(file).every((key) => key === c.id || plan.ancestors.get(key).has(c.id)),
+  const transaction = postgresModule && existingTransactions[c.id];
+  const selected = receipt || attempt || transaction ? c.scope : c.scope.filter((s) => s.add);
+  if (transaction) {
+    const [file, suite, inputs] = transaction;
+    if (
+      selected.length !== 1 ||
+      selected[0].add ||
+      selected[0].file !== file ||
+      c.test !== file.replace(/[^/]+[.]ts$/, suite + ".postgres.test.ts") ||
+      !inputs.every((key) => needs.includes(key))
     )
+      return;
+  } else if (attempt) {
+    if (
+      c.id !== "C14" ||
+      selected.length !== 1 ||
+      selected[0].add ||
+      selected[0].file !== "packages/adapters/src/runs/lifecycle/run-attempt.ts" ||
+      c.test !== "packages/adapters/src/runs/lifecycle/goal-attempt.postgres.test.ts"
+    )
+      return;
+  } else if (receipt) {
+    if (c.id !== "D18" && c.id !== "B24") return;
+    const file =
+      c.id === "D18"
+        ? "packages/adapters/src/approvals/approval-effect.ts"
+        : "packages/adapters/src/messaging/messaging-delivery-status.ts";
+    if (
+      c.path !== file ||
+      selected.length !== 1 ||
+      selected[0].add ||
+      selected[0].file !== file ||
+      c.test !== file.replace(/\.ts$/, ".test.ts")
+    )
+      return;
+  } else if (kind === "migration") {
+    if (
+      selected.length !== 1 ||
+      !/^packages\/db\/prisma\/migrations\/[0-9]+_goal_[a-z_]+\/migration\.sql$/.test(
+        selected[0].file,
+      ) ||
+      !c.test.endsWith(".postgres.test.ts")
+    )
+      return;
+  } else if (kind === "module" || postgresModule) {
+    const module = postgresModule
+      ? c.test.replace(/\.postgres\.test\.ts$/, ".ts")
+      : c.test.replace(/\.test\.(tsx?)$/, ".$1");
+    if (selected.length !== 1 || selected[0].file !== module) return;
+  } else if (
+    selected.length !== c.scope.length ||
+    !c.files.every((file) => file.startsWith("packages/"))
   )
     return;
-  return { needs, scope };
+  const files = [...selected.map((s) => s.file), c.test];
+  if (
+    !files.every((file) => {
+      const writers = plan.writes.get(file);
+      if (transaction && file !== c.test) {
+        return (
+          writers?.includes(c.id) &&
+          writers.every(
+            (key) => key === c.id || needs.includes(key) || plan.ancestors.get(key)?.has(c.id),
+          )
+        );
+      }
+      if (postgresModule || receipt || attempt) return writers?.length === 1 && writers[0] === c.id;
+      return writers?.every((key) => key === c.id || plan.ancestors.get(key).has(c.id));
+    })
+  )
+    return;
+  return { needs: c.entry ? [...needs, c.entry] : needs, scope, files };
+}
+
+export const preparationHash = (slice) => slice && hash(JSON.stringify(slice));
+
+// Older claims pin only the input commits. New ones also pin the files and scope.
+export function activePreparation(plan, card, row) {
+  const slice = preparation(plan, card);
+  if (!slice) return;
+  if (row.preparationHash && row.preparationHash !== preparationHash(slice)) {
+    // Before the export was declared, the two active slices started on that
+    // exact export commit. No other old scope or file set is transferable.
+    if (
+      !card.entry ||
+      row.inputs?.[card.entry] !== row.base ||
+      row.preparationHash !== preparationHash({ ...slice, needs: slice.needs.slice(0, -1) })
+    )
+      return;
+  }
+  if (row.inputs && !isDeepStrictEqual(Object.keys(row.inputs), slice.needs)) return;
+  return slice;
+}
+
+// Every command that reads or validates a patch must agree on the exact same file set.
+export function workCard(plan, card, row) {
+  if (!row.preparing) {
+    // A retry after rejection may be a full claim even without a reviewed slice.
+    const subset = preparation(plan, card);
+    if (!row.preparedHead && (!subset || subset.files.length === card.files.length)) return card;
+    return { ...card, required: card.scope.map((s) => s.file) };
+  }
+  const slice = activePreparation(plan, card, row);
+  if (!slice) throw Error(card.id + " 预做范围已失效");
+  return {
+    ...card,
+    files: slice.files,
+    scope: card.scope.filter((s) => slice.files.includes(s.file)),
+  };
 }
 
 export function preparationInputs(plan, card) {

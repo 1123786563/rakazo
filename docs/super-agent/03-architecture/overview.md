@@ -15,7 +15,7 @@
 | K01 Main Assistant       | 当前私聊与用户指令 → 一个答复或委托 | 复用 Bot、Thread 和消息路由，增加主助手视图。用户无需配置内部角色 |
 | K02 Intent Understanding | 文本和允许的来源 → 意图及缺失字段   | 模型提案加代码核对。单独的分类服务在 EXP-04 无收益证据            |
 | K03 Goal Management      | 指令与授权 → 目标、期限、最新结果   | AO 既有在研服务，新增计划引用，禁止第二个 Goal Store              |
-| K04 Planning             | 完成条件 → 有界候选图               | Pi 提出候选，Rakazo 验证范围与图并提交                    |
+| K04 Planning             | 完成条件 → 有界候选图               | Pi 提出候选，Rakazo 验证范围与图并提交                            |
 | K05 Task Decomposition   | 计划 → 步骤、依赖与执行模式         | 合入规划模块。步骤仅在需要独立执行时关联子 Task                   |
 | K06 Orchestration        | 入站事件、就绪集合 → 批次推进       | AO 唤醒驱动，新增 DAG 归并器。单一根批次、并行受控分支            |
 | K07 Delegation           | 工作说明与权限交集 → 子结果         | 扩展既有助手转交能力。独立上下文、有限深度和回传信箱              |

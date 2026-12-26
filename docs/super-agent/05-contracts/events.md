@@ -64,10 +64,10 @@
 
 外层仍校验可见流的授权范围、eventId 与 seq。内层 profile 为 rk-report-1，按 [SurfaceScope](surface.ts) 比对。服务端要在正文宿主存在后发活动，读取器在通用消息转换前拦截专属类型，避免二次渲染。
 
-| 帧 | 数据 | 行为 |
-| --- | --- | --- |
-| ACTIVITY_SNAPSHOT | activityType 为 a2ui-surface，messageId 为 surfaceId，metadata.messageId 为所属助手行，content.a2ui_operations 为两条完整操作 | 先验证受众和模板，再替换该行唯一 report 数据块 |
-| ACTIVITY_DELTA | 同一目标且版本连续，patch 只含一条 replace /a2ui_operations | 同版同文忽略，跨版本或异文清除并回读，禁止通用路径写入 |
-| 无权、版本不支持、断线 | 无业务事件写入 | 失权清除旧范围，其他情形保留获准正文并使用原问题。拒绝恢复陈旧控件 |
+| 帧                     | 数据                                                                                                                          | 行为                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| ACTIVITY_SNAPSHOT      | activityType 为 a2ui-surface，messageId 为 surfaceId，metadata.messageId 为所属助手行，content.a2ui_operations 为两条完整操作 | 先验证受众和模板，再替换该行唯一 report 数据块                     |
+| ACTIVITY_DELTA         | 同一目标且版本连续，patch 只含一条 replace /a2ui_operations                                                                   | 同版同文忽略，跨版本或异文清除并回读，禁止通用路径写入             |
+| 无权、版本不支持、断线 | 无业务事件写入                                                                                                                | 失权清除旧范围，其他情形保留获准正文并使用原问题。拒绝恢复陈旧控件 |
 
 [完整消息样本](../07-experiments/a2ui/evidence/mobile.json)记录通过 SDK 的实际字段。样本聚焦活动层，不包含生产连接的连续序号检查。[架构和回读](../03-architecture/generative-ui.md)。

@@ -5,9 +5,10 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { PiAgentRuntime } from "../../../../packages/adapters/src/runtime/pi/pi-runtime.ts";
 import { cases, prompts } from "../handoff/partition/cases.prompt.ts";
 
+const api = createRequire(new URL("../../../../apps/api/package.json", import.meta.url));
+const { PiAgentRuntime } = await import(pathToFileURL(api.resolve("@rakazo/adapters")));
 const requireBridge = createRequire(resolve(".tmp/sa-audit/bridge/package.json"));
 const { Agent } = await import(pathToFileURL(requireBridge.resolve("@mastra/core/agent")));
 const id = "Qwen3-4B-Instruct-2507-4bit";

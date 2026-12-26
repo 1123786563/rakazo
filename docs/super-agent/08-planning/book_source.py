@@ -33,11 +33,11 @@ def view(b):
     for item in b['milestones']:
         gates.append([item['id'],item['title'],*[number(p['gates'][item['id']])for p in plans],item['journey'],' '.join(item['gates'])])
     summary=add('交付预测','Forecast','Rakazo Super Agent 的交付日期与人员预算',
-      ('交接日为 '+b['calendar']['handoff_date'] if dated else '交接日待定')+'。Day 01 为 Always-on 正式交接后的首个上海工作日。四人试点签收后开放十条开发线。',
+      ('交接日为 '+b['calendar']['handoff_date'] if dated else '交接日待定')+'。Day 01 为 Always-on 正式交接后的首个上海工作日。本表估算预算，实际领取请看 Always-on 实时台账。',
       ['范围与情形','任务数','工作日','试点签收','十线开工','MVP','完整验收','卡内工时','复核工时','集成工时','返工预留','负责人工时','总人时'],
       [29,12,12,16,16,16,16,14,14,14,14,16,15],result,dates=dates('EFGH'),amounts=list('IJKLMN'),height=32,viewport=9)
     summary['notes']=[
-      ['派发条件',f'{len(b["imports"])} 项上游工作须正式签收并纳入同一基线。只调度 {len(b["allocation"]["increment"]["slots"])} 张增量卡。{sum(len(x["cards"]) for x in b["imports"].values())} 张上游分片用于追溯，不计工时。'],
+      ['预算口径',f'{len(b["imports"])} 项上游由 Always-on 管理。预算只计 {len(b["allocation"]["increment"]["slots"])} 张增量卡。{sum(len(x["cards"]) for x in b["imports"].values())} 张上游分片用于追溯，不计工时。'],
       ['工时口径','主责时间含阅读、编码、自测、修正和提交。总人时另含独立审核、集成、返工和一名技术负责人，不含闲置等待。'],
       ['卡片位置','先在每日排期按情形和日期定位，再到逐卡时段查看预约。在任务清单查对应开发者，到 09-tasks 下同名目录阅读完整任务卡。'],
       ['发布限制','首版由 '+b['source_rules']['runtime']['planner'].capitalize()+' 提案和执行，Rakazo 负责编排。企业接口只保留契约。实机、外部授权或安全证据缺失时推迟放行。'],
@@ -47,7 +47,7 @@ def view(b):
     loadpage=add('人员负荷','Workload','十条开发线的计划负荷与等待时间','时长均为分钟。按发起者列独立审核，开发线负荷只计主责、集成和返工。独立审核与技术负责人另计。',
         ['范围与情形','开发者','卡数','派审数','主责','复核','集成','返工','计划负荷','依赖等待','签收等待','资源约束','编码余量','已清空','分工'],
         [29,13,11,12,12,12,12,12,14,14,14,14,14,13,44],loads,viewport=10,frozen=3)
-    add('每日排期','Days','交接后的每日分工','选择一个范围与情形。每个主责独立异步派审。集成与返工列仅适用于已入组人员。每天的签收预约见逐卡时段。',
+    add('每日排期','Days','交接后的每日预算分工','选择一个范围与情形。每个主责独立异步派审。集成与返工列仅适用于已入组人员。每天的签收预约见逐卡时段。',
         ['范围与情形','工作日序号','日期' if dated else '工作周','阶段',*[f'{a} / {code}'for a,code in aliases.items()],'集成窗口','返工窗口','负责人分钟','负责人安排','当日决策'],[29,12,16,18,*([17]*10),23,29,17,41,54],daily,dates=dates('D'),wrap=list('FGHIJKLMNOPQRST'),height=112,viewport=8,frozen=4)
     add('逐卡时段','Bookings','主责、独立审核和技术负责人签收','主责本人每版新开空白上下文子 Agent 异步审核。审核时间单列，不占开发者工时。空白签收时间表示无需 TL 加签。',
         ['范围与情形','工作日','任务编号','主责','开始','提交','复核开发者','审核编号','复核开始','复核结束','签收人','签收开始','签收结束','里程碑','交付动作'],
@@ -55,7 +55,7 @@ def view(b):
     for t in sorted(b['tasks'],key=lambda x:bool(x['upstream'])):
         matrix.append([t['id'],t['title'],t['owner'],t['reviewer'],t['review_slot'],t['milestone'],scope(t),t['priority'],t['estimated_minutes'],t['review_minutes'],
             t['module']+' '+b['modules'][t['module']],len(t['depends_on']),t['upstream']or None,('实施'if t['kind']=='implementation'else '验收'),t['acceptance_role'],t['test_path'],row_hash(t),t['pg_pool'],'、'.join(t['external_inputs']) or None])
-    add('任务清单','Tasks','每项交付的负责人、独立审核与数据库组','复核开发者与主责相同，由其新开空白上下文子 Agent 异步审核。D01–D05 用 PG1，D06–D10 用 PG2。每次执行独立库。映射卡只供追溯。',
+    add('任务清单','Tasks','每项交付的预算归属、独立审核与共享环境','复核开发者与主责相同，由其新开空白上下文子 Agent 异步审核。全员复用 Always-on 共享容器，每次执行独立库。映射卡只供追溯。',
         ['任务编号','任务名称','主责','复核开发者','审核编号','里程碑','范围','优先级','主责分钟','复核分钟','模块','前置数','上游编号','类别','签收人','验证文件','SHA256','数据库组','交接来源'],
         [18,65,12,17,19,13,15,13,14,14,34,12,15,12,19,83,81,14,45],matrix,wrap=['C','Q','T'],height=38,viewport=8)
     edges=[];tasks=ids(b['tasks'])
@@ -75,7 +75,7 @@ def view(b):
     for key,entry in b['imports'].items():
         consumers=[t['id'] for t in b['tasks'] if key in t['external_inputs']]
         mapped.append([key,entry['title'],entry['stage'],'、'.join(entry['dependencyCodes']) or None,
-            ' '.join(entry['cards']),len(consumers),entry['path'],entry['regression'],entry['specHash']])
+            ' '.join(entry['cards']) or '直接引用',len(consumers),entry['path'],entry['regression'],entry['specHash']])
     add('上游交接','Handoff','Always-on 原卡与下游引用','只读映射。核对全部原卡的正式 CI、签收版本和交接基线。直接引用为零的原卡仍纳入整体验收。',
         ['原卡','交付内容','阶段','原卡前置','只读分片','引用卡数','原任务路径','配套回归测试','规格摘要'],
         [13,56,12,38,49,15,77,76,81],mapped,wrap=['C','E','F','H','I'],height=48,viewport=7)

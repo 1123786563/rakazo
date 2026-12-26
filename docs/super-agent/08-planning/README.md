@@ -8,14 +8,14 @@
 
 任务和排期的唯一来源为 [backlog.json](backlog.json)。每个任务对象同时拥有责任人、读写范围、样本、命令、交付物、独立审核和验收条件。工作簿、CSV、按人分组的 Markdown、三套增量安排和场景均为派生视图。在 Excel 改格子不会回写排期。
 
-[两组数据库与异步审核](agents/README.md) · [实际审核与并发结果](../07-experiments/agents/README.md) · [派发模拟](agents/dispatch.json)。第 5 版延续原规则，负责开发者 `owner` 与复核开发者 `reviewer` 必须相同。原有审核编号移至 `review_slot`。它用于关联审核记录，不能充当实际审核者。每个版本由主责新开一名空白上下文子 Agent。主责工时与所发起的独立审核分别计量。
+[同一任务池和独立审核](agents/README.md) · [历史并发试验](../07-experiments/agents/README.md) · [统一编排、候选卡、依赖和隔离验证](unified/README.md)。
 
-## 第一批先做什么
+## 怎么使用这份计划
 
-1. 上游全部正式验收并纳入固定基线后，技术负责人锁定版本、隔离工作区、两台真实设备、模型和测试账号。复查 [所有权](team-ownership.md) 和 [风险](risks.md)。先开放 M0 的 25 张先行卡。
-2. 先行人员只领已满足前置、没有其他写者的一张。先运行卡片里的 `--fixture`，核对输入、反例和输出。实际交付时跑下面一组检查。只有读样本、历史证据或旧实现测试通过时无法签收新产品。
-3. [十个 Code Agent](agents/README.md) 各自启动一名空白上下文审核员，修正后的版本再次新开，不能复用上次审核会话。主责和其他九线继续独立工作。标为 TL 的卡另由负责人在日历所列时段签收。M0 同一构建的允许、拒绝、重启、隔离和第二台设备取件须同时成立。缺一项则冻结大规模开发。
-4. 现行排期只包括 462 张增量卡。557 张上游映射仅供追溯。交接前运行 [只读检查](handoff.md)，等待 CI 和已领取均不能算作交付。
+- 开工先看 [Always-on 台账](../always-on/plan/README.md)。本目录只有增量输入、预算视图和离线验证。候选没有领取权。接入后原生卡和事件决定实际进度、写入范围及审核版本。
+- 旧预算中的 557 份只读分片映射到 181 张原卡。X0182 直接引用上游。已去掉这些重复的任务书。新增上游工作也直接引用原卡。
+- 462 份有效输入按原生写入限制形成 464 张候选。优先核对[第一批](unified/README.md)及试点凭据。所有非试点功能的产品接线都等 TASK-3016 和正式交接。D01–D10 表示预算归属。原生匹配器可以跨组分配。
+- 表格按整批交接后再开始估算。重叠执行和拆卡增加的工时在隔离回放中单列。历史 A–J 排期仅可从 Git 复原。
 
 ## 在仓库根校验
 
@@ -26,7 +26,7 @@ export PATH=/opt/homebrew/bin:$PATH
 p=docs/super-agent/08-planning
 node "$p/agents/handoff.mjs"
 python3 -B "$p/forecast.py" --self-test
-python3 -B "$p/agents/dispatch.py"
+node "$p/unified/catalog.mjs" --check
 python3 -B "$p/verify.py" --mutations --fixtures
 node "$p/card.mjs" TASK-3005 --fixture
 node "$p/trials/try.mjs"
@@ -34,7 +34,7 @@ node docs/super-agent/05-contracts/check.mjs
 node docs/super-agent/10-acceptance/run.mjs all
 ```
 
-[校验器](verify.py) 独立构造传递依赖，逐张核对文件访问和交付测试。检查 181 个上游规格的路径并集和前置编号。按主责、独立审核、TL 放行、日检、返工逐段检查实际时间，按分钟累加，最大 480。每条实施记录须能到达集成验收，所有需求至少有一条可达的行为验收。检查三套增量日历、逐张 Markdown、全部 CSV 字段和 [工作簿](workbook_check.py)。`--mutations` 在内存故意放入循环、冲突、漏卡、计时错误和缺失证据。`--fixtures` 逐张运行样本命令。两者都不签发生产凭据。
+[校验器](verify.py) 独立构造传递依赖，逐张核对文件访问和交付测试。检查 182 个上游规格、原卡写入范围与前置编号。按主责、独立审核、TL 放行、日检、返工逐段检查实际时间，按分钟累加，最大 480。每条实施记录须能到达集成验收，所有需求至少有一条可达的行为验收。检查三套增量日历、逐张 Markdown、全部 CSV 字段和 [工作簿](workbook_check.py)。`--mutations` 在内存故意放入循环、冲突、漏卡、计时错误和缺失证据。`--fixtures` 逐张运行样本命令。两者都不签发生产凭据。
 
 ## 计划变更时
 
@@ -54,7 +54,9 @@ python3 -m venv "$out/solver"
 p=docs/super-agent/08-planning
 python3 -B "$p/planning.py" --write
 python3 -B "$p/emit.py" --write
-python3 -B "$p/agents/dispatch.py" > "$p/agents/dispatch.json"
+node "$p/unified/catalog.mjs" --map > "$p/unified/mapping.tsv"
+node "$p/unified/catalog.mjs" --edges > "$p/unified/dependencies.tsv"
+node "$p/unified/catalog.mjs" --check
 python3 -B "$p/verify.py" --mutations --data-only
 out=$(mktemp -d)
 runtime="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node"
@@ -73,17 +75,17 @@ python3 -B "$p/verify.py" --fixtures --mutations
 
 [样例类型检查](typed_examples.py)覆盖新增 96 张和改写 6 张增量卡，共 102 张，在独立临时目录以 TypeScript 严格编译参数和预期返回值。16 张场景卡使用实际的 TrialObservation 类型并独立检查完整测量值。12 张断言类卡以 JSON null 表达正常结束，调用方不消费返回值。数据库和测试装配的句柄由工厂注入。样例检查不证明产品实现已经存在。
 
-72 项变异检查包含外部 SDK 回流、错误测试入口、跨线代审、冒用开发者身份签收、错误池分组、同步等待、复用历史、字符串伪装布尔值、void 返回数据、观测字段超出允许范围、并发修改同一文件和缺失里程碑等情况。运行 `python3 -B docs/super-agent/08-planning/verify.py --fixtures --mutations` 同时检查 TypeScript、1,019 条样本读取、Markdown、CSV、Excel、依赖和日历。旧 916 卡按 `884741e882` 的上游规格回放。当前计划另行检查在研规格，包含 E09 的包出口、B10 的前置、B35 的 core 路径、全部增补卡及配套回归。
+72 项变异检查包含外部 SDK 回流、错误测试入口、跨线代审、冒用开发者身份签收、错误数据库配置、同步等待、复用历史、字符串伪装布尔值、void 返回数据、观测字段超出允许范围、并发修改同一文件和缺失里程碑等情况。运行 `python3 -B docs/super-agent/08-planning/verify.py --fixtures --mutations` 同时检查 TypeScript、1,019 条样本读取、Markdown、CSV、Excel、依赖和日历。旧 916 卡按 `884741e882` 的上游规格回放。当前计划另行检查在研规格，包含 E09 的包出口、B10 的前置、B35 的 core 路径、全部增补卡及配套回归。
 
-## Pi 路线的派发变化
+## Pi 路线的预算变化
 
 常规方案仍从正式交接后的首个上海工作日算起。原 3 张 SDK 适配卡改做服务端版本与候选边界，相关超时、对照和连接器卡一并更新。六张卡使用[专用样例](../05-contracts/proposal.ts)和当前测试路径，不复用已失效的旧卡执行器。[试点装配](../09-tasks/D03/TASK-3024.md)要求零外部规划 SDK 加载。
 
-| 常规日程 | 主责 | 交付与验证 |
-| --- | --- | --- |
-| Day 13 | D03 | [1223](../09-tasks/D03/TASK-1223.md) 冻结任务版本，[1224](../09-tasks/D03/TASK-1224.md) 丢弃失效候选 |
-| Day 15 | D03 | [1225](../09-tasks/D03/TASK-1225.md) 只发能力和引用，[1226](../09-tasks/D03/TASK-1226.md) 超时与查单 |
-| Day 16 | D03 | [1235](../09-tasks/D03/TASK-1235.md) 同条件比较两版 Pi |
-| Day 17 | D07 | [1715](../09-tasks/D07/TASK-1715.md) 连接器只读候选，父运行唯一执行 |
+| 常规日程 | 主责 | 交付与验证                                                                                           |
+| -------- | ---- | ---------------------------------------------------------------------------------------------------- |
+| Day 13   | D03  | [1223](../09-tasks/D03/TASK-1223.md) 冻结任务版本，[1224](../09-tasks/D03/TASK-1224.md) 丢弃失效候选 |
+| Day 15   | D03  | [1225](../09-tasks/D03/TASK-1225.md) 只发能力和引用，[1226](../09-tasks/D03/TASK-1226.md) 超时与查单 |
+| Day 16   | D03  | [1235](../09-tasks/D03/TASK-1235.md) 同条件比较两版 Pi                                               |
+| Day 17   | D07  | [1715](../09-tasks/D07/TASK-1715.md) 连接器只读候选，父运行唯一执行                                  |
 
-去掉 TASK-1603 到 TASK-1223 因包清单和锁文件产生的顺序要求。纳入 A2UI 后 OR-Tools 在现有约束下得到 81 段的可行解和相同的下界。完整日历还计入设备、集成、返工和观察。活动依赖 1,219 条，含追溯及交接共 2,220 条。审核、数据库组与交接条件保持原样。新增的 [X0180 交接映射](handoff.md) 只影响上游追溯和共享入口的写入顺序。
+去掉 TASK-1603 到 TASK-1223 因包清单和锁文件产生的顺序要求。纳入 A2UI 后 OR-Tools 在现有约束下得到 81 段的可行解和相同的下界。完整日历还计入设备、集成、返工和观察。活动依赖 1,219 条，含追溯及交接共 2,220 条。原有预算按历史工时对照，实际审核和用库遵循 Always-on。新增的 [X0180 交接映射](handoff.md) 只影响上游追溯和共享入口的写入顺序。

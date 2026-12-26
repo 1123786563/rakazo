@@ -5,47 +5,29 @@
     "context": "fresh",
     "role": "review",
     "access": "read-only",
-    "key": [
-      "id",
-      "revision",
-      "head"
-    ],
+    "key": ["id", "revision", "head"],
     "blocking": "dependents-and-shared-writes",
     "reuse": false
   },
   "owner_reviewers": 1019,
   "review_slots": 1019,
   "pools": {
-    "PG1": [
-      "D01",
-      "D02",
-      "D03",
-      "D04",
-      "D05"
-    ],
-    "PG2": [
-      "D06",
-      "D07",
-      "D08",
-      "D09",
-      "D10"
-    ]
+    "always-on": ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"]
   },
   "postgres_routes": {
-    "PG1": 67,
-    "PG2": 14
+    "always-on": 81
   },
   "tasks": 1019,
   "increment": 462,
   "conditional": 557,
-  "upstream": 181,
+  "upstream": 182,
   "active_edges": 1219,
   "direct_consumers": 84,
   "sources_used": 99,
   "external_edges": 132,
   "edges": 2220,
   "file_edges": 169,
-  "files": 1128,
+  "files": 1129,
   "owners": 10,
   "modules": 20,
   "mounts": 81,
@@ -61,10 +43,7 @@
     "increment-conservative": 375
   },
   "allocations": {
-    "increment": [
-      81,
-      81
-    ]
+    "increment": [81, 81]
   },
   "typed_additions": 102,
   "rejected_mutations": [
@@ -147,16 +126,16 @@
     "mode": "NOT_VERIFIED"
   },
   "derived": {
-    ".md": 1048,
+    ".md": 491,
     ".csv": 3
   },
   "csv_fields": 50,
-  "source": "3d61d4638babdaf22378443178727df77e90a0b48a5f451b2211319920318c21",
+  "source": "1cb696ca620aca2fc7e1e2b686066aa5f39d160f65c9a7d44726924ede631169",
   "xlsx": {
     "formulas": 54,
-    "checked_cells": 59834,
+    "checked_cells": 59843,
     "worksheets": 9,
-    "data_rows": 4953,
+    "data_rows": 4954,
     "filtered_tables": 8
   }
 }

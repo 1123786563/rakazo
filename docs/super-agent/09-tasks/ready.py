@@ -123,22 +123,10 @@ def check(data, result):
 
 
 if __name__ == "__main__":
-    cli = argparse.ArgumentParser()
-    cli.add_argument("--accepted", nargs="+", default=[])
-    flags = cli.add_mutually_exclusive_group()
-    flags.add_argument("--check", action="store_true")
-    flags.add_argument("--write", action="store_true")
-    opt = cli.parse_args()
+    cli = argparse.ArgumentParser(description="仅对照早期存档，当前入口见 08-planning/handoff.md")
+    cli.add_argument("--check", action="store_true", required=True)
+    cli.parse_args()
     data = json.loads(plan.FILE.read_text())
-    result = select(data, opt.accepted)
-    if opt.check or opt.write:
-        plan.need(not opt.accepted, "固定视图不接受临时签收")
-        report = check(data, result)
-        target = plan.BASE / "10-plan/ready.md"
-        content = render(data, result)
-        if opt.write:
-            target.write_text(content)
-        plan.need(target.read_text()==content, "独立开工视图有漂移")
-        print(json.dumps(report))
-    else:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+    result = select(data, [])
+    plan.compare({plan.BASE/"10-plan/ready.md":render(data,result)})
+    print(json.dumps(check(data,result)))

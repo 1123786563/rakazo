@@ -1,6 +1,10 @@
 """从唯一任务源生成中文交接文件，验证内容、先后次序、资源和覆盖。"""
 from __future__ import annotations
 import argparse
+from functools import cache
+from hashlib import sha1
+
+FROZEN = "1d0e1e05cf222567e1825ced1289dd323345a7c8"
 import collections
 from datetime import date,datetime,timedelta
 import graphlib
@@ -251,7 +255,7 @@ def sources(data,rows):
         path=ROOT/src["path"]
         if path not in cache:
             need(path.is_file(),"阅读路径不存在 "+key)
-            cache[path]=path.read_text().splitlines()
+            cache[path]=subprocess.check_output(["git","show","884741e882d84edc8deecb49c66a3de045816034:"+src["path"]],cwd=ROOT,text=True).splitlines()
         n=src["line"]-1
         need(0<=n<len(cache[path]) and src["symbol"] in cache[path][n],"符号或行号变化 "+key)
     # Replay the historical 916-card plan against its original spec set.
@@ -283,7 +287,7 @@ def sources(data,rows):
             need(all(t["mode"]=="anti" and t["test"]==raw["test"] and t["contract"]==raw["contract"] for t in group),"上游测试组越界 "+code)
         else:
             need(group[-1]["negative"]==raw["bad"] and group[-1]["positive"]==raw["good"],"上游反例变化 "+code)
-    prev={t["id"]:t["title"] for f in (DIR/"specs").glob("[A-J].json") for t in json.loads(f.read_text())}
+    prev={t["id"]:t["title"] for lane in ALL for t in json.loads(baseline("show", f"{FROZEN}:docs/super-agent/09-tasks/specs/{lane}.json"))}
     need(prev=={t["id"]:t["title"] for t in data["legacy"]},"旧卡变动")
     for row in data["milestones"]:
         path=BASE/"11-acceptance/run.mjs"
@@ -570,28 +574,26 @@ def render(data):
     sched+="\n[逐项依赖](dependencies.md) · [关键路径](critical-path.md) · [合并窗口](integration.md) · [外部条件](risks.md)\n"
     doc("10-plan/schedule.md",sched)
     return output
+@cache
+def archived_blobs():
+    raw=subprocess.check_output(["git","ls-tree","-r",FROZEN,"--","docs/super-agent"],cwd=ROOT,text=True)
+    return {line.split("\t",1)[1]:line.split()[2] for line in raw.splitlines()}
+
 def compare(output):
+    # Historical generated views live in Git. Never materialize a second set of cards.
+    blobs=archived_blobs()
     for p,s in output.items():
-        need(p.is_file() and p.read_text()==s,"Markdown 漂移 "+str(p.relative_to(ROOT)))
-    actual={p for p in DIR.glob("[A-J]/TASK-*.md")}
-    need(actual=={p for p in output if p.name.startswith("TASK-")},"卡片集合与任务源不一致")
+        raw=s.encode()
+        actual=sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+        need(blobs.get(str(p.relative_to(ROOT)))==actual,"Markdown 漂移 "+str(p.relative_to(ROOT)))
 
 def main():
-    p=argparse.ArgumentParser()
-    p.add_argument("--write",action="store_true")
+    p=argparse.ArgumentParser(description="仅重放首轮存档，禁止据此派工")
     p.add_argument("--from-json",type=Path,default=FILE)
     options=p.parse_args()
     data=json.loads(options.from_json.read_text())
-    if options.write:
-        enrich(data)
     rows=validate(data)
     output=render(data)
-    if options.write:
-        for path,s in output.items():
-            path.parent.mkdir(exist_ok=True,parents=True)
-            if not path.is_file() or path.read_text()!=s:
-                path.write_text(s)
-        FILE.write_text(json_text(data))
     compare(output)
     print(json.dumps(dict(ok=True,tasks=len(rows),increment=sum(t["scope"]==INC for t in rows.values()),
         upstreamCards=len(data["upstream"]),developers=len(data["owners"]),files=len(output),

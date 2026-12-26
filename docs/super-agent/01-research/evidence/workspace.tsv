@@ -12,7 +12,7 @@ infra/sandboxes/supervisor/package.json	@rakazo/sandbox-supervisor	0.1.0	False	a
 infra/updater/package.json	@rakazo/updater	0.1.0	True	de3206182365fe1fd0f9d80c613e9ae55a71079d0b68b61f7084b4c87a00d037	6	3	0	0	3	6
 package.json	rakazo	0.1.0	True	d9a500b56ccb894bb87f5c235e550ac46c7b6ea62eb5e34adf6bf1cc7da61077	0	14	0	0	0	14
 packages/adapter-kit/package.json	@rakazo/adapter-kit	0.1.0	False	bdb33375b07ffafb7275978c7c07d4b7e3dd174522fa496c2456ed79c59c47ff	2	2	0	0	1	3
-packages/adapters/package.json	@rakazo/adapters	0.1.0	False	ea8c403a8bf70262d42bd762e12e3c6fdaa2ae998c59be45ea931f2e8776ad55	72	9	0	0	6	75
+packages/adapters/package.json	@rakazo/adapters	0.1.0	False	aba38ed478745c960e16f7bcc7a991adeb33cb242e1999885c0e3a8d3c9e2b85	72	9	0	0	6	75
 packages/auth/package.json	@rakazo/auth	0.1.0	False	bc579ed59e6ab29a12b977cbe8744996c37dba574b14efc289b329375a072b45	18	4	0	0	6	16
 packages/chat-ui/package.json	@rakazo/chat-ui	0.1.0	False	9ce8204ad827fd5e7fa01fd62333f1aac3576f84ae60cd2bada5f96a2970a397	14	11	5	0	5	25
 packages/contracts/package.json	@rakazo/contracts	0.1.0	False	4aa46a9def27667a3ae81bc9345ff7a083d798f6fec5237b1e8c78aa825380b5	2	2	0	0	0	4

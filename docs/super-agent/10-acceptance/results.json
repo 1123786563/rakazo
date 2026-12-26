@@ -115,34 +115,18 @@
       "status": "PARTIAL",
       "evidence": {
         "stop": {
-          "began": [
-            "running",
-            "running",
-            "waiting_input"
-          ],
-          "foreign": [
-            404,
-            404
-          ],
+          "began": ["running", "running", "waiting_input"],
+          "foreign": [404, 404],
           "stop": 200,
           "repeat": 200,
           "lateApproval": 409,
-          "ended": [
-            "cancelled",
-            "cancelled",
-            "cancelled"
-          ],
+          "ended": ["cancelled", "cancelled", "cancelled"],
           "effects": 0,
           "answerableBefore": 1,
           "answerableAfter": 0,
           "pendingAfter": 1,
           "callbacks": 0,
-          "turns": [
-            "approval",
-            "helper",
-            "helper",
-            "parent"
-          ]
+          "turns": ["approval", "helper", "helper", "parent"]
         }
       },
       "facts": {

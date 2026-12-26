@@ -6,7 +6,7 @@
     "edges": 99,
     "features": 20,
     "lines": 313,
-    "local": 468,
+    "local": 469,
     "manifests": 26,
     "minutes": 20980,
     "mira": "needs_correction",
@@ -24,34 +24,13 @@
       "runtime": "Pi",
       "orchestration": "Rakazo prototype",
       "sdkResolutions": 0,
-      "plan": [
-        "A",
-        "B",
-        "C"
-      ],
-      "groups": [
-        [
-          "A",
-          "C"
-        ],
-        [
-          "B"
-        ]
-      ],
+      "plan": ["A", "B", "C"],
+      "groups": [["A", "C"], ["B"]],
       "peak": 2,
       "retries": 1,
-      "toolReads": [
-        "A",
-        "B",
-        "B",
-        "C"
-      ],
+      "toolReads": ["A", "B", "B", "C"],
       "modelCalls": 9,
-      "completed": [
-        1,
-        2,
-        3
-      ],
+      "completed": [1, 2, 3],
       "sha256": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
       "bytes": 210,
       "requests": 1,
@@ -59,14 +38,7 @@
       "state": "complete",
       "production": "NOT_VERIFIED"
     },
-    "typedCards": [
-      "1223",
-      "1224",
-      "1225",
-      "1226",
-      "1235",
-      "1715"
-    ],
+    "typedCards": ["1223", "1224", "1225", "1226", "1235", "1715"],
     "portCases": 43,
     "archivedApiRestarts": {
       "allow": {
@@ -130,12 +102,7 @@
     "artifact": {
       "bytes": 395,
       "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
-      "codes": [
-        200,
-        304,
-        404,
-        401
-      ]
+      "codes": [200, 304, 404, 401]
     },
     "joinInterruptions": 2,
     "apiInterruptions": 4,
@@ -195,7 +162,7 @@
     },
     "reviewRows": 17
   },
-  "agents": {
+  "historicalAgents": {
     "sources": 10,
     "reviews": 11,
     "revisions": 1,
@@ -215,16 +182,10 @@
       "pendingDenied": true,
       "first": {
         "A": [],
-        "B": [
-          "TASK-3004"
-        ],
+        "B": ["TASK-3004"],
         "C": [],
-        "D": [
-          "TASK-3001"
-        ],
-        "E": [
-          "TASK-3003"
-        ],
+        "D": ["TASK-3001"],
+        "E": ["TASK-3003"],
         "F": [],
         "G": [],
         "H": [],
@@ -240,6 +201,82 @@
     "independentJobs": 19,
     "product": "NOT_VERIFIED"
   },
+  "unified": {
+    "production": "NOT_IMPORTED",
+    "archived": 916,
+    "mapped": 462,
+    "upstream": 182,
+    "merged": 557,
+    "actions": {
+      "MIGRATE": 419,
+      "REBASE": 41,
+      "SPLIT": 2
+    },
+    "groups": {
+      "首批候选": 10,
+      "试点后继": 18,
+      "试点凭据": 4,
+      "交接后": 365,
+      "负责人凭据": 67
+    },
+    "candidates": 464,
+    "minutes": 19625,
+    "reviewMinutes": 6960,
+    "upstreamEdges": 413,
+    "before": 1449,
+    "after": 1076,
+    "probes": 36,
+    "rootCount": 10,
+    "privateOnly": 7,
+    "types": {
+      "阶段": 43,
+      "实现": 689,
+      "集成验收": 215,
+      "文件写入": 263,
+      "接口契约": 89,
+      "数据库结构": 5,
+      "上游交付": 99,
+      "环境或外部凭据": 51,
+      "拆分交接": 2
+    },
+    "source": "b45424e5bfd8ac3b9a7481117df51da823b9d86fa23ecb72e14693bf641eb750",
+    "edges": "3f288f9c3479a3ba3c8539ef4d39a857f546539bf20615c8c00580e5ea20ae83",
+    "inventory": {
+      "pin": "1d0e1e05cf222567e1825ced1289dd323345a7c8",
+      "counts": {
+        "研究设计与验收": 147,
+        "研究输入快照": 4,
+        "实验源码与结果": 494,
+        "历史试验": 6,
+        "决策演进": 25,
+        "预算与校验": 22,
+        "增量预算视图": 494,
+        "独立派发入口": 4,
+        "增量定义": 1,
+        "统一迁移验证": 9,
+        "治理清单": 3,
+        "首轮任务书": 916,
+        "只读分片": 557,
+        "首轮验证存档": 38,
+        "首轮排期": 18,
+        "历史分线规格": 11,
+        "保护区快照": 356
+      },
+      "original": 3089,
+      "protected": 356,
+      "active": 1240,
+      "removed": 1506,
+      "relocated": 3,
+      "bytesAtOldPaths": 8370692,
+      "duplicates": 13,
+      "unconfirmed": 44,
+      "excluded": []
+    },
+    "scenarios": 12,
+    "sensitivity": 9,
+    "reviewGuard": true,
+    "archiveReadOnly": true
+  },
   "plan": {
     "verified": {
       "review_policy": {
@@ -248,47 +285,29 @@
         "context": "fresh",
         "role": "review",
         "access": "read-only",
-        "key": [
-          "id",
-          "revision",
-          "head"
-        ],
+        "key": ["id", "revision", "head"],
         "blocking": "dependents-and-shared-writes",
         "reuse": false
       },
       "owner_reviewers": 1019,
       "review_slots": 1019,
       "pools": {
-        "PG1": [
-          "D01",
-          "D02",
-          "D03",
-          "D04",
-          "D05"
-        ],
-        "PG2": [
-          "D06",
-          "D07",
-          "D08",
-          "D09",
-          "D10"
-        ]
+        "always-on": ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"]
       },
       "postgres_routes": {
-        "PG1": 67,
-        "PG2": 14
+        "always-on": 81
       },
       "tasks": 1019,
       "increment": 462,
       "conditional": 557,
-      "upstream": 181,
+      "upstream": 182,
       "active_edges": 1219,
       "direct_consumers": 84,
       "sources_used": 99,
       "external_edges": 132,
       "edges": 2220,
       "file_edges": 169,
-      "files": 1128,
+      "files": 1129,
       "owners": 10,
       "modules": 20,
       "mounts": 81,
@@ -304,10 +323,7 @@
         "increment-conservative": 375
       },
       "allocations": {
-        "increment": [
-          81,
-          81
-        ]
+        "increment": [81, 81]
       },
       "typed_additions": 102,
       "rejected_mutations": [
@@ -390,16 +406,16 @@
         "mode": "NOT_VERIFIED"
       },
       "derived": {
-        ".md": 1048,
+        ".md": 491,
         ".csv": 3
       },
       "csv_fields": 50,
-      "source": "3d61d4638babdaf22378443178727df77e90a0b48a5f451b2211319920318c21",
+      "source": "1cb696ca620aca2fc7e1e2b686066aa5f39d160f65c9a7d44726924ede631169",
       "xlsx": {
         "formulas": 54,
-        "checked_cells": 59834,
+        "checked_cells": 59843,
         "worksheets": 9,
-        "data_rows": 4953,
+        "data_rows": 4954,
         "filtered_tables": 8
       }
     },
@@ -425,7 +441,7 @@
         "finish": "Day 38"
       }
     },
-    "workbookSha256": "a87db232f7bfc39b283a5cdbeba490d16062964d7accf3ec8e01330bc5ac9b05"
+    "workbookSha256": "e5daf5c4f58b637e305669882be0d0f801c20675f89a769e51e41ca0db472f51"
   },
   "documentation": {
     "diagrams": {
@@ -434,10 +450,10 @@
       "manifestGraphs": 1
     },
     "links": {
-      "documents": 2154,
-      "localLinks": 48714,
-      "anchors": 2489,
-      "externalReferences": 122,
+      "documents": 667,
+      "localLinks": 19288,
+      "anchors": 1047,
+      "externalReferences": 137,
       "errors": 0
     },
     "records": 76,

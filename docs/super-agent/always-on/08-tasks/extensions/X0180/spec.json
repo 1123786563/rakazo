@@ -7,34 +7,20 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    15,
-    20,
-    10,
-    10
-  ],
-  "deps": [
-    "E14"
-  ],
+  "costs": [10, 15, 20, 10, 10],
+  "deps": ["E14"],
   "symbol": "containsMeetingTranscript",
   "path": "packages/core/src/index.ts",
   "line": 2,
   "evidence": "commands",
-  "writes": [
-    "=packages/core/src/index.ts"
-  ],
+  "writes": ["=packages/core/src/index.ts"],
   "test": "packages/core/src/goals/refresh-entry.test.ts",
   "deliver": "从核心包根入口具名导出 E14 的 refreshAfterSignal 与调用所需 GoalRefresh 类型，供 E15、E16 共用。审核通过后把提交交给两端作为新基线。",
   "good": "从公开入口导入同一函数，当前空间在空闲时收到信号发起一次读取。",
   "bad": "旧登录信号不读取，导出缺失或替换为副本须被入口测试捕获。",
   "contract": "@rakazo/core → refreshAfterSignal(active,event,inFlight) → GoalRefreshAction",
   "input": {
-    "active": [
-      "server",
-      "login",
-      "space"
-    ],
+    "active": ["server", "login", "space"],
     "kind": "signal",
     "inFlight": null
   },

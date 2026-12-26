@@ -7,6 +7,8 @@ import argparse,csv,io,json,os,re,subprocess,tempfile
 from planning import BASE,HERE,ROOT,NAMES,TL,PHASE,daymap,kind,ids,compact,digest,hours,times,load
 from solve import graph,closure,write_order
 
+upstream_paths={k:v['path'] for k,v in load()['imports'].items()}
+
 def mdjoin(lines):return '\n'.join(lines).strip()+'\n'
 def csvfile(header,rows):
     out=io.StringIO()
@@ -27,6 +29,10 @@ def fence(code,lang=''):
 def jl(x):return fence(json.dumps(x,ensure_ascii=False,indent=2),'json')
 def row_hash(t):return digest(json.dumps(t,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode())
 def ref(t,root='../09-tasks/'):
+    if t['upstream']:
+        # Reference original books directly. Never regenerate a second work order.
+        folder = BASE/'09-tasks'/t['owner'] if root=='../' else HERE/'daily' if root.startswith('../../') else HERE
+        return f"[{t['id']} · AO/{t['upstream']}]({os.path.relpath(ROOT/upstream_paths[t['upstream']],folder)})"
     return f"[{t['id']}]({root}{t['owner']}/{t['id']}.md)"
 def bullets(items):return '\n'.join('- '+p for p in items)
 def scope(t):return '只读映射' if t['scope']=='upstream' else '增量'
@@ -44,14 +50,8 @@ def render_card(t,b,table):
     detail=t['time_breakdown'];state=t['preconditions']or '按已冻结的端口和本卡样本开发，依赖未就绪可先在夹具中验证。'
     codes=('、'.join(t['requirements']+t['scenarios'])or '经下游任务验收')
     actor=next(a for a,code in b['agents']['actors'].items() if code==t['owner'])
-    origin=t['upstream']
-    if origin:
-        source=b['imports'][origin]
-        notice='> **只读映射，不得领取。** '+read(source['path'],here)+' 是 Always-on '+origin+' 的原任务。下文保留拆分估算与验收依据，人员、时长和文件清单不授予写权。'
-        schedule='- 上游前置　'+('、'.join(source['dependencyCodes']) or '无')+'。以原团队台账为准。'
-    else:
-        notice='> 由 '+actor+'（'+t['owner']+'）在 [Always-on 正式交接](../../08-planning/handoff.md) 后承接。'+('先核对上游 '+ '、'.join(t['external_inputs'])+' 的交付。' if t['external_inputs'] else '')
-        schedule='- 可并行任务　增量同一时段 '+neighbors(t['parallel'])
+    notice='> [统一编排候选](../../08-planning/handoff.md)。预算归属 '+actor+'（'+t['owner']+'）。仅凭 Always-on 领取回执开工，范围与前置以获批原生卡为准。'
+    schedule='- 预算同一时段　'+neighbors(t['parallel'])
     stage=ids(b['milestones'])[t['milestone']]
     return mdjoin([
       f"# {k} — {t['title']}",'',notice,'','## 基本信息','',
@@ -60,9 +60,9 @@ def render_card(t,b,table):
       f"- 模块 `module`　{t['module']} {b['modules'][t['module']]}",
       f"- 负责开发者　{t['owner']}",
       f"- 复核开发者　{t['reviewer']}",
-      f"- 审核方式　{t['reviewer']} 每版新开一个空白上下文子 Agent [异步只读审核](../../08-planning/agents/README.md)，编号 {t['review_slot']}。禁止自行通过或转给其他开发者。",
+      f"- 审核方式　{t['reviewer']} 为预算主责，实际领取人每版新开一个空白上下文子 Agent [异步只读审核](../../08-planning/agents/README.md)，编号 {t['review_slot']}。禁止自行通过或转给其他开发者。",
       "- 签收条件　独立审核通过"+("、TL 签收" if t['acceptance_role']=='TL' else "")+"并通过 CI。",
-      f"- 数据库 `pg_pool`　{t['pg_pool']}。开发与审核使用同组独立库。无关任务继续。",
+      "- 数据库　按 Always-on 的 pgOwner 运行，每次调用创建独立临时库。",
       f"- 优先级 `priority`　{t['priority']}，范围 {scope(t)}，需求与场景 {codes}",
       f"- 预计总时长 `estimated_minutes`　{t['estimated_minutes']} 分钟，另计复核 {t['review_minutes']} 分钟",
       f"- 分钟分配 `time_breakdown`　reading {detail['reading']}，coding {detail['coding']}，testing {detail['testing']}，correction {detail['correction']}，submission {detail['submission']}",
@@ -81,7 +81,7 @@ def render_card(t,b,table):
       '在 `'+t['test_path']+'` 覆盖验收项。正例使用本卡样本，反例只改变与异常条件有关的字段。',
       '','## 本地验证命令 `verification`','',
       '在仓库根先查看输入。该命令不签收产品。',fence(t['fixture'],'sh'),
-      *(['映射卡只允许读取样本，原卡测试以 Always-on 台账为准。'] if origin else ['在本卡交付文件就位后执行。',fence('set -e\n'+'\n'.join(t['verification']),'sh')]),
+      '在本卡交付文件就位后执行。',fence('set -e\n'+'\n'.join(v+' --actor="$'+'{PG_OWNER:?请提供领取人或审核简报中的 pgOwner}"' if t['test_path'].endswith('.postgres.test.ts') and v.startswith('node docs/super-agent/08-planning/card.mjs') else v for v in t['verification']),'sh'),
       '## 预期验证结果','',t['verify_note'],'','## 验收标准 `acceptance_criteria`','',bullets(['[ ] '+v for v in t['acceptance_criteria']]),
       '','## 交付物 `deliverables`','',bullets(t['deliverables']),
       '','## 提交要求','',fence(t['commit'],'text'),'## 阻塞处理','',t['escalation'],'',
@@ -138,7 +138,7 @@ def gen_schedule(b,p):
         deliver=[r['title']+'（'+r['id']+'）' for r in (selected[:1]+selected[-1:]if len(selected)>1 else selected)]
         small.append([monday,'、'.join(dict.fromkeys(kind(d)for d in days)),len(tasks),'、'.join(gates)or '无','。'.join(deliver)or TL[days[0]['phase']]])
     return mdjoin(['# '+title(p,b),'','[汇总](../daily-schedule.md)　[完整明细 CSV](../calendar.csv)　[工作量](../workload.md)','',
-    'Day 01 是[正式交接](../handoff.md)后的首个上海工作日。AO/ 表示只读来源。表格依次列出本人编码任务。空位可提前接无冲突的独立卡。复核开发者负责派审，空白上下文子 Agent 执行审核。逐卡表列出审核编号与预计时段。所有无编号工作日只做列出的准备、设备验证、撤权测试、复测或观察。','',
+    'Day 01 是[正式交接](../handoff.md)后的首个上海工作日。AO/ 表示只读来源。表格依次列出本人编码任务。这份预算不产生领取权。复核开发者负责派审，空白上下文子 Agent 执行审核。逐卡表列出审核编号与预计时段。所有无编号工作日只做列出的准备、设备验证、撤权测试、复测或观察。','',
     '## 每周交付物','',mdt(['工作周','阶段','卡数','验收点','可核对的交付物'],small),
     '## 每日十人安排','',mdt(head,cells),
     '## 逐卡时间与验收人','',mdt(['工作日','负责人','实施时段','任务','前置','交付物','复核开发者','子 Agent 审核时段','签收'],long)])
@@ -178,12 +178,12 @@ def overview(b):
     'M0 先行小组包括 D02、D03、D04、D05。形成候选后专门验证不同设备，批准与拒绝都必须在同一版本留证。TL 拒绝或实机不可用时不得按原日历扩大并行。可以继续处理先行分支的缺口、独立阅读和样本演练。',
     '','[逐卡明细](calendar.csv)　[负载与等待](workload.md)　[文件所有权](file-ownership.md)　[关键路径](critical-path.md)　[阻塞替补](alternates.md)　[里程碑](milestones.md)　[风险与恢复](risks.md)',
     '','## 日历模型','',
-    f'{len(b["imports"])} 项上游交付映射为 {sum(len(x["cards"]) for x in b["imports"].values())} 个只读分片，保留证据和写入顺序。三个情形均只排 {len(b["allocation"]["increment"]["slots"])} 张增量卡。无移交、仅本地通过、CI 未通过或提交未纳入基线时不开放领取。',
+    f'{len(b["imports"])} 项上游交付映射为 {sum(len(x["cards"]) for x in b["imports"].values())} 个只读分片，其中 X0182 直接指向原卡。三个情形均只排 {len(b["allocation"]["increment"]["slots"])} 张增量卡。实际执行只看 Always-on 台账。试点和独立预做按[统一编排方案](unified/README.md)分批接入。',
     '','周一到周五工作。09:00–12:00、13:00–18:00 合计八小时。10 人每天排 5 到 6 个一小时段。主责在前 35 至 45 分完成阅读、实现、自测、修正、提交，提交后由本人异步启动全新审核 Agent。表中末 15 分为独立审核预算。审核一经派出，主责可继续无关卡。依赖者须等通过回执，排期保守地从下一段起算。48 项高风险任务另约 TL 在独立审核后逐卡用 15 分钟签收。人员矩阵注明日常负责时段和签收项数，逐卡表列独立预约。日历给签收预留空档。实际执行只停具体后继，其他线可按替补表前移。明确拒绝、返工或 CI 阻断都推迟对应后继。',
     '',mdt(['情形','有效时段循环','TL 准备日','双端验证日','每日返工分钟','集中返工','技术缓冲日','最终观察日'],[[o['label'],' / '.join(map(str,o['capacity'])),o['preflight'],o['devices'],o['correction'],('每 '+str(o['rework_every'])+' 个十线开发日后 1 日') if o['rework_every'] else '无',o['risk'],o['observation']]for o in b['calendar']['cases'].values()]),
     '团队假设休息日为 '+ '、'.join(b['calendar']['closed'])+'。未根据节假日调休增加周末班。等待真实授权、外部审查和缺少设备的时间不能由固定缓冲保证。这里是产能情景，未经人工样本校准的日期不带统计置信区间。',
     '','## 更新顺序','',
-    '先在 [backlog.json](backlog.json) 更改人员、依赖或估时。图变化后重新求解。正式交接后按 [交接命令](handoff.md) 展开公历日期，不需要改变依赖。[再生和校验步骤](README.md)。'])
+    '先在 [backlog.json](backlog.json) 更改人员、依赖或估时。图变化后重新求解。交接后可按[交接说明](handoff.md)展开预算日期。[再生和校验步骤](README.md)。'])
 def workload(b):
     totals=[];per=[];parts=[];leader=[]
     for p in b['schedules']:
@@ -274,7 +274,8 @@ def files(b):
 
 def render_files(b):
     table=ids(b['tasks']);team=b['team']
-    for t in b['tasks']:yield '../09-tasks/'+t['owner']+'/'+t['id']+'.md',render_card(t,b,table)
+    for t in b['tasks']:
+        if not t['upstream']:yield '../09-tasks/'+t['owner']+'/'+t['id']+'.md',render_card(t,b,table)
     fields=list(b['tasks'][0])
     yield 'backlog.csv',csvfile(fields+['sha256'],([t[k]for k in fields]+[row_hash(t)]for t in b['tasks']))
     yield 'calendar.csv',calendar_csv(b)
@@ -305,7 +306,7 @@ def render_files(b):
     yield 'coverage.md',mdjoin(lines)
     yield 'file-ownership.md',mdjoin(['# 文件写入顺序与合并责任','','每行先列上游只读来源，再列增量写入者。上游分片没有下游写权。跨开发者只在上张通过后转交。包清单、共享 schema 和锁文件的集成提交由 D01 统一核对，具体卡仍按白名单编码和复核。新增源文件指目标路径，不能把不存在的测试文件视为通过。','',
         mdt(['文件','合并责任','申请写入、执行与交还的顺序'],[['`'+f+'`',owner,' → '.join(('AO/'+t['upstream'] if t['upstream'] else t['owner'])+' '+ref(t)for t in order)]for f,owner,order in owners(b)])])
-    summary=['# D01 至 D10 的正式任务卡','',f'每张含阅读、修改、反例、验证和提交。[十个 Code Agent 各自异步派审](agents/README.md)。[交接](handoff.md)前所有正式卡暂停领取。上游 {sum(len(x["cards"]) for x in b["imports"].values())} 个分片仅供核对，不计入十线负载。','']
+    summary=['# D01 至 D10 的任务说明与预算','',f'每张含阅读、修改、反例、验证和提交。[十个 Code Agent 各自异步派审](agents/README.md)。[接入](handoff.md)前不领取增量卡。上游 {sum(len(x["cards"]) for x in b["imports"].values())} 个分片仅供核对，不计入十线负载。','']
     entries=[]
     for actor,dev in b['agents']['actors'].items():
         role=team[dev]
@@ -313,13 +314,13 @@ def render_files(b):
         d=[t for t in tasks if t['scope']=='increment']
         entries.append(['['+actor+' / '+dev+'](../09-tasks/'+dev+'/index.md)',role,len(d),len(tasks)-len(d),hours(sum(t['estimated_minutes']for t in d))])
         yield '../09-tasks/'+dev+'/index.md',mdjoin(['# '+actor+' / '+dev+'　'+role,'','[十人分工](../../08-planning/team-ownership.md)　[每日矩阵](../../08-planning/daily-schedule.md)','',
-            mdt(['编号','阶段','卡名','分钟','复核开发者','范围','交接条件'],[[ref(t,'../'),t['milestone'],t['title'],t['estimated_minutes'],t['reviewer'],scope(t),t['upstream']or t['preconditions']or '按前置']for t in sorted(tasks,key=lambda x:b['allocation']['increment']['slots'].get(x['id'],9999))])])
+            mdt(['编号','阶段','卡名','分钟','复核开发者','范围','交接条件'],[[ref(t,'../'),t['milestone'],t['title'],t['estimated_minutes'],t['reviewer'],scope(t),t['upstream']or t['preconditions']or '按前置']for t in sorted(d,key=lambda x:b['allocation']['increment']['slots'].get(x['id'],9999))])])
     summary += [mdt(['开发线','主责','增量数','只读映射','增量主责时间'],entries),'## 四人先行','',
         'D02 负责持久化，D03 驱动 Pi 及工具，D04 核对分组与报告，D05 核对跨设备凭据。先行只用现成的测试主机、受控连接和隔离库。技术负责人准备测试环境并负责签收。','',
         mdt(['顺序段','先行工作','主责','要求'],[[b['allocation']['increment']['slots'][t['id']]+1,ref(t),t['owner'],t['title']]for t in sorted(b['tasks'],key=lambda t:b['allocation']['increment']['slots'].get(t['id'],999)) if t['milestone']=='M0']),
         '## 上游交接','',
         '每项先确认在研团队的实际交付，不接手仍在排队、评审或只待 CI 的工作。下列原始编号仅作映射。每次先按 [交接检查](handoff.md) 读取正式记录。','',
-        mdt(['原始编号','原工作','只读分片'],[['['+key+']('+os.path.relpath(ROOT/v['path'],HERE)+')',v['title'],refs(v['cards'],table)]for key,v in b['imports'].items()])]
+        mdt(['原始编号','原工作','只读分片'],[['['+key+']('+os.path.relpath(ROOT/v['path'],HERE)+')',v['title'],refs(v['cards'],table) if v['cards'] else '直接引用']for key,v in b['imports'].items()])]
     yield 'tasks.md',mdjoin(summary)
     for c in ['increment','full']:
         order=graph(table if c=='full' else {k:t for k,t in table.items()if not t['upstream']})[0]

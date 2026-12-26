@@ -23,13 +23,13 @@ def fixture(t):
     given=record.get('input_example')
     outcome=record.get('expected_result')
     check(given==t['input_example']and outcome==t['expected_result'],'fixture-content',t['id'])
-    check(record['pg_pool']==t['pg_pool'] and record['owner']==record['reviewer']==t['owner'] and record['review_slot']==t['review_slot'],'route',t['id'])
+    check(record['pg_pool']==('always-on' if not t['upstream'] and t['test_path'].endswith('.postgres.test.ts') else None) and record['owner']==record['reviewer']==t['owner'] and record['review_slot']==t['review_slot'],'route',t['id'])
     check(record['scope']==t['scope'],'fixture-scope',t['id'])
     if t['upstream']:
         check(record['cmd'] is None and record['reviewCmd'] is None,'read-only',t['id'])
     elif t['test_path'].endswith('.postgres.test.ts'):
-        check(record['cmd']==['node','docs/super-agent/08-planning/agents/integration.mjs',t['owner'],'code',t['test_path']],'database-command',t['id'])
-        check(record['reviewCmd']==record['cmd'][:3]+['review',t['test_path']],'review-command',t['id'])
+        check(record['cmd']==['node','docs/super-agent/always-on/plan/agents/pg.mjs',None,'run','pnpm','test:integration','--spec='+t['test_path']],'database-command',t['id'])
+        check(record['reviewCmd']==record['cmd'],'review-command',t['id'])
     return t['id']
 def check_fixtures(b):
     with ThreadPoolExecutor(max_workers=4)as pool:
@@ -55,9 +55,8 @@ def basic(b):
     check(team=={f'D{i:02}'for i in range(1,11)},'team')
     fleet=b['agents'];review=fleet['review'];pools=fleet['pools']
     check(b['version']==5 and fleet['code']==list(b['team'])==[f'D{i:02}' for i in range(1,11)],'code-lanes')
-    check(fleet['isolation']=='database-and-role-per-invocation' and pools==[
-        dict(id='PG1',members=fleet['code'][:5],port=5541,container='rakazo-always-on-pg'),
-        dict(id='PG2',members=fleet['code'][5:],port=5542,container='rakazo-super-agent-pg2')],'database-pools')
+    check(fleet['isolation']=='database-per-invocation' and pools==[
+        dict(id='always-on',members=fleet['code'],port=5541,container='rakazo-always-on-pg')],'database-pools')
     check(review==dict(spawned_by='owner',mode='async',context='fresh',role='review',access='read-only',
         key=['id','revision','head'],blocking='dependents-and-shared-writes',reuse=False),'review-policy')
     check(fleet['actors']==dict(zip('ABCDEFGHIJ',fleet['code'])),'actor-aliases')
@@ -173,10 +172,13 @@ def coverage(b,table,anc):
     for key,row in b['imports'].items():
         spec=frozen[key]
         target={spec['test']}|{f.lstrip('+=') for f in spec['writes']}
-        check(target=={f for k in row['cards']for f in table[k]['allowed_files']},'handoff-write',key)
         check(set(spec['deps'])==set(row['dependencyCodes']),'handoff-dependencies',key)
         check(all(k in row and row[k]==v for k,v in specs[key].items()),'source-version',key)
         check(row['cards']==[t['id'] for t in table.values() if t['upstream']==key],'handoff-order',key)
+        if key=='X0182':
+            check(not row['cards'] and exists(row['path']),'direct-reference',key)
+            continue
+        check(target=={f for k in row['cards']for f in table[k]['allowed_files']},'handoff-write',key)
         check(row['cards'] and not keys.intersection(row['cards'])and exists(row['path'])and all(table[k]['upstream']==key for k in row['cards']),'handoff',key)
         keys.update(row['cards'])
         check(all(set(b['imports'][p]['cards'])<=anc[row['cards'][-1]]for p in row['dependencyCodes']),'handoff-graph',key)
@@ -309,9 +311,9 @@ def mutations(b):
     for field,value in [('mode','wait'),('context','parent'),('spawned_by','peer'),('reuse',True),('key',['id']),('blocking','all'),('access','write')]:
         probe(b['agents']['review'],field,value,'review-policy')
     probe(b['agents']['pools'][0],'members',b['agents']['code'][:6],'database-pools')
-    probe(b['agents']['pools'][1],'port',5541,'database-pools')
+    probe(b['agents']['pools'][0],'port',5542,'database-pools')
     probe(b['agents'],'pools',b['agents']['pools']*2,'database-pools')
-    probe(base,'pg_pool','PG2' if base['pg_pool']=='PG1' else 'PG1','task-pool')
+    probe(base,'pg_pool','invalid','task-pool')
     probe(base,'id',b['tasks'][1]['id'],'duplicate-id')
     for key,value,why in [('owner','','owner-reviewer'),('reviewer',next(who for who in b['team'] if who!=base['owner']),'owner-reviewer'),('review_slot',base['owner'],'review-slot'),('acceptance_role',base['owner'],'senior'),('depends_on',['TASK-9999'],'unknown-dependency'),('depends_on',[base['id']],'cycle'),('estimated_minutes',61,'duration'),('review_minutes',16,'duration'),('deliverables',[],'empty-deliverables'),('acceptance_criteria',[],'empty-acceptance_criteria'),('verification',[],'empty-verification'),('read_first',['packages/missing.ts'],'read-first'),('verification',[base['verification'][0],'pnpm --filter @rakazo/invalid check'],'command'),('blocks',[],'reverse-edge'),('test_path','missing','test-path'),('module','K99','module')]:
         probe(base,key,value,why)

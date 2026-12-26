@@ -4,8 +4,17 @@ import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { newlyUnreferenced } from "../../../../scripts/checks/no-unreferenced-exports.mjs";
+import {
+  loadRules,
+  readBaseline,
+  report,
+  scan,
+  violations,
+} from "../../../../scripts/checks/ratchets.mjs";
 import { validateDatabase } from "./agents/pg.mjs";
 import { hash, root } from "./plan.mjs";
+
+const [sizeRule] = await loadRules(undefined, "max-file-lines");
 
 function snapshot(card, read) {
   return hash(JSON.stringify(card.files.map((file) => [file, hash(read(file))])));
@@ -96,6 +105,7 @@ export function validateScope(card, files) {
     );
   const extra = files.filter((f) => !card.files.includes(f));
   assert.equal(extra.length, 0, "超出卡片写入范围 " + extra.join(" "));
+  for (const file of card.required ?? []) assert(files.includes(file), "完整集成缺少变更 " + file);
 }
 
 export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root) {
@@ -104,8 +114,11 @@ export function verifyChanges(card, { base, preparing, preparedHead }, cwd = roo
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
   const files = (changed + added).split("\0").filter(Boolean);
   validateScope(card, files);
-  // Independent slices own only new files, so they can pass scoped lint before the wider CI run.
-  if (preparing || preparedHead) {
+  const sizes = scan([sizeRule], files, cwd).get(sizeRule.name);
+  const oversized = violations(readBaseline(sizeRule), sizes);
+  if (oversized.length) throw Error(report(sizeRule, oversized));
+  // Both rounds must pass scoped lint before the wider CI run.
+  if (preparing || preparedHead || card.required) {
     const checked = spawnSync(
       "pnpm",
       ["exec", "biome", "check", "--diagnostic-level=error", ...card.files],

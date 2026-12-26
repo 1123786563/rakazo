@@ -12,6 +12,44 @@ import {
 } from "./model-settings.test-support.js";
 
 describe("model catalog offered to pickers", () => {
+  it.each(["intent", "toolRouting"] as const)(
+    "only saves a personal classifier for %s",
+    async (role) => {
+      const { call } = setup();
+      const { response } = await call("models/forRole", { role });
+      const { json: catalog } = await response.json();
+      expect(catalog.length).toBeGreaterThan(0);
+      expect(catalog.every((entry: { protocol: string }) => entry.protocol === "decisions")).toBe(
+        true,
+      );
+      const classifier = catalog.find(
+        (entry: { provider: string }) => entry.provider === "openrouter",
+      );
+      const choice = { provider: classifier.provider, modelId: classifier.id };
+      const primary = { ...choice, credentialId: "credential-one" };
+      for (const rejected of [
+        choice,
+        { ...choice, creditOfferingId: "credits" },
+        { ...primary, credentialId: "another-members-connection" },
+        { ...primary, modelId: "ordinary-chat" },
+      ]) {
+        expect((await call("models/setRole", { role, primary: rejected })).response.status).toBe(
+          400,
+        );
+      }
+      const saved = await call("models/setRole", { role, primary });
+      expect((await saved.response.json()).json).toMatchObject({
+        primary,
+        deploymentPrimary: null,
+      });
+      const clear = await call("models/setRole", { role, primary: null });
+      expect((await clear.response.json()).json).toMatchObject({
+        primary: null,
+        deploymentPrimary: null,
+      });
+    },
+  );
+
   it("keeps the picker available but refuses a role save when the stored key is unavailable", async () => {
     const { call, prisma, deps, roles } = setup();
     const ciphertext = "v2:fixture";

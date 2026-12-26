@@ -1,13 +1,17 @@
 {
   "environment": {
-    "node": "v26.13.1",
+    "node": "v26.15.1",
     "platform": "darwin",
     "arch": "arm64",
     "git": "git version 2.54.0 (Apple Git-157)",
     "vitest": "5.1.2"
   },
-  "plan": "7eded2419a88fd2c9f23606f6183bf795e49705b837a72e3d435a58189d80b2b",
+  "plan": "56eb2338b6af7fa7009c334f4c4313b5b592860f82b2d4fb89750631a0c4d746",
   "synthetic": true,
+  "fileLines": {
+    "refused": 1072,
+    "allowed": [998, 77]
+  },
   "scopedLint": {
     "scopeOnlyAccepted": true,
     "preparationRejected": true,
@@ -169,27 +173,27 @@
     "requests": [
       {
         "name": "same",
-        "id": "X0182",
+        "id": "X0181",
         "added": false
       },
       {
         "name": "new-a",
-        "id": "X0181",
-        "added": true
-      },
-      {
-        "name": "same",
-        "id": "X0182",
-        "added": true
-      },
-      {
-        "name": "new-b",
         "id": "X0183",
         "added": true
       },
       {
         "name": "same",
+        "id": "X0181",
+        "added": true
+      },
+      {
+        "name": "new-b",
         "id": "X0182",
+        "added": true
+      },
+      {
+        "name": "same",
+        "id": "X0181",
         "added": false
       }
     ],
