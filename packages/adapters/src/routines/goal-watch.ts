@@ -1,5 +1,7 @@
 import type { RoutineEventFilter, StoredRoutineWatchState, WatchBinding } from "@rakazo/contracts";
 import { StoredRoutineWatchStateSchema, WatchBindingSchema } from "@rakazo/contracts";
+import type { PrismaClient } from "@rakazo/db";
+import { runAsSystemInTransaction } from "@rakazo/db";
 import { TRANSFERRED_WATCH_ERROR, transferredToolWatch } from "./routine-watch-binding.js";
 import { RoutineWatchError, RoutineWatchToolFailure } from "./routine-watch-errors.js";
 import type { Reading } from "./routine-watch-reading.js";
@@ -89,6 +91,12 @@ function lastValidVersion(previous: StoredRoutineWatchState | null): WatchVersio
   };
 }
 
+/** Fill in the binding omitted by older saved readings. */
+export function withWatchBinding(watchState: unknown, binding: WatchBinding): unknown {
+  const saved = StoredRoutineWatchStateSchema.safeParse(watchState).data;
+  return saved ? { ...binding, ...saved } : watchState;
+}
+
 type WatchCheckReading = Reading & WatchBinding & { onQuiet?: () => Promise<void> };
 
 type WatchOutcome = { changed: boolean; state: StoredRoutineWatchState };
@@ -121,4 +129,15 @@ export async function judgeRoutineWatch(
     throw new RoutineWatchError(verdict.fault);
   }
   return { outcome: compareReading(previous, reading, now, filter), reading };
+}
+
+export async function isGoalWatch(prisma: PrismaClient, routineId: string): Promise<boolean> {
+  return prisma.$transaction((tx) =>
+    runAsSystemInTransaction(tx, "check whether a routine feeds a goal", async () => {
+      const [binding] = await tx.$queryRaw<Array<{ bound: boolean }>>`
+        SELECT EXISTS (SELECT 1 FROM "goal_sources" WHERE "routineId" = ${routineId}) AS bound
+      `;
+      return binding?.bound === true;
+    }),
+  );
 }

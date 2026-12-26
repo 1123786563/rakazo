@@ -418,4 +418,112 @@ describe("judgeRoutineWatch and the wired check path", () => {
       },
     });
   });
+
+  it("keeps a legacy tool baseline saved without installId when the pinned install answers the same", async () => {
+    const execute = vi.fn(async function* () {
+      yield { type: "result" as const, data: { items: [] } };
+    });
+    const deps = {
+      prisma: {
+        space: {
+          findFirst: vi.fn(async () => null),
+          findUniqueOrThrow: async () => ({
+            organization: { allowPersonalMcp: true, allowCustomApis: true },
+          }),
+        },
+        connection: { findMany: vi.fn(async () => []) },
+        spacePolicy: { findUnique: async () => null },
+        spaceSettingOverride: { findUnique: vi.fn(async () => null) },
+        actionApprovalRule: { findMany: vi.fn(async () => []) },
+        userActionApprovalRule: { findMany: vi.fn(async () => []) },
+      },
+      connector: {
+        discoverTools: vi.fn(async () => [
+          {
+            name: "read_note",
+            readOnly: true,
+            description: "Read",
+            inputSchema: {},
+            route: { connectorId: "installed", resourceId: "original", toolName: "read_note" },
+          },
+        ]),
+        execute,
+      },
+    } as unknown as Parameters<typeof checkRoutineWatch>[0];
+    const toolRoutine = {
+      id: "tool-watch-1",
+      spaceId: "watch-space-1",
+      userId: "watch-user-1",
+      botId: "watch-bot-1",
+      watch: { kind: "tool", tool: "read_note", args: {}, installId: "original" },
+      watchState: null,
+    };
+    const first = await checkRoutineWatch(deps, toolRoutine, now);
+    expect(first).toMatchObject({
+      changed: false,
+      state: { outcome: "baseline", fingerprint: expect.any(String), installId: "original" },
+    });
+    const { installId: _legacy, ...legacyState } = first.state;
+    const again = await checkRoutineWatch(
+      deps,
+      { ...toolRoutine, watchState: { ...legacyState, outcome: "unchanged" } },
+      later,
+    );
+    expect(again).toMatchObject({
+      changed: false,
+      state: { outcome: "unchanged", fingerprint: first.state.fingerprint, installId: "original" },
+    });
+    await expect(
+      checkRoutineWatch(
+        deps,
+        { ...toolRoutine, watchState: { ...first.state, installId: "different" } },
+        later,
+      ),
+    ).rejects.toBeInstanceOf(RoutineWatchToolFailure);
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
+
+  it("silences baseline and equal checks for a Goal watch even when loud is enabled", async () => {
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    const enqueue = vi.fn(async () => undefined);
+    const notify = vi.fn(async () => undefined);
+    const tx = {
+      $queryRaw: async (sql: TemplateStringsArray, routineId?: string) => {
+        if (!sql.join("").includes('FROM "goal_sources"')) return [];
+        expect(routineId).toBe(routine.id);
+        return [{ bound: true }];
+      },
+    };
+    const transaction = vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx));
+    const deps = {
+      prisma: { routine: { updateMany }, $transaction: transaction },
+      events: { notify },
+      jobs: { enqueue },
+      http: {
+        fetch: async () => new Response("ready"),
+        resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
+      },
+      now: () => later,
+    } as unknown as Parameters<typeof tickRoutineWatch>[0];
+    const tickRoutine = { ...routine, name: "Status", watch: { ...routine.watch, loud: true } };
+    const target = { threadId: "thread-1", botId: "watch-bot-1" };
+    await expect(tickRoutineWatch(deps, tickRoutine, target, now)).resolves.toEqual({ run: false });
+    const baseline = (updateMany.mock.calls[0] as unknown as [{ data: { watchState: unknown } }])[0]
+      .data.watchState;
+    await expect(
+      tickRoutineWatch(deps, { ...tickRoutine, watchState: baseline }, target, later),
+    ).resolves.toEqual({ run: false });
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(notify).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        name: "routine.wakeup",
+        payload: {
+          routineId: routine.id,
+          scheduledFor: new Date(later.getTime() + 300_000).toISOString(),
+        },
+      }),
+    );
+  });
 });
