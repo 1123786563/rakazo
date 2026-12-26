@@ -418,7 +418,8 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       [...code.matchAll(pattern)].map((match) => match[1] as string);
 
     // Every table the migration creates, alters, indexes or grants is the new one; no existing
-    // table (goals, goal_actions or another) gains anything, and it adds no trigger or function.
+    // table (goals, goal_actions or another) gains anything, and its one trigger and one
+    // function are its own.
     const created = tablesAfter(
       new RegExp(String.raw`\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${target}`, "gi"),
     );
@@ -446,17 +447,30 @@ describePostgres("goal outbox (PostgreSQL)", () => {
     );
     expect(granted.length).toBeGreaterThan(0);
     expect(new Set(granted)).toEqual(new Set(["goal_outbox"]));
+    // The one trigger stands on the new table, bound to the one function the migration creates.
+    const triggered = tablesAfter(
+      new RegExp(String.raw`\bCREATE\s+TRIGGER\s+\S+\s+[\s\S]*?\bON\s+${target}`, "gi"),
+    );
+    expect(triggered).toEqual(["goal_outbox"]);
+    expect(code.match(/\bCREATE\s+TRIGGER\b/gi)).toHaveLength(1);
+    expect(
+      tablesAfter(
+        new RegExp(String.raw`\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+${target}`, "gi"),
+      ),
+    ).toEqual(["goal_outbox_binding_is_frozen"]);
+    expect(code.match(/\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\b/gi)).toHaveLength(1);
     expect(
       tablesAfter(
         new RegExp(
-          String.raw`\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:TRIGGER|FUNCTION)\s+\S+[\s\S]*?\b${target}\b|\bALTER\s+(?:INDEX|FUNCTION|SEQUENCE|TYPE|VIEW|SCHEMA|ROLE)\s+${target}`,
+          String.raw`\bALTER\s+(?:INDEX|FUNCTION|SEQUENCE|TYPE|VIEW|SCHEMA|ROLE)\s+${target}`,
           "gi",
         ),
       ),
     ).toEqual([]);
 
     // Nothing older is dropped, rewritten, renamed or taken from a role, and the migration
-    // moves no row: an older release reads and writes as it did.
+    // moves no row: an older release reads and writes as it did. The one privilege taken back
+    // is the right to run the new trigger function outside its trigger.
     expect(code).not.toMatch(
       /\bDROP\s+(?:TABLE|INDEX|COLUMN|CONSTRAINT|POLICY|TRIGGER|FUNCTION|VIEW|TYPE)\b/i,
     );
@@ -464,7 +478,10 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       /\bINSERT\s+INTO\b|\bDELETE\s+FROM\b|\bUPDATE\s+"?[A-Za-z_]\w*"?\s+SET\b/i,
     );
     expect(code).not.toMatch(/\b(?:ADD|ALTER|DROP)\s+COLUMN\b|\bRENAME\b/i);
-    expect(code).not.toMatch(/\bREVOKE\b/i);
+    expect(code.match(/\bREVOKE\b/gi)).toHaveLength(1);
+    expect(code).toMatch(
+      /\bREVOKE\s+EXECUTE\s+ON\s+FUNCTION\s+goal_outbox_binding_is_frozen\(\)\s+FROM\s+PUBLIC\b/,
+    );
     // The runtime login stages and moves a delivery, and removes none itself.
     expect(code).toMatch(
       /\bGRANT\s+SELECT,\s*INSERT,\s+UPDATE\s+ON\s+"goal_outbox"\s+TO\s+rakazo_app\b/,
@@ -499,6 +516,7 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       "goal_outbox_goalId_fkey",
       "goal_outbox_goalId_actionId_fkey",
       "goal_outbox_due_idx",
+      "goal_outbox_binding_is_frozen",
       "goal_outbox_system",
       "goal_outbox_read",
       "goal_outbox_no_delete",
@@ -725,11 +743,28 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       SELECT relrowsecurity FROM pg_class
       WHERE relnamespace = 'public'::regnamespace AND relname = 'goal_outbox'`;
     expect(rls).toEqual({ relrowsecurity: true });
-    // No trigger stands on the table: the keys and checks above are its whole rule.
-    const triggers = await owner.prisma.$queryRaw<Array<{ tgname: string }>>`
-      SELECT tgname FROM pg_trigger
-      WHERE tgrelid = 'public.goal_outbox'::regclass AND NOT tgisinternal`;
-    expect(triggers).toEqual([]);
+    // The freeze guard is the one user trigger of the table, bound to its trigger function.
+    const triggers = await owner.prisma.$queryRaw<Array<{ tgname: string; definition: string }>>`
+      SELECT tgname, pg_get_triggerdef(oid) AS definition FROM pg_trigger
+      WHERE tgrelid = 'public.goal_outbox'::regclass AND NOT tgisinternal
+      ORDER BY tgname`;
+    expect(triggers).toEqual([
+      {
+        tgname: "goal_outbox_binding_is_frozen",
+        definition:
+          "CREATE TRIGGER goal_outbox_binding_is_frozen BEFORE UPDATE ON public.goal_outbox FOR EACH ROW EXECUTE FUNCTION goal_outbox_binding_is_frozen()",
+      },
+    ]);
+    const functions = await owner.prisma.$queryRaw<Array<{ proname: string }>>`
+      SELECT proname FROM pg_proc
+      WHERE proname = 'goal_outbox_binding_is_frozen' AND prorettype = 'trigger'::regtype`;
+    expect(functions).toEqual([{ proname: "goal_outbox_binding_is_frozen" }]);
+    // The function runs from its trigger only: the runtime login does not hold EXECUTE on it.
+    expect(
+      await prisma.$queryRawUnsafe<Array<{ allowed: boolean }>>(
+        `SELECT has_function_privilege(current_user, 'goal_outbox_binding_is_frozen()', 'EXECUTE') AS allowed`,
+      ),
+    ).toEqual([{ allowed: false }]);
 
     // The runtime login reads, stages and moves a delivery. Provisioning grants the commands on
     // every public table of the schema, so removing a delivery is held by the restrictive policy
@@ -895,14 +930,123 @@ describePostgres("goal outbox (PostgreSQL)", () => {
     await insertRow(system, chatCopy);
     expect(await stored(first)).toEqual([chatCopy, ownerCopy, summary]);
 
-    // A stored send is held to the same rule: it keeps an action, and an action of its own goal.
-    await expect(move(chatCopy, { actionId: foreign })).rejects.toSatisfy(
-      rawRefused("23503", /goal_outbox_goalId_actionId_fkey/),
-    );
-    await expect(move(chatCopy, { actionId: null })).rejects.toSatisfy(
-      rawRefused("23514", /goal_outbox_external_check/),
-    );
+    // A stored send is never moved to another action, not even to the other goal's, and never
+    // loses the one it names: the freeze guard refuses the change before any key or check on
+    // the row would judge it.
+    for (const actionId of [foreign, null]) {
+      await expect(move(chatCopy, { actionId })).rejects.toSatisfy(
+        rawRefused("P0001", /keeps the destination, action and content it was staged with/),
+      );
+    }
     expect(await byKey(chatCopy)).toEqual([chatCopy]);
+  });
+
+  it("keeps the destination, the action and the content a delivery was staged with, and lets only its outcome move", async () => {
+    const goalId = await addGoal("frozen");
+    const otherGoal = await addGoal("frozen-other");
+    const batchId = await addBatch(goalId, "b1");
+    const actionId = await addAction(goalId, "a1", batchId);
+    const otherActionId = await addAction(goalId, "a2", batchId);
+    const chatCopy = delivery(to(goalId, "report@2", ROOM, EXTERNAL), {
+      actionId,
+      bodyRef: "artifact:report-2",
+      generation: 3n,
+    });
+    const ownerCopy = delivery(to(goalId, "report@2", ada.userId, IN_APP));
+    await insertRow(system, chatCopy);
+    await insertRow(system, ownerCopy);
+    const refused = rawRefused(
+      "P0001",
+      /keeps the destination, action and content it was staged with/,
+    );
+
+    // A sender in a system context cannot move the send to another recipient or channel, under
+    // another result key or goal, nor swap its action or rewrite what it says. One column at a
+    // time, so each is held on its own.
+    for (const [name, set] of [
+      ["recipient", { recipientKey: "room-b" }],
+      ["channel", { channel: "chat" }],
+      ["key", { deliveryKey: "summary@9" }],
+      ["goal", { goalId: otherGoal }],
+      ["action", { actionId: otherActionId }],
+      ["action dropped", { actionId: null }],
+      ["generation", { generation: 4n }],
+      ["grant epoch", { grantEpoch: 2n }],
+      ["digest", { payloadHash: "hash-rewritten" }],
+      ["body", { bodyRef: "artifact:other" }],
+    ] as const) {
+      await expect(move(chatCopy, set), name).rejects.toSatisfy(refused);
+    }
+    expect(await byKey(chatCopy)).toEqual([chatCopy]);
+    expect(await stored(otherGoal)).toEqual([]);
+
+    // The table owner may write any table, so only the trigger stands between it and a rewrite:
+    // it guards every destination and content column, of the owner's copy as of the chat's.
+    for (const [column, value] of [
+      ["goalId", otherGoal],
+      ["deliveryKey", "summary@9"],
+      ["recipientKey", ROOM],
+      ["channel", EXTERNAL],
+      ["generation", "4"],
+      ["grantEpoch", "2"],
+      ["actionId", otherActionId],
+      ["bodyRef", "artifact:other"],
+      ["payloadHash", "hash-rewritten"],
+    ] as const) {
+      await expect(
+        owner.prisma.$executeRawUnsafe(
+          `UPDATE "goal_outbox" SET "${column}" = $1
+           WHERE "goalId" = $2 AND "deliveryKey" = $3 AND "recipientKey" = $4 AND "channel" = $5`,
+          value,
+          ownerCopy.goalId,
+          ownerCopy.deliveryKey,
+          ownerCopy.recipientKey,
+          ownerCopy.channel,
+        ),
+        column,
+      ).rejects.toThrow(/keeps the destination, action and content it was staged with/);
+    }
+    expect(await byKey(ownerCopy)).toEqual([ownerCopy]);
+
+    // An upsert on the primary key that would move the stored row reaches the same row trigger.
+    const [statement, params] = insertion(ownerCopy);
+    await expect(
+      system.$executeRawUnsafe(
+        `${statement} ON CONFLICT ("goalId", "deliveryKey", "recipientKey", "channel") DO UPDATE SET "recipientKey" = $${params.length + 1}`,
+        ...params,
+        ROOM,
+      ),
+    ).rejects.toSatisfy(refused);
+    expect(await stored(goalId)).toEqual([chatCopy, ownerCopy]);
+
+    // What moves is how the delivery ends: its state, attempts, lease and receipt, and the time
+    // a deferred delivery is due.
+    await expect(
+      move(chatCopy, { state: "sending", attempt: 1n, leaseUntil: LEASE }),
+    ).resolves.toBe(1);
+    await expect(
+      move(chatCopy, { state: "accepted", leaseUntil: null, receiptRef: "r-1" }),
+    ).resolves.toBe(1);
+    await expect(move(ownerCopy, { state: "deferred", notBefore: LATER })).resolves.toBe(1);
+    expect(await byKey(chatCopy)).toEqual([
+      { ...chatCopy, state: "accepted", attempt: 1n, receiptRef: "r-1" },
+    ]);
+    expect(await byKey(ownerCopy)).toEqual([{ ...ownerCopy, state: "deferred", notBefore: LATER }]);
+
+    // A rename the destination would have to follow stops at the same guard: a goal is not
+    // renamed under its deliveries. The goal holds nothing but the delivery, so the refusal is
+    // the guard's own.
+    const plain = await addGoal("frozen-plain");
+    const plainCopy = delivery(to(plain, "report@2", ada.userId, IN_APP));
+    await insertRow(system, plainCopy);
+    await expect(
+      owner.prisma.$executeRawUnsafe(
+        `UPDATE "goals" SET "id" = $1 WHERE "id" = $2`,
+        `${plain}-renamed`,
+        plain,
+      ),
+    ).rejects.toThrow(/keeps the destination, action and content it was staged with/);
+    expect(await byKey(plainCopy)).toEqual([plainCopy]);
   });
 
   it("keeps a send under a lease and an acceptance under a receipt, on staging and on every later move", async () => {
