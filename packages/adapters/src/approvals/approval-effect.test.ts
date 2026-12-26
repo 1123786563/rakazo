@@ -492,6 +492,48 @@ describe("resolveDuplicateActionGate", () => {
     ).toEqual(review("not_started_unproven"));
   });
 
+  it("reviews a confirmed action when the evidence also claims it never left", () => {
+    expect(
+      resolveDuplicateActionGate(confirmed("receipt1"), { ...binding, notStarted: true }),
+    ).toEqual(review("receipt_conflict"));
+    expect(
+      resolveDuplicateActionGate(confirmed("receipt1"), {
+        ...binding,
+        receipt: "receipt1",
+        notStarted: true,
+        runFinished: true,
+      }),
+    ).toEqual(review("receipt_conflict"));
+  });
+
+  it("reviews a not_started action whose evidence also carries a readable receipt", () => {
+    const action = { actionId: "a1", ...binding, state: "not_started" };
+    expect(
+      resolveDuplicateActionGate(action, {
+        ...binding,
+        receipt: "receipt1",
+        notStarted: true,
+        runFinished: true,
+      }),
+    ).toEqual(review("receipt_conflict"));
+    expect(
+      resolveDuplicateActionGate(action, { ...binding, receipt: "receipt1", notStarted: true }),
+    ).toEqual(review("receipt_conflict"));
+    expect(resolveDuplicateActionGate(action, { ...binding, receipt: "receipt1" })).toEqual(
+      review("receipt_conflict"),
+    );
+  });
+
+  it("still retries a not_started action when the receipt evidence is blank", () => {
+    const action = { actionId: "a1", ...binding, state: "not_started" };
+    expect(
+      resolveDuplicateActionGate(action, { ...binding, receipt: "", notStarted: true }),
+    ).toEqual({ action: "retry", actionId: "a1" });
+    expect(
+      resolveDuplicateActionGate(action, { ...binding, receipt: "   ", notStarted: true }),
+    ).toEqual({ action: "retry", actionId: "a1" });
+  });
+
   it("sends a timeout to review, receipt or not", () => {
     expect(
       resolveDuplicateActionGate({ actionId: "a1", ...binding, state: "timeout" }, binding),

@@ -518,6 +518,7 @@ export type DuplicateActionReviewReason =
   | "authorization_stale"
   | "missing_receipt"
   | "receipt_mismatch"
+  | "receipt_conflict"
   | "not_started_unproven"
   | "outcome_unknown";
 
@@ -583,9 +584,16 @@ export function resolveDuplicateActionGate(
       return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
     if (given != null && given.trim() !== raw.trim())
       return { action: "review", actionId: action.actionId, reason: "receipt_mismatch" };
+    // A success receipt and a proof of no dispatch cannot both be true: review, never reuse.
+    if (evidence.notStarted === true)
+      return { action: "review", actionId: action.actionId, reason: "receipt_conflict" };
     return { action: "reuse", receipt: recorded };
   }
   if (action.state === "not_started") {
+    // A readable receipt for an action the record says never left contradicts the record: the
+    // effect may have happened, so nothing is requested again under the same key.
+    if (evidence.receipt?.trim())
+      return { action: "review", actionId: action.actionId, reason: "receipt_conflict" };
     return evidence.notStarted === true
       ? { action: "retry", actionId: action.actionId }
       : { action: "review", actionId: action.actionId, reason: "not_started_unproven" };
