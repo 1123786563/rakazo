@@ -1,5 +1,7 @@
 import { ClientError } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
+import { runAsSystemInTransaction } from "../database/row-security.js";
+import { IsolationError } from "../database/scope.js";
 import type { StepReceipt } from "./checkpoint.js";
 import {
   CheckpointConflictError,
@@ -8,6 +10,7 @@ import {
   InvalidReceiptError,
   StaleCheckpointError,
 } from "./checkpoint.js";
+import { lockGoalForWork } from "./open-batch.js";
 
 /** The batch whose Run ends, and the worker that still holds the Run's lease at this fence. */
 export interface FinishFence {
@@ -18,7 +21,7 @@ export interface FinishFence {
   readonly leaseFence: number;
 }
 
-/** The batch a finish closed, the checkpoint version it wrote and the events it confirmed. */
+/** The batch a finish closed, its checkpoint and result versions, and the events it confirmed. */
 export interface ClosedBatch {
   readonly goalId: string;
   readonly batchId: string;
@@ -27,6 +30,28 @@ export interface ClosedBatch {
   readonly checkpointVersion: bigint;
   /** Arrival numbers (goal_inbox.seq) of the events this batch confirmed, ascending. */
   readonly applied: readonly bigint[];
+  /** The goal's result version after this batch's result was recorded: the previous one plus one. */
+  readonly resultVersion: bigint;
+}
+
+/** What a finishing run brings to the thread finalize: its step evidence and an in-transaction follow-up. */
+export interface GoalCompletion {
+  /** The goal step's evidence; required when this run still owns an open goal batch. */
+  readonly goalReceipt?: StepReceipt;
+  /**
+   * Called inside the finalize transaction after the batch closed and its result was saved,
+   * before commit. Throwing rolls the whole finalize back.
+   */
+  readonly onGoalClosedIn?: (tx: Prisma.TransactionClient, closed: ClosedBatch) => Promise<void>;
+}
+
+/** What the finish transaction holds about the run whose goal batch may close. */
+interface GoalRunFinish {
+  readonly runId: string;
+  readonly leaseOwner: string;
+  readonly leaseFence: number;
+  readonly outcome: "completed" | "failed";
+  readonly goalReceipt?: StepReceipt;
 }
 
 // A token is 1..N characters, none of them whitespace or a control character.
@@ -36,7 +61,7 @@ const TOKEN_128 = /^[^\s\p{Cc}]{1,128}$/u;
 
 const RECEIPT_KEYS = ["stepKey", "artifactRef", "digest"] as const;
 
-type GoalRow = { generation: bigint; checkpointVersion: bigint };
+type GoalRow = { generation: bigint; checkpointVersion: bigint; resultVersion: bigint };
 type BatchRow = { state: string; generation: bigint; runId: string | null };
 type RunRow = {
   status: string;
@@ -103,8 +128,8 @@ function sameProgress(progress: Prisma.JsonValue, receipt: StepReceipt): boolean
  * Closes one batch and records its result by reference, inside the caller's transaction: the
  * receipt is saved as the goal's next checkpoint, or the saved one is reused when the same step
  * came again with the same content; exactly the events the batch attached are confirmed, and the
- * batch is closed with the goal back to idle. A goal that a decision moved out of the batch's
- * `ready` phase since, by pausing it, is stale: nothing is written and the batch stays open. The
+ * batch is closed with the goal back to idle and its result version incremented once. The goal
+ * must be claimed (running); otherwise nothing is written and the batch stays open. The
  * run, its task and the completion event stay the caller's to end, and a rollback leaves none of
  * this behind. Like `checkpointIn`, the caller runs in the system context.
  */
@@ -119,7 +144,8 @@ export async function finalizeRun(
 
   // Lock order: goal, then batch, then run.
   const [goal] = await tx.$queryRaw<GoalRow[]>`
-    SELECT "generation", "checkpointVersion" FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
+    SELECT "generation", "checkpointVersion", "resultVersion"
+    FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
   `;
   if (!goal) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
 
@@ -165,9 +191,12 @@ export async function finalizeRun(
       id: goalId,
       checkpointVersion: goal.checkpointVersion,
       generation: batchRow.generation,
-      phase: "ready",
+      phase: "running",
+      resultVersion: goal.resultVersion,
     },
-    data: saved ? { phase: "idle" } : { checkpointVersion: version, phase: "idle" },
+    data: saved
+      ? { phase: "idle", resultVersion: { increment: 1 } }
+      : { checkpointVersion: version, phase: "idle", resultVersion: { increment: 1 } },
   });
   if (advanced.count !== 1) throw new StaleCheckpointError();
   if (!saved) {
@@ -199,5 +228,63 @@ export async function finalizeRun(
   });
   if (closed.count !== 1) throw new StaleCheckpointError();
 
-  return { goalId, batchId, runId, state: "closed", checkpointVersion: version, applied };
+  return {
+    goalId,
+    batchId,
+    runId,
+    state: "closed",
+    checkpointVersion: version,
+    applied,
+    resultVersion: goal.resultVersion + 1n,
+  };
+}
+
+/**
+ * Takes, before the finalize locks the thread, the locks a goal run's finish needs: the Space's
+ * work lock, then the goal's member and chat. Does nothing unless the finish is a completed run
+ * carrying a goal receipt. Refuses when the run's open batch belongs to a goal that may no longer
+ * work here (its Space is paused or being deleted, or its anchor is gone).
+ */
+export async function lockGoalForRunEnd(
+  tx: Prisma.TransactionClient,
+  finish: GoalRunFinish,
+): Promise<void> {
+  if (finish.outcome !== "completed" || !finish.goalReceipt) return;
+  await runAsSystemInTransaction(tx, "lock a goal before finalizing its run", async () => {
+    const [batch] = await tx.$queryRaw<Array<{ goalId: string }>>`
+      SELECT "goalId" FROM "goal_batches" WHERE "runId" = ${finish.runId} AND state = 'open'
+    `;
+    if (batch && !(await lockGoalForWork(tx, batch.goalId))) throw new IsolationError();
+  });
+}
+
+/**
+ * Closes the open goal batch a completed run owns, recording its step's result: called inside the
+ * thread finalize transaction before the run ends. Answers null when the run owns no open batch;
+ * a completed run that owns one without a receipt is refused.
+ */
+export async function finishGoalBatchAtRunEnd(
+  tx: Prisma.TransactionClient,
+  finish: GoalRunFinish,
+): Promise<ClosedBatch | null> {
+  if (finish.outcome !== "completed") return null;
+  return runAsSystemInTransaction(tx, "finish a goal batch at run end", async () => {
+    const [batch] = await tx.$queryRaw<Array<{ goalId: string; batchId: string }>>`
+      SELECT "goalId", "batchId" FROM "goal_batches"
+      WHERE "runId" = ${finish.runId} AND state = 'open'
+    `;
+    if (!batch) return null;
+    if (!finish.goalReceipt) throw new InvalidReceiptError();
+    return finalizeRun(
+      tx,
+      {
+        goalId: batch.goalId,
+        batchId: batch.batchId,
+        runId: finish.runId,
+        holder: finish.leaseOwner,
+        leaseFence: finish.leaseFence,
+      },
+      finish.goalReceipt,
+    );
+  });
 }
