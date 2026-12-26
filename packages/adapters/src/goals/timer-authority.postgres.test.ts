@@ -20,6 +20,7 @@ type Authority = {
   sourceEpoch: bigint | null;
   grantEpoch: bigint | null;
   bindingRef: string | null;
+  snapshotVersion: bigint | null;
 };
 
 describePostgres("follow-up timer authority (PostgreSQL)", () => {
@@ -163,7 +164,7 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
 
   const authorityOf = (ref: FollowUpTimer) =>
     observed.$queryRaw<Authority[]>`
-      SELECT "sourceEpoch", "grantEpoch", "bindingRef" FROM goal_timers
+      SELECT "sourceEpoch", "grantEpoch", "bindingRef", "snapshotVersion" FROM goal_timers
       WHERE "goalId" = ${ref.goalId} AND "timerId" = ${ref.timerId}
     `;
 
@@ -214,7 +215,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
     expect(results.sort()).toEqual(["accepted", "stale"]);
     await expectOneOccurrence(wake, 4n);
     expect(await rowsOf(ref)).toMatchObject([{ row: { state: "fired", version: 1 } }]);
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1, snapshotVersion: 1n },
+    ]);
   });
 
   it("Refuse a same-generation connection swap and accept a newly registered wake", async () => {
@@ -229,7 +232,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
     expect(await rowsOf(ref)).toMatchObject([{ row: { state: "armed", version: 1 } }]);
     const replacement = await arm(ref, original.version, nextDue);
     expect(replacement.version).toBe("2");
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c2 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c2, snapshotVersion: 2n },
+    ]);
     await expectStaleWithoutWrites(ref, original);
     expect(await fire(replacement)).toBe("accepted");
     expect(await fire(replacement)).toBe("stale");
@@ -266,7 +271,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
     expect(await sourceOf(ref)).toMatchObject({ epoch: 5n, bindingRef: c1 });
     await expectStaleWithoutWrites(ref, original);
     const replacement = await arm(ref, original.version, nextDue);
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 5n, grantEpoch: 7n, bindingRef: c1 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 5n, grantEpoch: 7n, bindingRef: c1, snapshotVersion: 2n },
+    ]);
     expect(await fire(replacement)).toBe("accepted");
     expect(await fire(replacement)).toBe("stale");
     await expectOneOccurrence(replacement, 5n);
@@ -281,7 +288,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
     await expectStaleWithoutWrites(ref, second);
     expect(await fire(third)).toBe("accepted");
     await expectOneOccurrence(third, 4n);
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1, snapshotVersion: 3n },
+    ]);
   });
 
   it("Refuse an armed row without a snapshot until a fresh registration", async () => {
@@ -293,7 +302,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
     `;
     await expectStaleWithoutWrites(ref, { ...ref, version: "1", scheduledFor: due });
     const replacement = await arm(ref, "1", nextDue);
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1, snapshotVersion: 2n },
+    ]);
     expect(await fire(replacement)).toBe("accepted");
     await expectOneOccurrence(replacement, 4n);
   });
@@ -384,7 +395,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
 
     expect(await sourceOf(ref)).toMatchObject({ epoch: 5n, bindingRef: c1 });
     await expectStaleWithoutWrites(ref, await holder);
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1, snapshotVersion: 1n },
+    ]);
   });
 
   it("Read the authorization under the goal lock while a control change is still open", async () => {
@@ -433,7 +446,9 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
       await Promise.all([control, waiter]);
     }
 
-    expect(await authorityOf(ref)).toEqual([{ sourceEpoch: 4n, grantEpoch: 8n, bindingRef: c1 }]);
+    expect(await authorityOf(ref)).toEqual([
+      { sourceEpoch: 4n, grantEpoch: 8n, bindingRef: c1, snapshotVersion: 1n },
+    ]);
     expect(await fire({ ...ref, version: "1", scheduledFor: due })).toBe("accepted");
     await expectOneOccurrence({ ...ref, version: "1", scheduledFor: due }, 4n);
   });
@@ -450,26 +465,57 @@ describePostgres("follow-up timer authority (PostgreSQL)", () => {
       WHERE "goalId" = ${ref.goalId} AND "timerId" = ${ref.timerId}
     `,
     ).toBe(1);
-    const empty = [{ sourceEpoch: null, grantEpoch: null, bindingRef: null }];
+    const empty = [
+      { sourceEpoch: null, grantEpoch: null, bindingRef: null, snapshotVersion: null },
+    ];
     expect(await authorityOf(ref)).toEqual(empty);
     expect(await rowsOf(ref)).toMatchObject([{ row: { state: "armed", version: 2 } }]);
 
-    for (const [sourceEpoch, grantEpoch, bindingRef] of [
-      [4n, 7n, null],
-      [null, 7n, c1],
-      [4n, null, c1],
-      [0n, 7n, c1],
-      [4n, -1n, c1],
-      [4n, 7n, "   "],
+    for (const [sourceEpoch, grantEpoch, bindingRef, snapshotVersion] of [
+      [4n, 7n, null, 2n],
+      [null, 7n, c1, 2n],
+      [4n, null, c1, 2n],
+      [0n, 7n, c1, 2n],
+      [4n, -1n, c1, 2n],
+      [4n, 7n, "   ", 2n],
+      [4n, 7n, c1, null],
+      [4n, 7n, c1, 0n],
+      [4n, 7n, c1, -1n],
+      [null, null, null, 2n],
     ] as const) {
       await expect(system.$executeRaw`
         UPDATE goal_timers SET "sourceEpoch" = ${sourceEpoch}::bigint,
-          "grantEpoch" = ${grantEpoch}::bigint, "bindingRef" = ${bindingRef}::text
+          "grantEpoch" = ${grantEpoch}::bigint, "bindingRef" = ${bindingRef}::text,
+          "snapshotVersion" = ${snapshotVersion}::bigint
         WHERE "goalId" = ${ref.goalId} AND "timerId" = ${ref.timerId}
       `).rejects.toMatchObject({
         meta: { driverAdapterError: { cause: { originalCode: "23514" } } },
       });
     }
     expect(await authorityOf(ref)).toEqual(empty);
+  });
+
+  it("Refuse a new generation a legacy reschedule leaves without its own registration", async () => {
+    const ref = await newSource("p12");
+    const original = await arm(ref);
+    const snapshot = { sourceEpoch: 4n, grantEpoch: 7n, bindingRef: c1, snapshotVersion: 1n };
+    expect(original.version).toBe("1");
+    expect(await authorityOf(ref)).toEqual([snapshot]);
+
+    expect(
+      await system.$executeRaw`
+        UPDATE goal_timers SET "version" = 2, "dueAt" = ${nextDue}, "zone" = 'UTC'
+        WHERE "goalId" = ${ref.goalId} AND "timerId" = ${ref.timerId}
+      `,
+    ).toBe(1);
+    expect(await authorityOf(ref)).toEqual([snapshot]);
+    await expectStaleWithoutWrites(ref, original);
+    await expectStaleWithoutWrites(ref, { ...ref, version: "2", scheduledFor: nextDue });
+
+    const replacement = await arm(ref, "2", nextDue);
+    expect(replacement.version).toBe("3");
+    expect(await authorityOf(ref)).toEqual([{ ...snapshot, snapshotVersion: 3n }]);
+    expect(await fire(replacement)).toBe("accepted");
+    await expectOneOccurrence(replacement, 4n);
   });
 });

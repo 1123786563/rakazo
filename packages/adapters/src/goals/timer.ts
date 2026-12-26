@@ -148,6 +148,7 @@ export function createGoalTimers(
               sourceEpoch: source.epoch,
               grantEpoch: goal.grantEpoch,
               bindingRef: source.bindingRef,
+              snapshotVersion: next,
             }
           : {};
 
@@ -251,9 +252,10 @@ export function createGoalTimers(
           sourceEpoch: bigint | null;
           grantEpoch: bigint | null;
           bindingRef: string | null;
+          snapshotVersion: bigint | null;
         }>
       >`
-        SELECT "state", "version", "dueAt", "sourceEpoch", "grantEpoch", "bindingRef" FROM "goal_timers"
+        SELECT "state", "version", "dueAt", "sourceEpoch", "grantEpoch", "bindingRef", "snapshotVersion" FROM "goal_timers"
         WHERE "goalId" = ${goalId} AND "timerId" = ${timerId} FOR UPDATE`;
       if (
         timer?.state !== "armed" ||
@@ -264,6 +266,7 @@ export function createGoalTimers(
       }
 
       if (
+        timer.snapshotVersion !== timer.version ||
         timer.sourceEpoch !== source.epoch ||
         timer.grantEpoch !== goal.grantEpoch ||
         timer.bindingRef !== source.bindingRef
