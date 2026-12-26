@@ -49,6 +49,7 @@ import { resolveMobileAppearance } from "../lib/appearance/appearance";
 import { signOut } from "../lib/auth/api-auth";
 import { explicitSignInRoute } from "../lib/auth/auth-routing";
 import { hasSignedInBefore, rememberSignedIn } from "../lib/auth/returning-user";
+import { GoalActivity } from "../lib/goals/GoalList";
 import { useUiLocale } from "../lib/i18n/i18n";
 import { fetchSpaceActivity } from "../lib/inbox/activity";
 import { useArchivedCount } from "../lib/inbox/archived/use-archived-count";
@@ -799,6 +800,13 @@ function Home({
             : undefined
         }
       />
+      {showActivity && (
+        <View
+          style={{ paddingLeft: columnInsets.left + 16, paddingRight: columnInsets.right + 16 }}
+        >
+          <GoalActivity enabled={inboxShown} />
+        </View>
+      )}
     </>
   );
   const listEmpty =
