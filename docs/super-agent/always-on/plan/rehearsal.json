@@ -1,13 +1,19 @@
 {
   "environment": {
-    "node": "v26.15.1",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "git": "git version 2.54.0 (Apple Git-157)",
     "vitest": "5.1.2"
   },
-  "plan": "696e283f21dc97a011980409241fbf3444a8a8d6ce3526179829901e3df83e12",
+  "plan": "7eded2419a88fd2c9f23606f6183bf795e49705b837a72e3d435a58189d80b2b",
   "synthetic": true,
+  "scopedLint": {
+    "scopeOnlyAccepted": true,
+    "preparationRejected": true,
+    "integrationRejected": true,
+    "correctedPassed": true
+  },
   "ci": "manual assertion fixture, no remote run",
   "initial": ["A01", "B01", "C01", "D01", "E01"],
   "claims": {
@@ -163,27 +169,27 @@
     "requests": [
       {
         "name": "same",
+        "id": "X0182",
+        "added": false
+      },
+      {
+        "name": "new-a",
         "id": "X0181",
         "added": true
       },
       {
-        "name": "new-a",
+        "name": "same",
+        "id": "X0182",
+        "added": true
+      },
+      {
+        "name": "new-b",
         "id": "X0183",
         "added": true
       },
       {
         "name": "same",
-        "id": "X0181",
-        "added": false
-      },
-      {
-        "name": "new-b",
         "id": "X0182",
-        "added": true
-      },
-      {
-        "name": "same",
-        "id": "X0181",
         "added": false
       }
     ],
@@ -255,19 +261,19 @@
       ["A05", "B06", "C02", "D03", "E05"],
       ["A06", "B07", "C04", "D23", "E07"],
       ["A07", "B08", "C06", null, "E06"],
-      ["A08", "B19", "C07", null, "E14"],
-      ["A15", "B21", null, null, "E25"],
-      ["A09", "B05", null, "D05", "E08"],
-      ["A10", "B09", "C10", null, "E09"],
-      ["A16", "B10", "C23", "D14", "E15"],
-      ["A17", "B11", "C09", "D15", "E16"],
-      ["A11", "B13", "C11", "D17", "E32"],
-      ["A18", "B29", "C13", "D16", "E30"],
-      ["A12", null, "C14", "D18", "E10"],
-      ["A22", null, "C15", "D19", "E28"],
-      ["A13", null, "C16", "D07", "E29"],
-      ["A23", "B20", "C17", "D20", "E19"],
-      ["A19", null, "C18", "D08", null],
+      ["A15", "B19", "C07", null, "E14"],
+      ["A08", "B05", null, "D05", "E08"],
+      ["A09", "B09", null, null, "E09"],
+      ["A10", "B10", "C10", null, "E15"],
+      ["A16", "B21", "C09", "D14", "E16"],
+      ["A17", "B11", "C11", "D15", "E25"],
+      ["A11", "B13", "C13", "D17", "E32"],
+      ["A18", "B29", "C14", "D16", "E30"],
+      ["A12", null, "C15", "D18", "E10"],
+      ["A22", null, "C16", "D19", "E28"],
+      ["A13", null, "C17", "D07", "E29"],
+      ["A23", "B20", "C18", "D20", "E19"],
+      ["A19", null, "C23", "D08", null],
       ["A24", null, "C19", "D21", null],
       ["A20", "B22", "C24", "D09", null],
       ["A21", "B23", "C25", "D22", null],

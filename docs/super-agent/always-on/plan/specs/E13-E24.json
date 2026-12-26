@@ -89,7 +89,7 @@
       "=apps/web/src/pages/shell/use-browser-notifications.ts"
     ],
     "test": "apps/web/src/lib/query/space-changes.test.ts",
-    "deliver": "把个人信号连接到共享策略，精确失效当前目标列表和已打开详情。Electron 沿用 Web 行为。先验证无状态刷新分发，活动查询注册随 E21 合入。",
+    "deliver": "基线纳入 X0180，订阅声明 capabilities.version=1 与 goals=true，更新并复跑通知钩子测试，保留 desktopAlerts 断言。把个人信号连接到共享策略，精确失效当前目标列表和已打开详情。Electron 沿用 Web 行为。先验证无状态刷新分发，活动查询注册随 E21 合入。",
     "good": "两种宿主各触发一次重连，回读当前账号的列表与打开项，后台无轮询。",
     "bad": "无关空间变化不触发刷新。注销后投递旧事件不会重建已清理缓存。",
     "contract": "applyGoalSignal(queryClient, activeScope, openedGoal) → invalidated keys",
@@ -120,9 +120,13 @@
     "path": "apps/mobile/lib/api/roster-signals.ts",
     "line": 214,
     "evidence": "commands",
-    "writes": ["=apps/mobile/lib/api/roster-signals.ts", "+apps/mobile/lib/goals/sync.ts"],
+    "writes": [
+      "=apps/mobile/lib/api/api-live.ts",
+      "=apps/mobile/lib/api/roster-signals.ts",
+      "+apps/mobile/lib/goals/sync.ts"
+    ],
     "test": "apps/mobile/lib/goals/sync.test.ts",
-    "deliver": "把个人订阅、登录失效和 AppState 前台切换接入同一刷新策略，不依赖推送许可。",
+    "deliver": "基线纳入 X0180，subscribeRosterSignals 声明 capabilities.version=1 与 goals=true 并转发目标帧，保留原有信号。把个人订阅、登录失效和 AppState 前台切换接入同一刷新策略，不依赖推送许可。",
     "good": "禁用推送并在后台遗漏两个信号，回前台补读一次最新状态。",
     "bad": "旧空间请求晚到、同一前台事件重复触发均不重复渲染，后台持续请求为零。",
     "contract": "syncMobileGoals(session, appState, signal) → refresh intent",

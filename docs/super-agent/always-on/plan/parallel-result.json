@@ -1,0 +1,85 @@
+{
+  "environment": {
+    "node": "26.13.1",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "plan": "7eded2419a88fd2c9f23606f6183bf795e49705b837a72e3d435a58189d80b2b",
+  "total": 179,
+  "inputs": {
+    "A": "A01 A02 A16 A17",
+    "B": "B01 B02 B03 B04 B06 B07 B08 B19 B21 B29",
+    "C": "C01 C03 C08 C05 C02 C04 C06 C07 E32",
+    "D": "D01 D13 D06 D02 D03 D23",
+    "E": "E01 E02 E03 E04 E05 E06 E25",
+    "F": "E08 E30",
+    "G": "A03 A15 X0178",
+    "H": "E07 E14 D05",
+    "I": "X0176 X0179",
+    "J": "A04 X0177"
+  },
+  "waiting": {
+    "review": "A05",
+    "claimed": "E09"
+  },
+  "control": {
+    "ready": [],
+    "suggested": {}
+  },
+  "candidate": {
+    "ready": ["D15", "D21", "C29", "C31", "D12", "D27", "B35"],
+    "suggested": {
+      "I": {
+        "id": "D15",
+        "rev": 0
+      },
+      "H": {
+        "id": "D21",
+        "rev": 0
+      },
+      "G": {
+        "id": "C29",
+        "rev": 0
+      },
+      "C": {
+        "id": "C31",
+        "rev": 0
+      },
+      "D": {
+        "id": "D12",
+        "rev": 0
+      },
+      "J": {
+        "id": "B35",
+        "rev": 0
+      }
+    },
+    "active": [],
+    "prepared": []
+  },
+  "claimed": ["D15", "D21", "C29", "C31", "D12", "B35"],
+  "remaining": ["D27"],
+  "pendingCI": 48,
+  "accepted": 0,
+  "afterBothReviewed": {
+    "ready": ["A06", "B05", "E15", "E16"],
+    "suggested": {
+      "A": {
+        "id": "A06",
+        "rev": 0
+      },
+      "B": {
+        "id": "B05",
+        "rev": 0
+      },
+      "F": {
+        "id": "E15",
+        "rev": 0
+      },
+      "E": {
+        "id": "E16",
+        "rev": 0
+      }
+    }
+  }
+}

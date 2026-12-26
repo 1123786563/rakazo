@@ -98,12 +98,25 @@ export function validateScope(card, files) {
   assert.equal(extra.length, 0, "超出卡片写入范围 " + extra.join(" "));
 }
 
-export function verifyChanges(card, base, cwd = root) {
+export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root) {
   assert(typeof base === "string" && /^[a-f0-9]{40}$/.test(base), "缺少领取时的基线");
   const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
   const files = (changed + added).split("\0").filter(Boolean);
   validateScope(card, files);
+  // Independent slices own only new files, so they can pass scoped lint before the wider CI run.
+  if (preparing || preparedHead) {
+    const checked = spawnSync(
+      "pnpm",
+      ["exec", "biome", "check", "--diagnostic-level=error", ...card.files],
+      { cwd, encoding: "utf8" },
+    );
+    if (checked.error) throw checked.error;
+    if (checked.status !== 0) {
+      const log = (checked.stdout + checked.stderr).slice(-3000);
+      throw Error(log + "\n本卡文件未通过 Biome 检查，请修复后重跑 check-changes " + card.id);
+    }
+  }
   const sources = files.filter((file) => /\.(?:[cm]?js|[cm]?ts|tsx|jsx)$/.test(file));
   if (!sources.some((file) => !file.includes(".test."))) return;
   const prior = new Set(

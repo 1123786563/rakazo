@@ -1,0 +1,32 @@
+{
+  "sdk": "1.91.0",
+  "agentLoads": 1,
+  "workflowLoads": 1,
+  "events": [
+    ["agent", "propose", "candidate"],
+    ["approve", "start", "waiting"],
+    ["approve", "status", "suspended"],
+    ["approve", "inspect", "waiting"],
+    ["deny", "start", "waiting"],
+    ["deny", "status", "suspended"],
+    ["deny", "inspect", "waiting"],
+    ["cancel", "start", "waiting"],
+    ["cancel", "status", "suspended"],
+    ["cancel", "inspect", "waiting"],
+    ["deny", "resume", "failed"],
+    ["approve", "status", "suspended"],
+    ["approve", "inspect", "waiting"],
+    ["cancel", "status", "canceled"],
+    ["cancel", "cancel", "cancelled"],
+    ["approve", "resume", "candidate"],
+    ["deny", "status", "success"],
+    ["deny", "inspect", "failed"],
+    ["approve", "status", "success"],
+    ["approve", "inspect", "candidate"],
+    ["cancel", "status", "canceled"],
+    ["cancel", "inspect", "cancelled"]
+  ],
+  "model": "fixture",
+  "storage": "memory",
+  "production": "NOT_VERIFIED"
+}

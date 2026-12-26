@@ -38,6 +38,16 @@ export function handoff({ plan, state, members }, actor) {
     items.push({
       id: card.id,
       number: taskName(card),
+      ...(action === "implement"
+        ? {
+            swarm: {
+              skill: "$swarm",
+              files: card.files,
+              ...(row.preparing ? { scope: preparation(plan, card).scope } : {}),
+              inputs: row.inputs,
+            },
+          }
+        : {}),
       action,
       rev: row.rev,
       owner: row.owner,
@@ -45,6 +55,7 @@ export function handoff({ plan, state, members }, actor) {
       base: row.base,
       head: row.prepared?.head ?? row.local?.head ?? row.proof?.head,
       ...(row.preparing ? { preparing: true } : {}),
+      ...(row.preparedHead ? { preparedHead: row.preparedHead } : {}),
       note: row.note,
       passed: row.run?.passed,
       at: row.at,

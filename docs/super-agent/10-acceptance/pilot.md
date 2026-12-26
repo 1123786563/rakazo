@@ -8,7 +8,7 @@
 
 1. 选择不可变候选，锁定同一组桌面与移动制品、服务器和 [三份材料](../07-experiments/assistant/sources.json)。每种决定使用全新委托和批准效果号。只在合成环境执行。
 2. 人工观察桌面发起、两组各自调用工具、桌面退出、另一台实体设备重连、首份子结果入库后汇合进程中断、恢复、审批或拒绝、他人账户无法读取、本人取件和资源清理。逐条比对真实服务端、接收方和文件记录。
-3. 从受信测试系统导出使用不透明摘要的 allow.json 和 deny.json。格式见 [receipt](pilot.mjs)。candidate 是整组版本摘要，desktop.build 和 peer.build 分别对应平台二进制。两个分支的 start 和 end 以同一服务器的单调事件时间表示。station、session、user、goal、action 等仅为本次作用域的非敏感摘要。不要输入账号、真实用户材料、令牌或裸设备标识。
+3. 从受信测试系统导出使用不透明摘要的 allow.json 和 deny.json。回执 schema 为 2，字段见 [receipt](pilot.mjs)。两份都需记录 runtime 的 planner 和 executor 为 pi、orchestrator 为 rakazo、enterpriseSdkInstalled 为 false、enterpriseSdkLoads 为 0。TL 核对干净的生产依赖树、构建清单和运行时模块记录。独立对照实验不进入候选制品。candidate 是整组版本摘要，desktop.build 和 peer.build 分别对应平台二进制。两个分支的 start 和 end 以同一服务器的单调事件时间表示。station、session、user、goal、action 等仅为本次作用域的非敏感摘要。不要输入账号、真实用户材料、令牌或裸设备标识。
 4. 只对该固定用例保存两个下载原件 allow.md、deny.md。与[预期报告](../07-experiments/handoff/evidence/report.md.txt)逐字节比较。manifest.json 取 schema 为 1、candidate 为预期版本、allow 与 deny 为对应 JSON 原始字节的 SHA-256 十六进制摘要。由可信系统使用其既定密钥对 manifest 原始字节签名，manifest.sig 为二进制签名。材料在仓库外保留。
 5. 从独立渠道取得受信公钥和候选摘要。运行下面的复核命令。缺证退出 2，内容、版本、签名或权限不符退出 3。退出 0 的 CONSISTENT 只说明可交人工复核。生产状态始终为 NOT_VERIFIED。
 
@@ -22,4 +22,4 @@ node "$p/pilot.mjs" "$RECEIPT_DIR" "$WITNESS_PUBLIC_KEY" "$CANDIDATE_SHA256"
 
 ## 已执行的对照
 
-[自测结果](pilot-result.json)使用进程内的临时密钥，仅构造一对合成回执。29 个反例包括同设备、模拟器标记、不同构建、相同会话、重复任务、无并行交集、重复动作、报告内容不符、观察者变化和签名不符。缺件和无效目录已单独实跑。自测不输出私钥或可当作实机的合格样本。
+[自测结果](pilot-result.json)使用进程内的临时密钥，仅构造一对合成回执。35 个反例包括旧版回执、错误运行时、企业 SDK 混入制品或运行路径、同设备、模拟器标记、不同构建、相同会话、重复任务、无并行交集、重复动作、报告内容不符、观察者变化和签名不符。缺件和无效目录已单独实跑。自测不输出私钥或可当作实机的合格样本。

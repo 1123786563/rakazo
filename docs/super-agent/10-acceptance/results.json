@@ -115,18 +115,34 @@
       "status": "PARTIAL",
       "evidence": {
         "stop": {
-          "began": ["running", "running", "waiting_input"],
-          "foreign": [404, 404],
+          "began": [
+            "running",
+            "running",
+            "waiting_input"
+          ],
+          "foreign": [
+            404,
+            404
+          ],
           "stop": 200,
           "repeat": 200,
           "lateApproval": 409,
-          "ended": ["cancelled", "cancelled", "cancelled"],
+          "ended": [
+            "cancelled",
+            "cancelled",
+            "cancelled"
+          ],
           "effects": 0,
           "answerableBefore": 1,
           "answerableAfter": 0,
           "pendingAfter": 1,
           "callbacks": 0,
-          "turns": ["approval", "helper", "helper", "parent"]
+          "turns": [
+            "approval",
+            "helper",
+            "helper",
+            "parent"
+          ]
         }
       },
       "facts": {
@@ -214,6 +230,30 @@
         "otherRows": 0,
         "otherCache": 404,
         "independent": true
+      },
+      "counterexamples": 4,
+      "production": "NOT_VERIFIED"
+    },
+    {
+      "id": "E16",
+      "status": "PARTIAL",
+      "evidence": {
+        "binding": {
+          "defaultOwner": "other",
+          "guardedOwner": "owner1",
+          "missingOrAmbiguousHidden": true
+        },
+        "windows": 3,
+        "writes": "in-memory",
+        "native": "component",
+        "negativeCases": 46
+      },
+      "facts": {
+        "activeCards": 1,
+        "answerWrites": 1,
+        "revokedCleared": true,
+        "nativeTree": true,
+        "boundToOwner": true
       },
       "counterexamples": 4,
       "production": "NOT_VERIFIED"

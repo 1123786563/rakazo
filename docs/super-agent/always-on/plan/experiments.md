@@ -6,13 +6,15 @@
 
 ## 环境与复现
 
-在 macOS arm64 上使用 Node 26.15.1、内置 SQLite 3.55.0、Git 2.54.0、pnpm 12.18.0 和 Vitest 5.1.2。应使用仓库指定的 Node 与锁定依赖。编排对照无需 Docker。第 6 节的数据库隔离实测需要 Docker。所有实验均无需模型、线上账户、真实 CI 或外发。以下命令可从仓库根复跑。使用不同的结果文件可供审阅，避免覆盖已发表的观察。
+排程与命令行演练在 macOS arm64 上使用 Node 26.13.1、内置 SQLite 3.54.1、Git 2.54.0、pnpm 12.18.0 和 Vitest 5.1.2。应使用仓库指定的 Node 与锁定依赖。编排对照无需 Docker。第 6 节的数据库隔离实测需要 Docker。所有实验均无需模型、线上账户、真实 CI 或外发。以下命令可从仓库根复跑。使用不同的结果文件可供审阅，避免覆盖已发表的观察。
 
 ```sh
 p=docs/super-agent/always-on/plan
 mkdir -p .tmp
 node "$p/board.mjs" check
-node --test scripts/checks/always-on-plan.test.mjs
+node --test scripts/checks/always-on-plan.test.mjs scripts/checks/always-on-parallel.test.mjs
+node "$p/measure-team.mjs" > .tmp/plan-team.json
+node "$p/measure-parallel.mjs" > .tmp/plan-parallel.json
 node "$p/choice.mjs" > .tmp/plan-choice.json
 node "$p/rehearse.mjs" > .tmp/plan-rehearsal.json
 node "$p/board.mjs" status
@@ -123,7 +125,7 @@ node "$p/board.mjs" team
 
 - 使用本机临时 Git、真实 SQLite、真实 Vitest 和合成场景。演练中 `ci` 是专门构造的复核凭据，没有提交远程 CI。身份认证、远程 CI 查询、跨机器同时登记、网络文件系统和多人真实耗时未验证。
 - 原型只实现了临时 A01 的最小路径。全图通关测试使用合成的通过记录。不能据此认定 175 项产品改动已经开发、迁移或验收。
-- 早期沙盒曾把整个依赖目录链接到主工作区，临时包管理器改写了本地命令入口和元数据。已按锁文件离线恢复。现只链接单个 Vitest 包，关闭临时依赖自动安装，复跑前后 13 个命令入口和 3 份依赖元数据摘要一致。仓库锁文件没有变化。
+- 早期沙盒曾把整个依赖目录链接到主工作区，临时包管理器改写了本地命令入口和元数据。已按锁文件离线恢复。现只链接 Vitest 包和所需的独立命令入口，关闭临时依赖自动安装，复跑前后 13 个命令入口和 3 份依赖元数据摘要一致。仓库锁文件没有变化。
 - 两小时切分仍需按[实际工时记录](acceptance.md#退回超时和接手)校准。测试结果不能替用户决定授权、隐私、费用或提醒频率。
 
 ## 送验前发现新增的未引用导出
@@ -143,3 +145,22 @@ C07 的全仓检查先后都只有一个失败的测试文件。取首次领取�
 C07 开发放行后，E32 已具备全部前置，E、F、H 同时持有 E06、E30、E07。原规则返回一张就绪卡和零个建议。E32 的实现与测试都由 C07 交接，C 没有其他分配。加入限定范围的接续后，保持相同的在办记录，建议变为 C 接 E32，台账仍要求 C 自己在含 D01、C07 的提交上领取。
 
 [自动化对照](../../../../scripts/checks/always-on-plan.test.mjs)另在合成状态里改变加人、前置复核、原组空闲、返工和交还条件。资格只对该卡生效。十人预排仍按登记组别模拟，不假设运行中能额外接续多少张卡。
+
+## 上游等待时先做独立部分
+
+[重放程序](measure-parallel.mjs)按[原始输入与结果](parallel-result.json)重建十人快照。固定 175 张基础卡和前四张增补卡，48 张已通过独立复核，A05 在审，E09 在办。所有提交号均为合成值。实验在内存中运行实际推荐与领取逻辑，不读写共享台账。记录运行环境、规格摘要、角色、任务号和输出，便于更换规则后复测。
+
+```sh
+node docs/super-agent/always-on/plan/measure-parallel.mjs
+node --test scripts/checks/always-on-parallel.test.mjs scripts/checks/always-on-plan.test.mjs
+```
+
+原条件下没有可完整领取的卡。只对新建独立文件和离线测试开放[逐卡预做范围](parallel.mjs)后，共 7 项可选，同时推荐 6 人。向相同任务发普通领取和过期领取都被拒绝。六次预做领取没有增加待补 CI 和正式验收数量，没有放行下游。再模拟 A05 和 E09 均通过，完整队列仍能同时分配 A06、B05、E15 和 E16。实际领卡者可以与排程建议不同。
+
+只要出现重复占用、绕过前置、写入同一文件、冒领验收或正常工作无法分配，重放就失败。[回归测试](../../../../scripts/checks/always-on-parallel.test.mjs)另覆盖输入退回、跨版本集成和独立复审。该实验测量可领取范围，未测交付时间。预做需要在完整前置上再次验证，效果取决于接口变化和返工量。
+
+### 单卡格式检查与真实退回
+
+C29 第一版预做通过范围检查和 7 个单测，独立审核仍发现测试文件第 48 至 50 行不符合 Biome 2.6.6 的格式要求。在隔离 Git 仓库复制该版两个文件、项目配置和插件，原范围检查通过。用同一文件分别执行预做与集成的 [verifyChanges](evidence.mjs)，两次都拒绝。仅在隔离副本格式化测试文件后，两次都通过。未动开发者分支。
+
+[命令行演练](rehearse.mjs)另用仅新增测试的卡做回归，避免提前返回跳过格式检查。查看 [scopedLint 记录](rehearsal.json)。对照允许不合格式的改动，预做和集成均须拦截，修正后均须通过。此处只验证送验工具，未替任何卡出具审核结论。

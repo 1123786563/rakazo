@@ -64,6 +64,9 @@ def basic(b):
     check(set(b['allocation'])==set(b['critical'])=={'increment'},'increment-only')
     check(b['calendar']['anchor']=='next-workday-after-handoff' and 'start'not in b['calendar']
           and b['calendar']['handoff_date'] is None and b['calendar']['zone']=='Asia/Shanghai','handoff-calendar')
+    runtime=b['source_rules'].get('runtime')
+    check(runtime==dict(planner='pi',orchestrator='rakazo',enterprise='contract-only',sdkRequired=False)
+          and runtime['sdkRequired'] is False,'native-runtime')
     ts=b['tasks'];table=ids(ts)
     check(len(ts)==len(table),'duplicate-id')
     check(b['calendar']['capacity']==480 and b['calendar']['review']==15 and b['calendar']['senior_signoff']==15 and b['calendar']['owner_cap']==45,'capacity')
@@ -75,6 +78,11 @@ def basic(b):
         check(any(t.get('pg_pool')==pool['id'] and t['owner'] in pool['members'] for pool in pools),'task-pool',k)
         check(t['acceptance_role']in [t['review_slot'],'TL'],'senior',k)
         check(t.get('scope')in ['increment','upstream'] and bool(t['upstream'])==(t['scope']=='upstream'),'scope',k)
+        if t['scope']=='increment':
+            requested = [t.get(x) for x in ['allowed_files','verification','implementation_steps','input_example','title']]
+            check(not re.search(r'@mastra/|/agent/mastra/|\bmastra\b',json.dumps(requested,ensure_ascii=False),re.I),'native-task',k)
+            if k in {'TASK-1223','TASK-1224','TASK-1225','TASK-1226','TASK-1235','TASK-1715'}:
+                check(not t['original'] and all(f.endswith(('.ts','.tsx')) for f in t['allowed_files']),'native-runner',k)
         check(t['kind']in ['implementation','verification']and t['priority']in ['P0','P1'],'classification',k)
         check(t['module']in b['modules']and t['milestone']in {m['id']for m in b['milestones']},'module',k)
         for field in 'title objective background phase read_first allowed_files forbidden_changes implementation_steps input_contract input_example output_contract exceptions acceptance_criteria verification fixture deliverables integration_point commit escalation verify_note test_path'.split():
@@ -108,7 +116,7 @@ def manifest():
 def coverage(b,table,anc):
     check(all(b['modules'].values())and set(b['modules'])=={f'K{i:02}'for i in range(1,21)}and {t['module'] for t in table.values() if t['kind']=='implementation'}==set(b['modules']),'modules')
     req,scens,stages=[ids(b[k])for k in ('requirements','scenarios','milestones')]
-    for key,prefix,labels,cnt in [('requirements','R',req,43),('scenarios','E',scens,15),('milestones','M',stages,11)]:
+    for key,prefix,labels,cnt in [('requirements','R',req,46),('scenarios','E',scens,16),('milestones','M',stages,11)]:
         check(len(b[key])==cnt and set(labels)=={f'{prefix}{i:02}'if prefix!='M'else f'M{i-1}'for i in range(1,cnt+1)},key)
     pilot=b['pilot'];gate=pilot['gate'];mvp=b['mvp'][0]
     check(gate=='TASK-3016'and mvp=='TASK-3216'and set(pilot['participants'])=={'D02','D03','D04','D05'},'pilot-gate')
@@ -116,6 +124,23 @@ def coverage(b,table,anc):
     check(len(anc['TASK-1534'])+1==len(table),'delivery-sink')
     check(mvp in anc['TASK-1530'] and all(gate in anc[k]if t['milestone']!='M0'else t['owner'] in pilot['participants'] for k,t in table.items() if not t['upstream']),'pilot-isolation')
     check({q['id']for q in req.values()if q['mvp']}and mvp in stages['M8']['gates'],'mvp-gate')
+    ui=b['source_rules'].get('a2ui',{})
+    check(ui==dict(phase=1,protocol='1.0',profile='rk-report-1',components=['Column','Text','Button'],
+        actions=['chooseFormat'],sensitive=False,authority='rakazo',hosts=['web','electron','native'],
+        scenario='E16',gate='TASK-3340') and ui.get('sensitive') is False,'surface-policy')
+    rollout=scens['E16'];closing=ui['gate']
+    check(set(rollout['requirements'])=={'R44','R45','R46'} and all(req[k]['mvp']for k in rollout['requirements'])
+        and closing in anc[mvp] and closing in stages['M8']['gates'] and 'E16' in stages['M8']['cases'],'surface-phase')
+    feature={*rollout['implementation'],*rollout['verification'],*rollout['prerequisite_checks']}
+    check(feature=={f'TASK-{k}'for k in range(3301,3341)} and rollout['verification']==[closing]
+        and feature-{closing}<=anc[closing] and all(gate in anc[q] and 'E16'in table[q]['scenarios'] for q in feature),'surface-chain')
+    check({'TASK-3333','TASK-3337','TASK-3326','TASK-3338','TASK-3339'}==set(rollout['prerequisite_checks'])
+        and all(table[q]['kind']=='verification'for q in rollout['prerequisite_checks'])
+        and table['TASK-3326']['test_path'].endswith('.postgres.test.ts')
+        and table['TASK-3337']['acceptance_role']==table[closing]['acceptance_role']=='TL','surface-evidence')
+    check(all(any(m['card']==task and m['path']==path and m['check']==closing for m in b['mounts'])for task,path in [
+        ('TASK-3325','apps/api/src/routes/threads.ts'),('TASK-3317','apps/api/src/super-agent/stream.ts'),
+        ('TASK-3329','packages/chat-ui/src/super-agent/renderer.web.tsx'),('TASK-3336','apps/mobile/lib/assistant/messages.tsx')]),'surface-mount')
     for r in [*req.values(),*scens.values()]:
         rid=r['id'];e=rid.startswith('E')
         checks=r.get('verification'if e else 'checks')
@@ -269,6 +294,18 @@ def mutations(b):
         finally:obj[key]=prior
         done.append(reason)
     def check_links():coverage(b,table,anc)
+    probe(b['source_rules']['a2ui'],'sensitive',True,'surface-policy',check_links)
+    probe(b['source_rules']['a2ui'],'actions',['chooseFormat','approve'],'surface-policy',check_links)
+    probe(b['source_rules']['a2ui'],'hosts',['web','electron'],'surface-policy',check_links)
+    probe(ids(b['requirements'])['R46'],'mvp',False,'surface-phase',check_links)
+    probe(ids(b['scenarios'])['E16'],'prerequisite_checks',[],'surface-chain',check_links)
+    probe(table['TASK-3337'],'acceptance_role','R-TASK-3337','surface-evidence',check_links)
+    probe(b,'mounts',[m for m in b['mounts']if m['card']!='TASK-3325'],'surface-mount',check_links)
+    probe(b['source_rules']['runtime'],'planner','enterprise','native-runtime')
+    probe(b['source_rules']['runtime'],'sdkRequired',True,'native-runtime')
+    probe(table['TASK-1223'],'implementation_steps',['install @mastra/core','load','assert'],'native-task')
+    probe(table['TASK-1224'],'original','C24','native-runner')
+    probe(table['TASK-1223'],'allowed_files',[*table['TASK-1223']['allowed_files'],'pnpm-lock.yaml'],'native-runner')
     for field,value in [('mode','wait'),('context','parent'),('spawned_by','peer'),('reuse',True),('key',['id']),('blocking','all'),('access','write')]:
         probe(b['agents']['review'],field,value,'review-policy')
     probe(b['agents']['pools'][0],'members',b['agents']['code'][:6],'database-pools')
@@ -290,7 +327,7 @@ def mutations(b):
     probe(b['milestones'][1],'cases',[],'milestone',check_links)
     probe(b['mounts'][0],'path','unknown','mount',check_links)
     probe(b['pilot'],'gate','TASK-1012','pilot-gate',check_links)
-    probe(b['requirements'][-1],'mvp',True,'mvp-missing',check_links)
+    probe(ids(b['requirements'])['R43'],'mvp',True,'mvp-missing',check_links)
     probe(b['inputs'][0],'sha256','0'*64,'input-version',check_links)
     probe(b['agents'],'actors',{},'actor-aliases')
     probe(b['calendar'],'handoff_date','2027-01-01','handoff-calendar')

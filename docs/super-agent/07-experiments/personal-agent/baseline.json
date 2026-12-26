@@ -1,0 +1,134 @@
+{
+  "unit": {
+    "files": [
+      {
+        "path": "packages/auth/src/oidc.test.ts",
+        "passed": 180,
+        "total": 180,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/tasks/background-helpers.test.ts",
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/runs/executor/executor-approval-pi.test.ts",
+        "passed": 2,
+        "total": 2,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/runs/executor/executor-computer-checkpoint.test.ts",
+        "passed": 19,
+        "total": 19,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/runs/executor/executor-readonly-approval.test.ts",
+        "passed": 478,
+        "total": 478,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/runs/executor/executor-secret-pi.test.ts",
+        "passed": 1,
+        "total": 1,
+        "failed": []
+      },
+      {
+        "path": "apps/api/src/auth/directory-route.test.ts",
+        "passed": 2,
+        "total": 2,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/approvals/approval-effect.test.ts",
+        "passed": 34,
+        "total": 34,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/approvals/approval-expiry.test.ts",
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      {
+        "path": "packages/db/src/account/audit-events.test.ts",
+        "passed": 78,
+        "total": 78,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/runs/executor/executor-approval-replay.test.ts",
+        "passed": 21,
+        "total": 21,
+        "failed": []
+      }
+    ],
+    "passed": 851,
+    "total": 851
+  },
+  "integration": {
+    "files": [
+      {
+        "path": "apps/api/src/auth/directory-provisioning.postgres.test.ts",
+        "passed": 21,
+        "total": 21,
+        "failed": []
+      },
+      {
+        "path": "apps/api/src/spaces/organization-members.postgres.test.ts",
+        "passed": 50,
+        "total": 50,
+        "failed": []
+      },
+      {
+        "path": "apps/api/src/spaces/organizations.postgres.test.ts",
+        "passed": 43,
+        "total": 43,
+        "failed": []
+      },
+      {
+        "path": "apps/api/src/spaces/space-members.postgres.test.ts",
+        "passed": 25,
+        "total": 25,
+        "failed": []
+      },
+      {
+        "path": "apps/api/src/spaces/space-policy.postgres.test.ts",
+        "passed": 19,
+        "total": 19,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/tasks/background-helpers.postgres.test.ts",
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "path": "packages/adapters/src/tasks/running-helpers.postgres.test.ts",
+        "passed": 2,
+        "total": 2,
+        "failed": []
+      },
+      {
+        "path": "packages/db/src/account/audit-events.postgres.test.ts",
+        "passed": 7,
+        "total": 7,
+        "failed": []
+      },
+      {
+        "path": "packages/db/src/database/row-security.postgres.test.ts",
+        "passed": 25,
+        "total": 25,
+        "failed": []
+      }
+    ],
+    "passed": 202,
+    "total": 202
+  }
+}

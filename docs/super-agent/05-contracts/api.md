@@ -117,3 +117,27 @@ PYTHONPATH=docs/super-agent/11-acceptance python3 -B -c 'import links; links.bas
 - 本轮使用 Node 26.15.1、TypeScript 7.0.2、tsx 4.23.16、Biome 2.6.6 和 Zod 4.6.7。来源为[仓库依赖锁](../../../pnpm-lock.yaml)与[共享契约包](../../../packages/contracts/package.json)。启动时由 tsx 处理已有核心类型的 TypeScript 语法。
 - [本地服务器](server.ts)拒绝错误 Host、Origin、Cookie 和 Authorization。它只有一个模拟成员，不提供认证。不要放在反向代理后或填入真实凭据。仅需要本机 CLI 联调时不建立跨域入口。
 - 生产由登录上下文派生空间和成员，前端仅发送意图。AuthorizedCall、租约、运行凭据、内部命令和示例路由都留在服务端。生产接入仍要验证多进程认领、真实供应方、数据库事务、崩溃后的持久收据和客户端重连。
+
+## 普通报告选择
+
+复用 [threads.answer](../../../apps/api/src/routes/threads.ts#L846) 与 [原写事务](../../../packages/db/src/threads/thread-ask.ts#L202)。候选契约 [SurfaceRequest](surface.ts) 仅在服务端与客户端声明模板后接受，外层 runId、messageId、expectedThreadId、clientNonce 必须分别等于内层目标和 nonce。原始动作不包含审批凭据。
+
+```json
+{
+  "botId": "reporter",
+  "runId": "r1",
+  "messageId": "m1",
+  "expectedThreadId": "t1",
+  "clientNonce": "c1",
+  "answer": {
+    "surface": {
+      "target": { "scope": "aud1", "threadId": "t1", "runId": "r1", "messageId": "m1", "surfaceId": "s1", "profile": "rk-report-1", "revision": 2 },
+      "nonce": "c1",
+      "version": "1.0",
+      "action": { "surfaceId": "s1", "sourceComponentId": "table", "name": "chooseFormat", "timestamp": "2026-12-25T00:00:00.000Z", "context": {} }
+    }
+  }
+}
+```
+
+服务端在普通问题的原事务内验证当前权限、成员代际、目标、版本与候选选项。校验后才转换为原 selectedIds。对外仍返回原有成功确认，客户端随后按权限读取结果。SurfacePort 中的 selected 和 replayed 属于内部回执，禁止向未获授权端披露。结构无效为 400，无权为 404，已改选或冲突为 409。取消或超时不保证远端未提交，只能按原键回读。滚动发布遇到旧实例时不得自动转换为旧格式重试。[真实旧输入解析实验](../07-experiments/a2ui/compat.mjs)证明顶层未知字段会被忽略，所以上述互斥新分支是必要的。

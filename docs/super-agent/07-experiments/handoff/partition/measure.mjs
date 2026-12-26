@@ -9,7 +9,7 @@ const pairs = Object.entries(cases).flatMap(([id, facts], index) => {
   return names.map((_, j) => ({ id, facts, key: names[(j + index) % names.length] }));
 });
 const log = { start: Date.now(), generations: [] };
-const engine = await pool(log);
+const engine = await pool(log, "legacy-mastra");
 try {
   for (const { id, facts, key } of reverse ? pairs.reverse() : pairs) {
     const system = prompts[key];

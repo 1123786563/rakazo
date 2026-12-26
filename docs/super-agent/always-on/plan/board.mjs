@@ -15,7 +15,7 @@ import {
   teamPreview,
   validateReview,
 } from "./ledger.mjs";
-import { preparation, preparationInputs } from "./parallel.mjs";
+import { preparation, preparationAncestors, preparationInputs } from "./parallel.mjs";
 import {
   bookPath,
   dir,
@@ -207,7 +207,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         regression: card.regression,
         regressionCommand: card.regressionSuite?.command,
         task: renderCard(plan, card),
-        ...(row.preparing ? { preparation: preparation(plan, card) } : {}),
+        ...(row.preparing ? { preparation: preparation(plan, card), inputs: row.inputs } : {}),
         instruction:
           (row.preparing
             ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
@@ -229,9 +229,16 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     if (op === "export") return print({ file: publish(plan, live(actor)) });
     if (op === "check-changes") {
       const card = live(actor);
-      const { base } = current(state, card.id);
-      verifyChanges(card, base);
-      return print({ id: card.id, base, check: "scope and new unreferenced exports only" });
+      const row = current(state, card.id);
+      verifyChanges(card, row);
+      return print({
+        id: card.id,
+        base: row.base,
+        check:
+          row.preparing || row.preparedHead
+            ? "scope, Biome and new unreferenced exports"
+            : "scope and new unreferenced exports only",
+      });
     }
     if (op === "verify") {
       const card = live(actor);
@@ -305,7 +312,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       request.proof = input(arg);
       if (op === "submit") {
         request.asyncReview = true;
-        verifyChanges(c, before.base);
+        verifyChanges(c, before);
         if (request.proof.base !== undefined)
           assert.equal(request.proof.base, before.base, "送验基线不符");
         if (request.proof.suite !== undefined)
@@ -327,7 +334,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
       }
       const refreshed = loadPlan();
-      for (const key of [c.id, ...plan.ancestors.get(c.id)]) {
+      const dependencies = before.preparing
+        ? preparationAncestors(plan, c)
+        : plan.ancestors.get(c.id);
+      for (const key of [c.id, ...dependencies]) {
         const frozen = live(key);
         if (!frozen.extension)
           assert.equal(

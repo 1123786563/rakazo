@@ -1,5 +1,7 @@
 # 十四个服务怎样并行开发
 
+首版 `taskPlanner.propose` 由 Pi 提供候选，Rakazo 提交和执行。参见[提案版本与只读动作](proposal.ts)。[企业平台的两个类型](enterprise.ts)和[授权协议](enterprise.md)保留在后端，不进入这十四个基础服务的 HTTP 注册表。
+
 **先选表里的一行。** 生产者实现该行的 `Services[K]`，消费者从同一行取 `Input<K>`、`Output<K>` 和实际样本。先用[本地调用步骤](api.md)与替身联调。做数据库的看[四张表](database.md)，做订阅或显示的看[事件顺序](events.md)。
 
 本目录是设计期可执行契约。每项只选一个最容易跨团队误解的交接点。十四个名称代表职责，可以在同一进程内调用。没有新增产品接口、常驻服务或第二套 Goal 状态。合成的 `g1`、`t1`、`r1`、`r2` 分别表示目标、根 Task、根 Run 和子 Run。
@@ -75,3 +77,7 @@ git rev-parse HEAD
 git diff --name-only -- docs/super-agent/README.md docs/super-agent/06-contracts
 shasum -a 256 docs/super-agent/06-contracts/{types.ts,plan.sql,types.md,events.md}
 ```
+
+## A2UI 扩展
+
+[SurfacePort、SurfaceRequest 与 LayoutProposal](surface.ts)仅依赖现有 Zod 入口，任务事实和普通问题仍由原服务拥有。参考[线协议示例](api.md)、[事件约束](events.md)及[兼容测试](../07-experiments/a2ui/compat.mjs)。

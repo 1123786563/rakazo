@@ -1,0 +1,46 @@
+{
+  "number": 180,
+  "module": "sync",
+  "id": "X0180",
+  "lane": "E",
+  "title": "向两端公开共享目标刷新策略",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    15,
+    20,
+    10,
+    10
+  ],
+  "deps": [
+    "E14"
+  ],
+  "symbol": "containsMeetingTranscript",
+  "path": "packages/core/src/index.ts",
+  "line": 2,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/src/index.ts"
+  ],
+  "test": "packages/core/src/goals/refresh-entry.test.ts",
+  "deliver": "从核心包根入口具名导出 E14 的 refreshAfterSignal 与调用所需 GoalRefresh 类型，供 E15、E16 共用。审核通过后把提交交给两端作为新基线。",
+  "good": "从公开入口导入同一函数，当前空间在空闲时收到信号发起一次读取。",
+  "bad": "旧登录信号不读取，导出缺失或替换为副本须被入口测试捕获。",
+  "contract": "@rakazo/core → refreshAfterSignal(active,event,inFlight) → GoalRefreshAction",
+  "input": {
+    "active": [
+      "server",
+      "login",
+      "space"
+    ],
+    "kind": "signal",
+    "inFlight": null
+  },
+  "expected": "公开函数与 E14 实现引用相同，当前信号 read，旧登录 ignore。",
+  "method": "从根入口和原模块导入比较引用，使用公开类型构造事件并验证两个结果，运行 core 类型检查。",
+  "mutation": "在临时副本移除具名导出，确认入口测试失败后还原并复跑。",
+  "limit": "不改策略实现、不改客户端、不新增子路径，禁止使用通配符导出。",
+  "existingTest": false
+}

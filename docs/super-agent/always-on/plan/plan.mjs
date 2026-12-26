@@ -69,6 +69,7 @@ const plain = (value) =>
     value.replaceAll("→", "").replaceAll(" > ", "").replaceAll(" < ", ""),
   );
 const regressionFiles = {
+  E15: "apps/web/src/pages/shell/use-browser-notifications.test.tsx",
   A03: "packages/db/src/goals/schema-goal.postgres.test.ts",
   C01: "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts",
 };

@@ -218,3 +218,15 @@ node "$board" review-local "$reviewer" A01 "$rev" ".tmp/$reviewer-local.json"
 领取前把 handoff.ready 中 prerequisites 的提交纳入独立开发分支，再 claim。领取时台账在事务中核对前置提交。若上游退回或换提交，暂停相关下游。已送验的卡由复核人退回，已领取的卡先保留改动，再由指定复核人 release，基于修复后的前置重新领取、移植改动并重验。不得覆盖原工作。若要恢复严格模式，将 ledger.mjs 中 developmentHead 的本地放行分支移除，更新对应测试并统一工作树版本。
 
 升级兼容旧记录。没有 inputs 的旧版独立本地复核，若有 localRun 且复验与送验提交一致，可继续开发。该记录不证明使用过全新上下文。所有新版 review-local 写入必须声明独立新上下文。
+
+## 实时任务看板
+
+从仓库根目录运行：
+
+```sh
+node docs/super-agent/always-on/plan/live-board.mjs
+```
+
+打开命令输出的本机地址。看板以只读方式读取共享台账，在领卡、送验、阻塞或审核登记后推送更新。点击任务可查看前置条件与审核状态。Agent 当前任务来自台账记录，粒度为任务卡。
+
+需要离线分享时，使用 `node docs/super-agent/always-on/plan/live-board.mjs --snapshot > board-snapshot.html` 导出当前快照。

@@ -1,5 +1,7 @@
 # 一份委托，一套执行权
 
+[第一阶段 A2UI 设计](generative-ui.md)将报告进度、获准来源与普通格式选择投影到唯一的原助手消息。服务器保有授权、任务、问题及答复。卡片无独立业务状态，AG-UI 不执行操作。
+
 **建议让 Rakazo 拥有一切能改变任务结果的决定。** 用户只与已有主助手沟通。长期状态由在研 Always-on 控制，短期执行由现有 Task、Run、Attempt 承担。只有实际存在多步依赖、独立预算或跨轮核验时，才在批次下建立计划。一个目标可以没有活动 Run，一个会话也可只有普通问答。
 
 [17 张图](diagrams.md) · [数据责任](domain-model.md) · [行为算法](../02-product/assistant-behavior.md) · [接口](../06-contracts/api.md) · [迁移](../06-contracts/database.md) · [风险与选择](../08-decisions/index.md)
@@ -13,11 +15,11 @@
 | K01 Main Assistant       | 当前私聊与用户指令 → 一个答复或委托 | 复用 Bot、Thread 和消息路由，增加主助手视图。用户无需配置内部角色 |
 | K02 Intent Understanding | 文本和允许的来源 → 意图及缺失字段   | 模型提案加代码核对。单独的分类服务在 EXP-04 无收益证据            |
 | K03 Goal Management      | 指令与授权 → 目标、期限、最新结果   | AO 既有在研服务，新增计划引用，禁止第二个 Goal Store              |
-| K04 Planning             | 完成条件 → 有界候选图               | 新增纯校验器，模型可换。无长期 Mastra workflow                    |
+| K04 Planning             | 完成条件 → 有界候选图               | Pi 提出候选，Rakazo 验证范围与图并提交                    |
 | K05 Task Decomposition   | 计划 → 步骤、依赖与执行模式         | 合入规划模块。步骤仅在需要独立执行时关联子 Task                   |
 | K06 Orchestration        | 入站事件、就绪集合 → 批次推进       | AO 唤醒驱动，新增 DAG 归并器。单一根批次、并行受控分支            |
 | K07 Delegation           | 工作说明与权限交集 → 子结果         | 扩展既有助手转交能力。独立上下文、有限深度和回传信箱              |
-| K08 Agent Runtime        | AgentRunRequest → 模型及工具事件    | 复用 Pi 及既有 RunExecutor。可选 Mastra 仅给候选                  |
+| K08 Agent Runtime        | AgentRunRequest → 模型及工具事件    | 复用 Pi 及既有 RunExecutor。企业专业助手独立接入                  |
 | K09 Context Management   | 可见材料 → 单步模型上下文           | 扩展 RuntimeContextPolicy，按来源裁剪，避免父会话全量复制         |
 | K10 Memory               | 已批准持久知识 → 受限召回           | 沿用既有记忆与 AO 版本过滤，证据和记忆分开                        |
 | K11 Tool Registry        | 已连接能力 → 一组可用工具           | 扩展 provider descriptor、技能及 gate。不可绕过权限注册           |
@@ -54,6 +56,6 @@
 
 [状态所有权](state-ownership.md) 区分聊天、目标、执行、授权、效果与交付六类事实。[步骤迁移](task-state-machine.md) 给出业务阶段到真实枚举的关系。49,152 组组合对照实际迁移函数和图的 13 条非初始化、非终止边。首次试验手工预估 14 条边而失败，已改成直接解析图与实现比对，避免只检查数量。
 
-[运行时对照](../02-technical-validation/mastra-runtime.md) 证明三路都能完成同一任务。先用 C，Pi 负责模型工具循环，Mastra 在适用处提供候选，当前进程负责确定性派发与结算。B 可在同一执行租约和授权下承担纯读的短期分组，没有独立的长期调度权。任何外部效果都要走同一条审批和收据路径。
+[早期三路对照](../02-technical-validation/mastra-runtime.md)共用同一提案引擎。[补测 D](../07-experiments/personal-agent/README.md)移除该引擎后也能完成。[ADR-021](../08-decisions/ADR-021.md)确定首版由 Pi 提案和执行，Rakazo 校验、编排和结算。后续企业扩展使用[独立端口](../05-contracts/enterprise.md)，同一套审批与收据贯穿所有路径。
 
 [双分支联调报告](../02-technical-validation/super-agent.md) 记录了模型先提单组，程序按数据域和预算重新分组，真实 Pi 运行子助手，通过工作区文件与已授权的终端交付。模型提出的分组、用户看到的任务和实际占用的资源分别验证。[四人先行](../08-planning/tasks.md) 的放行条件包括两个实体设备上的同版演练。

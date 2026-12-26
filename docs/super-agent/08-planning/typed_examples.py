@@ -1,4 +1,4 @@
-"""Compile the 56 new card examples without executing user-supplied TypeScript."""
+"""Compile the added and revised card examples without executing user-supplied TypeScript."""
 from pathlib import Path
 import json
 import re
@@ -47,6 +47,7 @@ def audit(plan):
         'type TrialScope = {synthetic: true, readers: number};',
         'declare const app: TestApp, db: PrismaClient;',
     ]
+    raw.append('import type {SurfaceScope,SurfaceAnswer,SurfaceRequest} from "'+(HERE.parent / "05-contracts/surface.ts").as_posix()+'";')
     # Ambient handles stand for factory arguments. Only serializable data is checked.
     for card in additions:
         n = int(card["id"][5:])
