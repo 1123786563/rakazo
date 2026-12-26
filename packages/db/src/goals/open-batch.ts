@@ -94,6 +94,10 @@ async function anchorOf(
  * the chat a command of the goal waits for the row with. `openBatchIn` takes the same locks
  * again, which a transaction holding them does not wait for.
  *
+ * The package root exports it for a caller outside this package that receives, advances and
+ * opens in one transaction: one that skipped it here would wait for the chat while holding
+ * the goal row.
+ *
  * Answers with the id of the chat it holds, or null when the goal may not work here: its Space
  * is paused or being deleted, or the member, the chat or the bot is gone. A goal that does not
  * exist is not found.
@@ -118,7 +122,9 @@ export async function lockGoalForWork(
  * Opens the next batch of a goal in the caller's transaction: one Task, one queued Run of the
  * goal's own private chat and one open batch, with the events the batch consists of bound to it.
  * Call it once the goal may work: after an event was received, or when a goal resumes. In a
- * transaction that locked the goal row before, `lockGoalForWork` has to have come first.
+ * transaction that locked the goal row before, `lockGoalForWork` has to have come first: a
+ * transaction that receives and opens for one goal calls `lockGoalForWork`, then `receiveIn`,
+ * then `openBatchIn`. All three are exported from the package root.
  *
  * Under the goal row the call reads the goal again and answers `noWork`, writing nothing, when
  * the caller names another generation, a batch is open, the goal is not idle, the Space takes no

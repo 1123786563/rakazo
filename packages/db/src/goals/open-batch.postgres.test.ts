@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { deferred } from "@rakazo/core/test-async";
+import * as root from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
@@ -402,7 +403,9 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
             if (reached === 2) allReached.resolve();
             await allReached.promise;
             await gate.promise;
-            return openBatchIn(tx, goalId, "1");
+            // Each node, as a caller outside the package composes the two calls.
+            await root.lockGoalForWork(tx, goalId);
+            return root.openBatchIn(tx, goalId, "1");
           },
           { maxWait: 10_000, timeout: 20_000 },
         ),
@@ -823,7 +826,11 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     }
   });
 
-  it("lets one transaction take the goal for work first, then receive into it and open the batch", async () => {
+  it("lets a caller outside the package take the goal for work, receive into it and open the batch in one transaction", async () => {
+    // The package root, the way a package outside this one reaches it.
+    expect(root.openBatchIn).toBe(openBatchIn);
+    expect(root.lockGoalForWork).toBe(lockGoalForWork);
+    expect(root.receiveIn).toBe(receiveIn);
     const ada = await member("compose");
     const { id: goalId } = await addGoal(ada, "compose");
     await addSource(goalId);
@@ -832,9 +839,9 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     const opened = await runAsSystem(reason, () =>
       prisma.$transaction(
         async (tx) => {
-          expect(await lockGoalForWork(tx, goalId)).toBe(ada.threadId);
-          await receiveIn(tx, binding, envelopeOf(binding));
-          return openBatchIn(tx, goalId, "1");
+          expect(await root.lockGoalForWork(tx, goalId)).toBe(ada.threadId);
+          await root.receiveIn(tx, binding, envelopeOf(binding));
+          return root.openBatchIn(tx, goalId, "1");
         },
         { maxWait: 10_000, timeout: 20_000 },
       ),
@@ -843,6 +850,48 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     expect((await stateOf(ada, goalId)).inbox).toEqual([
       { seq: 1n, state: "attached", batchId: batchOf(opened).batchId },
     ]);
+  });
+
+  it("keeps a transaction outside the package from holding the goal row while it waits for the goal's chat", async () => {
+    const ada = await member("root-order");
+    const { id: goalId } = await addGoal(ada, "root-order");
+    await addSource(goalId);
+    const binding = bindingOf(goalId);
+    const chat = await barrierClient("the goal's chat");
+    try {
+      await chat.query("BEGIN");
+      await chat.query('SELECT "id" FROM "threads" WHERE "id" = $1 FOR UPDATE', [ada.threadId]);
+      const { rows: own } = await chat.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const composing = track(
+        runAsSystem(reason, () =>
+          prisma.$transaction(
+            async (tx) => {
+              await root.lockGoalForWork(tx, goalId);
+              await root.receiveIn(tx, binding, envelopeOf(binding));
+              return root.openBatchIn(tx, goalId, "1");
+            },
+            { maxWait: 10_000, timeout: 20_000 },
+          ),
+        ),
+      );
+      await waitForBlockedOn(own[0]!.pid, "the composite transaction");
+      // An event that arrives meanwhile is received into the same goal, and the holder of the
+      // chat takes the goal row and commits, as a command of the goal does: the transaction
+      // that waits for the chat holds nothing of the goal, so neither waits for the other.
+      await deliver(binding, envelopeOf(binding, { eventKey: "e2" }));
+      await chat.query('SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE NOWAIT', [goalId]);
+      await chat.query("COMMIT");
+      expect(await composing).toMatchObject({ code: "batch", events: [1n, 2n] });
+    } finally {
+      await chat.query("ROLLBACK").catch(() => undefined);
+      chat.release();
+    }
+    const state = await stateOf(ada, goalId);
+    expect(state.batches).toHaveLength(1);
+    expect(state.runs).toHaveLength(1);
+    expect(state.tasks).toHaveLength(1);
+    expect(state.inbox.map((row) => row.state)).toEqual(["attached", "attached"]);
+    expect(new Set(state.inbox.map((row) => row.batchId)).size).toBe(1);
   });
 
   it("takes the goal's member and chat shared, so a transaction that holds them keeps no other from taking them", async () => {
