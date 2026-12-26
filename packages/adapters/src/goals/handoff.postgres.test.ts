@@ -219,14 +219,17 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       where: { goalId, state: "open" },
     });
     if (!runId) throw new Error("Missing first run");
-    await system.run.update({
-      where: { id: runId },
-      data: {
-        status: "running",
-        leaseOwner: "worker",
-        leaseFence: 4,
-        leaseExpiresAt: new Date(Date.now() + 300000),
-      },
+    await system.$transaction(async (tx) => {
+      await tx.run.update({
+        where: { id: runId },
+        data: {
+          status: "running",
+          leaseOwner: "worker",
+          leaseFence: 4,
+          leaseExpiresAt: new Date(Date.now() + 300000),
+        },
+      });
+      await tx.goal.update({ where: { id: goalId }, data: { phase: "running" } });
     });
     return { goalId, threadId: owner.threadId, batchId, runId, holder: "worker", leaseFence: 4 };
   };
@@ -348,6 +351,16 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       tasks: 1,
       runs: 1,
     });
+  });
+  it("refuses to finish while the goal is still ready", async () => {
+    const first = await begin("ready-fence");
+    await system.goal.update({ where: { id: first.goalId }, data: { phase: "ready" } });
+    await late();
+    const before = await state(first);
+    const backupKeys = [...created];
+    await expect(finish(first)).rejects.toMatchObject({ name: "StaleCheckpointError" });
+    expect(await state(first)).toEqual(before);
+    expect([...created]).toEqual(backupKeys);
   });
   for (const phase of ["paused", "stopped"]) {
     it(`does not hand off an old generation after the goal is ${phase}`, async () => {
