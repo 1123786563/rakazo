@@ -10,7 +10,6 @@ import { messagingSendJob, messagingSendJobKey, RetryJobLaterError } from "@raka
 import type { DatabaseOutage, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   accountDeactivated,
-  crossSpaceCommunicationAllowed,
   databaseCapacityBackoffMs,
   databaseOutage,
   isDatabaseUnavailable,
@@ -20,6 +19,7 @@ import {
 import { getLogger } from "@rakazo/logging";
 import { isLinkedChat } from "../threads/linked-chat-thread.js";
 import { MessagingSendError, providerOfThreadId } from "./chat-sdk-surface.js";
+import { connectInvitePair, sendConnectInvite } from "./messaging-connect-invite.js";
 import {
   applyMessagingOutboundStatus,
   lockDeliveryHandle,
@@ -71,6 +71,7 @@ const SWEEP_BATCH = 100;
 
 /** Statuses of a message waiting for a send. */
 const WAITING = ["pending", "retry"];
+const GOAL_DELIVERY_KEY_PREFIX = "goal-delivery:";
 
 /**
  * The send order every sender agrees on: rows carry explicit per-part createdAt values, and id
@@ -85,6 +86,11 @@ const SEND_ORDER: Prisma.MessagingOutboundOrderByWithRelationInput[] = [
 export type OutboundLane = { identityId: string } | { identityId: null; threadId: string };
 
 export type OutboundRow = Omit<Prisma.MessagingOutboundCreateManyInput, "createdAt">;
+
+type GoalChannelIntent = {
+  body: string;
+  sourceMessageId?: string | null;
+} & ({ kind: "dm"; identityId: string } | { kind: "group" | "team"; threadId: string });
 
 type LaneRow = {
   id: string;
@@ -211,6 +217,47 @@ export class MessagingOutboundQueue {
       await this.deps.jobs.enqueueIn(tx, messagingSendJob(id, backupAt));
     }
     return created.map(({ id }) => id);
+  }
+
+  /** Transfers an already authorized delivery to this queue in the caller's transaction. */
+  async handoffIn(
+    tx: Prisma.TransactionClient,
+    deliveryKey: string,
+    intent: GoalChannelIntent,
+  ): Promise<string> {
+    const lane: OutboundLane =
+      intent.kind === "dm"
+        ? { identityId: intent.identityId }
+        : { identityId: null, threadId: intent.threadId };
+    const idempotencyKey = GOAL_DELIVERY_KEY_PREFIX + deliveryKey;
+    const identityId = lane.identityId;
+    const threadId = lane.identityId === null ? lane.threadId : null;
+    const { body, kind, sourceMessageId = null } = intent;
+    const [created] = await this.recordIn(tx, lane, [
+      { idempotencyKey, kind, identityId, threadId, body, sourceMessageId },
+    ]);
+    if (created) return created;
+    const row = await tx.messagingOutbound.findUniqueOrThrow({
+      where: { idempotencyKey },
+      select: {
+        id: true,
+        kind: true,
+        identityId: true,
+        threadId: true,
+        body: true,
+        sourceMessageId: true,
+      },
+    });
+    if (
+      row.kind !== kind ||
+      row.identityId !== identityId ||
+      row.threadId !== threadId ||
+      row.body !== body ||
+      row.sourceMessageId !== sourceMessageId
+    ) {
+      throw new Error("Goal delivery handoff has a different destination or content");
+    }
+    return row.id;
   }
 
   /** Records rows in a transaction of their own and sends them. */
@@ -497,7 +544,9 @@ export class MessagingOutboundQueue {
       });
       if (!head) return { kind: "empty" as const };
       const mine = head.id === ownRowId;
-      if (head.status !== "pending" && !mine)
+      const unknownGoalSend =
+        head.status === "sent" && head.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX);
+      if (unknownGoalSend || (head.status !== "pending" && !mine))
         return { kind: "blocked" as const, retryAt: new Date(now + MESSAGING_SEND_BACKUP_MS) };
       // Compare-and-set on what was read here, under the lock the previous release takes too, so
       // its drain and this one can never both claim the row. The claim's time identifies it.
@@ -730,7 +779,8 @@ export class MessagingOutboundQueue {
       const threadId = await this.resolveDirectThread(identity, context);
       const invitePair = connectInvitePair(row.idempotencyKey);
       if (invitePair) {
-        const result = await this.sendConnectInvite(
+        const result = await sendConnectInvite(
+          this.deps,
           row,
           threadId,
           identity.provider,
@@ -824,74 +874,6 @@ export class MessagingOutboundQueue {
   }
 
   /**
-   * Delivers a connect invite while holding the connection row lock. Revoke's status update
-   * blocks behind this lock, so it cannot commit (and delete the row) between the pending check
-   * and the send. Only used for rare approval DMs.
-   *
-   * At most once: a provider error, or a failure once the provider call has started, settles the
-   * row as failed, so it is never sent again and a YES or NO never answers a request that may not
-   * have arrived. A lost invite is fine; reconnecting starts a fresh cycle. A database outage
-   * before the provider call leaves the row to its backup job.
-   */
-  private async sendConnectInvite(
-    row: LaneRow,
-    threadId: string,
-    provider: string,
-    pair: { requesterBotId: string; targetBotId: string },
-    context: AdapterContext,
-  ): Promise<SendOutcome> {
-    let attempted = false;
-    try {
-      return await this.deps.prisma.$transaction(
-        async (tx) => {
-          const communicationAllowed = await crossSpaceCommunicationAllowed(
-            tx,
-            pair.requesterBotId,
-            pair.targetBotId,
-          );
-          const locked = await tx.$queryRaw<Array<{ status: string }>>`
-            SELECT status FROM agent_connections
-            WHERE "requesterBotId" = ${pair.requesterBotId}
-              AND "targetBotId" = ${pair.targetBotId}
-            FOR UPDATE
-          `;
-          // An invite queued before its requester was deactivated is not sent for them.
-          const requester = await tx.bot.findUnique({
-            where: { id: pair.requesterBotId },
-            select: { userId: true },
-          });
-          const requesterDeactivated =
-            requester && (await accountDeactivated(tx, requester.userId));
-          if (locked[0]?.status !== "pending" || !communicationAllowed || requesterDeactivated)
-            return { kind: "failed" as const };
-          const outbound = await tx.messagingOutbound.findUnique({
-            where: { id: row.id },
-            select: { id: true },
-          });
-          // Revoked between the claim and this lock.
-          if (!outbound) return { kind: "failed" as const };
-          attempted = true;
-          const sent = await this.deps.messaging.sendToThread(
-            { threadId, body: row.body },
-            context,
-          );
-          return {
-            kind: "sent" as const,
-            handle: sent.handle,
-            provider,
-            ...(sent.transport ? { transport: sent.transport } : {}),
-          };
-        },
-        { maxWait: 5_000, timeout: 20_000 },
-      );
-    } catch (error) {
-      if (!attempted && isDatabaseUnavailable(error)) throw error;
-      if (error instanceof MessagingSendError && error.paused) return { kind: "held" };
-      return { kind: "failed" };
-    }
-  }
-
-  /**
    * DM rows address the identity, not a thread: the conversation id is learned from inbound
    * webhooks and cached, with a provider lookup as fallback for identities that predate it.
    */
@@ -974,18 +956,10 @@ async function settleBy(
   }
 }
 
-/** `connect:{requesterBotId}:{targetBotId}`: agent-connection approval DMs. */
-function connectInvitePair(
-  idempotencyKey: string,
-): { requesterBotId: string; targetBotId: string } | null {
-  const match = /^connect:([^:]+):([^:]+)$/.exec(idempotencyKey);
-  if (!match) return null;
-  return { requesterBotId: match[1]!, targetBotId: match[2]! };
-}
-
 /** Outbox keys for unsolicited DMs that reply-only platforms keep inside Rakazo. */
 function isUnsolicitedDirectKey(idempotencyKey: string): boolean {
   return (
+    idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX) ||
     idempotencyKey.startsWith("routine:") ||
     idempotencyKey.startsWith("connect:") ||
     idempotencyKey.startsWith("command:connected:") ||
