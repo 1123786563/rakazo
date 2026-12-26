@@ -852,6 +852,46 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     }
   });
 
+  it("waits for a shared holder of the goal row and reviews the actions as they are once it gets the row", async () => {
+    const goal = await scene(ada, "resume-shared", { phase: "paused", uncertain: 0 });
+    await addActions(goal, ["approved"]);
+    const command = resumeCommand(goal, randomUUID(), 2n);
+    const holder = createDb(databaseUrl!);
+    // Two warm connections, so the held one does not leave the holder waiting for a fresh one.
+    const connect = () => runAsSystem(reason, () => holder.pool.connect());
+    const hold = await connect();
+    (await connect()).release();
+    try {
+      await hold.query("BEGIN");
+      await hold.query(`SELECT "id" FROM "goals" WHERE "id" = $1 FOR SHARE`, [goal]);
+      // A system caller takes no scope lock: the goal row alone orders it, and a command that
+      // only shared the row could read the actions under this holder and decide on them.
+      const waiting = runAsSystem(reason, () =>
+        prisma.$transaction((tx) => controlGoalIn(tx, sessionOf(ada), command), {
+          timeout: 20_000,
+        }),
+      );
+      await vi.waitFor(async () => expect(await lockWaiters()).toBe(1), {
+        interval: 100,
+        timeout: 4_000,
+        message: "the resume never waited for the shared holder of the goal row",
+      });
+      // While the resume waits, the approved action is sent and the answer is lost.
+      await hold.query(`UPDATE "goal_actions" SET "state" = 'uncertain' WHERE "goalId" = $1`, [
+        goal,
+      ]);
+      await hold.query("COMMIT");
+      expect(await waiting).toEqual(reviewed);
+      expect(await stored(goal)).toEqual({
+        goal: { phase: "review", revision: 3n, generation: 3n, grantEpoch: 3n },
+        receipts: [receipt(command.commandId, "system", 3n, "review")],
+      });
+    } finally {
+      hold.release();
+      await holder.pool.end();
+    }
+  });
+
   it("leaves neither the resume, its receipt nor its new generation while the caller is open or after it rolls back", async () => {
     const goal = await scene(ada, "resume-rollback", { phase: "paused", uncertain: 0 });
     const k1 = randomUUID();
