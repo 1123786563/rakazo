@@ -521,6 +521,13 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
         async () => {},
       ],
       [
+        "run-thread-moved",
+        async ({ runId }) => {
+          await system.run.update({ where: { id: runId }, data: { threadId: otherThreadId } });
+        },
+        async () => {},
+      ],
+      [
         "space-moved",
         async ({ runId }) => {
           await system.run.update({ where: { id: runId }, data: { spaceId: otherSpace } });
@@ -917,13 +924,18 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     ).toBeFalsy();
   });
 
+  // Each row may be re-bound alone or together, to the same member's chat with another bot.
   it.each([
-    { timing: "due", now: DUE, expected: "obsolete" },
-    { timing: "early", now: EARLY, expected: "rearm" },
+    { moved: "both", timing: "due", now: DUE, expected: "obsolete" },
+    { moved: "both", timing: "early", now: EARLY, expected: "rearm" },
+    { moved: "goal", timing: "due", now: DUE, expected: "obsolete" },
+    { moved: "goal", timing: "early", now: EARLY, expected: "rearm" },
+    { moved: "run", timing: "due", now: DUE, expected: "obsolete" },
+    { moved: "run", timing: "early", now: EARLY, expected: "rearm" },
   ])(
-    "returns $expected when both rows move after locking the old chat ($timing)",
-    async ({ timing, now, expected }) => {
-      const current = await prepared(`anchor-race-${timing}`, { run: WORKING });
+    "returns $expected when the $moved row moves after locking the old chat ($timing)",
+    async ({ moved, timing, now, expected }) => {
+      const current = await prepared(`anchor-race-${moved}-${timing}`, { run: WORKING });
       const nextKey = await cover("attempt", current.runId, "3");
       const nextRows = await rowsByKey(nextKey);
       expect(nextRows).toEqual([registeredRow(current.runId, "3")]);
@@ -938,16 +950,26 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
         const result = await execute();
         if (sql.includes('SELECT t."id", t."memberBotId"')) {
           expect(result).toEqual([{ id: threadId, botId }]);
-          const count = await readback.$transaction(
-            (tx) => tx.$executeRaw`
-          WITH moved AS (
-            UPDATE goals SET "threadId" = ${otherChat.id}
-            WHERE id = ${current.goalId} RETURNING id
-          )
-          UPDATE runs SET "threadId" = ${otherChat.id}
-          FROM moved WHERE runs.id = ${current.runId}
-        `,
-          );
+          const count = await readback.$transaction((tx) => {
+            if (moved === "goal") {
+              return tx.$executeRaw`
+                UPDATE goals SET "threadId" = ${otherChat.id} WHERE id = ${current.goalId}
+              `;
+            }
+            if (moved === "run") {
+              return tx.$executeRaw`
+                UPDATE runs SET "threadId" = ${otherChat.id} WHERE id = ${current.runId}
+              `;
+            }
+            return tx.$executeRaw`
+              WITH moved AS (
+                UPDATE goals SET "threadId" = ${otherChat.id}
+                WHERE id = ${current.goalId} RETURNING id
+              )
+              UPDATE runs SET "threadId" = ${otherChat.id}
+              FROM moved WHERE runs.id = ${current.runId}
+            `;
+          });
           expect(count).toBe(1);
         }
         return result;
@@ -955,7 +977,7 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
 
       const outcome = await recoverAt(current.runId, "2", now, recovery);
       const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
-      expect(run.threadId).toBe(otherChat.id);
+      expect(run.threadId).toBe(moved === "goal" ? threadId : otherChat.id);
       expect(await rowsByKey(nextKey)).toEqual(nextRows);
       if (timing === "due") {
         const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
