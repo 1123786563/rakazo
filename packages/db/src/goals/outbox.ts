@@ -104,8 +104,8 @@ const MAX_IDENTIFIER_CHARS = 192;
 const VERSION = /^[1-9][0-9]{0,18}$/;
 const MAX_VERSION = 9223372036854775807n;
 
-// The work-id grammar of goalJobKey (packages/adapter-kit/src/jobs/goal-job-key.ts), mirrored
-// here so a database write never depends on the job key module.
+// A goal job's work-id grammar: one or two identifiers separated by a slash, at most 192
+// characters. Kept here so a database write never depends on the job key module.
 const WORK_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\/[A-Za-z0-9][A-Za-z0-9_-]*)?$/;
 const MAX_WORK_ID_CHARS = 192;
 
@@ -172,10 +172,10 @@ function isChannel(value: string): value is Channel {
 
 /**
  * The job work id of one delivery: the goal, then `d` and the first 32 hex digits of the
- * delivery key's SHA-256. A delivery key carries colons and never fits the work-id grammar of
- * goalJobKey (packages/adapter-kit/src/jobs/goal-job-key.ts), which is mirrored here. The id is
- * stable for one delivery and names its goal before the slash: the goal's "goal_outbox" rows
- * are found by the goal id and each delivery key is hashed again to find its row.
+ * delivery key's SHA-256. A delivery key carries colons and never fits the work-id grammar
+ * (checked by WORK_ID below). The id is stable for one delivery and names its goal before the
+ * slash: the goal's "goal_outbox" rows are found by the goal id and each delivery key is hashed
+ * again to find its row.
  */
 export function deliveryWorkId(goalId: string, deliveryKey: string): string {
   if (typeof goalId !== "string" || typeof deliveryKey !== "string") {
@@ -286,7 +286,8 @@ async function ownerCanRead(tx: Prisma.TransactionClient, goal: GoalRow): Promis
  * Stages one published result of a goal for its audience in the caller's transaction: one
  * delivery row per requested channel, under the delivery key of the goal, the result version,
  * the recipient and the channel. A call repeated with the same result returns the rows staged
- * before as `replayed` and changes nothing. The same key with another result is refused before
+ * before as `replayed` and changes nothing (also after a goal id rename carried the rows: their
+ * key text keeps the old id, the content digest finds them). The same key with another result is refused before
  * any row is written, as is a result version the goal has not reached, a goal its owner can no
  * longer read because the member instance or the chat is gone, an inbox delivery to anyone but
  * the owner, and an external send whose action is not approved under the goal's current grant
@@ -348,22 +349,26 @@ export async function stageDeliveryIn(
       .digest("hex");
 
     // Every requested channel is checked before any row is written: one changed digest refuses
-    // the whole staging, leaving the other channels untouched.
+    // the whole staging, leaving the other channels untouched. A goal id rename carries its rows
+    // and keeps their key text (A13), which still names the old id: the same content to the same
+    // destination is found by its digest then.
     const stored = new Map<Channel, OutboxRow>();
     for (const entry of checked.deliveries) {
-      const [row] = await tx.$queryRaw<OutboxRow[]>`
+      const rows = await tx.$queryRaw<OutboxRow[]>`
         SELECT "goalId", "deliveryKey", "recipientKey", "channel", "generation", "grantEpoch",
                "actionId", "bodyRef", "payloadHash", "notBefore", "state", "attempt",
                "leaseUntil", "receiptRef"
         FROM "goal_outbox"
         WHERE "goalId" = ${goalId}
-          AND "deliveryKey" = ${entry.key}
           AND "recipientKey" = ${recipientKey}
           AND "channel" = ${entry.channel}
+          AND ("deliveryKey" = ${entry.key} OR "payloadHash" = ${payloadHash})
         FOR UPDATE
       `;
+      const sameKey = rows.find((candidate) => candidate.deliveryKey === entry.key);
+      const row = sameKey ?? rows[0];
       if (!row) continue;
-      if (row.payloadHash !== payloadHash) throw new DeliveryConflictError();
+      if (sameKey && row.payloadHash !== payloadHash) throw new DeliveryConflictError();
       stored.set(entry.channel, row);
     }
 
@@ -371,7 +376,12 @@ export async function stageDeliveryIn(
     for (const entry of checked.deliveries) {
       const existing = stored.get(entry.channel);
       if (existing) {
-        rows.push({ code: "replayed", workId: entry.workId, ...existing });
+        // The work id follows the stored key, which a goal id rename left as it was staged.
+        rows.push({
+          code: "replayed",
+          workId: deliveryWorkId(goalId, existing.deliveryKey),
+          ...existing,
+        });
         continue;
       }
       const [staged] = await tx.$queryRaw<[OutboxRow]>`

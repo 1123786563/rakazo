@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { goalJobKey } from "@rakazo/adapter-kit";
 import { deliveryKey } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
 import type {
@@ -331,16 +330,15 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
   };
 
   // The work id a row carries: the goal id, then the digest of its delivery key, and nothing
-  // that trips goalJobKey's work-id grammar.
+  // that trips the work-id grammar (an identifier, a slash, and a 33-character identifier).
   const expectGoalWorkId = (row: DeliveryRow) => {
     const hash = createHash("sha256").update(row.deliveryKey).digest("hex").slice(0, 32);
     const token = `d${hash}`;
     expect(row.workId).toBe(`${row.goalId}/${token}`);
     expect(row.workId).toBe(deliveryWorkId(row.goalId, row.deliveryKey));
     expect(row.workId.split("/")).toEqual([row.goalId, token]);
-    expect(() =>
-      goalJobKey({ stage: "delivery", workId: row.workId, generation: "1" }),
-    ).not.toThrow();
+    expect(row.workId).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]*\/d[0-9a-f]{32}$/);
+    expect(row.workId.length).toBeLessThanOrEqual(192);
   };
 
   // A raw client whose session keeps the system settings, so it can lock protected rows.
@@ -448,13 +446,8 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         `${goalId}/d${createHash("sha256").update(key).digest("hex").slice(0, 32)}`,
       );
       expect(workId).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]*\/d[0-9a-f]{32}$/);
+      expect(workId.length).toBeLessThanOrEqual(192);
       expect(deliveryWorkId(goalId, key)).toBe(workId);
-      expect(goalJobKey({ stage: "delivery", workId, generation: "1" }).payload).toEqual({
-        version: 1,
-        stage: "delivery",
-        workId,
-        generation: "1",
-      });
       // Another channel, or another recipient, is another key and so another work id.
       expect(deliveryWorkId(goalId, deliveryKey(goalId, "2", "u1", "inbox"))).not.toBe(workId);
       expect(deliveryWorkId(goalId, deliveryKey(goalId, "2", "c1", "external"))).not.toBe(workId);
@@ -463,10 +456,10 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       const longest = "a".repeat(158);
       const full = deliveryWorkId(longest, key);
       expect(full).toHaveLength(192);
-      expect(() => goalJobKey({ stage: "delivery", workId: full, generation: "1" })).not.toThrow();
+      expect(full).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]*\/d[0-9a-f]{32}$/);
       expect(() => deliveryWorkId("a".repeat(159), key)).toThrow(TypeError);
 
-      // A goal id outside the grammar's first segment makes a derived id goalJobKey would refuse.
+      // A goal id outside the grammar's first segment makes a derived id the grammar refuses.
       for (const bad of ["", "g/1", "g 1", "-g1", "_g1", "g:1", "g.1"]) {
         expect(() => deliveryWorkId(bad, key), JSON.stringify(bad)).toThrow(TypeError);
       }
@@ -602,6 +595,65 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         second[1]!,
       ]);
       expect(await stored(goalId)).toEqual(afterMove);
+    });
+
+    it("replays the carried rows after a goal id rename instead of staging them again", async () => {
+      const goalId = await addGoal("rename", { revision: 2n, generation: 4n, grantEpoch: 2n });
+      const result = (id: string) => ({ goalId: id, artifactRef: "f1", version: "2" });
+      const audience = { recipientKey: u1.userId, channels: ["inbox"] as const };
+      const [first] = await stage(result(goalId), audience);
+      expect(first?.code).toBe("staged");
+
+      // A13 carries the deliveries with the goal id; their key text still names the old id.
+      await system.$executeRawUnsafe(
+        `UPDATE "goals" SET "id" = $1 WHERE "id" = $2`,
+        `${goalId}-renamed`,
+        goalId,
+      );
+      const renamed = `${goalId}-renamed`;
+      expect(await stored(goalId)).toEqual([]);
+      expect(await stored(renamed)).toHaveLength(1);
+
+      const [again] = await stage(result(renamed), audience);
+      expect(again).toMatchObject({ code: "replayed", goalId: renamed, channel: "inbox" });
+      expect(again?.deliveryKey).toBe(first!.deliveryKey);
+      expect(again?.workId).toBe(deliveryWorkId(renamed, first!.deliveryKey));
+      const rows = await stored(renamed);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        goalId: renamed,
+        deliveryKey: first!.deliveryKey,
+        recipientKey: u1.userId,
+        channel: "inbox",
+        payloadHash: first!.payloadHash,
+        state: "pending",
+      });
+    });
+
+    it("tells deliveries apart by their whole destination, not by the key text alone", async () => {
+      const goalId = await addGoal("composite", { revision: 2n });
+      await addAction(goalId, "a1");
+      const digest = sha256(["goal-result", "f1", "2"]);
+      const key = deliveryKey(goalId, "2", u1.userId, "inbox");
+      // Rows under the same key text but another recipient or channel are other deliveries: the
+      // key, the recipient and the channel together are the destination.
+      await seed(
+        goalId,
+        { deliveryKey: key, recipientKey: "someone-else", channel: "inbox" },
+        { payloadHash: digest },
+      );
+      await seed(
+        goalId,
+        { deliveryKey: key, recipientKey: u1.userId, channel: "external" },
+        { payloadHash: digest, actionId: "a1" },
+      );
+      const [row] = await stage(
+        { goalId, artifactRef: "f1", version: "2" },
+        { recipientKey: u1.userId, channels: ["inbox"] },
+      );
+      expect(row).toMatchObject({ code: "staged", channel: "inbox", recipientKey: u1.userId });
+      expect(row?.deliveryKey).toBe(key);
+      expect(await stored(goalId)).toHaveLength(3);
     });
 
     it("stages each channel on its own, keeping an existing inbox row as a replay", async () => {
@@ -1090,6 +1142,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         ["null artifact ref", [{ ...result, artifactRef: null }, audience]],
         ["artifact ref with a space", [{ ...result, artifactRef: "f 1" }, audience]],
         ["artifact ref with a newline", [{ ...result, artifactRef: "f\n1" }, audience]],
+        ["artifact ref of only whitespace", [{ ...result, artifactRef: " \t\n\r\f\v" }, audience]],
         [
           "artifact ref with a control character",
           [{ ...result, artifactRef: "f\u00001" }, audience],
@@ -1112,6 +1165,10 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         ["version over 19 digits", [{ ...result, version: "1".repeat(20) }, audience]],
         ["empty recipient key", [result, { recipientKey: "", channels: ["inbox"] }]],
         ["recipient key with a space", [result, { recipientKey: "u 1", channels: ["inbox"] }]],
+        [
+          "recipient key of only whitespace",
+          [result, { recipientKey: " \t\n\r\f\v", channels: ["inbox"] }],
+        ],
         ["recipient key with a slash", [result, { recipientKey: "u/1", channels: ["inbox"] }]],
         ["recipient key with a dot", [result, { recipientKey: "u.1", channels: ["inbox"] }]],
         [
