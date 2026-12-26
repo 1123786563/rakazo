@@ -36,7 +36,12 @@ import type {
   RunExecutorServices,
   RunHold,
 } from "../lifecycle/run-attempt.js";
-import { bindRunShutdown, goalBatchScope, goalInputEvents } from "../lifecycle/run-attempt.js";
+import {
+  bindRunShutdown,
+  goalBatchEventCount,
+  goalBatchScope,
+  goalInputEvents,
+} from "../lifecycle/run-attempt.js";
 import {
   mayOpenModelStream,
   requeueComputerRun,
@@ -355,9 +360,7 @@ function readGoalInputs(
     SELECT g."id" AS "goalId", b."batchId", b."generation",
       s."sourceId", s."bindingRef", s."epoch", i."seq",
       g."membershipId" AS "memberId", g."grantEpoch", g."checkpointVersion",
-      (SELECT count(*) FROM "goal_inbox" all_events
-       WHERE all_events."goalId" = g."id" AND all_events."batchId" = b."batchId"
-         AND all_events."state" = ${inboxState}) AS "total"
+      ${goalBatchEventCount(inboxState)} AS "total"
     ${goalInputEvents(inboxState)}
     ${goalBatchScope(run, batchState)}
       ${

@@ -161,6 +161,13 @@ export function goalInputEvents(state: "attached" | "applied") {
       AND c."status" = 'connected'`;
 }
 
+/** Count every batch event, including events filtered out by the authorization joins. */
+export function goalBatchEventCount(state: "attached" | "applied") {
+  return Prisma.sql`(SELECT count(*) FROM "goal_inbox" all_events
+    WHERE all_events."goalId" = g."id" AND all_events."batchId" = b."batchId"
+      AND all_events."state" = ${state})`;
+}
+
 /** The batch `run` was opened for, under the goal it was created for and that goal's read policy. */
 export function goalBatchScope(run: GoalInputScope, state: "open" | "closed") {
   return Prisma.sql`WHERE b."runId" = ${run.id} AND b."state" = ${state}
@@ -175,12 +182,14 @@ export function goalBatchScope(run: GoalInputScope, state: "open" | "closed") {
  * enabled source over a connected connection. Asked before a lease is taken.
  */
 async function readableGoalBatch(db: Pick<PrismaClient, "$queryRaw">, run: GoalRunRef) {
-  const [row] = await db.$queryRaw<Array<{ total: bigint; bindings: bigint }>>`
-    SELECT count(*) AS "total", count(DISTINCT (s."sourceId", s."epoch")) AS "bindings"
+  const [row] = await db.$queryRaw<Array<{ readable: bigint; total: bigint; bindings: bigint }>>`
+    SELECT count(*) AS "readable", ${goalBatchEventCount("attached")} AS "total",
+      count(DISTINCT (s."sourceId", s."epoch")) AS "bindings"
     ${goalInputEvents("attached")}
     ${goalBatchScope(run, "open")} AND g."phase" IN ('ready', 'running')
+    GROUP BY g."id", b."batchId"
   `;
-  return row !== undefined && row.total > 0n && row.bindings === 1n;
+  return row !== undefined && row.readable === row.total && row.bindings === 1n;
 }
 
 /**
