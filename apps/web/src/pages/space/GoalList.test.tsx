@@ -18,7 +18,7 @@ import { GoalList, goalStatusLabel } from "./GoalList";
 
 const transport = vi.hoisted(() => ({
   bootstrap: vi.fn(),
-  goals: { list: vi.fn(), get: vi.fn() },
+  goals: { list: vi.fn(), get: vi.fn(), command: vi.fn() },
   runs: { list: vi.fn(async () => ({ runs: [] })) },
 }));
 vi.mock("../../lib/query/rpc", () => ({
@@ -691,4 +691,76 @@ it("drops prior rows on an account or Space change while the new capability is p
   expect(rowTexts()).toEqual([]);
   expect(transport.goals.list).toHaveBeenCalledOnce();
   expect(transport.goals.get).not.toHaveBeenCalled();
+});
+
+it("retries the same allowed control request and removes the goal after authorization fails", async () => {
+  const entry = goal(IDS[0], "Authorized goal", "running", { allowedCommands: ["pause"] });
+  transport.bootstrap.mockReset().mockResolvedValue({
+    me: { userId: "a", spaceId: "s" },
+    goalsEnabled: true,
+  });
+  transport.goals.list.mockReset().mockResolvedValue({ items: [entry], nextCursor: null });
+  transport.goals.get.mockReset().mockResolvedValue(entry);
+  transport.goals.command
+    .mockReset()
+    .mockRejectedValueOnce(new Error("Disconnected"))
+    .mockRejectedValueOnce(Object.assign(new Error("Denied"), { status: 403 }));
+  await render(activity(new QueryClient(), "a", "s"));
+  await settled(() => expect(rowTexts()).toHaveLength(1));
+  await click(rowButtons()[0]!);
+
+  const button = () =>
+    [...document.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent?.trim() === "Pause",
+    );
+  await settled(() => expect(button()).toBeDefined());
+  expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Stop");
+  await click(button()!);
+  await click(button()!);
+  await settled(() => expect(rowTexts()).toHaveLength(0));
+  expect(transport.goals.command).toHaveBeenCalledTimes(2);
+  const input = transport.goals.command.mock.calls[0]?.[0];
+  expect(input).toMatchObject({ goalId: entry.id, op: "pause", expectedRevision: entry.revision });
+  expect(transport.goals.command.mock.calls[1]?.[0]).toEqual(input);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("drops the old projection and aborts its control when the account changes", async () => {
+  const entry = goal(IDS[0], "Old account goal", "running", { allowedCommands: ["pause"] });
+  let finish: (receipt: { revision: string }) => void = () => {};
+  transport.bootstrap.mockReset().mockResolvedValue({
+    me: { userId: "a", spaceId: "s" },
+    goalsEnabled: true,
+  });
+  transport.goals.list.mockReset().mockResolvedValue({ items: [entry], nextCursor: null });
+  transport.goals.get.mockReset().mockResolvedValue(entry);
+  transport.goals.command.mockReset().mockImplementation(
+    () =>
+      new Promise<{ revision: string }>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const client = new QueryClient();
+  await render(activity(client, "a", "s"));
+  await settled(() => expect(rowTexts()).toHaveLength(1));
+  await click(rowButtons()[0]!);
+  const button = () =>
+    [...document.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent?.trim() === "Pause",
+    );
+  await settled(() => expect(button()).toBeDefined());
+  await click(button()!);
+  expect(transport.goals.command).toHaveBeenCalledOnce();
+  const signal = transport.goals.command.mock.calls[0]?.[1]?.signal as AbortSignal;
+
+  transport.bootstrap.mockResolvedValue({
+    me: { userId: "b", spaceId: "s" },
+    goalsEnabled: false,
+  });
+  await render(activity(client, "b", "s"));
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish({ revision: "2" }));
+  expect(rowTexts()).toEqual([]);
+  expect(document.body.textContent).not.toContain(entry.title);
+  expect(transport.goals.list).toHaveBeenCalledOnce();
 });
