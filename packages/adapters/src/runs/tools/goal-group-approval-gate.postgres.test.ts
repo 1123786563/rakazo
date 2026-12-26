@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import { asSystem, createDb, createThreadEvents } from "@rakazo/db";
@@ -498,7 +499,20 @@ postgres("group approval at the goal tool gate", () => {
           batchId: batch.batchId,
         },
       });
+      const backupKey = goalJobKey({
+        stage: "attempt",
+        workId: run.id,
+        generation: batch.generation.toString(),
+      }).key;
+      const backupRows = async () =>
+        (
+          await reader.pool.query<{ run_at: Date }>(
+            "SELECT run_at FROM graphile_worker._private_jobs WHERE key = $1",
+            [backupKey],
+          )
+        ).rows;
       const checkEmpty = async () => {
+        expect(await backupRows()).toEqual([]);
         expect(await effects()).toEqual([]);
         await expectNoMessages();
         expect(await readback.goalAction.count({ where: { goalId: goal.id } })).toBe(0);
@@ -594,6 +608,7 @@ postgres("group approval at the goal tool gate", () => {
 
       await expect(call()).resolves.toEqual({ result: approvalPausedToolResult() });
       await expect(call()).rejects.toMatchObject({ code: "lease_lost" });
+      expect(await backupRows()).toEqual([{ run_at: new Date("2099-01-01T00:00:00Z") }]);
       const [effect] = await effects();
       expect(await effects()).toHaveLength(1);
       expect(effect).toMatchObject({
