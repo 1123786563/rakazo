@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MeasuredUsageAttribution } from "../billing/usage.js";
 import {
+  InvalidUsageError,
   MEASURED_COST_SOURCE,
   recordUsage,
   recordUsageIn,
@@ -12,7 +13,8 @@ import type { Prisma } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import { openBudgetWindowIn } from "./budget-window.js";
-import { settleUsageIn } from "./settle.js";
+import { reserveIn } from "./reserve.js";
+import { consumeReservationIn, settleUsageIn } from "./settle.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
 const migrationUrl = process.env.DATABASE_MIGRATION_URL;
@@ -85,7 +87,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     }
   });
 
-  async function funded(payerRef = payer) {
+  async function funded(payerRef = payer, currency = "USD") {
     const goalId = randomUUID();
     const callId = randomUUID();
     await asSystem(runtime.prisma).goal.create({
@@ -107,28 +109,22 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     const endsAt = new Date(now.getTime() + day);
     const system = asSystem(runtime.prisma);
     await system.$transaction(
-      (tx) => openBudgetWindowIn(tx, goalId, { startsAt, endsAt, capMicros: 10n }, "USD"),
+      (tx) => openBudgetWindowIn(tx, goalId, { startsAt, endsAt, capMicros: 10n }, currency),
       LONG,
     );
     const binding = { goalId, payerRef, priceVersion: "fixture-v1", upperMicros: 7n };
-    await system.$transaction(async (tx) => {
-      await tx.goalBudgetWindow.update({
-        where: { goalId_startsAt: { goalId, startsAt } },
-        data: { heldMicros: binding.upperMicros },
-      });
-      await tx.$executeRaw`
-        INSERT INTO "goal_reservations"
-          ("goalId", "startsAt", "callId", "payerRef", "priceVersion", "upperMicros", "state")
-        VALUES (${goalId}, ${startsAt.toISOString()}::timestamptz, ${callId},
-          ${payerRef}, ${binding.priceVersion}, ${binding.upperMicros}, 'held')
-      `;
-    });
+    await expect(
+      transact((tx) =>
+        reserveIn(tx, goalId, callId, payerRef, binding.upperMicros, binding.priceVersion),
+      ),
+    ).resolves.toMatchObject({ code: "held" });
     return { goalId, callId, attribution: { ...attribution, ...binding } };
   }
 
   type Fixture = Awaited<ReturnType<typeof funded>>;
   type UsageRow = typeof attribution & {
     pricingVersion: string | null;
+    currency: string;
     id: string;
     costUsd: number | null;
     costSource: string | null;
@@ -141,7 +137,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
 
   const usage = (callId: string) => owner.prisma.$queryRaw<UsageRow[]>`
     SELECT "id", "spaceId", "userId", "provider", "model", "fundingSource", "costUsd",
-      "costSource", "pricingVersion", "operationKind", "inputTokens", "outputTokens", "auditRevision",
+      "costSource", "pricingVersion", "currency", "operationKind", "inputTokens", "outputTokens", "auditRevision",
       xmin::text AS version
     FROM "usage_records" WHERE "callId" = ${callId}`;
 
@@ -158,7 +154,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
       FROM "goal_reservations" WHERE "goalId" = ${goalId} ORDER BY "callId"`,
   });
 
-  async function seedEmpty(callId: string) {
+  async function seedEmpty(callId: string, costUsd?: number) {
     await recordUsage(
       asSystem(runtime.prisma),
       {
@@ -168,12 +164,13 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
         model: attribution.model,
         inputTokens: 10,
         outputTokens: 2,
+        costUsd,
       },
       attribution,
     );
     const rows = await usage(callId);
     expect(rows).toEqual([
-      expect.objectContaining({ ...attribution, costUsd: null, costSource: null }),
+      expect.objectContaining({ ...attribution, costUsd: costUsd ?? null, costSource: null }),
     ]);
     return rows[0]!;
   }
@@ -181,12 +178,25 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
   const transact = <T>(fn: (tx: Tx) => Promise<T>) =>
     runAsTenant(attribution, () => runtime.prisma.$transaction(fn, LONG));
 
+  const consume = async (fixture: Fixture) => {
+    await expect(
+      transact((tx) =>
+        consumeReservationIn(tx, {
+          ...fixture.attribution,
+          callId: fixture.callId,
+        }),
+      ),
+    ).resolves.toBe(true);
+  };
+
+  const recordUsageFor = (fixture: Fixture, actualMicros?: bigint) =>
+    transact((tx) => recordUsageIn(tx, fixture.callId, fixture.attribution, actualMicros));
+
   const settle = (
     fixture: Fixture,
     actualMicros: bigint,
     measured: MeasuredUsageAttribution = fixture.attribution,
-  ) =>
-    transact((tx) => settleUsageIn(tx, fixture.callId, measured, actualMicros));
+  ) => transact((tx) => settleUsageIn(tx, fixture.callId, measured, actualMicros));
 
   const charged = (actualMicros: bigint) => ({
     code: "settled",
@@ -196,12 +206,18 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     availableMicros: actualMicros > 10n ? 0n : 10n - actualMicros,
   });
 
-  async function expectCharged(fixture: Fixture, actualMicros: bigint, original?: UsageRow) {
+  async function expectCharged(
+    fixture: Fixture,
+    actualMicros: bigint,
+    original?: UsageRow,
+    currency = "usd",
+  ) {
     const stored = await snapshot(fixture);
     expect(stored.usage).toEqual([
       expect.objectContaining({
         ...attribution,
-        costUsd: Number(actualMicros) / 1e6,
+        currency,
+        costUsd: original?.costUsd ?? (currency === "usd" ? Number(actualMicros) / 1e6 : null),
         costSource: MEASURED_COST_SOURCE,
         pricingVersion: fixture.attribution.priceVersion,
         operationKind: "answer",
@@ -231,9 +247,11 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
 
   it("records the original price version and settles once across replays", async () => {
     const fixture = await funded();
+    await consume(fixture);
     const record = () =>
       transact((tx) => recordUsageIn(tx, fixture.callId, fixture.attribution, 5n));
     await expect(record()).resolves.toBe("inserted");
+    await expectCharged(fixture, 5n);
     const recorded = await snapshot(fixture);
     expect(recorded.usage[0]?.pricingVersion).toBe(fixture.attribution.priceVersion);
     expect(recorded.audit).toHaveLength(1);
@@ -258,6 +276,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     "rejects first delivery with %o before writing",
     async (wrong) => {
       const fixture = await funded();
+      await consume(fixture);
       const before = await snapshot(fixture);
       await expect(
         settle(fixture, 5n, { ...fixture.attribution, ...wrong }),
@@ -268,22 +287,31 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
 
   it("fills an empty usage once, preserving tokens and auditing only one correction", async () => {
     const fixture = await funded();
-    const empty = await seedEmpty(fixture.callId);
+    await expect(recordUsageFor(fixture)).resolves.toBe("inserted");
+    const [empty] = await usage(fixture.callId);
+    await consume(fixture);
     const record = () =>
       transact((tx) => recordUsageIn(tx, fixture.callId, fixture.attribution, 5n));
     expect((await Promise.all([record(), record()])).sort()).toEqual(["duplicate", "filled"]);
     await expect(settle(fixture, 5n)).resolves.toMatchObject(charged(5n));
-    await expectCharged(fixture, 5n, empty);
+    await expectCharged(fixture, 5n, empty!);
     expect((await snapshot(fixture)).audit).toHaveLength(2);
   });
 
   it("preserves the original charge after a later call changes payer", async () => {
     const original = await funded();
     const next = await funded("payer-two");
+    await consume(original);
+    await consume(next);
     await expect(settle(next, 2n)).resolves.toMatchObject(charged(2n));
     const nextState = await snapshot(next);
     await expect(settle(original, 11n)).resolves.toMatchObject(charged(11n));
     await expectCharged(original, 11n);
+    await expect(
+      transact((tx) =>
+        reserveIn(tx, original.goalId, randomUUID(), payer, 1n, original.attribution.priceVersion),
+      ),
+    ).resolves.toMatchObject({ code: "blocked", reason: "insufficient_budget" });
     expect(await snapshot(next)).toEqual(nextState);
   });
 
@@ -291,6 +319,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     "rolls back usage, audit and settlement with preexisting empty usage %s",
     async (preexisting) => {
       const fixture = await funded();
+      await consume(fixture);
       if (preexisting) await seedEmpty(fixture.callId);
       const before = await snapshot(fixture);
       const rollback = new Error("rollback measured usage");
@@ -302,6 +331,130 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
           throw rollback;
         }),
       ).rejects.toBe(rollback);
+      expect(await snapshot(fixture)).toEqual(before);
+    },
+  );
+
+  it("binds without writing amounts and requires consume before settlement", async () => {
+    const fixture = await funded();
+    const before = await snapshot(fixture);
+    await expect(recordUsageFor(fixture, 5n)).rejects.toBeInstanceOf(UsageConflictError);
+    expect(await snapshot(fixture)).toEqual(before);
+    await expect(
+      transact((tx) =>
+        recordUsageIn(tx, fixture.callId, {
+          ...fixture.attribution,
+          userId: "wrong-user",
+        }),
+      ),
+    ).rejects.toBeInstanceOf(UsageAttributionMismatchError);
+    expect(await snapshot(fixture)).toEqual(before);
+    await expect(recordUsageFor(fixture)).resolves.toBe("inserted");
+    const bound = await snapshot(fixture);
+    expect(bound.usage).toEqual([
+      expect.objectContaining({
+        costUsd: null,
+        costSource: null,
+        currency: "usd",
+        pricingVersion: fixture.attribution.priceVersion,
+      }),
+    ]);
+    expect(bound.windows).toEqual(before.windows);
+    expect(bound.reservations).toEqual(before.reservations);
+    await expect(recordUsageFor(fixture)).resolves.toBe("duplicate");
+    expect(await snapshot(fixture)).toEqual(bound);
+    await consume(fixture);
+    await expect(recordUsageFor(fixture, 5n)).resolves.toBe("filled");
+    await expectCharged(fixture, 5n, bound.usage[0]!);
+  });
+
+  it("rejects released reservations in both modes", async () => {
+    const fixture = await funded();
+    // Fixture setup follows D09. The production release entry belongs to a later card.
+    await owner.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`UPDATE "goal_budget_windows" SET "heldMicros" = 0 WHERE "goalId" = ${fixture.goalId}`;
+      await tx.$executeRaw`UPDATE "goal_reservations" SET "state" = 'released' WHERE "callId" = ${fixture.callId}`;
+    });
+    const before = await snapshot(fixture);
+    for (const amount of [undefined, 5n]) {
+      await expect(recordUsageFor(fixture, amount)).rejects.toBeInstanceOf(UsageConflictError);
+      expect(await snapshot(fixture)).toEqual(before);
+    }
+  });
+
+  it.each([
+    ["paused", { pausedAt: new Date() }, "SpacePausedError"],
+    [
+      "deleting",
+      { deletingAt: new Date(), deletionClaimId: randomUUID() },
+      "SpaceDeletionInProgressError",
+    ],
+  ] as const)(
+    "rejects binding in a %s Space and accepts in-flight receipts",
+    async (_state, data, name) => {
+      const fixture = await funded();
+      await consume(fixture);
+      const before = await snapshot(fixture);
+      const system = asSystem(runtime.prisma);
+      try {
+        await system.space.update({ where: { id: spaceId }, data });
+        await expect(recordUsageFor(fixture)).rejects.toMatchObject({ name });
+        expect(await snapshot(fixture)).toEqual(before);
+        await expect(recordUsageFor(fixture, 5n)).resolves.toBe("inserted");
+        await expectCharged(fixture, 5n);
+      } finally {
+        await system.space.update({
+          where: { id: spaceId },
+          data: {
+            pausedAt: null,
+            deletingAt: null,
+            deletionClaimId: null,
+          },
+        });
+      }
+    },
+  );
+
+  it.each([
+    ["EUR", 11n],
+    ["USD", 9_000_000_000_000n],
+    ["USD", 9_223_372_036_854_775_807n],
+  ] as const)("settles %s %s micros exactly", async (currency, amount) => {
+    const fixture = await funded(payer, currency);
+    await consume(fixture);
+    const before = await snapshot(fixture);
+    await expect(recordUsageFor(fixture, 9_223_372_036_854_775_808n)).rejects.toBeInstanceOf(
+      InvalidUsageError,
+    );
+    expect(await snapshot(fixture)).toEqual(before);
+    await expect(recordUsageFor(fixture, amount)).resolves.toBe("inserted");
+    await expectCharged(fixture, amount, undefined, currency.toLowerCase());
+  });
+
+  it("preserves a compatibility display value and replays by integer amount", async () => {
+    const fixture = await funded();
+    await consume(fixture);
+    const legacy = await seedEmpty(fixture.callId, 12.34);
+    await expect(recordUsageFor(fixture, 5n)).resolves.toBe("filled");
+    await expectCharged(fixture, 5n, legacy);
+    const before = await snapshot(fixture);
+    await expect(recordUsageFor(fixture, 5n)).resolves.toBe("duplicate");
+    await expect(recordUsageFor(fixture, 6n)).rejects.toBeInstanceOf(UsageConflictError);
+    expect(await snapshot(fixture)).toEqual(before);
+  });
+
+  it.each([{ currency: "eur" }, { pricingVersion: "legacy-price" }, { model: "legacy-model" }])(
+    "rejects mismatched mirror %o on replay",
+    async (data) => {
+      const fixture = await funded();
+      await consume(fixture);
+      await expect(recordUsageFor(fixture, 5n)).resolves.toBe("inserted");
+      // Seed a legacy mirror that disagrees with the authoritative reservation or window.
+      await asSystem(owner.prisma).usageRecord.update({ where: { callId: fixture.callId }, data });
+      const before = await snapshot(fixture);
+      await expect(recordUsageFor(fixture, 5n)).rejects.toBeInstanceOf(
+        UsageAttributionMismatchError,
+      );
       expect(await snapshot(fixture)).toEqual(before);
     },
   );
