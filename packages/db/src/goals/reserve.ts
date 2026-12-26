@@ -140,20 +140,28 @@ export async function reserveIn(
   await readPlacement();
 
   return runAsSystemInTransaction<Held | Blocked>(tx, "reserve a goal call", async () => {
-    // Sample once after the goal lock. A concurrent hold changes the window row itself,
-    // so a fixed snapshot that predates it fails at FOR UPDATE instead of reusing the balance.
-    const [window] = await tx.$queryRaw<WindowRow[]>`
-      WITH instant AS (SELECT clock_timestamp() AS t)
-      SELECT to_char(w."startsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "startsAt",
-        w."capMicros", w."spentMicros", w."heldMicros"
-      FROM "goal_budget_windows" w CROSS JOIN instant
-      WHERE w."goalId" = ${goalId} AND w."startsAt" <= t AND t < w."endsAt"
-      FOR UPDATE OF w
+    // Lock every window of the goal, then the call id's earlier row, before reading the clock:
+    // a window that ends, or a replay that commits, while this transaction waits for their
+    // rows must be judged as it stands after the wait. A concurrent hold changes the window
+    // row itself, so a fixed snapshot that predates it fails at FOR UPDATE instead of reusing
+    // the balance.
+    await tx.$queryRaw`
+      SELECT "startsAt" FROM "goal_budget_windows"
+      WHERE "goalId" = ${goalId} ORDER BY "startsAt" FOR UPDATE
     `;
     const [prior] = await tx.$queryRaw<ReservationRow[]>`
       SELECT "callId", "goalId", "payerRef", "priceVersion", "upperMicros", "state",
         to_char("startsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "startsAt"
       FROM "goal_reservations" WHERE "callId" = ${callId} FOR UPDATE
+    `;
+    // The clock is read in its own statement once those locks are held, and the interval is
+    // compared in the database at its native precision rather than on millisecond Dates.
+    const [window] = await tx.$queryRaw<WindowRow[]>`
+      WITH instant AS (SELECT clock_timestamp() AS t)
+      SELECT to_char(w."startsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "startsAt",
+        w."capMicros", w."spentMicros", w."heldMicros"
+      FROM "goal_budget_windows" w CROSS JOIN instant
+      WHERE w."goalId" = ${goalId} AND w."startsAt" <= instant.t AND instant.t < w."endsAt"
     `;
     if (
       prior &&

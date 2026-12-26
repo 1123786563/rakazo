@@ -354,6 +354,102 @@ describePostgres("reserveIn (PostgreSQL)", () => {
     expect(await calls(goalId)).toHaveLength(1);
   });
 
+  it("blocks a first hold whose window ends while it waits for the window row", async () => {
+    const { goalId } = await funded();
+    const callId = randomUUID();
+    const [pending] = await system.$queryRaw<Array<{ endsAt: Date }>>`
+      UPDATE "goal_budget_windows"
+      SET "endsAt" = date_trunc('milliseconds', clock_timestamp() + interval '2500 milliseconds')
+      WHERE "goalId" = ${goalId} RETURNING "endsAt"`;
+    const endsAt = pending!.endsAt;
+    const attempt = contend(
+      (tx) =>
+        tx.$queryRaw`SELECT 1 FROM "goal_budget_windows" WHERE "goalId" = ${goalId} FOR UPDATE`,
+      (tx) => reserveIn(tx, goalId, callId, payer, 7n, priceVersion),
+      "ReadCommitted",
+      async () => {
+        await vi.waitFor(
+          async () => {
+            const [clock] = await owner.prisma.$queryRaw<Array<{ ended: boolean }>>`
+              SELECT clock_timestamp() >= ${endsAt}::timestamptz AS ended`;
+            expect(clock?.ended).toBe(true);
+          },
+          { timeout: 15_000, interval: 20 },
+        );
+      },
+    );
+    await expect(attempt).resolves.toMatchObject({
+      waiter: { code: "blocked", reason: "no_window", availableMicros: 0n },
+      failures: [],
+    });
+    expect(await balances(goalId)).toEqual([empty]);
+    expect(await calls(goalId)).toEqual([]);
+  });
+
+  it("refuses an old call id and holds a new one in the adjacent window after the old one ends while waiting", async () => {
+    for (const kind of ["new", "replay"] as const) {
+      const window = await funded();
+      const { goalId } = window;
+      const oldCall = randomUUID();
+      if (kind === "replay") await reserve(goalId, oldCall);
+      const [pending] = await system.$queryRaw<Array<{ endsAt: Date }>>`
+        UPDATE "goal_budget_windows"
+        SET "endsAt" = date_trunc('milliseconds', clock_timestamp() + interval '2500 milliseconds')
+        WHERE "goalId" = ${goalId} RETURNING "endsAt"`;
+      const boundary = pending!.endsAt;
+      await open(goalId, boundary.getTime(), boundary.getTime() + day);
+      const next = boundary.toISOString().replace("Z", "000Z");
+      const callId = kind === "new" ? randomUUID() : oldCall;
+      const attempt = contend(
+        (tx) => tx.$queryRaw`
+          SELECT 1 FROM "goal_budget_windows" WHERE "goalId" = ${goalId}
+          ORDER BY "startsAt" FOR UPDATE`,
+        (tx) => reserveIn(tx, goalId, callId, payer, 7n, priceVersion),
+        "ReadCommitted",
+        async () => {
+          await vi.waitFor(
+            async () => {
+              const [clock] = await owner.prisma.$queryRaw<Array<{ ended: boolean }>>`
+                SELECT clock_timestamp() >= ${boundary}::timestamptz AS ended`;
+              expect(clock?.ended).toBe(true);
+            },
+            { timeout: 15_000, interval: 20 },
+          );
+        },
+      );
+      if (kind === "new") {
+        expect((await attempt).waiter).toEqual(held({ goalId, startsAt: next }, callId));
+        expect(await balances(goalId)).toEqual([empty, { heldMicros: 7n, spentMicros: 0n }]);
+        expect(await calls(goalId)).toEqual([
+          {
+            callId,
+            goalId,
+            startsAt: next,
+            payerRef: payer,
+            priceVersion,
+            upperMicros: 7n,
+            state: "held",
+            actualMicros: null,
+          },
+        ]);
+      } else {
+        await expect(attempt).rejects.toBeInstanceOf(ReservationConflictError);
+        expect(await balances(goalId)).toEqual([{ heldMicros: 7n, spentMicros: 0n }, empty]);
+        expect(await calls(goalId)).toEqual([
+          {
+            ...window,
+            callId: oldCall,
+            payerRef: payer,
+            priceVersion,
+            upperMicros: 7n,
+            state: "held",
+            actualMicros: null,
+          },
+        ]);
+      }
+    }
+  });
+
   it.each(["unknown", "released", "settled"])(
     "reports unknown and refuses final replays (%s)",
     async (state) => {
