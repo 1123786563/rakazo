@@ -5,7 +5,7 @@ import type { EventBinding } from "@rakazo/db";
 import { asSystem, createDb, IsolationError, runAsSystem } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import type { PageEvent, PageProtection, PageTransaction, VerifiedPage } from "./fanout.js";
 import {
@@ -574,11 +574,11 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
       // The page starts while its second target is held, and waits for that row.
       const pending = accept(acceptorAt(), pageOf("feed", eventOf("8")), [g1.binding, g2.binding]);
       // Waits until PostgreSQL itself shows the page waiting for the held row.
-      for (let polls = 0; (await waiting()) === 0; polls += 1) {
-        if (polls === 80)
-          throw new Error("timed out waiting for the page to block on the held row");
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+      await vi.waitFor(async () => expect(await waiting()).toBeGreaterThan(0), {
+        interval: 100,
+        timeout: 4_000,
+        message: "the page never waited for the held row",
+      });
       // The goal moves to its next generation while the page waits.
       await hold.query("update goals set generation = generation + 1 where id = $1", [g2.goalId]);
       await hold.query("commit");
