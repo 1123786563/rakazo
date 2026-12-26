@@ -279,6 +279,13 @@ describePostgres("private draft schema (PostgreSQL)", () => {
       }),
     ).rejects.toThrow("rollback");
     expect(await system.goalPrivateDraft.count({ where: { goalId } })).toBe(0);
+    const foreignKey = await owner.pool.query(`
+      SELECT confupdtype::text AS update_action, confdeltype::text AS delete_action
+      FROM pg_constraint
+      WHERE conrelid = 'public.goal_private_drafts'::regclass
+        AND confrelid = 'public.goals'::regclass AND contype = 'f'
+    `);
+    expect(foreignKey.rows).toEqual([{ update_action: "c", delete_action: "c" }]);
     const { rows } = await owner.pool.query(`
       SELECT policyname, cmd FROM pg_policies WHERE tablename = 'goal_private_drafts'
       ORDER BY policyname
