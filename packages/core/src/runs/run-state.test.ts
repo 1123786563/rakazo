@@ -1,4 +1,4 @@
-import { RunStatus } from "@rakazo/contracts";
+import { RunStatus, RunTriggerSchema } from "@rakazo/contracts";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,7 +15,9 @@ import {
   isTerminal,
   messageBypassesTakeoverWait,
   messageSteersRun,
+  PERSON_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
+  runReadsThreadHistory,
   runStatusSources,
   STOPPED_HELPER_RESULT,
   WAITING_ON_USER_RUN_STATUSES,
@@ -123,6 +125,33 @@ describe("run state machine", () => {
     expect(isBackgroundRunTrigger("user")).toBe(false);
     expect(isBackgroundRunTrigger("routine")).toBe(false);
     expect(isBackgroundRunTrigger(null)).toBe(false);
+  });
+
+  it("classifies a delegated goal as background work, not user chat", () => {
+    expect(["goal", "user", "tickets"].map(isBackgroundRunTrigger)).toEqual([true, false, true]);
+  });
+
+  it("names the delegation in the contract rather than a routine or the person talking", () => {
+    expect(RunTriggerSchema.parse("goal")).toBe("goal");
+    expect(PERSON_RUN_TRIGGERS).toContain("user");
+    expect(PERSON_RUN_TRIGGERS).not.toContain("goal");
+  });
+
+  it("keeps a delegated goal from reading the chat's shared history", () => {
+    expect(runReadsThreadHistory("goal")).toBe(false);
+    expect(runReadsThreadHistory("user")).toBe(true);
+  });
+
+  it("lets an ordinary chat message pass a waiting goal instead of steering it", () => {
+    expect(isConversationalRun("goal")).toBe(false);
+    expect(messageSteersRun("user", "goal")).toBe(false);
+    expect(messageSteersRun("follow_up", "goal")).toBe(false);
+    expect(messageBypassesTakeoverWait({ status: "waiting_takeover", trigger: "goal" })).toBe(true);
+    // The person's own turn still takes the message.
+    expect(messageSteersRun("user", "user")).toBe(true);
+    expect(messageBypassesTakeoverWait({ status: "waiting_takeover", trigger: "user" })).toBe(
+      false,
+    );
   });
 
   it("lets every active run, and no finished one, be cancelled", () => {
