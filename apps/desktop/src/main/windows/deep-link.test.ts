@@ -2,6 +2,7 @@ import { flush } from "@rakazo/core/test-async";
 import { getLogger } from "@rakazo/logging";
 import type { BrowserWindow } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GoalLocation } from "./deep-link.js";
 import {
   extractDeepLinkFromArgv,
   extractMcpOAuthLinkFromArgv,
@@ -300,5 +301,255 @@ describe("parseMcpOAuthLink", () => {
     expect(parseMcpOAuthLink("rakazo://mcp-oauth?state=desktop-1&code=a&error=denied")).toBeNull();
     expect(parseMcpOAuthLink("rakazo://mcp-oauth?state=desktop-1")).toBeNull();
     expect(parseMcpOAuthLink("rakazo://mcp-oauth?state=desktop-1&code=abc\n")).toBeNull();
+  });
+});
+
+describe("parseDeepLink(input, trustedOrigin)", () => {
+  const ORIGIN = "https://fixture.invalid";
+  const GOAL_ID = "41d65634-4d33-40d6-882b-e658beac56ec";
+  const GOAL_LINK = `${ORIGIN}/goals/${GOAL_ID}`;
+
+  function parseGoalLocation(input: string, trustedOrigin: string): GoalLocation | null {
+    return parseDeepLink(input, trustedOrigin);
+  }
+
+  it("locates a goal on the trusted server and returns only its id, origin and path", () => {
+    const location: GoalLocation | null = parseDeepLink(
+      "https://fixture.invalid/goals/41d65634-4d33-40d6-882b-e658beac56ec",
+      "https://fixture.invalid",
+    );
+    expect(location).toEqual({
+      goalId: "41d65634-4d33-40d6-882b-e658beac56ec",
+      origin: "https://fixture.invalid",
+      path: "/goals/41d65634-4d33-40d6-882b-e658beac56ec",
+    });
+  });
+
+  it("locates a goal on a local server that listens on a port", () => {
+    expect(
+      parseGoalLocation(
+        "http://127.0.0.1:45173/goals/41d65634-4d33-40d6-882b-e658beac56ec",
+        "http://127.0.0.1:45173",
+      ),
+    ).toEqual({
+      goalId: "41d65634-4d33-40d6-882b-e658beac56ec",
+      origin: "http://127.0.0.1:45173",
+      path: "/goals/41d65634-4d33-40d6-882b-e658beac56ec",
+    });
+  });
+
+  it("normalizes a trusted origin written with a trailing slash", () => {
+    expect(parseGoalLocation(GOAL_LINK, `${ORIGIN}/`)).toEqual({
+      goalId: GOAL_ID,
+      origin: ORIGIN,
+      path: `/goals/${GOAL_ID}`,
+    });
+  });
+
+  it("accepts an uppercase hexadecimal goal id and returns it as given", () => {
+    expect(
+      parseGoalLocation(
+        "https://fixture.invalid/goals/41D65634-4D33-40D6-882B-E658BEAC56EC",
+        "https://fixture.invalid",
+      ),
+    ).toEqual({
+      goalId: "41D65634-4D33-40D6-882B-E658BEAC56EC",
+      origin: "https://fixture.invalid",
+      path: "/goals/41D65634-4D33-40D6-882B-E658BEAC56EC",
+    });
+  });
+
+  it("accepts a scheme and host written in another case", () => {
+    expect(parseGoalLocation(`HTTPS://FIXTURE.INVALID/goals/${GOAL_ID}`, ORIGIN)).toEqual({
+      goalId: GOAL_ID,
+      origin: ORIGIN,
+      path: `/goals/${GOAL_ID}`,
+    });
+  });
+
+  it.each([
+    ["a goal link on another host", `https://evil.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["a subdomain of the trusted host", `https://evil.fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    [
+      "a host that carries the trusted host as a suffix",
+      `https://fixture.invalid.evil.invalid/goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    [
+      "a trusted host written with a trailing dot",
+      `https://fixture.invalid./goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    [
+      "a trusted host with a percent-encoded dot",
+      `https://fixture%2Einvalid/goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    [
+      "a goal link with a user before the trusted host",
+      `https://user@fixture.invalid/goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    [
+      "a goal link with the trusted host as userinfo",
+      `https://fixture.invalid@evil.invalid/goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    [
+      "a goal link with embedded credentials on the trusted host",
+      `https://user:pass@fixture.invalid/goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    ["a protocol downgrade from https to http", `http://fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["a trusted origin on http for an https goal link", GOAL_LINK, "http://fixture.invalid"],
+    [
+      "a non-default port on the trusted host",
+      `https://fixture.invalid:8443/goals/${GOAL_ID}`,
+      ORIGIN,
+    ],
+    ["a missing port for a trusted origin with a port", GOAL_LINK, "https://fixture.invalid:8443"],
+    [
+      "wrong local server port",
+      `http://127.0.0.1:45174/goals/${GOAL_ID}`,
+      "http://127.0.0.1:45173",
+    ],
+    [
+      "default port instead of the local server port",
+      `http://127.0.0.1/goals/${GOAL_ID}`,
+      "http://127.0.0.1:45173",
+    ],
+    [
+      "another local host on the trusted port",
+      `http://127.0.0.2:45173/goals/${GOAL_ID}`,
+      "http://127.0.0.1:45173",
+    ],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
+  });
+
+  it.each([
+    ["an empty trusted origin", GOAL_LINK, ""],
+    ["a trusted origin that is not a URL", GOAL_LINK, "not-a-url"],
+    ["a trusted origin without a scheme", GOAL_LINK, "fixture.invalid"],
+    ["a protocol-relative trusted origin", GOAL_LINK, "//fixture.invalid"],
+    ["a hostless https trusted origin", GOAL_LINK, "https://"],
+    ["a javascript trusted origin", GOAL_LINK, "javascript:alert(1)"],
+    ["a file trusted origin", GOAL_LINK, "file:///tmp/index.html"],
+    ["a data trusted origin", GOAL_LINK, "data:text/html,hi"],
+    ["a rakazo app trusted origin", GOAL_LINK, "rakazo://app"],
+    ["an ftp trusted origin", GOAL_LINK, "ftp://fixture.invalid"],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
+  });
+
+  it.each([
+    ["an approval query", `${GOAL_LINK}?approve=1`, ORIGIN],
+    ["a command query", `${GOAL_LINK}?commandId=cmd-1&op=pause`, ORIGIN],
+    [
+      "an approval version and preview digest query",
+      `${GOAL_LINK}?approvalVersion=2&previewDigest=abc`,
+      ORIGIN,
+    ],
+    ["a pause op query", `${GOAL_LINK}?op=pause`, ORIGIN],
+    ["an approval fragment", `${GOAL_LINK}#approve`, ORIGIN],
+    ["an empty query marker", `${GOAL_LINK}?`, ORIGIN],
+    ["an empty fragment marker", `${GOAL_LINK}#`, ORIGIN],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
+  });
+
+  it.each([
+    ["a trailing slash after the goal id", `${GOAL_LINK}/`, ORIGIN],
+    ["an extra path segment after the goal id", `${GOAL_LINK}/settings`, ORIGIN],
+    ["an approval subpath after the goal id", `${GOAL_LINK}/approve`, ORIGIN],
+    ["an extra path segment before goals", `${ORIGIN}/app/goals/${GOAL_ID}`, ORIGIN],
+    ["a bare goals path without an id", `${ORIGIN}/goals`, ORIGIN],
+    ["a goals path with an empty id", `${ORIGIN}/goals/`, ORIGIN],
+    ["a capitalized Goals path segment", `${ORIGIN}/Goals/${GOAL_ID}`, ORIGIN],
+    ["an encoded g in the goals segment", `${ORIGIN}/%67oals/${GOAL_ID}`, ORIGIN],
+    ["an encoded slash instead of the goals separator", `${ORIGIN}/goals%2F${GOAL_ID}`, ORIGIN],
+    ["an encoded backslash instead of the goals separator", `${ORIGIN}/goals%5C${GOAL_ID}`, ORIGIN],
+    ["an encoded slash after the goal id", `${ORIGIN}/goals/${GOAL_ID}%2F..`, ORIGIN],
+    ["an encoded backslash after the goal id", `${ORIGIN}/goals/${GOAL_ID}%5C..`, ORIGIN],
+    ["a raw backslash instead of the goals separator", `${ORIGIN}/goals\\${GOAL_ID}`, ORIGIN],
+    ["a dot segment before the goal path", `${ORIGIN}/goals/../goals/${GOAL_ID}`, ORIGIN],
+    ["a dot segment in place of the goal id", `${ORIGIN}/goals/./${GOAL_ID}`, ORIGIN],
+    ["a dot-dot segment after the goal id", `${ORIGIN}/goals/${GOAL_ID}/..`, ORIGIN],
+    ["an encoded NUL after the goal id", `${ORIGIN}/goals/${GOAL_ID}%00`, ORIGIN],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
+  });
+
+  it.each([
+    ["a non-UUID goal id", `${ORIGIN}/goals/not-a-uuid`, ORIGIN],
+    [
+      "a goal id one character short",
+      `${ORIGIN}/goals/41d65634-4d33-40d6-882b-e658beac56e`,
+      ORIGIN,
+    ],
+    [
+      "a goal id one character long",
+      `${ORIGIN}/goals/41d65634-4d33-40d6-882b-e658beac56ec0`,
+      ORIGIN,
+    ],
+    ["a goal id with version 9", `${ORIGIN}/goals/41d65634-4d33-90d6-882b-e658beac56ec`, ORIGIN],
+    ["a goal id with variant c", `${ORIGIN}/goals/41d65634-4d33-40d6-c82b-e658beac56ec`, ORIGIN],
+    [
+      "a non-nil UUID with an all-zero variant",
+      `${ORIGIN}/goals/00000000-0000-4000-0000-000000000000`,
+      ORIGIN,
+    ],
+    [
+      "a non-nil UUID with version and variant zero",
+      `${ORIGIN}/goals/00000000-0000-0000-0000-000000000001`,
+      ORIGIN,
+    ],
+    ["a goal id without hyphens", `${ORIGIN}/goals/41d656344d3340d6882be658beac56ec`, ORIGIN],
+    [
+      "a goal id with a non-hex character",
+      `${ORIGIN}/goals/41d6563g-4d33-40d6-882b-e658beac56ec`,
+      ORIGIN,
+    ],
+    [
+      "a percent-encoded hexadecimal digit in the goal id",
+      `${ORIGIN}/goals/41d65634-4d33-40d6-882b-e658beac56e%63`,
+      ORIGIN,
+    ],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
+  });
+
+  it.each([
+    ["an existing bot web path on the trusted host", `${ORIGIN}/app/bot-1`, ORIGIN],
+    ["an existing rakazo bot deep link", "rakazo://app/bot-1", ORIGIN],
+    ["an arbitrary external https URL", "https://example.com/", ORIGIN],
+    ["a javascript URL", "javascript:alert(1)", ORIGIN],
+    ["a data URL", "data:text/html,hi", ORIGIN],
+    ["a mailto URL", "mailto:user@example.com", ORIGIN],
+    ["a file URL", `file:///goals/${GOAL_ID}`, ORIGIN],
+    ["an ftp URL on the trusted host", `ftp://fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["a scheme-relative URL", `//fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["a goal path without a scheme", `fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["a scheme with one slash", `https:/fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["a scheme with three slashes", `https:///fixture.invalid/goals/${GOAL_ID}`, ORIGIN],
+    ["an empty input", "", ORIGIN],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
+  });
+
+  it.each([
+    ["a control character NUL after the goal id", `${GOAL_LINK}\u0000`, ORIGIN],
+    ["leading whitespace before the URL", ` ${GOAL_LINK}`, ORIGIN],
+    ["trailing whitespace after the URL", `${GOAL_LINK} `, ORIGIN],
+    [
+      "an embedded space in the goal id",
+      `${ORIGIN}/goals/41d65634-4d33-40d6-882b-e658beac56e c`,
+      ORIGIN,
+    ],
+    ["a trailing newline", `${GOAL_LINK}\n`, ORIGIN],
+    ["a trailing tab", `${GOAL_LINK}\t`, ORIGIN],
+    ["a trailing carriage return", `${GOAL_LINK}\r`, ORIGIN],
+  ])("rejects %s", (_label, input, trustedOrigin) => {
+    expect(parseGoalLocation(input, trustedOrigin)).toBeNull();
   });
 });
