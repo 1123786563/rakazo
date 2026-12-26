@@ -252,7 +252,7 @@ export async function renewRunLease(
     // The row is locked: the database clock is read now, so a renewal that waited for the lock
     // still lasts its whole length.
     const [clock] = await tx.$queryRaw<Array<{ base: Date }>>`
-      SELECT clock_timestamp() AS "base"
+      SELECT clock_timestamp() AT TIME ZONE 'UTC' AS "base"
     `;
     const base = clock!.base;
     const renewed = await tx.run.updateMany({
