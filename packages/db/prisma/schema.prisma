@@ -4498,13 +4498,41 @@ model GoalBatch {
   /// open | closed | aborted
   state      String
 
-  goal  Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
-  run   Run?        @relation(fields: [runId], references: [id], onDelete: SetNull)
-  inbox GoalInbox[] @relation
+  goal        Goal             @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  run         Run?             @relation(fields: [runId], references: [id], onDelete: SetNull)
+  inbox       GoalInbox[]      @relation
+  checkpoints GoalCheckpoint[] @relation
 
   @@id([goalId, batchId])
   // Partial unique index goal_batches_one_open_idx (goalId) WHERE state = 'open' is created in SQL.
   @@map("goal_batches")
+}
+
+/// One finished step of a goal: a receipt appended under a new version and never rewritten. A
+/// correction is a new row with a later version. A checkpoint names a real batch of its own
+/// goal, and one step of a goal has one receipt, so an attempt that repeats a finished step
+/// adds nothing.
+model GoalCheckpoint {
+  goalId        String
+  version       BigInt
+  generation    BigInt
+  batchId       String
+  /// The business key of the step, with its own version: never the number of a short-lived attempt.
+  stepKey       String
+  schemaVersion Int      @default(1) @db.SmallInt
+  /// A bounded object that names the result of the step by reference; the content lives elsewhere.
+  progress      Json
+  createdAt     DateTime @default(now())
+
+  // The goal is reached through the batch: the table has no key of its own to goals.
+  batch GoalBatch @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([goalId, version])
+  @@unique([goalId, stepKey])
+  // CHECK goal_checkpoints_version_check (version > 0) and CHECK goal_checkpoints_progress_check
+  // (a JSON object of at most 16 KiB) are created in SQL, as is the trigger that refuses an UPDATE
+  // and the restrictive policy that refuses a DELETE.
+  @@map("goal_checkpoints")
 }
 
 /// One received event of a goal's source, in the order it arrived. The sequence says when an event
