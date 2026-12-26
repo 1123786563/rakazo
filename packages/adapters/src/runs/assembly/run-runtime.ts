@@ -4,6 +4,7 @@ import type {
   ArtifactStore,
   BackgroundJobPayloads,
   ConnectorProvider,
+  GoalJobHandlers,
   JobPublisher,
   JobQueueOrder,
   ManagedConnectorProvider,
@@ -11,6 +12,7 @@ import type {
   SecretStore,
   WorkspaceExportLimits,
 } from "@rakazo/adapter-kit";
+import { goalJobKey, RetryJobLaterError, runContinueJob } from "@rakazo/adapter-kit";
 import type { LabFeature } from "@rakazo/contracts";
 import {
   attachmentCountFromEnv,
@@ -23,20 +25,27 @@ import {
   uploadSizeFromEnv,
 } from "@rakazo/core";
 import { resolveEncryptionKey } from "@rakazo/core/node/secrets-guard";
-import type { PrismaClient, ThreadEvents } from "@rakazo/db";
+import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   chatHistoryRetentionDays,
   createChatHistoryPruner,
   createRetentionPruner,
   createSecurityEventPruner,
+  lockGoalForWork,
   pruneRoutineItems,
+  runAsSystem,
   securityEventRetentionDays,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  withTransactionRetry,
 } from "@rakazo/db";
 import { cliModelRuntime } from "../../cli-models/runtime.js";
 import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js";
 import { browserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import { createGoalRecovery } from "../../goals/recover.js";
+import { createStartBatch } from "../../goals/start-batch.js";
+import { createGoalTimers } from "../../goals/timer.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
@@ -86,6 +95,7 @@ import {
   PipedreamConnector,
   pipedreamConfigFromEnv,
 } from "../../providers/integration/pipedream/pipedream-connector.js";
+import { routineTimerNonce } from "../../routines/routine-coalescing.js";
 import { deleteStrandedEndedRoutines } from "../../routines/routine-end.js";
 import { createStrategicInitiativeReconciler } from "../../routines/strategic-initiative.js";
 import { localModelsApiKey } from "../../runtime/pi/models/pi-local-provider-id.js";
@@ -310,6 +320,112 @@ type SetByRunRuntime =
   | "messaging"
   | "messagingDelivery";
 
+// Both hosts opt into the same readers. Missing stages remain held for a capable process.
+function goalRecoveryHandlers(prisma: PrismaClient, jobs: JobPublisher) {
+  const timers = createGoalTimers(jobs);
+  const batch = createStartBatch(jobs);
+  const attempt = createGoalRecovery({ prisma, jobs });
+
+  // A lost wake must fail this recovery job so its caller can retry.
+  const start = (runId: string) =>
+    runAsSystem("wake a committed goal run", () => jobs.enqueue(runContinueJob(runId)));
+
+  async function receive(work: (tx: Prisma.TransactionClient) => Promise<string | undefined>) {
+    const runId = await withTransactionRetry(() =>
+      runAsSystem("recover a scheduled goal event", () =>
+        prisma.$transaction(work, THREAD_LOCK_TRANSACTION_OPTIONS),
+      ),
+    );
+    if (runId) await start(runId);
+  }
+
+  const goalJobHandlers: GoalJobHandlers = {
+    async timer({ workId, generation }) {
+      const [goalId, timerId] = workId.split("/");
+      if (!goalId || !timerId) throw new RetryJobLaterError(60_000, { held: true });
+      await receive(async (tx) => {
+        const ref = { goalId, timerId };
+        const row = await tx.goalTimer.findUnique({
+          where: { goalId_timerId: ref },
+          select: { dueAt: true, version: true, state: true },
+        });
+        if (!row || row.state !== "armed" || String(row.version) !== generation) return;
+        // fireIn takes the work and timer locks, rechecks the version and reads database time.
+        if ((await timers.fireIn(tx, ref, generation, row.dueAt)) !== "accepted") return;
+        const goal = await tx.goal.findUniqueOrThrow({
+          where: { id: goalId },
+          select: { generation: true, nextSeq: true },
+        });
+        const { eventKey } = await tx.goalInbox.findUniqueOrThrow({
+          where: { goalId_seq: { goalId, seq: goal.nextSeq - 1n } },
+          select: { eventKey: true },
+        });
+        const active = String(goal.generation);
+        const opened = await batch.startBatchIn(tx, {
+          goalId,
+          generation: active,
+          stage: "attempt",
+          eventKey,
+        });
+        if (!("runId" in opened)) return;
+        // The run now owns continuation; replace the page cover in this same commit.
+        await jobs.cancelIn(
+          tx,
+          goalJobKey({ stage: "attempt", workId: goalId, generation: active }).key,
+        );
+        return opened.runId;
+      });
+    },
+    async attempt({ stage, workId, generation }) {
+      const [time] = await runAsSystem(
+        "read the goal attempt clock",
+        () => prisma.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`,
+      );
+      const decision = await attempt.recover(stage, workId, generation, time!.now);
+      if (decision === "claim") await start(workId);
+    },
+  };
+  // The routine may already have advanced by the time the consumer retries a lost response.
+  // Use its original scheduled instant and current binding, never the next occurrence.
+  async function recoverGoalRoutine(routineId: string, scheduledFor: string) {
+    const when = new Date(scheduledFor);
+    if (!Number.isFinite(when.getTime())) return;
+    const eventKey = routineTimerNonce(routineId, when.toISOString());
+    await receive(async (tx) => {
+      const source = await tx.goalSource.findUnique({
+        where: { routineId },
+        select: { goalId: true, enabled: true },
+      });
+      if (!source?.enabled) return;
+      const { goalId } = source;
+      if (!(await lockGoalForWork(tx, goalId))) return;
+      const [goal] = await tx.$queryRaw<Array<{ generation: bigint }>>`
+        SELECT "generation" FROM "goals" WHERE "id"=${goalId} FOR UPDATE`;
+      if (!goal) return;
+      const occurrence = await tx.$queryRaw<Array<{ seq: bigint }>>`
+        SELECT i."seq" FROM "goal_sources" s
+        JOIN "goals" g ON g."id"=s."goalId"
+        JOIN "routines" r ON r."id"=s."routineId" AND r."spaceId"=g."spaceId"
+          AND r."userId"=g."ownerId" AND r."botId"=g."botId"
+          AND (r."memberUserId" IS NULL OR r."memberUserId"=g."ownerId")
+        JOIN "goal_inbox" i
+          ON i."goalId"=s."goalId" AND i."sourceId"=s."sourceId" AND i."epoch"=s."epoch"
+        WHERE s."goalId"=${goalId} AND s."routineId"=${routineId} AND s."enabled"
+          AND i."generation"=${goal.generation} AND i."kind"='scheduled'
+          AND i."eventKey"=${eventKey} AND i."state"='ready' FOR SHARE OF s`;
+      if (!occurrence.length) return;
+      const opened = await batch.startBatchIn(tx, {
+        goalId,
+        generation: String(goal.generation),
+        stage: "attempt",
+        eventKey,
+      });
+      if ("runId" in opened) return opened.runId;
+    });
+  }
+  return { goalJobHandlers, recoverGoalRoutine };
+}
+
 /** The run executor and the background job handlers that drive it. */
 export function createRunRuntime(
   env: RunRuntimeEnv,
@@ -319,6 +435,8 @@ export function createRunRuntime(
     jobs: JobPublisher & JobQueueOrder;
     artifacts: ArtifactStore;
     pageRevisionRuntime: AgentRuntime;
+    /** Only hosts with the complete recovery inputs may consume goal jobs. */
+    goalRecoveryEnabled?: boolean;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -333,6 +451,7 @@ export function createRunRuntime(
     lifecycleEmail,
     meetingWork,
     pageRevisionRuntime,
+    goalRecoveryEnabled,
     ...executorDeps
   } = deps;
   const { meetingCalendar } = deps;
@@ -444,6 +563,7 @@ export function createRunRuntime(
     resolveModel: executor.resolveModel,
   });
   const jobHandlers = createBackgroundJobHandlers({
+    ...(goalRecoveryEnabled === true ? goalRecoveryHandlers(deps.prisma, deps.jobs) : {}),
     pageRevisionWork: pageRevisions.work,
     executor,
     prisma: deps.prisma,
