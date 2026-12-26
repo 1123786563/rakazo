@@ -976,6 +976,148 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(await queueCounts()).toEqual({ total: start.total + 3, runContinue: start.runContinue });
   });
 
+  it("replays a paused Space's page after resuming without opening a batch or waking", async () => {
+    const g = await target("resume-replay", { sourceId: "resume-source" });
+    const pageKey = pageBackupKey(g.goalId, g.generation);
+    const paused = recordJobs();
+    const first = await (async () => {
+      await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
+      try {
+        return await ingestAt(paused.jobs).ingest(pageOf("resume-source", eventOf("8")));
+      } finally {
+        await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+      }
+    })();
+    expect(first).toEqual({
+      receipt: {
+        sourceId: "resume-source",
+        committed: 8n,
+        targets: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
+      },
+      wakeups: [],
+    });
+    expect(paused.enqueuedIn).toEqual([{ name: "goal.recover", key: pageKey, workId: g.goalId }]);
+
+    // The Space works again and the same page returns with no backup consumer: the first receipt
+    // stands, no batch opens and nothing is woken.
+    const replay = recordJobs();
+    const second = await ingestAt(replay.jobs).ingest(pageOf("resume-source", eventOf("8")));
+
+    expect(second).toEqual({
+      receipt: {
+        sourceId: "resume-source",
+        committed: 8n,
+        targets: [{ goalId: g.goalId, disposition: "replayed", takeover: { kind: "none" } }],
+      },
+      wakeups: [],
+    });
+    expect(replay.enqueues).toEqual([]);
+    expect(replay.enqueuedIn).toEqual([]);
+    expect(await inboxOf(g.goalId)).toEqual([
+      {
+        seq: 1n,
+        eventKey: "k8",
+        sourceVersion: 8n,
+        payloadHash: "h8",
+        state: "ready",
+        batchId: null,
+      },
+    ]);
+    expect(await cursorOf(g.goalId, "resume-source")).toBe(8n);
+    expect(await batchesOf(g.goalId)).toEqual([]);
+    expect(await tasksOf(g.owner.threadId)).toEqual([]);
+    expect(await runsOf(g.owner.threadId)).toEqual([]);
+    expect(await goalOf(g.goalId)).toEqual({ phase: "idle", nextSeq: 2n, generation: 1n });
+    expect(await jobsByKey(pageKey)).toEqual([protectionOf(g.goalId, g.generation)]);
+
+    // A legal new change still opens the batch at once and wakes its run once.
+    const fresh = recordJobs();
+    const third = await ingestAt(fresh.jobs).ingest(pageOf("resume-source", eventOf("9")));
+    const batch = await openBatchOf(g.goalId);
+    expect(third).toEqual({
+      receipt: {
+        sourceId: "resume-source",
+        committed: 9n,
+        targets: [
+          startedTarget(g.goalId, {
+            kind: "run",
+            runId: batch.runId,
+            backupKey: runBackupKey(batch.runId, g.generation),
+          }),
+        ],
+      },
+      wakeups: [batch.runId],
+    });
+    expect(await openBatchOf(g.goalId)).toMatchObject({ runId: batch.runId });
+    expect(await runsOf(g.owner.threadId)).toHaveLength(1);
+    await expectOneRunContinue(batch.runId);
+  });
+
+  it("replays only the target that held the page while a newly bound target starts", async () => {
+    const old = await target("mixed-aa", { sourceId: "mix-source" });
+    const paused = recordJobs();
+    const first = await (async () => {
+      await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
+      try {
+        return await ingestAt(paused.jobs).ingest(pageOf("mix-source", eventOf("8")));
+      } finally {
+        await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+      }
+    })();
+    expect(first).toEqual({
+      receipt: {
+        sourceId: "mix-source",
+        committed: 8n,
+        targets: [{ goalId: old.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
+      },
+      wakeups: [],
+    });
+
+    const fresh = await target("mixed-bb", { sourceId: "mix-source" });
+    expect(old.goalId < fresh.goalId).toBe(true);
+    const replay = recordJobs();
+    const second = await ingestAt(replay.jobs).ingest(pageOf("mix-source", eventOf("8")));
+    const batch = await openBatchOf(fresh.goalId);
+
+    expect(second).toEqual({
+      receipt: {
+        sourceId: "mix-source",
+        committed: 8n,
+        targets: [
+          { goalId: old.goalId, disposition: "replayed", takeover: { kind: "none" } },
+          startedTarget(fresh.goalId, {
+            kind: "run",
+            runId: batch.runId,
+            backupKey: runBackupKey(batch.runId, fresh.generation),
+          }),
+        ],
+      },
+      wakeups: [batch.runId],
+    });
+    expect(await batchesOf(old.goalId)).toEqual([]);
+    expect(await runsOf(old.owner.threadId)).toEqual([]);
+    expect(await inboxOf(old.goalId)).toEqual([
+      {
+        seq: 1n,
+        eventKey: "k8",
+        sourceVersion: 8n,
+        payloadHash: "h8",
+        state: "ready",
+        batchId: null,
+      },
+    ]);
+    expect(await inboxOf(fresh.goalId)).toEqual([
+      {
+        seq: 1n,
+        eventKey: "k8",
+        sourceVersion: 8n,
+        payloadHash: "h8",
+        state: "attached",
+        batchId: batch.runId,
+      },
+    ]);
+  });
+
   it("holds a page behind a cursor gap as a gap, with the page's backup as takeover", async () => {
     const g = await target("backlog", { cursorVersion: 6n });
     const before = await queueCounts();

@@ -26,14 +26,17 @@ export type Takeover =
 /** How one target of the page stands once the transaction has committed. */
 export interface TargetReceipt {
   readonly goalId: string;
-  /** `started` when this call opened the target's batch; otherwise why no batch was opened. */
-  readonly disposition: "started" | NoWorkReason;
+  /**
+   * `started` when this call opened the target's batch; `replayed` when the page stored nothing
+   * new for it; otherwise why no batch was opened.
+   */
+  readonly disposition: "started" | "replayed" | NoWorkReason;
   readonly takeover: Takeover;
 }
 
 /**
- * The page's receipt. The same page sent again hands the same receipt back: the page stored
- * nothing new and opened no second batch.
+ * The page's receipt. The same page sent again stores nothing new and opens no batch: a target
+ * with an open batch reports it (`batch_open`), any other target reports `replayed`.
  */
 export interface PageReceipt {
   readonly sourceId: string;
@@ -73,24 +76,26 @@ export function createPageIngest(
   const acceptor = createPageAcceptor(jobs, protection, now);
   const startBatch = createStartBatch(jobs, now);
 
+  /** The batch already open for a goal, read without opening or changing anything. */
+  const openBatchOf = async (tx: PageTransaction, goalId: string): Promise<Takeover> => {
+    const open = await runAsSystemInTransaction(tx, "read a goal's open batch", () =>
+      tx.goalBatch.findFirst({
+        where: { goalId, state: "open" },
+        select: { runId: true },
+      }),
+    );
+    return open?.runId ? { kind: "open_batch", runId: open.runId } : { kind: "none" };
+  };
+
   /** What takes a target's work over once its batch could not be opened. */
   const takeoverOf = async (
     tx: PageTransaction,
     goalId: string,
     reason: NoWorkReason,
     generation: string,
-    stored: boolean,
   ): Promise<Takeover> => {
-    if (reason === "batch_open") {
-      const open = await runAsSystemInTransaction(tx, "read a goal's open batch", () =>
-        tx.goalBatch.findFirst({
-          where: { goalId, state: "open" },
-          select: { runId: true },
-        }),
-      );
-      return open?.runId ? { kind: "open_batch", runId: open.runId } : { kind: "none" };
-    }
-    if (reason === "nothing_ready" && stored) {
+    if (reason === "batch_open") return openBatchOf(tx, goalId);
+    if (reason === "nothing_ready") {
       return {
         kind: "page_backup",
         key: goalJobKey({ stage: protection.stage, workId: goalId, generation }).key,
@@ -172,6 +177,17 @@ export function createPageIngest(
             const previous = before.get(target.goalId);
             if (!goal || !previous) throw new IsolationError();
             const generation = String(goal.generation);
+            if (goal.nextSeq === previous) {
+              // A redelivery stored nothing for this target: its first receipt stands. No batch is
+              // opened and nothing is woken; an open batch is the takeover that can be verified.
+              const takeover = await openBatchOf(tx, target.goalId);
+              receipts.push({
+                goalId: target.goalId,
+                disposition: takeover.kind === "open_batch" ? "batch_open" : "replayed",
+                takeover,
+              });
+              continue;
+            }
             const started = await startBatch.startBatchIn(tx, {
               goalId: target.goalId,
               eventKey: lastEvent.eventKey,
@@ -182,13 +198,7 @@ export function createPageIngest(
               receipts.push({
                 goalId: target.goalId,
                 disposition: started.reason,
-                takeover: await takeoverOf(
-                  tx,
-                  target.goalId,
-                  started.reason,
-                  generation,
-                  goal.nextSeq > previous,
-                ),
+                takeover: await takeoverOf(tx, target.goalId, started.reason, generation),
               });
               continue;
             }
