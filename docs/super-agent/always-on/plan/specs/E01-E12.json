@@ -415,7 +415,7 @@
     "mechanism": "M05",
     "journey": "J10",
     "costs": [15, 35, 25, 15, 10],
-    "deps": ["E03", "A24", "A25"],
+    "deps": ["E03", "A24", "A25", "A26"],
     "symbol": "routinesRoutes",
     "path": "apps/api/src/router.ts",
     "line": 95,
