@@ -61,7 +61,13 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
   });
 
   async function fixture(
-    options: { unbound?: boolean; tenant?: boolean; id?: string; crons?: string[] } = {},
+    options: {
+      unbound?: boolean;
+      tenant?: boolean;
+      id?: string;
+      crons?: string[];
+      enqueueError?: Error;
+    } = {},
   ) {
     // Each case owns its Space so even a Task left without a Run is visible.
     const address = `goal-routine-${randomUUID()}@rakazo.test`;
@@ -85,7 +91,7 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
         status: "connected",
       },
     });
-    async function addRoutine(bound: boolean, id: string = randomUUID(), crons = daily) {
+    async function addGoal() {
       const goalId = randomUUID();
       await system.goal.create({
         data: {
@@ -101,6 +107,10 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
           policyRef: `policy-${goalId}`,
         },
       });
+      return goalId;
+    }
+    async function addRoutine(bound: boolean, id: string = randomUUID(), crons = daily) {
+      const goalId = await addGoal();
       await system.routine.create({
         data: {
           id,
@@ -135,10 +145,19 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
     const enqueued: BackgroundJob[] = [];
     const cancelled: string[] = [];
     const signals: string[] = [];
+    let enqueueError = options.enqueueError;
     const executor = createRunExecutor({
       prisma: options.tenant ? db.prisma : system,
       jobs: {
         enqueue: async (job: BackgroundJob) => {
+          enqueued.push(job);
+        },
+        enqueueIn: async (_tx: unknown, job: BackgroundJob) => {
+          if (enqueueError) {
+            const error = enqueueError;
+            enqueueError = undefined;
+            throw error;
+          }
           enqueued.push(job);
         },
         cancel: async (key: string) => {
@@ -175,6 +194,7 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
       goalId,
       routineId,
       membershipId: member.id,
+      addGoal,
       addRoutine,
       stored,
       nextRunAt,
@@ -214,7 +234,7 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
       tasks: [],
     });
     expect(result).toMatchObject({ nextRunAt, receipt: { ...accepted, payloadHash } });
-    expect(enqueued).toEqual([routineWakeupJob(routineId, nextRunAt)]);
+    expect(enqueued).toEqual([expect.objectContaining(routineWakeupJob(routineId, nextRunAt))]);
     expect({ cancelled, signals }).toEqual({ cancelled: [], signals: [] });
   });
 
@@ -236,7 +256,11 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
     });
     await expect(wake()).resolves.toBeUndefined();
     expect(await stored()).toEqual(before);
-    expect(enqueued).toEqual(Array(3).fill(routineWakeupJob(routineId, nextRunAt)));
+    expect(enqueued).toEqual(
+      Array.from({ length: 3 }, () =>
+        expect.objectContaining(routineWakeupJob(routineId, nextRunAt)),
+      ),
+    );
     expect({ cancelled, signals }).toEqual({ cancelled: [], signals: [] });
   });
 
@@ -344,7 +368,7 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
     expect(results).toContainEqual(
       expect.objectContaining({ nextRunAt, receipt: expect.objectContaining(accepted) }),
     );
-    expect(enqueued).toEqual([routineWakeupJob(routineId, nextRunAt)]);
+    expect(enqueued).toEqual([expect.objectContaining(routineWakeupJob(routineId, nextRunAt))]);
   });
 
   it("retries as an ordinary wake when the binding moves away while the claim waits for the goal", async () => {
@@ -424,6 +448,70 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
     await wake();
     expect(await other()).toEqual(before);
     expect((await stored()).inbox).toHaveLength(1);
+  });
+
+  it("rolls back the claim when transactional wake registration fails and delivers on retry", async () => {
+    const error = new Error("Wake registration failed");
+    const test = await fixture({ enqueueError: error });
+    await expectRollback(test, error);
+
+    const { nextRunAt, routineId } = test;
+    await expect(test.wake()).resolves.toMatchObject({ nextRunAt, receipt: accepted });
+    expect(await test.stored()).toMatchObject({
+      routine: { nextRunAt, lastRunAt: expect.any(Date) },
+      inbox: [{ seq: 1n, sourceId: routineId }],
+      runs: [],
+      tasks: [],
+    });
+    expect(test.enqueued).toEqual([
+      expect.objectContaining(routineWakeupJob(routineId, nextRunAt)),
+    ]);
+  });
+
+  it("retries as an ordinary wake when the binding is repointed while the claim waits for the goal", async () => {
+    const test = await fixture();
+    const { goalId, routineId, nextRunAt } = test;
+    const newGoalId = await test.addGoal();
+    let waking: Promise<RoutineGoalWake | undefined> = Promise.resolve(undefined);
+    try {
+      await read.$transaction(
+        async (tx) => {
+          const locked = await tx.$queryRaw<{ id: string; pid: number }[]>`
+          SELECT "id", pg_backend_pid() AS pid FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
+        `;
+          const row = locked[0];
+          if (!row) throw new Error("Missing goal to lock");
+          waking = test.wake();
+          waking.catch(() => undefined);
+          await vi.waitFor(
+            async () => {
+              const waiting = await system.$queryRaw<{ pid: number }[]>`
+              SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+                AND ${row.pid}::int = ANY(pg_blocking_pids(pid))
+            `;
+              expect(waiting).toHaveLength(1);
+            },
+            { timeout: 10_000 },
+          );
+          await tx.goalSource.update({ where: { routineId }, data: { goalId: newGoalId } });
+        },
+        { timeout: 15_000 },
+      );
+      await expect(waking).resolves.toBeUndefined();
+    } finally {
+      await waking.catch(() => undefined);
+    }
+    const state = await test.stored();
+    expect(state).toMatchObject({
+      routine: { nextRunAt },
+      inbox: [],
+      runs: [{ routineId, trigger: "routine" }],
+    });
+    expect(state.tasks).toEqual([{ id: state.runs[0]?.taskId }]);
+    expect(await read.goalInbox.count({ where: { goalId: newGoalId } })).toBe(0);
+    const routineWakes = test.enqueued.filter((job) => job.name === "routine.wakeup");
+    expect(routineWakes).toEqual([routineWakeupJob(routineId, nextRunAt)]);
   });
 
   it("accepts a bound one-shot once, deactivates it and cancels the wakeup", async () => {

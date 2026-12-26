@@ -162,19 +162,27 @@ async function isMemberChat(deps: ExecutorDeps, threadId: string): Promise<boole
   return Boolean(thread?.memberUserId);
 }
 
+type RoutineGoalBinding = { goalId: string; sourceId: string };
+
+async function readRoutineGoalBindingIn(
+  tx: Prisma.TransactionClient,
+  routineId: string,
+): Promise<RoutineGoalBinding | null> {
+  return runAsSystemInTransaction(tx, "read a routine's goal binding", async () => {
+    const [source] = await tx.$queryRaw<Array<RoutineGoalBinding & { enabled: boolean }>>`
+      SELECT "goalId", "sourceId", "enabled" FROM "goal_sources" WHERE "routineId" = ${routineId}
+    `;
+    return typeof source?.goalId === "string" && source.enabled === true ? source : null;
+  });
+}
+
 async function receiveRoutineOccurrenceIn(
   tx: Prisma.TransactionClient,
   routine: { id: string; spaceId: string; userId: string; memberUserId: string | null },
   scheduledAt: Date,
-): Promise<ReceiveResult | null> {
+  source: RoutineGoalBinding,
+): Promise<ReceiveResult> {
   return runAsSystemInTransaction(tx, "receive a scheduled goal event", async () => {
-    const [source] = await tx.$queryRaw<
-      Array<{ goalId: string; sourceId: string; enabled: boolean }>
-    >`
-      SELECT "goalId", "sourceId", "enabled" FROM "goal_sources" WHERE "routineId" = ${routine.id}
-    `;
-    if (typeof source?.goalId !== "string" || source.enabled !== true) return null;
-
     // A transferred routine can still point at its former owner's private goal.
     const [goal] = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "goals"
@@ -195,11 +203,20 @@ async function receiveRoutineOccurrenceIn(
     `;
     if (!goal) throw new IsolationError();
     const [locked] = await tx.$queryRaw<
-      Array<typeof source & { epoch: bigint; mode: string; routineId: string | null }>
+      Array<
+        RoutineGoalBinding & {
+          epoch: bigint;
+          enabled: boolean;
+          mode: string;
+          routineId: string | null;
+        }
+      >
     >`
       SELECT "goalId", "sourceId", "epoch", "enabled", "mode", "routineId" FROM "goal_sources"
       WHERE "goalId" = ${source.goalId} AND "sourceId" = ${source.sourceId} FOR UPDATE
     `;
+    // The source row is read again under its lock by the binding read before the goal lock: one
+    // that moved, turned off or changed hands makes this claim retry.
     if (locked?.enabled !== true || locked.routineId !== routine.id) {
       // Retry without the goal lock before the ordinary path can take a thread lock.
       throw new TransactionConflictError("The routine's goal binding changed during the claim");
@@ -343,7 +360,11 @@ export async function wakeRoutine(
     routine.endsAt !== null && nextRunAt === null && !isOneShotRoutineCrons(routine.crons);
   const timerTick = routine.watch == null && !isOneShotRoutineCrons(routine.crons);
   const timerNonce = timerTick ? routineTimerNonce(routine.id, scheduledFor) : undefined;
+  let originalBinding: RoutineGoalBinding | null = null;
   const claim = async (tx: Prisma.TransactionClient) => {
+    const binding = await readRoutineGoalBindingIn(tx, routine.id);
+    // A retry must not deliver this occurrence to a different binding.
+    originalBinding ??= binding;
     if (!(await spaceTakesWork(tx, routine.spaceId))) return null;
     // The owner is part of the claim: a routine taken over mid-check runs as no one stale.
     const updated = await tx.routine.updateMany({
@@ -377,8 +398,15 @@ export async function wakeRoutine(
       // Retry the same wakeup so it reads the new connection or reports lost access.
       throw new Error("MCP event access changed during the routine check.");
     }
-    const receipt = await receiveRoutineOccurrenceIn(tx, routine, scheduledAt);
-    if (receipt) return { goal: true as const, receipt };
+    if (
+      binding &&
+      binding.goalId === originalBinding?.goalId &&
+      binding.sourceId === originalBinding.sourceId
+    ) {
+      const receipt = await receiveRoutineOccurrenceIn(tx, routine, scheduledAt, binding);
+      if (nextRunAt) await enqueueCurrentRoutineWake(tx, deps.jobs, routine.id, nextRunAt);
+      return { goal: true as const, receipt };
+    }
     // The claim locks the row, so the prompt and the model are the versions
     // committed when it fired; a prompt edit that lands while the tick gathers
     // its context must not pair with the newer model. Resolve skills only during
@@ -486,7 +514,7 @@ export async function wakeRoutine(
     return;
   }
   if (claimed.goal === true) {
-    await scheduleNextRoutineWake(deps.jobs, routine.id, nextRunAt);
+    if (nextRunAt === null) await scheduleNextRoutineWake(deps.jobs, routine.id, null);
     return { nextRunAt, receipt: claimed.receipt };
   }
   if ("cancelledEvents" in claimed && claimed.cancelledEvents) {
