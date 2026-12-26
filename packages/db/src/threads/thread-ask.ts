@@ -52,6 +52,7 @@ import {
   retireIntroTurnCheckpoint,
 } from "../runs/run-turn-checkpoint.js";
 import { publishSpaceChange } from "../spaces/space-changes.js";
+import { answerableAskIn, findPendingAsk, goalCardIn } from "./ask-queries.js";
 import { choiceAskCheckpoint, multiSelectAnswer, resumeChoiceLabel } from "./choice-ask.js";
 import { notifyCommittedEvent, notifyRealtime } from "./event-stream.js";
 import type { FinalizeRunResult } from "./events.js";
@@ -60,12 +61,13 @@ import {
   changeMessageBlocks,
   isRecordingTurn,
   isRunStatusEcho,
-  pendingAskIn,
   readMessageBlocks,
 } from "./message-blocks.js";
 import { createThreadMessageInTransaction, loadMessageAuthor } from "./messages.js";
 import { editOutgoingDraft } from "./outgoing-draft.js";
 import { createPendingSteeringRun, releaseUnreadHandovers } from "./thread-steering.js";
+
+export { PENDING_ASK_SCAN } from "./ask-queries.js";
 
 export const STRATEGIC_INITIATIVE_NONCE_PREFIX = "strategic-initiative";
 
@@ -180,33 +182,9 @@ export interface RunSecretWriter {
   }): Promise<void>;
 }
 
-/** How many of a run's newest bot messages a card lookup scans. */
-export const PENDING_ASK_SCAN = 50;
-
 /** True when typed text can answer the ask: a question, not an approval or a request for a secret. */
 export function isTextAnswerableAsk(ask: Extract<MessageBlock, { kind: "ask" }>) {
   return !isApprovalAskBlock(ask) && !isSecretAskBlock(ask);
-}
-
-async function findPendingAsk(
-  tx: Prisma.TransactionClient,
-  input: { threadId: string; runId: string },
-) {
-  const messages = await tx.message.findMany({
-    where: {
-      threadId: input.threadId,
-      runId: input.runId,
-      role: "bot",
-    },
-    orderBy: { seq: "desc" },
-    take: PENDING_ASK_SCAN,
-    select: { id: true, blocks: true },
-  });
-  for (const message of messages) {
-    const pendingAsk = pendingAskIn(message);
-    if (pendingAsk) return { messageId: message.id, pendingAsk: pendingAsk.ask };
-  }
-  return null;
 }
 
 async function commitAnswerRunInput(
@@ -255,7 +233,7 @@ async function commitAnswerRunInput(
       role: "bot",
     },
   });
-  const found = message ? pendingAskIn(message) : undefined;
+  const found = message ? await answerableAskIn(tx, message) : undefined;
   if (!message || !found) return null;
   const { entry: pendingAskEntry, ask: pendingAsk } = found;
   const approvalAsk = isApprovalAskBlock(pendingAsk);
@@ -711,6 +689,7 @@ export async function retireWaitingQuestionInTransaction(
     )
       return false;
     if (!pending.length) continue;
+    if (await goalCardIn(tx, message.id)) return false;
     // Answer only these blocks and keep every sibling exactly as the row stores it.
     const edited = changeMessageBlocks(message, (block) =>
       block.kind === "ask" && block.status !== "answered"

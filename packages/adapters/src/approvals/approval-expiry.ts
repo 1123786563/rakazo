@@ -1,9 +1,22 @@
 import type { JobPublisher, JobTransaction } from "@rakazo/adapter-kit";
 import { approvalExpireJob } from "@rakazo/adapter-kit";
 import { approvalCardExpires, unattendedApprovalExpireAfterMs } from "@rakazo/core";
-import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { storedMessageBlocks } from "@rakazo/db";
+import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
+import { expireGoalAnswerIn, storedMessageBlocks } from "@rakazo/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
+
+/** Routes expiry through the same locked T5 decision as an answer. The caller consumes resume
+ * only after the transaction commits. */
+export function expireOrAnswerIn(
+  tx: Prisma.TransactionClient,
+  pending: Parameters<typeof expireGoalAnswerIn>[2] & {
+    session: Parameters<typeof expireGoalAnswerIn>[1];
+  },
+  dbNow: () => Promise<Date>,
+): ReturnType<typeof expireGoalAnswerIn> {
+  const { session, ...card } = pending;
+  return expireGoalAnswerIn(tx, session, card, dbNow);
+}
 
 /**
  * Schedules the end of an approval card an unattended run posts, in the transaction that pauses
