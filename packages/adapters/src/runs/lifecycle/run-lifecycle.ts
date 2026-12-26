@@ -40,6 +40,7 @@ import {
   releaseComputerExecutionLease,
 } from "../../computers/computer-lifecycle.js";
 import { withComputerScreenAvailability } from "../../computers/screens/computer-screens.js";
+import { createGoalBackups } from "../../goals/backup.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
@@ -60,7 +61,12 @@ import {
   startRunsWaitingOnChat,
 } from "./chat-wait.js";
 import type { GoalRunClaim } from "./goal-claim.js";
-import { claimGoalRunIn, goalClaimOf } from "./goal-claim.js";
+import {
+  claimGoalRunIn,
+  GOAL_RUN_LEASE_SECONDS,
+  GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
+  goalClaimOf,
+} from "./goal-claim.js";
 import { notifyRun } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
 
@@ -219,22 +225,57 @@ export async function enqueueSteeringContinuation(
   if (continuationRunId) await wakeRun(deps.jobs, continuationRunId);
 }
 
+/**
+ * Extends the lease `workerId` holds at `fence`, and with it the `goal.recover` backup that
+ * guards a goal run's generation, so the backup lands `marginSeconds` after the new lease ends.
+ * Both move in one transaction on the database clock: a worker that no longer holds the lease
+ * renews nothing, and a protection that cannot be written takes the renewal back with it. False
+ * means the caller lost the lease and stops its local work.
+ */
 export async function renewRunLease(
   deps: ExecutorDeps,
   runId: string,
   workerId: string,
   fence: number,
+  leaseSeconds: number = GOAL_RUN_LEASE_SECONDS,
+  marginSeconds: number = GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
 ): Promise<boolean> {
-  const renewed = await deps.prisma.run.updateMany({
-    where: {
-      id: runId,
-      status: "running",
-      leaseOwner: workerId,
-      leaseFence: fence,
-    },
-    data: { leaseExpiresAt: new Date(Date.now() + 5 * 60_000) },
-  });
-  return renewed.count === 1;
+  return deps.prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "runs"
+      WHERE "id" = ${runId} AND "status" = 'running'
+        AND "leaseOwner" = ${workerId} AND "leaseFence" = ${fence}
+      FOR UPDATE
+    `;
+    if (locked.length !== 1) return false;
+    // The row is locked: the database clock is read now, so a renewal that waited for the lock
+    // still lasts its whole length.
+    const [clock] = await tx.$queryRaw<Array<{ base: Date }>>`
+      SELECT clock_timestamp() AS "base"
+    `;
+    const base = clock!.base;
+    const renewed = await tx.run.updateMany({
+      where: { id: runId },
+      data: { leaseExpiresAt: new Date(base.getTime() + leaseSeconds * 1000) },
+    });
+    if (renewed.count !== 1) return false;
+    const batch = await tx.goalBatch.findUnique({
+      where: { runId },
+      select: { generation: true },
+    });
+    // A run of no goal batch has no backup to move.
+    if (batch) {
+      await createGoalBackups(deps.jobs, () => base).coverIn(
+        tx,
+        "attempt",
+        runId,
+        batch.generation.toString(),
+        leaseSeconds,
+        marginSeconds,
+      );
+    }
+    return true;
+  }, THREAD_LOCK_TRANSACTION_OPTIONS);
 }
 
 /** Consecutive setup failures, including this one, after which a run fails instead of retrying. */
