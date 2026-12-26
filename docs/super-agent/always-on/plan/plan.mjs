@@ -427,6 +427,7 @@ const integrationInputs = new Map([
   ["packages/db/src/goals/approved-goal-binding.postgres.test.ts", ["D19"]],
   ["packages/db/src/goals/claimed-goal-binding.postgres.test.ts", ["D29"]],
   ["packages/db/src/billing/spending.postgres.test.ts", ["D19"]],
+  ["packages/adapters/src/goals/dispatch-entry.test.ts", ["D24"]],
   ["packages/adapters/src/goals/quote-webhook.postgres.test.ts", ["C18"]],
   ["packages/db/src/goals/private-result.postgres.test.ts", ["C18"]],
   ["packages/db/src/goals/private-draft.postgres.test.ts", ["C18"]],
