@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   approvalPausedToolResult,
+  boundDirectApprovalRequest,
   createApprovedEffectReplayQueue,
 } from "../../approvals/approval-effect.js";
+import { CATALOG_APPROVAL_TOOL } from "../lifecycle/run-effects.js";
 import { refusalCode } from "../turn/tool-refusal.js";
 import { gateToolCall } from "./run-tool-gate.js";
 import type { ToolRequest } from "./run-tool-request.js";
+import { resolveToolRequest } from "./run-tool-request.js";
 import type { GoalToolScope, ToolGateOutcome } from "./run-tools.js";
 import {
   applyTool,
@@ -391,41 +394,6 @@ describe("goal tool scope boundaries", () => {
 });
 
 describe("gateToolCallUnderGoal", () => {
-  it("passes an allowed read through the gate once without holding it", async () => {
-    const request = toolRequest("read", { id: "r-1" });
-    const { outcome, gate } = allowingGate(request);
-
-    const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-    );
-
-    expect(result).toBe(outcome);
-    expect(gate).toHaveBeenCalledTimes(1);
-    expect(request.heldForApproval).toBe(false);
-  });
-
-  it("holds the exact approval request before calling the gate and returns its result", async () => {
-    const args = { to: "a@example.test" };
-    const request = toolRequest("send", args);
-    const outcome = { result: { error: "Waiting for the owner's answer." } };
-    const gate = vi.fn(async () => {
-      expect(request).toMatchObject({
-        name: "send",
-        heldForApproval: true,
-        ignoresAllowRules: true,
-      });
-      expect(request.args).toBe(args);
-      return outcome;
-    });
-
-    const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-    );
-
-    expect(result).toBe(outcome);
-    expect(gate).toHaveBeenCalledTimes(1);
-  });
-
   it("refuses a send when the gate allows it without approval", async () => {
     const request = toolRequest("send");
     const { gate } = allowingGate(request);
@@ -437,34 +405,6 @@ describe("gateToolCallUnderGoal", () => {
     expect(refusalCode("result" in result ? result.result : undefined)).toBe(
       "goal_action_needs_approval",
     );
-    expect(gate).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["disabled action", "delete", MAIN_EXECUTION],
-    ["helper's disabled action", "delete", HELPER_EXECUTION],
-    ["helper's approval-only action", "send", HELPER_EXECUTION],
-  ])("refuses the %s before an allowing gate", async (_label, name, executionId) => {
-    const request = toolRequest(name);
-    const { gate } = allowingGate(request);
-
-    const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, executionId, gate),
-    );
-
-    expect(refusalCode("result" in result ? result.result : undefined)).toBe("goal_action_denied");
-    expect(gate).not.toHaveBeenCalled();
-  });
-
-  it("passes a helper's allowed read through the gate once", async () => {
-    const request = toolRequest("read");
-    const { outcome, gate } = allowingGate(request);
-
-    const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, HELPER_EXECUTION, gate),
-    );
-
-    expect(result).toBe(outcome);
     expect(gate).toHaveBeenCalledTimes(1);
   });
 
@@ -496,139 +436,6 @@ describe("gateToolCallUnderGoal", () => {
     expect(gate).toHaveBeenCalledTimes(1);
     expect(request.heldForApproval).toBe(false);
   });
-
-  it("passes the approved replay through without holding it again", async () => {
-    const request = toolRequest("send");
-    request.nextApprovedTool = "send";
-    const { outcome, gate } = allowingGate(request);
-
-    const result = await runWithGoalToolScope(taskBookScope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-    );
-
-    expect(result).toBe(outcome);
-    expect(gate).toHaveBeenCalledTimes(1);
-    expect(request.heldForApproval).toBe(false);
-    expect(request.ignoresAllowRules).toBe(false);
-    expect(request.goalApproval).toBe(false);
-  });
-
-  it("refuses a helper's action the goal lists both ways before an allowing gate", async () => {
-    const bothWays = { allowed: ["read", "send"], requiresApproval: ["send"], disabled: [] };
-    const request = toolRequest("send");
-    const { gate } = allowingGate(request);
-
-    const result = await runWithGoalToolScope(bothWays, () =>
-      gateToolCallUnderGoal(request, HELPER_EXECUTION, gate),
-    );
-
-    expect(refusalCode("result" in result ? result.result : undefined)).toBe("goal_action_denied");
-    expect(gate).not.toHaveBeenCalled();
-  });
-
-  describe("a connector batch tool", () => {
-    const batchTool = {
-      name: "workspace_batch",
-      batch: { items: "items", action: "action" },
-    } as unknown as NonNullable<ToolRequest["resolvedTool"]>;
-
-    it("is judged by each action it runs, not by its own name", async () => {
-      const request = toolRequest("workspace_batch", {
-        items: [{ action: "read" }, { action: "delete" }],
-      });
-      const { gate } = allowingGate(request);
-
-      const result = await runWithGoalToolScope(taskBookScope, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate, batchTool),
-      );
-
-      expect(refusalCode("result" in result ? result.result : undefined)).toBe(
-        "goal_action_denied",
-      );
-      expect(gate).not.toHaveBeenCalled();
-    });
-
-    it("passes a batch of allowed actions and holds one that names an action needing a person", async () => {
-      const reads = toolRequest("workspace_batch", {
-        items: [{ action: "read" }, { action: "read" }],
-      });
-      const { outcome, gate } = allowingGate(reads);
-      expect(
-        await runWithGoalToolScope(taskBookScope, () =>
-          gateToolCallUnderGoal(reads, MAIN_EXECUTION, gate, batchTool),
-        ),
-      ).toBe(outcome);
-
-      const mixed = toolRequest("workspace_batch", {
-        items: [{ action: "read" }, { action: "send" }],
-      });
-      const held = { result: { error: "Waiting for the owner's answer." } };
-      const asking = vi.fn(async () => held);
-      expect(
-        await runWithGoalToolScope(taskBookScope, () =>
-          gateToolCallUnderGoal(mixed, MAIN_EXECUTION, asking, batchTool),
-        ),
-      ).toBe(held);
-      expect(mixed.heldForApproval).toBe(true);
-    });
-
-    it("refuses a batch that fails to name one of its actions", async () => {
-      const request = toolRequest("workspace_batch", {
-        items: [{ action: "read" }, { label: "unnamed" }],
-      });
-      const { gate } = allowingGate(request);
-
-      const result = await runWithGoalToolScope(taskBookScope, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate, batchTool),
-      );
-
-      expect(refusalCode("result" in result ? result.result : undefined)).toBe(
-        "goal_action_denied",
-      );
-      expect(gate).not.toHaveBeenCalled();
-    });
-  });
-
-  it("marks the call as the goal's before the gate runs, keeping its request frozen for the answer", async () => {
-    const request = toolRequest("save_page");
-    const held = { result: { error: "Waiting for the owner's answer." } };
-    const gate = vi.fn(async () => {
-      expect(request.goalApproval).toBe(true);
-      expect(request.heldForApproval).toBe(true);
-      expect(request.ignoresAllowRules).toBe(true);
-      return held;
-    });
-
-    const result = await runWithGoalToolScope(
-      { allowed: [], requiresApproval: ["save_page"], disabled: [] },
-      () => gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-    );
-
-    expect(result).toBe(held);
-    expect(gate).toHaveBeenCalledTimes(1);
-    expect(gate).toHaveBeenCalledWith();
-  });
-
-  it.each([
-    ["an allowed read", "read", MAIN_EXECUTION, false],
-    ["a helper's allowed read", "read", HELPER_EXECUTION, false],
-    ["the approved replay of an action needing a person", "send", MAIN_EXECUTION, true],
-  ])(
-    "leaves %s unmarked and hands the gate nothing of its own",
-    async (_label, name, executionId, replay) => {
-      const request = toolRequest(name);
-      if (replay) request.nextApprovedTool = name;
-      const { outcome, gate } = allowingGate(request);
-
-      const result = await runWithGoalToolScope(taskBookScope, () =>
-        gateToolCallUnderGoal(request, executionId, gate),
-      );
-
-      expect(result).toBe(outcome);
-      expect(request.goalApproval).toBe(false);
-      expect(gate).toHaveBeenCalledWith();
-    },
-  );
 
   it("takes the need for a person from the goal's scope alone, never from the call's arguments", async () => {
     const request = toolRequest("read", {
@@ -686,70 +493,6 @@ describe("gateToolCallUnderGoal", () => {
     );
   });
 
-  it.each([
-    { allowed: [], requiresApproval: ["send"], policy: "requires approval" },
-    { allowed: ["send"], requiresApproval: [], policy: "allows execution" },
-  ])("passes a verified renamed replay once when the original name $policy", async (policy) => {
-    const args = { to: "a@example.test" };
-    const request = toolRequest("send_v2", args);
-    request.nextApprovedTool = "send";
-    request.replayEffectToolName = "send";
-    request.approvedEffectKey = "effect-1";
-    const { outcome, gate } = allowingGate(request);
-    const scope = {
-      allowed: policy.allowed,
-      requiresApproval: policy.requiresApproval,
-      disabled: [],
-    };
-
-    const result = await runWithGoalToolScope(scope, () =>
-      gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-    );
-
-    expect(result).toBe(outcome);
-    expect(gate).toHaveBeenCalledTimes(1);
-    expect(request.args).toBe(args);
-    expect(request).toMatchObject({
-      name: "send_v2",
-      goalApproval: false,
-      heldForApproval: false,
-      ignoresAllowRules: false,
-    });
-  });
-
-  it.each([
-    ["the current name is disabled", ["send_v2"], [], ["send"], true, "send"],
-    ["the approved name is disabled", ["send"], [], ["send"], true, "send"],
-    ["the approved name is outside scope", [], ["read"], [], true, "send"],
-    ["only the current name is allowed", [], ["send_v2"], [], true, "send"],
-    ["only the current name requires approval", [], [], ["send_v2"], true, "send"],
-    ["there is only a string alias", [], [], ["send"], false, "send"],
-    ["there is no approved replay", [], [], ["send"], false, undefined],
-  ] as const)(
-    "refuses a renamed call when %s",
-    async (_label, disabled, allowed, requiresApproval, verified, nextApprovedTool) => {
-      const request = toolRequest("send_v2");
-      request.nextApprovedTool = nextApprovedTool;
-      request.replayEffectToolName = verified ? "send" : "send_v2";
-      request.approvedEffectKey = verified ? "effect-1" : undefined;
-      const { gate } = allowingGate(request);
-      const scope = {
-        allowed: [...allowed],
-        requiresApproval: [...requiresApproval],
-        disabled: [...disabled],
-      };
-
-      const result = await runWithGoalToolScope(scope, () =>
-        gateToolCallUnderGoal(request, MAIN_EXECUTION, gate),
-      );
-
-      expect(refusalCode("result" in result ? result.result : undefined)).toBe(
-        "goal_action_denied",
-      );
-      expect(gate).not.toHaveBeenCalled();
-    },
-  );
-
   it("keeps approval available for the main execution when a different tool was approved", async () => {
     const request = toolRequest("send");
     request.nextApprovedTool = "read";
@@ -764,6 +507,373 @@ describe("gateToolCallUnderGoal", () => {
     expect(gate).toHaveBeenCalledTimes(1);
     expect(request.heldForApproval).toBe(true);
   });
+});
+
+describe("goal decisions before the tool gate", () => {
+  const route = {
+    connectorId: "fixture",
+    resourceId: "resource",
+    toolName: "send",
+    connectionId: "binding",
+    resourceRevision: "r1",
+  };
+  const cases: (Partial<GoalToolScope> & {
+    label: string;
+    renamed?: boolean;
+    replay?: "keyed" | "unkeyed";
+    batch?: "complete" | "incomplete";
+    child?: boolean;
+    nestedDeny?: boolean;
+    expected: "allow" | "ask" | "deny";
+  })[] = [
+    { label: "same name allowed", allowed: ["send"], expected: "allow" },
+    { label: "same name needs approval", requiresApproval: ["send"], expected: "ask" },
+    { label: "same name disabled", allowed: ["send"], disabled: ["send"], expected: "deny" },
+    {
+      label: "renamed replay with original allowance",
+      renamed: true,
+      replay: "keyed",
+      allowed: ["send"],
+      expected: "allow",
+    },
+    {
+      label: "renamed replay with original approval",
+      renamed: true,
+      replay: "keyed",
+      requiresApproval: ["send"],
+      expected: "allow",
+    },
+    {
+      label: "renamed replay with original name disabled",
+      renamed: true,
+      replay: "keyed",
+      requiresApproval: ["send"],
+      disabled: ["send"],
+      expected: "deny",
+    },
+    {
+      label: "renamed replay with current name disabled",
+      renamed: true,
+      replay: "keyed",
+      requiresApproval: ["send"],
+      disabled: ["send_v2"],
+      expected: "deny",
+    },
+    {
+      label: "renamed replay with original name outside scope",
+      renamed: true,
+      replay: "keyed",
+      allowed: ["read"],
+      expected: "deny",
+    },
+    {
+      label: "renamed replay with only current name allowed",
+      renamed: true,
+      replay: "keyed",
+      allowed: ["send_v2"],
+      expected: "deny",
+    },
+    {
+      label: "renamed replay with only current name requiring approval",
+      renamed: true,
+      replay: "keyed",
+      requiresApproval: ["send_v2"],
+      expected: "deny",
+    },
+    {
+      label: "renamed replay with only a string alias",
+      renamed: true,
+      replay: "unkeyed",
+      requiresApproval: ["send"],
+      expected: "deny",
+    },
+    {
+      label: "fresh renamed call with only original approval",
+      renamed: true,
+      requiresApproval: ["send"],
+      expected: "deny",
+    },
+    { label: "fresh current name allowed", renamed: true, allowed: ["send_v2"], expected: "allow" },
+    {
+      label: "fresh current name needs approval",
+      renamed: true,
+      requiresApproval: ["send_v2"],
+      expected: "ask",
+    },
+    {
+      label: "fresh current name disabled",
+      renamed: true,
+      allowed: ["send_v2"],
+      disabled: ["send_v2"],
+      expected: "deny",
+    },
+    {
+      label: "fresh current name outside scope",
+      renamed: true,
+      allowed: ["read"],
+      expected: "deny",
+    },
+    {
+      label: "same-name trusted replay allowed",
+      replay: "keyed",
+      allowed: ["send"],
+      expected: "allow",
+    },
+    {
+      label: "same-name trusted replay with approval",
+      replay: "keyed",
+      requiresApproval: ["send"],
+      expected: "allow",
+    },
+    {
+      label: "same-name trusted replay disabled",
+      replay: "keyed",
+      allowed: ["send"],
+      disabled: ["send"],
+      expected: "deny",
+    },
+    {
+      label: "same-name replay without an effect key",
+      replay: "unkeyed",
+      requiresApproval: ["send"],
+      expected: "allow",
+    },
+    { label: "helper allowed", child: true, allowed: ["send"], expected: "allow" },
+    {
+      label: "helper with an action requiring approval",
+      child: true,
+      allowed: ["send"],
+      requiresApproval: ["send"],
+      expected: "deny",
+    },
+    { label: "helper with a disabled action", child: true, disabled: ["send"], expected: "deny" },
+    {
+      label: "batch authorized solely by its items",
+      batch: "complete",
+      allowed: ["read", "write"],
+      expected: "allow",
+    },
+    {
+      label: "batch wrapper allowed",
+      batch: "complete",
+      allowed: ["read", "write", "send"],
+      expected: "allow",
+    },
+    {
+      label: "batch wrapper needs approval, items allowed",
+      batch: "complete",
+      allowed: ["read", "write"],
+      requiresApproval: ["send"],
+      expected: "allow",
+    },
+    {
+      label: "fresh batch wrapper disabled",
+      batch: "complete",
+      allowed: ["read", "write"],
+      disabled: ["send"],
+      expected: "deny",
+    },
+    {
+      label: "same-name batch replay wrapper disabled",
+      batch: "complete",
+      replay: "keyed",
+      allowed: ["read", "write"],
+      disabled: ["send"],
+      expected: "deny",
+    },
+    {
+      label: "renamed batch replay wrapper disabled",
+      batch: "complete",
+      renamed: true,
+      replay: "keyed",
+      allowed: ["read", "write"],
+      requiresApproval: ["send"],
+      disabled: ["send_v2"],
+      expected: "deny",
+    },
+    {
+      label: "helper batch wrapper disabled",
+      batch: "complete",
+      child: true,
+      allowed: ["read", "write"],
+      disabled: ["send"],
+      expected: "deny",
+    },
+    {
+      label: "fresh batch item disabled over another item's approval",
+      batch: "complete",
+      allowed: ["write"],
+      requiresApproval: ["read"],
+      disabled: ["write"],
+      expected: "deny",
+    },
+    {
+      label: "same-name batch replay item disabled",
+      batch: "complete",
+      replay: "keyed",
+      allowed: ["read", "write"],
+      disabled: ["write"],
+      expected: "deny",
+    },
+    {
+      label: "renamed batch replay item disabled",
+      batch: "complete",
+      renamed: true,
+      replay: "keyed",
+      allowed: ["read", "write", "send"],
+      disabled: ["write"],
+      expected: "deny",
+    },
+    {
+      label: "fresh batch item needs approval",
+      batch: "complete",
+      allowed: ["read"],
+      requiresApproval: ["write"],
+      expected: "ask",
+    },
+    {
+      label: "same-name batch replay item needs approval",
+      batch: "complete",
+      replay: "keyed",
+      allowed: ["read"],
+      requiresApproval: ["write"],
+      expected: "allow",
+    },
+    {
+      label: "renamed batch replay item needs approval",
+      batch: "complete",
+      renamed: true,
+      replay: "keyed",
+      allowed: ["read"],
+      requiresApproval: ["send", "write"],
+      expected: "allow",
+    },
+    {
+      label: "helper batch item needs approval",
+      batch: "complete",
+      child: true,
+      allowed: ["read"],
+      requiresApproval: ["write"],
+      expected: "deny",
+    },
+    {
+      label: "incomplete batch wrapper outside scope",
+      batch: "incomplete",
+      allowed: ["read"],
+      expected: "deny",
+    },
+    {
+      label: "incomplete batch wrapper needs approval",
+      batch: "incomplete",
+      allowed: ["read"],
+      requiresApproval: ["send"],
+      expected: "ask",
+    },
+    {
+      label: "incomplete batch item disabled despite allowed wrapper",
+      batch: "incomplete",
+      allowed: ["read", "send"],
+      disabled: ["read"],
+      expected: "deny",
+    },
+    {
+      label: "nested scope disables batch wrapper",
+      batch: "complete",
+      allowed: ["read", "write", "send"],
+      nestedDeny: true,
+      expected: "deny",
+    },
+    {
+      label: "nested scope disables single tool",
+      allowed: ["send"],
+      nestedDeny: true,
+      expected: "deny",
+    },
+  ];
+
+  it.each(cases)(
+    "$label",
+    async ({
+      allowed = [],
+      requiresApproval = [],
+      disabled = [],
+      renamed,
+      replay,
+      batch,
+      child,
+      nestedDeny,
+      expected,
+    }) => {
+      const name = renamed ? "send_v2" : "send";
+      const args = batch
+        ? { items: [{ action: "read" }, batch === "complete" ? { action: "write" } : {}] }
+        : { note: "frozen" };
+      const connector = {
+        name,
+        route,
+        batch: batch ? { items: "items", action: "action" } : undefined,
+      };
+      const effectKey = replay === "keyed" ? "approved-fixture" : undefined;
+      const ctx = {
+        deps: {},
+        context: {},
+        tools: {
+          connector: new Map([[name, connector]]),
+          approvedReplays: createApprovedEffectReplayQueue(
+            replay
+              ? [
+                  {
+                    kind: "send",
+                    request: boundDirectApprovalRequest(route, args, CATALOG_APPROVAL_TOOL),
+                    idempotencyKey: effectKey,
+                  },
+                ]
+              : [],
+          ),
+        },
+      };
+      const executionId = child ? HELPER_EXECUTION : MAIN_EXECUTION;
+      const request = await resolveToolRequest(
+        ctx as never,
+        name,
+        replay ? { note: "replacement input" } : args,
+        executionId,
+      );
+      if ("error" in request) throw new Error(String(request.error));
+      expect(request.args).toEqual(args);
+      expect(request.approvedEffectKey).toBe(effectKey);
+      expect(request.nextApprovedTool ?? undefined).toBe(replay ? "send" : undefined);
+
+      const marked = expected === "ask";
+      const markers = {
+        goalApproval: marked,
+        heldForApproval: marked,
+        ignoresAllowRules: marked,
+      };
+      const gateOutcome = { result: "entered gate" };
+      const gate = vi.fn(async () => {
+        expect(request).toMatchObject(markers);
+        expect(request.args).toEqual(args);
+        return gateOutcome;
+      });
+      const call = () => gateToolCallUnderGoal(request, executionId, gate, connector as never);
+      const scope = { allowed, requiresApproval, disabled };
+      const result = await runWithGoalToolScope(scope, () =>
+        nestedDeny ? runWithGoalToolScope({ ...scope, disabled: [name] }, call) : call(),
+      );
+
+      expect(gate).toHaveBeenCalledTimes(expected === "deny" ? 0 : 1);
+      if (expected === "deny") {
+        expect(refusalCode("result" in result ? result.result : undefined)).toBe(
+          "goal_action_denied",
+        );
+      } else {
+        expect(result).toBe(gateOutcome);
+        expect(gate).toHaveBeenCalledWith();
+      }
+      expect(request).toMatchObject(markers);
+    },
+  );
 });
 
 describe("a goal's action at the real gate", () => {

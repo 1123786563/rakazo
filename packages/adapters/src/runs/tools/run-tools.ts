@@ -340,10 +340,7 @@ export async function gateToolCallUnderGoal(
         child: isSubagentToolExecution(executionId),
       })
     : undefined;
-  if (
-    goalCall?.outcome === "deny" ||
-    (renamedReplay && goalScope?.disabled.includes(request.name))
-  ) {
+  if (goalScope?.disabled.includes(request.name) || goalCall?.outcome === "deny") {
     return {
       result: refusal("goal_action_denied", `This goal does not allow ${request.name}.`),
     };
