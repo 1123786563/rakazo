@@ -10,12 +10,26 @@ export const DEEP_LINK_SCHEME = "rakazo";
 const BOT_LINK = /^rakazo:\/\/app\/([^/?#]+)(?:[?#].*)?$/i;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: reject raw controls before URL normalization.
 const CONTROL_OR_WHITESPACE = /[\u0000-\u0020\u007f\s]/u;
+// The scheme is case-insensitive by URL rules; the `/goals/` path literal is case-sensitive.
+// Percent encodings never reach URL normalization, which would otherwise accept an encoded host.
+const GOAL_URL_SCHEME = /^https?:\/\//i;
+const GOAL_URL_PATH = /^(?:[^/?#\\@\s%]+)\/goals\/([^/?#\\\s%]+)$/;
+// The shape @rakazo/contracts z.uuid() accepts: RFC 9562/4122 plus the nil and max UUIDs.
+const GOAL_ID =
+  /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
 
 export type ParsedDeepLink = {
   botId: string;
   pageServer?: string;
   search: string;
   hash: string;
+};
+
+/** A goal address on the configured server: the id to read back and its trusted origin. */
+export type GoalLocation = {
+  goalId: string;
+  origin: string;
+  path: string;
 };
 
 /** A single sign-on the browser finished: the page to open, the provider's refusal, and the one-time code to swap for the session. */
@@ -39,7 +53,14 @@ const SSO_NONCE = /^[a-zA-Z0-9_-]{1,64}$/;
 const SSO_CODE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /** Match the raw address before URL parsing can normalize path segments. */
-export function parseDeepLink(raw: string): ParsedDeepLink | null {
+export function parseDeepLink(raw: string): ParsedDeepLink | null;
+/** Match a goal address against its server origin before URL parsing can normalize it. */
+export function parseDeepLink(input: string, trustedOrigin: string): GoalLocation | null;
+export function parseDeepLink(
+  raw: string,
+  trustedOrigin?: string,
+): ParsedDeepLink | GoalLocation | null {
+  if (trustedOrigin !== undefined) return parseGoalLocation(raw, trustedOrigin);
   if (CONTROL_OR_WHITESPACE.test(raw)) return null;
   const botId = BOT_LINK.exec(raw)?.[1];
   if (botId === undefined || !isBotChatRouteId(botId) || isReservedAppSegment(botId.toLowerCase()))
@@ -52,6 +73,30 @@ export function parseDeepLink(raw: string): ParsedDeepLink | null {
   return { botId, pageServer, search: url.search, hash: url.hash };
 }
 
+function parseGoalLocation(input: string, trustedOrigin: string): GoalLocation | null {
+  if (CONTROL_OR_WHITESPACE.test(input)) return null;
+  const scheme = GOAL_URL_SCHEME.exec(input)?.[0];
+  if (scheme === undefined) return null;
+  const goalId = GOAL_URL_PATH.exec(input.slice(scheme.length))?.[1];
+  if (goalId === undefined || !GOAL_ID.test(goalId)) return null;
+  const trusted = URL.parse(trustedOrigin);
+  if (trusted === null || (trusted.protocol !== "http:" && trusted.protocol !== "https:"))
+    return null;
+  const url = URL.parse(input);
+  if (
+    url === null ||
+    url.origin !== trusted.origin ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.search !== "" ||
+    url.hash !== ""
+  )
+    return null;
+  const path = `/goals/${goalId}`;
+  if (url.pathname !== path) return null;
+  return { goalId, origin: trusted.origin, path };
+}
+
 export function pageAppDeepLink(server: string, botId: string, pageId: string) {
   const url = new URL(`rakazo://app/${encodeURIComponent(botId)}`);
   url.searchParams.set("page", pageId);
@@ -61,7 +106,7 @@ export function pageAppDeepLink(server: string, botId: string, pageId: string) {
 
 /** Extracts the last valid `rakazo://` deep link from process/second-instance arguments. */
 export function extractDeepLinkFromArgv(argv: readonly string[]): ParsedDeepLink | null {
-  return lastLink(argv, parseDeepLink);
+  return lastLink(argv, (raw) => parseDeepLink(raw));
 }
 
 /** Match the raw address before URL parsing can normalize path segments. */

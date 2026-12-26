@@ -299,6 +299,52 @@ export function contentEncryptionOf(prisma: unknown): ContentEncryption | undefi
   return typeof accessor === "function" ? accessor.call(prisma) : undefined;
 }
 
+/**
+ * The Space a goal's instruction belongs to, as its protection needs it: the Space whose
+ * current key seals the instruction, the goal owner the ciphertext is bound to, and the
+ * content encryption of a client serving that Space.
+ */
+export interface GoalContentSpace {
+  spaceId: string;
+  ownerId: string;
+  encryption: ContentEncryption;
+}
+
+/** One location per owner in a Space: the sealed instruction is not tied to one goal row. */
+function goalContentLocation(space: GoalContentSpace): ContentLocation {
+  return { table: "goals", column: "instructionRef", rowId: space.spaceId, owner: space.ownerId };
+}
+
+/**
+ * Seals the instruction a goal's `instructionRef` stands for, under the Space's current
+ * content key. The ciphertext is bound to the goals table, the instructionRef column, the
+ * owner and the Space: opened for another Space or owner, or under another key, it fails
+ * authentication instead of returning plaintext.
+ */
+export async function protectGoalContent(
+  space: GoalContentSpace,
+  reference: string,
+): Promise<string> {
+  if (!space.encryption.ring.encryptWrites)
+    throw new Error("Goal content cannot be protected while content encryption is off");
+  const key = await space.encryption.ring.current(space.spaceId);
+  return encryptText(key, goalContentLocation(space), reference);
+}
+
+/**
+ * Opens a sealed goal instruction for its Space and owner. A value that is not sealed, or
+ * was sealed for another Space, owner or key, is refused rather than returned as it stands.
+ * The caller authorizes the read first: the goal row is read under the Space's policies.
+ */
+export async function openGoalContent(space: GoalContentSpace, value: string): Promise<string> {
+  const keyId = ciphertextKeyId(value);
+  if (!keyId) throw new ContentDecryptionError("Goal instruction content is not sealed");
+  const key = await space.encryption.ring.byId(keyId);
+  if (key.spaceId !== space.spaceId)
+    throw new ContentDecryptionError("Encrypted content belongs to another space");
+  return decryptText(key, goalContentLocation(space), value);
+}
+
 /** Longer than the longest of these transactions, lock wait included, may stay open. */
 const KEYS_OUTLAST_TRANSACTION_MS = 30_000;
 
