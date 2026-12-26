@@ -865,18 +865,68 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     });
   });
 
-  it("clears the key when the goal is deleted between locating it and locking its anchors", async () => {
+  function recoveryWithQueryHook(
+    query: (sql: string, execute: () => Promise<unknown>) => Promise<unknown>,
+  ): Recovery {
+    const prisma = {
+      $transaction: (callback: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+        db.prisma.$transaction((tx) =>
+          callback(
+            new Proxy(tx, {
+              get(target, property, receiver) {
+                if (property !== "$queryRaw") return Reflect.get(target, property, receiver);
+                return (
+                  strings: TemplateStringsArray & { readonly 0: string },
+                  ...values: unknown[]
+                ) => query(strings[0], () => target.$queryRaw(strings, ...values));
+              },
+            }),
+          ),
+        ),
+    } as unknown as GoalRecoveryDeps["prisma"];
+    return createGoalRecovery({ prisma, jobs: publisher });
+  }
+
+  it("clears only the requested key when the goal disappears after the batch lookup", async () => {
     const current = await prepared("goal-deleted", { run: WORKING });
-    // The table lock holds recovery's read of the goal; the delete then lands before it.
-    expect(
-      await blockedRecover(
-        (tx) => tx.$executeRaw`LOCK TABLE "goals" IN ACCESS EXCLUSIVE MODE`,
-        (tx) => tx.$executeRaw`DELETE FROM "goals" WHERE "id" = ${current.goalId}`,
-        () => recoverAt(current.runId, "2", EARLY),
-      ),
-    ).toBe("obsolete");
+    const nextKey = await cover("attempt", current.runId, "3");
+    const nextRows = await rowsByKey(nextKey);
+    expect(nextRows).toEqual([registeredRow(current.runId, "3")]);
+
+    let deleted = false;
+    const recovery = recoveryWithQueryHook(async (sql, execute) => {
+      const result = await execute();
+      if (!deleted && sql.includes('FROM "goal_batches"')) {
+        expect(result).toEqual([{ goalId: current.goalId }]);
+        await readback.goal.delete({ where: { id: current.goalId } });
+        deleted = true;
+      }
+      return result;
+    });
+
+    expect(await recoverAt(current.runId, "2", EARLY, recovery)).toBe("obsolete");
+    expect(deleted).toBe(true);
     expect(await rowsByKey(current.key)).toEqual([]);
+    expect(await rowsByKey(nextKey)).toEqual(nextRows);
     expect(await readback.goal.findUnique({ where: { id: current.goalId } })).toBeNull();
+
+    const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+    const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+    expect(
+      await claimRun(deps, run, "deleted", { batchId: current.runId, generation: "2" }),
+    ).toBeFalsy();
+  });
+
+  it("propagates an unexpected goal lookup error and preserves protection", async () => {
+    const current = await prepared("goal-lookup-error", { run: WORKING });
+    const error = new Error("database unavailable");
+    const recovery = recoveryWithQueryHook(async (sql, execute) => {
+      if (sql.includes('SELECT "spaceId" FROM "goals"')) throw error;
+      return execute();
+    });
+
+    await expect(recoverAt(current.runId, "2", EARLY, recovery)).rejects.toBe(error);
+    await expectKept(current);
   });
 
   it("takes share locks on the goal, then the batch, then the run before deciding", async () => {

@@ -2,7 +2,12 @@ import type { GoalJobStage, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { isTerminal } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import { lockGoalForWork, runAsSystemInTransaction, withTransactionRetry } from "@rakazo/db";
+import {
+  IsolationError,
+  lockGoalForWork,
+  runAsSystemInTransaction,
+  withTransactionRetry,
+} from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
 
 export type GoalRecoveryOutcome = "rearm" | "claim" | "obsolete";
@@ -53,7 +58,11 @@ async function decideAttempt(
   // A goal whose Space takes no work, or whose member, chat or bot is gone, has no taker: the
   // claim flow refuses it under these same locks, which come first. Its future protection
   // stays until it falls due.
-  const chatId = await lockGoalForWork(tx, located.goalId);
+  const chatId = await lockGoalForWork(tx, located.goalId).catch((error) => {
+    // The goal may have disappeared since the batch lookup.
+    if (error instanceof IsolationError) return null;
+    throw error;
+  });
 
   // Lock order: the goal's Space, member and chat, then goal, batch and run, all shared;
   // recovery rewrites none of these rows.
