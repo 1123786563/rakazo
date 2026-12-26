@@ -231,10 +231,14 @@ function checkInputs(resultRef: unknown, audience: unknown, actionRef: unknown):
     if (!isRecord(actionRef)) {
       throw new TypeError("An action reference is an object naming an action");
     }
-    if (typeof actionRef.actionId !== "string" || actionRef.actionId === "") {
-      throw new TypeError("An action reference names a non-empty action id");
+    const named = actionRef.actionId;
+    // Blank names nothing: the same whitespace test a goal action is staged under (TASK-0053),
+    // so an approved action cannot be picked by an id of only space. Any other text is kept
+    // exactly as named, never trimmed or narrowed to an identifier grammar.
+    if (typeof named !== "string" || named.trim() === "") {
+      throw new TypeError("An action reference names a non-blank action id");
     }
-    actionId = actionRef.actionId;
+    actionId = named;
   }
 
   if (requested.length === 0) throw new InvalidDeliveryError();
@@ -294,6 +298,10 @@ async function ownerCanRead(tx: Prisma.TransactionClient, goal: GoalRow): Promis
  * or has expired. An external row names the action approved for it; an inbox row names none. A
  * new row is `pending` and due now, with the goal's generation and grant epoch. Nothing else of
  * the goal is written.
+ *
+ * Arguments that do not fit their shape are refused with a `TypeError` before any statement
+ * runs. An action id that is only whitespace is refused the same way, under the blank test a
+ * goal action is staged with; any other action id is kept exactly as named.
  *
  * The goal row is locked first and held until the caller's transaction ends; an external send
  * then holds its action row shared. Two calls for one goal therefore run one after the other,

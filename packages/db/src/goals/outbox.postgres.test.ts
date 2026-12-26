@@ -784,6 +784,26 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(back[0]!.bodyRef).toBe(artifact);
       expect(back[0]!.recipientKey).toBe(room);
     });
+
+    it("keeps a non-blank action id exactly as named on an external send, read back on a second connection", async () => {
+      const goalId = await addGoal("action-id", { revision: 2n });
+      // A goal action is named by any non-blank text: padding, punctuation and non-ASCII are legal.
+      const actionId = " 动作 act-1.v2:c/d_e ";
+      await addAction(goalId, actionId);
+      const result = { goalId, artifactRef: "f1", version: "2" };
+      const room = { recipientKey: "c1", channels: ["external"] };
+
+      const rows = await stage(result, room, { actionId });
+      expect(rows.map((row) => [row.code, row.actionId, row.state])).toEqual([
+        ["staged", actionId, "pending"],
+      ]);
+      const back = await stored(goalId);
+      expect(back.map((row) => row.actionId)).toEqual([actionId]);
+      // The named action and the delivery row carry the id untouched, nothing trimmed either side.
+      expect((await actionRows(goalId)).map((action) => action.actionId)).toEqual([actionId]);
+      const replay = await stage(result, room, { actionId });
+      expect(replay.map((row) => [row.code, row.actionId])).toEqual([["replayed", actionId]]);
+    });
   });
 
   describe("refusals", () => {
@@ -1126,6 +1146,28 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(await stored(goalId)).toEqual([]);
     });
 
+    it("refuses an approved action named by whitespace before any statement and stages under a real id", async () => {
+      const goalId = await addGoal("blank-action", { revision: 2n });
+      const result = { goalId, artifactRef: "f1", version: "2" };
+      const room = { recipientKey: "c1", channels: ["external"] };
+      // Live approved actions named only by whitespace: the database takes the rows as they are.
+      for (const blank of [" \t\n", "\u00a0", "\u3000", " \t\r\n\f\v"]) {
+        await addAction(goalId, blank);
+        const error = await refusedWithoutSql(
+          (tx) => callRaw(tx, result, room, { actionId: blank }),
+          TypeError,
+        );
+        expect(error.message).toBe("An action reference names a non-blank action id");
+      }
+      expect(await stored(goalId)).toEqual([]);
+
+      // The same goal stages once its action is named by real text.
+      await addAction(goalId, "a1");
+      const rows = await stage(result, room, { actionId: "a1" });
+      expect(rows.map((row) => [row.code, row.actionId])).toEqual([["staged", "a1"]]);
+      expect((await stored(goalId)).map((row) => row.actionId)).toEqual(["a1"]);
+    });
+
     it("rejects malformed arguments with TypeError before touching the database", async () => {
       const goalId = await addGoal("malformed", { revision: 2n });
       await addAction(goalId, "a1");
@@ -1197,6 +1239,17 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         ["actionRef with a blank id", [result, external, { actionId: "" }]],
         ["actionRef with a numeric id", [result, external, { actionId: 42 }]],
         ["actionRef with a null id", [result, external, { actionId: null }]],
+        ["actionRef with an id of only spaces", [result, external, { actionId: " " }]],
+        [
+          "actionRef with an id of only tabs and newlines",
+          [result, external, { actionId: "\t\n" }],
+        ],
+        [
+          "actionRef with an id of mixed whitespace",
+          [result, external, { actionId: " \t\r\n\f\v" }],
+        ],
+        ["actionRef with a non-breaking space id", [result, external, { actionId: "\u00a0" }]],
+        ["actionRef with an ideographic space id", [result, external, { actionId: "\u3000" }]],
         ["actionRef as an array", [result, external, []]],
       ];
       for (const [label, args] of cases) {
