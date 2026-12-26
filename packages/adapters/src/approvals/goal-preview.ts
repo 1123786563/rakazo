@@ -1,4 +1,4 @@
-import { types } from "node:util";
+import { inspect, types } from "node:util";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 
 /** What a person checks before approving one goal action. The builder freezes it. */
@@ -223,6 +223,16 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
       const property = Object.getOwnPropertyDescriptor(value, key);
       if (property === undefined || !("value" in property)) throw new TypeError(NOT_PLAIN);
       copy[key] = plainCopyOf(property.value, ancestors);
+    }
+    if (!array) {
+      // Node can still reveal a host object's original class after its prototype is removed.
+      // Inspect only after validating the graph, and stop before formatting property values.
+      const identity = inspect(value, { depth: -1, customInspect: false, getters: false });
+      const ordinary =
+        prototype === null
+          ? identity === "[Object: null prototype]" || identity === "[Object: null prototype] {}"
+          : identity === "[Object]" || identity === "{}";
+      if (!ordinary) throw new TypeError(NOT_PLAIN);
     }
     return copy;
   } finally {
