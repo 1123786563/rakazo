@@ -27,9 +27,6 @@ describePostgres("goal result version (PostgreSQL)", () => {
     const userId = key(name);
     const membershipId = key(`${name}-member`);
     await system.user.create({ data: { id: userId, name, email: `${userId}@example.test` } });
-    await system.member.create({
-      data: { id: randomUUID(), organizationId, userId, role: "owner", createdAt: new Date() },
-    });
     await system.spaceMember.create({
       data: {
         id: membershipId,

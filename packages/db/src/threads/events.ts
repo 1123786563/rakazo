@@ -36,9 +36,11 @@ import {
   withTransactionRetry,
 } from "../database/transaction-retry.js";
 import { contentEncryptionOf, loadSpaceContentKeys } from "../encryption/content-encryption.js";
-import { finishGoalBatchAtRunEnd } from "../goals/finish-run.js";
+import type { GoalCompletion } from "../goals/finish.js";
+import { finishGoalBatchAtRunEnd, lockGoalForRunEnd } from "../goals/finish.js";
 import { cancelRunsInTransaction, runsForChatClear } from "../runs/cancel-runs.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
+import type { RoutineItemNote } from "../runs/routine-items.js";
 import {
   finalizeRoutineItems,
   lockRoutineItemScope,
@@ -68,7 +70,6 @@ import {
   notifyCommittedEvent,
   notifyRealtime,
 } from "./event-stream.js";
-import type { FinalizeRunInput, FinalizeRunResult } from "./finalize-run-input.js";
 import { readMessageBlocks } from "./message-blocks.js";
 import type { RunLease } from "./messages.js";
 import {
@@ -105,10 +106,15 @@ import {
 
 export { THREAD_LOCK_TRANSACTION_OPTIONS };
 
-export interface AppendEventInput {
+/** The chat an operation writes to, with its bot. */
+interface ChatScope {
   spaceId: string;
   threadId: string;
+  /** Event author and the bot-scoped target for one-to-one chats. */
   botId: string;
+}
+
+export interface AppendEventInput extends ChatScope {
   type: ProductEvent["type"];
   payload: Record<string, unknown>;
   runId?: string;
@@ -166,11 +172,7 @@ export interface ThreadEvents {
   follow(threadId: string, cursor: number, signal?: AbortSignal): AsyncGenerator<ProductEvent>;
 }
 
-export interface ClearThreadInput {
-  spaceId: string;
-  threadId: string;
-  /** Event author and the bot-scoped target for one-to-one chats. */
-  botId: string;
+export interface ClearThreadInput extends ChatScope {
   groupId?: string;
   /** The member whose private chat with the bot this is; only they clear it. */
   memberUserId?: string;
@@ -184,15 +186,48 @@ export interface ClearThreadResult {
   historyCompactionGeneration: number;
 }
 
+export interface FinalizeRunResult {
+  continuationRunId: string | null;
+  messageId?: string;
+}
+
+interface FinalizeRunBase extends ChatScope, GoalCompletion {
+  runId: string;
+  taskId: string;
+  attemptId: string;
+  leaseOwner: string;
+  leaseFence: number;
+}
+
+export type FinalizeRunInput = FinalizeRunBase &
+  (
+    | {
+        outcome: "completed";
+        /** Steps may carry their tool and kept calls; they are stored apart from the blocks. */
+        blocks: MessageBlock[];
+        markUnread?: boolean;
+        /** Only an explicit false permits team-chat files. Older completions lack this decision. */
+        explicitSilence?: boolean;
+        enqueueWorkspaceSave?: (tx: Prisma.TransactionClient) => Promise<void>;
+        routineScript?: string;
+        routineItemNotes?: readonly RoutineItemNote[];
+        /** The runtime's record of the turn as sent, kept with the reply's tool history. */
+        transcript?: string;
+      }
+    | {
+        outcome: "failed";
+        error: string;
+        retryable?: boolean;
+        /** Reply text the user saw streaming before the failure, kept as a bot message. */
+        partialReply?: MessageBlock[];
+      }
+  );
+
 export type { StepReceipt } from "../goals/checkpoint.js";
 export type { ClosedBatch, FinishFence } from "../goals/finish.js";
 export { finalizeRun as finalizeGoalRun } from "../goals/finish.js";
-export type { FinalizeRunInput, FinalizeRunResult } from "./finalize-run-input.js";
 
-export interface SendUserMessageInput {
-  spaceId: string;
-  threadId: string;
-  botId: string;
+export interface SendUserMessageInput extends ChatScope {
   userId: string;
   /** The person who wrote the message; omitted when the sender is not a known user. */
   authorUserId?: string;
@@ -804,16 +839,7 @@ export async function finalizeRun(
 // Snapshot reads can hold the thread lock for 15s, longer than Prisma's default timeout.
 const FINALIZE_TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 };
 
-async function finalizeRunOnce(
-  prisma: PrismaClient,
-  input: FinalizeRunInput,
-): Promise<{
-  threadId: string;
-  seq: number;
-  continuationRunId: string | null;
-  firstResponse: boolean;
-  messageId?: string;
-} | null> {
+async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
   await loadSpaceContentKeys(prisma, input.spaceId);
   const routineItems = await prepareRoutineItemCommit(
     prisma,
@@ -822,6 +848,7 @@ async function finalizeRunOnce(
   );
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const itemScope = routineItems ? await lockRoutineItemScope(tx, input.runId) : undefined;
+    await lockGoalForRunEnd(tx, input);
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
     let writableRun: Awaited<ReturnType<typeof assertRunCanWriteHistory>>;
     try {
@@ -830,10 +857,12 @@ async function finalizeRunOnce(
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
+    const closedGoal =
+      writableRun?.trigger === "goal" ? await finishGoalBatchAtRunEnd(tx, input) : null;
+    if (closedGoal) await input.onGoalClosedIn?.(tx, closedGoal);
     const now = new Date();
     const { spaceId, threadId, botId } = input;
     const scope = { spaceId, threadId, botId };
-    const closedGoal = writableRun ? await finishGoalBatchAtRunEnd(tx, input) : null;
     const terminal = await tx.run.updateMany({
       where: {
         id: input.runId,
@@ -852,9 +881,7 @@ async function finalizeRunOnce(
       },
     });
     if (terminal.count !== 1) {
-      // The goal batch was already closed in this transaction; committing that alone would
-      // leave a closed batch behind a run that never ended.
-      if (closedGoal) throw new RunHistoryWriteError();
+      if (closedGoal) throw new RunHistoryWriteError(); // no batch closes behind an open run
       return null;
     }
     if (input.outcome === "completed") await input.enqueueWorkspaceSave?.(tx);
