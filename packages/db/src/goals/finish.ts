@@ -1,0 +1,201 @@
+import { ClientError } from "@rakazo/core";
+import type { Prisma } from "../database/client.js";
+import type { StepReceipt } from "./checkpoint.js";
+import {
+  CheckpointConflictError,
+  CheckpointLeaseLostError,
+  InvalidCheckpointError,
+  InvalidReceiptError,
+  StaleCheckpointError,
+} from "./checkpoint.js";
+
+/** The batch whose Run ends, and the worker that still holds the Run's lease at this fence. */
+export interface FinishFence {
+  readonly goalId: string;
+  readonly batchId: string;
+  readonly runId: string;
+  readonly holder: string;
+  readonly leaseFence: number;
+}
+
+/** The batch a finish closed, the checkpoint version it wrote and the events it confirmed. */
+export interface ClosedBatch {
+  readonly goalId: string;
+  readonly batchId: string;
+  readonly runId: string;
+  readonly state: "closed";
+  readonly checkpointVersion: bigint;
+  /** Arrival numbers (goal_inbox.seq) of the events this batch confirmed, ascending. */
+  readonly applied: readonly bigint[];
+}
+
+// A token is 1..N characters, none of them whitespace or a control character.
+const TOKEN_256 = /^[^\s\p{Cc}]{1,256}$/u;
+const TOKEN_512 = /^[^\s\p{Cc}]{1,512}$/u;
+const TOKEN_128 = /^[^\s\p{Cc}]{1,128}$/u;
+
+const RECEIPT_KEYS = ["stepKey", "artifactRef", "digest"] as const;
+
+type GoalRow = { generation: bigint; checkpointVersion: bigint };
+type BatchRow = { state: string; generation: bigint; runId: string | null };
+type RunRow = {
+  status: string;
+  leaseOwner: string | null;
+  leaseFence: number;
+  leaseLive: boolean | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isToken(value: unknown, pattern: RegExp): value is string {
+  return typeof value === "string" && pattern.test(value);
+}
+
+function isValidFence(value: unknown): value is FinishFence {
+  return (
+    isRecord(value) &&
+    isToken(value.goalId, TOKEN_256) &&
+    isToken(value.batchId, TOKEN_256) &&
+    isToken(value.runId, TOKEN_256) &&
+    isToken(value.holder, TOKEN_256) &&
+    typeof value.leaseFence === "number" &&
+    Number.isSafeInteger(value.leaseFence) &&
+    value.leaseFence >= 1
+  );
+}
+
+function validatedReceipt(value: unknown): StepReceipt {
+  if (
+    !isRecord(value) ||
+    Reflect.ownKeys(value).length !== RECEIPT_KEYS.length ||
+    !RECEIPT_KEYS.every((key) => Object.hasOwn(value, key))
+  ) {
+    throw new InvalidReceiptError();
+  }
+
+  // The caller may change the original receipt while we wait for row locks.
+  const { stepKey, artifactRef, digest } = value;
+  if (
+    !isToken(stepKey, TOKEN_256) ||
+    !isToken(artifactRef, TOKEN_512) ||
+    !isToken(digest, TOKEN_128)
+  ) {
+    throw new InvalidReceiptError();
+  }
+  return { stepKey, artifactRef, digest };
+}
+
+function isJsonObject(value: Prisma.JsonValue): value is Prisma.JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sameProgress(progress: Prisma.JsonValue, receipt: StepReceipt): boolean {
+  return (
+    isJsonObject(progress) &&
+    progress.artifactRef === receipt.artifactRef &&
+    progress.digest === receipt.digest
+  );
+}
+
+/**
+ * Closes one batch and records its result by reference, inside the caller's transaction: the
+ * receipt is saved as the goal's next checkpoint, or the saved one is reused when the same step
+ * came again with the same content; exactly the events the batch attached are confirmed, and the
+ * batch is closed with the goal back to idle. The run, its task and the completion event stay
+ * the caller's to end, and a rollback leaves none of this behind. Like `checkpointIn`, the
+ * caller runs in the system context.
+ */
+export async function finalizeRun(
+  tx: Prisma.TransactionClient,
+  fence: FinishFence,
+  receipt: StepReceipt,
+): Promise<ClosedBatch> {
+  if (!isValidFence(fence)) throw new InvalidCheckpointError();
+  const snapshot = validatedReceipt(receipt);
+  const { goalId, batchId, runId, holder, leaseFence } = fence;
+
+  // Lock order: goal, then batch, then run.
+  const [goal] = await tx.$queryRaw<GoalRow[]>`
+    SELECT "generation", "checkpointVersion" FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
+  `;
+  if (!goal) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
+
+  const [batchRow] = await tx.$queryRaw<BatchRow[]>`
+    SELECT "state", "generation", "runId" FROM "goal_batches"
+    WHERE "goalId" = ${goalId} AND "batchId" = ${batchId} FOR SHARE
+  `;
+  if (
+    batchRow?.state !== "open" ||
+    batchRow.generation !== goal.generation ||
+    batchRow.runId !== runId
+  ) {
+    throw new StaleCheckpointError();
+  }
+
+  // A lease can expire while waiting for the row lock. Read the clock after acquiring it.
+  const [run] = await tx.$queryRaw<RunRow[]>`
+    WITH locked_run AS MATERIALIZED (
+      SELECT "status", "leaseOwner", "leaseFence", "leaseExpiresAt"
+      FROM "runs" WHERE "id" = ${runId} FOR UPDATE
+    )
+    SELECT "status", "leaseOwner", "leaseFence",
+           "leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS "leaseLive"
+    FROM locked_run
+  `;
+  if (
+    run?.status !== "running" ||
+    run.leaseOwner !== holder ||
+    run.leaseFence !== leaseFence ||
+    run.leaseLive !== true
+  ) {
+    throw new CheckpointLeaseLostError();
+  }
+
+  const saved = await tx.goalCheckpoint.findUnique({
+    where: { goalId_stepKey: { goalId, stepKey: snapshot.stepKey } },
+    select: { version: true, progress: true },
+  });
+  if (saved && !sameProgress(saved.progress, snapshot)) throw new CheckpointConflictError();
+  const version = saved ? saved.version : goal.checkpointVersion + 1n;
+  const advanced = await tx.goal.updateMany({
+    where: {
+      id: goalId,
+      checkpointVersion: goal.checkpointVersion,
+      generation: batchRow.generation,
+    },
+    data: saved ? { phase: "idle" } : { checkpointVersion: version, phase: "idle" },
+  });
+  if (advanced.count !== 1) throw new StaleCheckpointError();
+  if (!saved) {
+    await tx.goalCheckpoint.create({
+      data: {
+        goalId,
+        version,
+        generation: batchRow.generation,
+        batchId,
+        stepKey: snapshot.stepKey,
+        progress: { artifactRef: snapshot.artifactRef, digest: snapshot.digest },
+      },
+    });
+  }
+
+  // Confirm exactly the events this batch attached; other rows of the inbox do not move.
+  const confirmed = await tx.$queryRaw<Array<{ seq: bigint }>>`
+    UPDATE "goal_inbox" SET "state" = 'applied'
+    WHERE "goalId" = ${goalId} AND "batchId" = ${batchId} AND "state" = 'attached'
+    RETURNING "seq"
+  `;
+  const applied = confirmed
+    .map((row) => row.seq)
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+
+  const closed = await tx.goalBatch.updateMany({
+    where: { goalId, batchId, state: "open" },
+    data: { state: "closed" },
+  });
+  if (closed.count !== 1) throw new StaleCheckpointError();
+
+  return { goalId, batchId, runId, state: "closed", checkpointVersion: version, applied };
+}
