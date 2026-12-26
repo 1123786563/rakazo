@@ -599,6 +599,25 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     expect(await claimRun(deps, run, "taker")).toBeDefined();
   });
 
+  it("hands off work whose grant remains live by the database clock", async () => {
+    const {
+      rows: [clock],
+    } = await reader.query<{ now: Date }>("SELECT clock_timestamp() AS now");
+    const now = clock!.now;
+    const current = await prepared("live-grant", {
+      endsAt: new Date(now.getTime() + 60 * 60 * 1000),
+    });
+    const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+    const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+
+    expect(await recoverAt(current.runId, "2", now)).toBe("claim");
+    const lease = await claimRun(deps, run, "taker", {
+      batchId: current.runId,
+      generation: "2",
+    });
+    expect(lease?.fence).toBe(run.leaseFence + 1);
+  });
+
   it("never revives stale or ended work when a future instant is still ahead", async () => {
     const stale: Array<[string, SceneOptions]> = [
       ["stale-goal-generation", { generation: 3n, run: { wakeAt: LEASE_UNTIL } }],
