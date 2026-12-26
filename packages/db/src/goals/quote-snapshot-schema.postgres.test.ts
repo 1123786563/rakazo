@@ -28,7 +28,7 @@ describePostgres("goal inbox quote snapshot storage", () => {
     payloadHash: "synthetic-body-digest",
     state: "ready",
   };
-  const ciphertext = "synthetic-sealed-snapshot";
+  const quoteSnapshotCiphertext = "synthetic-sealed-snapshot";
   const key = (seq: bigint) => ({ goalId_seq: { goalId, seq } });
   let writer: ReturnType<typeof createDb>;
   let reader: ReturnType<typeof createDb>;
@@ -134,39 +134,59 @@ describePostgres("goal inbox quote snapshot storage", () => {
                 ${event.inputRef}, ${event.payloadHash}, 'ready')
       `,
     );
+    const system = asSystem(writer.prisma);
     const read = () => asSystem(reader.prisma).goalInbox.findUniqueOrThrow({ where: key(1n) });
-    expect(await read()).toMatchObject({ ...event, quoteSnapshotCiphertext: null });
-    await asSystem(writer.prisma).goalInbox.update({
-      where: key(1n),
-      data: { quoteSnapshotCiphertext: ciphertext },
+    expect(await read()).toMatchObject(event);
+    expect(await read()).not.toHaveProperty("quoteSnapshot");
+    expect(
+      await asSystem(reader.prisma).goalInboxQuoteSnapshot.findUnique({ where: key(1n) }),
+    ).toBeNull();
+    await system.goalInboxQuoteSnapshot.create({
+      data: { goalId, seq: 1n, quoteSnapshotCiphertext },
     });
-    expect(await read()).toMatchObject({ ...event, quoteSnapshotCiphertext: ciphertext });
+    expect(
+      await asSystem(reader.prisma).goalInboxQuoteSnapshot.findUniqueOrThrow({ where: key(1n) }),
+    ).toEqual({ goalId, seq: 1n, quoteSnapshotCiphertext });
+    expect(await read()).toMatchObject(event);
     await expect(
-      asSystem(writer.prisma).goalInbox.create({
-        data: { ...event, seq: 9n, eventKey: "ordinary" },
-      }),
+      system.goalInboxQuoteSnapshot.create({ data: { goalId, seq: 1n, quoteSnapshotCiphertext } }),
     ).rejects.toMatchObject({ code: "P2002" });
+    await expect(
+      system.goalInboxQuoteSnapshot.create({ data: { goalId, seq: 99n, quoteSnapshotCiphertext } }),
+    ).rejects.toMatchObject({ code: "P2003" });
   });
 
-  it("keeps snapshot rows behind the inbox policies and rolls back an aborted write", async () => {
-    await asSystem(writer.prisma).goalInbox.create({
-      data: { ...event, seq: 2n, eventKey: "private", quoteSnapshotCiphertext: ciphertext },
+  it("keeps the event visible to its owner and the snapshot private to the system", async () => {
+    const system = asSystem(writer.prisma);
+    await system.goalInbox.create({ data: { ...event, seq: 2n, eventKey: "private" } });
+    await system.goalInboxQuoteSnapshot.create({
+      data: { goalId, seq: 2n, quoteSnapshotCiphertext },
     });
-    const readAs = (memberId: string) =>
+    const inspectAs = (memberId: string) =>
       runAsTenant({ spaceId, userId: memberId }, () =>
-        reader.prisma.goalInbox.findUnique({
-          where: key(2n),
-          select: { eventKey: true, quoteSnapshotCiphertext: true },
-        }),
+        reader.prisma.$transaction(async (tx) => ({
+          event: await tx.goalInbox.findUnique({ where: key(2n), select: { eventKey: true } }),
+          snapshot: await tx.$queryRaw`
+            SELECT "quoteSnapshotCiphertext" FROM "goal_inbox_quote_snapshots"
+            WHERE "goalId" = ${goalId} AND "seq" = 2
+          `,
+        })),
       );
-    expect(await readAs(userId)).toEqual({
-      eventKey: "private",
-      quoteSnapshotCiphertext: ciphertext,
-    });
-    expect(await readAs(otherUserId)).toBeNull();
+    expect(await inspectAs(userId)).toEqual({ event: { eventKey: "private" }, snapshot: [] });
+    expect(await inspectAs(otherUserId)).toEqual({ event: null, snapshot: [] });
+    await expect(
+      runAsTenant(
+        { spaceId, userId },
+        () =>
+          writer.prisma.$executeRaw`
+          INSERT INTO "goal_inbox_quote_snapshots" ("goalId", "seq", "quoteSnapshotCiphertext")
+          VALUES (${goalId}, 2, 'unauthorized') ON CONFLICT DO NOTHING
+        `,
+      ),
+    ).rejects.toMatchObject({ meta: { driverAdapterError: { cause: { originalCode: "42501" } } } });
     expect(
       await runAsTenant({ spaceId, userId }, () =>
-        writer.prisma.goalInbox.updateMany({
+        writer.prisma.goalInboxQuoteSnapshot.updateMany({
           where: { goalId, seq: 2n },
           data: { quoteSnapshotCiphertext: "unauthorized" },
         }),
@@ -176,7 +196,7 @@ describePostgres("goal inbox quote snapshot storage", () => {
     await expect(
       runAsSystem("abort quote snapshot write", () =>
         writer.prisma.$transaction(async (tx) => {
-          await tx.goalInbox.update({
+          await tx.goalInboxQuoteSnapshot.update({
             where: key(2n),
             data: { quoteSnapshotCiphertext: "rolled-back" },
           });
@@ -185,8 +205,34 @@ describePostgres("goal inbox quote snapshot storage", () => {
       ),
     ).rejects.toThrow("abort snapshot update");
     expect(
-      await asSystem(reader.prisma).goalInbox.findUniqueOrThrow({ where: key(2n) }),
-    ).toMatchObject({ quoteSnapshotCiphertext: ciphertext });
+      await asSystem(reader.prisma).goalInboxQuoteSnapshot.findUniqueOrThrow({ where: key(2n) }),
+    ).toMatchObject({ quoteSnapshotCiphertext });
+  });
+
+  it("keeps a revoked owner's snapshot private and deletes it with the event", async () => {
+    const system = asSystem(writer.prisma);
+    await system.goalInbox.create({ data: { ...event, seq: 3n, eventKey: "revoked" } });
+    await system.goalInboxQuoteSnapshot.create({
+      data: { goalId, seq: 3n, quoteSnapshotCiphertext },
+    });
+    const source = { goalId_sourceId: { goalId, sourceId: event.sourceId } };
+    await system.goalSource.update({ where: source, data: { enabled: false } });
+    try {
+      expect(
+        await runAsTenant({ spaceId, userId }, () =>
+          reader.prisma.goalInboxQuoteSnapshot.findUnique({ where: key(3n) }),
+        ),
+      ).toBeNull();
+      expect(
+        await asSystem(reader.prisma).goalInboxQuoteSnapshot.findUnique({ where: key(3n) }),
+      ).toMatchObject({ quoteSnapshotCiphertext });
+      await system.goalInbox.delete({ where: key(3n) });
+      expect(
+        await asSystem(reader.prisma).goalInboxQuoteSnapshot.findUnique({ where: key(3n) }),
+      ).toBeNull();
+    } finally {
+      await system.goalSource.update({ where: source, data: { enabled: true } });
+    }
   });
 
   it("registers the actual database column as never remote", async () => {
@@ -195,9 +241,8 @@ describePostgres("goal inbox quote snapshot storage", () => {
       () =>
         reader.prisma.$queryRaw<Array<{ column_name: string }>>`
         SELECT column_name FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'goal_inbox'
-          AND column_name = 'quoteSnapshotCiphertext' AND data_type = 'text'
-          AND is_nullable = 'YES' AND column_default IS NULL
+        WHERE table_schema = 'public' AND table_name = 'goal_inbox_quote_snapshots'
+          AND column_name = 'quoteSnapshotCiphertext' AND data_type = 'text' AND is_nullable = 'NO'
       `,
     );
     const registry = JSON.parse(
@@ -206,6 +251,6 @@ describePostgres("goal inbox quote snapshot storage", () => {
         "utf8",
       ),
     );
-    expect(registry.neverRemote).toContain(`goal_inbox.${column_name}`);
+    expect(registry.neverRemote).toContain(`goal_inbox_quote_snapshots.${column_name}`);
   });
 });
