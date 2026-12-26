@@ -449,6 +449,40 @@ describe("observeGoalRuntime", () => {
     expect(JSON.stringify(events.events)).not.toContain(MARKER);
   });
 
+  it("keeps a context enriched after the module loaded off its lines", async () => {
+    vi.resetModules();
+    const fresh = await import("@rakazo/logging");
+    const events = fresh.createTestSink();
+    fresh.installLogger(fresh.createLogger({ service: "test", sinks: [events] }));
+    let loaded: typeof import("./metrics.js") | undefined;
+    await fresh.getLogger().withContext({}, async () => {
+      loaded = await import("./metrics.js");
+      // The context the module saw at load is still the caller's to enrich afterwards.
+      fresh.enrichLogContext({ "goal.title": MARKER, [`token.${MARKER}`]: "x" });
+    });
+
+    loaded?.observeGoalRuntime("claim", 1, "granted");
+    loaded?.observeGoalRuntime("claim", -1, "granted");
+    expect(events.events).toHaveLength(2);
+    expect(Object.keys(events.events[0] ?? {}).sort()).toEqual([
+      "level",
+      "message",
+      "outcome",
+      "service.name",
+      "stage",
+      "timestamp",
+      "version",
+    ]);
+    expect(Object.keys(events.events[1] ?? {}).sort()).toEqual([
+      "field",
+      "level",
+      "message",
+      "service.name",
+      "timestamp",
+    ]);
+    expect(JSON.stringify(events.events)).not.toContain(MARKER);
+  });
+
   it("takes no scope from a context that holds only a symbol key", async () => {
     vi.resetModules();
     const fresh = await import("@rakazo/logging");

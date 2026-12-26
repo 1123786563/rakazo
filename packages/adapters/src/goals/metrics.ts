@@ -1,6 +1,6 @@
 import { AsyncResource } from "node:async_hooks";
 import type { LogBindings } from "@rakazo/logging";
-import { getLogContext, getLogger } from "@rakazo/logging";
+import { getLogContext, getLogger, runWithLogContext } from "@rakazo/logging";
 
 /**
  * Where in a delegated goal run an outcome became known: a fresh claim, a takeover of an expired
@@ -61,14 +61,20 @@ function isVersion(value: unknown): value is number {
  * The scope a line is written in. The logger merges the context of the scope it runs in into
  * every line, and blanking the caller's values to undefined is not enough: the logger's redaction
  * keeps a key whose name is built like a secret (`token.*`, `authorization`) as "[Redacted]",
- * name and all. A resource made where no request context runs holds no context at all, so a line
- * written in its scope carries none of the caller's: no goal title, address, token, error body or
- * key name. The installed logger's own bindings are the host's configuration and stay.
+ * name and all. A resource made under a context that is empty and only this scope holds carries
+ * no caller context at all, so a line written in its scope has none of the caller's: no goal
+ * title, address, token, error body or key name. The installed logger's own bindings are the
+ * host's configuration and stay.
  */
 function scopeWithoutContext(): AsyncResource | undefined {
-  return Reflect.ownKeys(getLogContext()).length === 0
-    ? new AsyncResource("goal.runtime")
-    : undefined;
+  try {
+    if (Reflect.ownKeys(getLogContext()).length !== 0) return undefined;
+    // The empty context may still be the caller's own object, which the caller can fill later;
+    // the context laid over it here is a new object that only this scope holds.
+    return runWithLogContext({}, () => new AsyncResource("goal.runtime"));
+  } catch {
+    return undefined;
+  }
 }
 
 let outlet = scopeWithoutContext();
@@ -80,9 +86,9 @@ let outlet = scopeWithoutContext();
  * reaches the caller's work; the count has already been kept.
  */
 function write(level: "info" | "warn", message: string, labels: LogBindings): void {
-  outlet ??= scopeWithoutContext();
-  if (!outlet) return;
   try {
+    outlet ??= scopeWithoutContext();
+    if (!outlet) return;
     outlet.runInAsyncScope(() => getLogger()[level](message, labels));
   } catch {
     // The observation is counted either way; a logging failure is not the caller's failure.
