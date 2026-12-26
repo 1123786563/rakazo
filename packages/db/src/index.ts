@@ -66,6 +66,7 @@ export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "
 export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
 export { advanceCursorIn } from "./goals/cursor.js";
+export { createGoalDb } from "./goals/index.js";
 export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
 export { lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
 export type {
@@ -77,6 +78,8 @@ export type {
   SourceEnvelope,
 } from "./goals/receive.js";
 export { receiveIn } from "./goals/receive.js";
+export { purgeGoalIn } from "./goals/retention.js";
+export type { GoalRetainedRefs, GoalRetentionPolicy } from "./goals/retention.js";
 export * from "./goals/scope.js";
 export { currentGoalMembership, goalChangesTopic } from "./goals/signal.js";
 export * from "./history/content-export.js";
