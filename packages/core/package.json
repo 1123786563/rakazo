@@ -360,6 +360,11 @@
       "development": "./src/node/goal-event-key.ts",
       "default": "./src/node/goal-event-key.ts"
     },
+    "./node/goal-action-key": {
+      "types": "./src/node/goal-action-key.ts",
+      "development": "./src/node/goal-action-key.ts",
+      "default": "./src/node/goal-action-key.ts"
+    },
     "./node/screen-proxy-response": {
       "types": "./src/node/screen-proxy-response.ts",
       "development": "./src/node/screen-proxy-response.ts",
