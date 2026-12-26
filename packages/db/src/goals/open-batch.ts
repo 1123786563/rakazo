@@ -144,8 +144,9 @@ export async function lockGoalForWork(
  *
  * Under the goal row the call reads the goal again and answers `noWork`, writing nothing, when
  * the caller names another generation, a batch is open, the goal is not idle, the Space takes no
- * work, or the member, chat or bot the goal is bound to is gone. Otherwise the events that may
- * run are the inbox's `ready` and `gap` rows of the goal's live bindings: a source that is off or
+ * work, or the member, chat or bot the goal is bound to is gone. A goal that is gone by then is
+ * not found. Otherwise the events that may run are the inbox's `ready` and `gap` rows of the
+ * goal's live bindings: a source that is off or
  * was bound again neither runs nor blocks. `selectBatch` picks from them, for the generation
  * named, in arrival order, stopping a source at its gap, within `BATCH_EVENT_LIMIT`. Nothing
  * picked is `noWork` as well; otherwise the Task, the Run, the batch and the binding of exactly

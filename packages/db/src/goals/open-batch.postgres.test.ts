@@ -786,6 +786,34 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     expect(state.goal.phase).toBe("idle");
   });
 
+  it("refuses a goal that was deleted while the call waited for its row", async () => {
+    const ada = await member("deleted");
+    const { id: goalId } = await addGoal(ada, "deleted");
+    await addSource(goalId);
+    await stored(goalId, [{ seq: 1n, sourceId: "feed" }]);
+    const deleter = await barrierClient("the goal row");
+    try {
+      await deleter.query("BEGIN");
+      await deleter.query('DELETE FROM "goals" WHERE "id" = $1', [goalId]);
+      const { rows: own } = await deleter.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const opening = track(open(goalId));
+      await waitForBlockedOn(own[0]!.pid, "the batch");
+      await deleter.query("COMMIT");
+      // The goal was there when its member and chat were taken, and is gone under its row.
+      await expect(opening).rejects.toBeInstanceOf(IsolationError);
+    } finally {
+      await deleter.query("ROLLBACK").catch(() => undefined);
+      deleter.release();
+    }
+    expect(await system.goal.count({ where: { id: goalId } })).toBe(0);
+    expect(
+      await runAsSystem(reason, async () => ({
+        tasks: await reader.prisma.task.count({ where: { threadId: ada.threadId } }),
+        runs: await reader.prisma.run.count({ where: { threadId: ada.threadId } }),
+      })),
+    ).toEqual({ tasks: 0, runs: 0 });
+  });
+
   it("leaves nothing behind when the caller's transaction fails after the batch is written", async () => {
     const ada = await member("rollback");
     const { id: goalId } = await addGoal(ada, "rollback");
