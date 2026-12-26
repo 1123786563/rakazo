@@ -228,6 +228,20 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
   const now = () => CLOCK_START;
   const { ingest } = createPageIngest(asSystem(receiver.prisma), jobs, PROTECTION, now);
   const late = () => ingest(pageOf("feed", eventOf("9")));
+  const claimRun = async (goalId: string, runId: string, holder: string, leaseFence: number) => {
+    await system.$transaction(async (tx) => {
+      await tx.run.update({
+        where: { id: runId },
+        data: {
+          status: "running",
+          leaseOwner: holder,
+          leaseFence,
+          leaseExpiresAt: new Date(Date.now() + 300_000),
+        },
+      });
+      await tx.goal.update({ where: { id: goalId }, data: { phase: "running" } });
+    });
+  };
   const begin = async (name: string) => {
     const { goalId, owner } = await target(name);
     await ingest(pageOf("feed", eventOf("8")));
@@ -235,18 +249,7 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       where: { goalId, state: "open" },
     });
     if (!runId) throw new Error("Missing first run");
-    await system.$transaction(async (tx) => {
-      await tx.run.update({
-        where: { id: runId },
-        data: {
-          status: "running",
-          leaseOwner: "worker",
-          leaseFence: 4,
-          leaseExpiresAt: new Date(Date.now() + 300000),
-        },
-      });
-      await tx.goal.update({ where: { id: goalId }, data: { phase: "running" } });
-    });
+    await claimRun(goalId, runId, "worker", 4);
     return {
       goalId,
       owner,
@@ -798,15 +801,7 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
     digest: "digest-next",
   };
   const finishSuccessor = async (first: First, batchId: string, runId: string) => {
-    await system.run.update({
-      where: { id: runId },
-      data: {
-        status: "running",
-        leaseOwner: first.holder,
-        leaseFence: first.leaseFence,
-        leaseExpiresAt: new Date(Date.now() + 300000),
-      },
-    });
+    await claimRun(first.goalId, runId, first.holder, first.leaseFence);
     return finishDelivery({ ...first, batchId, runId }, inboxRequest(first), {
       receipt: successorReceipt,
     });
