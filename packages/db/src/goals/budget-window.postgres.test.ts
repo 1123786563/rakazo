@@ -595,6 +595,55 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
       }
     });
 
+    it("fails a REPEATABLE READ or SERIALIZABLE waiter whose Space was paused or deleting when it got the lock", async () => {
+      for (const [name, column, isolation] of [
+        ["rr-paused-space", "pausedAt", REPEATABLE_READ],
+        ["rr-deleting-space", "deletingAt", REPEATABLE_READ],
+        ["serializable-paused-space", "pausedAt", SERIALIZABLE],
+        ["serializable-deleting-space", "deletingAt", SERIALIZABLE],
+      ] as const) {
+        const goalId = await addGoal(name);
+        try {
+          const outcome = await whileHeld(
+            async (tx) => {
+              await tx.$queryRaw`
+                SELECT pg_advisory_xact_lock(hashtextextended(${home.spaceId}, 0))::text AS "lock"
+              `;
+              await tx.$executeRawUnsafe(
+                `UPDATE "spaces" SET "${column}" = now() WHERE "id" = $1`,
+                home.spaceId,
+              );
+              return pidOf(tx);
+            },
+            async (holderPid) => {
+              let waiterPid = 0;
+              const pending = settled(
+                system.$transaction(
+                  async (tx) => {
+                    waiterPid = await pidOf(tx);
+                    return openBudgetWindowIn(tx, goalId, interval(JAN_1, JAN_10), USD);
+                  },
+                  { isolationLevel: isolation.isolationLevel, ...LONG },
+                ),
+              );
+              expect(await blockedOn(holderPid, `the ${name} waiter on the Space lock`)).toBe(
+                waiterPid,
+              );
+              return { later: pending };
+            },
+          );
+          const reason = refusal(outcome);
+          expect(isSerializationFailure(reason), `${name}: ${String(reason)}`).toBe(true);
+          expect(await stored(goalId)).toEqual([]);
+        } finally {
+          await system.$executeRawUnsafe(
+            `UPDATE "spaces" SET "${column}" = NULL WHERE "id" = $1`,
+            home.spaceId,
+          );
+        }
+      }
+    });
+
     it("waits for the Space deletion lock with the wallet still free, then opens the window", async () => {
       const goalId = await addGoal("space-before-wallet");
       const outcome = await whileHeld(

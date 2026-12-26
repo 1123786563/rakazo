@@ -153,6 +153,16 @@ export async function openBudgetWindowIn(
       if (space?.deletingAt) throw new SpaceDeletionInProgressError();
       throw new SpacePausedError();
     }
+    // spaceTakesWork reads the Space in a fresh statement, which READ COMMITTED gives. Under
+    // REPEATABLE READ or SERIALIZABLE a transaction that waited on the Space's lock still reads
+    // its old snapshot there: the row lock finds the committed pause or deletion instead, as a
+    // serialization error on that older snapshot, so no window opens against a paused Space.
+    const [open] = await tx.$queryRaw<Array<{ deletingAt: Date | null; pausedAt: Date | null }>>`
+      SELECT "deletingAt", "pausedAt" FROM "spaces" WHERE "id" = ${placed.spaceId} FOR SHARE
+    `;
+    if (!open) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
+    if (open.deletingAt) throw new SpaceDeletionInProgressError();
+    if (open.pausedAt) throw new SpacePausedError();
     await tx.$queryRaw`
       SELECT "organizationId" FROM "model_credit_accounts"
       WHERE "organizationId" = ${placed.organizationId} FOR UPDATE
