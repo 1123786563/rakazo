@@ -1210,6 +1210,10 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
         ["page of another source", pageOf("p2", eventOf("9"))],
         ["empty page", pageOf("p1")],
         ["mixed stream modes", pageOf("p1", eventOf("9"), appended)],
+        [
+          "delta and snapshot events in one page",
+          pageOf("p1", eventOf("9"), eventOf("10", "snapshot")),
+        ],
         ["unknown stream mode", pageOf("p1", unknownMode)],
         [
           "event with an unreadable receipt time",
