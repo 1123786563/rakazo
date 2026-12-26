@@ -313,6 +313,71 @@ describe("buildApprovalPreview", () => {
     expect(() => buildApprovalPreview(frozen({ args: cyclic }))).toThrow(TypeError);
   });
 
+  it("refuses a request whose shown fields are read through accessors", () => {
+    let reads = 0;
+    const destination = {
+      label: "甲组",
+      get id() {
+        reads += 1;
+        return reads === 1 ? "group1" : "group2";
+      },
+    };
+
+    expect(() => buildApprovalPreview(frozen({ destination }))).toThrow(TypeError);
+    expect(reads).toBe(0);
+  });
+
+  it("refuses a request that hides a field the digest would not cover", () => {
+    const args: Record<string, unknown> = { visible: "ok" };
+    Object.defineProperty(args, "credential", { value: "test-only-hidden", enumerable: false });
+    const destination: Record<string, unknown> = { label: "甲组" };
+    Object.defineProperty(destination, "id", { value: "group1", enumerable: false });
+
+    expect(() => buildApprovalPreview(frozen({ args }))).toThrow(TypeError);
+    expect(() => buildApprovalPreview(frozen({ destination }))).toThrow(TypeError);
+  });
+
+  it("refuses values a digest of stored JSON could not carry", () => {
+    class Box {
+      readonly id = "group1";
+    }
+    const sparse: unknown[] = new Array(2);
+    sparse[0] = "甲";
+    const list = Object.assign(["甲"], { name: "list" });
+    const invalid: Array<[string, unknown]> = [
+      ["undefined", { note: undefined }],
+      ["a bigint", { units: 10n }],
+      ["a symbol key", { [Symbol("key")]: "value" }],
+      ["a class instance", new Box()],
+      ["a sparse array", sparse],
+      ["a function", { run: () => true }],
+      ["an array with a name", list],
+    ];
+
+    for (const [name, extra] of invalid) {
+      expect.soft(() => buildApprovalPreview(frozen({ args: extra })), name).toThrow(TypeError);
+    }
+  });
+
+  it("takes the preview and its digest from one read of the request", () => {
+    let reads = 0;
+    const target = { id: "group1", label: "甲组" };
+    const shifting = new Proxy(target, {
+      get: (object, key, receiver) => {
+        reads += 1;
+        return key === "id" && reads > 1 ? "group2" : Reflect.get(object, key, receiver);
+      },
+    });
+
+    const { preview, previewDigest } = buildApprovalPreview(frozen({ destination: shifting }));
+
+    expect(preview.destination).toEqual({ id: "group1", label: "甲组" });
+    expect(previewDigest).toBe(`ap1:${goalActionRequestDigest(frozen())}`);
+    expect(previewDigest).not.toBe(
+      `ap1:${goalActionRequestDigest(frozen({ destination: { id: "group2", label: "甲组" } }))}`,
+    );
+  });
+
   it("freezes the request it read, nested arguments and the recipients included", () => {
     const request = {
       ...frozen(),

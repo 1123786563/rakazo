@@ -98,8 +98,51 @@ function freezeDeep(value: unknown, seen: WeakSet<object> = new WeakSet()): void
   Object.freeze(value);
 }
 
+const NOT_PLAIN = "An approval preview needs a frozen request of plain data";
+
 /**
- * Projects the fields a person checks from a frozen request, and freezes the whole request,
+ * A fresh plain copy of `value`, each property read once. Only what JSON carries is accepted:
+ * own enumerable data properties, plain objects, whole arrays and finite numbers. A getter or
+ * a hidden property could read otherwise than it digests, so each is refused.
+ */
+function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknown {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError(NOT_PLAIN);
+    return value;
+  }
+  if (typeof value !== "object") throw new TypeError(NOT_PLAIN);
+  const array = Array.isArray(value);
+  const prototype = Object.getPrototypeOf(value);
+  if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null)
+    throw new TypeError(NOT_PLAIN);
+  if (ancestors.has(value)) throw new TypeError(NOT_PLAIN);
+  ancestors.add(value);
+  try {
+    const keys = Object.keys(value);
+    // An array always owns a hidden `length`; it is the only property allowed to stay hidden.
+    const hidden = Object.getOwnPropertyNames(value).length - keys.length;
+    if (
+      Object.getOwnPropertySymbols(value).length !== 0 ||
+      hidden !== (array ? 1 : 0) ||
+      (array && (keys.length !== value.length || keys.some((key, index) => key !== `${index}`)))
+    )
+      throw new TypeError(NOT_PLAIN);
+    const copy: Record<string, unknown> = array ? [] : Object.create(null);
+    for (const key of keys) {
+      const property = Object.getOwnPropertyDescriptor(value, key);
+      if (property === undefined || !("value" in property)) throw new TypeError(NOT_PLAIN);
+      copy[key] = plainCopyOf(property.value, ancestors);
+    }
+    return copy;
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+/**
+ * Projects the fields a person checks from a frozen request. The preview and its digest come
+ * from one read of the request, so they can never disagree. The request itself is frozen next,
  * nested arguments included, so nothing the preview was read from can change afterwards.
  *
  * The digest is the one D14 records for the whole frozen request, after the preview tag, so
@@ -111,8 +154,10 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   previewDigest: string;
 } {
   const request = object(frozenRequest, "a frozen request");
-  const destination = object(request.destination, "a destination");
-  const { reversible } = request;
+  const read = plainCopyOf(request) as Record<string, unknown>;
+  freezeDeep(request);
+  const destination = object(read.destination, "a destination");
+  const { reversible } = read;
   if (typeof reversible !== "boolean") {
     throw new TypeError("An approval preview needs to know whether the action is reversible");
   }
@@ -121,16 +166,15 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
       id: text(destination.id, "a destination id"),
       label: text(destination.label, "a destination name"),
     }),
-    impact: impactOf(request.recipients),
-    artifact: Object.freeze(artifactOf(request.artifact)),
+    impact: impactOf(read.recipients),
+    artifact: Object.freeze(artifactOf(read.artifact)),
     amount: Object.freeze({
-      micros: text(request.amountMicros, "a price in whole micro-units", /^(0|[1-9]\d*)$/),
-      currency: text(request.currency, "a currency code", /^[A-Z]{3}$/),
+      micros: text(read.amountMicros, "a price in whole micro-units", /^(0|[1-9]\d*)$/),
+      currency: text(read.currency, "a currency code", /^[A-Z]{3}$/),
     }),
-    expiresAt: deadlineOf(request.expiresAt),
+    expiresAt: deadlineOf(read.expiresAt),
     reversible,
   });
-  freezeDeep(request);
-  const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(request)}`;
+  const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(read)}`;
   return Object.freeze({ preview, previewDigest });
 }
