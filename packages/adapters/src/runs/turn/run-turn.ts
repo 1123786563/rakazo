@@ -15,7 +15,7 @@ import type { RunContext } from "../assembly/run-context.js";
 import { saveTurnForHandback } from "../assembly/run-context.js";
 import { publishMessage } from "../assembly/run-messages.js";
 import { isExactNoResponse } from "../assembly/silent-reply.js";
-import { requeueComputerRun, requeueInterruptedRun } from "../lifecycle/run-lifecycle.js";
+import { handBackRunBetweenSteps, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
 import { subagentMarksUnread } from "../lifecycle/run-notifications.js";
 import {
   canPublishDurableNarration,
@@ -491,7 +491,7 @@ async function handBackBetweenSteps(
   checkpoint: string,
   retryAt?: number,
 ): Promise<boolean> {
-  const { deps, runId, workerId, fence } = ctx;
+  const { deps, workerId, fence } = ctx;
   const ended = await bestEffort(
     "run.hand_back",
     (async () => {
@@ -503,13 +503,14 @@ async function handBackBetweenSteps(
       const inherited = draining ? ctx.computer.checkpoint.pendingTarget() : undefined;
       const target = draining ? await handbackSaveTarget(ctx) : undefined;
       await saveTurnForHandback(ctx, checkpoint, snapshotReply(ctx.state.reply), target);
-      ctx.state.lease.handedBack = await requeueInterruptedRun(
+      ctx.state.lease.handedBack = await handBackRunBetweenSteps(
         deps,
-        runId,
+        ctx.run,
         workerId,
         fence,
         retryAt ? new Date(retryAt) : undefined,
         retryAt ? { threadId: ctx.thread.id, bot: ctx.bot } : undefined,
+        ctx.settleRunningHelpers,
       );
       if (target && ctx.state.lease.handedBack)
         getLogger().info("computer.checkpoint_handed_off", {
