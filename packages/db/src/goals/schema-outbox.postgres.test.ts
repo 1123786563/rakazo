@@ -232,14 +232,16 @@ describePostgres("goal outbox (PostgreSQL)", () => {
     return id;
   };
   // A real action of a batch: written pending on its own card, then approved on it.
-  const addAction = async (goalId: string, actionId: string, batchId: string) => {
+  const addAction = async (goalId: string, actionId: string, batchId: string, approve = true) => {
     await system.$executeRaw`INSERT INTO "goal_actions"
       ("goalId", "actionId", "batchId", "requestHash", "intentRef", "grantEpoch",
        "connectionVersion", "expiresAt", "waitMessageId", "state")
       VALUES (${goalId}, ${actionId}, ${batchId}, ${`hash-${actionId}`}, ${`preview-${actionId}`},
         1, 3, ${EXPIRES}, ${card(goalId, actionId)}, 'pending')`;
-    await system.$executeRaw`UPDATE "goal_actions" SET "state" = 'approved'
-      WHERE "goalId" = ${goalId} AND "actionId" = ${actionId}`;
+    if (approve) {
+      await system.$executeRaw`UPDATE "goal_actions" SET "state" = 'approved'
+        WHERE "goalId" = ${goalId} AND "actionId" = ${actionId}`;
+    }
     return actionId;
   };
 
@@ -447,6 +449,11 @@ describePostgres("goal outbox (PostgreSQL)", () => {
     );
     expect(granted.length).toBeGreaterThan(0);
     expect(new Set(granted)).toEqual(new Set(["goal_outbox"]));
+    // One grant, on the new table: the migration creates no view or other object to read around
+    // row security, and grants nothing on the schema itself.
+    expect(code.match(/\bGRANT\b/gi)).toHaveLength(1);
+    expect(code).not.toMatch(/\bGRANT\s+[^;]*\bON\s+SCHEMA\b/i);
+    expect(code).not.toMatch(/\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:VIEW|TYPE|SCHEMA|SEQUENCE)\b/i);
     // The one trigger stands on the new table, bound to the one function the migration creates.
     const triggered = tablesAfter(
       new RegExp(String.raw`\bCREATE\s+TRIGGER\s+\S+\s+[\s\S]*?\bON\s+${target}`, "gi"),
@@ -939,6 +946,21 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       );
     }
     expect(await byKey(chatCopy)).toEqual([chatCopy]);
+
+    // What a valid action means at the table: the action exists and belongs to the goal.
+    // Whether it was approved is the writer's check (TASK-0083 stageDeliveryIn), so a send
+    // citing a pending action of its own goal is a row the key accepts; a notice on another
+    // channel names no action at all.
+    const waiting = await addAction(first, "a9", firstBatch, false);
+    const pendingSend = delivery(to(first, "report@3", ROOM, EXTERNAL), { actionId: waiting });
+    await insertRow(system, pendingSend);
+    expect(await byKey(pendingSend)).toEqual([pendingSend]);
+    const notice = delivery(to(first, "notice@1", ada.userId, "inbox"), {
+      state: "deferred",
+      notBefore: LATER,
+    });
+    await insertRow(system, notice);
+    expect(await byKey(notice)).toEqual([notice]);
   });
 
   it("keeps the destination, the action and the content a delivery was staged with, and lets only its outcome move", async () => {
@@ -1226,6 +1248,16 @@ describePostgres("goal outbox (PostgreSQL)", () => {
     await expect(runAsTenant(as(bea), () => insertRow(prisma, staged))).rejects.toSatisfy(
       rawRefused("42501", /row-level security/),
     );
+    // An upsert is refused the same way: the write is judged before any conflict is resolved.
+    const [stagedSql, stagedParams] = insertion(staged);
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.$executeRawUnsafe(
+          `${stagedSql} ON CONFLICT ("goalId", "deliveryKey", "recipientKey", "channel") DO UPDATE SET "state" = 'failed'`,
+          ...stagedParams,
+        ),
+      ),
+    ).rejects.toSatisfy(rawRefused("42501", /row-level security/));
     // Her session's update and delete reach no row, so the deliveries stay as staged.
     for (const write of [
       () =>
@@ -1241,6 +1273,14 @@ describePostgres("goal outbox (PostgreSQL)", () => {
         ),
     ]) {
       await expect(write()).resolves.toBe(0);
+    }
+    // Without any context, an update or a delete straight from the runtime login reaches no row
+    // either: no policy shows it one.
+    for (const statement of [
+      `UPDATE "goal_outbox" SET "state" = 'cancelled' WHERE "goalId" = $1`,
+      `DELETE FROM "goal_outbox" WHERE "goalId" = $1`,
+    ]) {
+      await expect(prisma.$executeRawUnsafe(statement, ownGoal)).resolves.toBe(0);
     }
     expect(await stored(ownGoal)).toEqual([ownChat, ownCopy]);
   });
