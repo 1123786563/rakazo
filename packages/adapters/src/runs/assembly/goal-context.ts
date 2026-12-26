@@ -1,3 +1,5 @@
+import type { GoalFact, GoalFactReference } from "../../memory/goal-memory.js";
+
 /** One step of a goal batch, in the order the batch lists it. */
 export type GoalStep = string | number;
 
@@ -53,7 +55,72 @@ export type GoalContext =
       readonly wait: { readonly step: GoalStep; readonly ref: string };
     };
 
+type PendingAction = { readonly ref: string; readonly digest: string; readonly recipient: string };
+
+type GoalContextPending = {
+  readonly instructions: string;
+  readonly batch: GoalContextBatch;
+  readonly receipts: readonly GoalCheckpointReceipt[];
+  readonly actions: readonly PendingAction[];
+};
+
+type ContextNote = {
+  readonly kind: "fact" | "candidates";
+  readonly source: GoalFactReference;
+  readonly text?: string;
+};
+
+type GoalContextWithMemory =
+  | {
+      readonly prefix: string;
+      readonly variable: {
+        readonly instructions: string;
+        readonly pending: readonly GoalStep[];
+        readonly checkpoints: readonly GoalContextCheckpoint[];
+        readonly pendingActions: readonly PendingAction[];
+        readonly inputs: readonly GoalContextInput[];
+        readonly notes: readonly ContextNote[];
+      };
+      readonly bytes: number;
+    }
+  | { readonly wait: { readonly reason: "byte_limit"; readonly refs: readonly string[] } }
+  | Extract<GoalContext, { wait: unknown }>;
+
 export function assembleGoalContext(
+  instructions: string,
+  batch: GoalContextBatch,
+  receipts: readonly GoalCheckpointReceipt[],
+  byteLimit: number,
+): GoalContext;
+export function assembleGoalContext(
+  staticRules: string,
+  facts: readonly GoalFact[],
+  pending: GoalContextPending,
+  byteLimit: number,
+): GoalContextWithMemory;
+export function assembleGoalContext(
+  instructionsOrRules: string,
+  batchOrFacts: GoalContextBatch | readonly GoalFact[],
+  receiptsOrPending: readonly GoalCheckpointReceipt[] | GoalContextPending,
+  byteLimit: number,
+): GoalContext | GoalContextWithMemory {
+  if ("actions" in receiptsOrPending) {
+    return assembleMemoryContext(
+      instructionsOrRules,
+      batchOrFacts as readonly GoalFact[],
+      receiptsOrPending,
+      byteLimit,
+    );
+  }
+  return assembleBatchContext(
+    instructionsOrRules,
+    batchOrFacts as GoalContextBatch,
+    receiptsOrPending,
+    byteLimit,
+  );
+}
+
+function assembleBatchContext(
   instructions: string,
   batch: GoalContextBatch,
   receipts: readonly GoalCheckpointReceipt[],
@@ -136,4 +203,57 @@ export function assembleGoalContext(
     omitted,
     bytes,
   };
+}
+
+function jsonBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+
+function assembleMemoryContext(
+  prefix: string,
+  facts: readonly GoalFact[],
+  { instructions, batch, receipts, actions }: GoalContextPending,
+  byteLimit: number,
+): GoalContextWithMemory {
+  const progress = assembleBatchContext(instructions, { steps: batch.steps }, receipts, 0);
+  if ("wait" in progress) return progress;
+
+  const inputs: GoalContextInput[] = [];
+  const notes: ContextNote[] = [];
+  const variable = {
+    instructions,
+    pending: progress.pending,
+    checkpoints: progress.checkpoints,
+    pendingActions: actions.map(({ ref, digest, recipient }) => ({ ref, digest, recipient })),
+    inputs,
+    notes,
+  };
+  // Count the variable section as serialized JSON, including quotes, commas and UTF-8 bytes.
+  let bytes = Buffer.byteLength(prefix, "utf8") + jsonBytes(variable);
+  if (!(bytes <= byteLimit)) {
+    const refs = [...progress.checkpoints.map(({ ref }) => ref), ...actions.map(({ ref }) => ref)];
+    return { wait: { reason: "byte_limit", refs } };
+  }
+  function append<T>(list: T[], value: T): boolean {
+    const size = jsonBytes(value) + Number(list.length > 0);
+    if (bytes + size > byteLimit) return false;
+    list.push(value);
+    bytes += size;
+    return true;
+  }
+
+  const seen = new Set<string>();
+  for (const { ref, body } of batch.inputs ?? []) {
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    append(inputs, { ref, body });
+  }
+  for (const fact of facts) {
+    if (fact.kind === "unknown") continue;
+    for (const { document, revision, page, line } of fact.evidence) {
+      const citation = { kind: fact.kind, source: { document, revision, page } };
+      if (!append(notes, { ...citation, text: line })) append(notes, citation);
+    }
+  }
+  return { prefix, variable, bytes };
 }
