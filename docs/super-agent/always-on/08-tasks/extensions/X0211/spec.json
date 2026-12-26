@@ -1,0 +1,43 @@
+{
+  "number": 211,
+  "module": "database",
+  "id": "X0211",
+  "lane": "D",
+  "title": "按原尝试复核已领取动作的冻结绑定",
+  "stage": "G4",
+  "mechanism": "M07",
+  "journey": "J06",
+  "costs": [
+    10,
+    20,
+    25,
+    15,
+    5
+  ],
+  "deps": [
+    "X0203"
+  ],
+  "symbol": "ExternalEffect",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 2088,
+  "evidence": "approval",
+  "writes": [
+    "=packages/db/src/goals/approval-check.ts"
+  ],
+  "test": "packages/db/src/goals/claimed-goal-binding.postgres.test.ts",
+  "deliver": "从既有 approved-goal-binding 子路径公开狭窄的已领取原尝试核对。复用 X0203 原效果摘要、来源和连接的有序核验，不改变已批准入口的状态许可。",
+  "good": "当前 Goal、原批次、Run、动作与效果锁下，同一 sending/executing 尝试在来源、成员、连接、冻结摘要一致时可用于恢复核权。",
+  "bad": "错尝试、跨代、错主体、撤权、同代换绑、未批准状态或请求摘要变化均拒绝，零写入、零外发。",
+  "contract": "已领取原尝试的只读绑定核验，不发放第二份领取许可",
+  "input": {
+    "effectId": "synthetic-effect",
+    "attempt": "2",
+    "actionState": "sending",
+    "effectState": "executing"
+  },
+  "expected": "只读确认原尝试的批准绑定，原批准检查仍须 approved/approved。",
+  "method": "共享既有锁序与来源、连接比较，要求调用者持精确目标、批次、动作和效果锁。用真实 PostgreSQL 验证两状态组合不可混用，重放不改变账本或原记录。D29 在调用边界另外核实时路由、派发标记与锁后截止。",
+  "mutation": "隔离副本删除尝试比对或放宽原批准入口的状态约束，对应反例必须失败，恢复后复跑。",
+  "limit": "不修改包清单、领取、保护、账本、资格状态或已过审行为。只读绑定通过不等同于未派发证明或再次调用权限。",
+  "existingTest": false
+}
