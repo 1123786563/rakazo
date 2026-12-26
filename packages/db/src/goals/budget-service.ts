@@ -12,6 +12,8 @@ import {
 } from "../spaces/spaces.js";
 import type { BudgetWindowInterval } from "./budget-window.js";
 import { openBudgetWindowIn } from "./budget-window.js";
+import { lockGoalForWork } from "./open-batch.js";
+import { prepareQuoteSnapshotKeys, readQuoteSnapshotIn } from "./quote-snapshot-entry.js";
 import { ReservationConflictError, reserveIn } from "./reserve.js";
 import type { ReservationBinding } from "./settle.js";
 import { consumeReservationIn, settleIn, withLockedReservation } from "./settle.js";
@@ -20,6 +22,34 @@ export type GoalBudgetCall = MeasuredUsageAttribution & { callId: string; runId:
 export type GoalBudgetRequest = GoalBudgetCall & {
   window: BudgetWindowInterval & { currency: string };
 };
+
+type HeldBudgetQuote = Parameters<typeof readQuoteSnapshotIn>[2] & {
+  memberId: string;
+  payloadHash: string;
+  stepKey: string;
+};
+
+function staleHold() {
+  return new ClientError("CONFLICT", "The goal model authority changed.", "stale");
+}
+
+async function prepareHeldBudgetCheck(db: PrismaClient, hold: HeldBudgetQuote) {
+  const keys = await prepareQuoteSnapshotKeys(db, hold.spaceId, "read");
+  return async (tx: Prisma.TransactionClient) => {
+    const goal = await runAsSystemInTransaction(tx, "read the held budget member", () =>
+      tx.goal.findUnique({ where: { id: hold.goalId }, select: { membershipId: true } }),
+    );
+    if (goal?.membershipId !== hold.memberId) throw staleHold();
+    // This reacquires the anchor and checks the database clock after locking the claim and source.
+    const quote = await readQuoteSnapshotIn(keys, tx, hold);
+    if (
+      quote.kind !== "quote" ||
+      quote.payloadHash !== hold.payloadHash ||
+      quote.stepKey !== hold.stepKey
+    )
+      throw staleHold();
+  };
+}
 
 function notFound() {
   return new ClientError("NOT_FOUND", "Goal budget not found.", "not_found");
@@ -117,8 +147,9 @@ export function createGoalBudgetService(db: PrismaClient) {
     withTransactionRetry(() => db.$transaction(work, { timeout: 20_000 }));
 
   return {
-    reserve(input: GoalBudgetRequest) {
-      return transaction(async (tx) => {
+    async reserve(input: GoalBudgetRequest, hold?: HeldBudgetQuote) {
+      const assertHeld = hold && (await prepareHeldBudgetCheck(db, hold));
+      const reserveCallIn = async (tx: Prisma.TransactionClient) => {
         const {
           goalId,
           callId,
@@ -241,10 +272,40 @@ export function createGoalBudgetService(db: PrismaClient) {
             committed: true as const,
           },
         };
+      };
+      return transaction(async (tx) => {
+        if (
+          hold &&
+          (hold.goalId !== input.goalId ||
+            hold.runId !== input.runId ||
+            hold.spaceId !== input.spaceId ||
+            hold.userId !== input.userId ||
+            !(await lockGoalForWork(tx, hold.goalId)))
+        )
+          throw staleHold();
+        const result = await reserveCallIn(tx);
+        if (assertHeld) await assertHeld(tx);
+        return result;
       });
     },
-    consume(binding: ReservationBinding) {
-      return transaction((tx) => consumeReservationIn(tx, binding));
+    async consume(binding: ReservationBinding, hold?: HeldBudgetQuote) {
+      if (!hold) return transaction((tx) => consumeReservationIn(tx, binding));
+      const assertHeld = await prepareHeldBudgetCheck(db, hold);
+      return transaction(async (tx) => {
+        if (binding.goalId !== hold.goalId || !(await lockGoalForWork(tx, hold.goalId)))
+          throw staleHold();
+        if (!(await consumeReservationIn(tx, binding))) return false;
+        const usage = await tx.usageRecord.findUnique({ where: { callId: binding.callId } });
+        if (
+          usage?.runId !== hold.runId ||
+          usage.spaceId !== hold.spaceId ||
+          usage.userId !== hold.userId
+        )
+          throw staleHold();
+        // The tentative update has acquired the budget locks. Failure rolls back consumption.
+        await assertHeld(tx);
+        return true;
+      });
     },
     markUnknown(input: GoalBudgetCall) {
       return transaction((tx) => withOriginalCall(tx, input, () => settleIn(tx, input.callId)));
