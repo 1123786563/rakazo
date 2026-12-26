@@ -9,6 +9,8 @@ import {
 } from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
+import type { GoalAnswerSubmit } from "../goals/answer.js";
+import { createGoalAnswer } from "../goals/answer.js";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler } from "../goals/create.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
@@ -19,6 +21,7 @@ export interface GoalTrial {
   readonly required: number;
   readonly producers: readonly GoalCapability[];
   readonly consumers: readonly GoalCapability[];
+  readonly answer?: GoalAnswerSubmit;
 }
 
 function phaseOf(phase: string): GoalView["phase"] {
@@ -85,6 +88,8 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
   const goals = createGoalDb(deps.prisma).goals;
   const reads = createGoalReads(goalReadPorts(deps.prisma));
   const controls = createGoalControls(goals);
+  const submitAnswer = deps.goalTrial?.answer;
+  const answer = submitAnswer && createGoalAnswer({ submit: submitAnswer });
   function allowed(spaceId: string) {
     const trial = deps.goalTrial;
     return (
@@ -102,6 +107,13 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
   }
   return {
     goals: {
+      answer: authed.goals.answer.handler(({ context: { actor }, input }) => {
+        if (!answer) throw new ClientError("NOT_FOUND", "Goal answers are not available.");
+        if (deps.goalTrial?.spaceId !== actor.spaceId) {
+          throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
+        }
+        return answer(actor, input);
+      }),
       create: authed.goals.create.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
         const goal = await createGoalHandler(
