@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { GoalJobPayload } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { deferred, flush } from "@rakazo/core/test-async";
@@ -498,8 +498,8 @@ describePostgres("follow-up timers (PostgreSQL)", () => {
     });
 
   /** A goal of Ada's with one one-off source and no timer yet. */
-  async function newSource(name: string, sourceId = "once") {
-    const goal = goalId(name);
+  async function newSource(name: string, sourceId = "once", id?: string) {
+    const goal = id ?? goalId(name);
     await system.goal.create({
       data: {
         id: goal,
@@ -1788,4 +1788,255 @@ describePostgres("follow-up timers (PostgreSQL)", () => {
     expect(await rowsByKey(gen2)).toEqual([]);
     expect(await queueCounts()).toBe(before + 1);
   });
+
+  async function prepareWake(name: string, mode = "delta", sourceId = "once", id?: string) {
+    const { goal, timerId } = await newSource(name, sourceId, id);
+    const ref = { goalId: goal, timerId };
+    await system.goal.update({ where: { id: goal }, data: { generation: 7n } });
+    await system.goalSource.update({
+      where: { goalId_sourceId: { goalId: goal, sourceId: timerId } },
+      data: { mode, epoch: 4n },
+    });
+    const takeover = goalJobKey({ stage: "attempt", workId: goal, generation: "7" });
+    keys.add(takeover.key);
+    const key = timerKey(goal, timerId, "3");
+    const due = await system.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
+      for (const version of ["0", "1", "2"]) {
+        await timers.armFollowUpIn(tx, timerOf(goal, timerId), version, row!.at);
+      }
+      return row!.at;
+    });
+    return { goal, ref, due, key, takeover };
+  }
+
+  const inboxOf = (goalId: string) => observed.goalInbox.findMany({ where: { goalId } });
+
+  it("fireIn accepts one occurrence across competing sessions and transfers protection", async () => {
+    const { goal, ref, due, key, takeover } = await prepareWake("fire");
+    // Both sessions enter the same scheduled occurrence before either can commit.
+    const together = deferred();
+    const sessions = new Set<number>();
+    const compete = () =>
+      system.$transaction(async (tx) => {
+        sessions.add(await transactionPid(tx));
+        if (sessions.size === 2) together.resolve();
+        await together.promise;
+        return timers.fireIn(tx, ref, "3", due);
+      }, TX_OPTIONS);
+    const results = await Promise.all([compete(), compete()]);
+    expect(results.sort()).toEqual(["accepted", "stale"]);
+    expect(await storedTimers(goal)).toMatchObject([{ state: "fired", version: 3n, dueAt: due }]);
+    const inbox = await inboxOf(goal);
+    expect(inbox).toMatchObject([
+      {
+        seq: 1n,
+        epoch: 4n,
+        generation: 7n,
+        sourceId: ref.timerId,
+        kind: "timer",
+        eventKey: `timer:${ref.timerId}:3:${due.toISOString()}`,
+        state: "ready",
+        sourceVersion: 1n,
+        inputRef: null,
+      },
+    ]);
+    expect(inbox[0]!.receivedAt.getTime()).toBeGreaterThanOrEqual(due.getTime());
+    expect(await observed.goalSource.findMany({ where: { goalId: goal } })).toMatchObject([
+      { cursorVersion: 1n },
+    ]);
+    expect(await rowsByKey(key)).toEqual([]);
+    expect(await rowsByKey(takeover.key)).toMatchObject([
+      {
+        identifier: "goal.recover",
+        payload: takeover.payload,
+        runAt: new Date(inbox[0]!.receivedAt.getTime() + 330_000),
+      },
+    ]);
+  }, 20_000);
+
+  it("fireIn one second early restores a spent backup even with a fast local clock", async () => {
+    const { goal, ref, key } = await prepareWake("early");
+    await publisher.cancel(key);
+    clock = at("2099-01-01T00:00:00Z");
+    const { result, due } = await system.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<Array<{ dueAt: Date }>>`
+        UPDATE "goal_timers" SET "dueAt" = clock_timestamp() + interval '1 second'
+        WHERE "goalId" = ${goal} RETURNING "dueAt"`;
+      const due = row!.dueAt;
+      return { result: await timers.fireIn(tx, ref, "3", due), due };
+    });
+    expect(result).toBe("early");
+    expect(await inboxOf(goal)).toEqual([]);
+    expect(await stateOf(goal)).toMatchObject({
+      timers: [{ state: "armed", version: "3", dueAt: due.toISOString() }],
+      jobs: [{ key, runAt: backupRunAt(due) }],
+    });
+  });
+
+  it("fireIn refuses the old version at the same instant and a changed instant at the same version", async () => {
+    const { goal, ref, due } = await prepareWake("stale");
+    const before = await stateOf(goal);
+    for (const [version, scheduled] of [
+      ["2", due],
+      ["3", new Date(due.getTime() - 1)],
+    ] as const) {
+      expect(await system.$transaction((tx) => timers.fireIn(tx, ref, version, scheduled))).toBe(
+        "stale",
+      );
+    }
+    expect(await stateOf(goal)).toEqual(before);
+    expect(await inboxOf(goal)).toEqual([]);
+  });
+
+  it("fireIn leaves paused, stopped, expired, disabled and cancelled follow-ups alone", async () => {
+    for (const reason of ["paused", "stopped", "expired", "disabled", "cancelled"]) {
+      const { goal, ref, due } = await prepareWake(reason);
+      if (reason === "cancelled") {
+        await system.goalTimer.updateMany({
+          where: { goalId: goal },
+          data: { state: "cancelled" },
+        });
+      } else if (reason === "disabled") {
+        await system.goalSource.updateMany({ where: { goalId: goal }, data: { enabled: false } });
+      } else {
+        await system.goal.update({
+          where: { id: goal },
+          data: reason === "expired" ? { endsAt: new Date(due.getTime() - 1) } : { phase: reason },
+        });
+      }
+      const before = await stateOf(goal);
+      expect(await system.$transaction((tx) => timers.fireIn(tx, ref, "3", due))).toBe("stale");
+      expect(await stateOf(goal)).toEqual(before);
+      expect(await inboxOf(goal)).toEqual([]);
+    }
+  });
+
+  it("fireIn refuses a follow-up of a deactivated account or in a paused Space", async () => {
+    const owner = await prepareWake("deactivated");
+    await system.user.update({ where: { id: ada.userId }, data: { deactivatedAt: new Date() } });
+    try {
+      const before = await stateOf(owner.goal);
+      expect(await system.$transaction((tx) => timers.fireIn(tx, owner.ref, "3", owner.due))).toBe(
+        "stale",
+      );
+      expect(await stateOf(owner.goal)).toEqual(before);
+      expect(await inboxOf(owner.goal)).toEqual([]);
+    } finally {
+      await system.user.update({ where: { id: ada.userId }, data: { deactivatedAt: null } });
+    }
+    const paused = await prepareWake("space-paused");
+    await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
+    try {
+      const before = await stateOf(paused.goal);
+      expect(
+        await system.$transaction((tx) => timers.fireIn(tx, paused.ref, "3", paused.due)),
+      ).toBe("stale");
+      expect(await stateOf(paused.goal)).toEqual(before);
+      expect(await inboxOf(paused.goal)).toEqual([]);
+    } finally {
+      await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+    }
+  });
+
+  it("fireIn refuses a follow-up due at the deadline and one left unfired past it", async () => {
+    // `at`: the goal is still open and the follow-up is due exactly when it ends. `past`: the
+    // follow-up was due before the deadline, but its wake arrives after it.
+    for (const [name, shift, endsAfterDue] of [
+      ["deadline-at", "1 hour", 0],
+      ["deadline-past", "-1 hour", 30 * 60_000],
+    ] as const) {
+      const { goal, ref } = await prepareWake(name);
+      const due = await system.$transaction(async (tx) => {
+        const [row] = await tx.$queryRaw<Array<{ dueAt: Date }>>`
+          UPDATE "goal_timers" SET "dueAt" = clock_timestamp() + ${shift}::interval
+          WHERE "goalId" = ${goal} RETURNING "dueAt"`;
+        return row!.dueAt;
+      });
+      await system.goal.update({
+        where: { id: goal },
+        data: { endsAt: new Date(due.getTime() + endsAfterDue) },
+      });
+      const before = await stateOf(goal);
+      expect(await system.$transaction((tx) => timers.fireIn(tx, ref, "3", due))).toBe("stale");
+      expect(await stateOf(goal)).toEqual(before);
+      expect(await inboxOf(goal)).toEqual([]);
+    }
+  });
+
+  it("fireIn keys the inbox row by digest once the occurrence no longer fits its key", async () => {
+    // A job id of 192 characters leaves room for an occurrence only while the timer id is short;
+    // one character more and the inbox's 192-octet key is the occurrence's digest.
+    for (const [tag, length, keyed] of [
+      ["a", 159, "occurrence"],
+      ["b", 160, "digest"],
+    ] as const) {
+      const { goal, ref, due } = await prepareWake(
+        `long-${tag}`,
+        "delta",
+        "t".repeat(length),
+        `gt-long-${suffix.slice(0, 8)}-${tag}`,
+      );
+      expect(await system.$transaction((tx) => timers.fireIn(tx, ref, "3", due))).toBe("accepted");
+      const occurrence = `timer:${ref.timerId}:3:${due.toISOString()}`;
+      expect(occurrence.length).toBe(33 + length);
+      const eventKey =
+        keyed === "occurrence"
+          ? occurrence
+          : `timer-sha256:${createHash("sha256").update(occurrence).digest("hex")}`;
+      expect(await inboxOf(goal)).toMatchObject([{ state: "ready", eventKey }]);
+    }
+  });
+
+  it("fireIn rolls back the inbox, sequence, timer and both jobs together before retry", async () => {
+    const { goal, ref, due } = await prepareWake("retry", "append");
+    const before = await stateOf(goal);
+    let first: unknown;
+    await expect(
+      system.$transaction(async (tx) => {
+        first = await timers.fireIn(tx, ref, "3", due);
+        throw new Error("abort after fire");
+      }),
+    ).rejects.toThrow("abort after fire");
+    // The rolled-back call had accepted: what is gone was written, not never attempted.
+    expect(first).toBe("accepted");
+    expect(await stateOf(goal)).toEqual(before);
+    expect(await inboxOf(goal)).toEqual([]);
+    expect(await system.$transaction((tx) => timers.fireIn(tx, ref, "3", due))).toBe("accepted");
+    expect(await inboxOf(goal)).toMatchObject([{ seq: 1n, state: "ready", sourceVersion: null }]);
+  });
+
+  it("fireIn reads the database clock after waiting for the timer lock", async () => {
+    const { goal, ref } = await prepareWake("waiting");
+    const holder = await rawSession();
+    try {
+      await holder.client.query("BEGIN");
+      const { rows } = await holder.client.query<{ dueAt: Date }>(
+        `UPDATE "goal_timers" SET "dueAt" = clock_timestamp() + interval '1 second'
+         WHERE "goalId" = $1 RETURNING "dueAt"`,
+        [goal],
+      );
+      const due = rows[0]!.dueAt;
+      const pid = deferred<number>();
+      const pending = system.$transaction(async (tx) => {
+        pid.resolve(await transactionPid(tx));
+        return timers.fireIn(tx, ref, "3", due);
+      }, TX_OPTIONS);
+      const waiter = await pid.promise;
+      await Promise.race([waitBlockedBy(waiter, holder.pid), pending]);
+      await vi.waitFor(
+        async () => {
+          const result = await holder.client.query("SELECT clock_timestamp() >= $1 AS due", [due]);
+          expect(result.rows[0].due).toBe(true);
+        },
+        { timeout: 10_000 },
+      );
+      await holder.client.query("COMMIT");
+      expect(await pending).toBe("accepted");
+      expect(await inboxOf(goal)).toMatchObject([{ state: "ready" }]);
+    } finally {
+      await holder.client.query("ROLLBACK");
+      holder.client.release();
+    }
+  }, 20_000);
 });
