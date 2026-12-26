@@ -171,6 +171,8 @@ export type AgentContextStrategy = "current" | "retrieval" | "snapshots" | "cach
 export const DEFAULT_CONTEXT_STRATEGY: AgentContextStrategy = "retrieval";
 
 export interface AgentRunRequest {
+  /** Advisory text for the first prompt only, limited to tools actually offered by the runtime. */
+  routeTurn?: (tools: readonly string[], signal: AbortSignal) => Promise<string | undefined>;
   onResponseStage?: (
     stage:
       | "context_ready"

@@ -25,6 +25,7 @@ import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
 import { promptVersion } from "../assembly/prompt-version.js";
 import { snapshotReply } from "../assembly/reply-snapshot.js";
 import type { AssembledTurn } from "../assembly/run-assembly.js";
+import { isFreshChat } from "../assembly/run-assembly-records.js";
 import { handbackSaveTarget } from "../assembly/run-computer.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { markReadOutsideContent, saveTurnCheckpoint } from "../assembly/run-context.js";
@@ -55,6 +56,7 @@ import { claimRunSteering } from "./run-turn-images.js";
 import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-completion-audit.js";
 import { toolResultFingerprint } from "./tool-loop.js";
 import { keepToolStepResult } from "./tool-step-calls.js";
+import { turnRouter } from "./turn-routing.js";
 
 export async function runModelTurn(
   services: RunExecutorServices,
@@ -288,6 +290,18 @@ function modelTurnRequest(
         operationId: runId,
       });
     },
+    routeTurn:
+      !scripted &&
+      isFreshChat(hold) &&
+      ownerStartedRun &&
+      !turn.capabilities.voiceCall &&
+      !turnCheckpoint &&
+      !turn.records.modelLocked &&
+      !turn.records.conversationThread.groupId &&
+      currentTurnMessage?.id === run.sourceMessageId &&
+      sourceMessage?.role === "user"
+        ? turnRouter({ deps, context, secrets: runSecrets }, turnBlocks)
+        : undefined,
     prompt: turnData ? `${prompt}\n\n${turnData}` : prompt,
     ...(speakers &&
     (run.trigger === "user" || (run.trigger === "follow_up" && sourceMessage?.role === "user"))
@@ -357,6 +371,7 @@ function modelTurnRequest(
     loadTurnMedia:
       run.trigger === "user" &&
       ownerStartedRun &&
+      !turn.capabilities.voiceCall &&
       !turnCheckpoint &&
       !turn.records.conversationThread.groupId
         ? turnMediaLoader(deps, turnBlocks, context)

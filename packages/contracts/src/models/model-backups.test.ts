@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { expectLinearTime } from "../testing/timing.test-support.js";
 import {
   connectedBackupOptions,
+  connectedRoleOptions,
   connectionDisplayName,
   distinctModelLabels,
+  filterRoleConnectProviders,
   modelMenuLabels,
   modelRoleChoiceKey,
   moveBackupChoice,
@@ -100,6 +102,31 @@ const choices: ModelBackupChoice[] = [
 ];
 
 describe("connected backup model choices", () => {
+  it("only offers personal classifiers for routing, even with a mixed server catalog", () => {
+    const model: ModelCatalogEntry = {
+      provider: "gateway",
+      protocol: "decisions",
+      id: "selector",
+      label: "Selector",
+      billing: "",
+    };
+    const connection = { ...credentials[0]!, provider: model.provider, id: "personal" };
+    const rows = [
+      ...catalog,
+      model,
+      { ...model, provider: "without-key", managed: true },
+      { ...model, id: "credits", creditOfferingId: "funded" },
+    ];
+    const providers = [{ id: "gateway" }, { id: "openai-compatible" }, { id: "anthropic" }];
+    for (const role of ["intent", "toolRouting"] as const) {
+      expect(connectedRoleOptions(rows, [...credentials, connection], role)).toMatchObject([
+        { modelId: "selector", credentialId: "personal" },
+      ]);
+      expect(filterRoleConnectProviders(providers, rows, false, role)).toEqual([{ id: "gateway" }]);
+      expect(connectedRoleOptions(rows, credentials, role)).toEqual([]);
+    }
+  });
+
   it("omits the display-only Space model from role choices", () => {
     const server = {
       ...credentials[1]!,

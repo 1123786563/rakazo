@@ -1,0 +1,87 @@
+{
+  "versions": {
+    "node": "v26.15.1",
+    "typescript": "7.0.2",
+    "tsx": "4.23.16",
+    "@biomejs/biome": "2.6.6",
+    "zod": "4.6.7"
+  },
+  "strict": true,
+  "behavior": "PASS 14 operations × 5 cases + counterexamples",
+  "cli": ["all", "agentRuntime.run", "computerProvider.perform", "connectorProvider.execute"],
+  "bridge": {
+    "versions": {
+      "core": "1.0.7",
+      "encoder": "1.0.7",
+      "client": "1.0.7"
+    },
+    "decoded": ["RUN_STARTED", "CUSTOM", "RUN_FINISHED"],
+    "sseBytes": 357,
+    "sdkAllowsRawEvent": true,
+    "adapterAllowsRawEvent": false
+  },
+  "database": {
+    "prisma": "7.10.1",
+    "batchKeyShim": true,
+    "validated": ["before", "after", "restored"],
+    "rejectedP1012": ["plan", "step", "dependency", "evidence"],
+    "created": ["agent_evidence", "agent_plans", "agent_step_dependencies", "agent_steps"],
+    "foreignKeys": 7,
+    "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "pg": "8.23.1",
+    "compared": {
+      "columns": 31,
+      "keys": 11,
+      "indexes": 7
+    },
+    "prismaOnlyAllowedSecondActive": true,
+    "sqlChecks": 11,
+    "partial": ["agent_plan_active", "agent_step_ready"],
+    "owner": {
+      "plans": 1,
+      "steps": 2,
+      "edges": 1,
+      "evidence": 1
+    },
+    "other": {
+      "plans": 0,
+      "steps": 0,
+      "edges": 0,
+      "evidence": 0
+    },
+    "otherSpace": {
+      "plans": 0,
+      "steps": 0,
+      "edges": 0,
+      "evidence": 0
+    },
+    "rejoined": {
+      "plans": 0,
+      "steps": 0,
+      "edges": 0,
+      "evidence": 0
+    },
+    "unrelatedDeleted": 1,
+    "rejected": {
+      "secondActive": "23505",
+      "negativeAttempt": "23514",
+      "unknownMode": "23514",
+      "orphanBatch": "23503",
+      "badDigest": "23514",
+      "duplicateChild": "23505",
+      "self": "23514",
+      "danglingEdge": "23503",
+      "orphanProof": "23503",
+      "oldRunDelete": "23503",
+      "oldTaskDelete": "23503"
+    },
+    "crossRevisionFailureRestored": [
+      {
+        "revision": 1,
+        "phase": "active"
+      }
+    ],
+    "tablesAfterRollback": 0
+  },
+  "samplesSha256": "a4079006a04d0580375d36c6d767d10264ae340fa931b951bb8a058e2d4a5e27"
+}

@@ -1,0 +1,11 @@
+LuaJIT 2.1.1737090214 -- Copyright (C) 2005-2025 Mike Pall. https://luajit.org/
+CubeProxy/tests/sandbox_backend_route_cache_test.lua
+sandbox_backend route cache tests passed
+CubeProxy/tests/request_host_test.lua
+request_host tests passed
+CubeProxy/tests/rewrite_phase_route_test.lua
+rewrite_phase route tests passed
+CubeEgress/tests/port_scheme_test.lua
+port_scheme_test: PASS
+CubeEgress/tests/port_scheme_extra_test.lua
+port_scheme_extra_test: PASS
