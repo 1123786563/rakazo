@@ -594,19 +594,35 @@ describe("buildApprovalPreview", () => {
   });
 
   it("rejects a request at the frozen JSON depth boundary without freezing its input", () => {
-    let boundary: number | undefined;
-    for (let depth = 1; depth <= 10000; depth += 1) {
+    // The depth at which a frozen request stops stringifying depends on the engine and the call
+    // stack, so it is located here by bisection instead of being named.
+    const frozenStringifyFails = (depth: number) => {
       const snapshot = JSON.parse(JSON.stringify(deepRequest(depth))) as object;
       for (const node of requestNodes(snapshot)) Object.freeze(node);
       try {
         JSON.stringify(snapshot);
+        return false;
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
-        boundary = depth;
-        break;
+        return true;
       }
+    };
+    let low = 1;
+    if (frozenStringifyFails(low)) {
+      throw new Error("A one-level frozen request no longer stringifies");
     }
-    if (boundary === undefined) throw new Error("No frozen JSON depth boundary found");
+    let high = 2;
+    while (!frozenStringifyFails(high)) {
+      low = high;
+      high *= 2;
+      if (high > 65536) throw new Error("No frozen JSON depth boundary found");
+    }
+    while (high - low > 1) {
+      const middle = Math.floor((low + high) / 2);
+      if (frozenStringifyFails(middle)) high = middle;
+      else low = middle;
+    }
+    const boundary = high;
 
     const input = deepRequest(boundary);
     expect(() => buildApprovalPreview(input), `frozen JSON boundary: ${boundary}`).toThrow(
