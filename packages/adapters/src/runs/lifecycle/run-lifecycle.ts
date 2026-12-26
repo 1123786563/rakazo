@@ -40,6 +40,7 @@ import {
   releaseComputerExecutionLease,
 } from "../../computers/computer-lifecycle.js";
 import { withComputerScreenAvailability } from "../../computers/screens/computer-screens.js";
+import { createGoalBackups } from "../../goals/backup.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
@@ -59,8 +60,17 @@ import {
   isWaitingForFirstChatTurn,
   startRunsWaitingOnChat,
 } from "./chat-wait.js";
+import type { GoalRunClaim } from "./goal-claim.js";
+import {
+  claimGoalRunIn,
+  GOAL_RUN_LEASE_SECONDS,
+  GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
+  goalClaimOf,
+} from "./goal-claim.js";
 import { notifyRun } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
+
+export type { GoalRunClaim };
 
 /**
  * Avoid an expensive remote workspace export when a turn never touched the computer. A failed
@@ -215,22 +225,57 @@ export async function enqueueSteeringContinuation(
   if (continuationRunId) await wakeRun(deps.jobs, continuationRunId);
 }
 
+/**
+ * Extends the lease `workerId` holds at `fence`, and with it the `goal.recover` backup that
+ * guards a goal run's generation, so the backup lands `marginSeconds` after the new lease ends.
+ * Both move in one transaction on the database clock: a worker that no longer holds the lease
+ * renews nothing, and a protection that cannot be written takes the renewal back with it. False
+ * means the caller lost the lease and stops its local work.
+ */
 export async function renewRunLease(
   deps: ExecutorDeps,
   runId: string,
   workerId: string,
   fence: number,
+  leaseSeconds: number = GOAL_RUN_LEASE_SECONDS,
+  marginSeconds: number = GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
 ): Promise<boolean> {
-  const renewed = await deps.prisma.run.updateMany({
-    where: {
-      id: runId,
-      status: "running",
-      leaseOwner: workerId,
-      leaseFence: fence,
-    },
-    data: { leaseExpiresAt: new Date(Date.now() + 5 * 60_000) },
-  });
-  return renewed.count === 1;
+  return deps.prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "runs"
+      WHERE "id" = ${runId} AND "status" = 'running'
+        AND "leaseOwner" = ${workerId} AND "leaseFence" = ${fence}
+      FOR UPDATE
+    `;
+    if (locked.length !== 1) return false;
+    // The row is locked: the database clock is read now, so a renewal that waited for the lock
+    // still lasts its whole length.
+    const [clock] = await tx.$queryRaw<Array<{ base: Date }>>`
+      SELECT clock_timestamp() AS "base"
+    `;
+    const base = clock!.base;
+    const renewed = await tx.run.updateMany({
+      where: { id: runId },
+      data: { leaseExpiresAt: new Date(base.getTime() + leaseSeconds * 1000) },
+    });
+    if (renewed.count !== 1) return false;
+    const batch = await tx.goalBatch.findUnique({
+      where: { runId },
+      select: { generation: true },
+    });
+    // A run of no goal batch has no backup to move.
+    if (batch) {
+      await createGoalBackups(deps.jobs, () => base).coverIn(
+        tx,
+        "attempt",
+        runId,
+        batch.generation.toString(),
+        leaseSeconds,
+        marginSeconds,
+      );
+    }
+    return true;
+  }, THREAD_LOCK_TRANSACTION_OPTIONS);
 }
 
 /** Consecutive setup failures, including this one, after which a run fails instead of retrying. */
@@ -513,7 +558,9 @@ export async function requeueComputerRun(
 
 /**
  * Claims a due run for this worker under a new fence and marks it running. Undefined when the
- * run is not due, another worker holds it, or its Space takes no new work.
+ * run is not due, another worker holds it, or its Space takes no new work. A goal run claims only
+ * through its goal's open batch, and its lease carries the key of the `goal.recover` backup
+ * guarding it.
  */
 export async function claimRun(
   deps: ExecutorDeps,
@@ -532,7 +579,16 @@ export async function claimRun(
     createdAt: Date;
   },
   workerId: string,
-) {
+  goal?: GoalRunClaim,
+): Promise<
+  | {
+      fence: number;
+      current: { startedAt: Date | null; lateSince: Date | null };
+      backupKey?: string;
+    }
+  | undefined
+> {
+  const goalClaim = goalClaimOf(goal);
   const fence = nextFence(run.leaseFence);
   // A Space being deleted starts nothing; its runs wait for the deletion to end or be called
   // off. Lock in Space, thread, run order.
@@ -543,15 +599,22 @@ export async function claimRun(
     run.checkpoint === null &&
     run.startedAt === null;
   const waitsForChat = isWaitingForFirstChatTurn(run);
+  // The goal work locks also include a thread lock.
+  const claimsGoal = goalClaim !== undefined || run.trigger === "goal";
   const leaseRun = () =>
     deps.prisma.$transaction(
-      async (tx) => {
+      async (tx): Promise<{ count: number; backupKey?: string }> => {
         if (!(await spaceTakesWork(tx, run.spaceId))) return { count: 0 };
         // A human follow-up is created under the thread lock. Take it before checking the queue
         // so the run sees the committed follow-up, or its own claim is seen by follow-up creation.
         if (waitsForChat) {
           await tx.$queryRaw`SELECT id FROM threads WHERE id = ${run.threadId} FOR NO KEY UPDATE`;
         }
+        // A goal run claims only through its goal's open batch. Lock order: Space (above), then
+        // the goal's work locks (member, chat), goal row, batch row and run row.
+        const goalRun = await claimGoalRunIn(tx, run, workerId, fence, goalClaim, deps.jobs);
+        if (goalRun.kind === "lost") return { count: 0 };
+        if (goalRun.kind === "claimed") return { count: 1, backupKey: goalRun.backupKey };
         const now = new Date();
         const claimed = await tx.run.updateMany({
           where: {
@@ -591,10 +654,11 @@ export async function claimRun(
         }
         return claimed;
       },
-      waitsForChat ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
+      waitsForChat || claimsGoal ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
     );
   const leased = await withTransactionRetry(leaseRun);
   if (leased.count !== 1) return undefined;
+  const backupKey = leased.backupKey;
 
   // A first user turn cannot start without advancing the lease fence checked above.
   // Re-read on retries and takeovers to preserve the original start and lateness.
@@ -606,7 +670,7 @@ export async function claimRun(
           select: { startedAt: true, lateSince: true },
         });
   assertTransition("leased", "running");
-  if (firstChat) return { fence, current };
+  if (firstChat && !backupKey) return { fence, current };
   const started = await deps.prisma.run.updateMany({
     where: {
       id: run.id,
@@ -617,7 +681,7 @@ export async function claimRun(
     data: { status: "running", computerUseStartedAt: null },
   });
   if (started.count !== 1) return undefined;
-  return { fence, current };
+  return { fence, current, ...(backupKey ? { backupKey } : {}) };
 }
 
 /**
