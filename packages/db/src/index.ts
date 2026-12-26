@@ -65,6 +65,8 @@ export * from "./encryption/credential-secrets.js";
 export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
 export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
+export type { ClosedBatch, FinishFence } from "./goals/finish.js";
+export { finalizeRun as finalizeGoalRun } from "./goals/finish.js";
 export { advanceCursorIn } from "./goals/cursor.js";
 export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
 export { lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
