@@ -1,0 +1,32 @@
+{
+  "number": 190,
+  "module": "database",
+  "id": "X0190",
+  "lane": "A",
+  "title": "让新建委托的标识可直接用于读取和控制",
+  "stage": "G1",
+  "mechanism": "M05",
+  "journey": "J01",
+  "costs": [5, 10, 20, 10, 5],
+  "deps": ["A18", "E03", "E06"],
+  "symbol": "createRowId",
+  "path": "packages/db/src/database/row-id.ts",
+  "line": 12,
+  "evidence": "commands",
+  "writes": ["=packages/db/src/goals/create.ts"],
+  "test": "packages/db/src/goals/create.postgres.test.ts",
+  "deliver": "修复 A18 写入的委托标识无法用于 E03 和 E06 的问题。只在新建目标时以 randomUUID 分配目标 ID，重试仍读取原有记录。",
+  "good": "调用真实创建事务后，将返回的 id 原样交给共享 toGoalCommand 的暂停意图，解析成功且指向同一目标。换连接按原创建键重试仍得到同一 id，数据库只有一份记录。",
+  "bad": "不能为重试更换标识，不可放宽共享命令的 UUID 校验。原有同键不同意图的冲突与回滚行为保持不变。",
+  "contract": "createGoalIn(tx, scope, intent).id → toGoalCommand({ goalId, commandId, op, expectedRevision })",
+  "input": {
+    "commandId": "fab47b8e-21bf-4da3-aee5-cfbdbaccb4b8",
+    "op": "pause",
+    "expectedRevision": "1"
+  },
+  "expected": "新建返回的 id、提交后另一连接读到的主键、共享命令解析出的 goalId 和同键重试返回的 id 四者相同。",
+  "method": "在已有创建用例里消费真实返回值和 E03 公开入口，使用独立 PostgreSQL 临时库。检查提交可见性、并发重试、授权及原有错误测试。确认 E06 的 get 输入仍按 UUID 约束目标标识。",
+  "mutation": "保留新断言，先用原 createRowId 执行并记录共享命令的 Invalid UUID，再换成 randomUUID 重跑同一套件。",
+  "limit": "不修改全局 ID 生成器，不改变已有目标的主键、绑定、收据和内容。不要新增依赖或绕过共享参数校验。",
+  "existingTest": true
+}
