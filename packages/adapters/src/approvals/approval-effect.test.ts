@@ -507,7 +507,7 @@ describe("resolveDuplicateActionGate", () => {
   });
 
   it("reviews a not_started action whose evidence also carries a readable receipt", () => {
-    const action = { actionId: "a1", ...binding, state: "not_started" };
+    const action: DuplicateActionRecord = { actionId: "a1", ...binding, state: "not_started" };
     expect(
       resolveDuplicateActionGate(action, {
         ...binding,
@@ -525,7 +525,7 @@ describe("resolveDuplicateActionGate", () => {
   });
 
   it("still retries a not_started action when the receipt evidence is blank", () => {
-    const action = { actionId: "a1", ...binding, state: "not_started" };
+    const action: DuplicateActionRecord = { actionId: "a1", ...binding, state: "not_started" };
     expect(
       resolveDuplicateActionGate(action, { ...binding, receipt: "", notStarted: true }),
     ).toEqual({ action: "retry", actionId: "a1" });
