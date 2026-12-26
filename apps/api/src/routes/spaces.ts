@@ -42,6 +42,7 @@ import { hasChatHistory } from "../account/first-bot.js";
 import { rosterAvatarFile } from "../bots/bot-avatar-file.js";
 import { otherSpaceOfBot, otherSpaceOfGroup } from "../bots/bot-space.js";
 import { invitationRecipientKey, sendInvitationEmail } from "../email/invitation-email.js";
+import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import type { RouterDeps } from "../router.js";
 import { listRoutinesDto } from "../routines/routines.js";
 import { deleteSpaceWithContent } from "../spaces/space-deletion.js";
@@ -502,6 +503,7 @@ export function spacesRoutes(ctx: RouterContext) {
         routines,
         spaces: navigation.spaces,
         firstBotDue: navigation.firstBotDue,
+        goalsEnabled: goalTrialAllowsSpace(deps.goalTrial, actor.spaceId),
         ...(botSpaceId ? { botSpaceId } : {}),
         ...(groupSpaceId ? { groupSpaceId } : {}),
       };
