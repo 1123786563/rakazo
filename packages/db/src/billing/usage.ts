@@ -2,7 +2,8 @@ import type { AgentRuntimeEvent, UsageOperationKind } from "@rakazo/adapter-kit"
 import { ClientError } from "@rakazo/core";
 import { createRowId } from "../database/row-id.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
-import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import type { PrismaClient } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import { InvalidSettlementError, settleIn, withLockedReservation } from "../goals/settle.js";
 import {
   hasFinalModelCost,
@@ -149,6 +150,7 @@ export interface MeasuredUsageAttribution {
   readonly upperMicros: bigint;
   readonly spaceId: string;
   readonly userId: string;
+  readonly runId?: string;
   readonly provider: string;
   readonly model: string;
   readonly fundingSource: "customer" | "operator";
@@ -182,7 +184,13 @@ const TOKEN = /^[^\s\p{Cc}\p{Cs}]{1,256}$/u;
 type LockedUsage = Pick<
   MeasuredUsageAttribution,
   "spaceId" | "userId" | "provider" | "model" | "fundingSource"
-> & { id: string; costSource: string | null; currency: string; pricingVersion: string | null };
+> & {
+  id: string;
+  runId: string | null;
+  costSource: string | null;
+  currency: string;
+  pricingVersion: string | null;
+};
 
 export async function recordUsageIn(
   tx: Prisma.TransactionClient,
@@ -198,6 +206,7 @@ export async function recordUsageIn(
     upperMicros,
     spaceId,
     userId,
+    runId,
     provider,
     model,
     fundingSource,
@@ -216,6 +225,7 @@ export async function recordUsageIn(
     ].every((value) => typeof value === "string" && TOKEN.test(value)) ||
     (fundingSource !== "customer" && fundingSource !== "operator") ||
     typeof upperMicros !== "bigint" ||
+    (runId !== undefined && (typeof runId !== "string" || !TOKEN.test(runId))) ||
     (actualMicros !== undefined &&
       (typeof actualMicros !== "bigint" ||
         actualMicros < 0n ||
@@ -282,17 +292,17 @@ export async function recordUsageIn(
       const usd =
         actualMicros !== undefined && currency === "usd" ? Number(actualMicros) / 1e6 : null;
       const lockUsage = () => tx.$queryRaw<LockedUsage[]>`
-      SELECT "id", "spaceId", "userId", "provider", "model", "fundingSource", "costSource", "currency", "pricingVersion"
+      SELECT "id", "spaceId", "userId", "runId", "provider", "model", "fundingSource", "costSource", "currency", "pricingVersion"
       FROM "usage_records" WHERE "callId" = ${callId} FOR UPDATE
     `;
       let [usage] = await lockUsage();
       if (!usage) {
         const inserted = await tx.$executeRaw`
         INSERT INTO "usage_records"
-          ("id", "callId", "spaceId", "userId", "provider", "model", "fundingSource",
+          ("id", "callId", "spaceId", "userId", "runId", "provider", "model", "fundingSource",
             "costUsd", "costSource", "pricingVersion", "currency", "operationKind")
         VALUES
-          (${createRowId()}, ${callId}, ${spaceId}, ${userId}, ${provider}, ${model}, ${fundingSource},
+          (${createRowId()}, ${callId}, ${spaceId}, ${userId}, ${runId ?? null}, ${provider}, ${model}, ${fundingSource},
             ${usd}, ${costSource}, ${reservation.priceVersion}, ${currency}, 'answer')
         ON CONFLICT ("callId") DO NOTHING
       `;
@@ -304,6 +314,7 @@ export async function recordUsageIn(
       if (
         usage.spaceId !== spaceId ||
         usage.userId !== userId ||
+        (runId !== undefined && usage.runId !== null && usage.runId !== runId) ||
         usage.provider !== provider ||
         usage.model !== model ||
         usage.fundingSource !== fundingSource ||
@@ -312,14 +323,21 @@ export async function recordUsageIn(
       ) {
         throw new UsageAttributionMismatchError();
       }
-      if (usage.costSource === MEASURED_COST_SOURCE || costSource === null) return "duplicate";
+      const updates: Prisma.Sql[] = [];
+      if (runId !== undefined && usage.runId === null) {
+        updates.push(Prisma.sql`"runId" = ${runId}`);
+      }
+      if (costSource !== null && usage.costSource !== MEASURED_COST_SOURCE) {
+        updates.push(Prisma.sql`
+          "costUsd" = COALESCE("costUsd", ${usd}), "costSource" = ${costSource},
+          "pricingVersion" = ${reservation.priceVersion}, "currency" = ${currency}
+        `);
+      }
+      if (updates.length === 0) return "duplicate";
 
       await tx.$executeRaw`
-      UPDATE "usage_records"
-      SET "costUsd" = COALESCE("costUsd", ${usd}), "costSource" = ${costSource},
-        "pricingVersion" = ${reservation.priceVersion}, "currency" = ${currency}
-      WHERE "id" = ${usage.id}
-    `;
+        UPDATE "usage_records" SET ${Prisma.join(updates)} WHERE "id" = ${usage.id}
+      `;
       return "filled";
     },
     actualMicros === undefined,

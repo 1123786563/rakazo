@@ -125,6 +125,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
   type UsageRow = typeof attribution & {
     pricingVersion: string | null;
     currency: string;
+    runId: string | null;
     id: string;
     costUsd: number | null;
     costSource: string | null;
@@ -136,7 +137,7 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
   };
 
   const usage = (callId: string) => owner.prisma.$queryRaw<UsageRow[]>`
-    SELECT "id", "spaceId", "userId", "provider", "model", "fundingSource", "costUsd",
+    SELECT "id", "spaceId", "userId", "runId", "provider", "model", "fundingSource", "costUsd",
       "costSource", "pricingVersion", "currency", "operationKind", "inputTokens", "outputTokens", "auditRevision",
       xmin::text AS version
     FROM "usage_records" WHERE "callId" = ${callId}`;
@@ -455,6 +456,88 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
       await expect(recordUsageFor(fixture, 5n)).rejects.toBeInstanceOf(
         UsageAttributionMismatchError,
       );
+      expect(await snapshot(fixture)).toEqual(before);
+    },
+  );
+
+  const recordRun = (fixture: Fixture, runId: string, actualMicros?: bigint) =>
+    transact((tx) =>
+      recordUsageIn(tx, fixture.callId, { ...fixture.attribution, runId }, actualMicros),
+    );
+
+  it("binds trusted run attribution and checks both binding and measured replays", async () => {
+    const fixture = await funded();
+    const runId = randomUUID();
+    await expect(recordRun(fixture, runId)).resolves.toBe("inserted");
+    const bound = await snapshot(fixture);
+    expect(bound.usage).toEqual([
+      expect.objectContaining({ runId, costUsd: null, costSource: null }),
+    ]);
+    await expect(recordRun(fixture, runId)).resolves.toBe("duplicate");
+    await expect(recordRun(fixture, randomUUID())).rejects.toBeInstanceOf(
+      UsageAttributionMismatchError,
+    );
+    expect(await snapshot(fixture)).toEqual(bound);
+
+    await consume(fixture);
+    const dispatched = await snapshot(fixture);
+    await expect(recordRun(fixture, randomUUID(), 5n)).rejects.toBeInstanceOf(
+      UsageAttributionMismatchError,
+    );
+    expect(await snapshot(fixture)).toEqual(dispatched);
+
+    await expect(recordRun(fixture, runId, 5n)).resolves.toBe("filled");
+    await expectCharged(fixture, 5n, bound.usage[0]!);
+    const measured = await snapshot(fixture);
+    await expect(recordRun(fixture, runId, 5n)).resolves.toBe("duplicate");
+    await expect(recordRun(fixture, randomUUID(), 5n)).rejects.toBeInstanceOf(
+      UsageAttributionMismatchError,
+    );
+    expect(await snapshot(fixture)).toEqual(measured);
+  });
+
+  it.each([false, true])(
+    "fills missing run attribution once (already measured: %s)",
+    async (measured) => {
+      const fixture = await funded();
+      if (measured) await consume(fixture);
+      await expect(recordUsageFor(fixture, measured ? 5n : undefined)).resolves.toBe("inserted");
+      const before = await snapshot(fixture);
+      expect(before.usage[0]?.runId).toBeNull();
+      const runId = randomUUID();
+      expect(
+        (await Promise.all([recordRun(fixture, runId), recordRun(fixture, runId)])).sort(),
+      ).toEqual(["duplicate", "filled"]);
+      const filled = await snapshot(fixture);
+      const { version: _oldVersion, auditRevision: _oldRevision, ...oldUsage } = before.usage[0]!;
+      const { version: _newVersion, auditRevision: _newRevision, ...newUsage } = filled.usage[0]!;
+      expect(newUsage).toEqual({ ...oldUsage, runId });
+      expect(filled.windows).toEqual(before.windows);
+      expect(filled.reservations).toEqual(before.reservations);
+      await expect(recordRun(fixture, runId)).resolves.toBe("duplicate");
+      expect(await snapshot(fixture)).toEqual(filled);
+    },
+  );
+
+  it.each([false, true])(
+    "records run attribution on measured delivery (existing unbound row: %s)",
+    async (existing) => {
+      const fixture = await funded();
+      const original = existing ? await seedEmpty(fixture.callId) : undefined;
+      await consume(fixture);
+      const runId = randomUUID();
+      await expect(recordRun(fixture, runId, 5n)).resolves.toBe(existing ? "filled" : "inserted");
+      await expectCharged(fixture, 5n, original);
+      expect((await usage(fixture.callId))[0]?.runId).toBe(runId);
+    },
+  );
+
+  it.each(["", " ", "run\nfixture"])(
+    "rejects invalid run attribution %j without writes",
+    async (runId) => {
+      const fixture = await funded();
+      const before = await snapshot(fixture);
+      await expect(recordRun(fixture, runId)).rejects.toBeInstanceOf(InvalidUsageError);
       expect(await snapshot(fixture)).toEqual(before);
     },
   );
