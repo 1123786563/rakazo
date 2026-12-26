@@ -251,10 +251,16 @@ function invalidated(reason: ApprovalInvalidReason): ApprovalInvalidated {
   return Object.freeze({ outcome: "invalidated", reason });
 }
 
-/** Reads the database clock inside `tx`, for judging the deadline after the locks are held. */
+/**
+ * Reads the database clock inside `tx`, for judging the deadline after the locks are held. The
+ * instant is read as UTC: Prisma decodes a raw `timestamptz` in the session's own time zone, so a
+ * bare `clock_timestamp()` would shift the deadline in a non-UTC session.
+ */
 export function databaseNowIn(tx: Prisma.TransactionClient): () => Promise<Date> {
   return async () => {
-    const [row] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS "now"`;
+    const [row] = await tx.$queryRaw<Array<{ now: Date }>>`
+      SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS "now"
+    `;
     if (!row) throw new TypeError("validateApprovalIn needs a database clock reading");
     return row.now;
   };

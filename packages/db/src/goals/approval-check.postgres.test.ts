@@ -501,6 +501,38 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     expect(seen.latest.getTime()).toBeGreaterThanOrEqual(seen.after.getTime());
   });
 
+  it("judges the deadline on the same instant in a non-UTC session", async () => {
+    const url = new URL(databaseUrl!);
+    url.searchParams.set("options", "-c timezone=Asia/Shanghai");
+    const zoned = createDb(url.href);
+    try {
+      const zonedSystem = asSystem(zoned.prisma);
+      const [zone] = await zonedSystem.$queryRaw<Array<{ name: string }>>`
+        SELECT current_setting('TimeZone') AS name
+      `;
+      expect(zone?.name).toBe("Asia/Shanghai");
+      const [server] = await zonedSystem.$queryRaw<Array<{ at: Date }>>`
+        SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS at
+      `;
+      const s = await scenario({ expiresAt: new Date(Date.now() + 60 * 60 * 1000) });
+      const seen = await zonedSystem.$transaction(
+        async (tx) => {
+          const readClock = databaseNowIn(tx);
+          const now = await readClock();
+          const verdict = await validateApprovalIn(tx, s.session, s.card, s.action, readClock);
+          return { verdict, now };
+        },
+        { timeout: 20_000 },
+      );
+      const permit = expectPermit(seen.verdict);
+      expect(Math.abs(seen.now.getTime() - server!.at.getTime())).toBeLessThan(2_000);
+      expect(Math.abs(permit.decidedAt.getTime() - seen.now.getTime())).toBeLessThan(2_000);
+    } finally {
+      await zoned.prisma.$disconnect();
+      await zoned.pool.end();
+    }
+  });
+
   it("returns invalidated card_unknown when no action waits on the card message", async () => {
     const s = await scenario();
     expectInvalid(
