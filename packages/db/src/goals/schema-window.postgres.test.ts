@@ -936,6 +936,23 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
     }
   });
 
+  // A window exists for other connections only once the transaction that wrote it commits:
+  // while that transaction is open, another system connection and the request role read none
+  // of it.
+  it("shows a window to other connections only once its transaction commits", async () => {
+    const pending = await addGoal(ada, "pending");
+    const held = window(pending, JAN_1, FEB_1, { heldMicros: 2n });
+    await whileHeld(held, async (commit) => {
+      expect(await storedCount(pending)).toBe(0);
+      expect(await stored(pending)).toEqual([]);
+      expect(await visibleTo(as(ada), pending)).toEqual([]);
+      await commit();
+      expect(await storedCount(pending)).toBe(1);
+      expect(await stored(pending)).toEqual([held]);
+      expect(await visibleTo(as(ada), pending)).toEqual([JAN_1]);
+    });
+  });
+
   // Writers of one goal's windows wait for each other on the goal row lock, so the second reads
   // what the first committed. That is airtight at READ COMMITTED; a REPEATABLE READ or
   // SERIALIZABLE writer whose snapshot predates a concurrent commit is TASK-0080's boundary.
