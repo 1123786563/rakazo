@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ClientError } from "@rakazo/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
@@ -552,6 +552,62 @@ describePostgres("markResultReadIn (PostgreSQL)", () => {
     expect(
       keys.every((key) => key === "read:0000000000000000001" || key === "read:0000000000000000002"),
     ).toBe(true);
+  });
+
+  // Keeps a rejection from going unhandled while the test waits on a barrier.
+  const track = <T>(work: Promise<T>): Promise<T> => {
+    work.catch(() => undefined);
+    return work;
+  };
+
+  // Waits until PostgreSQL itself shows a session waiting for a lock `holder` holds.
+  const waitForBlockedOn = async (holder: number, what: string) => {
+    const monitor = await db.pool.connect();
+    try {
+      await vi.waitFor(
+        async () => {
+          const { rows } = await monitor.query(
+            "SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pg_blocking_pids(pid) @> ARRAY[$1::int]",
+            [holder],
+          );
+          if (!rows[0]) throw new Error(`timed out waiting for ${what} to block on ${holder}`);
+        },
+        { interval: 100, timeout: 10_000 },
+      );
+    } finally {
+      monitor.release();
+    }
+  };
+
+  it("refuses a goal handed to another member while the read waits for its lock", async () => {
+    const goalId = await newGoal("reassigned");
+    await publish(goalId, 1);
+
+    const holder = await runAsSystem(reason, () => db.pool.connect());
+    let reading: Promise<bigint>;
+    try {
+      await holder.query("BEGIN");
+      await holder.query('SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE', [goalId]);
+      const { rows: own } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      reading = track(mark(ada, goalId, "1"));
+      await waitForBlockedOn(own[0]!.pid, "the read");
+
+      // The goal is handed to Bea with her member instance and chat, under the held lock.
+      await holder.query(
+        'UPDATE "goals" SET "ownerId" = $1, "membershipId" = $2, "threadId" = $3 WHERE "id" = $4',
+        [bea.userId, bea.membershipId, bea.threadId, goalId],
+      );
+      await holder.query("COMMIT");
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+    }
+
+    await expect(reading).rejects.toBeInstanceOf(IsolationError);
+    const after = await stored(goalId);
+    expect(after.goal.ownerId).toBe(bea.userId);
+    expect(after.goal.readVersion).toBeNull();
+    expect(after.receipts).toEqual([]);
   });
 
   it("refuses a scope that names no goal, member or Space", async () => {
