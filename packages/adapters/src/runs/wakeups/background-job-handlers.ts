@@ -57,6 +57,7 @@ import {
   deviceInvocationDue,
   expireDeviceInvocation,
 } from "../../devices/execution/device-invocations.js";
+import type { createStartDelivery } from "../../goals/send.js";
 import { retryConnectionCleanup } from "../../integrations/connection-cleanup.js";
 import type { ConnectorRegistry } from "../../integrations/connector-registry.js";
 import { pollMediaVideo } from "../../media/media-video-poll.js";
@@ -153,10 +154,21 @@ export function createBackgroundJobHandlers(deps: {
   lifecycleEmail?: (job: BackgroundJobPayloads["email.lifecycle"]) => Promise<void>;
   /** The re-read of each goal stage; a stage without one keeps its recovery job for a later try. */
   goalJobHandlers?: GoalJobHandlers;
+  /** The same starter used by the delivery commit callback. */
+  startGoalDelivery?: ReturnType<typeof createStartDelivery>;
   /** Derives each task callback's signing secret; see `taskCallbackRootKey`. Absent sends none. */
   taskCallbackRootKey?: string;
 }): BackgroundJobHandlers {
   const delivery = deps.messagingDelivery;
+  const startGoalDelivery = deps.startGoalDelivery;
+  const goalJobHandlers: GoalJobHandlers = startGoalDelivery
+    ? {
+        ...deps.goalJobHandlers,
+        delivery: async ({ workId, generation }) => {
+          await startGoalDelivery(workId, generation);
+        },
+      }
+    : (deps.goalJobHandlers ?? {});
   const cleanupDeps = { prisma: deps.prisma, secrets: deps.secretStore };
   const run = ({ runId }: { runId: string }) =>
     deps.prisma.run.findUnique({ where: { id: runId }, select: OWNER });
@@ -643,10 +655,7 @@ export function createBackgroundJobHandlers(deps: {
     ),
     "goal.recover": async (payload) => {
       // Held, as an unconfigured calendar sync is: nothing ran, so the wait uses up no attempt.
-      const outcome = await dispatchGoalJob(
-        { name: "goal.recover", payload },
-        deps.goalJobHandlers ?? {},
-      );
+      const outcome = await dispatchGoalJob({ name: "goal.recover", payload }, goalJobHandlers);
       if (outcome === "retry") throw new RetryJobLaterError(60_000, { held: true });
     },
   };
