@@ -364,7 +364,14 @@ export class MessagingOutboundQueue {
     const cursor = this.sweepCursor;
     const stalled = await this.deps.prisma.messagingOutbound.findMany({
       where: {
-        OR: [{ status: { in: WAITING } }, { ...IN_FLIGHT, claimedAt: { not: null } }],
+        OR: [
+          { status: { in: WAITING } },
+          {
+            ...IN_FLIGHT,
+            claimedAt: { not: null },
+            idempotencyKey: { not: { startsWith: GOAL_DELIVERY_KEY_PREFIX } },
+          },
+        ],
         updatedAt: { lt: before },
         ...(cursor
           ? {
@@ -527,7 +534,12 @@ export class MessagingOutboundQueue {
           ...IN_FLIGHT,
           OR: [
             { updatedAt: { gt: staleBefore } },
-            { claimedAt: { not: null }, ...(ownRowId ? { NOT: { id: ownRowId } } : {}) },
+            // An expired goal claim retains its reconciliation state without blocking this lane.
+            {
+              claimedAt: { not: null },
+              idempotencyKey: { not: { startsWith: GOAL_DELIVERY_KEY_PREFIX } },
+              ...(ownRowId ? { NOT: { id: ownRowId } } : {}),
+            },
           ],
         },
         orderBy: { updatedAt: "desc" },
@@ -542,16 +554,25 @@ export class MessagingOutboundQueue {
       const head = await tx.messagingOutbound.findFirst({
         where: {
           ...laneWhere(lane),
-          OR: [{ status: { in: WAITING } }, ...(ownRowId ? [{ id: ownRowId, ...IN_FLIGHT }] : [])],
+          OR: [
+            { status: { in: WAITING } },
+            ...(ownRowId
+              ? [
+                  {
+                    id: ownRowId,
+                    ...IN_FLIGHT,
+                    idempotencyKey: { not: { startsWith: GOAL_DELIVERY_KEY_PREFIX } },
+                  },
+                ]
+              : []),
+          ],
         },
         orderBy: SEND_ORDER,
         select: LANE_ROW,
       });
       if (!head) return { kind: "empty" as const };
       const mine = head.id === ownRowId;
-      const unknownGoalSend =
-        head.status === "sent" && head.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX);
-      if (unknownGoalSend || (head.status !== "pending" && !mine))
+      if (head.status !== "pending" && !mine)
         return { kind: "blocked" as const, retryAt: new Date(now + MESSAGING_SEND_BACKUP_MS) };
       // Compare-and-set on what was read here, under the lock the previous release takes too, so
       // its drain and this one can never both claim the row. The claim's time identifies it.

@@ -235,4 +235,45 @@ describePostgres("goal delivery handoff", () => {
     await queue.sendJob(id);
     expect(receiverEffects).toBe(1);
   });
+
+  it("lets ordinary messages advance after an uncertain goal claim expires", async () => {
+    const { intent, key, lane, queue, sendToThread } = fixture();
+    const id = await system.$transaction((tx) => queue.handoffIn(tx, key, intent));
+    sendToThread.mockRejectedValueOnce(new Error("socket closed after receiver accepted"));
+    await queue.sendJob(id);
+
+    const ordinaryKey = `ordinary:${key}`;
+    const [ordinaryId] = await system.$transaction((tx) =>
+      queue.recordIn(tx, lane, [
+        {
+          idempotencyKey: ordinaryKey,
+          identityId: null,
+          threadId: intent.threadId,
+          kind: "team",
+          body: "ordinary message",
+          sourceMessageId: null,
+        },
+      ]),
+    );
+    expect(ordinaryId).toBeDefined();
+    await queue.sendJob(ordinaryId!);
+    expect(sendToThread).toHaveBeenCalledTimes(1);
+
+    await system.messagingOutbound.update({
+      where: { id },
+      data: { updatedAt: new Date(Date.now() - MESSAGING_SEND_STALE_MS - 5_000) },
+    });
+    await queue.sendJob(ordinaryId!);
+    await queue.sendJob(id);
+    expect(sendToThread.mock.calls.map(([request]) => request.idempotencyKey)).toEqual([
+      `goal-delivery:${key}`,
+      ordinaryKey,
+    ]);
+    expect(await readLane(intent.threadId)).toEqual(
+      expect.arrayContaining([
+        { id, idempotencyKey: `goal-delivery:${key}`, providerHandle: null },
+        { id: ordinaryId, idempotencyKey: ordinaryKey, providerHandle: "fixture-handle" },
+      ]),
+    );
+  });
 });
