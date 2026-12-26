@@ -44,6 +44,7 @@ import {
   readJsonColumn,
   reportJsonColumnOnce,
 } from "../database/json-column.js";
+import { runAsSystemInTransaction } from "../database/row-security.js";
 import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
@@ -209,7 +210,21 @@ async function findPendingAsk(
   return null;
 }
 
-async function commitAnswerRunInput(
+/** A card a goal action waits on takes only its frozen decision (TASK-0108). It is read as the
+ * system, so the refusal never depends on whether the answerer can still read the goal. */
+function goalCardIn(tx: Prisma.TransactionClient, messageId: string): Promise<boolean> {
+  return runAsSystemInTransaction(tx, "refuse a legacy answer to a goal card", async () => {
+    const [row] = await tx.$queryRaw<{ bypass: boolean; count: number }[]>`
+      SELECT app_rls_bypass() AS bypass, (SELECT count(*)::int FROM goal_actions
+        WHERE "waitMessageId" = ${messageId}) AS count`;
+    // A missing system read would make a hidden goal card look like an ordinary question.
+    if (row?.bypass === false) throw new Error("A legacy answer cannot check for a goal card.");
+    return (row?.count ?? 0) > 0;
+  });
+}
+
+/** The in-transaction answer step: entries commit it, then record, notify and publish. */
+export async function commitAnswerRunInput(
   tx: Prisma.TransactionClient,
   input: AnswerRunInput,
   runSecretWriter?: RunSecretWriter,
@@ -221,19 +236,20 @@ async function commitAnswerRunInput(
   // Thread row first, then run rows — the same order as clearThread and finalizeRun, so a
   // concurrent clear cannot deadlock against this transaction.
   await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
+  const waitingRun = {
+    id: input.runId,
+    spaceId: input.spaceId,
+    status: "waiting_input",
+    OR: [
+      { threadId: input.threadId },
+      {
+        trigger: BACKGROUND_HELPER_TRIGGER,
+        sourceMessage: { threadId: input.threadId, thread: { spaceId: input.spaceId } },
+      },
+    ],
+  } satisfies Prisma.RunWhereInput;
   const run = await tx.run.findFirst({
-    where: {
-      id: input.runId,
-      spaceId: input.spaceId,
-      OR: [
-        { threadId: input.threadId },
-        {
-          trigger: BACKGROUND_HELPER_TRIGGER,
-          sourceMessage: { threadId: input.threadId, thread: { spaceId: input.spaceId } },
-        },
-      ],
-      status: "waiting_input",
-    },
+    where: waitingRun,
     select: {
       botId: true,
       userId: true,
@@ -248,15 +264,12 @@ async function commitAnswerRunInput(
   // that user answers its cards; anyone else's message starts a run of their own.
   if (!run || run.userId !== input.answeredByUserId) return null;
   const message = await tx.message.findFirst({
-    where: {
-      id: input.messageId,
-      threadId: input.threadId,
-      runId: input.runId,
-      role: "bot",
-    },
+    where: { id: input.messageId, threadId: input.threadId, runId: input.runId, role: "bot" },
   });
   const found = message ? pendingAskIn(message) : undefined;
   if (!message || !found) return null;
+  if (await goalCardIn(tx, message.id))
+    throw new ClientError("CONFLICT", "Answer this card from its goal.", "goal_card_answer");
   const { entry: pendingAskEntry, ask: pendingAsk } = found;
   const approvalAsk = isApprovalAskBlock(pendingAsk);
   const secretAsk = isSecretAskBlock(pendingAsk);
@@ -394,18 +407,7 @@ async function commitAnswerRunInput(
       Boolean(run.clientNonce?.startsWith(`${STRATEGIC_INITIATIVE_NONCE_PREFIX}:`)));
   const resumedTrigger = answersOpener && !approvalAsk && !secretAsk ? "user" : run.trigger;
   const queued = await tx.run.updateMany({
-    where: {
-      id: input.runId,
-      spaceId: input.spaceId,
-      OR: [
-        { threadId: input.threadId },
-        {
-          trigger: BACKGROUND_HELPER_TRIGGER,
-          sourceMessage: { threadId: input.threadId, thread: { spaceId: input.spaceId } },
-        },
-      ],
-      status: "waiting_input",
-    },
+    where: waitingRun,
     data: {
       status: "queued",
       ...(resumedTrigger !== run.trigger
@@ -653,12 +655,7 @@ export async function answerRunInput(
       type: "approval.decided",
       userId: input.answeredByUserId,
       spaceId: input.spaceId,
-      metadata: {
-        decision: committed.approval.decision,
-        effectKind: committed.approval.effectKind,
-        effectId: committed.approval.effectId,
-        runId: input.runId,
-      },
+      metadata: { ...committed.approval, runId: input.runId },
     });
   }
   await notifyRealtime(realtime, committed.threadId, committed.seq);
@@ -703,13 +700,14 @@ export async function retireWaitingQuestionInTransaction(
   for (const message of messages) {
     const { blocks } = readMessageBlocks(message);
     const pending = blocks.filter((block) => block.kind === "ask" && block.status !== "answered");
-    // Never implicitly dismiss credentials or authorize an external effect, even on a mixed card.
+    // Never implicitly dismiss credentials, a goal action or an external effect on a mixed card.
     if (
       pending.some(
         (block) => block.kind === "ask" && (block.input === "secret" || block.approvalEffectId),
       )
     )
       return false;
+    if (pending.length && (await goalCardIn(tx, message.id))) return false;
     if (!pending.length) continue;
     // Answer only these blocks and keep every sibling exactly as the row stores it.
     const edited = changeMessageBlocks(message, (block) =>
