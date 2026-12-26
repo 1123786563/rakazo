@@ -113,6 +113,11 @@ export const AppBootstrapSchema = z.object({
   spaces: z.array(SpaceSchema),
   /** As SpaceNavigation's `firstBotDue`. */
   firstBotDue: z.boolean().default(true),
+  /**
+   * Whether goals are open in the caller's current Space. Only for showing the entry point:
+   * absent from older servers, and false, counts as closed.
+   */
+  goalsEnabled: z.boolean().optional(),
   /** Set when the requested bot is the caller's but lives in another of their Spaces. */
   botSpaceId: Id.optional(),
   /** Set when the requested group is one the caller can open in another of their Spaces. */
