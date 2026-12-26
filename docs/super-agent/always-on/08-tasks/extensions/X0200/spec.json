@@ -1,0 +1,32 @@
+{
+  "number": 200,
+  "module": "recovery",
+  "id": "X0200",
+  "lane": "A",
+  "title": "为恢复协调器公开受限缺口查询入口",
+  "stage": "G6",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [10, 10, 25, 10, 5],
+  "deps": ["A29", "X0187"],
+  "symbol": "exports",
+  "path": "packages/db/package.json",
+  "line": 6,
+  "evidence": "races",
+  "writes": ["=packages/db/package.json", "+packages/db/src/goals/recovery-gaps-entry.ts"],
+  "test": "packages/db/src/goals/recovery-gaps-entry.postgres.test.ts",
+  "deliver": "在服务端 DB 子路径具名转出 A29 的读取函数与所需类型，供 C22 调用已有查询。",
+  "good": "通过子路径在系统上下文扫描合成缺口，只回报当前代缺备份的到期尝试。",
+  "bad": "缺上下文或租户上下文调用被拒绝，调用后 Run、批次和备份均无写入。",
+  "contract": "@rakazo/db/goal-recovery-gaps → createRecoveryGapReader(prisma)",
+  "input": {
+    "asOf": "2027-01-01T00:00:00Z",
+    "limit": 2,
+    "generation": "3"
+  },
+  "expected": "运行时只导出原具名函数，原查询的授权、范围、排序和上限保持一致。",
+  "method": "从真实包子路径导入并与 A29 函数对象比较。对合成缺口换连接扫描，检查系统、租户和缺上下文结果，核对有备份或未到期的记录不会进入结果。",
+  "mutation": "隔离移除包清单子路径，确认消费者导入失败。恢复后复跑授权反例与正常扫描。",
+  "limit": "只增服务端具名子路径，不改查询、RLS、根入口或用户查询入口。候选原样交给 C22 在写事务中复核。",
+  "existingTest": false
+}
