@@ -537,7 +537,7 @@ export async function requeueInterruptedRun(
  * earlier backup stay as they are for the takeover that follows the lease's end. Returns
  * whether the run was released and another worker told to take it.
  */
-async function releaseGoalRunOnShutdown(
+export async function handOffGoalRun(
   deps: ExecutorDeps,
   runId: string,
   workerId: string,
@@ -562,6 +562,33 @@ async function releaseGoalRunOnShutdown(
   if (released !== "released") return false;
   await wakeRun(deps.jobs, runId, { keepExisting: true });
   return true;
+}
+
+/**
+ * A stopping worker hands a run back between two steps of its turn. An ordinary run is queued
+ * at once, or at `retryAt`; a goal run goes through its goal's drain, whose release raises the
+ * fence, so the helpers that still write under the old fence settle first. Returns whether the
+ * run was handed back.
+ */
+export async function handBackRunBetweenSteps(
+  deps: ExecutorDeps,
+  run: { id: string; trigger?: string | null },
+  workerId: string,
+  fence: number,
+  retryAt: Date | undefined,
+  quotaWait:
+    | {
+        threadId: string;
+        bot: Pick<Bot, "id" | "spaceId" | "modelProvider" | "modelId" | "modelCredentialId">;
+      }
+    | undefined,
+  settleHelpers: () => Promise<void>,
+): Promise<boolean> {
+  if (run.trigger !== "goal" || retryAt) {
+    return requeueInterruptedRun(deps, run.id, workerId, fence, retryAt, quotaWait);
+  }
+  await settleHelpers().catch((error) => getLogger().error("settle run helpers", error));
+  return handOffGoalRun(deps, run.id, workerId, fence);
 }
 
 /**
@@ -930,7 +957,7 @@ export async function finishRunAttempt(
       await settleHelpers().catch((error) => getLogger().error("settle run helpers", error));
       settled = true;
       // The ordinary requeue would clear a lease the drain may have to keep.
-      await releaseGoalRunOnShutdown(deps, runId, workerId, fence).catch((error) =>
+      await handOffGoalRun(deps, runId, workerId, fence).catch((error) =>
         getLogger().error("shutdown goal run release", error),
       );
     } else {

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createGoalBackups } from "../../goals/backup.js";
 import type { RunComputerUseState, RunLeaseState } from "../assembly/run-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
-import { claimRun, finishRunAttempt } from "../lifecycle/run-lifecycle.js";
+import { claimRun, finishRunAttempt, handBackRunBetweenSteps } from "../lifecycle/run-lifecycle.js";
 import type { GoalDrainCheckpoint, GoalDrainClaim } from "./run-wakeup.js";
 import { createGoalDrain, RunJobPublisher, RunStarter } from "./run-wakeup.js";
 import { GraphileJobPublisher } from "./wakeup.js";
@@ -217,6 +217,38 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
     expect(lease.completed).toBe(true);
     return settledAt;
   }
+
+  /** A running turn of a person, held by "old" at fence 4 like the goal run of `fixture`. */
+  async function ordinaryRun() {
+    const task = await system.task.create({
+      data: { userId, spaceId, botId, threadId, prompt: "fixture", status: "queued" },
+    });
+    const run = await system.run.create({
+      data: {
+        userId,
+        spaceId,
+        botId,
+        threadId,
+        taskId: task.id,
+        trigger: "user",
+        status: "running",
+        leaseFence: 4,
+        leaseOwner: "old",
+        leaseExpiresAt: new Date(Date.now() + 300_000),
+      },
+    });
+    const attempt = await system.attempt.create({
+      data: { runId: run.id, fence: 4, status: "running" },
+    });
+    wakeKeys.add(`run:${run.id}`);
+    return { run, attempt };
+  }
+
+  const leaseNow = (runId: string) =>
+    read.run.findUniqueOrThrow({
+      where: { id: runId },
+      select: { leaseOwner: true, leaseFence: true },
+    });
 
   const wakes = async (runId: string) =>
     (
@@ -570,27 +602,7 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
   });
 
   it("still requeues an ordinary run when its worker stops", async () => {
-    const task = await system.task.create({
-      data: { userId, spaceId, botId, threadId, prompt: "fixture", status: "queued" },
-    });
-    const run = await system.run.create({
-      data: {
-        userId,
-        spaceId,
-        botId,
-        threadId,
-        taskId: task.id,
-        trigger: "user",
-        status: "running",
-        leaseFence: 4,
-        leaseOwner: "old",
-        leaseExpiresAt: new Date(Date.now() + 300_000),
-      },
-    });
-    const attempt = await system.attempt.create({
-      data: { runId: run.id, fence: 4, status: "running" },
-    });
-    wakeKeys.add(`run:${run.id}`);
+    const { run, attempt } = await ordinaryRun();
     const settledAt = await stopWorker(
       { id: run.id, trigger: "user" },
       { id: attempt.id, workerId: "old", fence: 4 },
@@ -609,5 +621,123 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
     expect(await read.attempt.findMany({ where: { runId: run.id } })).toMatchObject([
       { fence: 4, status: "interrupted" },
     ]);
+  });
+
+  it("hands a goal run back through the drain between steps of its turn", async () => {
+    const scene = await fixture();
+    const { claim, key } = scene;
+    await save(claim, 0n, p1);
+    const settledAt: Array<{ leaseOwner: string | null; leaseFence: number }> = [];
+    const handedBack = await handBackRunBetweenSteps(
+      { prisma: system, jobs } as unknown as ExecutorDeps,
+      { id: claim.runId, trigger: "goal" },
+      "old",
+      4,
+      undefined,
+      undefined,
+      async () => {
+        settledAt.push(await leaseNow(claim.runId));
+      },
+    );
+    expect(handedBack).toBe(true);
+    // Helpers settle while the old fence still holds, before the release raises it.
+    expect(settledAt).toEqual([{ leaseOwner: "old", leaseFence: 4 }]);
+    const stopped = await state(scene);
+    expect(stopped.run).toMatchObject({
+      status: "queued",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      leaseFence: 5,
+      wakeAt: expect.any(Date),
+    });
+    expect(stopped.backups.filter((row) => row.key.startsWith("goal.job:"))).toEqual([
+      { key, run_at: stopped.run.wakeAt, attempts: 0 },
+    ]);
+    expect(await wakes(claim.runId)).toHaveLength(1);
+    await expect(save(claim, 1n, p2)).rejects.toMatchObject({ name: "CheckpointLeaseLostError" });
+  });
+
+  it("requeues a goal run at its retry time without the drain", async () => {
+    const scene = await fixture();
+    const { claim } = scene;
+    const retryAt = new Date(Date.now() + 60_000);
+    let settled = false;
+    const handedBack = await handBackRunBetweenSteps(
+      { prisma: system, jobs } as unknown as ExecutorDeps,
+      { id: claim.runId, trigger: "goal" },
+      "old",
+      4,
+      retryAt,
+      undefined,
+      async () => {
+        settled = true;
+      },
+    );
+    expect(handedBack).toBe(true);
+    expect(settled).toBe(false);
+    const queued = (await state(scene)).run;
+    expect(queued).toMatchObject({
+      status: "queued",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      leaseFence: 4,
+    });
+    expect(queued.wakeAt!.getTime()).toBe(retryAt.getTime());
+  });
+
+  it("requeues an ordinary run between steps at once", async () => {
+    const { run } = await ordinaryRun();
+    let settled = false;
+    const handedBack = await handBackRunBetweenSteps(
+      { prisma: system, jobs } as unknown as ExecutorDeps,
+      { id: run.id, trigger: "user" },
+      "old",
+      4,
+      undefined,
+      undefined,
+      async () => {
+        settled = true;
+      },
+    );
+    expect(handedBack).toBe(true);
+    expect(settled).toBe(false);
+    const queued = await read.run.findUniqueOrThrow({ where: { id: run.id } });
+    expect(queued).toMatchObject({
+      status: "queued",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      leaseFence: 4,
+      wakeAt: expect.any(Date),
+    });
+    expect(await wakes(run.id)).toHaveLength(1);
+  });
+
+  it("keeps the lease between steps when the drain cannot confirm the safe point", async () => {
+    const scene = await fixture();
+    const { claim } = scene;
+    await save(claim, 0n, p1);
+    const before = await state(scene);
+    let settled = false;
+    const failing = {
+      cancelIn: jobs.cancelIn.bind(jobs),
+      async enqueueIn() {
+        throw new Error("Injected failure after the backup write");
+      },
+    };
+    const handedBack = await handBackRunBetweenSteps(
+      { prisma: system, jobs: failing } as unknown as ExecutorDeps,
+      { id: claim.runId, trigger: "goal" },
+      "old",
+      4,
+      undefined,
+      undefined,
+      async () => {
+        settled = true;
+      },
+    );
+    expect(handedBack).toBe(false);
+    expect(settled).toBe(true);
+    expect(await state(scene)).toEqual(before);
+    expect(await wakes(claim.runId)).toEqual([]);
   });
 });
