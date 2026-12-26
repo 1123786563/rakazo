@@ -15,6 +15,7 @@ import { unwrapJobPayload } from "@rakazo/logging";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { createGoalBackups } from "./backup.js";
 import { createDeliveryClaims } from "./send-claim.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
@@ -44,7 +45,10 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
     }
   });
 
-  async function fixture(options: { quietUntil?: Date; expiresAt?: Date } = {}) {
+  async function fixture(
+    options: { quietUntil?: Date; expiresAt?: Date; generation?: bigint } = {},
+  ) {
+    const generation = options.generation ?? 7n;
     const goalId = randomUUID();
     const address = `goal-claim-${goalId}@example.test`;
     const chat = await runAsSystem("goal claim fixture", () =>
@@ -88,7 +92,7 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
           creationHash: "hash",
           instructionRef: "instruction",
           policyRef: "policy",
-          generation: 7n,
+          generation,
           grantEpoch: 9n,
           revision: 4n,
         },
@@ -106,7 +110,7 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
         data: { ...anchor, taskId: task.id, status: "running", trigger: "user" },
       });
       await tx.goalBatch.create({
-        data: { goalId, batchId: "b1", runId: run.id, state: "closed", generation: 7n },
+        data: { goalId, batchId: "b1", runId: run.id, state: "closed", generation },
       });
       await tx.externalEffect.create({
         data: {
@@ -162,7 +166,7 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
       },
     });
     const network = vi.fn();
-    const claim = (tx: Prisma.TransactionClient, expected = "7") =>
+    const claim = (tx: Prisma.TransactionClient, expected = generation.toString()) =>
       claims.claimDeliveryIn(tx, row.workId, expected);
     async function dispatch() {
       const result = await system.$transaction((tx) => claim(tx));
@@ -183,7 +187,7 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
     }
     async function backups() {
       const { rows } = await owner.query<{ key: string; payload: unknown; run_at: Date }>(
-        "SELECT key, payload, run_at FROM graphile_worker._private_jobs WHERE payload->>'workId'=$1",
+        "SELECT key, payload, run_at FROM graphile_worker._private_jobs WHERE payload->>'workId'=$1 ORDER BY key",
         [row.workId],
       );
       return rows.map((job) => ({ ...job, payload: unwrapJobPayload(job.payload).payload }));
@@ -211,7 +215,7 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
     const { key, payload } = goalJobKey({
       stage: "delivery",
       workId: f.row.workId,
-      generation: "1",
+      generation: "7",
     });
     expect(await f.backups()).toEqual([{ key, payload, run_at: expect.any(Date) }]);
     expect(f.network).toHaveBeenCalledTimes(1);
@@ -292,10 +296,62 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
     expect(await f.backups()).toMatchObject([
       {
         run_at: until,
-        payload: { stage: "delivery", workId: f.row.workId, generation: "1" },
+        ...goalJobKey({ stage: "delivery", workId: f.row.workId, generation: "7" }),
       },
     ]);
     expect(f.network).not.toHaveBeenCalled();
+  });
+
+  it("keeps the frozen generation backup across held and expired claims", async () => {
+    const f = await fixture({ generation: 8n });
+    const sending = await system.$transaction((tx) => f.claim(tx));
+    if (sending.kind !== "sending") throw new Error("Expected a sending claim");
+    expect(sending).toMatchObject({ generation: 8n, attempt: 1n });
+    const lease = sending.leaseUntil;
+    const backups = await f.backups();
+    expect(backups).toEqual([
+      {
+        ...goalJobKey({ stage: "delivery", workId: f.row.workId, generation: "8" }),
+        run_at: expect.any(Date),
+      },
+    ]);
+    expect(await system.$transaction((tx) => f.claim(tx))).toEqual({
+      kind: "deferred",
+      reason: "held",
+      until: lease,
+    });
+    expect(await f.backups()).toEqual(backups);
+
+    await system.goalOutbox.updateMany({
+      where: { goalId: f.row.goalId },
+      data: { leaseUntil: new Date(0) },
+    });
+    expect(await system.$transaction((tx) => f.claim(tx))).toEqual({
+      kind: "deferred",
+      reason: "reconcile",
+    });
+    expect(await f.state()).toEqual({ state: "uncertain", attempt: "1", leaseUntil: null });
+    expect(await f.backups()).toEqual(backups);
+    expect(await system.$transaction((tx) => f.claims.ownsDeliveryIn(tx, sending))).toBe(false);
+  });
+
+  it("ignores an old callback and cancels only the frozen generation backup", async () => {
+    const f = await fixture({ generation: 8n });
+    const queue = createGoalBackups(jobs);
+    await system.$transaction(async (tx) => {
+      await queue.coverIn(tx, "delivery", f.row.workId, "8", 120, 0);
+      await queue.coverIn(tx, "delivery", f.row.workId, "1", 120, 0);
+    });
+    const backups = await f.backups();
+    expect(backups).toHaveLength(2);
+    expect(await system.$transaction((tx) => f.claim(tx, "7"))).toEqual({ kind: "cancelled" });
+    expect(await f.backups()).toEqual(backups);
+
+    await system.goal.update({ where: { id: f.row.goalId }, data: { grantEpoch: 10n } });
+    expect(await system.$transaction((tx) => f.claim(tx))).toEqual({ kind: "cancelled" });
+    expect(await f.state()).toMatchObject({ state: "cancelled", attempt: "0" });
+    const other = goalJobKey({ stage: "delivery", workId: f.row.workId, generation: "1" });
+    expect(await f.backups()).toEqual(backups.filter(({ key }) => key === other.key));
   });
 
   it("rolls back the claimed row and Graphile backup together", async () => {
