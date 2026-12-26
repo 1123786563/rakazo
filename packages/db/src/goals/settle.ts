@@ -1,8 +1,14 @@
 import { ClientError } from "@rakazo/core";
+import type { MeasuredUsageAttribution } from "../billing/usage.js";
+import { recordUsageIn } from "../billing/usage.js";
 import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 
-import { SpaceDeletionInProgressError, SpacePausedError, spaceTakesWork } from "../spaces/spaces.js";
+import {
+  SpaceDeletionInProgressError,
+  SpacePausedError,
+  spaceTakesWork,
+} from "../spaces/spaces.js";
 
 export interface VerifiedUsage {
   readonly actualMicros: bigint;
@@ -64,7 +70,9 @@ export interface ReservationBinding {
   readonly upperMicros: bigint;
 }
 
-type ReservationRow = WindowKey & Omit<ReservationBinding, "callId" | "goalId"> & (
+type ReservationRow = WindowKey &
+  Omit<ReservationBinding, "callId" | "goalId"> &
+  (
     | { state: "settled"; actualMicros: bigint }
     | { state: "held" | "unknown" | "released"; actualMicros: null }
   );
@@ -108,7 +116,7 @@ async function readVisibleReservation(tx: Prisma.TransactionClient, callId: stri
   return visible;
 }
 
-async function withLockedReservation<T>(
+export async function withLockedReservation<T>(
   tx: Prisma.TransactionClient,
   callId: string,
   work: (reservation: ReservationRow & GoalPlacement, window: WindowRow) => Promise<T>,
@@ -147,27 +155,31 @@ async function withLockedReservation<T>(
     throw new StaleSettlementGoalError();
   }
 
-  return runAsSystemInTransaction(tx, "write a goal reservation or its original window", async () => {
-    const [window] = await tx.$queryRaw<WindowRow[]>`
+  return runAsSystemInTransaction(
+    tx,
+    "write a goal reservation or its original window",
+    async () => {
+      const [window] = await tx.$queryRaw<WindowRow[]>`
       SELECT "capMicros", "spentMicros", "heldMicros"
       FROM "goal_budget_windows"
       WHERE "goalId" = ${goalId} AND "startsAt" = ${startsAt}::timestamptz
       FOR UPDATE
     `;
-    if (!window) throw reservationNotFound();
+      if (!window) throw reservationNotFound();
 
-    const [reservation] = await tx.$queryRaw<ReservationRow[]>`
+      const [reservation] = await tx.$queryRaw<ReservationRow[]>`
       SELECT "goalId",
         to_char("startsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "startsAt",
         "payerRef", "priceVersion", "upperMicros", "state", "actualMicros"
       FROM "goal_reservations" WHERE "callId" = ${callId} FOR UPDATE
     `;
-    if (!reservation) throw reservationNotFound();
-    if (reservation.goalId !== goalId || reservation.startsAt !== startsAt) {
-      throw new SettlementConflictError();
-    }
-    return work({ ...visible, ...reservation }, window);
-  });
+      if (!reservation) throw reservationNotFound();
+      if (reservation.goalId !== goalId || reservation.startsAt !== startsAt) {
+        throw new SettlementConflictError();
+      }
+      return work({ ...visible, ...reservation }, window);
+    },
+  );
 }
 
 /** Applies an already verified receipt to its original window. Retry the whole transaction on 40001. */
@@ -241,21 +253,38 @@ export async function settleIn(
   });
 }
 
-
 /** A true result authorizes dispatch only after the caller commits. */
 export async function consumeReservationIn(
   tx: Prisma.TransactionClient,
   binding: ReservationBinding,
 ): Promise<boolean> {
   const { callId, goalId, payerRef, priceVersion, upperMicros } = binding;
-  return withLockedReservation(tx, callId, async () => {
-    const updated = await tx.$queryRaw<Array<{ consumed: number }>>`
+  return withLockedReservation(
+    tx,
+    callId,
+    async () => {
+      const updated = await tx.$queryRaw<Array<{ consumed: number }>>`
       UPDATE "goal_reservations" SET "state" = 'unknown'
       WHERE "callId" = ${callId} AND "state" = 'held'
         AND "goalId" = ${goalId} AND "payerRef" = ${payerRef}
         AND "priceVersion" = ${priceVersion} AND "upperMicros" = ${upperMicros}
       RETURNING 1 AS consumed
     `;
-    return updated.length === 1;
-  }, true);
+      return updated.length === 1;
+    },
+    true,
+  );
+}
+
+/** Records usage and settles it in one transaction, with idempotent replay on redelivery. */
+export async function settleUsageIn(
+  tx: Prisma.TransactionClient,
+  callId: string,
+  attribution: MeasuredUsageAttribution,
+  actualMicros: bigint,
+): Promise<Settled> {
+  await recordUsageIn(tx, callId, attribution, actualMicros);
+  const result = await settleIn(tx, callId, { actualMicros });
+  if (result.code !== "settled") throw new InvalidSettlementError();
+  return result;
 }
