@@ -58,7 +58,7 @@ import type {
   CreateGoalProps,
   CreateGoalReply,
 } from "./CreateGoal";
-import { CreateGoal } from "./CreateGoal";
+import { CreateGoal, PermittedCreateGoal } from "./CreateGoal";
 
 const DRAFT: CreateGoalDraft = {
   botId: "bot-1",
@@ -417,4 +417,59 @@ it("ignores a second click before the dialog re-renders", () => {
   });
   expect(calls.onCreate).toHaveBeenCalledTimes(1);
   expect(control("Creating…").disabled).toBe(true);
+});
+
+it("confirms a private zero-cost permit and retries the same versioned command", () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-01-01T00:00:00Z"));
+  const calls = callbacks();
+  const props = {
+    draft: DRAFT,
+    scope: ["server", "user-one", "space-one"] as const,
+    permitContext: {
+      scope: ["server", "user-one", "space-one"] as const,
+      botId: DRAFT.botId,
+      threadId: DRAFT.threadId,
+    },
+    selection: ["p2", "p1", "p2"],
+    names: NAMES,
+    permit: {
+      version: "2",
+      sourceRefs: ["p1", "p2"],
+      capMicros: "0" as const,
+      currency: "USD",
+      expiresAt: "2026-02-01T00:00:00Z",
+    },
+    ...calls,
+  };
+  mount(<PermittedCreateGoal {...props} />);
+  expect(calls.onCreate).not.toHaveBeenCalled();
+  click("Create goal");
+  expect(sent(calls)).toMatchObject({
+    draftPermitVersion: "2",
+    sourceSelections: ["p1", "p2"],
+    policySelection: { mode: "read" },
+    budgetSelection: { capMicros: "0", currency: "USD" },
+  });
+  expect(sent(calls).policySelection).not.toHaveProperty("outbound");
+
+  mount(<PermittedCreateGoal {...props} reply={{ kind: "dropped" }} />);
+  click("Retry");
+  expect(sent(calls, 1)).toEqual(sent(calls));
+
+  mount(<PermittedCreateGoal {...props} permit={null} />);
+  expect(dialog()).toBeNull();
+  mount(<PermittedCreateGoal {...props} selection={["ungranted"]} />);
+  expect(dialog()).toBeNull();
+  const otherScope = ["server", "user-two", "space-one"] as const;
+  mount(<PermittedCreateGoal {...props} scope={otherScope} />);
+  expect(dialog()).toBeNull();
+  mount(
+    <PermittedCreateGoal
+      {...props}
+      scope={otherScope}
+      permitContext={{ ...props.permitContext, scope: otherScope }}
+    />,
+  );
+  click("Create goal");
+  expect(sent(calls, 2).commandId).not.toBe(sent(calls).commandId);
 });

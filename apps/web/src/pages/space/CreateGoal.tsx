@@ -2,7 +2,9 @@ import { t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { CreateGoalIntent, GoalCapability } from "@rakazo/contracts";
 import { normalizeCreateGoal } from "@rakazo/contracts";
+import type { ClientScope } from "@rakazo/core";
 import { newClientId } from "@rakazo/core";
+import { summarizeCreateIntent } from "@rakazo/core/goal-create-summary";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -281,5 +283,83 @@ export function CreateGoal({
         ) : null}
       </div>
     </ConfirmDialog>
+  );
+}
+
+type DraftPermit = {
+  version: string;
+  sourceRefs: readonly string[];
+  capMicros: "0";
+  currency: string;
+  expiresAt: string;
+};
+
+type PermittedCreateGoalProps = Omit<
+  CreateGoalProps,
+  "capabilities" | "confirmation" | "onCreate"
+> & {
+  scope: ClientScope;
+  permit: DraftPermit | null;
+  permitContext: { scope: ClientScope; botId: string; threadId: string };
+  selection: readonly string[];
+  onCreate: (intent: CreateGoalIntent & { draftPermitVersion: string }) => void;
+};
+
+export function PermittedCreateGoal({
+  scope,
+  permit,
+  permitContext,
+  selection,
+  onCreate,
+  ...props
+}: PermittedCreateGoalProps) {
+  if (
+    !permit ||
+    !permitContext.scope.every((part, index) => part === scope[index]) ||
+    permitContext.botId !== props.draft.botId ||
+    permitContext.threadId !== props.draft.threadId ||
+    !/^[1-9][0-9]{0,18}$/.test(permit.version) ||
+    BigInt(permit.version) > 9223372036854775807n ||
+    permit.capMicros !== "0" ||
+    !(Date.parse(permit.expiresAt) > Date.now())
+  )
+    return null;
+
+  const grants = {
+    sources: permit.sourceRefs,
+    capMicros: permit.capMicros,
+    currency: permit.currency,
+    endsAt: permit.expiresAt,
+  };
+  let summary: ReturnType<typeof summarizeCreateIntent>;
+  try {
+    summary = summarizeCreateIntent(
+      { sources: selection, capMicros: "0", audience: ["self"] },
+      grants,
+    );
+  } catch {
+    return null;
+  }
+
+  return (
+    <CreateGoal
+      key={JSON.stringify([
+        scope,
+        props.draft.botId,
+        props.draft.threadId,
+        permit.version,
+        summary.identity,
+      ])}
+      {...props}
+      capabilities={{ ...grants, protocol: 1 }}
+      confirmation={summary.confirmation}
+      onCreate={(intent) => {
+        if (Date.parse(permit.expiresAt) > Date.now()) {
+          onCreate({ ...intent, draftPermitVersion: permit.version });
+        } else {
+          props.onCancel?.();
+        }
+      }}
+    />
   );
 }
