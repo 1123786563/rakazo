@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
-import type { Prisma } from "../database/client.js";
+import { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
@@ -311,17 +311,69 @@ function approvalSourcesMatch(
   );
 }
 
-/** Recheck only after the caller locks the authorized goal, original batch, action and effect.
- * The caller checks the database clock after these source and connection locks. */
-export async function approvedGoalBindingsHoldIn(
+type GoalEffectBinding = GoalSession & {
+  readonly goalId: string;
+  readonly batchId: string;
+  readonly runId: string;
+  readonly actionId: string;
+  readonly effectId: string;
+};
+
+type ClaimedGoalEffectBinding = GoalEffectBinding & {
+  readonly attempt: bigint;
+  readonly requestHash: string;
+  readonly generation: bigint;
+  readonly grantEpoch: bigint;
+  readonly memberId: string;
+  readonly threadId: string;
+  readonly botId: string;
+};
+
+/** Recheck after the caller locks the authorized goal, original batch, action and effect.
+ * The caller checks the database clock after the source and connection locks. */
+export function approvedGoalBindingsHoldIn(
   tx: Prisma.TransactionClient,
-  binding: GoalSession & {
-    readonly goalId: string;
-    readonly batchId: string;
-    readonly runId: string;
-    readonly actionId: string;
-    readonly effectId: string;
-  },
+  binding: GoalEffectBinding,
+): Promise<boolean> {
+  return goalEffectBindingsHoldIn(
+    tx,
+    binding,
+    Prisma.sql`a."state" = 'approved' AND e."status" = 'approved'`,
+  );
+}
+
+/** Recheck the binding of a sending attempt under its original locks, including the Run.
+ * The caller still has to verify the deadline and the outcome of any prior dispatch. */
+export async function claimedGoalBindingsHoldIn(
+  tx: Prisma.TransactionClient,
+  binding: ClaimedGoalEffectBinding,
+): Promise<boolean> {
+  if (typeof binding.attempt !== "bigint" || binding.attempt <= 0n) return false;
+  return goalEffectBindingsHoldIn(
+    tx,
+    binding,
+    Prisma.sql`a."state" = 'sending' AND e."status" = 'executing'
+      AND a."attempt" = ${binding.attempt} AND a."requestHash" = ${binding.requestHash}
+      AND g."generation" = ${binding.generation}
+      AND g."grantEpoch" = ${binding.grantEpoch} AND g."membershipId" = ${binding.memberId}
+      AND g."threadId" = ${binding.threadId} AND g."botId" = ${binding.botId}
+      AND r."trigger" = 'goal'
+      AND EXISTS (
+        SELECT 1 FROM "space_members" m
+        WHERE m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
+      )
+      AND EXISTS (
+        SELECT 1 FROM "threads" t
+        WHERE t."id" = g."threadId" AND t."spaceId" = g."spaceId"
+          AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
+      )`,
+  );
+}
+
+async function goalEffectBindingsHoldIn(
+  tx: Prisma.TransactionClient,
+  binding: GoalEffectBinding,
+  state: Prisma.Sql,
 ): Promise<boolean> {
   const { goalId, batchId, runId, actionId, effectId, spaceId, userId } = binding;
   const [frozen] = await tx.$queryRaw<
@@ -337,8 +389,9 @@ export async function approvedGoalBindingsHoldIn(
       AND b."batchId" = ${batchId} AND b."state" = 'open' AND b."generation" = g."generation"
       AND r."id" = ${runId} AND r."spaceId" = g."spaceId" AND r."userId" = g."ownerId"
       AND r."threadId" = g."threadId" AND r."botId" = g."botId"
-      AND a."actionId" = ${actionId} AND a."state" = 'approved' AND a."grantEpoch" = g."grantEpoch"
-      AND e."id" = ${effectId} AND e."spaceId" = g."spaceId" AND e."status" = 'approved'
+      AND a."actionId" = ${actionId} AND a."grantEpoch" = g."grantEpoch"
+      AND e."id" = ${effectId} AND e."spaceId" = g."spaceId"
+      AND ${state}
   `;
   if (!frozen || requestDigest(frozen.request) !== frozen.requestHash) return false;
 
