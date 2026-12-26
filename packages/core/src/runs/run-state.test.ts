@@ -17,6 +17,7 @@ import {
   messageSteersRun,
   PERSON_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
+  runReadsThreadHistory,
   runStatusSources,
   STOPPED_HELPER_RESULT,
   WAITING_ON_USER_RUN_STATUSES,
@@ -134,6 +135,23 @@ describe("run state machine", () => {
     expect(RunTriggerSchema.parse("goal")).toBe("goal");
     expect(PERSON_RUN_TRIGGERS).toContain("user");
     expect(PERSON_RUN_TRIGGERS).not.toContain("goal");
+  });
+
+  it("keeps a delegated goal from reading the chat's shared history", () => {
+    expect(runReadsThreadHistory("goal")).toBe(false);
+    expect(runReadsThreadHistory("user")).toBe(true);
+  });
+
+  it("lets an ordinary chat message pass a waiting goal instead of steering it", () => {
+    expect(isConversationalRun("goal")).toBe(false);
+    expect(messageSteersRun("user", "goal")).toBe(false);
+    expect(messageSteersRun("follow_up", "goal")).toBe(false);
+    expect(messageBypassesTakeoverWait({ status: "waiting_takeover", trigger: "goal" })).toBe(true);
+    // The person's own turn still takes the message.
+    expect(messageSteersRun("user", "user")).toBe(true);
+    expect(messageBypassesTakeoverWait({ status: "waiting_takeover", trigger: "user" })).toBe(
+      false,
+    );
   });
 
   it("lets every active run, and no finished one, be cancelled", () => {

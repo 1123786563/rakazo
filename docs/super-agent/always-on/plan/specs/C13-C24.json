@@ -86,7 +86,10 @@
     "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
     "line": 218,
     "evidence": "recovery",
-    "writes": ["=packages/adapters/src/runs/lifecycle/run-lifecycle.ts"],
+    "writes": [
+      "=packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
+      "=packages/adapters/src/runs/lifecycle/goal-claim.ts"
+    ],
     "test": "packages/adapters/src/runs/lifecycle/goal-renew.postgres.test.ts",
     "deliver": "按当前持有者和 fence 原子续租并推迟本代接手时间，丢失资格停止本地工作。",
     "good": "续租两次，读取有效备份到期时间均不早于最新租约到期加余量。",

@@ -1,0 +1,43 @@
+{
+  "number": 210,
+  "module": "recovery",
+  "id": "X0210",
+  "lane": "D",
+  "title": "从同一恢复快照读取目标健康计数",
+  "stage": "G6",
+  "mechanism": "M12",
+  "journey": "J08",
+  "costs": [
+    10,
+    25,
+    25,
+    15,
+    5
+  ],
+  "deps": [
+    "A29",
+    "X0200",
+    "C24"
+  ],
+  "symbol": "createJobReconciler",
+  "path": "packages/adapters/src/runs/wakeups/job-reconciler.ts",
+  "line": 118,
+  "evidence": "recovery",
+  "writes": [
+    "=packages/db/src/goals/recovery-gaps.ts"
+  ],
+  "test": "packages/db/src/goals/recovery-gaps.postgres.test.ts",
+  "deliver": "扩展既有经授权的系统缺口读取。同一快照可返回当前目标目标代次中健康、漏接管、未知、明确拒绝及有有效截止保护的待答计数，不改旧缺口、引用或修复顺序。",
+  "good": "未请求健康值时返回旧结果。额外健康计数按当前有效目标与 open 批快照互斥归类，计数不受诊断引用数量上限影响。",
+  "bad": "空样本、不合法待答保护、过期拒绝和无资格目标不冒充健康样本。等待输入不增加原缺口。业务键不会从新增 health 返回。",
+  "contract": "既有系统扫描的可选同快照健康计数",
+  "input": {
+    "windowSeconds": 300,
+    "limit": 1
+  },
+  "expected": "原扫描逐项一致，健康桶完整且不含样本标识；全程零持久写入。",
+  "method": "用真实 PostgreSQL 在重复读快照核对固定计数。目标待答覆盖使用 C24 同一 runId、代次的实际 attempt 截止 job、对应待答卡和冻结动作，不能把通用 approval.expire 夹具当作目标生产保护。未知与明确拒绝来自实际持久事实。加权限、空样本、错或过期 job、旧扫描对照。",
+  "mutation": "隔离副本接受异代或错类型的截止保护、或者用引用截断后的样本计算健康计数，对应反例必须失败，恢复后复跑。",
+  "limit": "仅在已有系统读口加可选的固定计数，不新增轮询、日志、远端调用或业务写入。不改变 C22 修复。",
+  "existingTest": true
+}
