@@ -96,6 +96,16 @@ export type { GoalRetainedRefs, GoalRetentionPolicy } from "./goals/retention.js
 export { purgeGoalIn } from "./goals/retention.js";
 export * from "./goals/scope.js";
 export { currentGoalMembership, goalChangesTopic, publishGoalChangeIn } from "./goals/signal.js";
+export type {
+  GoalTrace,
+  GoalTraceDelivery,
+  GoalTraceFact,
+  GoalTraceReason,
+  GoalTraceScope,
+  GoalTraceStart,
+  GoalTraceStep,
+} from "./goals/trace.js";
+export { traceGoal } from "./goals/trace.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";
