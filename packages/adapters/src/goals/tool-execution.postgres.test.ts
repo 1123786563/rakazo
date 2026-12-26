@@ -1,0 +1,611 @@
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { GoalJobPayload } from "@rakazo/adapter-kit";
+import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import { deferred } from "@rakazo/core/test-async";
+import type { Prisma } from "@rakazo/db";
+import { asSystem, createDb } from "@rakazo/db";
+import { unwrapJobPayload } from "@rakazo/logging";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { claimActionIn, claimedToolBackup } from "./dispatch-permission.js";
+import type { ClaimedToolAdapter, ToolPermit } from "./tool-execution.js";
+import { executeClaimedTool, recoverUnsentTool, ToolExecutionRefused } from "./tool-execution.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
+
+const connectionId = randomUUID();
+const input = {
+  recipient: "room-a",
+  attachment: "draft@2",
+  connectionBindings: [{ sourceId: "inbox", bindingRef: connectionId }],
+  inputs: ["draft@2"],
+  devices: [],
+  quoteMicros: 250_000,
+};
+const digest = createHash("sha256").update(stableJsonValue(input)).digest("hex");
+const policy = {
+  grantEpoch: 1n,
+  connectionVersion: 1n,
+  recipient: input.recipient,
+  attachment: input.attachment,
+  devices: input.devices,
+  quoteMicros: 250_000n,
+  remainingMicros: 250_000n,
+  payment: {
+    site: "checkout.example.test",
+    amount: 25,
+    currency: "usd",
+    expiresAt: new Date("2100-01-15T12:00:00Z"),
+  },
+};
+
+describePostgres("executeClaimedTool (PostgreSQL)", () => {
+  const db = createDb(databaseUrl!);
+  const other = createDb(databaseUrl!);
+  const jobs = new GraphileJobPublisher(db.pool);
+  const toolPolicy = {
+    ...policy,
+    protection: { kind: "tool", jobs, timeoutSeconds: 60, marginSeconds: 30 },
+  } as const;
+  const system = asSystem(db.prisma);
+  const reader = asSystem(other.prisma);
+  const organizationId = randomUUID();
+  const spaceId = randomUUID();
+  const userId = randomUUID();
+  const membershipId = randomUUID();
+  const keys = new Set<string>();
+  let botId: string;
+  let threadId: string;
+  let taskId: string;
+
+  beforeAll(async () => {
+    await system.organization.create({
+      data: { id: organizationId, name: "Dispatch", slug: organizationId, createdAt: new Date() },
+    });
+    await system.space.create({ data: { id: spaceId, organizationId, name: "Goals" } });
+    await system.user.create({
+      data: { id: userId, email: `${userId}@example.test`, name: "Ada", emailVerified: false },
+    });
+    const member = { organizationId, userId, role: "owner", createdAt: new Date() };
+    await system.member.create({ data: { ...member, id: randomUUID() } });
+    await system.spaceMember.create({ data: { ...member, id: membershipId, spaceId } });
+    botId = (await system.bot.create({ data: { spaceId, userId, name: "Planner", color: "blue" } }))
+      .id;
+    await system.connection.create({
+      data: {
+        id: connectionId,
+        spaceId,
+        userId,
+        connectorId: "mail",
+        provider: "imap",
+        displayName: "Inbox",
+        status: "connected",
+      },
+    });
+    threadId = (
+      await system.thread.create({
+        data: { spaceId, userId, memberBotId: botId, memberUserId: userId },
+      })
+    ).id;
+    taskId = (
+      await system.task.create({
+        data: { spaceId, userId, botId, threadId, prompt: "Send the draft", status: "queued" },
+      })
+    ).id;
+  });
+
+  afterEach(async () => {
+    for (const key of keys) {
+      await other.pool.query("select graphile_worker.remove_job($1::text)", [key]);
+    }
+    keys.clear();
+  });
+
+  afterAll(async () => {
+    try {
+      await system.goal.deleteMany({ where: { spaceId } });
+      await system.organization.deleteMany({ where: { id: organizationId } });
+      await system.user.deleteMany({ where: { id: userId } });
+    } finally {
+      await jobs.close();
+      for (const client of [db, other]) {
+        await client.prisma.$disconnect();
+        await client.pool.end();
+      }
+    }
+  });
+
+  const keyFor = ({ effectId, attempt }: ToolPermit) =>
+    `goal.job:["attempt","tool/${effectId}","${attempt}"]`;
+
+  async function scene(existing?: { permit: ToolPermit; batchId: string }, rollbackClaim = false) {
+    const goalId = existing?.permit.goalId ?? randomUUID();
+    const batchId = existing?.batchId ?? randomUUID();
+    const actionId = randomUUID();
+    const effectId = randomUUID();
+    const effectKey = `operation-${effectId}`;
+    await system.$transaction(async (tx) => {
+      if (!existing) {
+        await tx.goal.create({
+          data: {
+            id: goalId,
+            spaceId,
+            ownerId: userId,
+            membershipId,
+            botId,
+            threadId,
+            creationKey: goalId,
+            creationHash: "created",
+            instructionRef: "draft",
+            policyRef: "policy",
+            grantEpoch: 1n,
+            generation: 1n,
+            phase: "ready",
+          },
+        });
+      }
+      if (!existing) {
+        await tx.goalSource.create({
+          data: { goalId, sourceId: "inbox", bindingRef: connectionId, epoch: 1n, mode: "append" },
+        });
+      }
+      const batch = existing
+        ? await tx.goalBatch.findUniqueOrThrow({ where: { goalId_batchId: { goalId, batchId } } })
+        : await tx.goalBatch.create({
+            data: {
+              goalId,
+              batchId,
+              generation: 1n,
+              state: "open",
+              runId: (
+                await tx.run.create({
+                  data: {
+                    spaceId,
+                    botId,
+                    threadId,
+                    taskId,
+                    userId,
+                    status: "running",
+                    trigger: "user",
+                  },
+                })
+              ).id,
+            },
+          });
+      if (batch.runId === null) throw new Error("missing fixture run");
+      await tx.externalEffect.create({
+        data: {
+          id: effectId,
+          spaceId,
+          runId: batch.runId,
+          kind: "send",
+          idempotencyKey: effectKey,
+          status: "approved",
+          request: input,
+        },
+      });
+      await tx.goalAction.create({
+        data: {
+          goalId,
+          actionId,
+          effectId,
+          batchId,
+          requestHash: digest,
+          state: "approved",
+          grantEpoch: 1n,
+          connectionVersion: 1n,
+          expiresAt: new Date("2100-01-15T12:00:00Z"),
+        },
+      });
+    });
+    const permit = await (async () => {
+      if (!rollbackClaim)
+        return system.$transaction((tx) =>
+          claimActionIn(tx, actionId, digest, async () => toolPolicy),
+        );
+      let tentative: ToolPermit | undefined;
+      const rollback = new Error("discard D19 transaction");
+      await expect(
+        system.$transaction(async (tx) => {
+          const outcome = await claimActionIn(tx, actionId, digest, async () => toolPolicy);
+          if (outcome.decision !== "permit") throw new Error(outcome.reason);
+          tentative = outcome;
+          const operationKey = `goal-action-payment:${JSON.stringify([goalId, actionId])}`;
+          expect(await tx.payment.findUnique({ where: { operationKey } })).not.toBeNull();
+          expect(await reader.payment.findUnique({ where: { operationKey } })).toBeNull();
+          expect(
+            await reader.goalAction.findUnique({
+              where: { goalId_actionId: { goalId, actionId } },
+            }),
+          ).toMatchObject({ state: "approved", attempt: 0n });
+          throw rollback;
+        }),
+      ).rejects.toBe(rollback);
+      if (!tentative) throw new Error("missing tentative D19 permit");
+      return tentative;
+    })();
+    if (permit.decision !== "permit") throw new Error(permit.reason);
+    const key = keyFor(permit);
+    keys.add(key);
+    keys.add(claimedToolBackup(permit.effectId, permit.attempt).key);
+    return { permit, request: { effectKey, input }, key, batchId };
+  }
+
+  async function snapshot({ permit, key }: Awaited<ReturnType<typeof scene>>) {
+    const [row] = await reader.$queryRaw<
+      {
+        state: string;
+        attempt: bigint;
+        receiptRef: string | null;
+        status: string;
+        result: unknown;
+      }[]
+    >`
+      select a.state, a.attempt, a."receiptRef", e.status, e.result
+      from goal_actions a join external_effects e on e.id = a."effectId"
+      where a."goalId" = ${permit.goalId} and a."actionId" = ${permit.actionId}
+    `;
+    const job = await other.pool.query(
+      "select key, task_identifier from graphile_worker.jobs where key = $1",
+      [key],
+    );
+    return { ...row, jobs: job.rows };
+  }
+
+  const adapter = (send: ClaimedToolAdapter["send"]): ClaimedToolAdapter => ({
+    jobs,
+    transaction: (work) => db.prisma.$transaction(work),
+    send,
+  });
+  const receipt = (effectKey: string) => ({ effectKey, receiptRef: "proof-1" });
+
+  async function localReceiver(
+    receive: (req: IncomingMessage, res: ServerResponse) => void,
+    verify: (send: ClaimedToolAdapter["send"]) => Promise<void>,
+  ) {
+    const server = createServer(receive);
+    server.listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("missing receiver address");
+      await verify(async ({ effectKey }, signal) => {
+        const res = await fetch(`http://127.0.0.1:${address.port}`, {
+          method: "POST",
+          headers: { "idempotency-key": effectKey },
+          signal,
+        });
+        const receivedKey = res.headers.get("idempotency-key");
+        const receiptRef = res.headers.get("receipt-ref");
+        if (res.ok && receivedKey && receiptRef) return { effectKey: receivedKey, receiptRef };
+        return undefined;
+      });
+    } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
+    }
+  }
+
+  it("refuses a rolled-back D19 permit without calling the tool or keeping its payment", async () => {
+    const s = await scene(undefined, true);
+    const send = vi.fn<ClaimedToolAdapter["send"]>();
+    await expect(executeClaimedTool(s.permit, s.request, adapter(send))).rejects.toMatchObject({
+      reason: "stale_attempt",
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(await snapshot(s)).toMatchObject({
+      state: "approved",
+      status: "approved",
+      attempt: 0n,
+      jobs: [],
+    });
+    const operationKey = `goal-action-payment:${JSON.stringify([s.permit.goalId, s.permit.actionId])}`;
+    expect(await reader.payment.findUnique({ where: { operationKey } })).toBeNull();
+    const { key } = claimedToolBackup(s.permit.effectId, s.permit.attempt);
+    expect(
+      (await other.pool.query("select key from graphile_worker.jobs where key = $1", [key]))
+        .rowCount,
+    ).toBe(0);
+  });
+
+  it("recovers a committed unsent claim once with two nodes and ignores late and unknown work", async () => {
+    const s = await scene();
+    const { key } = claimedToolBackup(s.permit.effectId, s.permit.attempt);
+    const operationKey = `goal-action-payment:${JSON.stringify([s.permit.goalId, s.permit.actionId])}`;
+    expect(await snapshot(s)).toMatchObject({
+      state: "sending",
+      status: "executing",
+      result: null,
+      jobs: [],
+    });
+    const { rows } = await other.pool.query<{ payload: GoalJobPayload; future: boolean }>(
+      "select payload, run_at > clock_timestamp() as future from graphile_worker._private_jobs where key = $1",
+      [key],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.future).toBe(true);
+    const job = unwrapJobPayload(rows[0]!.payload).payload as GoalJobPayload;
+
+    const sent = deferred<void>();
+    const release = deferred<void>();
+    const send = vi.fn<ClaimedToolAdapter["send"]>(async (request) => {
+      expect(request).toEqual(s.request);
+      if (send.mock.calls.length > 1) {
+        throw new Error("receiver received a duplicate");
+      }
+      sent.resolve();
+      await release.promise;
+      throw new Error("receiver disconnected");
+    });
+    const authorize = async (tx: Prisma.TransactionClient) => {
+      const [live] = await tx.$queryRaw<Array<{ ok: boolean }>>`
+        select (a."expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') and a."grantEpoch" = g."grantEpoch") as ok
+        from goal_actions a join goals g on g.id = a."goalId"
+        where g.id = ${s.permit.goalId} and a."actionId" = ${s.permit.actionId}
+      `;
+      return live?.ok === true;
+    };
+    const recover = (client: typeof db) => (payload: GoalJobPayload) =>
+      recoverUnsentTool(
+        payload,
+        { jobs, transaction: (work) => client.prisma.$transaction(work), send },
+        authorize,
+      );
+    const first = recover(db);
+    const second = recover(other);
+    await second({ ...job, generation: "2" });
+    expect(send).not.toHaveBeenCalled();
+
+    const running = Promise.all([first(job), second(job)]);
+    try {
+      await Promise.race([sent.promise, running]);
+      expect(await snapshot(s)).toMatchObject({
+        result: { dispatchedAttempt: "1" },
+        jobs: [{ key: s.key }],
+      });
+      await second(job);
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      release.resolve();
+      await running;
+    }
+    await second(job);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await snapshot(s)).toMatchObject({
+      state: "uncertain",
+      status: "uncertain",
+      jobs: [{ key: s.key }],
+    });
+    expect(await reader.payment.count({ where: { operationKey } })).toBe(1);
+    expect(
+      (await other.pool.query("select key from graphile_worker.jobs where key = $1", [key]))
+        .rowCount,
+    ).toBe(0);
+  });
+
+  it("keeps the original claim protected if its grant changes before dispatch", async () => {
+    const s = await scene();
+    await system.goal.update({ where: { id: s.permit.goalId }, data: { grantEpoch: 2n } });
+    const send = vi.fn<ClaimedToolAdapter["send"]>();
+    await expect(executeClaimedTool(s.permit, s.request, adapter(send))).rejects.toMatchObject({
+      reason: "authorization_changed",
+    });
+    expect(send).not.toHaveBeenCalled();
+    const { key } = claimedToolBackup(s.permit.effectId, s.permit.attempt);
+    expect(
+      (await other.pool.query("select key from graphile_worker.jobs where key = $1", [key]))
+        .rowCount,
+    ).toBe(1);
+    expect(await snapshot(s)).toMatchObject({ state: "sending", result: null, jobs: [] });
+  });
+
+  it("commits dispatch before calling the receiver, keeps locks free and sends one stable key", async () => {
+    const s = await scene();
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    const received: (string | string[] | undefined)[] = [];
+    await localReceiver(
+      (req, res) => {
+        const key = req.headers["idempotency-key"];
+        received.push(key);
+        if (received.length > 1) {
+          res.destroy();
+          return;
+        }
+        entered.resolve();
+        void release.promise.then(() => {
+          res.setHeader("idempotency-key", String(key));
+          res.setHeader("receipt-ref", "proof-1");
+          res.end();
+        });
+      },
+      async (send) => {
+        const sent = executeClaimedTool(
+          s.permit,
+          s.request,
+          adapter((frozen, signal) => {
+            expect(frozen).toEqual(s.request);
+            expect(frozen.input).not.toBe(s.request.input);
+            return send(frozen, signal);
+          }),
+        );
+        try {
+          await Promise.race([entered.promise, sent]);
+          expect(await snapshot(s)).toMatchObject({
+            state: "sending",
+            status: "executing",
+            result: { dispatchedAttempt: "1" },
+            jobs: [{ key: s.key, task_identifier: "goal.recover" }],
+          });
+          await reader.$transaction(async (tx) => {
+            await tx.$queryRaw`select id from goals where id = ${s.permit.goalId} for update nowait`;
+            await tx.$queryRaw`select "batchId" from goal_batches where "goalId" = ${s.permit.goalId} and "batchId" = ${s.batchId} for update nowait`;
+            await tx.$queryRaw`select "actionId" from goal_actions where "actionId" = ${s.permit.actionId} for update nowait`;
+            await tx.$queryRaw`select id from external_effects where id = ${s.permit.effectId} for update nowait`;
+          });
+          await expect(
+            executeClaimedTool(s.permit, s.request, adapter(send)),
+          ).rejects.toMatchObject({
+            reason: "already_dispatched",
+          });
+        } finally {
+          release.resolve();
+          await sent;
+        }
+        expect(await sent).toEqual({ kind: "receipt", ...receipt(s.request.effectKey) });
+      },
+    );
+    const operationKey = `goal-action-payment:${JSON.stringify([s.permit.goalId, s.permit.actionId])}`;
+    expect(await reader.payment.findUnique({ where: { operationKey } })).toMatchObject({
+      amount: 25,
+      currency: "usd",
+    });
+    expect(received).toEqual([s.request.effectKey]);
+    expect(await snapshot(s)).toMatchObject({
+      state: "confirmed",
+      status: "completed",
+      receiptRef: "proof-1",
+      jobs: [],
+    });
+  });
+
+  it("keeps the backup and reports unknown when the receiver applies then disconnects", async () => {
+    const s = await scene();
+    const applied: (string | string[] | undefined)[] = [];
+    await localReceiver(
+      (req) => {
+        applied.push(req.headers["idempotency-key"]);
+        req.socket.destroy();
+      },
+      async (send) => {
+        await expect(executeClaimedTool(s.permit, s.request, adapter(send))).resolves.toEqual({
+          kind: "uncertain",
+          reason: "adapter_interrupted",
+        });
+      },
+    );
+    expect(applied).toEqual([s.request.effectKey]);
+    expect(await snapshot(s)).toMatchObject({
+      state: "uncertain",
+      status: "uncertain",
+      receiptRef: null,
+      jobs: [{ key: s.key }],
+    });
+  });
+
+  it("keeps a confirmed newer attempt when an older response arrives", async () => {
+    const s = await scene();
+    const result = await executeClaimedTool(
+      s.permit,
+      s.request,
+      adapter(async ({ effectKey }) => {
+        await reader.$transaction(async (tx) => {
+          await tx.goalAction.update({
+            where: { goalId_actionId: { goalId: s.permit.goalId, actionId: s.permit.actionId } },
+            data: { state: "confirmed", attempt: 2n, receiptRef: "new-proof" },
+          });
+          await tx.externalEffect.update({
+            where: { id: s.permit.effectId },
+            data: { status: "completed", result: { outcome: "applied", proof: "new" } },
+          });
+        });
+        return receipt(effectKey);
+      }),
+    );
+    expect(result).toEqual({ kind: "uncertain", reason: "superseded" });
+    expect(await snapshot(s)).toMatchObject({
+      state: "confirmed",
+      attempt: 2n,
+      status: "completed",
+      receiptRef: "new-proof",
+      result: { outcome: "applied", proof: "new" },
+    });
+  });
+
+  it("writes only the original action even when another action shares the goal", async () => {
+    const s = await scene();
+    const sibling = await scene(s);
+    const before = await snapshot(sibling);
+    await executeClaimedTool(
+      s.permit,
+      s.request,
+      adapter(async ({ effectKey }) => receipt(effectKey)),
+    );
+    expect(await snapshot(s)).toMatchObject({ state: "confirmed" });
+    expect(await snapshot(sibling)).toEqual(before);
+  });
+
+  it.each([1, 2])(
+    "emits no receipt and rolls back all writes of transaction %i",
+    async (failAt) => {
+      const s = await scene();
+      const before = await snapshot(s);
+      let count = 0;
+      let beforeWriteback: typeof before | undefined;
+      const send = vi.fn<ClaimedToolAdapter["send"]>(async ({ effectKey }) => {
+        beforeWriteback = await snapshot(s);
+        return receipt(effectKey);
+      });
+      const transaction: ClaimedToolAdapter["transaction"] = (work) =>
+        db.prisma.$transaction(async (tx) => {
+          const result = await work(tx);
+          if (++count === failAt) {
+            expect(await snapshot(s)).toEqual(failAt === 1 ? before : beforeWriteback);
+            throw new Error("rollback");
+          }
+          return result;
+        });
+      await expect(
+        executeClaimedTool(s.permit, s.request, { send, transaction, jobs }),
+      ).rejects.toThrow("rollback");
+      const { key } = claimedToolBackup(s.permit.effectId, s.permit.attempt);
+      expect(
+        (await other.pool.query("select key from graphile_worker.jobs where key = $1", [key]))
+          .rowCount,
+      ).toBe(failAt === 1 ? 1 : 0);
+      expect(send).toHaveBeenCalledTimes(failAt - 1);
+      expect(await snapshot(s)).toEqual(failAt === 1 ? before : beforeWriteback);
+    },
+  );
+
+  it("refuses a denied claim, wrong target, attempt, operation key and frozen request", async () => {
+    const s = await scene();
+    const wrongGoal = randomUUID();
+    const before = await snapshot(s);
+    const send = vi.fn<ClaimedToolAdapter["send"]>(async ({ effectKey }) => receipt(effectKey));
+    const executor = adapter(send);
+    const cases = [
+      [{ decision: "refused", reason: "not_approved" }, s.request, "not_approved"],
+      [{ ...s.permit, goalId: wrongGoal }, s.request, "wrong_action"],
+      [{ ...s.permit, effectId: randomUUID() }, s.request, "wrong_action"],
+      [{ ...s.permit, attempt: 2n }, s.request, "stale_attempt"],
+      [s.permit, { ...s.request, effectKey: "foreign-key" }, "wrong_effect_key"],
+      [s.permit, { ...s.request, input: { ...input, recipient: "room-b" } }, "request_changed"],
+    ] as const;
+    for (const [permit, request, reason] of cases) {
+      const error = await executeClaimedTool(permit, request, executor).catch((error) => error);
+      expect(error).toBeInstanceOf(ToolExecutionRefused);
+      expect(error).toMatchObject({ reason });
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(await snapshot(s)).toEqual(before);
+  });
+
+  it("does not confirm a receipt that names another operation key", async () => {
+    const s = await scene();
+    await expect(
+      executeClaimedTool(
+        s.permit,
+        s.request,
+        adapter(async () => receipt("other")),
+      ),
+    ).resolves.toEqual({ kind: "uncertain", reason: "invalid_receipt" });
+    expect(await snapshot(s)).toMatchObject({ state: "uncertain", status: "uncertain" });
+  });
+});
