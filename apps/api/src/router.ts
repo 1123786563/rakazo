@@ -82,6 +82,8 @@ import { contentRoutes } from "./routes/content.js";
 import { createRouterContext } from "./routes/context.js";
 import { credentialProviderRoutes } from "./routes/credential-providers.js";
 import { devicesRoutes } from "./routes/devices.js";
+import type { GoalTrial } from "./routes/goals.js";
+import { goalsRoutes } from "./routes/goals.js";
 import { mailRoutes } from "./routes/mail.js";
 import { mcpRoutes } from "./routes/mcp.js";
 import { memoryRoutes } from "./routes/memory.js";
@@ -104,6 +106,8 @@ export { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./routes/shared.js";
 export { callMarkerClientNonce } from "./routes/threads.js";
 
 export interface RouterDeps {
+  /** Only an explicitly configured trial Space can write new goals. */
+  goalTrial?: GoalTrial;
   meetings?: MeetingService;
   /** Calls bots place to phone numbers; absent where telephony is not configured. */
   phoneCalls?: PhoneCallService;
@@ -277,6 +281,7 @@ export function createRouter(deps: RouterDeps) {
     ...computerProviderRoutes(ctx),
     ...cloudAccountRoutes(ctx),
     ...memoryRoutes(ctx),
+    ...goalsRoutes(ctx),
     ...routinesRoutes(ctx),
     ...boardsRoutes(ctx),
     ...capabilitiesRoutes(ctx),

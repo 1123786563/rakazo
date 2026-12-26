@@ -32,6 +32,7 @@ import { activePreparation, preparation, preparationAncestors, workCard } from "
 import {
   bookPath,
   dir,
+  compile,
   extend,
   hash,
   loadPlan,
@@ -252,6 +253,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         ...info(c),
         ...preflight(available, c),
         check: "specification only",
+        ...(live(c.id).neverRemoteAddition
+          ? { files: live(c.id).files, neverRemoteAddition: live(c.id).neverRemoteAddition }
+          : {}),
         afterImplementation: c.command,
       });
     }
@@ -279,12 +283,15 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         regressionCommand: card.regressionSuite?.command,
         companionSuites: card.companionSuites,
         task: renderCard(plan, card),
+        ...(card.suppliedBy
+          ? { suppliedBy: { [card.suppliedBy]: row.inputs[card.suppliedBy] } }
+          : {}),
         ...(row.preparing ? { preparation: preparation(plan, card), inputs: row.inputs } : {}),
         instruction:
           (row.preparing
             ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
             : "") +
-          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject。review-local 的末项是 JSON 文件路径，reject 的末项直接传入可复现输入、预期和实际结果的文字，不能仅传文件路径。缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          "仅审此版本。空白隔离检出先执行 node \"$plan/agents/deps.mjs\" \"$checkout\"，进入该树按需执行 pnpm --filter @rakazo/db generate，核实工作区包解析到本树及 HEAD 正确，再进入 PostgreSQL 包装器。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject。review-local 的末项是 JSON 文件路径，reject 的末项直接传入可复现输入、预期和实际结果的文字，不能仅传文件路径。缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
     if (op === "show") {
@@ -299,7 +306,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       );
       return;
     }
-    if (op === "export") return print({ file: publish(plan, live(actor)) });
+    if (op === "export") {
+      const card = live(actor);
+      return print({ file: publish(plan, card.suppliedBy ? compile(card.spec, true) : card) });
+    }
     if (op === "check-changes") {
       const card = live(actor);
       const row = current(state, card.id);

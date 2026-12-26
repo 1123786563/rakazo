@@ -270,7 +270,7 @@
     "evidence": "delivery",
     "writes": ["+packages/adapters/src/goals/tool-execution.ts"],
     "test": "packages/adapters/src/goals/tool-execution.postgres.test.ts",
-    "deliver": "先提交派发记录和接管责任，锁外调用现有工具，按原代数回写效果或未知。",
+    "deliver": "消费 D19 已提交的原尝试和领取保护。先提交派发标记与派发保护，再锁外调用工具，按原代数回写效果或未知。",
     "good": "本机记录端收到一次稳定键。独立数据库连接可在网络调用时取得目标锁。",
     "bad": "派发后中断不能标记未执行。过时代数回写不改变已确定结果。",
     "contract": "executeClaimedTool(permit, request, adapter) → receipt | uncertain",
@@ -282,8 +282,8 @@
       "pauseAt": "network"
     },
     "expected": "接收器登记一次 op1。网络阻塞期间第二个连接能获取目标行锁，回写只影响本次动作。",
-    "method": "先在认领事务持久化发送状态和对应保护，提交后调用已有工具。根据受理证据在新事务内按尝试代数更新结果。",
-    "mutation": "让接收器受理后断开。读取本地状态不得为未执行。再提高代数并让旧响应到达，核对新行未被覆盖。",
+    "method": "以 D19 同事务提交的 claim/effect 原尝试保护进入第一笔派发事务，仅在确定无派发标记时取得同一动作。事务内保存派发标记及 tool/effect 同尝试保护，并取消准确领取保护。取消因作业运行而延后时，以标记和尝试拒绝旧领取回调。锁外调用已有工具，在另一个事务依原尝试回写。",
+    "mutation": "让接收器受理后断开并重放领取保护，核对仍未知且零增发。令写派发标记事务回滚，原领取保护必须仍在。提高代数并让旧响应到达，核对新行未被覆盖。",
     "limit": "外部调用不持有数据库锁。日志仅保留受限操作标识与原因码，凭据留在适配器。",
     "existingTest": false
   },
