@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
@@ -444,5 +444,202 @@ describePostgres("goal budget view (PostgreSQL)", () => {
     expect(
       await asSystem(reader.prisma).goalJournal.count({ where: { goalId: input.goalId } }),
     ).toBe(0);
+  });
+  it.each([
+    { capMicros: 0n, requestNext: false },
+    { capMicros: 10n, requestNext: false },
+    { capMicros: 0n, requestNext: true },
+  ])(
+    "rolls back across a locked window boundary (next cap $capMicros, request next $requestNext)",
+    async ({ capMicros, requestNext }) => {
+      const { input, service } = await serviceFixture();
+      const system = asSystem(runtime.prisma);
+      const [{ boundary }] = await reader.prisma.$queryRaw<[{ boundary: Date }]>`
+      SELECT date_trunc('milliseconds', clock_timestamp()) + interval '2 seconds' AS boundary
+    `;
+      const first = { ...input.window, endsAt: boundary };
+      const next = { startsAt: boundary, endsAt: input.window.endsAt, capMicros };
+      await system.$transaction(async (tx) => {
+        for (const { startsAt, endsAt, capMicros } of [first, next]) {
+          await openBudgetWindowIn(tx, input.goalId, { startsAt, endsAt, capMicros }, "USD");
+        }
+      }, LONG);
+
+      let reportLock!: (pid: number) => void;
+      let release!: () => void;
+      const locked = new Promise<number>((resolve) => {
+        reportLock = resolve;
+      });
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const holder = system.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "startsAt" FROM "goal_budget_windows"
+        WHERE "goalId" = ${input.goalId} FOR UPDATE`;
+        const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
+        reportLock(pid);
+        await released;
+      }, LONG);
+      const pid = await Promise.race([
+        locked,
+        holder.then(() => {
+          throw new Error("Window holder exited before acquiring its lock");
+        }),
+      ]);
+      const window = { ...(requestNext ? next : first), currency: "USD" };
+      const attempt = runAsTenant(input, () => service.reserve({ ...input, window }));
+      const rejected = expect(attempt).rejects.toMatchObject({ code: "idempotency_conflict" });
+      try {
+        await vi.waitFor(async () => {
+          const [{ blocked }] = await reader.prisma.$queryRaw<[{ blocked: boolean }]>`
+          SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))) AS blocked
+        `;
+          expect(blocked).toBe(true);
+        });
+        await vi.waitFor(
+          async () => {
+            const [{ crossed }] = await reader.prisma.$queryRaw<[{ crossed: boolean }]>`
+          SELECT clock_timestamp() >= ${boundary.toISOString()}::timestamptz + interval '500 milliseconds' AS crossed
+        `;
+            expect(crossed).toBe(true);
+          },
+          { timeout: 5000 },
+        );
+      } finally {
+        release();
+        await Promise.all([holder, rejected]);
+      }
+      const other = asSystem(reader.prisma);
+      expect(await other.goalJournal.count({ where: { goalId: input.goalId } })).toBe(0);
+      expect(await other.usageRecord.findUnique({ where: { callId: input.callId } })).toBeNull();
+      const [{ reservations }] = await other.$queryRaw<[{ reservations: bigint }]>`
+      SELECT count(*) AS reservations FROM "goal_reservations" WHERE "goalId" = ${input.goalId}
+    `;
+      expect(reservations).toBe(0n);
+      const balances = await other.$queryRaw<Array<{ heldMicros: bigint; spentMicros: bigint }>>`
+        SELECT "heldMicros", "spentMicros" FROM "goal_budget_windows" WHERE "goalId" = ${input.goalId}
+      `;
+      expect(balances).toEqual([
+        { heldMicros: 0n, spentMicros: 0n },
+        { heldMicros: 0n, spentMicros: 0n },
+      ]);
+      if (capMicros === 0n) {
+        expect(
+          await runAsTenant(input, () =>
+            service.reserve({
+              ...input,
+              window: { ...next, currency: "USD" },
+            }),
+          ),
+        ).toMatchObject({ code: "budget_wait" });
+      }
+    },
+  );
+
+  it("rejects reservations while a Space is paused or deleting", async () => {
+    const { input, service } = await serviceFixture();
+    const system = asSystem(runtime.prisma);
+    try {
+      await system.space.update({ where: { id: spaceId }, data: { pausedAt: new Date() } });
+      await expect(runAsTenant(input, () => service.reserve(input))).rejects.toMatchObject({
+        name: "SpacePausedError",
+      });
+      await system.space.update({
+        where: { id: spaceId },
+        data: {
+          pausedAt: null,
+          deletingAt: new Date(),
+          deletionClaimId: randomUUID(),
+        },
+      });
+      await expect(runAsTenant(input, () => service.reserve(input))).rejects.toMatchObject({
+        name: "SpaceDeletionInProgressError",
+      });
+    } finally {
+      await system.space.update({
+        where: { id: spaceId },
+        data: {
+          pausedAt: null,
+          deletingAt: null,
+          deletionClaimId: null,
+        },
+      });
+    }
+    expect(
+      await asSystem(reader.prisma).goalJournal.count({ where: { goalId: input.goalId } }),
+    ).toBe(0);
+  });
+  it("rolls back the window and hold when trailing attribution fails", async () => {
+    const { input, service } = await serviceFixture();
+    const system = asSystem(reader.prisma);
+    const prior = await system.usageRecord.create({
+      data: {
+        callId: input.callId,
+        spaceId,
+        userId,
+        provider: input.provider,
+        model: "different",
+      },
+    });
+    await expect(runAsTenant(input, () => service.reserve(input))).rejects.toMatchObject({
+      code: "attribution_mismatch",
+    });
+    const [counts] = await system.$queryRaw<[{ windows: bigint; holds: bigint }]>`
+      SELECT (SELECT count(*) FROM "goal_budget_windows" WHERE "goalId" = ${input.goalId}) AS windows,
+        (SELECT count(*) FROM "goal_reservations" WHERE "goalId" = ${input.goalId}) AS holds
+    `;
+    expect(counts).toEqual({ windows: 0n, holds: 0n });
+    expect(await system.goalJournal.count({ where: { goalId: input.goalId } })).toBe(0);
+    expect(await system.usageRecord.findUnique({ where: { callId: input.callId } })).toEqual(prior);
+  });
+
+  it("preserves the six-digit UTC window key in a non-UTC session", async () => {
+    const { input } = await serviceFixture();
+    const url = new URL(runtimeUrl!);
+    url.searchParams.set("options", "-c timezone=Asia/Kathmandu");
+    const zoned = createDb(url.href);
+    try {
+      const [zone] = await zoned.prisma.$queryRaw<[{ name: string }]>`
+        SELECT current_setting('TimeZone') AS name
+      `;
+      expect(zone.name).toBe("Asia/Kathmandu");
+      const startsAt = input.window.startsAt;
+      startsAt.setUTCHours(23, 59, 59, 123);
+      const request = { ...input, window: { ...input.window, startsAt } };
+      const service = createGoalBudgetService(zoned.prisma);
+      await runAsTenant(input, async () => {
+        expect(await service.reserve(request)).toMatchObject({
+          code: "held",
+          startsAt: startsAt.toISOString().replace(/Z$/, "000Z"),
+        });
+        expect(await service.consume(input)).toBe(true);
+        expect(await service.settle(input, 5n)).toMatchObject({
+          startsAt: startsAt.toISOString().replace(/Z$/, "000Z"),
+          actualMicros: 5n,
+        });
+      });
+    } finally {
+      await zoned.prisma.$disconnect();
+      await zoned.pool.end();
+    }
+  });
+  it("keeps separate denial receipts for separate attempts", async () => {
+    const { input, service } = await serviceFixture(0n);
+    const second = { ...input, callId: randomUUID() };
+    await runAsTenant(input, async () => {
+      for (const request of [input, second]) {
+        expect(await service.reserve(request)).toMatchObject({
+          code: "budget_wait",
+          attemptKey: request.callId,
+        });
+      }
+    });
+    const rows = await asSystem(reader.prisma).goalJournal.findMany({
+      where: { goalId: input.goalId },
+      select: { commandKey: true },
+    });
+    expect(rows.map(({ commandKey }) => commandKey).sort()).toEqual(
+      [input.callId, second.callId].map((id) => `budget-denied:${id}`).sort(),
+    );
   });
 });
