@@ -4708,9 +4708,11 @@ model GoalOutbox {
   @@id([goalId, deliveryKey, recipientKey, channel])
   // CHECKs goal_outbox_state_check (the eight states), goal_outbox_generation_check,
   // goal_outbox_grantEpoch_check, goal_outbox_attempt_check, goal_outbox_sending_check,
-  // goal_outbox_receipt_check, goal_outbox_external_check and the five non-blank text checks are
-  // created in SQL, as are the partial index goal_outbox_due_idx (notBefore, goalId) WHERE state
-  // IN ('pending', 'deferred'), the trigger goal_outbox_binding_is_frozen, which keeps the
-  // destination, action and content a delivery was staged with, and the policies.
+  // goal_outbox_receipt_check, goal_outbox_external_check and the six text checks are created
+  // in SQL. Each key, digest and supplied reference must contain a character outside ASCII
+  // whitespace. The SQL trigger goal_outbox_binding_is_frozen keeps the destination, action
+  // and content fixed while a goal ID rename carries the delivery with it. SQL also creates
+  // the policies and partial index goal_outbox_due_idx (notBefore, goalId) WHERE state IN
+  // ('pending', 'deferred').
   @@map("goal_outbox")
 }

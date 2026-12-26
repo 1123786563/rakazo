@@ -712,13 +712,10 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       ["goal_outbox_bodyRef_check", "bodyRef", true],
       ["goal_outbox_receiptRef_check", "receiptRef", true],
     ] as const) {
-      // An identifier PostgreSQL prints without quotes, as it does for a plain lower-case
-      // one, stays that way in the definition.
       const printed = column === "channel" ? column : `"${column}"`;
+      const nonblank = String.raw`${printed} ~ '[^ \t\n\r\f\v]'::text`;
       expect(byName[name]!.definition, name).toBe(
-        nullable
-          ? `CHECK (((${printed} IS NULL) OR (btrim(${printed}) <> ''::text)))`
-          : `CHECK ((btrim(${printed}) <> ''::text))`,
+        nullable ? `CHECK (((${printed} IS NULL) OR (${nonblank})))` : `CHECK ((${nonblank}))`,
       );
     }
 
@@ -1015,7 +1012,7 @@ describePostgres("goal outbox (PostgreSQL)", () => {
     await insertRow(system, ownerCopy);
     const refused = rawRefused(
       "P0001",
-      /keeps the destination, action and content it was staged with/,
+      /A goal outbox delivery keeps the destination, action and content it was staged with/,
     );
 
     // A sender in a system context cannot move the send to another recipient or channel, under
@@ -1034,8 +1031,16 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       ["body", { bodyRef: "artifact:other" }],
     ] as const) {
       await expect(move(chatCopy, set), name).rejects.toSatisfy(refused);
+      expect(await stored(goalId)).toEqual([chatCopy, ownerCopy]);
+      expect(await stored(otherGoal)).toEqual([]);
     }
     expect(await byKey(chatCopy)).toEqual([chatCopy]);
+    expect(await stored(otherGoal)).toEqual([]);
+
+    await expect(move(ownerCopy, { goalId: otherGoal, recipientKey: ROOM })).rejects.toSatisfy(
+      refused,
+    );
+    expect(await stored(goalId)).toEqual([chatCopy, ownerCopy]);
     expect(await stored(otherGoal)).toEqual([]);
 
     // The table owner may write any table, so only the trigger stands between it and a rewrite:
@@ -1062,7 +1067,9 @@ describePostgres("goal outbox (PostgreSQL)", () => {
           ownerCopy.channel,
         ),
         column,
-      ).rejects.toThrow(/keeps the destination, action and content it was staged with/);
+      ).rejects.toSatisfy(refused);
+      expect(await stored(goalId)).toEqual([chatCopy, ownerCopy]);
+      expect(await stored(otherGoal)).toEqual([]);
     }
     expect(await byKey(ownerCopy)).toEqual([ownerCopy]);
 
@@ -1090,21 +1097,154 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       { ...chatCopy, state: "accepted", attempt: 1n, receiptRef: "r-1" },
     ]);
     expect(await byKey(ownerCopy)).toEqual([{ ...ownerCopy, state: "deferred", notBefore: LATER }]);
+  });
 
-    // A rename the destination would have to follow stops at the same guard: a goal is not
-    // renamed under its deliveries. The goal holds nothing but the delivery, so the refusal is
-    // the guard's own.
-    const plain = await addGoal("frozen-plain");
-    const plainCopy = delivery(to(plain, "report@2", ada.userId, IN_APP));
-    await insertRow(system, plainCopy);
+  it("cascades a goal rename to its deliveries without changing their destination, action or content", async () => {
+    const emptyGoal = await addGoal("rename-empty");
+    const privateGoal = await addGoal("rename-private");
+    const privateCopy = delivery(to(privateGoal, "report@2", ada.userId, IN_APP));
+    await insertRow(system, privateCopy);
+
+    const goalId = await addGoal("rename-with-action");
+    const actionId = await addAction(goalId, "a1", await addBatch(goalId, "b1"));
+    await insertRow(system, delivery(to(goalId, "report@2", ada.userId, IN_APP)));
+    await insertRow(
+      system,
+      delivery(to(goalId, "report@2", ROOM, EXTERNAL), {
+        actionId,
+        bodyRef: "artifact:report-2",
+        generation: 3n,
+        grantEpoch: 2n,
+      }),
+    );
+
+    for (const id of [emptyGoal, privateGoal]) {
+      const before = await stored(id);
+      const renamed = `${id}-renamed`;
+      await expect(
+        runAsSystem(reason, () =>
+          owner.prisma.$executeRawUnsafe(
+            'UPDATE "goals" SET "id" = $1 WHERE "id" = $2',
+            renamed,
+            id,
+          ),
+        ),
+        id,
+      ).resolves.toBe(1);
+      const moved = before.map((row) => ({ ...row, goalId: renamed }));
+      // Read through the runtime pool after the owner's statement commits.
+      const rows = await system.$queryRawUnsafe<Delivery[]>(
+        `SELECT ${selected} FROM "goal_outbox" WHERE "goalId" IN ($1, $2)`,
+        id,
+        renamed,
+      );
+      expect(rows.sort(byOrder)).toEqual(moved);
+    }
+
+    // A goal that has actions is not renamed at all: the action's own binding, from an earlier
+    // migration, keeps the goal it was written under. The refusal leaves everything as it was.
+    const renamed = `${goalId}-renamed`;
+    const before = await stored(goalId);
     await expect(
-      owner.prisma.$executeRawUnsafe(
-        `UPDATE "goals" SET "id" = $1 WHERE "id" = $2`,
-        `${plain}-renamed`,
-        plain,
+      runAsSystem(reason, () =>
+        owner.prisma.$executeRawUnsafe(
+          'UPDATE "goals" SET "id" = $1 WHERE "id" = $2',
+          renamed,
+          goalId,
+        ),
       ),
-    ).rejects.toThrow(/keeps the destination, action and content it was staged with/);
-    expect(await byKey(plainCopy)).toEqual([plainCopy]);
+    ).rejects.toSatisfy(rawRefused("P0001", /A goal action keeps the binding it was written with/));
+    expect(await stored(goalId)).toEqual(before);
+    expect(await stored(renamed)).toEqual([]);
+    expect(await system.goal.count({ where: { id: renamed } })).toBe(0);
+
+    // With that earlier binding set aside for one rolled-back transaction, the same rename carries
+    // the action's delivery too: its goal changes and nothing else, and it still names its action.
+    const moved = before.map((row) => ({ ...row, goalId: renamed }));
+    // A pooled connection reads counts and times as text; compare them as text.
+    const plain = (row: Delivery) => ({
+      ...row,
+      generation: String(row.generation),
+      grantEpoch: String(row.grantEpoch),
+      attempt: String(row.attempt),
+      notBefore: new Date(row.notBefore).toISOString(),
+      leaseUntil: row.leaseUntil === null ? null : new Date(row.leaseUntil).toISOString(),
+    });
+    const held = await barrierClient();
+    try {
+      await held.query("BEGIN");
+      await held.query('ALTER TABLE "goal_actions" DISABLE TRIGGER goal_action_binding_is_frozen');
+      await held.query('UPDATE "goals" SET "id" = $1 WHERE "id" = $2', [renamed, goalId]);
+      const { rows: carried } = await held.query<Delivery>(
+        `SELECT ${selected} FROM "goal_outbox" WHERE "goalId" IN ($1, $2)`,
+        [goalId, renamed],
+      );
+      expect(carried.map(plain).sort(byOrder)).toEqual(moved.map(plain));
+      const { rows: actions } = await held.query<{ goalId: string; actionId: string }>(
+        'SELECT "goalId", "actionId" FROM "goal_actions" WHERE "goalId" IN ($1, $2) AND "actionId" = $3',
+        [goalId, renamed, actionId],
+      );
+      expect(actions).toEqual([{ goalId: renamed, actionId }]);
+      await held.query("ROLLBACK");
+    } finally {
+      held.release();
+    }
+    expect(await stored(goalId)).toEqual(before);
+    expect(await stored(renamed)).toEqual([]);
+
+    // After a rename, a direct move of a delivery to another goal is still refused.
+    const settled = `${privateGoal}-renamed`;
+    const kept = await stored(settled);
+    await expect(
+      move(to(settled, "report@2", ada.userId, IN_APP), { goalId: `${emptyGoal}-renamed` }),
+    ).rejects.toSatisfy(
+      rawRefused(
+        "P0001",
+        /A goal outbox delivery keeps the destination, action and content it was staged with/,
+      ),
+    );
+    expect(await stored(settled)).toEqual(kept);
+    expect(await stored(`${emptyGoal}-renamed`)).toEqual([]);
+  });
+
+  it("rejects a direct rebind nested inside another trigger and rolls back the goal update", async () => {
+    const goalId = await addGoal("nested-rebind");
+    const otherGoal = await addGoal("nested-rebind-target");
+    const row = delivery(to(goalId, "report@2", ada.userId, IN_APP));
+    await insertRow(system, row);
+    const name = `outbox_test_rebind_${suffix.replaceAll("-", "")}`;
+    const client = await barrierClient();
+    try {
+      // Keep the fixture DDL scoped to this transaction, including on assertion failure.
+      await client.query("BEGIN");
+      await client.query(`CREATE FUNCTION "${name}"() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          UPDATE "goal_outbox" SET "goalId" = TG_ARGV[0] WHERE "goalId" = OLD."id";
+          RETURN NEW;
+        END;
+      $$`);
+      await client.query(`CREATE TRIGGER "${name}" AFTER UPDATE OF "phase" ON "goals"
+        FOR EACH ROW EXECUTE FUNCTION "${name}"('${otherGoal}')`);
+      await expect(
+        client.query('UPDATE "goals" SET "phase" = $1 WHERE "id" = $2', ["paused", goalId]),
+      ).rejects.toSatisfy(
+        pooledRefused(
+          "P0001",
+          /A goal outbox delivery keeps the destination, action and content it was staged with/,
+        ),
+      );
+    } finally {
+      try {
+        await client.query("ROLLBACK");
+      } finally {
+        client.release();
+      }
+    }
+    expect(await byKey(row)).toEqual([row]);
+    expect(await stored(otherGoal)).toEqual([]);
+    expect(await system.$queryRaw`SELECT "phase" FROM "goals" WHERE "id" = ${goalId}`).toEqual([
+      { phase: "idle" },
+    ]);
   });
 
   it("keeps a send under a lease and an acceptance under a receipt, on staging and on every later move", async () => {
@@ -1207,7 +1347,7 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       ["bodyRef", /goal_outbox_bodyRef_check/],
       ["receiptRef", /goal_outbox_receiptRef_check/],
     ] as const) {
-      for (const blank of ["", "   "]) {
+      for (const blank of ["", "  ", "   ", "\t", "\n", "\r", "\f", "\v", " \t\r\n", "\r\n\f\v"]) {
         await expect(
           insertRow(
             system,
@@ -1226,6 +1366,18 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       rawRefused("23514", /goal_outbox_receiptRef_check/),
     );
     expect(await byKey(row)).toEqual([row]);
+    await expect(move(row, { receiptRef: "\t" })).rejects.toSatisfy(
+      rawRefused("23514", /goal_outbox_receiptRef_check/),
+    );
+    expect(await byKey(row)).toEqual([row]);
+
+    const exact = delivery(to(goalId, " report@2 ", "a\tb", " private "), {
+      bodyRef: " body\tref ",
+      payloadHash: " hash\tvalue ",
+      receiptRef: " receipt\tref ",
+    });
+    await expect(insertRow(system, exact)).resolves.toBe(1);
+    expect(await byKey(exact)).toEqual([exact]);
   });
 
   it("lets a member read only her own goal's deliveries, and takes no write from the request role", async () => {

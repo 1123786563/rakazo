@@ -2,8 +2,9 @@
 -- A row is one delivery of one result of a goal to one recipient on one channel. The goal, the
 -- result's key, the recipient and the channel tell deliveries apart: the same result reaches the
 -- owner in the app and a chat outside as two rows, and each ends by its own receipt. The
--- generation, the grant epoch and the content digest are those the delivery was staged with;
--- what changes afterwards is how the delivery ends.
+-- generation, the grant epoch and the content digest are those the delivery was staged with.
+-- A goal ID rename carries its deliveries with it. The destination, action and content stay
+-- fixed. Keys, digests and any supplied references must contain a non-ASCII-whitespace character.
 CREATE TABLE "goal_outbox" (
     "goalId" TEXT NOT NULL,
     "deliveryKey" TEXT NOT NULL,
@@ -35,13 +36,13 @@ CREATE TABLE "goal_outbox" (
     -- authorized it; the channel record of the handoff says which channel carries it. A delivery
     -- inside the product, such as the owner's copy of a result, names no action.
     CONSTRAINT "goal_outbox_external_check" CHECK ("channel" <> 'external' OR "actionId" IS NOT NULL),
-    -- A destination, a channel, a digest, a body reference or a receipt is a value, never blank.
-    CONSTRAINT "goal_outbox_deliveryKey_check" CHECK (btrim("deliveryKey") <> ''),
-    CONSTRAINT "goal_outbox_recipientKey_check" CHECK (btrim("recipientKey") <> ''),
-    CONSTRAINT "goal_outbox_channel_check" CHECK (btrim("channel") <> ''),
-    CONSTRAINT "goal_outbox_payloadHash_check" CHECK (btrim("payloadHash") <> ''),
-    CONSTRAINT "goal_outbox_bodyRef_check" CHECK ("bodyRef" IS NULL OR btrim("bodyRef") <> ''),
-    CONSTRAINT "goal_outbox_receiptRef_check" CHECK ("receiptRef" IS NULL OR btrim("receiptRef") <> '')
+    -- Every supplied value must contain a character outside the six ASCII whitespace characters.
+    CONSTRAINT "goal_outbox_deliveryKey_check" CHECK ("deliveryKey" ~ '[^ \t\n\r\f\v]'),
+    CONSTRAINT "goal_outbox_recipientKey_check" CHECK ("recipientKey" ~ '[^ \t\n\r\f\v]'),
+    CONSTRAINT "goal_outbox_channel_check" CHECK ("channel" ~ '[^ \t\n\r\f\v]'),
+    CONSTRAINT "goal_outbox_payloadHash_check" CHECK ("payloadHash" ~ '[^ \t\n\r\f\v]'),
+    CONSTRAINT "goal_outbox_bodyRef_check" CHECK ("bodyRef" IS NULL OR "bodyRef" ~ '[^ \t\n\r\f\v]'),
+    CONSTRAINT "goal_outbox_receiptRef_check" CHECK ("receiptRef" IS NULL OR "receiptRef" ~ '[^ \t\n\r\f\v]')
 );
 
 -- The delivery sweep reads what is still to be sent, earliest first; a row that was sent,
@@ -83,13 +84,20 @@ END $$;
 -- cannot be rewritten. A send to another destination is another delivery under its own key,
 -- with an approval of its own. What changes on a row is how the delivery ends: its state, its
 -- attempts, its lease, its receipt and the time it is due.
+-- A goal ID rename carries its deliveries with it: the old goal ID is gone and the new one
+-- exists when the cascade updates the delivery. Trigger depth alone would also allow unrelated
+-- nested updates to try to rebind a delivery.
 CREATE FUNCTION goal_outbox_binding_is_frozen() RETURNS trigger AS $$
 BEGIN
-  IF (NEW."goalId", NEW."deliveryKey", NEW."recipientKey", NEW."channel", NEW."generation",
+  IF (NEW."deliveryKey", NEW."recipientKey", NEW."channel", NEW."generation",
       NEW."grantEpoch", NEW."actionId", NEW."bodyRef", NEW."payloadHash")
      IS DISTINCT FROM
-     (OLD."goalId", OLD."deliveryKey", OLD."recipientKey", OLD."channel", OLD."generation",
-      OLD."grantEpoch", OLD."actionId", OLD."bodyRef", OLD."payloadHash") THEN
+     (OLD."deliveryKey", OLD."recipientKey", OLD."channel", OLD."generation",
+      OLD."grantEpoch", OLD."actionId", OLD."bodyRef", OLD."payloadHash")
+     OR (NEW."goalId" IS DISTINCT FROM OLD."goalId" AND (
+       EXISTS (SELECT 1 FROM public.goals WHERE "id" = OLD."goalId")
+       OR NOT EXISTS (SELECT 1 FROM public.goals WHERE "id" = NEW."goalId")
+     )) THEN
     RAISE EXCEPTION 'A goal outbox delivery keeps the destination, action and content it was staged with';
   END IF;
   RETURN NEW;
