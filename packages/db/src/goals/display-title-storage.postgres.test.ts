@@ -1,8 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { normalizeCreateGoal } from "@rakazo/contracts";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Prisma } from "../database/client.js";
 import { createDb } from "../database/client.js";
+import { deployMigrations } from "../database/deferred-migrations.js";
 import {
   asSystem,
   runAsSystem,
@@ -25,7 +31,16 @@ import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 
 const databaseUrl = process.env.DATABASE_URL;
+const ownerUrl = process.env.DATABASE_MIGRATION_URL ?? databaseUrl;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
+const dbPackageDir = fileURLToPath(new URL("../..", import.meta.url));
+const displayTitleMigration = "20270325000000_goal_display_title";
+
+function urlFor(name: string) {
+  const url = new URL(ownerUrl!);
+  url.pathname = `/${name}`;
+  return url.href;
+}
 
 const title = "Supplier quote follow-up";
 const reason = "goal display title test fixture";
@@ -323,5 +338,122 @@ describePostgres("Goal display title storage (PostgreSQL)", () => {
     );
     expect(bindings).toMatchObject([{ sourceId, mode: "snapshot", epoch: 2n }]);
     expect((await read(session, id)).displayTitleCiphertext).toBeNull();
+  });
+
+  it("keeps a goal created before the migration at SQL NULL once it is applied", async () => {
+    const database = `display_title_${process.pid}_${Date.now()}`;
+    const staged = mkdtempSync(path.join(tmpdir(), "display-title-migrations-"));
+    const migrations = path.join(dbPackageDir, "prisma/migrations");
+    const admin = new Client({ connectionString: urlFor("postgres") });
+    let legacy: ReturnType<typeof createDb> | undefined;
+    await admin.connect();
+    try {
+      // Every migration before this card's, then an old writer inserts a goal row.
+      cpSync(migrations, staged, { recursive: true });
+      rmSync(path.join(staged, displayTitleMigration), { recursive: true, force: true });
+      await admin.query(`CREATE DATABASE "${database}"`);
+      await deployMigrations({
+        migrationUrl: urlFor(database),
+        dbPackageDir,
+        migrationsDir: staged,
+      });
+
+      legacy = createDb(urlFor(database));
+      const db = asSystem(legacy.prisma, reason);
+      const organization = randomUUID();
+      const spaceId = randomUUID();
+      const membershipId = randomUUID();
+      const botId = randomUUID();
+      const threadId = randomUUID();
+      const legacyGoal = randomUUID();
+      await db.organization.create({
+        data: { id: organization, name: "Before", slug: organization, createdAt: new Date() },
+      });
+      await db.user.create({
+        data: {
+          id: userIds[0],
+          name: "Legacy",
+          email: `${userIds[0]}@example.test`,
+          emailVerified: false,
+        },
+      });
+      await db.member.create({
+        data: {
+          id: randomUUID(),
+          organizationId: organization,
+          userId: userIds[0],
+          role: "member",
+          createdAt: new Date(),
+        },
+      });
+      await db.space.create({
+        data: { id: spaceId, organizationId: organization, name: "Before" },
+      });
+      await db.spaceMember.create({
+        data: {
+          id: membershipId,
+          spaceId,
+          userId: userIds[0],
+          organizationId: organization,
+          role: "owner",
+          createdAt: new Date(),
+        },
+      });
+      await db.bot.create({
+        data: { id: botId, spaceId, userId: userIds[0], name: "Planner", color: "blue" },
+      });
+      await db.thread.create({
+        data: {
+          id: threadId,
+          spaceId,
+          userId: userIds[0],
+          memberUserId: userIds[0],
+          memberBotId: botId,
+        },
+      });
+      await db.$executeRaw`
+        INSERT INTO "goals" ("id", "spaceId", "ownerId", "membershipId", "botId", "threadId",
+          "creationKey", "creationHash", "instructionRef", "policyRef", "updatedAt")
+        VALUES (${legacyGoal}, ${spaceId}, ${userIds[0]}, ${membershipId}, ${botId}, ${threadId},
+          'legacy', 'legacy', 'instruction', 'policy', CURRENT_TIMESTAMP)`;
+
+      // Then this card's migration runs on that database.
+      cpSync(
+        path.join(migrations, displayTitleMigration),
+        path.join(staged, displayTitleMigration),
+        {
+          recursive: true,
+        },
+      );
+      await deployMigrations({
+        migrationUrl: urlFor(database),
+        dbPackageDir,
+        migrationsDir: staged,
+      });
+
+      const stored = await legacy.pool.query<{ isEmpty: boolean }>(
+        'SELECT "displayTitleCiphertext" IS NULL AS "isEmpty" FROM "goals" WHERE "id" = $1',
+        [legacyGoal],
+      );
+      expect(stored.rows).toEqual([{ isEmpty: true }]);
+      const column = await legacy.pool.query<{
+        is_nullable: string;
+        column_default: string | null;
+      }>(
+        `SELECT is_nullable, column_default FROM information_schema.columns
+          WHERE table_name = 'goals' AND column_name = 'displayTitleCiphertext'`,
+      );
+      expect(column.rows).toEqual([{ is_nullable: "YES", column_default: null }]);
+    } finally {
+      if (legacy) {
+        await legacy.prisma.$disconnect();
+        await legacy.pool.end();
+      }
+      await admin
+        .query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`)
+        .catch(() => undefined);
+      await admin.end().catch(() => undefined);
+      rmSync(staged, { recursive: true, force: true });
+    }
   });
 });
