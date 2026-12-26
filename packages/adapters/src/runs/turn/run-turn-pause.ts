@@ -140,7 +140,7 @@ export async function pauseGoalForDecision(
     decision.request.attachment !== decision.request.artifact ||
     String(decision.request.quoteMicros) !== preview.amount.micros ||
     !decision.request.message.trim() ||
-    !inputs.length ||
+    !inputs.includes(decision.request.attachment) ||
     !connectionBindings.length ||
     inputCount !== inputs.length ||
     bindingCount !== connectionBindings.length
@@ -191,7 +191,8 @@ export async function pauseGoalForDecision(
           Array<{ sourceId: string; bindingRef: string; epoch: bigint; connected: boolean }>
         >`
           SELECT s."sourceId", s."bindingRef", s.epoch,
-                 (c."spaceId" = ${run.spaceId} AND c.status = 'connected') AS connected
+                 (c."spaceId" = ${run.spaceId} AND c."userId" = ${run.userId}
+                  AND c.status = 'connected') AS connected
           FROM goal_sources s
           JOIN connections c ON c.id = s."bindingRef"
           WHERE s."goalId" = ${claim.goalId} AND s.enabled

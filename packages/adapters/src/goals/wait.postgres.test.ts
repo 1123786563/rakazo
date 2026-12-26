@@ -662,7 +662,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
         eventKey: "input",
         kind: "change",
         payloadHash: "hash",
-        inputRef: "brief@2",
+        inputRef: "brief@1",
         state: "attached",
         batchId: BATCH_ID,
       },
@@ -708,7 +708,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
         currency: "USD",
         reversible: false,
         expiresAt: new Date(Date.now() + 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-        inputs: ["brief@2"],
+        inputs: ["brief@1"],
         connectionBindings: [{ sourceId: source.sourceId, bindingRef: source.bindingRef }],
         recipient: group.id,
         attachment: "brief@1",
@@ -744,7 +744,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     expect(checkpoint.progress).toMatchObject({
       artifactRef: card.id,
       digest: action.intentRef,
-      inputs: ["brief@2"],
+      inputs: ["brief@1"],
     });
     expect(await reader.run.findUnique({ where: { id: scene.runId } })).toMatchObject({
       status: "waiting_input",
@@ -791,6 +791,35 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     ).rejects.toBeInstanceOf(WaitStaleError);
     expect(await reader.externalEffect.count({ where: { runId: scene.runId } })).toBe(0);
     expect(await reader.message.count({ where: { runId: scene.runId } })).toBe(0);
+  });
+
+  it("refuses an attachment omitted from inputs, missing from the batch, or at another version", async () => {
+    const { scene, decision } = await prepareTargetPause("target-batch-input");
+    const deps = { prisma: system, jobs: publisher };
+    for (const [request, error] of [
+      [{ ...decision.request, inputs: ["brief@2"] }, InvalidWaitError],
+      [{ ...decision.request, inputs: ["brief@1", "brief@2"] }, WaitStaleError],
+      [
+        {
+          ...decision.request,
+          artifact: "brief@2",
+          attachment: "brief@2",
+          artifactVersion: 2,
+          inputs: ["brief@2"],
+        },
+        WaitStaleError,
+      ],
+    ] as const) {
+      await expect(
+        pauseGoalForDecision(deps, scene.claim, {
+          ...decision,
+          request: { ...request, inputs: [...request.inputs] },
+        }),
+      ).rejects.toBeInstanceOf(error);
+    }
+    expect(await reader.externalEffect.count({ where: { runId: scene.runId } })).toBe(0);
+    expect(await reader.message.count({ where: { runId: scene.runId } })).toBe(0);
+    await expectSceneRowsUnchanged(scene);
   });
 
   it("1. lands the pending decision: one card, one action, one waiting checkpoint, one deadline backup and no ordinary lease", async () => {
