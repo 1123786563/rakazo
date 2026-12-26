@@ -1211,6 +1211,26 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
         ["empty page", pageOf("p1")],
         ["mixed stream modes", pageOf("p1", eventOf("9"), appended)],
         ["unknown stream mode", pageOf("p1", unknownMode)],
+        [
+          "event with an unreadable receipt time",
+          pageOf("p1", { ...eventOf("9"), receivedAt: "invalid" }),
+        ],
+        ["event with no payload digest", pageOf("p1", { ...eventOf("9"), payloadHash: "" })],
+        [
+          "event that is not an object",
+          { sourceId: "p1", events: [null] } as unknown as VerifiedPage,
+        ],
+        ["event key past 192 bytes", pageOf("p1", { ...eventOf("9"), eventKey: "k".repeat(193) })],
+        [
+          "versioned event with no source version",
+          pageOf("p1", { ...eventOf("9"), stream: { mode: "delta" } } as unknown as PageEvent),
+        ],
+        ["source version of zero", pageOf("p1", eventOf("0"))],
+        // The check reads every event of the page, not only the first.
+        [
+          "later event with an unreadable receipt time",
+          pageOf("p1", eventOf("9"), { ...eventOf("10"), receivedAt: "" }),
+        ],
       ];
       for (const [label, page] of malformed) {
         await expect(

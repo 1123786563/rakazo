@@ -31,6 +31,8 @@ export interface CatchUpBaseline {
 
 const MAX_VERSION = 9223372036854775807n;
 const WHOLE_NUMBER = /^[1-9][0-9]{0,18}$/;
+// The inbox's own limit on an event key.
+const MAX_EVENT_KEY_BYTES = 192;
 const CURSOR_NUMBER = /^(?:0|[1-9][0-9]{0,18})$/;
 
 function nameOf(value: unknown, what: string): string {
@@ -94,14 +96,42 @@ function pageOf(value: unknown): VerifiedPage {
   if (mode !== "append" && mode !== "snapshot" && mode !== "delta") {
     throw new TypeError("The events of a source page are appended, snapshots or deltas");
   }
-  // A for...of visits holes of a sparse array as undefined; some() would skip them and let a
-  // hole reach the inbox loop after SQL has started.
-  for (const event of events) {
-    if ((event as PageEvent | undefined)?.stream?.mode !== mode) {
-      throw new TypeError("The events of a source page share one stream mode");
-    }
-  }
+  // A for...of visits holes of a sparse array as undefined, so a hole is refused here too, before
+  // the inbox would meet it after SQL has started.
+  for (const event of events) eventOf(event, mode);
   return value as VerifiedPage;
+}
+
+/**
+ * An event as the inbox takes it. The inbox checks these again when it stores the event; checking
+ * them here first keeps a bad event of a page from reaching the transaction.
+ */
+function eventOf(value: unknown, mode: PageEvent["stream"]["mode"]): void {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("An event of a source page is an object");
+  }
+  const { eventKey, receivedAt, payloadHash, stream } = value as Record<string, unknown>;
+  if (
+    typeof eventKey !== "string" ||
+    eventKey === "" ||
+    Buffer.byteLength(eventKey, "utf8") > MAX_EVENT_KEY_BYTES
+  ) {
+    throw new TypeError("An event of a source page names an event key of at most 192 bytes");
+  }
+  if (typeof payloadHash !== "string" || payloadHash === "") {
+    throw new TypeError("An event of a source page names a payload digest");
+  }
+  // The body reference (payloadRef) is deliberately not read here: an event the current binding
+  // never takes in must not open the body it points at, so only the inbox reads it.
+  // The inbox reads the stamp with the Date constructor: what it cannot read is refused here.
+  if (Number.isNaN(new Date(receivedAt as string).getTime())) {
+    throw new TypeError("An event of a source page is stamped with a valid receipt time");
+  }
+  const { mode: eventMode, sourceVersion } = (stream ?? {}) as Record<string, unknown>;
+  if (eventMode !== mode) {
+    throw new TypeError("The events of a source page share one stream mode");
+  }
+  if (mode !== "append") versionOf(sourceVersion, "A source version");
 }
 
 /**
