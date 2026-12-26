@@ -1,6 +1,9 @@
 import type { AgentRuntimeEvent, UsageOperationKind } from "@rakazo/adapter-kit";
+import { ClientError } from "@rakazo/core";
+import { createRowId } from "../database/row-id.js";
+import { runAsSystemInTransaction } from "../database/row-security.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
-import type { PrismaClient } from "../generated/prisma/client.js";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import {
   hasFinalModelCost,
   RECONCILED_ESTIMATE_COST_SOURCE,
@@ -135,4 +138,107 @@ export async function recordUsage(
       });
     }, USAGE_TRANSACTION_OPTIONS),
   );
+}
+
+export type RecordedUsage = "inserted" | "filled" | "duplicate";
+
+export interface MeasuredUsageAttribution {
+  readonly spaceId: string;
+  readonly userId: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly fundingSource: "customer" | "operator";
+}
+
+export const MEASURED_COST_SOURCE = "goal-measured";
+
+export class InvalidUsageError extends ClientError {
+  constructor() {
+    super("BAD_REQUEST", "The measured usage is invalid.", "invalid_usage");
+    this.name = "InvalidUsageError";
+  }
+}
+
+export class UsageAttributionMismatchError extends ClientError {
+  constructor() {
+    super("CONFLICT", "Measured usage attribution does not match.", "attribution_mismatch");
+    this.name = "UsageAttributionMismatchError";
+  }
+}
+
+export class UsageConflictError extends ClientError {
+  constructor() {
+    super("CONFLICT", "This call already has a different usage cost.", "idempotency_conflict");
+    this.name = "UsageConflictError";
+  }
+}
+
+const TOKEN = /^[^\s\p{Cc}\p{Cs}]{1,256}$/u;
+
+// 2^43: up to here Number(n) / 1e6 rounds back to n through the Float costUsd column.
+const MAX_MEASURED_MICROS = 8_796_093_022_208n;
+
+type LockedUsage = MeasuredUsageAttribution & { id: string; costUsd: number | null };
+
+export async function recordUsageIn(
+  tx: Prisma.TransactionClient,
+  callId: string,
+  attribution: MeasuredUsageAttribution,
+  actualMicros: bigint,
+): Promise<RecordedUsage> {
+  if (typeof attribution !== "object" || attribution === null) throw new InvalidUsageError();
+  const { spaceId, userId, provider, model, fundingSource } = attribution;
+  if (
+    ![callId, spaceId, userId, provider, model, fundingSource].every(
+      (value) => typeof value === "string" && TOKEN.test(value),
+    ) ||
+    (fundingSource !== "customer" && fundingSource !== "operator") ||
+    typeof actualMicros !== "bigint" ||
+    actualMicros < 0n ||
+    actualMicros > MAX_MEASURED_MICROS
+  ) {
+    throw new InvalidUsageError();
+  }
+
+  const usd = Number(actualMicros) / 1e6;
+  return runAsSystemInTransaction<RecordedUsage>(tx, "record measured usage", async () => {
+    const lockUsage = () => tx.$queryRaw<LockedUsage[]>`
+      SELECT "id", "spaceId", "userId", "provider", "model", "fundingSource", "costUsd"
+      FROM "usage_records" WHERE "callId" = ${callId} FOR UPDATE
+    `;
+    let [usage] = await lockUsage();
+    if (!usage) {
+      const inserted = await tx.$executeRaw`
+        INSERT INTO "usage_records"
+          ("id", "callId", "spaceId", "userId", "provider", "model", "fundingSource",
+            "costUsd", "costSource", "operationKind")
+        VALUES
+          (${createRowId()}, ${callId}, ${spaceId}, ${userId}, ${provider}, ${model}, ${fundingSource},
+            ${usd}, ${MEASURED_COST_SOURCE}, 'answer')
+        ON CONFLICT ("callId") DO NOTHING
+      `;
+      if (inserted === 1) return "inserted";
+      [usage] = await lockUsage();
+      if (!usage) throw new UsageConflictError();
+    }
+
+    if (
+      usage.spaceId !== spaceId ||
+      usage.userId !== userId ||
+      usage.provider !== provider ||
+      usage.model !== model ||
+      usage.fundingSource !== fundingSource
+    ) {
+      throw new UsageAttributionMismatchError();
+    }
+    if (usage.costUsd === null) {
+      await tx.$executeRaw`
+        UPDATE "usage_records" SET "costUsd" = ${usd}, "costSource" = ${MEASURED_COST_SOURCE}
+        WHERE "id" = ${usage.id}
+      `;
+      return "filled";
+    }
+    if (Math.round(usage.costUsd * 1e6) === Number(actualMicros)) return "duplicate";
+    throw new UsageConflictError();
+  });
 }
