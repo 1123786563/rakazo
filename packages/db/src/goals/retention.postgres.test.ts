@@ -10,10 +10,10 @@ import {
   protectGoalContent,
 } from "../encryption/content-encryption.js";
 import { searchHistory } from "../history/history-retrieval.js";
+import type { GoalRetainedRefs, GoalRetentionPolicy } from "../index.js";
+import { goalChangesTopic, purgeGoalIn } from "../index.js";
 import { controlGoalIn } from "./control.js";
 import { receiveIn } from "./receive.js";
-import type { GoalRetentionPolicy } from "./retention.js";
-import { purgeGoalIn } from "./retention.js";
 
 const url = process.env.DATABASE_URL;
 const postgres = process.env.VERIFY_DATABASE && url ? describe : describe.skip;
@@ -464,7 +464,7 @@ postgres("purgeGoalIn (PostgreSQL)", () => {
   it("retains sorted reconciliation keys and permits an exact repeat without writes", async () => {
     const { goalId, callIds, r, w } = f;
     await stop();
-    const first = await purge();
+    const first: GoalRetainedRefs = await purge();
     expect(first).toEqual({
       goalId,
       actions: [
@@ -719,6 +719,57 @@ postgres("purgeGoalIn (PostgreSQL)", () => {
       actionId: null,
       receiptRef: null,
     });
+  });
+
+  it("signals the original member once after commit, with no signal for preview, rollback or repeat", async () => {
+    await stop();
+    const topic = goalChangesTopic({ spaceId: f.session.spaceId, memberId: f.membershipId });
+    const listener = await f.other.pool.connect();
+    const received: { topic: string; payload: string }[] = [];
+    listener.on("notification", ({ channel, payload }) => {
+      if (channel !== "rakazo_events" || !payload) return;
+      const signal: { topic: string; payload: string } = JSON.parse(payload);
+      received.push(signal);
+    });
+    const listenQuery = (text: string) => {
+      const query = { text, query_timeout: 5_000 };
+      return listener.query(query);
+    };
+    const expectSignals = async (expected: typeof received) => {
+      // A listener round trip drains notifications from commits preceding it.
+      await listenQuery("SELECT 1");
+      expect(received.splice(0)).toEqual(expected);
+    };
+    try {
+      await listenQuery("LISTEN rakazo_events");
+      await purge({ ...policy, removeBody: false });
+      await expectSignals([]);
+
+      const asOf = await cutoff();
+      await expect(
+        runAsSystem("abort retention notification", () =>
+          f.db.prisma.$transaction(async (tx) => {
+            await purgeGoalIn(tx, f.goalId, policy, asOf);
+            await expectSignals([]);
+            throw new Error("rollback notification probe");
+          }),
+        ),
+      ).rejects.toThrow("rollback notification probe");
+      await expectSignals([]);
+
+      await runAsSystem("commit retention notification", () =>
+        f.db.prisma.$transaction(async (tx) => {
+          await purgeGoalIn(tx, f.goalId, policy, asOf);
+          await expectSignals([]);
+        }),
+      );
+      await expectSignals([{ topic, payload: JSON.stringify({ type: "goals" }) }]);
+
+      await purge();
+      await expectSignals([]);
+    } finally {
+      listener.release(true);
+    }
   });
 
   it("leaves no changes when the caller rolls back", async () => {

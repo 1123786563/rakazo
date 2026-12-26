@@ -78,8 +78,8 @@ export type {
   SourceEnvelope,
 } from "./goals/receive.js";
 export { receiveIn } from "./goals/receive.js";
-export { purgeGoalIn } from "./goals/retention.js";
 export type { GoalRetainedRefs, GoalRetentionPolicy } from "./goals/retention.js";
+export { purgeGoalIn } from "./goals/retention.js";
 export * from "./goals/scope.js";
 export { currentGoalMembership, goalChangesTopic } from "./goals/signal.js";
 export * from "./history/content-export.js";
