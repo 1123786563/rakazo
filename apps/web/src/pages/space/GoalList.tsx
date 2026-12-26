@@ -2,6 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { i18n } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
 import type { GoalNotFound, GoalView } from "@rakazo/contracts";
+import type { ClientCommandIntent, ClientScope } from "@rakazo/core";
 import {
   Dialog,
   DialogContent,
@@ -9,11 +10,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@rakazo/ui-web";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { spaceQueries } from "../../lib/query/query";
-import { GOAL_CAPABILITY_QUERY } from "../../lib/query/space-changes";
+import { createSpaceRpc } from "../../lib/query/rpc";
+import { applyGoalSignal, GOAL_CAPABILITY_QUERY } from "../../lib/query/space-changes";
+import type { GoalControlReply } from "./GoalControls";
+import { GoalControls } from "./GoalControls";
 
 const goalStatusMessages = {
   idle: msg`Idle`,
@@ -185,6 +189,12 @@ function GoalDetails({
       ...freshRead,
     }),
   );
+  const queryClient = useQueryClient();
+  const scope: ClientScope = [window.location.origin, userId, spaceId];
+  const [reply, setReply] = useState<GoalControlReply | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => request.current?.abort(), [goalId, userId, spaceId]);
+
   const error = detail.error;
   useEffect(() => {
     if (!error) return;
@@ -208,6 +218,42 @@ function GoalDetails({
   )
     return null;
 
+  const view = goal;
+  const readBack = () => void applyGoalSignal(queryClient, scope, goalId);
+
+  async function command({ goalId: target, expectedRevision, commandId, op }: ClientCommandIntent) {
+    if (
+      request.current ||
+      target !== goalId ||
+      expectedRevision !== view.revision ||
+      (op !== "pause" && op !== "resume" && op !== "stop") ||
+      !view.allowedCommands.includes(op)
+    )
+      return;
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const receipt = await createSpaceRpc(spaceId, userId).goals.command(
+        { goalId, expectedRevision, commandId, op },
+        { signal: controller.signal },
+      );
+      if (!controller.signal.aborted) {
+        setReply({ reply: { kind: "receipt", commandId, revision: receipt.revision } });
+        readBack();
+      }
+    } catch (error) {
+      if (controller.signal.aborted || !error || typeof error !== "object" || !("status" in error))
+        return;
+      if (error.status === 401 || error.status === 403 || error.status === 404) {
+        onDenied();
+      } else if (typeof error.status === "number" && error.status >= 400 && error.status < 500) {
+        setReply({ reply: { kind: "stale" } });
+      }
+    } finally {
+      request.current = null;
+    }
+  }
+
   return (
     <Dialog
       open
@@ -220,6 +266,13 @@ function GoalDetails({
           <DialogTitle>{goal.title}</DialogTitle>
           <DialogDescription>{goalStatusLabel(goal.phase)}</DialogDescription>
         </DialogHeader>
+        <GoalControls
+          view={goal}
+          scope={scope}
+          reply={reply}
+          onCommand={command}
+          onReadBack={readBack}
+        />
         {goal.lastProgress ? <p className="text-body">{goal.lastProgress.summary}</p> : null}
       </DialogContent>
     </Dialog>
