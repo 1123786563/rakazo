@@ -108,7 +108,7 @@ describe.skipIf(!enabled)("goal reads (PostgreSQL)", () => {
   /** `main` as its owner sees it. The fixture binds no source to it. */
   const snapshotOf = (revision: bigint, phase: string) => ({
     unchanged: false,
-    snapshot: { id: main, revision, phase, sources: [] },
+    snapshot: { id: main, revision, phase, displayTitle: null, sources: [] },
   });
 
   /** A stored goal row, read on the fixture's own connection. */
@@ -268,14 +268,14 @@ describe.skipIf(!enabled)("goal reads (PostgreSQL)", () => {
   it("pages the owner's goals and one goal's receipts, and reads back the same goal", async () => {
     const first = await reads.list(ada, { limit: 2 });
     expect(first.items).toEqual([
-      { id: main, revision: 3n, phase: "running", updatedAt: expect.any(Date) },
-      { id: newer, revision: 1n, phase: "idle", updatedAt: at(10) },
+      { id: main, revision: 3n, phase: "running", displayTitle: null, updatedAt: expect.any(Date) },
+      { id: newer, revision: 1n, phase: "idle", displayTitle: null, updatedAt: at(10) },
     ]);
     expect(first.nextCursor).toEqual(expect.any(String));
 
     const second = await reads.list(ada, { limit: 2, after: first.nextCursor });
     expect(second).toEqual({
-      items: [{ id: older, revision: 1n, phase: "idle", updatedAt: at(0) }],
+      items: [{ id: older, revision: 1n, phase: "idle", displayTitle: null, updatedAt: at(0) }],
       nextCursor: null,
     });
     // Exactly her three goals, each once: the cursor moved to the rest instead of repeating.
@@ -559,12 +559,12 @@ describe.skipIf(!enabled)("goal reads (PostgreSQL)", () => {
     // The write committed on the fixture's connection; the reads below run on the other one.
     expect(await reads.get(cy, { goalId: writeback })).toEqual({
       unchanged: false,
-      snapshot: { id: writeback, revision: 2n, phase: "stopped", sources: [] },
+      snapshot: { id: writeback, revision: 2n, phase: "stopped", displayTitle: null, sources: [] },
     });
     // The creation revision stopped being the current one.
     expect(await reads.get(cy, { goalId: writeback, knownRevision: "1" })).toEqual({
       unchanged: false,
-      snapshot: { id: writeback, revision: 2n, phase: "stopped", sources: [] },
+      snapshot: { id: writeback, revision: 2n, phase: "stopped", displayTitle: null, sources: [] },
     });
     expect(await reads.get(cy, { goalId: writeback, knownRevision: "2" })).toEqual({
       unchanged: true,
