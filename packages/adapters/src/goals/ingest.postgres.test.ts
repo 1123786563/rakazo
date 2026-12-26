@@ -1311,6 +1311,177 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     ]);
   });
 
+  it("names the page's gap backup beside an open batch on the first delivery and on a replay", async () => {
+    const g = await target("open-batch-gap", { cursorVersion: 7n });
+    const started = await ingestAt(recordJobs().jobs).ingest(pageOf("feed", eventOf("8")));
+    const { runId } = await openBatchOf(g.goalId);
+    expect(started.wakeups).toEqual([runId]);
+
+    const page = pageOf("feed", eventOf("10"));
+    const pageKey = pageBackupKey(g.goalId, g.generation);
+    const takeover = { kind: "open_batch", runId, gap: { key: pageKey } };
+    const first = await ingestAt(recordJobs().jobs).ingest(page);
+
+    expect(first).toEqual({
+      receipt: { sourceId: "feed", targets: [stored(g.goalId, [["k10", 2n]])] },
+      committed: 8n,
+      outcomes: [{ goalId: g.goalId, disposition: "batch_open", takeover }],
+      wakeups: [],
+    });
+
+    const replay = recordJobs();
+    const second = await ingestAt(replay.jobs).ingest(page);
+    expect(second).toEqual(first);
+    expect(replay.enqueues).toEqual([]);
+    expect(replay.enqueuedIn).toEqual([]);
+    expect(await batchesOf(g.goalId)).toHaveLength(1);
+    expect(await runsOf(g.owner.threadId)).toHaveLength(1);
+    expect(await inboxOf(g.goalId)).toContainEqual({
+      seq: 2n,
+      eventKey: "k10",
+      sourceVersion: 10n,
+      payloadHash: "h10",
+      state: "gap",
+      batchId: null,
+    });
+    expect(await jobsByKey(pageKey)).toEqual([protectionOf(g.goalId, g.generation)]);
+    expect(await jobsByKey(runBackupKey(runId, g.generation))).toEqual([
+      protectionOf(runId, g.generation),
+    ]);
+    await expectOneRunContinue(runId);
+  });
+
+  it("stops naming the page's gap backup once the gap is filled", async () => {
+    const g = await target("filled-gap", { cursorVersion: 7n });
+    const ingest = ingestAt(recordJobs().jobs);
+    await ingest.ingest(pageOf("feed", eventOf("8")));
+    const { runId } = await openBatchOf(g.goalId);
+    const page = pageOf("feed", eventOf("10"));
+    const first = await ingest.ingest(page);
+    const replay = await ingest.ingest(page);
+    expect(replay.outcomes[0]?.takeover).toEqual({
+      kind: "open_batch",
+      runId,
+      gap: { key: pageBackupKey(g.goalId, g.generation) },
+    });
+
+    const filled = await ingest.ingest(pageOf("feed", eventOf("9")));
+    expect(filled.committed).toBe(10n);
+    expect(filled.outcomes[0]?.takeover).toEqual({ kind: "open_batch", runId });
+    expect(await cursorOf(g.goalId)).toBe(10n);
+    expect(await inboxOf(g.goalId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ eventKey: "k9", state: "ready" }),
+        expect.objectContaining({ eventKey: "k10", state: "ready" }),
+      ]),
+    );
+    const batches = await batchesOf(g.goalId);
+    const runs = await runsOf(g.owner.threadId);
+    expect(batches).toHaveLength(1);
+    expect(runs).toHaveLength(1);
+
+    const after = await ingest.ingest(page);
+    expect(after.receipt).toEqual(first.receipt);
+    expect(after.outcomes[0]?.takeover).toEqual({ kind: "open_batch", runId });
+    expect(after.wakeups).toEqual([]);
+    expect(await batchesOf(g.goalId)).toEqual(batches);
+    expect(await runsOf(g.owner.threadId)).toEqual(runs);
+  });
+
+  it("keeps the page's gap backup alone once the batch has closed", async () => {
+    const g = await target("closed-batch-gap", { cursorVersion: 7n });
+    const ingest = ingestAt(recordJobs().jobs);
+    await ingest.ingest(pageOf("feed", eventOf("8")));
+    const batch = await openBatchOf(g.goalId);
+    const page = pageOf("feed", eventOf("10"));
+    const first = await ingest.ingest(page);
+
+    await system.goalBatch.update({
+      where: { goalId_batchId: { goalId: g.goalId, batchId: batch.runId } },
+      data: { state: "closed" },
+    });
+
+    const replay = await ingest.ingest(page);
+    expect(replay.receipt).toEqual(first.receipt);
+    expect(replay.outcomes).toEqual([
+      {
+        goalId: g.goalId,
+        disposition: "replayed",
+        takeover: { kind: "page_backup", key: pageBackupKey(g.goalId, g.generation) },
+      },
+    ]);
+    expect(replay.wakeups).toEqual([]);
+    expect(await batchesOf(g.goalId)).toMatchObject([{ batchId: batch.runId, state: "closed" }]);
+  });
+
+  it("names the gap backup beside the run a mixed page starts", async () => {
+    const g = await target("mixed-gap", { cursorVersion: 7n });
+    const ingest = ingestAt(recordJobs().jobs);
+    const page = pageOf("feed", eventOf("8"), eventOf("10"));
+    const first = await ingest.ingest(page);
+    const { runId } = await openBatchOf(g.goalId);
+    const pageKey = pageBackupKey(g.goalId, g.generation);
+    const runKey = runBackupKey(runId, g.generation);
+
+    expect(first).toEqual({
+      receipt: {
+        sourceId: "feed",
+        targets: [
+          stored(g.goalId, [
+            ["k8", 1n],
+            ["k10", 2n],
+          ]),
+        ],
+      },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "started",
+          takeover: { kind: "run", runId, backupKey: runKey, gap: { key: pageKey } },
+        },
+      ],
+      wakeups: [runId],
+    });
+
+    const replay = await ingest.ingest(page);
+    expect(replay.receipt).toEqual(first.receipt);
+    expect(replay.outcomes).toEqual([
+      {
+        goalId: g.goalId,
+        disposition: "batch_open",
+        takeover: { kind: "open_batch", runId, gap: { key: pageKey } },
+      },
+    ]);
+    expect(replay.wakeups).toEqual([]);
+    expect(await batchesOf(g.goalId)).toHaveLength(1);
+    expect(await runsOf(g.owner.threadId)).toHaveLength(1);
+  });
+
+  it("stops naming the gap backup when the gap event no longer waits", async () => {
+    const g = await target("obsolete-gap", { cursorVersion: 7n });
+    const ingest = ingestAt(recordJobs().jobs);
+    await ingest.ingest(pageOf("feed", eventOf("8")));
+    const { runId } = await openBatchOf(g.goalId);
+    const page = pageOf("feed", eventOf("10"));
+    const first = await ingest.ingest(page);
+    expect(first.outcomes[0]?.takeover).toEqual({
+      kind: "open_batch",
+      runId,
+      gap: { key: pageBackupKey(g.goalId, g.generation) },
+    });
+
+    await system.goalInbox.update({
+      where: { goalId_seq: { goalId: g.goalId, seq: 2n } },
+      data: { state: "obsolete" },
+    });
+
+    const replay = await ingest.ingest(page);
+    expect(replay.receipt).toEqual(first.receipt);
+    expect(replay.outcomes[0]?.takeover).toEqual({ kind: "open_batch", runId });
+    expect(replay.wakeups).toEqual([]);
+  });
+
   it("waits for an in-flight Space pause before locking the goal row, then answers unauthorized", async () => {
     const g = await target("pause-race");
     const recorder = recordJobs();
