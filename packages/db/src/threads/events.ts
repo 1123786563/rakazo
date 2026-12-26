@@ -36,6 +36,8 @@ import {
   withTransactionRetry,
 } from "../database/transaction-retry.js";
 import { contentEncryptionOf, loadSpaceContentKeys } from "../encryption/content-encryption.js";
+import type { GoalCompletion } from "../goals/finish.js";
+import { finishGoalBatchAtRunEnd, lockGoalForRunEnd } from "../goals/finish.js";
 import { cancelRunsInTransaction, runsForChatClear } from "../runs/cancel-runs.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
 import type { RoutineItemNote } from "../runs/routine-items.js";
@@ -104,10 +106,15 @@ import {
 
 export { THREAD_LOCK_TRANSACTION_OPTIONS };
 
-export interface AppendEventInput {
+/** The chat an operation writes to, with its bot. */
+interface ChatScope {
   spaceId: string;
   threadId: string;
+  /** Event author and the bot-scoped target for one-to-one chats. */
   botId: string;
+}
+
+export interface AppendEventInput extends ChatScope {
   type: ProductEvent["type"];
   payload: Record<string, unknown>;
   runId?: string;
@@ -165,11 +172,7 @@ export interface ThreadEvents {
   follow(threadId: string, cursor: number, signal?: AbortSignal): AsyncGenerator<ProductEvent>;
 }
 
-export interface ClearThreadInput {
-  spaceId: string;
-  threadId: string;
-  /** Event author and the bot-scoped target for one-to-one chats. */
-  botId: string;
+export interface ClearThreadInput extends ChatScope {
   groupId?: string;
   /** The member whose private chat with the bot this is; only they clear it. */
   memberUserId?: string;
@@ -188,10 +191,7 @@ export interface FinalizeRunResult {
   messageId?: string;
 }
 
-interface FinalizeRunBase {
-  spaceId: string;
-  threadId: string;
-  botId: string;
+interface FinalizeRunBase extends ChatScope, GoalCompletion {
   runId: string;
   taskId: string;
   attemptId: string;
@@ -223,10 +223,11 @@ export type FinalizeRunInput = FinalizeRunBase &
       }
   );
 
-export interface SendUserMessageInput {
-  spaceId: string;
-  threadId: string;
-  botId: string;
+export type { StepReceipt } from "../goals/checkpoint.js";
+export type { ClosedBatch, FinishFence } from "../goals/finish.js";
+export { finalizeRun as finalizeGoalRun } from "../goals/finish.js";
+
+export interface SendUserMessageInput extends ChatScope {
   userId: string;
   /** The person who wrote the message; omitted when the sender is not a known user. */
   authorUserId?: string;
@@ -838,16 +839,7 @@ export async function finalizeRun(
 // Snapshot reads can hold the thread lock for 15s, longer than Prisma's default timeout.
 const FINALIZE_TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 };
 
-async function finalizeRunOnce(
-  prisma: PrismaClient,
-  input: FinalizeRunInput,
-): Promise<{
-  threadId: string;
-  seq: number;
-  continuationRunId: string | null;
-  firstResponse: boolean;
-  messageId?: string;
-} | null> {
+async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
   await loadSpaceContentKeys(prisma, input.spaceId);
   const routineItems = await prepareRoutineItemCommit(
     prisma,
@@ -856,6 +848,7 @@ async function finalizeRunOnce(
   );
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const itemScope = routineItems ? await lockRoutineItemScope(tx, input.runId) : undefined;
+    await lockGoalForRunEnd(tx, input);
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
     let writableRun: Awaited<ReturnType<typeof assertRunCanWriteHistory>>;
     try {
@@ -864,6 +857,10 @@ async function finalizeRunOnce(
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
+    const closedGoal =
+      writableRun?.trigger === "goal" ? await finishGoalBatchAtRunEnd(tx, input) : null;
+    if (closedGoal) await input.onGoalClosedIn?.(tx, closedGoal);
+
     const now = new Date();
     const { spaceId, threadId, botId } = input;
     const scope = { spaceId, threadId, botId };
@@ -884,7 +881,10 @@ async function finalizeRunOnce(
         leaseExpiresAt: null,
       },
     });
-    if (terminal.count !== 1) return null;
+    if (terminal.count !== 1) {
+      if (closedGoal) throw new RunHistoryWriteError(); // no batch closes behind an open run
+      return null;
+    }
     if (input.outcome === "completed") await input.enqueueWorkspaceSave?.(tx);
     await tx.externalEffect.deleteMany({
       where: {

@@ -13,7 +13,10 @@ export interface GoalRunClaim {
   readonly generation: string;
 }
 
-const LEASE_SECONDS = 300;
+/** How long a goal run's lease lasts, counted from the database clock. */
+export const GOAL_RUN_LEASE_SECONDS = 300;
+/** How long after a goal run's lease ends its `goal.recover` backup takes the run over. */
+export const GOAL_RUN_TAKEOVER_MARGIN_SECONDS = 30;
 const MAX_GENERATION = 9223372036854775807n;
 const GENERATION = /^[1-9][0-9]{0,18}$/;
 
@@ -115,9 +118,11 @@ export async function claimGoalRunIn(
         SELECT "id" FROM "runs" WHERE "id" = ${run.id} FOR UPDATE
       `;
     if (!lockedRun) return { kind: "lost" };
-    const [{ now: base }] = await tx.$queryRaw<[{ now: Date }]>`
-        SELECT clock_timestamp() AS "now"
+    // Prisma can decode a raw timestamptz as the session's wall time. Read explicit UTC text.
+    const [{ now }] = await tx.$queryRaw<[{ now: string }]>`
+        SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "now"
       `;
+    const base = new Date(now);
     const current = await tx.run.findUnique({
       where: { id: run.id },
       select: { status: true, leaseExpiresAt: true, wakeAt: true },
@@ -150,7 +155,7 @@ export async function claimGoalRunIn(
         status: "leased",
         leaseOwner: owner,
         leaseFence: fence,
-        leaseExpiresAt: new Date(base.getTime() + LEASE_SECONDS * 1000),
+        leaseExpiresAt: new Date(base.getTime() + GOAL_RUN_LEASE_SECONDS * 1000),
         error: null,
         checkpoint: null,
         wakeAt: null,
@@ -169,8 +174,8 @@ export async function claimGoalRunIn(
       "attempt",
       run.id,
       batchRow.generation.toString(),
-      LEASE_SECONDS,
-      30,
+      GOAL_RUN_LEASE_SECONDS,
+      GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
     );
     return { kind: "claimed", backupKey };
   });
