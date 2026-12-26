@@ -1,3 +1,6 @@
+import type { ModelCallObserver } from "@rakazo/adapter-kit";
+import { ModelBudgetWaitError } from "./model-budget.js";
+
 /** Why a model call cannot go ahead; never read an unknown amount as zero. */
 export type BudgetWaitReason = "exhausted" | "unpriced" | "unknown_usage";
 
@@ -37,4 +40,35 @@ export function budgetWait(reason: BudgetWaitReason, nextAuthorizedWindow?: stri
   const retryAt = nextAuthorizedWindow === undefined ? undefined : windowOf(nextAuthorizedWindow);
   if (wait !== "exhausted" || retryAt === undefined) return Object.freeze({ wait });
   return Object.freeze({ wait, retryAt });
+}
+
+interface BudgetResumeIntent {
+  key: string;
+  retryAt: string;
+}
+
+/** The caller supplies authorized window facts and a durable, idempotent registration. */
+export function withBudgetWait(
+  observer: ModelCallObserver,
+  resume: {
+    authorizedWindow: () => Promise<BudgetResumeIntent | null>;
+    register: (intent: BudgetResumeIntent) => Promise<void>;
+  },
+): ModelCallObserver {
+  return {
+    ...observer,
+    async beforeCall(call) {
+      try {
+        return await observer.beforeCall(call);
+      } catch (error) {
+        if (!(error instanceof ModelBudgetWaitError) || error.reason !== "budget_wait") throw error;
+        const window = await resume.authorizedWindow();
+        const wait = budgetWait("exhausted", window?.retryAt);
+        if (window && wait.retryAt) {
+          await resume.register({ key: window.key, retryAt: wait.retryAt });
+        }
+        throw Object.assign(error, { budgetWait: wait });
+      }
+    },
+  };
 }

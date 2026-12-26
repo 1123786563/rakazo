@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BudgetWait, BudgetWaitReason } from "./budget-wait.js";
-import { budgetWait } from "./budget-wait.js";
+import { budgetWait, withBudgetWait } from "./budget-wait.js";
+import { budgetedCallObserver } from "./model-budget.js";
 
 // TASK-0124 §6: the three conditions a model call can wait on, and a later authorized window.
 const window = "2026-02-01T00:00:00Z";
@@ -85,5 +86,107 @@ describe("budgetWait", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the D11 observer budget wait boundary", () => {
+  function scenario() {
+    const request = {
+      callId: "call-1",
+      modelRef: "model-1",
+      limitMicros: 0n,
+      heldMicros: 1n,
+      changedEvents: 1,
+      idleHours: 0,
+    };
+    const committedReservation = {
+      callId: request.callId,
+      goalId: "goal-1",
+      priceVersion: "price-1",
+      modelRef: request.modelRef,
+      payer: "customer" as const,
+      payerRef: "account-1",
+      upperMicros: 1n,
+      committed: true,
+    };
+    const inner = vi.fn(() => "sent");
+    const consume = vi.fn(async () => true);
+    const record = vi.fn();
+    const observer = budgetedCallObserver(
+      { beforeCall: inner, afterCall: () => {} },
+      {
+        payers: ["customer"],
+        gate: async () => ({ request, committedReservation }),
+        consume,
+        record,
+      },
+    );
+    const intents = new Map<string, string>();
+    const authorizedWindow = vi.fn<() => Promise<{ key: string; retryAt: string } | null>>(
+      async () => ({ key: "goal-1:window-2", retryAt: window }),
+    );
+    const register = vi.fn(async ({ key, retryAt }: { key: string; retryAt: string }) => {
+      intents.set(key, retryAt);
+    });
+    const call = {
+      callId: request.callId,
+      provider: "test",
+      modelId: request.modelRef,
+      inputTokensEstimate: 1,
+      maxOutputTokens: 1,
+    };
+    const boundary = withBudgetWait(observer, { authorizedWindow, register });
+    return {
+      invoke: () => boundary.beforeCall(call),
+      request,
+      committedReservation,
+      intents,
+      authorizedWindow,
+      register,
+      consume,
+      record,
+      inner,
+    };
+  }
+
+  it("hands one keyed intent to an idempotent registrar on repeated exhausted decisions", async () => {
+    const f = scenario();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(f.invoke()).rejects.toMatchObject({
+        budgetWait: { wait: "exhausted", retryAt: window },
+      });
+    }
+    expect([...f.intents]).toEqual([["goal-1:window-2", window]]);
+    expect(f.consume).not.toHaveBeenCalled();
+    expect(f.record).not.toHaveBeenCalled();
+    expect(f.inner).not.toHaveBeenCalled();
+  });
+
+  it("keeps D11's uncommitted reservation refusal and does not read a future window", async () => {
+    const f = scenario();
+    f.committedReservation.committed = false;
+
+    await expect(f.invoke()).rejects.toMatchObject({ reason: "uncommitted_reservation" });
+    expect(f.authorizedWindow).not.toHaveBeenCalled();
+    expect(f.register).not.toHaveBeenCalled();
+    expect(f.inner).not.toHaveBeenCalled();
+  });
+
+  it("does not register without authorization and recomputes after the ledger changes", async () => {
+    const f = scenario();
+    f.authorizedWindow.mockResolvedValue(null);
+    f.request.limitMicros = 2n;
+    f.request.heldMicros = 3n;
+    await expect(f.invoke()).rejects.toMatchObject({ budgetWait: { wait: "exhausted" } });
+    expect(f.register).not.toHaveBeenCalled();
+    expect(f.inner).not.toHaveBeenCalled();
+    f.request.heldMicros = 1n;
+    f.request.limitMicros = 0n;
+    await expect(f.invoke()).rejects.toMatchObject({ budgetWait: { wait: "exhausted" } });
+    expect(f.inner).not.toHaveBeenCalled();
+    f.request.limitMicros = 1n;
+    await expect(f.invoke()).resolves.toBe("sent");
+    expect(f.inner).toHaveBeenCalledTimes(1);
+    expect(f.register).not.toHaveBeenCalled();
   });
 });
