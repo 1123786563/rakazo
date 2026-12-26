@@ -206,9 +206,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal markRead router
     await system.goal.update({ where: { id: latest.goalId }, data: { resultVersion: 3n } });
     await client.goals.markRead({ ...latest, commandId: randomUUID(), resultVersion: "3" });
     expect(await client.goals.markRead(older)).toEqual({ resultVersion: "2" });
+    expect(
+      await observer.goalJournal.findUnique({
+        where: {
+          goalId_commandKey: {
+            goalId: older.goalId,
+            commandKey: `read-command:${older.commandId}`,
+          },
+        },
+        select: { disposition: true },
+      }),
+    ).toEqual({ disposition: "read-command" });
     const journal = await client.goals.history({ goalId: latest.goalId, limit: 20 });
     expect(journal.items.filter(({ step }) => step === "read")).toHaveLength(2);
-    expect(journal.items.map(({ step }) => step)).not.toContain("read_command_receipt");
+    expect(journal.items.map(({ step }) => step)).not.toContain("read-command");
     await expectSignals(2);
   });
 
@@ -340,7 +351,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal markRead router
     await expectSignals(0);
     expect(
       await observer.goalJournal.count({
-        where: { goalId: input.goalId, disposition: "read_command_receipt" },
+        where: { goalId: input.goalId, disposition: "read-command" },
       }),
     ).toBe(0);
     expect(await rpc().client.goals.markRead(input)).toEqual({ resultVersion: "2" });
