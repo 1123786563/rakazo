@@ -69,12 +69,12 @@ export class WaitLeaseLostError extends ClientError {
   }
 }
 
-/** The action, its card or its waiting step is recorded already. */
+/** The action, its card or its waiting step is recorded already, or the batch waits already. */
 export class WaitConflictError extends ClientError {
   constructor() {
     super(
       "CONFLICT",
-      "This action, card or waiting step is recorded already.",
+      "The batch waits already, or this action, card or waiting step is recorded already.",
       "idempotency_conflict",
     );
     this.name = "WaitConflictError";
@@ -174,11 +174,13 @@ export function createDecisionWait(
         connectionVersion,
         expiresAt,
       } = frozenAction;
-      const at = now();
+      // The deadline is judged by the injected clock, before any lock and again once the locks
+      // are held: a wait that crossed its deadline while it waited is refused as well. Only the
+      // lease uses the database clock.
+      let at = now();
       if (!isValidInstant(at)) {
         throw new TypeError("now is a valid Date");
       }
-      // The deadline is judged by the injected clock; only the lease uses the database clock.
       if (expiresAt.getTime() <= at.getTime()) throw new WaitDeadlinePassedError();
       const stepKey = WAIT_STEP_PREFIX + actionId;
 
@@ -229,6 +231,14 @@ export function createDecisionWait(
             throw new WaitLeaseLostError();
           }
 
+          // The locks were waited for: the deadline is read again now that they are held.
+          const held = now();
+          if (!isValidInstant(held)) {
+            throw new TypeError("now is a valid Date");
+          }
+          if (expiresAt.getTime() <= held.getTime()) throw new WaitDeadlinePassedError();
+          at = held;
+
           // The card the action waits on is the one this run inserted in this transaction.
           const card = await tx.message.findUnique({
             where: { id: waitMessageId },
@@ -250,7 +260,13 @@ export function createDecisionWait(
             where: { goalId_stepKey: { goalId, stepKey } },
             select: { version: true },
           });
-          if (sameNumber || sameCard || sameStep) throw new WaitConflictError();
+          // A batch waits on one decision at a time: a second pending card would leave two to
+          // settle where the run waits on one.
+          const waiting = await tx.goalAction.findFirst({
+            where: { goalId, batchId, state: "pending" },
+            select: { actionId: true },
+          });
+          if (sameNumber || sameCard || sameStep || waiting) throw new WaitConflictError();
 
           const version = goal.checkpointVersion + 1n;
           const advanced = await tx.goal.updateMany({
@@ -289,13 +305,15 @@ export function createDecisionWait(
           });
 
           // The deadline protection takes over the ordinary attempt backup's key: due at the
-          // deadline, with no margin.
+          // deadline, with no margin. The protection takes seconds and turns them back into
+          // whole milliseconds; half a millisecond keeps that rounding from landing one
+          // millisecond before the deadline.
           await createGoalBackups(jobs, () => at).coverIn(
             tx,
             "attempt",
             runId,
             batch.generation.toString(),
-            (expiresAt.getTime() - at.getTime()) / 1000,
+            (expiresAt.getTime() - at.getTime() + 0.5) / 1000,
             0,
           );
 

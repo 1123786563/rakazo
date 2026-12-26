@@ -1194,4 +1194,253 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     });
     await expectSceneRowsUnchanged(scene);
   });
+
+  it("1b. keeps the deadline protection due at the deadline to the millisecond", async () => {
+    const scene = await addScene("exact-deadline");
+    const cardId = cardIdOf("exact-deadline");
+    // A span that is not a whole second: the protection must not land a millisecond short.
+    const expiresAt = new Date(1_001);
+    const decider = createDecisionWait(publisher, () => new Date(0));
+    await expect(
+      waitInTransaction(decider, scene, cardId, { frozen: { expiresAt } }),
+    ).resolves.toBe("waiting_input");
+    expect((await rowsByKey(backupKeyOf(scene.runId))).map((row) => row.runAt.getTime())).toEqual([
+      1_001,
+    ]);
+  });
+
+  it("1c. advances the checkpoint from where the goal stands, clears a scheduled wake and stamps the injected clock", async () => {
+    const scene = await addScene("standing");
+    const cardId = cardIdOf("standing");
+    const stamped = new Date(START.getTime() + 1_234);
+    await system.$transaction(async (tx) => {
+      await tx.goal.update({ where: { id: scene.goalId }, data: { checkpointVersion: 5n } });
+      await tx.run.update({
+        where: { id: scene.runId },
+        data: { wakeAt: new Date(START.getTime() + 60_000) },
+      });
+    });
+    clock = stamped;
+    await expect(waitInTransaction(wait, scene, cardId)).resolves.toBe("waiting_input");
+
+    expect(await readGoal(scene.goalId)).toEqual({
+      checkpointVersion: 6n,
+      generation: GENERATION,
+    });
+    const checkpoints = await readCheckpoints(scene.goalId);
+    expect(checkpoints.map((checkpoint) => [checkpoint.version, checkpoint.stepKey])).toEqual([
+      [6n, "wait:a1"],
+    ]);
+    expect(await readRun(scene.runId)).toEqual({
+      id: scene.runId,
+      status: "waiting_input",
+      leaseOwner: null,
+      leaseFence: 4,
+      leaseExpiresAt: null,
+      wakeAt: null,
+    });
+    expect(await readAttempt(scene.attemptId)).toEqual({
+      id: scene.attemptId,
+      runId: scene.runId,
+      fence: 4,
+      status: "waiting_input",
+      finishedAt: stamped,
+    });
+    expect((await rowsByKey(backupKeyOf(scene.runId))).map((row) => row.runAt)).toEqual([EXPIRES]);
+  });
+
+  it("7f. refuses a deadline crossed while it waited for the goal's lock, with zero residue", async () => {
+    const scene = await addScene("deadline-in-wait");
+    const cardId = cardIdOf("deadline-in-wait");
+    const locked = deferred<{ holder: number; expiresAt: Date }>();
+    const release = deferred<void>();
+    // Another transaction holds the goal row past the wait's deadline.
+    const holding = system.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "goals" WHERE "id" = ${scene.goalId} FOR UPDATE`;
+        const [row] = await tx.$queryRaw<Array<{ holder: number; expiresAt: Date }>>`
+          SELECT pg_backend_pid() AS "holder",
+                 clock_timestamp() + interval '1500 milliseconds' AS "expiresAt"
+        `;
+        locked.resolve(row!);
+        await release.promise;
+      },
+      { timeout: 15_000 },
+    );
+    holding.catch(() => undefined);
+
+    let waiting: Promise<WaitOutcome> | undefined;
+    try {
+      const { holder, expiresAt } = await locked.promise;
+      // The clock runs: the wait enters before the deadline and reaches the goal's lock after it.
+      const decider = createDecisionWait(publisher, () => new Date());
+      waiting = waitInTransaction(decider, scene, cardId, { frozen: { expiresAt } });
+      waiting.catch(() => undefined);
+      const blocked = async () =>
+        jobReader
+          .query<{ count: string }>(
+            `SELECT count(*)::text AS count FROM pg_stat_activity
+             WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid))`,
+            [holder],
+          )
+          .then((rows) => Number(rows.rows[0]!.count));
+      await vi.waitFor(async () => expect(await blocked()).toBeGreaterThan(0), {
+        timeout: 5_000,
+        interval: 50,
+      });
+      expect(await readCard(cardId)).toBeNull();
+      await jobReader.query(
+        `SELECT pg_sleep(greatest(0, extract(epoch FROM ($1::timestamptz - clock_timestamp())) + 0.05))`,
+        [expiresAt],
+      );
+      expect(await readCard(cardId)).toBeNull();
+      release.resolve();
+      await holding;
+      await expectRefusal(
+        waiting,
+        WaitDeadlinePassedError,
+        "CONFLICT",
+        "expired",
+        "7f deadline crossed in the wait",
+      );
+      await expectNoWaitResidue(scene, cardId);
+    } finally {
+      release.resolve();
+      await holding.catch(() => undefined);
+      await waiting?.catch(() => undefined);
+    }
+  });
+
+  it("7g. judges the run's fence and the attempt's fence each on its own, with zero residue", async () => {
+    // The run moved on to fence 5 while the claim and its attempt still say 4.
+    const movedRun = await addScene("moved-run-fence", { run: { leaseFence: 5 } });
+    const movedRunCard = cardIdOf("moved-run-fence");
+    await expectRefusal(
+      waitInTransaction(wait, movedRun, movedRunCard),
+      WaitLeaseLostError,
+      "CONFLICT",
+      "lease_lost",
+      "7g run fence",
+    );
+    await expectNoWaitResidue(movedRun, movedRunCard);
+
+    // The attempt is behind at fence 3 while the run and the claim say 4.
+    const behindAttempt = await addScene("behind-attempt-fence");
+    const behindCard = cardIdOf("behind-attempt-fence");
+    await system.attempt.update({
+      where: { id: behindAttempt.attemptId },
+      data: { fence: 3 },
+    });
+    await expectRefusal(
+      waitInTransaction(wait, behindAttempt, behindCard),
+      WaitLeaseLostError,
+      "CONFLICT",
+      "lease_lost",
+      "7g attempt fence",
+    );
+    // The fixture moved the attempt to fence 3, so the residue check reads every row itself.
+    expect(await readCard(behindCard)).toBeNull();
+    expect(await readActions(behindAttempt.goalId)).toEqual([]);
+    expect(await readCheckpoints(behindAttempt.goalId)).toEqual([]);
+    expect(await readGoal(behindAttempt.goalId)).toEqual({
+      checkpointVersion: 0n,
+      generation: GENERATION,
+    });
+    expect(await readRun(behindAttempt.runId)).toEqual({
+      id: behindAttempt.runId,
+      status: "running",
+      leaseOwner: "w1",
+      leaseFence: 4,
+      leaseExpiresAt: behindAttempt.leaseExpiresAt,
+      wakeAt: null,
+    });
+    expect(await readAttempt(behindAttempt.attemptId)).toEqual({
+      id: behindAttempt.attemptId,
+      runId: behindAttempt.runId,
+      fence: 3,
+      status: "running",
+      finishedAt: null,
+    });
+    expect(await rowsByKey(backupKeyOf(behindAttempt.runId))).toEqual([
+      {
+        key: backupKeyOf(behindAttempt.runId),
+        identifier: "goal.recover",
+        queueName: null,
+        payload: {
+          version: 1,
+          stage: "attempt",
+          workId: behindAttempt.runId,
+          generation: GENERATION_TEXT,
+        },
+        runAt: ORDINARY_DUE,
+        attempts: 2,
+        lastError: "earlier failure",
+      },
+    ]);
+  });
+
+  it("8d. refuses a second pending card for the same open batch and keeps the first", async () => {
+    const scene = await addScene("second-pending");
+    const first = cardIdOf("second-pending-first");
+    const second = cardIdOf("second-pending-second");
+    await waitInTransaction(wait, scene, first);
+    // A later current attempt of the same run asks again, under a new number, card and step.
+    await system.run.update({
+      where: { id: scene.runId },
+      data: { status: "running", leaseOwner: "w2", leaseFence: 5, leaseExpiresAt: liveLease() },
+    });
+    const later = await system.attempt.create({
+      data: { runId: scene.runId, fence: 5, status: "running" },
+      select: { id: true },
+    });
+
+    await expectRefusal(
+      waitInTransaction(wait, scene, second, {
+        claim: { holder: "w2", leaseFence: 5, attemptId: later.id },
+        card: { seq: 2 },
+        frozen: { actionId: "a2" },
+      }),
+      WaitConflictError,
+      "CONFLICT",
+      "idempotency_conflict",
+      "8d second pending card",
+    );
+    expect(await readCard(second)).toBeNull();
+    expect(
+      (await readActions(scene.goalId)).map((action) => [action.actionId, action.waitMessageId]),
+    ).toEqual([["a1", first]]);
+    expect((await readCheckpoints(scene.goalId)).map((row) => row.stepKey)).toEqual(["wait:a1"]);
+    expect((await rowsByKey(backupKeyOf(scene.runId))).map((row) => row.runAt)).toEqual([EXPIRES]);
+  });
+
+  it("9. refuses a malformed claim or frozen decision before it reads or writes anything", async () => {
+    const scene = await addScene("malformed");
+    const cardId = cardIdOf("malformed");
+    const malformed: WaitOptions[] = [
+      { claim: { holder: "w 1" } },
+      { claim: { leaseFence: 0 } },
+      { claim: { leaseFence: 1.5 } },
+      { frozen: { actionId: "" } },
+      { frozen: { intentRef: "x".repeat(513) } },
+      { frozen: { grantEpoch: -1n } },
+      { frozen: { connectionVersion: 2 as unknown as bigint } },
+      { frozen: { expiresAt: new Date(Number.NaN) } },
+    ];
+    for (const options of malformed) {
+      await expectRefusal(
+        waitInTransaction(wait, scene, cardId, options),
+        InvalidWaitError,
+        "BAD_REQUEST",
+        "invalid_wait",
+        "9 malformed",
+      );
+    }
+    // A clock that tells no time is the caller's programming error, not a refusal.
+    clock = new Date(Number.NaN);
+    await expect(waitInTransaction(wait, scene, cardId)).rejects.toThrow(TypeError);
+    clock = START;
+
+    expect(await readCard(cardId)).toBeNull();
+    await expectSceneRowsUnchanged(scene);
+  });
 });
