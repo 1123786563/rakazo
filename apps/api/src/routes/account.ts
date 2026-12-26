@@ -21,7 +21,7 @@ import type {
   SettingsScope,
   SpaceChangeKind,
 } from "@rakazo/contracts";
-import { toggleStoredLab } from "@rakazo/contracts";
+import { negotiateGoalSignal, toggleStoredLab } from "@rakazo/contracts";
 import {
   abortableDelay,
   approvalModeFromPreference,
@@ -36,10 +36,12 @@ import {
   auditLogAccess,
   auditLogScope,
   commitBotUpdate,
+  currentGoalMembership,
   deploymentModelChangesScope,
   findAutoReviewPreference,
   findModelCredential,
   findModelCredentialById,
+  goalChangesTopic,
   integrationInventoryScope,
   isRecordNotFound,
   listApprovalRules,
@@ -106,6 +108,8 @@ import {
 } from "./shared.js";
 
 const defaultAutoReviewPreference = { enabled: true, skipApprovals: false };
+/** Longest an idle stream waits before it looks again; nothing is sent when that passes. */
+const IDLE_WAIT_MS = 60_000;
 
 // Saving a voice key creates a new secret ID. A linked model can rotate independently.
 function catalogKey(
@@ -600,6 +604,31 @@ export function accountRoutes(ctx: RouterContext) {
             throw error;
           }
         };
+        // The member's own goal changes, for a client that asked; once at the start, like the others.
+        const goalChanges = async function* (signal: AbortSignal): AsyncGenerator<"goals"> {
+          const asked = negotiateGoalSignal(input?.capabilities, { type: "goals" });
+          const membership = asked && (await currentGoalMembership(deps.prisma, context.actor));
+          if (!membership || !deps.realtime) return;
+          let woke = new AbortController();
+          // Any message may mean a change, the fanout's catch-up after a reconnect included.
+          const changed = () => woke.abort();
+          const unsubscribe = await deps.realtime.subscribe(goalChangesTopic(membership), changed);
+          changed();
+          try {
+            while (!signal.aborted) {
+              if (woke.signal.aborted) {
+                // Personal: each signal re-checks the session instead of leaving that to the heartbeat.
+                woke = new AbortController();
+                if (context.stillAuthorized && !(await context.stillAuthorized()))
+                  throw new ORPCError("UNAUTHORIZED");
+                yield "goals";
+              }
+              await abortableDelay(IDLE_WAIT_MS, AbortSignal.any([signal, woke.signal]));
+            }
+          } finally {
+            await unsubscribe();
+          }
+        };
         const alerts = !context.spacePaused && input?.desktopAlerts;
         const desktop = desktopPresence(deps, context, alerts);
         const frames = withHeartbeats(context, (signal) =>
@@ -628,6 +657,7 @@ export function accountRoutes(ctx: RouterContext) {
                   ? [spaceChanges(signal, "vault")]
                   : []),
                 userChanges(userId, followOrganizationChanges, "organizations", signal),
+                goalChanges(signal),
               ),
         );
         for await (const next of desktop.follow(frames)) {
