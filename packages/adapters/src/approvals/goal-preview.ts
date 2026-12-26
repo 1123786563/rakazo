@@ -5,8 +5,14 @@ import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 export type ApprovalPreview = {
   /** The destination by its real id, under the name the person reads. */
   destination: { id: string; label: string };
-  /** The scope the action reaches: every recipient by its real id, under the name the person reads. */
-  impact: { recipients: ReadonlyArray<{ id: string; label: string }> };
+  /**
+   * Who the action reaches. A request that names recipients reaches each of them by its real
+   * id, under the name the person reads. One that names none reaches its destination, a group,
+   * shown by that name: the group is not a person, so nobody is listed for it.
+   */
+  impact:
+    | { kind: "recipients"; recipients: ReadonlyArray<{ id: string; label: string }> }
+    | { kind: "destination"; label: string };
   /** The attachment revision shown, as its name and whole version. */
   artifact: { name: string; version: number };
   /** The price and its unit stay together, so no screen shows one without the other. */
@@ -22,8 +28,11 @@ export type ApprovalPreview = {
  */
 export type FrozenApprovalRequest = {
   destination: { id: string; label: string };
-  /** Who the action reaches, each by its real id under the name the person reads. */
-  recipients: ReadonlyArray<{ id: string; label: string }>;
+  /**
+   * Who the action reaches, when the request names them: each by its real id, under the name
+   * the person reads. A request that names none reaches its destination.
+   */
+  recipients?: ReadonlyArray<{ id: string; label: string }>;
   /** The attachment revision as `name@version`. */
   artifact: string;
   /** Whole micro-units of `currency`, as digits. */
@@ -74,7 +83,12 @@ function deadlineOf(value: unknown): string {
   return instant;
 }
 
-function impactOf(value: unknown): ApprovalPreview["impact"] {
+/** The scope the action reaches: the recipients the request names, or else its destination. */
+function impactOf(
+  value: unknown,
+  destination: ApprovalPreview["destination"],
+): ApprovalPreview["impact"] {
+  if (value === undefined) return Object.freeze({ kind: "destination", label: destination.label });
   if (!Array.isArray(value) || value.length === 0) {
     throw new TypeError("An approval preview needs the recipients the action reaches");
   }
@@ -88,7 +102,7 @@ function impactOf(value: unknown): ApprovalPreview["impact"] {
   if (new Set(recipients.map((recipient) => recipient.id)).size !== recipients.length) {
     throw new TypeError("An approval preview needs each recipient once");
   }
-  return Object.freeze({ recipients: Object.freeze(recipients) });
+  return Object.freeze({ kind: "recipients", recipients: Object.freeze(recipients) });
 }
 
 /** Freezes `value` and everything nested in it, shared references included, once each. */
@@ -163,12 +177,13 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   if (typeof reversible !== "boolean") {
     throw new TypeError("An approval preview needs to know whether the action is reversible");
   }
+  const shown: ApprovalPreview["destination"] = Object.freeze({
+    id: text(destination.id, "a destination id"),
+    label: text(destination.label, "a destination name"),
+  });
   const preview: ApprovalPreview = Object.freeze({
-    destination: Object.freeze({
-      id: text(destination.id, "a destination id"),
-      label: text(destination.label, "a destination name"),
-    }),
-    impact: impactOf(read.recipients),
+    destination: shown,
+    impact: impactOf(read.recipients, shown),
     artifact: Object.freeze(artifactOf(read.artifact)),
     amount: Object.freeze({
       micros: text(read.amountMicros, "a price in whole micro-units", /^(0|[1-9]\d*)$/),

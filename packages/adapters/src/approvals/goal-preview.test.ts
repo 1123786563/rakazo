@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { ApprovalPreview, FrozenApprovalRequest } from "./goal-preview.js";
 import { buildApprovalPreview } from "./goal-preview.js";
 
-// TASK-0058 §6: one quote version, one group, one price, one deadline, and who it reaches.
+// TASK-0058 §6: one quote version, one group, one price and one deadline. It names no recipients.
 const frozen = (changes: Record<string, unknown> = {}) =>
   ({
     destination: { id: "group1", label: "甲组" },
-    recipients: [{ id: "u1", label: "甲" }],
     artifact: "报价@1",
     amountMicros: "10",
     currency: "USD",
@@ -16,9 +15,13 @@ const frozen = (changes: Record<string, unknown> = {}) =>
     ...changes,
   }) as FrozenApprovalRequest;
 
+// The same request when it names who it reaches.
+const named = (changes: Record<string, unknown> = {}) =>
+  frozen({ recipients: [{ id: "u1", label: "甲" }], ...changes });
+
 const shown: ApprovalPreview = {
   destination: { id: "group1", label: "甲组" },
-  impact: { recipients: [{ id: "u1", label: "甲" }] },
+  impact: { kind: "destination", label: "甲组" },
   artifact: { name: "报价", version: 1 },
   amount: { micros: "10", currency: "USD" },
   expiresAt: "2026-01-15T12:00:00Z",
@@ -29,10 +32,29 @@ const digestOf = (changes: Record<string, unknown> = {}) =>
   buildApprovalPreview(frozen(changes)).previewDigest;
 
 describe("buildApprovalPreview", () => {
-  it("shows the group, who it reaches, the artifact revision, the price with its unit, the deadline and whether it can be undone", () => {
+  it("shows the group it reaches, the artifact revision, the price with its unit, the deadline and whether it can be undone", () => {
     const { preview } = buildApprovalPreview(frozen());
 
     expect(preview).toEqual(shown);
+  });
+
+  it("builds the preview the task book describes from the request it declares", () => {
+    // TASK-0058 §6 as written: it names no recipients, so the group is who the action reaches.
+    const declared: FrozenApprovalRequest = {
+      destination: { id: "group1", label: "甲组" },
+      artifact: "报价@1",
+      amountMicros: "10",
+      currency: "USD",
+      expiresAt: "2026-01-15T12:00:00Z",
+      reversible: false,
+    };
+    const { preview, previewDigest } = buildApprovalPreview(declared);
+    const stored = JSON.parse(JSON.stringify(declared)) as FrozenApprovalRequest;
+
+    expect(preview).toEqual(shown);
+    expect(buildApprovalPreview(declared).previewDigest).toBe(previewDigest);
+    // D14 digests the request it stored; the approval covers exactly that.
+    expect(goalActionRequestDigest(stored)).toBe(previewDigest.slice("ap1:".length));
   });
 
   it("shows an action that can be undone as reversible", () => {
@@ -48,7 +70,7 @@ describe("buildApprovalPreview", () => {
     ];
     const { preview } = buildApprovalPreview(frozen({ recipients }));
 
-    expect(preview).toEqual({ ...shown, impact: { recipients } });
+    expect(preview).toEqual({ ...shown, impact: { kind: "recipients", recipients } });
   });
 
   it("keeps what a recipient carries beyond its id and name out of the preview", () => {
@@ -57,9 +79,9 @@ describe("buildApprovalPreview", () => {
       frozen({ recipients: [{ id: "u1", label: "甲", address: marker }] }),
     );
 
-    expect(preview.impact).toEqual(shown.impact);
+    expect(preview.impact).toEqual({ kind: "recipients", recipients: [{ id: "u1", label: "甲" }] });
     expect(JSON.stringify(preview)).not.toContain(marker);
-    expect(previewDigest).not.toBe(buildApprovalPreview(frozen()).previewDigest);
+    expect(previewDigest).not.toBe(buildApprovalPreview(named()).previewDigest);
   });
 
   it("gives the same digest each time the same frozen request is read", () => {
@@ -70,7 +92,6 @@ describe("buildApprovalPreview", () => {
       currency: "USD",
       amountMicros: "10",
       artifact: "报价@1",
-      recipients: [{ label: "甲", id: "u1" }],
       destination: { label: "甲组", id: "group1" },
     };
 
@@ -101,23 +122,24 @@ describe("buildApprovalPreview", () => {
   });
 
   it("moves the preview and digest when the recipients it reaches change", () => {
-    const base = buildApprovalPreview(frozen());
-    const changes = [
-      { recipients: [{ id: "u1", label: "乙" }] },
-      { recipients: [{ id: "u2", label: "甲" }] },
-      { recipients: [{ id: "u2", label: "乙" }] },
-      {
+    const base = buildApprovalPreview(named());
+    const changes: FrozenApprovalRequest[] = [
+      frozen(),
+      frozen({ recipients: [{ id: "u1", label: "乙" }] }),
+      frozen({ recipients: [{ id: "u2", label: "甲" }] }),
+      frozen({ recipients: [{ id: "u2", label: "乙" }] }),
+      frozen({
         recipients: [
           { id: "u1", label: "甲" },
           { id: "u2", label: "乙" },
         ],
-      },
+      }),
     ];
 
     for (const change of changes) {
-      const wider = buildApprovalPreview(frozen(change));
-      expect(wider.preview, JSON.stringify(change)).not.toEqual(base.preview);
-      expect(wider.previewDigest, JSON.stringify(change)).not.toBe(base.previewDigest);
+      const other = buildApprovalPreview(change);
+      expect(other.preview, JSON.stringify(change)).not.toEqual(base.preview);
+      expect(other.previewDigest, JSON.stringify(change)).not.toBe(base.previewDigest);
     }
   });
 
@@ -243,7 +265,7 @@ describe("buildApprovalPreview", () => {
       ["no destination id", frozen({ destination: { label: "甲组" } })],
       ["empty destination id", frozen({ destination: { id: "", label: "甲组" } })],
       ["empty group name", frozen({ destination: { id: "group1", label: "" } })],
-      ["no recipients", frozen({ recipients: undefined })],
+      ["recipients as null", frozen({ recipients: null })],
       ["no recipient", frozen({ recipients: [] })],
       ["recipients as text", frozen({ recipients: "甲" })],
       ["a recipient as text", frozen({ recipients: ["甲"] })],
@@ -387,6 +409,7 @@ describe("buildApprovalPreview", () => {
   it("freezes the request it read, nested arguments and the recipients included", () => {
     const request = {
       ...frozen(),
+      recipients: [{ id: "u1", label: "甲" }],
       args: { recipients: ["甲"], options: { reply: true } },
       connection: { id: "conn1", address: "https://hooks.example.test/send" },
     };
@@ -409,10 +432,7 @@ describe("buildApprovalPreview", () => {
       request.destination.label = "乙组";
     }).toThrow(TypeError);
     expect(() => {
-      (request.recipients as Array<{ id: string; label: string }>).push({
-        id: "u2",
-        label: "乙",
-      });
+      request.recipients.push({ id: "u2", label: "乙" });
     }).toThrow(TypeError);
     expect(() => {
       request.args.recipients.push("乙");
@@ -431,7 +451,12 @@ describe("buildApprovalPreview", () => {
 
   it("returns a preview that cannot change after its digest is taken", () => {
     const { preview, previewDigest } = buildApprovalPreview(frozen());
-    const [recipient] = preview.impact.recipients;
+    const group = preview.impact;
+    const people = buildApprovalPreview(named()).preview.impact;
+
+    if (group.kind !== "destination") throw new Error("Expected the group as the scope");
+    if (people.kind !== "recipients") throw new Error("Expected named recipients");
+    const [recipient] = people.recipients;
 
     if (recipient === undefined) throw new Error("Expected the recipient the action reaches");
     expect(() => {
@@ -456,13 +481,16 @@ describe("buildApprovalPreview", () => {
       preview.reversible = true;
     }).toThrow(TypeError);
     expect(() => {
+      group.label = "乙组";
+    }).toThrow(TypeError);
+    expect(() => {
       recipient.label = "乙";
     }).toThrow(TypeError);
     expect(() => {
       recipient.id = "u2";
     }).toThrow(TypeError);
     expect(() => {
-      (preview.impact.recipients as Array<{ id: string; label: string }>).push({
+      (people.recipients as Array<{ id: string; label: string }>).push({
         id: "u2",
         label: "乙",
       });
