@@ -18,6 +18,11 @@
       "types": "./src/goals/read-position-entry.ts",
       "development": "./src/goals/read-position-entry.ts",
       "default": "./src/goals/read-position-entry.ts"
+    },
+    "./goal-recovery-gaps": {
+      "types": "./src/goals/recovery-gaps-entry.ts",
+      "development": "./src/goals/recovery-gaps-entry.ts",
+      "default": "./src/goals/recovery-gaps-entry.ts"
     }
   },
   "scripts": {
