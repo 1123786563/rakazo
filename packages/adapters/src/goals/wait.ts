@@ -1,7 +1,7 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
-import { runAsSystemInTransaction } from "@rakazo/db";
+import { lockGoalForWork, runAsSystemInTransaction } from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
 
 /** The claim a worker holds on the goal work a wait freezes: the run and the attempt it pauses. */
@@ -31,6 +31,13 @@ export interface FrozenDecision {
   readonly connectionVersion: bigint;
   /** The last moment the action may be decided. */
   readonly expiresAt: Date;
+}
+
+interface StagedDecision extends Omit<FrozenDecision, "waitMessageId"> {
+  readonly stageIn: (
+    tx: Prisma.TransactionClient,
+    run: { threadId: string; spaceId: string; botId: string; userId: string | null },
+  ) => Promise<{ waitMessageId: string; effectId: string; progress: Prisma.InputJsonObject }>;
 }
 
 /** A wait that names no card of its run, no digest, no intent or no live claim. */
@@ -92,9 +99,17 @@ const TOKEN_128 = /^[^\s\p{Cc}]{1,128}$/u;
 /** The checkpoint of a waiting step is keyed by the action it waits on. */
 const WAIT_STEP_PREFIX = "wait:";
 
-type GoalRow = { generation: bigint; checkpointVersion: bigint };
+type GoalRow = { generation: bigint; checkpointVersion: bigint; grantEpoch: bigint };
 type BatchRow = { state: string; generation: bigint; runId: string | null };
-type RunRow = { status: string; leaseOwner: string | null; leaseFence: number; threadId: string };
+type RunRow = {
+  status: string;
+  leaseOwner: string | null;
+  leaseFence: number;
+  threadId: string;
+  spaceId: string;
+  botId: string;
+  userId: string | null;
+};
 type AttemptRow = { runId: string; fence: number; status: string };
 /** What the database clock says once every lock is held. */
 type Judged = { base: Date; leaseLive: boolean; expired: boolean };
@@ -111,7 +126,7 @@ function isValidInstant(value: unknown): value is Date {
   return value instanceof Date && !Number.isNaN(value.getTime());
 }
 
-function assertValidWait(claim: WaitClaim, frozen: FrozenDecision): void {
+function assertValidWait(claim: WaitClaim, frozen: FrozenDecision | StagedDecision): void {
   if (
     !isRecord(claim) ||
     !isRecord(frozen) ||
@@ -124,7 +139,9 @@ function assertValidWait(claim: WaitClaim, frozen: FrozenDecision): void {
     !Number.isSafeInteger(claim.leaseFence) ||
     claim.leaseFence < 1 ||
     !isToken(frozen.actionId, TOKEN_256) ||
-    !isToken(frozen.waitMessageId, TOKEN_256) ||
+    !("stageIn" in frozen
+      ? typeof frozen.stageIn === "function"
+      : isToken(frozen.waitMessageId, TOKEN_256)) ||
     !isToken(frozen.intentRef, TOKEN_512) ||
     !isToken(frozen.previewDigest, TOKEN_128) ||
     typeof frozen.grantEpoch !== "bigint" ||
@@ -148,37 +165,40 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
   waitForDecisionIn(
     tx: Prisma.TransactionClient,
     claim: WaitClaim,
-    frozenAction: FrozenDecision,
+    frozenAction: FrozenDecision | StagedDecision,
   ): Promise<WaitOutcome>;
 } {
   return {
     async waitForDecisionIn(
       tx: Prisma.TransactionClient,
       claim: WaitClaim,
-      frozenAction: FrozenDecision,
+      frozenAction: FrozenDecision | StagedDecision,
     ): Promise<WaitOutcome> {
       assertValidWait(claim, frozenAction);
       const { goalId, batchId, runId, attemptId, holder, leaseFence } = claim;
-      const {
-        actionId,
-        waitMessageId,
-        previewDigest,
-        intentRef,
-        grantEpoch,
-        connectionVersion,
-        expiresAt,
-      } = frozenAction;
+      const { actionId, previewDigest, intentRef, grantEpoch, connectionVersion, expiresAt } =
+        frozenAction;
       const stepKey = WAIT_STEP_PREFIX + actionId;
 
       return runAsSystemInTransaction(
         tx,
         "freeze a goal wait on its decision card",
         async (): Promise<WaitOutcome> => {
+          const staged = "stageIn" in frozenAction ? frozenAction : undefined;
+          const threadId = staged ? await lockGoalForWork(tx, goalId) : undefined;
+          if (staged) {
+            if (!threadId) throw new WaitStaleError();
+            // The message updates the thread. Fail on a competing anchor holder before taking
+            // Goal or Run locks, so two transactions never wait to upgrade shared thread locks.
+            await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR NO KEY UPDATE NOWAIT`;
+          }
           // Lock order: goal, then batch, then run, then the attempt.
           const [goal] = await tx.$queryRaw<GoalRow[]>`
-            SELECT "generation", "checkpointVersion" FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
+            SELECT "generation", "checkpointVersion", "grantEpoch" FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
           `;
           if (!goal) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
+
+          if (staged && goal.grantEpoch !== grantEpoch) throw new WaitStaleError();
 
           const [batch] = await tx.$queryRaw<BatchRow[]>`
             SELECT "state", "generation", "runId" FROM "goal_batches"
@@ -193,7 +213,7 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
           }
 
           const [run] = await tx.$queryRaw<RunRow[]>`
-            SELECT "status", "leaseOwner", "leaseFence", "threadId"
+            SELECT "status", "leaseOwner", "leaseFence", "threadId", "spaceId", "botId", "userId"
             FROM "runs" WHERE "id" = ${runId} FOR UPDATE
           `;
           if (
@@ -218,18 +238,28 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
           // Every lock is held. One reading of the database clock now judges the lease and the
           // deadline, so neither can have run out unnoticed while a lock was waited for. The
           // lease comes first: a worker that lost it stops, whatever the deadline says.
-          const [judged] = await tx.$queryRaw<Judged[]>`
+          const judge = () => tx.$queryRaw<Judged[]>`
             SELECT clock."now" AS "base",
                    (SELECT "leaseExpiresAt" AT TIME ZONE 'UTC' FROM "runs" WHERE "id" = ${runId})
                      > clock."now" AS "leaseLive",
                    ${expiresAt.toISOString()}::timestamptz <= clock."now" AS "expired"
             FROM (SELECT clock_timestamp()) AS clock("now")
           `;
+          const [judged] = await judge();
           if (judged?.leaseLive !== true) throw new WaitLeaseLostError();
           if (judged.expired) throw new WaitDeadlinePassedError();
-          const { base } = judged;
 
           // The card the action waits on is the one this run inserted in this transaction.
+          if (staged && run.threadId !== threadId) throw new WaitStaleError();
+          const created = staged ? await staged.stageIn(tx, run) : undefined;
+          const waitMessageId =
+            created?.waitMessageId ??
+            ("waitMessageId" in frozenAction ? frozenAction.waitMessageId : undefined);
+          if (!waitMessageId) throw new InvalidWaitError();
+          const [afterStage] = staged ? await judge() : [judged];
+          if (afterStage?.leaseLive !== true) throw new WaitLeaseLostError();
+          if (afterStage.expired) throw new WaitDeadlinePassedError();
+          const { base } = afterStage;
           const card = await tx.message.findUnique({
             where: { id: waitMessageId },
             select: { threadId: true, runId: true },
@@ -275,7 +305,7 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
               generation: batch.generation,
               batchId,
               stepKey,
-              progress: { artifactRef: waitMessageId, digest: previewDigest },
+              progress: { ...created?.progress, artifactRef: waitMessageId, digest: previewDigest },
             },
           });
 
@@ -284,7 +314,8 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
               goalId,
               actionId,
               batchId,
-              requestHash: previewDigest,
+              requestHash: created ? previewDigest.slice("ap1:".length) : previewDigest,
+              effectId: created?.effectId,
               intentRef,
               grantEpoch,
               connectionVersion,

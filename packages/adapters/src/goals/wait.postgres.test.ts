@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { GoalJobPayload } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import type { Prisma } from "@rakazo/db";
 import { asSystem, createDb, runAsSystem } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { pauseGoalForDecision } from "../runs/turn/run-turn-pause.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { createGoalBackups } from "./backup.js";
 import type { FrozenDecision, WaitClaim, WaitOutcome } from "./wait.js";
@@ -645,6 +647,150 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
       await runtime.prisma.$disconnect();
       await runtime.pool.end();
     }
+  });
+
+  async function prepareTargetPause(name: string) {
+    const scene = await addScene(name);
+    const source = await system.goalSource.findFirstOrThrow({ where: { goalId: scene.goalId } });
+    await system.goalInbox.create({
+      data: {
+        goalId: scene.goalId,
+        seq: 1n,
+        sourceId: source.sourceId,
+        epoch: 1n,
+        generation: GENERATION,
+        eventKey: "input",
+        kind: "change",
+        payloadHash: "hash",
+        inputRef: "brief@2",
+        state: "attached",
+        batchId: BATCH_ID,
+      },
+    });
+    const group = await system.chatGroup.create({
+      data: {
+        spaceId: space,
+        userId: scene.userId,
+        name: "Team",
+        members: { create: { botId: scene.botId } },
+      },
+    });
+    await system.thread.create({
+      data: { spaceId: space, userId: scene.userId, groupId: group.id },
+    });
+    const artifact = await system.artifact.create({
+      data: {
+        spaceId: space,
+        userId: scene.userId,
+        groupId: group.id,
+        name: "brief",
+        mimeType: "text/plain",
+        size: 10,
+        hash: "a".repeat(64),
+        storageKey: "synthetic/brief",
+      },
+    });
+    const decision = {
+      actionId: "approve-transfer",
+      producerCallId: "offline-producer",
+      kind: "post_to_group" as const,
+      grantEpoch: 1n,
+      connectionVersion: 1n,
+      request: {
+        destination: { id: group.id, label: group.name },
+        artifact: "brief@1",
+        artifactId: artifact.id,
+        artifactFamilyId: artifact.id,
+        artifactVersion: artifact.version,
+        contentDigest: artifact.hash,
+        message: "A synthetic update",
+        amountMicros: "10",
+        currency: "USD",
+        reversible: false,
+        expiresAt: new Date(Date.now() + 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+        inputs: ["brief@2"],
+        connectionBindings: [{ sourceId: source.sourceId, bindingRef: source.bindingRef }],
+        recipient: group.id,
+        attachment: "brief@1",
+        devices: [],
+        quoteMicros: 10,
+      },
+    };
+    return { scene, decision };
+  }
+
+  it("persists the frozen effect, real card and wait through the target pause entry", async () => {
+    const { scene, decision } = await prepareTargetPause("target-entry");
+    const result = await pauseGoalForDecision(
+      { prisma: system, jobs: publisher },
+      scene.claim,
+      decision,
+    );
+    const action = await reader.goalAction.findFirstOrThrow({ where: { goalId: scene.goalId } });
+    const effect = await reader.externalEffect.findFirstOrThrow({ where: { runId: scene.runId } });
+    const card = await reader.message.findUniqueOrThrow({ where: { id: result.messageId } });
+    const checkpoint = await reader.goalCheckpoint.findFirstOrThrow({
+      where: { goalId: scene.goalId },
+    });
+    expect(result.outcome).toBe("waiting_input");
+    expect(action).toMatchObject({ state: "pending", waitMessageId: card.id, effectId: effect.id });
+    expect(effect).toMatchObject({ status: "intended", request: decision.request });
+    expect(action.requestHash).toBe(goalActionRequestDigest(decision.request));
+    expect(action.intentRef).toBe(`ap1:${action.requestHash}`);
+    expect((await rowsByKey(backupKeyOf(scene.runId))).map(({ runAt }) => runAt)).toEqual([
+      new Date(decision.request.expiresAt),
+    ]);
+    expect(card.blocks).toEqual([expect.objectContaining({ approvalEffectId: effect.id })]);
+    expect(checkpoint.progress).toMatchObject({
+      artifactRef: card.id,
+      digest: action.intentRef,
+      inputs: ["brief@2"],
+    });
+    expect(await reader.run.findUnique({ where: { id: scene.runId } })).toMatchObject({
+      status: "waiting_input",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+    });
+  });
+
+  it("rolls the target effect and its card back when deadline protection fails", async () => {
+    const { scene, decision } = await prepareTargetPause("target-rollback");
+    const jobs = {
+      enqueueIn: async () => {
+        throw new Error("deadline protection failed");
+      },
+      cancelIn: publisher.cancelIn,
+    };
+    await expect(
+      pauseGoalForDecision({ prisma: system, jobs }, scene.claim, decision),
+    ).rejects.toThrow("deadline protection failed");
+    expect(await reader.externalEffect.count({ where: { runId: scene.runId } })).toBe(0);
+    expect(await reader.message.count({ where: { runId: scene.runId } })).toBe(0);
+    expect(await reader.goalAction.count({ where: { goalId: scene.goalId } })).toBe(0);
+    expect(await reader.event.count({ where: { runId: scene.runId } })).toBe(0);
+    expect(await reader.run.findUnique({ where: { id: scene.runId } })).toMatchObject({
+      status: "running",
+      leaseOwner: scene.claim.holder,
+    });
+  });
+
+  it("refuses a shifted connection or stale fence without recording a target effect", async () => {
+    const { scene, decision } = await prepareTargetPause("target-refusals");
+    const deps = { prisma: system, jobs: publisher };
+    await expect(
+      pauseGoalForDecision(deps, { ...scene.claim, leaseFence: 3 }, decision),
+    ).rejects.toBeInstanceOf(WaitLeaseLostError);
+    await expect(
+      pauseGoalForDecision(deps, scene.claim, { ...decision, connectionVersion: 2n }),
+    ).rejects.toBeInstanceOf(WaitStaleError);
+    await expect(
+      pauseGoalForDecision(deps, scene.claim, {
+        ...decision,
+        request: { ...decision.request, contentDigest: "b".repeat(64) },
+      }),
+    ).rejects.toBeInstanceOf(WaitStaleError);
+    expect(await reader.externalEffect.count({ where: { runId: scene.runId } })).toBe(0);
+    expect(await reader.message.count({ where: { runId: scene.runId } })).toBe(0);
   });
 
   it("1. lands the pending decision: one card, one action, one waiting checkpoint, one deadline backup and no ordinary lease", async () => {
