@@ -1,10 +1,18 @@
+import { createHash } from "node:crypto";
 import type { JobPublisher, JobTransaction } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
-import type { Prisma, PrismaClient } from "@rakazo/db";
-import { isForeignKeyViolation, isUniqueViolation } from "@rakazo/db";
+import type { Prisma, PrismaClient, SourceMode } from "@rakazo/db";
+import {
+  accountDeactivated,
+  IsolationError,
+  isForeignKeyViolation,
+  isUniqueViolation,
+  lockGoalForWork,
+} from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { createGoalBackups } from "./backup.js";
+import { createPageAcceptor } from "./fanout.js";
 
 /** One one-off follow-up source of a goal, named as `goal_timers` keys it. */
 export type FollowUpTimer = { goalId: string; timerId: string; zone: string };
@@ -179,6 +187,116 @@ export function createGoalTimers(
         version: generation,
         scheduledFor: dueInstant,
       };
+    },
+
+    /**
+     * Consumes one wake of an armed follow-up in the caller's transaction. The caller acts on
+     * the result only after commit. A local alarm and a recovery job can race for the same row.
+     */
+    async fireIn(
+      tx: TimerTransaction,
+      { goalId, timerId }: FollowUpTimerRef,
+      version: string,
+      scheduledFor: Date,
+    ): Promise<"early" | "stale" | "accepted"> {
+      if (typeof goalId !== "string" || typeof timerId !== "string") {
+        throw new TypeError("A follow-up wake names its goal and timer");
+      }
+      const workId = `${goalId}/${timerId}`;
+      goalJobKey({ stage: "timer", workId, generation: version });
+      const dueAt = instantOf(scheduledFor, "scheduledFor");
+
+      // Take the work locks before the goal so the caller can also open a batch in this T1.
+      const chat = await lockGoalForWork(tx, goalId).catch((error: unknown) => {
+        if (error instanceof IsolationError) return null;
+        throw error;
+      });
+      if (!chat) return "stale";
+      const [goal] = await tx.$queryRaw<Array<{ endsAt: Date | null; ownerId: string }>>`
+        SELECT g."endsAt", g."ownerId" FROM "goals" g
+        JOIN "space_members" m ON m."id" = g."membershipId" AND m."userId" = g."ownerId"
+          AND m."spaceId" = g."spaceId"
+        JOIN "threads" t ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
+          AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
+        WHERE g."id" = ${goalId} AND t."id" = ${chat} AND g."phase" NOT IN ('paused', 'stopped')
+        FOR UPDATE OF g`;
+      if (!goal) return "stale";
+      const [source] = await tx.$queryRaw<
+        Array<{ epoch: bigint; mode: SourceMode; cursorVersion: bigint }>
+      >`
+        SELECT "epoch", "mode", "cursorVersion" FROM "goal_sources"
+        WHERE "goalId" = ${goalId} AND "sourceId" = ${timerId} AND "enabled"
+          AND "routineId" IS NULL FOR UPDATE`;
+      if (!source) return "stale";
+      const [timer] = await tx.$queryRaw<Array<{ state: string; version: bigint; dueAt: Date }>>`
+        SELECT "state", "version", "dueAt" FROM "goal_timers"
+        WHERE "goalId" = ${goalId} AND "timerId" = ${timerId} FOR UPDATE`;
+      if (
+        timer?.state !== "armed" ||
+        timer.version !== BigInt(version) ||
+        timer.dueAt.getTime() !== dueAt.getTime()
+      ) {
+        return "stale";
+      }
+
+      if (await accountDeactivated(tx, goal.ownerId)) return "stale";
+      // A transaction can start before the deadline and acquire the timer after it.
+      const [reading] = await tx.$queryRaw<
+        Array<{ stamp: Date }>
+      >`SELECT clock_timestamp() AS stamp`;
+      const stamp = reading!.stamp;
+      // A follow-up due at or past the deadline can no longer be accepted, so it is refused
+      // here rather than re-armed.
+      if (goal.endsAt && (stamp >= goal.endsAt || dueAt >= goal.endsAt)) return "stale";
+      if (dueAt > stamp) {
+        // The job waking us may itself be spent. Replace it at the original absolute instant.
+        await createGoalBackups(jobs, () => dueAt).coverIn(
+          tx,
+          "timer",
+          workId,
+          version,
+          0,
+          FOLLOW_UP_BACKUP_MARGIN_SECONDS,
+        );
+        return "early";
+      }
+
+      const occurrence = `timer:${timerId}:${version}:${dueAt.toISOString()}`;
+      const payloadHash = createHash("sha256").update(occurrence).digest("hex");
+      // A legal job id can leave too little room for the timestamp in a 192-byte inbox key.
+      const eventKey = occurrence.length <= 192 ? occurrence : `timer-sha256:${payloadHash}`;
+      const acceptor = createPageAcceptor(
+        jobs,
+        { stage: "attempt", timeoutSeconds: 300, marginSeconds: FOLLOW_UP_BACKUP_MARGIN_SECONDS },
+        () => stamp,
+      );
+      await acceptor.acceptPageIn(
+        tx,
+        {
+          sourceId: timerId,
+          events: [
+            {
+              eventKey,
+              kind: "timer",
+              receivedAt: stamp.toISOString(),
+              payloadRef: null,
+              payloadHash,
+              // Reschedules consume timer versions, not stream positions.
+              stream:
+                source.mode === "append"
+                  ? { mode: "append" }
+                  : { mode: source.mode, sourceVersion: String(source.cursorVersion + 1n) },
+            },
+          ],
+        },
+        [{ goalId, sourceId: timerId, epoch: String(source.epoch) }],
+      );
+      await tx.goalTimer.update({
+        where: { goalId_timerId: { goalId, timerId } },
+        data: { state: "fired" },
+      });
+      await backups.releaseIn(tx, "timer", workId, version);
+      return "accepted";
     },
   };
 }
