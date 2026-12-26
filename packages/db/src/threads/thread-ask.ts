@@ -46,6 +46,7 @@ import {
 } from "../database/json-column.js";
 import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
+import { goalCardIn } from "../goals/answer.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
 import {
   RUN_TURN_CHECKPOINT_KIND,
@@ -257,6 +258,9 @@ async function commitAnswerRunInput(
   });
   const found = message ? pendingAskIn(message) : undefined;
   if (!message || !found) return null;
+  if (await goalCardIn(tx, message.id)) {
+    throw new ClientError("CONFLICT", "Use the goal approval card to answer.", "goal_card_answer");
+  }
   const { entry: pendingAskEntry, ask: pendingAsk } = found;
   const approvalAsk = isApprovalAskBlock(pendingAsk);
   const secretAsk = isSecretAskBlock(pendingAsk);
@@ -711,6 +715,7 @@ export async function retireWaitingQuestionInTransaction(
     )
       return false;
     if (!pending.length) continue;
+    if (await goalCardIn(tx, message.id)) return false;
     // Answer only these blocks and keep every sibling exactly as the row stores it.
     const edited = changeMessageBlocks(message, (block) =>
       block.kind === "ask" && block.status !== "answered"
@@ -997,3 +1002,12 @@ export async function pauseRunForInput(
   await publishSpaceChange(realtime, input.spaceId, "runs");
   return { continuationRunId: committed.continuationRunId };
 }
+export type {
+  GoalAnswerReceipt,
+  GoalAnswerResult,
+  GoalAnswerSession,
+  GoalDecision,
+  GoalResumeIntent,
+} from "../goals/answer.js";
+export { answerGoalIn as commitGoalAnswerRunInput, expireGoalAnswerIn } from "../goals/answer.js";
+export { publishGoalChangeIn } from "../goals/signal.js";
