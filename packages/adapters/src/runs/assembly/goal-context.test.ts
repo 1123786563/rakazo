@@ -40,6 +40,14 @@ function checkpoint(step: GoalStep, ref: string, digest: string): GoalContextChe
   return { step, ref, digest };
 }
 
+/** A checkpoint row as C10's checkpointIn stores it (goal_checkpoints), as the assembly reads it. */
+function storedReceipt(row: {
+  stepKey: string;
+  progress: { artifactRef: string; digest: string };
+}): GoalCheckpointReceipt {
+  return { step: row.stepKey, artifactRef: row.progress.artifactRef, digest: row.progress.digest };
+}
+
 function assembled(result: GoalContext) {
   if ("wait" in result) {
     throw new Error(`expected an assembled context, received wait ${JSON.stringify(result.wait)}`);
@@ -801,5 +809,47 @@ describe("assembleGoalContext", () => {
       omitted: [],
       bytes: 16,
     });
+  });
+
+  it("schedules the next step from checkpoint rows as C10's checkpointIn stores them", () => {
+    const longBody = "y".repeat(8192);
+    const rows = [
+      { stepKey: "p1@2", progress: { artifactRef: "f1", digest: "h1" } },
+      { stepKey: "p3@2", progress: { artifactRef: "f3", digest: "h3" } },
+    ];
+    const result = assembled(
+      assembleGoalContext(
+        AUTHORIZED,
+        batch(
+          ["p1@2", "p2@2", "p3@2", "p4@2"],
+          [input("f1", longBody), input("f2", "next result"), input("f3", longBody)],
+          "all done",
+        ),
+        rows.map(storedReceipt),
+        1024,
+      ),
+    );
+
+    expect(result).toEqual({
+      next: "p2@2",
+      pending: ["p2@2", "p4@2"],
+      checkpoints: [checkpoint("p1@2", "f1", "h1"), checkpoint("p3@2", "f3", "h3")],
+      instructions: AUTHORIZED,
+      inputs: [input("f2", "next result")],
+      omitted: [],
+      bytes: utf8Bytes(AUTHORIZED) + utf8Bytes("next result"),
+    });
+  });
+
+  it("waits on a stored checkpoint whose result is no longer valid", () => {
+    const row = { stepKey: "p2@2", progress: { artifactRef: "f2", digest: "h2" } };
+    const result = assembleGoalContext(
+      AUTHORIZED,
+      batch(["p1@2", "p2@2"], [], "all done"),
+      [storedReceipt(row), { ...storedReceipt(row), valid: false }],
+      1024,
+    );
+
+    expect(result).toEqual({ wait: { step: "p2@2", ref: "f2" } });
   });
 });
