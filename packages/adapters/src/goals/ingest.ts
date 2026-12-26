@@ -95,6 +95,7 @@ interface PageTarget {
 /** A server-selected subscription, rechecked under the target's work and goal locks. */
 interface Subscription extends PageTarget {
   verifyIn(tx: PageTransaction): Promise<void>;
+  storeNewEventsIn?(tx: PageTransaction, events: readonly ReceiptEvent[]): Promise<void>;
 }
 
 /** T1 waits for the locks a page needs; a saturated pool frees a connection before it expires. */
@@ -264,7 +265,7 @@ export function createPageIngest(
             if (!verifiedPage.events.every((event) => event.stream.mode === source.mode)) continue;
             const goal = current.get(target.goalId);
             const previous = before.get(target.goalId);
-            if (!goal || !previous) throw new IsolationError();
+            if (!goal || previous === undefined) throw new IsolationError();
             const generation = String(goal.generation);
             // The receipt is what the target stored, read back here and never what this call did.
             const stored = await storedEventsOf(
@@ -284,6 +285,15 @@ export function createPageIngest(
                 takeover,
               });
               continue;
+            }
+            const storeNewEventsIn = subscription?.storeNewEventsIn;
+            if (storeNewEventsIn) {
+              await runAsSystemInTransaction(tx, "seal newly received quote snapshots", () =>
+                storeNewEventsIn(
+                  tx,
+                  stored.events.filter((event) => event.seq >= previous),
+                ),
+              );
             }
             const started = await startBatch.startBatchIn(tx, {
               goalId: target.goalId,
