@@ -12,12 +12,16 @@ import { requireGoalScope } from "./scope.js";
  * names, the sources, then the connections. Everything the client sent is a claim: each value is
  * compared with what the database holds once the locks are taken. The frozen content is what the
  * database holds for it: the request the action's effect sends once it names one, otherwise the
- * input revisions themselves; its digest must still be the recorded `requestHash` and it must
- * carry every named input revision. The deadline is judged on `clock_timestamp()` read
- * after the locks (through `dbNow`, at the last step), and a reading at or past `expiresAt` is
- * expired. Nothing is written and nothing is dispatched here: a permit holds for this transaction
- * only, and a card from before a revoked grant was given again (the goal's grantEpoch rose) does
- * not carry over.
+ * input revisions themselves. Its digest must still be the recorded `requestHash`, and a bound
+ * request must name exactly the claimed input revisions in the fields that hold its inputs: every
+ * claimed revision is there, and those fields name no other. A source binding's identity is its epoch: binding the source again takes
+ * the next one, so every enabled source must hold the claimed epoch and bind a connected
+ * connection of the goal's owner. The action records that epoch only (connectionVersion), so a
+ * binding that names another connection under the same epoch is not a state a writer makes and
+ * is not told apart here. The deadline is judged on `clock_timestamp()` read after the locks (through
+ * `dbNow`, at the last step), and a reading at or past `expiresAt` is expired. Nothing is written
+ * and nothing is dispatched here: a permit holds for this transaction only, and a card from before
+ * a revoked grant was given again (the goal's grantEpoch rose) does not carry over.
  */
 
 /** The approval card the answerer names: the one waiting on this action in the goal's private chat. */
@@ -134,25 +138,84 @@ function requestDigest(value: unknown): string {
   return createHash("sha256").update(stableJsonValue(value)).digest("hex");
 }
 
-// Every string a frozen request carries, however deeply nested: the input revisions it names.
-function collectStrings(value: unknown, found: Set<string>): void {
-  if (typeof value === "string") found.add(value);
+// An input revision names a frozen input and its version: `name@version` (e.g. "p1@2"), read the
+// way the approval preview reads an artifact revision: a non-empty name before the last `@` and a
+// positive whole version within the safe integer range.
+const MAX_SAFE_VERSION = 9007199254740991n;
+
+function isInputRevision(value: string): boolean {
+  const version = value.slice(value.lastIndexOf("@") + 1);
+  return (
+    value.lastIndexOf("@") > 0 &&
+    /^[1-9][0-9]{0,18}$/.test(version) &&
+    BigInt(version) <= MAX_SAFE_VERSION
+  );
+}
+
+// The fields of a frozen request that name its inputs: one revision, or a list of them. What the
+// request carries elsewhere (a recipient's label, a body, an id) is not an input, whatever it
+// looks like.
+const INPUT_FIELDS = new Set([
+  "artifact",
+  "artifacts",
+  "attachment",
+  "attachments",
+  "input",
+  "inputs",
+]);
+
+// Every string under the fields that name inputs, wherever the request nests them.
+function collectInputStrings(value: unknown, found: string[]): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectInputStrings(item, found);
+  } else if (typeof value === "object" && value !== null) {
+    for (const [key, item] of Object.entries(value)) {
+      if (INPUT_FIELDS.has(key)) collectStrings(item, found);
+      else collectInputStrings(item, found);
+    }
+  }
+}
+
+function collectStrings(value: unknown, found: string[]): void {
+  if (typeof value === "string") found.push(value);
   else if (Array.isArray(value)) for (const item of value) collectStrings(item, found);
   else if (typeof value === "object" && value !== null) {
     for (const item of Object.values(value)) collectStrings(item, found);
   }
 }
 
-// Whether the frozen content still hashes to the recorded digest and carries every named input.
+// The input revisions a bound request names: every string under its input fields, and each must
+// be a revision. undefined when one is not, so no claim can match it.
+function requestInputs(content: unknown): Set<string> | undefined {
+  const strings: string[] = [];
+  collectInputStrings(content, strings);
+  const revisions = new Set<string>();
+  for (const value of strings) {
+    if (!isInputRevision(value)) return undefined;
+    revisions.add(value);
+  }
+  return revisions;
+}
+
+// Whether the frozen content still hashes to the recorded digest and, once an effect carries it,
+// holds exactly the claimed input revisions: each claimed revision is one the request names, and
+// its input fields name no other. A claim of only the revisions the request happens to carry is
+// not the frozen set: dropping one the request names makes it another set, so refused. Before an
+// effect is named the frozen content is the claim itself, so the digest is the check.
 function frozenContentHolds(
   recordedHash: string,
   content: unknown,
   inputs: readonly string[],
+  bound: boolean,
 ): boolean {
   if (requestDigest(content) !== recordedHash) return false;
-  const carried = new Set<string>();
-  collectStrings(content, carried);
-  return inputs.every((revision) => carried.has(revision));
+  if (!bound) return true;
+  const claimed = new Set(inputs);
+  if (claimed.size !== inputs.length) return false;
+  const carried = requestInputs(content);
+  if (!carried || carried.size !== claimed.size) return false;
+  for (const revision of claimed) if (!carried.has(revision)) return false;
+  return true;
 }
 
 function invalidated(reason: ApprovalInvalidReason): ApprovalInvalidated {
@@ -243,12 +306,14 @@ export async function validateApprovalIn(
   // The frozen request the approval covers: once the action names the effect that sends it, that
   // effect's request; before one is named (A10 allows none until sending), the input revisions.
   let frozen: unknown = { inputs };
+  let bound = false;
   if (row.effectId !== null) {
     const [effect] = await tx.$queryRaw<Array<{ request: unknown }>>`
       SELECT "request" FROM "external_effects" WHERE "id" = ${row.effectId} FOR SHARE
     `;
     if (!effect) return invalidated("inputs_changed");
     frozen = effect.request;
+    bound = true;
   }
 
   // Hold the goal's sources and the connections they name, in key order, before comparing.
@@ -263,12 +328,18 @@ export async function validateApprovalIn(
   const connections =
     connectionIds.length === 0
       ? []
-      : await tx.$queryRaw<Array<{ id: string; status: string }>>`
-          SELECT "id", "status" FROM "connections"
+      : await tx.$queryRaw<Array<{ id: string; status: string; userId: string | null }>>`
+          SELECT "id", "status", "userId" FROM "connections"
           WHERE "id" = ANY(${connectionIds}::text[]) ORDER BY "id" FOR SHARE
         `;
+  // A bound connection is the goal owner's own and connected. The Space it lies in is held
+  // while it is bound (goal_source_connection_in_space), so it is not compared again.
   const connected = new Set(
-    connections.filter((connection) => connection.status === "connected").map((c) => c.id),
+    connections
+      .filter(
+        (connection) => connection.status === "connected" && connection.userId === goal.ownerId,
+      )
+      .map((connection) => connection.id),
   );
 
   if (row.waitMessageId !== messageId || row.actionId !== actionId) {
@@ -277,7 +348,7 @@ export async function validateApprovalIn(
   if (row.state !== "pending") return invalidated("not_pending");
   if (member !== scope.memberId) return invalidated("member_changed");
   if (row.intentRef !== previewDigest) return invalidated("preview_changed");
-  if (!frozenContentHolds(row.requestHash, frozen, inputs)) {
+  if (!frozenContentHolds(row.requestHash, frozen, inputs, bound)) {
     return invalidated("inputs_changed");
   }
   if (generation !== goal.generation || generation !== batch.generation) {
@@ -286,6 +357,9 @@ export async function validateApprovalIn(
   if (grantEpoch !== row.grantEpoch || grantEpoch !== goal.grantEpoch) {
     return invalidated("grant_changed");
   }
+  // A source binding's identity is its epoch: bound again, the source takes the next epoch, and
+  // the action records that version. Every enabled source must hold the claimed epoch and bind a
+  // connected connection of the goal's owner.
   if (
     connectionVersion !== row.connectionVersion ||
     enabledSources.length === 0 ||

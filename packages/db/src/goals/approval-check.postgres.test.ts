@@ -655,6 +655,104 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     expectPermit(await s.verify(), "the revision the request carries");
   });
 
+  it("returns invalidated inputs_changed when the claim drops a revision a bound request names", async () => {
+    const s = await scenario({
+      storedInputs: ["p1@2", "p2@4"],
+      effectRequest: { ...BOUND_REQUEST, attachments: ["p1@2", "p2@4"] },
+    });
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2"] } }),
+      "inputs_changed",
+      "one of the two revisions the request names",
+    );
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p2@4"] } }),
+      "inputs_changed",
+      "the other revision alone",
+    );
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2", "p1@2"] } }),
+      "inputs_changed",
+      "a revision claimed twice in place of the missing one",
+    );
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2", "p2@4", "p1@2"] } }),
+      "inputs_changed",
+      "a revision claimed twice beside the complete set",
+    );
+    expectPermit(
+      await s.verify({ action: { inputs: ["p2@4", "p1@2"] } }),
+      "the complete set, in any order",
+    );
+  });
+
+  it("reads input revisions only from the fields that name inputs", async () => {
+    const s = await scenario({
+      effectRequest: {
+        ...BOUND_REQUEST,
+        args: { artifact: "Report Q3.pdf@3" },
+        recipients: [{ id: "team-1", label: "Team@2" }],
+        body: "Attached report@2",
+        reference: "p1@9007199254740992",
+      },
+    });
+    expectInvalid(await s.verify(), "inputs_changed", "the artifact revision the claim drops");
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2", "Team@2"] } }),
+      "inputs_changed",
+      "a recipient's label is not an input",
+    );
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2", "report@2"] } }),
+      "inputs_changed",
+      "free text is not an input",
+    );
+    expectPermit(
+      await s.verify({ action: { inputs: ["Report Q3.pdf@3", "p1@2"] } }),
+      "the revisions under attachments and artifact, in any order",
+    );
+  });
+
+  it("reads an artifact name with an at sign as one revision, as the preview does", async () => {
+    const s = await scenario({
+      effectRequest: { ...BOUND_REQUEST, artifact: "draft@team@2" },
+    });
+    expectInvalid(
+      await s.verify(),
+      "inputs_changed",
+      "the artifact revision left out of the claim",
+    );
+    expectPermit(
+      await s.verify({ action: { inputs: ["p1@2", "draft@team@2"] } }),
+      "the artifact revision with an at sign in its name",
+    );
+  });
+
+  it("returns invalidated inputs_changed when an input field holds something that is not a revision", async () => {
+    const s = await scenario({
+      effectRequest: { ...BOUND_REQUEST, attachments: ["p1@2", "draft"] },
+    });
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2", "draft"] } }),
+      "inputs_changed",
+      "an input that is not a revision",
+    );
+    expectInvalid(
+      await s.verify({ action: { inputs: ["p1@2"] } }),
+      "inputs_changed",
+      "the revision beside it",
+    );
+
+    const beyond = await scenario({
+      effectRequest: { ...BOUND_REQUEST, attachments: ["p1@2", "p1@9007199254740992"] },
+    });
+    expectInvalid(
+      await beyond.verify({ action: { inputs: ["p1@2", "p1@9007199254740992"] } }),
+      "inputs_changed",
+      "an input whose version is past the safe integer range",
+    );
+  });
+
   it("returns invalidated inputs_changed when the bound effect is deleted", async () => {
     const s = await scenario({ effectRequest: BOUND_REQUEST });
     await system.externalEffect.delete({ where: { id: s.effectId ?? "" } });
@@ -807,6 +905,28 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       data: { status: "disconnected" },
     });
     expectInvalid(await offline.verify(), "connection_changed", "disconnected connection");
+
+    const foreign = await scenario();
+    const otherMembers = await system.connection.create({
+      data: {
+        spaceId: space,
+        userId: bea.userId,
+        connectorId: "mail",
+        provider: "imap",
+        displayName: "Another member's inbox",
+        status: "connected",
+      },
+      select: { id: true },
+    });
+    await system.goalSource.update({
+      where: { goalId_sourceId: { goalId: foreign.goalId, sourceId: foreign.sourceId } },
+      data: { bindingRef: otherMembers.id },
+    });
+    expectInvalid(
+      await foreign.verify(),
+      "connection_changed",
+      "a connected connection of another member of the Space",
+    );
   });
 
   it("checks every enabled source of the goal", async () => {
