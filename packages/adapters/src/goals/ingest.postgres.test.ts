@@ -1273,6 +1273,42 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
       total: before.total + 1,
       runContinue: before.runContinue,
     });
+
+    // The same gap page returns with the same receipt and still names the page's backup: its
+    // events wait behind the gap, and that backup is what re-reads the source.
+    const replay = recordJobs();
+    const second = await ingestAt(replay.jobs).ingest(pageOf("feed", eventOf("8")));
+
+    expect(second).toEqual({
+      receipt: {
+        sourceId: "feed",
+        targets: [stored(g.goalId, [["k8", 1n]])],
+      },
+      committed: 6n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "replayed",
+          takeover: { kind: "page_backup", key: pageKey },
+        },
+      ],
+      wakeups: [],
+    });
+    expect(second.receipt).toEqual(result.receipt);
+    expect(replay.enqueues).toEqual([]);
+    expect(replay.enqueuedIn).toEqual([]);
+    expect(await jobsByKey(pageKey)).toEqual([protectionOf(g.goalId, g.generation)]);
+    expect(await batchesOf(g.goalId)).toEqual([]);
+    expect(await inboxOf(g.goalId)).toEqual([
+      {
+        seq: 1n,
+        eventKey: "k8",
+        sourceVersion: 8n,
+        payloadHash: "h8",
+        state: "gap",
+        batchId: null,
+      },
+    ]);
   });
 
   it("waits for an in-flight Space pause before locking the goal row, then answers unauthorized", async () => {

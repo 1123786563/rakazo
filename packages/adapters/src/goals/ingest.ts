@@ -123,13 +123,28 @@ export function createPageIngest(
     return { kind: "none" };
   };
 
-  /** The page's events as a target's inbox keeps them: the stored part of its receipt. */
+  /** What takes a replayed target's work over: its open batch, or the page's backup for a gap. */
+  const replayTakeoverOf = async (
+    tx: PageTransaction,
+    goalId: string,
+    generation: string,
+    gapped: boolean,
+  ): Promise<Takeover> => {
+    const open = await openBatchOf(tx, goalId);
+    if (open.kind !== "none") return open;
+    return gapped ? takeoverOf(tx, goalId, "nothing_ready", generation) : { kind: "none" };
+  };
+
+  /**
+   * The page's events as a target's inbox keeps them: the stored part of its receipt, and whether
+   * any of them still waits behind a gap.
+   */
   const storedEventsOf = async (
     tx: PageTransaction,
     target: PageTarget,
     sourceId: string,
     events: VerifiedPage["events"],
-  ): Promise<ReceiptEvent[]> => {
+  ): Promise<{ events: ReceiptEvent[]; gapped: boolean }> => {
     const stored = await runAsSystemInTransaction(tx, "read a source page's receipt", () =>
       tx.goalInbox.findMany({
         where: {
@@ -138,16 +153,18 @@ export function createPageIngest(
           epoch: BigInt(target.epoch),
           eventKey: { in: events.map((event) => event.eventKey) },
         },
-        select: { eventKey: true, seq: true },
+        select: { eventKey: true, seq: true, state: true },
       }),
     );
-    const seqOf = new Map(stored.map((row) => [row.eventKey, row.seq]));
-    return events.map((event) => {
+    const rowOf = new Map(stored.map((row) => [row.eventKey, row]));
+    const kept: ReceiptEvent[] = [];
+    for (const event of events) {
       // A target that holds the page stored every event of it: a missing row is no receipt.
-      const seq = seqOf.get(event.eventKey);
-      if (seq === undefined) throw new IsolationError();
-      return { eventKey: event.eventKey, seq };
-    });
+      const row = rowOf.get(event.eventKey);
+      if (!row) throw new IsolationError();
+      kept.push({ eventKey: event.eventKey, seq: row.seq });
+    }
+    return { events: kept, gapped: stored.some((row) => row.state === "gap") };
   };
 
   return {
@@ -225,15 +242,18 @@ export function createPageIngest(
             if (!goal || !previous) throw new IsolationError();
             const generation = String(goal.generation);
             // The receipt is what the target stored, read back here and never what this call did.
-            receipts.push({
-              goalId: target.goalId,
-              epoch: target.epoch,
-              events: await storedEventsOf(tx, target, verifiedPage.sourceId, verifiedPage.events),
-            });
+            const stored = await storedEventsOf(
+              tx,
+              target,
+              verifiedPage.sourceId,
+              verifiedPage.events,
+            );
+            receipts.push({ goalId: target.goalId, epoch: target.epoch, events: stored.events });
             if (goal.nextSeq === previous) {
               // A redelivery stored nothing for this target. No batch is opened and nothing is
-              // woken; an open batch is the takeover that can be verified.
-              const takeover = await openBatchOf(tx, target.goalId);
+              // woken; an open batch, or the page's backup for events still behind a gap, is the
+              // takeover that can be verified.
+              const takeover = await replayTakeoverOf(tx, target.goalId, generation, stored.gapped);
               outcomes.push({
                 goalId: target.goalId,
                 disposition: takeover.kind === "open_batch" ? "batch_open" : "replayed",
