@@ -53,8 +53,6 @@ export interface IngestResult {
 interface PageTarget {
   readonly goalId: string;
   readonly epoch: string;
-  /** The goal's nextSeq before the page was received: a later one means the target stored an event. */
-  readonly before: bigint;
 }
 
 /** T1 waits for the locks a page needs; a saturated pool frees a connection before it expires. */
@@ -62,9 +60,9 @@ const PAGE_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
 /**
  * Takes one verified page of a shared source into every target bound to it, in one transaction:
- * the page is matched to its targets, each target receives the page, and every target that may
- * work has its next batch opened in the same transaction. After the transaction commits, each
- * newly opened run is woken in this process, whether or not a backup consumer is running.
+ * T1 rechecks each binding and reads its goal sequence under lock before receiving the page.
+ * It then opens a batch for each target with work ready to run. After commit, this process
+ * wakes every newly opened run, whether or not a backup consumer is running.
  */
 export function createPageIngest(
   prisma: PrismaClient,
@@ -90,6 +88,7 @@ export function createPageIngest(
           select: { runId: true },
         }),
       );
+      // An open batch without its run has nothing to hand over: the receipt says so, not a run that is not there.
       return open?.runId ? { kind: "open_batch", runId: open.runId } : { kind: "none" };
     }
     if (reason === "nothing_ready" && stored) {
@@ -110,20 +109,47 @@ export function createPageIngest(
               tx.goalSource.findMany({
                 where: { sourceId: verifiedPage.sourceId, enabled: true },
                 orderBy: { goalId: "asc" },
-                select: { goalId: true, epoch: true, goal: { select: { nextSeq: true } } },
+                select: { goalId: true, epoch: true },
               }),
             )
           ).map((row) => ({
             goalId: row.goalId,
             epoch: String(row.epoch),
-            before: row.goal.nextSeq,
           }));
           if (targets.length === 0) throw new PageUnboundError();
 
           // Each target's work locks come before the first goal row, in target order.
           for (const target of targets) await lockGoalForWork(tx, target.goalId);
 
-          const bindings = targets.map((target) => ({
+          const locked = await runAsSystemInTransaction(
+            tx,
+            "lock a source page's targets",
+            async () => {
+              const rows = await tx.$queryRaw<
+                Array<{ goalId: string; epoch: bigint; nextSeq: bigint; enabled: boolean }>
+              >`
+                SELECT s."goalId", s."epoch", s."enabled", g."nextSeq"
+                FROM "goal_sources" s JOIN "goals" g ON g."id" = s."goalId"
+                WHERE s."sourceId" = ${verifiedPage.sourceId}
+                  AND s."goalId" = ANY(${targets.map((target) => target.goalId)}::text[])
+                ORDER BY s."goalId"
+                FOR UPDATE OF g, s
+              `;
+              return new Map(
+                rows.map((row) => [
+                  row.goalId,
+                  { ...row, epoch: BigInt(row.epoch), nextSeq: BigInt(row.nextSeq) },
+                ]),
+              );
+            },
+          );
+          const bound = targets.filter((target) => {
+            const row = locked.get(target.goalId);
+            return row?.enabled === true && row.epoch === BigInt(target.epoch);
+          });
+          if (bound.length === 0) throw new PageUnboundError();
+
+          const bindings = bound.map((target) => ({
             goalId: target.goalId,
             sourceId: verifiedPage.sourceId,
             epoch: target.epoch,
@@ -132,7 +158,7 @@ export function createPageIngest(
 
           const reread = await runAsSystemInTransaction(tx, "reread a source page's targets", () =>
             tx.goal.findMany({
-              where: { id: { in: targets.map((target) => target.goalId) } },
+              where: { id: { in: bound.map((target) => target.goalId) } },
               select: { id: true, generation: true, nextSeq: true },
             }),
           );
@@ -144,7 +170,7 @@ export function createPageIngest(
 
           const receipts: TargetReceipt[] = [];
           const wakeups: string[] = [];
-          for (const target of targets) {
+          for (const target of bound) {
             const goal = current.get(target.goalId);
             if (!goal) throw new IsolationError();
             const generation = String(goal.generation);
@@ -163,7 +189,7 @@ export function createPageIngest(
                   target.goalId,
                   started.reason,
                   generation,
-                  goal.nextSeq > target.before,
+                  goal.nextSeq > locked.get(target.goalId)!.nextSeq,
                 ),
               });
               continue;

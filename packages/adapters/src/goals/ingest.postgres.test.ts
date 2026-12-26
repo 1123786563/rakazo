@@ -7,7 +7,7 @@ import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import type { PageEvent, PageProtection, VerifiedPage } from "./fanout.js";
-import { PageConflictError, PageUnboundError } from "./fanout.js";
+import { createPageAcceptor, PageConflictError, PageUnboundError } from "./fanout.js";
 import { createPageIngest } from "./ingest.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -1303,5 +1303,235 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
       },
     ]);
     expect(await cursorOf(g.goalId)).toBe(8n);
+  });
+
+  it("skips a binding disabled while the page waited for the Space work lock, and keeps the other target", async () => {
+    const a = await target("unbind-a");
+    const b = await target("unbind-b");
+    const recorder = recordJobs();
+    const holder = await barrierClient("disable the first binding");
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [space]);
+      const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const pending = track(ingestAt(recorder.jobs).ingest(pageOf("feed", eventOf("8"))));
+      await waitForBlockedOn(rows[0]!.pid, "the Space work lock", pending);
+      await holder.query(
+        'UPDATE "goal_sources" SET "enabled" = false WHERE "goalId" = $1 AND "sourceId" = $2',
+        [a.goalId, a.sourceId],
+      );
+      await holder.query("COMMIT");
+      const result = await pending.promise;
+      const batch = await openBatchOf(b.goalId);
+      expect(result.receipt.targets).toEqual([
+        {
+          goalId: b.goalId,
+          disposition: "started",
+          takeover: {
+            kind: "run",
+            runId: batch.runId,
+            backupKey: runBackupKey(batch.runId, b.generation),
+          },
+        },
+      ]);
+      expect(await inboxOf(a.goalId)).toEqual([]);
+      expect(await batchesOf(a.goalId)).toEqual([]);
+      expect(await inboxOf(b.goalId)).toHaveLength(1);
+      expect(result.wakeups).toEqual([batch.runId]);
+      expect(recorder.enqueues).toHaveLength(1);
+      await expectOneRunContinue(batch.runId);
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+  });
+
+  it("claims no backup of its own after a competing receipt of the same gap page", async () => {
+    const g = await target("gap-race", { cursorVersion: 6n });
+    const page = pageOf("feed", eventOf("8"));
+    const first = recordJobs();
+    const second = recordJobs();
+    const acceptor = createPageAcceptor(first.jobs, PROTECTION, () => clock);
+    const pending = await system.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "goals" WHERE "id" = ${g.goalId} FOR UPDATE`;
+        const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
+        const waiting = track(ingestAt(second.jobs).ingest(page));
+        await waitForBlockedOn(pid, "the goal row", waiting);
+        await acceptor.acceptPageIn(tx, page, [
+          { goalId: g.goalId, sourceId: g.sourceId, epoch: "1" },
+        ]);
+        return waiting;
+      },
+      { timeout: 10_000 },
+    );
+
+    const result = await pending.promise;
+    expect(result.receipt.committed).toBe(6n);
+    expect(result.receipt.targets).toEqual([
+      { goalId: g.goalId, disposition: "nothing_ready", takeover: { kind: "none" } },
+    ]);
+    expect(result.wakeups).toEqual([]);
+    expect(second.enqueuedIn).toEqual([]);
+    expect(second.enqueues).toEqual([]);
+    expect(await inboxOf(g.goalId)).toMatchObject([{ eventKey: "k8", state: "gap" }]);
+    expect(await goalOf(g.goalId)).toMatchObject({ nextSeq: 2n });
+  });
+
+  it("replays a gap page without claiming a fresh backup or waking a run", async () => {
+    const g = await target("gap-replay", { cursorVersion: 6n });
+    const recorder = recordJobs();
+    const ingest = ingestAt(recorder.jobs);
+    const page = pageOf("feed", eventOf("8"));
+    const first = await ingest.ingest(page);
+    const replay = await ingest.ingest(page);
+    expect(first.receipt.targets[0]?.takeover.kind).toBe("page_backup");
+    expect(replay.receipt.targets).toEqual([
+      { goalId: g.goalId, disposition: "nothing_ready", takeover: { kind: "none" } },
+    ]);
+    expect(replay.wakeups).toEqual([]);
+    expect(recorder.enqueues).toEqual([]);
+    expect(recorder.enqueuedIn).toHaveLength(1);
+    expect(await inboxOf(g.goalId)).toMatchObject([{ eventKey: "k8", state: "gap" }]);
+    expect(await cursorOf(g.goalId)).toBe(6n);
+  });
+
+  it("covers the run's backup with the attempt stage while the page uses timer protection", async () => {
+    const g = await target("timer-protection", { generation: 3n });
+    const recorder = recordJobs();
+    const protection = { stage: "timer", timeoutSeconds: 300, marginSeconds: 30 } as const;
+    const result = await createPageIngest(system, recorder.jobs, protection, () => clock).ingest(
+      pageOf("feed", eventOf("8")),
+    );
+    const { runId } = await openBatchOf(g.goalId);
+    const backupKey = goalJobKey({ stage: "attempt", workId: runId, generation: "3" }).key;
+    expect(result.receipt.targets[0]?.takeover).toEqual({ kind: "run", runId, backupKey });
+    expect(await jobsByKey(backupKey)).toEqual([protectionOf(runId, "3")]);
+  });
+
+  it("retries a transaction conflict and opens and wakes only one run", async () => {
+    const g = await target("retry");
+    const recorder = recordJobs();
+    const transaction = vi
+      .fn(system.$transaction.bind(system))
+      .mockRejectedValueOnce(Object.assign(new Error("serialization failure"), { code: "P2034" }));
+    // Vitest models the callback overload used here; the mock delegates to Prisma after one failure.
+    const prisma = {
+      ...system,
+      $transaction: transaction as unknown as typeof system.$transaction,
+    };
+    const result = await createPageIngest(prisma, recorder.jobs, PROTECTION, () => clock).ingest(
+      pageOf("feed", eventOf("8")),
+    );
+    const { runId } = await openBatchOf(g.goalId);
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(await runsOf(g.owner.threadId)).toMatchObject([{ id: runId }]);
+    expect(result.wakeups).toEqual([runId]);
+    expect(recorder.enqueues).toHaveLength(1);
+    await expectOneRunContinue(runId);
+  });
+
+  it("takes every target's work lock before it locks the first goal row", async () => {
+    const a = await target("work-order-a");
+    const b = await target("work-order-b");
+    const recorder = recordJobs();
+    const holder = await barrierClient("the second private chat");
+    const probe = await barrierClient("the first goal row");
+    try {
+      await holder.query("BEGIN");
+      await holder.query('SELECT "id" FROM "threads" WHERE "id" = $1 FOR UPDATE', [
+        b.owner.threadId,
+      ]);
+      const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const pending = track(ingestAt(recorder.jobs).ingest(pageOf("feed", eventOf("8"))));
+      await waitForBlockedOn(rows[0]!.pid, "the second private chat", pending);
+
+      const locked = await probe.query<{ id: string }>(
+        'SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE NOWAIT',
+        [a.goalId],
+      );
+      expect(locked.rows).toEqual([{ id: a.goalId }]);
+      await holder.query("COMMIT");
+
+      const result = await pending.promise;
+      const first = await openBatchOf(a.goalId);
+      const second = await openBatchOf(b.goalId);
+      expect(result.wakeups).toEqual([first.runId, second.runId]);
+    } finally {
+      await holder.query("ROLLBACK");
+      probe.release();
+      holder.release();
+    }
+  });
+
+  it("refuses an empty page of a source with no enabled binding as unbound, without writing or waking", async () => {
+    const g = await target("empty-unbound", { enabled: false });
+    const recorder = recordJobs();
+    const before = await queueCounts();
+    await expect(ingestAt(recorder.jobs).ingest(pageOf(g.sourceId))).rejects.toBeInstanceOf(
+      PageUnboundError,
+    );
+    expect(await inboxOf(g.goalId)).toEqual([]);
+    expect(await cursorOf(g.goalId)).toBe(7n);
+    expect(await goalOf(g.goalId)).toEqual({ phase: "idle", nextSeq: 1n, generation: 1n });
+    expect(await batchesOf(g.goalId)).toEqual([]);
+    expect(await tasksOf(g.owner.threadId)).toEqual([]);
+    expect(await runsOf(g.owner.threadId)).toEqual([]);
+    expect(await queueCounts()).toEqual(before);
+    expect(recorder.enqueuedIn).toEqual([]);
+    expect(recorder.enqueues).toEqual([]);
+  });
+
+  it("receives a new page and names no takeover when the open batch has lost its run", async () => {
+    const g = await target("open-no-run");
+    await ingestAt(recordJobs().jobs).ingest(pageOf("feed", eventOf("8")));
+    const { runId } = await openBatchOf(g.goalId);
+    await system.run.delete({ where: { id: runId } });
+    const recorder = recordJobs();
+    const result = await ingestAt(recorder.jobs).ingest(pageOf("feed", eventOf("9")));
+    expect(result.receipt.targets).toEqual([
+      { goalId: g.goalId, disposition: "batch_open", takeover: { kind: "none" } },
+    ]);
+    expect(result.wakeups).toEqual([]);
+    expect(recorder.enqueues).toEqual([]);
+    expect(await batchesOf(g.goalId)).toMatchObject([{ state: "open", runId: null }]);
+    expect(await inboxOf(g.goalId)).toMatchObject([
+      { eventKey: "k8" },
+      { eventKey: "k9", state: "ready" },
+    ]);
+    expect(await cursorOf(g.goalId)).toBe(9n);
+  });
+
+  it("opens the batch in the generation raised while it waited for the goal row", async () => {
+    const g = await target("generation-race", { generation: 3n });
+    const recorder = recordJobs();
+    const holder = await barrierClient("raise the goal generation");
+    try {
+      await holder.query("BEGIN");
+      await holder.query('SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE', [g.goalId]);
+      const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const pending = track(ingestAt(recorder.jobs).ingest(pageOf("feed", eventOf("8"))));
+      await waitForBlockedOn(rows[0]!.pid, "the goal row", pending);
+      await holder.query('UPDATE "goals" SET "generation" = "generation" + 1 WHERE "id" = $1', [
+        g.goalId,
+      ]);
+      await holder.query("COMMIT");
+
+      const result = await pending.promise;
+      const batch = await openBatchOf(g.goalId);
+      const backupKey = runBackupKey(batch.runId, "4");
+      expect(batch.generation).toBe(4n);
+      expect(result.receipt.targets).toEqual([
+        {
+          goalId: g.goalId,
+          disposition: "started",
+          takeover: { kind: "run", runId: batch.runId, backupKey },
+        },
+      ]);
+      expect(await jobsByKey(backupKey)).toEqual([protectionOf(batch.runId, "4")]);
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
   });
 });
