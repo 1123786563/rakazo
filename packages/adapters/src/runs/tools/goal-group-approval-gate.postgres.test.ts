@@ -1,9 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
+import { deferred } from "@rakazo/core/test-async";
 import { asSystem, createDb, createThreadEvents } from "@rakazo/db";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalPausedToolResult } from "../../approvals/approval-effect.js";
 import type { GoalGroupApproval } from "../../goals/tool-proposal.js";
 import type { RunContext } from "../assembly/run-context.js";
+import { pauseGoalForDecision } from "../turn/run-turn-pause.js";
 import { GraphileJobPublisher } from "../wakeups/wakeup.js";
 import { gateToolCall } from "./run-tool-gate.js";
 import type { ToolRequest } from "./run-tool-request.js";
@@ -18,10 +21,9 @@ postgres("group approval at the goal tool gate", () => {
   const reader = createDb(databaseUrl || "");
   const db = asSystem(writer.prisma);
   const readback = asSystem(reader.prisma);
-  const suffix = randomUUID();
   let fixture: Awaited<ReturnType<typeof seed>>;
 
-  async function seed() {
+  async function seed(suffix = randomUUID()) {
     const user = await db.user.create({
       data: { id: randomUUID(), name: "Owner", email: `${suffix}@example.test` },
     });
@@ -455,5 +457,182 @@ postgres("group approval at the goal tool gate", () => {
       { threadId: fixture.run.threadId, blocks: [{ kind: "ask", status: "pending" }] },
     ]);
     expect(await readback.message.count({ where: { threadId: fixture.group.thread!.id } })).toBe(0);
+  });
+  it("joins the real gate to T4 with ordered locks, atomic rollback and a single effect and card", async () => {
+    const original = fixture;
+    fixture = await seed();
+    try {
+      const { goal, batch, run, attempt, user, group, bot, artifact } = fixture;
+      const source = await db.connection.create({
+        data: {
+          spaceId: run.spaceId,
+          userId: user.id,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Synthetic input",
+          status: "connected",
+        },
+      });
+      await db.goalSource.create({
+        data: {
+          goalId: goal.id,
+          sourceId: "source",
+          bindingRef: source.id,
+          mode: "append",
+          epoch: 2n,
+          enabled: true,
+        },
+      });
+      await db.goalInbox.create({
+        data: {
+          goalId: goal.id,
+          seq: 1n,
+          sourceId: "source",
+          epoch: 2n,
+          generation: batch.generation,
+          eventKey: "e1",
+          kind: "change",
+          payloadHash: "synthetic",
+          inputRef: "sealed-input",
+          state: "attached",
+          batchId: batch.batchId,
+        },
+      });
+      const checkEmpty = async () => {
+        expect(await effects()).toEqual([]);
+        await expectNoMessages();
+        expect(await readback.goalAction.count({ where: { goalId: goal.id } })).toBe(0);
+        expect(await readback.goalCheckpoint.count({ where: { goalId: goal.id } })).toBe(0);
+        expect(await readback.event.count({ where: { runId: run.id } })).toBe(0);
+        expect(await readback.run.findUnique({ where: { id: run.id } })).toMatchObject({
+          status: "running",
+          leaseOwner: "worker",
+        });
+      };
+      const call = (
+        overrides: Partial<GoalGroupApproval> = {},
+        configure?: (f: ReturnType<typeof scenario>) => void,
+      ) => {
+        const f = scenario({
+          connectionBindings: [{ sourceId: "source", bindingRef: source.id }],
+          ...overrides,
+        });
+        const binding: GoalGroupApproval = {
+          ...f.binding,
+          wait: async (decision) => {
+            await pauseGoalForDecision(
+              f.ctx.deps,
+              {
+                goalId: goal.id,
+                batchId: batch.batchId,
+                runId: f.ctx.runId,
+                attemptId: f.ctx.attempt.id,
+                holder: f.ctx.workerId,
+                leaseFence: f.ctx.fence,
+              },
+              decision,
+            );
+          },
+        };
+        configure?.(f);
+        return gateToolCall(f.ctx, f.request, undefined, binding);
+      };
+
+      await expect(call({ contentDigest: "0".repeat(64) })).resolves.toMatchObject({
+        result: { error: expect.any(String) },
+      });
+      await expect(call({ grantEpoch: 2n })).rejects.toMatchObject({ code: "stale" });
+      await db.chatGroupMember.delete({
+        where: { groupId_botId: { groupId: group.id, botId: bot.id } },
+      });
+      await expect(call()).resolves.toMatchObject({ result: { error: expect.any(String) } });
+      await db.chatGroupMember.create({ data: { groupId: group.id, botId: bot.id } });
+      await checkEmpty();
+
+      await expect(
+        call({}, ({ ctx }) => {
+          vi.spyOn(ctx.deps.jobs, "enqueueIn").mockRejectedValue(
+            new Error("deadline backup failed"),
+          );
+        }),
+      ).rejects.toThrow("deadline backup failed");
+      await checkEmpty();
+
+      const held = deferred<void>();
+      const release = deferred<void>();
+      await db.$executeRaw`UPDATE runs SET "leaseExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') + interval '2 seconds' WHERE id = ${run.id}`;
+      const holder = db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM attempts WHERE id = ${attempt.id} FOR UPDATE`;
+        held.resolve();
+        await release.promise;
+      });
+      await held.promise;
+      const delayed = call();
+      const refused = expect(delayed).rejects.toMatchObject({ code: "lease_lost" });
+      try {
+        await vi.waitFor(
+          async () => {
+            const [waiting] = await readback.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+                AND query LIKE '%FROM "attempts"%FOR UPDATE%'
+            ) AS blocked
+          `;
+            expect(waiting?.blocked).toBe(true);
+          },
+          { timeout: 1500, interval: 30 },
+        );
+        await readback.$queryRaw`SELECT pg_sleep(2.05)::text`;
+      } finally {
+        release.resolve();
+        await holder;
+      }
+      await refused;
+      await checkEmpty();
+      await db.$executeRaw`UPDATE runs SET "leaseExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') + interval '60 seconds' WHERE id = ${run.id}`;
+
+      await expect(call()).resolves.toEqual({ result: approvalPausedToolResult() });
+      await expect(call()).rejects.toMatchObject({ code: "lease_lost" });
+      const [effect] = await effects();
+      expect(await effects()).toHaveLength(1);
+      expect(effect).toMatchObject({
+        status: "intended",
+        request: {
+          recipient: group.id,
+          artifactId: artifact.id,
+          artifactFamilyId: artifact.rootArtifactId,
+          artifactVersion: 2,
+          contentDigest: digest,
+        },
+      });
+      const action = await readback.goalAction.findFirstOrThrow({ where: { goalId: goal.id } });
+      const checkpoint = await readback.goalCheckpoint.findFirstOrThrow({
+        where: { goalId: goal.id },
+      });
+      expect(action).toMatchObject({
+        effectId: effect!.id,
+        state: "pending",
+        requestHash: goalActionRequestDigest(effect!.request as Record<string, unknown>),
+      });
+      expect(action.intentRef).toBe(`ap1:${action.requestHash}`);
+      expect(checkpoint.progress).toMatchObject({
+        artifactRef: action.waitMessageId,
+        digest: action.intentRef,
+      });
+      expect(await readback.message.findMany({ where: { runId: run.id } })).toMatchObject([
+        { id: action.waitMessageId, blocks: [{ approvalEffectId: effect!.id, status: "pending" }] },
+      ]);
+      expect(await readback.run.findUnique({ where: { id: run.id } })).toMatchObject({
+        status: "waiting_input",
+        leaseOwner: null,
+      });
+      expect(await readback.message.count({ where: { threadId: group.thread!.id } })).toBe(0);
+    } finally {
+      const joined = fixture;
+      fixture = original;
+      await db.organization.delete({ where: { id: joined.organization.id } });
+      await db.user.delete({ where: { id: joined.user.id } });
+    }
   });
 });
