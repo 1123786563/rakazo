@@ -952,7 +952,7 @@ export async function finishRunAttempt(
   if (deps.shutdownSignal?.aborted) {
     // A renewal still in flight must not treat this release as a lost lease.
     lease.completed = true;
-    if (run.trigger === "goal") {
+    if (run.trigger === "goal" && !lease.handedBack) {
       // Helpers settle under the fence this worker holds; the drain raises it.
       await settleHelpers().catch((error) => getLogger().error("settle run helpers", error));
       settled = true;
@@ -960,7 +960,7 @@ export async function finishRunAttempt(
       await handOffGoalRun(deps, runId, workerId, fence).catch((error) =>
         getLogger().error("shutdown goal run release", error),
       );
-    } else {
+    } else if (run.trigger !== "goal") {
       await requeueInterruptedRun(deps, runId, workerId, fence).catch((error) =>
         getLogger().error("shutdown run requeue", error),
       );
