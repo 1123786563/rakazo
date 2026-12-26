@@ -46,7 +46,12 @@ function run(id: string, ownership: typeof batch | null = null, status = "comple
   };
 }
 
-function setup(runs: ReturnType<typeof run>[], reply = "Here is the reply.") {
+function setup(
+  runs: ReturnType<typeof run>[],
+  reply = "Here is the reply.",
+  hasCommittedGoalHandoff = async (runId: string, batchId: string) =>
+    runs.some((candidate) => candidate.id === runId && candidate.batch?.batchId === batchId),
+) {
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([{ now: new Date(0) }]),
     messagingOutbound: { findMany: vi.fn().mockResolvedValue([]) },
@@ -100,13 +105,16 @@ function setup(runs: ReturnType<typeof run>[], reply = "Here is the reply.") {
       { provider: "sendblue", capabilities: { direct: true, groups: true, receipt: "typing" } },
     ],
   };
-  const delivery = new MirrorProbe({
-    prisma: prisma as unknown as MessagingDeliveryDeps["prisma"],
-    messaging: messaging as MessagingDeliveryDeps["messaging"],
-    jobs,
-    events: { sendUserMessage: vi.fn(), notify: vi.fn() },
-    artifacts: { get: vi.fn() },
-  });
+  const delivery = new MirrorProbe(
+    {
+      prisma: prisma as unknown as MessagingDeliveryDeps["prisma"],
+      messaging: messaging as MessagingDeliveryDeps["messaging"],
+      jobs,
+      events: { sendUserMessage: vi.fn(), notify: vi.fn() },
+      artifacts: { get: vi.fn() },
+    },
+    hasCommittedGoalHandoff,
+  );
   return { delivery, prisma, jobs };
 }
 
@@ -194,4 +202,13 @@ it("needs ownership, an ended run, the open channel and a non-progress call toge
     routes.push(await delivery.deliverRun(candidate.id, routing));
   }
   expect(routes).toEqual(["dedicated", "ordinary", "ordinary", "ordinary", "ordinary"]);
+});
+
+it("does not suppress an ordinary mirror on a caller flag without durable channel evidence", async () => {
+  const lookup = vi.fn(async () => false);
+  const fixture = setup([run("r1", batch)], undefined, lookup);
+  const route = await fixture.delivery.deliverRun("r1", { channelEnabled: true });
+  expect(route).toBe("ordinary");
+  expect(lookup).toHaveBeenCalledExactlyOnceWith("r1", "b1");
+  expect(fixture.delivery.recorded.mock.calls).toEqual([[dm, ["msg:reply-r1"]]]);
 });

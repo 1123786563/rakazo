@@ -42,7 +42,11 @@ import {
   OwnerChatMovedError,
 } from "../threads/linked-chat-thread.js";
 import { loadBotMessageContext } from "./bot-messages.js";
-import type { OutboundLane, OutboundRow } from "./messaging-outbound-queue.js";
+import type {
+  MessagingDeliveryDeps,
+  OutboundLane,
+  OutboundRow,
+} from "./messaging-outbound-queue.js";
 import { lockLane, MessagingOutboundQueue } from "./messaging-outbound-queue.js";
 import { attributedReply, splitOutboundBody } from "./messaging-platforms.js";
 import type { TeamChatReply } from "./team-chat/team-chat-delivery.js";
@@ -69,18 +73,17 @@ type PageLinker = (page: { id: string; title: string }) => string;
 
 const TERMINAL_RUN = ["completed", "failed", "cancelled"];
 
-/** One reply's rows: its text, split into message-sized parts, and its files. */
 type ReplyRows = { parts: OutboundRow[]; files: OutboundRow[] };
+type CommittedHandoff = (runId: string, batchId: string) => Promise<boolean>;
 
-/** The outbound queue, plus turning what a run said into replies where its turn came from. */
 export class MessagingDelivery extends MessagingOutboundQueue {
-  /**
-   * Records and sends what a run said where its turn came from: a 1:1 chat or group, the
-   * team-chat thread that started it, or the thread a delegation chain started in. `progress`
-   * sends a running 1:1 run's interim messages; everything else waits for the run to pause or end.
-   * A goal's own run that has ended goes to the goal's dedicated delivery when `channelEnabled`
-   * says that channel is open; nothing is mirrored then and the result says which way it went.
-   */
+  constructor(
+    deps: MessagingDeliveryDeps,
+    private readonly handoff?: CommittedHandoff,
+  ) {
+    super(deps);
+  }
+
   async deliverRun(
     runId: string,
     routing: { progress?: boolean; channelEnabled?: boolean } = {},
@@ -100,7 +103,9 @@ export class MessagingDelivery extends MessagingOutboundQueue {
       });
       if (!run) return "ordinary";
       const terminal = TERMINAL_RUN.includes(run.status);
-      if (run.batch && terminal && routing.channelEnabled && !routing.progress) return "dedicated";
+      if (run.batch && terminal && routing.channelEnabled === true && !routing.progress) {
+        if ((await this.handoff?.(runId, run.batch.batchId)) === true) return "dedicated";
+      }
       const lanes: OutboundLane[] = [];
       if (run.trigger === "helper_result") {
         const origin = await loadRunOrigin(this.deps.prisma, run);
@@ -210,14 +215,10 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           if (lane) lanes.push(lane);
         }
       } else if (run.trigger === "bot_message" && !routing.progress) {
-        // A delegated run answers its owner's 1:1 chat. A run in a team-chat conversation's own
-        // thread, by its bot, answers in the team-chat thread the delegation started in once it
-        // ends, and like team chat sends its 1:1 chat only a question it waits on. Only that run
-        // runs with the shared chat's privacy: a continuation in the bot's private thread may
-        // have read its owner's memory and stays in the app.
-        // The chat app has no quiet message, so it gets what the app marks unread: a failure or
-        // an answer to this bot's own request. Other bot-to-bot talk sends only a question the
-        // run waits on the owner for.
+        // Only a run in the shared thread can answer the originating team chat. Private
+        // continuations may have read the owner's memory and stay in the app. A linked DM
+        // gets a private run's failure or requested reply, since it has no quiet messages.
+        // Other delegated talk reaches the DM only as a question for the owner.
         const inTeamChat = run.thread.externalConversation?.botId === run.botId;
         const news =
           !inTeamChat &&
