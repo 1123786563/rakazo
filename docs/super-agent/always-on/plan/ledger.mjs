@@ -17,6 +17,7 @@ import {
   lanes,
   livePlan,
   preflight,
+  readSignalEntry,
   reviewer,
   root,
 } from "./plan.mjs";
@@ -596,6 +597,7 @@ export function transition(plan, state, request, members = initialMembers()) {
         "非当前就绪卡，已有在办卡、原作者保留或缺独立复核人",
       );
       if (preparing || integrating) assert(commit(request.base), "预做或集成须绑定提交基线");
+      if (card.suppliedBy) assert(request.inputs?.[card.suppliedBy], "缺少已兑现前置的领取证据");
       if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
       assert(
         owner !== inspector &&
@@ -829,7 +831,13 @@ export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
       .prepare("SELECT spec FROM additions ORDER BY number")
       .all()
       .map((r) => JSON.parse(r.spec));
-  const plan = () => livePlan(extend(loadBase(), specs()));
+  const lastReadSignal = db.prepare(
+    "SELECT data FROM events WHERE card=? ORDER BY rev DESC LIMIT 1",
+  );
+  const plan = () => {
+    const latest = lastReadSignal.get(readSignalEntry.id);
+    return livePlan(extend(loadBase(), specs()), latest ? JSON.parse(latest.data) : null);
+  };
   function insert(spec) {
     db.prepare("INSERT INTO additions(number,spec) VALUES(?,?)").run(
       spec.number,

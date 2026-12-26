@@ -154,10 +154,11 @@
 		"evidence": "journey",
 		"writes": [
 			"=packages/adapters/src/runs/tools/run-tools.ts",
+			"=packages/adapters/src/runs/assembly/run-runtime.ts",
 			"=packages/adapters/src/goals/tool-execution.ts"
 		],
 		"test": "packages/adapters/src/goals/approved-resume.postgres.test.ts",
-		"deliver": "从原 Run、卡号和动作恢复精确请求。只在最新授权复核后进入工具执行，提交真实效果。",
+		"deliver": "从原 Run、卡号和动作恢复精确请求。既有运行宿主派分动作领取保护和派发保护，按实时权限与原尝试接续。",
 		"good": "同一待答动作批准后跨 Attempt 执行一次，重放批准只返回原凭据。",
 		"bad": "批准后修改附件内容、请求体或运行对象，工具端调用零次。",
 		"contract": "resumeApprovedTool(runId, messageId, actionId) → original effect",
@@ -170,9 +171,9 @@
 			"requestHash": "h1"
 		},
 		"expected": "同一动作只在后续 Attempt 派发一次，重复批准得到原始效果证据。",
-		"method": "从原卡绑定读取冻结请求，校验当前运行与工具能力，复用派发前最后一次核权。只将完全一致的动作交给工具并记录回执。",
-		"mutation": "在批准提交和实际认领之间逐次换附件、正文摘要或运行。对每个变化检查原批准失效，工具记录器计数为零。",
-		"limit": "不得根据当前聊天上下文重建待发请求。已批准的范围不能用于新动作。",
+		"method": "从原卡和效果回读真正冻结的请求、工具路由和稳定业务键。在既有 attempt 处理入口区分 Run ID、claim/effect 和 tool/effect。仅未标记的同一领取在实时权限、设备或付款条件及锁后截止验过时交 D20。已标记或未知走 D21 的恢复决策和 D22 的原回执核对。缺实际能力或处理器时保留保护。",
+		"mutation": "在批准和认领之间逐次换附件、正文或 Run。再在领取提交后、派发标记前中断，由真实 goal.recover 入口验证接续争用只调用一次且不重记账。接收后断连重放领取保护没有增发；核对先查单，缺能力保留待核对。",
+		"limit": "不得根据聊天上下文重建请求。动作尝试不能代替目标代次或当前 Run 所有权。保留已有普通 Run 接管与后续交付路由。不能核实受理时禁止盲重派。",
 		"existingTest": false
 	},
 	{
