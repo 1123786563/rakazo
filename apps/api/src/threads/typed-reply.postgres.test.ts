@@ -1318,7 +1318,9 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
           { text: "stop", clientNonce: "typed-stop" },
         ),
       );
-    await expect(send(failing as PrismaClient)).rejects.toThrow("synthetic stop failure");
+    await expect(send(failing as unknown as PrismaClient)).rejects.toThrow(
+      "synthetic stop failure",
+    );
     expect(await system.run.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
       status: "running",
     });
@@ -1516,7 +1518,7 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
       runAsTenant(actor, () =>
         sendThreadMessage(
           {
-            prisma: failing as PrismaClient,
+            prisma: failing as unknown as PrismaClient,
             sandbox: {} as never,
             events: { notify } as never,
             jobs: { enqueue } as never,

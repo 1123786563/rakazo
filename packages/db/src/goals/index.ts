@@ -249,8 +249,6 @@ export function createGoalDb<C = never>(
   continuation?: GoalControlContinuation<C>,
   purpose?: "draft-permit",
 ): GoalDb<C> | DraftPermitDb {
-  const encryption = contentEncryptionOf(prisma);
-
   function inTenant<T>(
     { spaceId, userId }: GoalSession,
     delegate: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -266,6 +264,7 @@ export function createGoalDb<C = never>(
   function creationContext(scope: GoalSession, input: CreateGoalIntent) {
     const tenant = checkSession(scope);
     checkCreate(input);
+    const encryption = contentEncryptionOf(prisma);
     if (!encryption) throw new Error("Goal creation needs content encryption.");
     return { ...tenant, encryption };
   }
@@ -356,7 +355,9 @@ export function createGoalDb<C = never>(
           throw new ClientError("BAD_REQUEST", "Invalid goal read input.");
         }
         const { goalId, knownRevision } = input;
-        return inTenant(tenant, (tx) => readGoal(tx, tenant, goalId, knownRevision, encryption));
+        return inTenant(tenant, (tx) =>
+          readGoal(tx, tenant, goalId, knownRevision, contentEncryptionOf(prisma)),
+        );
       },
       async list(scope, input) {
         const tenant = checkSession(scope);
@@ -371,7 +372,7 @@ export function createGoalDb<C = never>(
           throw new ClientError("BAD_REQUEST", "Invalid goal list input.");
         }
         return inTenant(tenant, (tx) =>
-          listGoals(tx, tenant, filter ?? "all", after ?? null, limit, encryption),
+          listGoals(tx, tenant, filter ?? "all", after ?? null, limit, contentEncryptionOf(prisma)),
         );
       },
       async command(scope, input) {
