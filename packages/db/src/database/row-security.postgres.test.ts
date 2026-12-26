@@ -1261,6 +1261,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
     GoalInbox: "goal_inbox",
     GoalInboxQuoteSnapshot: "goal_inbox_quote_snapshots",
     GoalCheckpoint: "goal_checkpoints",
+    GoalPrivateDraft: "goal_private_drafts",
     GoalAction: "goal_actions",
     GoalBudgetWindow: "goal_budget_windows",
     GoalReservation: "goal_reservations",
@@ -1281,12 +1282,16 @@ describePostgres("row-level security (PostgreSQL)", () => {
               FROM pg_policies p WHERE p.schemaname = t.schemaname
                 AND p.tablename = t.tablename AND p.cmd IN ('SELECT','ALL')) AS policies
       FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename ~ '^goal(s$|_)'`);
-    expect(new Set(tables).size).toBe(12);
+    expect(new Set(tables).size).toBe(13);
     for (const [name, t] of Object.entries(family)) {
       expect(models[name]?.dbName, `${t} ${name} client`).toBe(t);
       expect(ROW_SECURITY_MODELS.has(name), `${t} ${name} registry`).toBe(true);
       const row = rows.find((r) => r.t === t);
       expect(row?.enabled, `${t} RLS`).toBe(true);
+      if (t === "goal_private_drafts") {
+        expect(row?.policies).toEqual(["goal_private_drafts_system/ALL/PERMISSIVE"]);
+        continue;
+      }
       const expected =
         t === "goals"
           ? ["goals_tenant/SELECT/PERMISSIVE", "goals_owner/SELECT/RESTRICTIVE"]
@@ -1447,6 +1452,15 @@ describePostgres("row-level security (PostgreSQL)", () => {
             state: "pending",
           },
         });
+        await tx.goalPrivateDraft.create({
+          data: {
+            goalId,
+            ref: `goal-draft:${goalId}`,
+            stepKey: "step",
+            grantEpoch: 1n,
+            contentCiphertext: "fixture-ciphertext",
+          },
+        });
         await tx.goalJournal.create({ data: journal });
         return (await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`)[0]!.pid;
       }),
@@ -1488,7 +1502,11 @@ describePostgres("row-level security (PostgreSQL)", () => {
               [goalId],
             );
             expect(result.rows, `${t} actor=${actor} role=${login.role}`).toEqual(
-              actor === "owner" && t !== family.GoalInboxQuoteSnapshot ? [{ id: goalId }] : [],
+              actor === "owner" &&
+                t !== family.GoalInboxQuoteSnapshot &&
+                t !== family.GoalPrivateDraft
+                ? [{ id: goalId }]
+                : [],
             );
           }
         } finally {
