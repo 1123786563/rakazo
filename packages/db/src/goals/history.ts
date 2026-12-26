@@ -85,7 +85,7 @@ export async function readGoalHistory(
              "reason", "ruleVersion", "subjectRef",
              ROW_NUMBER() OVER (ORDER BY "revision", "commandKey") AS "position"
       FROM "goal_journal"
-      WHERE "goalId" = ${goalId}
+      WHERE "goalId" = ${goalId} AND "disposition" <> 'read-command'
     )
     SELECT "revision", "commandKey", "disposition", "createdAt", "actorKind",
            "reason", "ruleVersion", "subjectRef", "position"
