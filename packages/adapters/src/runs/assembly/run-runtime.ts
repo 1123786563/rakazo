@@ -4,6 +4,7 @@ import type {
   ArtifactStore,
   BackgroundJobPayloads,
   ConnectorProvider,
+  GoalJobHandlers,
   JobPublisher,
   JobQueueOrder,
   ManagedConnectorProvider,
@@ -11,6 +12,7 @@ import type {
   SecretStore,
   WorkspaceExportLimits,
 } from "@rakazo/adapter-kit";
+import { goalJobKey, RetryJobLaterError } from "@rakazo/adapter-kit";
 import type { LabFeature } from "@rakazo/contracts";
 import {
   attachmentCountFromEnv,
@@ -29,14 +31,27 @@ import {
   createChatHistoryPruner,
   createRetentionPruner,
   createSecurityEventPruner,
+  isDatabaseUnavailable,
+  lockGoalForWork,
+  Prisma,
   pruneRoutineItems,
+  runAsSystem,
   securityEventRetentionDays,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  withTransactionRetry,
 } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
+import { DatabaseError } from "pg";
 import { cliModelRuntime } from "../../cli-models/runtime.js";
 import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js";
 import { browserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import { createGoalBackups } from "../../goals/backup.js";
+import { createGoalRecovery } from "../../goals/recover.js";
+import { createStartBatch } from "../../goals/start-batch.js";
+import type { FollowUpWake } from "../../goals/timer.js";
+import { createGoalTimers, FollowUpWakes } from "../../goals/timer.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
@@ -86,6 +101,7 @@ import {
   PipedreamConnector,
   pipedreamConfigFromEnv,
 } from "../../providers/integration/pipedream/pipedream-connector.js";
+import { routineTimerNonce } from "../../routines/routine-coalescing.js";
 import { deleteStrandedEndedRoutines } from "../../routines/routine-end.js";
 import { createStrategicInitiativeReconciler } from "../../routines/strategic-initiative.js";
 import { localModelsApiKey } from "../../runtime/pi/models/pi-local-provider-id.js";
@@ -100,6 +116,7 @@ import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { deploymentLabsFromEnv } from "../labs-env.js";
 import { createBackgroundJobHandlers } from "../wakeups/background-job-handlers.js";
 import { createJobReconciler } from "../wakeups/job-reconciler.js";
+import { wakeRun } from "../wakeups/wake-run.js";
 
 /**
  * Settings the run runtime reads. The API passes its parsed env, so its test overrides apply;
@@ -310,6 +327,293 @@ type SetByRunRuntime =
   | "messaging"
   | "messagingDelivery";
 
+function continuationRejected(error: unknown): boolean {
+  if (isDatabaseUnavailable(error, { fromDatabaseConnection: true })) return false;
+  // The Graphile job has no scheduling callback or keepExisting follow-up write.
+  // Only server rejections of the statement or validation before a write prove no dispatch.
+  if (error instanceof DatabaseError) {
+    return /^(22|23|42)[0-9A-Z]{3}$|^(40001|40P01)$/.test(error.code ?? "");
+  }
+  if (error instanceof Prisma.PrismaClientValidationError) return true;
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    ["P2000", "P2002", "P2003", "P2004", "P2034"].includes(error.code)
+  );
+}
+
+type GoalWake = {
+  runId: string;
+  generation: string;
+  backupKey: string;
+  backup?: { id: bigint; version: string };
+};
+
+/** The identity of the run, its open batch, and its attempt backup. */
+export interface GoalAttemptStart {
+  readonly runId: string;
+  readonly batchId: string;
+  readonly generation: string;
+  readonly backupKey: string;
+}
+
+export interface GoalRecoveryOptions {
+  /** A refusal keeps the backup job for another attempt. */
+  takeOver?: (expected: Readonly<GoalAttemptStart>) => Promise<boolean>;
+}
+
+// Both hosts opt into the same readers. Missing stages remain held for a capable process.
+function goalRecoveryHandlers(
+  prisma: PrismaClient,
+  jobs: JobPublisher,
+  options?: GoalRecoveryOptions,
+) {
+  const timers = createGoalTimers(jobs);
+  const batch = createStartBatch(jobs);
+  const attempt = createGoalRecovery({ prisma, jobs });
+
+  async function readWake(
+    tx: Prisma.TransactionClient,
+    runId: string,
+    generation: string,
+    backupKey: string,
+  ): Promise<GoalWake> {
+    // Graphile can reuse a job ID on replacement. The tuple version also changes
+    // when a worker takes or rewrites the row.
+    const [backup] = await tx.$queryRaw<{ id: bigint; version: string }[]>`
+      SELECT id, xmin::text AS version FROM graphile_worker._private_jobs
+      WHERE key = ${backupKey} AND locked_at IS NULL
+    `;
+    return { runId, generation, backupKey, backup };
+  }
+
+  async function advanceBackup({ runId, generation, backupKey, backup }: GoalWake) {
+    if (!backup || backupKey !== goalJobKey({ stage: "attempt", workId: runId, generation }).key)
+      return;
+    await prisma.$transaction(async (tx) => {
+      // Keep the lock through dueNowIn: that port upserts, so a read without a lock
+      // could recreate a removed job or replace a newer cover under the same key.
+      const [row] = await tx.$queryRaw<{ now: Date }[]>`
+        SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS now FROM graphile_worker._private_jobs
+        WHERE key = ${backupKey} AND id = ${backup.id} AND xmin::text = ${backup.version}
+          AND locked_at IS NULL
+        FOR UPDATE
+      `;
+      if (row)
+        await createGoalBackups(jobs, () => row.now).dueNowIn(tx, "attempt", runId, generation);
+    });
+  }
+
+  // A lost wake must fail this recovery job so its caller can retry.
+  async function start(wake: GoalWake) {
+    await runAsSystem("wake a committed goal run", async () => {
+      const outcome: { failure?: { error: unknown } } = {};
+      await wakeRun(
+        {
+          async enqueue(job) {
+            try {
+              await jobs.enqueue(job);
+            } catch (error) {
+              outcome.failure = { error };
+              throw error;
+            }
+          },
+        },
+        wake.runId,
+      );
+      // The caller owns a backup job and must retain it when the wake did not complete.
+      if (outcome.failure) {
+        const { error } = outcome.failure;
+        if (continuationRejected(error)) {
+          await bestEffort("advance the committed goal attempt backup", advanceBackup(wake));
+        }
+        throw error;
+      }
+    });
+  }
+
+  async function receive(work: (tx: Prisma.TransactionClient) => Promise<GoalWake | undefined>) {
+    const wake = await withTransactionRetry(() =>
+      runAsSystem("recover a scheduled goal event", () =>
+        prisma.$transaction(work, THREAD_LOCK_TRANSACTION_OPTIONS),
+      ),
+    );
+    if (wake) await start(wake);
+  }
+
+  async function fireTimer(workId: string, generation: string, scheduledFor?: Date) {
+    const [goalId, timerId] = workId.split("/");
+    if (!goalId || !timerId) throw new RetryJobLaterError(60_000, { held: true });
+    await receive(async (tx) => {
+      const ref = { goalId, timerId };
+      const row = await tx.goalTimer.findUnique({
+        where: { goalId_timerId: ref },
+        select: { dueAt: true, version: true, state: true },
+      });
+      if (row?.state !== "armed" || String(row.version) !== generation) return;
+      if (scheduledFor && row.dueAt.getTime() !== scheduledFor.getTime()) return;
+      // fireIn takes the work and timer locks, rechecks the version and reads database time.
+      if ((await timers.fireIn(tx, ref, generation, row.dueAt)) !== "accepted") return;
+      const goal = await tx.goal.findUniqueOrThrow({
+        where: { id: goalId },
+        select: { generation: true, nextSeq: true },
+      });
+      const { eventKey } = await tx.goalInbox.findUniqueOrThrow({
+        where: { goalId_seq: { goalId, seq: goal.nextSeq - 1n } },
+        select: { eventKey: true },
+      });
+      const active = String(goal.generation);
+      const opened = await batch.startBatchIn(tx, {
+        goalId,
+        generation: active,
+        stage: "attempt",
+        eventKey,
+      });
+      if (!("runId" in opened)) return;
+      // The run now owns continuation; replace the page cover in this same commit.
+      await jobs.cancelIn(
+        tx,
+        goalJobKey({ stage: "attempt", workId: goalId, generation: active }).key,
+      );
+      return readWake(tx, opened.runId, active, opened.backupKey);
+    });
+  }
+
+  // A committed change refreshes the head. The wake takes the same guarded path as a backup.
+  // Advance past even a stale, overdue head so that it cannot spin and hide the next alarm.
+  let revision = 0;
+  let disposed = false;
+  let offset = 0;
+  const wakes = new FollowUpWakes({
+    now: () => new Date(Date.now() + offset),
+    setTimer: (fire, delay) => setTimeout(fire, delay).unref(),
+    async due(ref, version, scheduledFor) {
+      const ticket = revision;
+      try {
+        await fireTimer(`${ref.goalId}/${ref.timerId}`, version, scheduledFor);
+      } finally {
+        if (ticket === revision) await refresh({ ...ref, version, scheduledFor });
+      }
+    },
+  });
+
+  async function refresh(after?: FollowUpWake) {
+    if (disposed) return;
+    const ticket = ++revision;
+    const [row] = await runAsSystem(
+      "read the nearest follow-up after commit",
+      () =>
+        prisma.$queryRaw<Array<FollowUpWake & { dbNow: Date }>>`
+        SELECT t."goalId", t."timerId", t."version"::text AS version, (t."dueAt" AT TIME ZONE 'UTC') AS "scheduledFor",
+          (clock_timestamp() AT TIME ZONE 'UTC') AS "dbNow"
+        FROM "goal_timers" t
+        JOIN "goals" g ON g."id" = t."goalId"
+        JOIN "goal_sources" s ON s."goalId" = t."goalId" AND s."sourceId" = t."timerId"
+        WHERE t."state" = 'armed' AND s."enabled" AND s."routineId" IS NULL
+          AND g."phase" NOT IN ('paused','stopped')
+          AND (g."endsAt" IS NULL OR g."endsAt" > CURRENT_TIMESTAMP)
+          AND (${after?.goalId ?? null}::text IS NULL OR
+            (t."dueAt", t."goalId", t."timerId") >
+            (${after?.scheduledFor ?? null}::timestamptz, ${after?.goalId ?? null}::text, ${after?.timerId ?? null}::text))
+        ORDER BY t."dueAt", t."goalId", t."timerId" LIMIT 1`,
+    );
+    if (disposed || ticket !== revision) return;
+    wakes.dispose();
+    if (!row) return;
+    offset = row.dbNow.getTime() - Date.now();
+    wakes.register(row);
+  }
+  const goalJobHandlers: GoalJobHandlers = {
+    timer: ({ workId, generation }) => fireTimer(workId, generation),
+    async attempt({ stage, workId, generation }) {
+      const [time] = await runAsSystem(
+        "read the goal attempt clock",
+        () =>
+          prisma.$queryRaw<
+            Array<{ now: Date }>
+          >`SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS now`,
+      );
+      const decision = await attempt.recover(stage, workId, generation, time!.now);
+      if (decision !== "claim") return;
+      const expected = await runAsSystem("read the goal attempt identity", () =>
+        prisma.$transaction(async (tx) => {
+          const openBatch = await tx.goalBatch.findUnique({
+            where: {
+              runId: workId,
+              state: "open",
+              generation: BigInt(generation),
+              goal: { generation: BigInt(generation) },
+            },
+            select: { batchId: true },
+          });
+          if (!openBatch) return;
+          const { key } = goalJobKey({ stage, workId, generation });
+          return { ...(await readWake(tx, workId, generation, key)), batchId: openBatch.batchId };
+        }),
+      );
+      if (!options?.takeOver) {
+        if (expected) await start(expected);
+      } else if (expected && !(await options.takeOver(expected))) {
+        throw new RetryJobLaterError(60_000, { held: true });
+      }
+    },
+  };
+  // The routine may already have advanced by the time the consumer retries a lost response.
+  // Use its original scheduled instant and current binding, never the next occurrence.
+  async function recoverGoalRoutine(routineId: string, scheduledFor: string) {
+    const when = new Date(scheduledFor);
+    if (!Number.isFinite(when.getTime())) return;
+    const eventKey = routineTimerNonce(routineId, when.toISOString());
+    await receive(async (tx) => {
+      const source = await tx.goalSource.findUnique({
+        where: { routineId },
+        select: { goalId: true, enabled: true },
+      });
+      if (!source?.enabled) return;
+      const { goalId } = source;
+      if (!(await lockGoalForWork(tx, goalId))) return;
+      const [goal] = await tx.$queryRaw<Array<{ generation: bigint }>>`
+        SELECT "generation" FROM "goals" WHERE "id"=${goalId} FOR UPDATE`;
+      if (!goal) return;
+      if (
+        await tx.goalBatch.findFirst({
+          where: { goalId, state: "open" },
+          select: { batchId: true },
+        })
+      )
+        return;
+      const occurrence = await tx.$queryRaw<Array<{ seq: bigint }>>`
+        SELECT i."seq" FROM "goal_sources" s
+        JOIN "goals" g ON g."id"=s."goalId"
+        JOIN "routines" r ON r."id"=s."routineId" AND r."spaceId"=g."spaceId"
+          AND r."userId"=g."ownerId" AND r."botId"=g."botId"
+          AND (r."memberUserId" IS NULL OR r."memberUserId"=g."ownerId")
+        JOIN "goal_inbox" i
+          ON i."goalId"=s."goalId" AND i."sourceId"=s."sourceId" AND i."epoch"=s."epoch"
+        WHERE s."goalId"=${goalId} AND s."routineId"=${routineId} AND s."enabled"
+          AND i."generation"=${goal.generation} AND i."kind"='scheduled'
+          AND i."eventKey"=${eventKey} AND i."state"='ready' FOR SHARE OF s`;
+      if (!occurrence.length) return;
+      const opened = await batch.startBatchIn(tx, {
+        goalId,
+        generation: String(goal.generation),
+        stage: "attempt",
+        eventKey,
+      });
+      if ("runId" in opened)
+        return readWake(tx, opened.runId, String(goal.generation), opened.backupKey);
+    });
+  }
+  return {
+    handlers: { goalJobHandlers, recoverGoalRoutine },
+    refreshNearestWake: () => refresh(),
+    disposeGoalWakes() {
+      disposed = true;
+      revision++;
+      wakes.dispose();
+    },
+  };
+}
+
 /** The run executor and the background job handlers that drive it. */
 export function createRunRuntime(
   env: RunRuntimeEnv,
@@ -319,6 +623,9 @@ export function createRunRuntime(
     jobs: JobPublisher & JobQueueOrder;
     artifacts: ArtifactStore;
     pageRevisionRuntime: AgentRuntime;
+    /** Only hosts with the complete recovery inputs may consume goal jobs. */
+    goalRecoveryEnabled?: boolean;
+    goalRecoveryOptions?: GoalRecoveryOptions;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -333,6 +640,8 @@ export function createRunRuntime(
     lifecycleEmail,
     meetingWork,
     pageRevisionRuntime,
+    goalRecoveryEnabled,
+    goalRecoveryOptions,
     ...executorDeps
   } = deps;
   const { meetingCalendar } = deps;
@@ -443,7 +752,12 @@ export function createRunRuntime(
     runtime: cliModelRuntime(env, pageRevisionRuntime, deps),
     resolveModel: executor.resolveModel,
   });
+  const goals =
+    goalRecoveryEnabled === true
+      ? goalRecoveryHandlers(deps.prisma, deps.jobs, goalRecoveryOptions)
+      : undefined;
   const jobHandlers = createBackgroundJobHandlers({
+    ...goals?.handlers,
     pageRevisionWork: pageRevisions.work,
     executor,
     prisma: deps.prisma,
@@ -476,7 +790,16 @@ export function createRunRuntime(
       meetingCalendar && (({ connectionId }) => meetingCalendar.sync(connectionId)),
     taskCallbackRootKey: taskCallbackRootKey(env.encryptionKey),
   });
-  return { runtime, executor, jobHandlers, messagingDelivery, teamChat, pageRevisions };
+  return {
+    runtime,
+    executor,
+    jobHandlers,
+    messagingDelivery,
+    teamChat,
+    pageRevisions,
+    refreshNearestWake: () => goals?.refreshNearestWake() ?? Promise.resolve(),
+    disposeGoalWakes: () => goals?.disposeGoalWakes(),
+  };
 }
 
 type JobReconcilerDeps = Parameters<typeof createJobReconciler>[0];
