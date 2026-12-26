@@ -6,6 +6,7 @@ import type {
   BackgroundJobExecution,
   BackgroundJobHandlers,
   BackgroundJobPayloads,
+  GoalJobHandlers,
   JobPublisher,
   JobQueueOrder,
   MediaGenerationProvider,
@@ -14,6 +15,7 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import {
+  dispatchGoalJob,
   memoryRetainTurnJob,
   memoryRetainTurnRecoveryJobKey,
   RetryJobLaterError,
@@ -149,6 +151,8 @@ export function createBackgroundJobHandlers(deps: {
   pageRevisionWork?: (requestId: string, attempt?: BackgroundJobAttempt) => Promise<void>;
   meetingWork?: (job: BackgroundJobPayloads["meeting.work"]) => Promise<unknown>;
   lifecycleEmail?: (job: BackgroundJobPayloads["email.lifecycle"]) => Promise<void>;
+  /** The re-read of each goal stage; a stage without one keeps its recovery job for a later try. */
+  goalJobHandlers?: GoalJobHandlers;
   /** Derives each task callback's signing secret; see `taskCallbackRootKey`. Absent sends none. */
   taskCallbackRootKey?: string;
 }): BackgroundJobHandlers {
@@ -637,5 +641,13 @@ export function createBackgroundJobHandlers(deps: {
         }
       },
     ),
+    "goal.recover": async (payload) => {
+      // Held, as an unconfigured calendar sync is: nothing ran, so the wait uses up no attempt.
+      const outcome = await dispatchGoalJob(
+        { name: "goal.recover", payload },
+        deps.goalJobHandlers ?? {},
+      );
+      if (outcome === "retry") throw new RetryJobLaterError(60_000, { held: true });
+    },
   };
 }
