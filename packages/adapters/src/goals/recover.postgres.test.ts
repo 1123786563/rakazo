@@ -480,7 +480,8 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     const taken = await stored(goalId, runId);
     expect(taken.run.status).toBe("running");
     expect(["taker-a", "taker-b"]).toContain(taken.run.leaseOwner);
-    expect(taken.goal).toEqual(current.before.goal);
+    // The goal claim publishes the takeover: the goal moves from ready to running.
+    expect(taken.goal).toEqual({ ...current.before.goal, phase: "running" });
     expect(taken.batch).toEqual(current.before.batch);
     expect(taken.run.leaseFence).toBe(run.leaseFence + 1);
     expect(taken.run.attempts).toMatchObject([
@@ -490,6 +491,8 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     // A late backup arriving while that lease is live protects until it expires plus the margin.
     const leaseExpiresAt = taken.run.leaseExpiresAt!;
     expect(leaseExpiresAt.getTime()).toBeGreaterThan(DUE.getTime());
+    // The claim itself covered the new lease until it expires plus the margin.
+    expect(await rowsByKey(current.key)).toEqual([rearmedRow(runId, "2", leaseExpiresAt)]);
     expect(await recoverAt(runId, "2", new Date(leaseExpiresAt.getTime() - 60_000))).toBe("rearm");
     expect(await rowsByKey(current.key)).toEqual([rearmedRow(runId, "2", leaseExpiresAt)]);
     expect(await stored(goalId, runId)).toEqual(taken);
@@ -571,6 +574,8 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
       ["completed", { run: { status: "completed" } }],
       ["failed", { run: { status: "failed" } }],
       ["cancelled", { run: { status: "cancelled" } }],
+      // An ended run stays obsolete even when its goal waits with a wake time still ahead.
+      ["waits", { phase: "waiting_input", run: { status: "cancelled", wakeAt: LEASE_UNTIL } }],
       ["closed", { batchState: "closed" }],
       ["aborted", { batchState: "aborted" }],
       ["stopped", { phase: "stopped", run: WORKING }],
