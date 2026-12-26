@@ -237,11 +237,13 @@ export function goalRecoveryHandlers(
         JOIN "goals" g ON g."id" = t."goalId"
         JOIN "goal_sources" s ON s."goalId" = t."goalId" AND s."sourceId" = t."timerId"
         WHERE t."state" = 'armed' AND s."enabled" AND s."routineId" IS NULL
+          AND t."snapshotVersion" = t.version AND t."grantEpoch" = g."grantEpoch"
+          AND t."sourceEpoch" = s.epoch AND t."bindingRef" = s."bindingRef"
           AND (${trial?.spaceId ?? null}::text IS NULL OR
             (g."spaceId" = ${trial?.spaceId ?? null} AND g."policyRef" = 'read'))
           AND (${options?.spaceId ?? null}::text IS NULL OR g."spaceId" = ${options?.spaceId ?? null})
           AND g."phase" NOT IN ('paused','stopped')
-          AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))
+          AND (g."endsAt" IS NULL OR g."endsAt" > (GREATEST(clock_timestamp(), t."dueAt") AT TIME ZONE 'UTC'))
           AND (${after?.goalId ?? null}::text IS NULL OR
             (t."dueAt", t."goalId", t."timerId") >
             (${after?.scheduledFor.toISOString() ?? null}::timestamptz, ${after?.goalId ?? null}::text, ${after?.timerId ?? null}::text))

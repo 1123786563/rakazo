@@ -1,16 +1,11 @@
 import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import {
-  createGoalDb,
-  publishGoalChangeIn,
-  runAsTenant,
-  THREAD_LOCK_TRANSACTION_OPTIONS,
-} from "@rakazo/db";
+import { publishGoalChangeIn, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
 import { createGoalControls } from "../goals/control.js";
-import { createGoalHandler, trialCreatePort } from "../goals/create.js";
+import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
 import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import type { RouterContext } from "./context.js";
@@ -77,7 +72,7 @@ function historyCursor(goalId: string, token: string | undefined) {
 }
 
 export function goalsRoutes({ authed, deps }: RouterContext) {
-  const goals = createGoalDb(deps.prisma).goals;
+  const goals = trialControlPort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const reads = createGoalReads(goalReadPorts(deps.prisma));
   const controls = createGoalControls(

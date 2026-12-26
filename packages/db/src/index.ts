@@ -73,6 +73,7 @@ export type { CheckpointBatch, StepReceipt } from "./goals/checkpoint.js";
 export { CheckpointLeaseLostError, checkpointIn, lockGoalAttemptIn } from "./goals/checkpoint.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
 export { advanceCursorIn } from "./goals/cursor.js";
+export type { AppliedGoalChange } from "./goals/index.js";
 export { createGoalDb } from "./goals/index.js";
 export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
 export { lockGoalForWork, openBatchIn } from "./goals/open-batch.js";

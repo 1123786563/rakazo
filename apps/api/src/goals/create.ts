@@ -185,6 +185,44 @@ export interface TrialActivation {
   register(wake: FollowUpWake): void;
 }
 
+function registerWake(
+  prisma: PrismaClient,
+  timers: ReturnType<typeof createGoalActivation>,
+  scope: GoalSession,
+  wake: FollowUpWake,
+) {
+  return timers.registerGoalActivation(wake, async ({ goalId, timerId }) => {
+    const [registration] = await prisma.$queryRaw<FollowUpWake[]>`
+      SELECT t."goalId",t."timerId",t.version::text, t."dueAt" AT TIME ZONE 'UTC' AS "scheduledFor"
+        FROM goal_timers t JOIN goal_sources s ON s."goalId"=t."goalId" AND s."sourceId"=t."timerId"
+        JOIN goals g ON g.id=s."goalId"
+       WHERE g.id=${goalId} AND t."timerId"=${timerId} AND g."spaceId"=${scope.spaceId}
+         AND g."ownerId"=${scope.userId} AND g.phase='idle' AND t.state='armed' AND s.enabled
+         AND t."grantEpoch"=g."grantEpoch" AND t."sourceEpoch"=s.epoch
+         AND t."bindingRef"=s."bindingRef" AND t."snapshotVersion"=t.version
+         AND (g."endsAt" IS NULL OR g."endsAt">(GREATEST(clock_timestamp(),t."dueAt") AT TIME ZONE 'UTC'))
+    `;
+    return registration;
+  });
+}
+
+export function trialControlPort(
+  prisma: PrismaClient,
+  jobs: Parameters<typeof createGoalActivation>[0],
+  activation: TrialActivation | undefined,
+) {
+  if (!activation) return createGoalDb(prisma).goals;
+  const timers = createGoalActivation(jobs, activation);
+  return createGoalDb(prisma, {
+    afterControlIn: timers.afterControlIn,
+    async refreshAfterCommit(_change, registration) {
+      if (!registration) return;
+      const { scope, wake } = registration;
+      await runAsTenant(scope, () => registerWake(prisma, timers, scope, wake));
+    },
+  }).goals;
+}
+
 export function trialCreatePort(
   prisma: PrismaClient,
   jobs: Parameters<typeof createGoalActivation>[0],
@@ -205,29 +243,7 @@ export function trialCreatePort(
           ]),
         THREAD_LOCK_TRANSACTION_OPTIONS,
       );
-      if (wake) {
-        await timers.registerGoalActivation(wake, async ({ goalId, timerId }) => {
-          const timer = await prisma.goalTimer.findFirst({
-            where: {
-              goalId,
-              timerId,
-              state: "armed",
-              source: {
-                enabled: true,
-                goal: {
-                  spaceId: scope.spaceId,
-                  ownerId: scope.userId,
-                  phase: "idle",
-                },
-              },
-            },
-            select: { dueAt: true, version: true },
-          });
-          return timer
-            ? { goalId, timerId, version: String(timer.version), scheduledFor: timer.dueAt }
-            : undefined;
-        });
-      }
+      if (wake) await registerWake(prisma, timers, scope, wake);
       return goal;
     });
   };
