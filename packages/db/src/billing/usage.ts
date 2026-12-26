@@ -319,7 +319,7 @@ export async function recordUsageIn(
         usage.model !== model ||
         usage.fundingSource !== fundingSource ||
         (usage.pricingVersion !== null && usage.pricingVersion !== reservation.priceVersion) ||
-        (usage.costSource === MEASURED_COST_SOURCE && usage.currency !== currency)
+        usage.currency !== currency
       ) {
         throw new UsageAttributionMismatchError();
       }

@@ -587,6 +587,37 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     expect(await snapshot(fixture)).toEqual(before);
   });
 
+  it("rejects a wrong currency on a bound empty usage before the first measured fill", async () => {
+    const fixture = await funded();
+    await expect(recordUsageFor(fixture)).resolves.toBe("inserted");
+    await consume(fixture);
+    const bound = await snapshot(fixture);
+    await asSystem(owner.prisma).usageRecord.update({
+      where: { callId: fixture.callId },
+      data: { currency: "eur" },
+    });
+    const before = await snapshot(fixture);
+    await expect(recordUsageFor(fixture, 11n)).rejects.toBeInstanceOf(
+      UsageAttributionMismatchError,
+    );
+    expect(await snapshot(fixture)).toEqual(before);
+    expect(before.windows).toEqual(bound.windows);
+    expect(before.reservations).toEqual(bound.reservations);
+  });
+
+  it("fills a bound empty usage once in a non-USD window with its own currency", async () => {
+    const fixture = await funded(payer, "EUR");
+    await expect(recordUsageFor(fixture)).resolves.toBe("inserted");
+    const [empty] = await usage(fixture.callId);
+    expect(empty).toMatchObject({ currency: "eur", costUsd: null, costSource: null });
+    await consume(fixture);
+    await expect(recordUsageFor(fixture, 11n)).resolves.toBe("filled");
+    await expectCharged(fixture, 11n, empty, "eur");
+    const filled = await snapshot(fixture);
+    await expect(recordUsageFor(fixture, 11n)).resolves.toBe("duplicate");
+    expect(await snapshot(fixture)).toEqual(filled);
+  });
+
   const recordRun = (fixture: Fixture, runId: string, actualMicros?: bigint) =>
     transact((tx) =>
       recordUsageIn(tx, fixture.callId, { ...fixture.attribution, runId }, actualMicros),
