@@ -54,6 +54,7 @@ import type { RunComputerUseState, RunLeaseState } from "../assembly/run-context
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import type { TakeoverResumeCheckpoint } from "../turn/takeover-resume.js";
 import { continueRunClaimFence, TAKEOVER_RESUME_CHECKPOINTS } from "../turn/takeover-resume.js";
+import { createGoalDrain } from "../wakeups/run-wakeup.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import {
   claimWaitsForChat,
@@ -529,6 +530,41 @@ export async function requeueInterruptedRun(
 }
 
 /**
+ * A stopping worker hands a goal run back through its goal's drain, not through the ordinary
+ * requeue: the drain confirms under the goal's locks that nothing moved since the last safe
+ * point, releases the run under the next fence and makes its recovery backup due at once. When
+ * the drain cannot confirm that, or fails, nothing is written: the lease, the fence and the
+ * earlier backup stay as they are for the takeover that follows the lease's end. Returns
+ * whether the run was released and another worker told to take it.
+ */
+async function releaseGoalRunOnShutdown(
+  deps: ExecutorDeps,
+  runId: string,
+  workerId: string,
+  fence: number,
+): Promise<boolean> {
+  const batch = await deps.prisma.goalBatch.findUnique({
+    where: { runId },
+    select: { goalId: true, batchId: true, generation: true },
+  });
+  if (!batch) return false;
+  // Read after the turn stopped, so every write that already committed is part of the safe
+  // point the drain confirms; one still in flight makes the drain keep the old protection.
+  const goal = await deps.prisma.goal.findUnique({
+    where: { id: batch.goalId },
+    select: { checkpointVersion: true },
+  });
+  if (!goal) return false;
+  const released = await createGoalDrain(deps.prisma, deps.jobs)(
+    { ...batch, runId, holder: workerId, leaseFence: fence },
+    { expectedVersion: goal.checkpointVersion, receipt: null },
+  );
+  if (released !== "released") return false;
+  await wakeRun(deps.jobs, runId, { keepExisting: true });
+  return true;
+}
+
+/**
  * `untilReleased` is for a computer another run of the same bot holds: the run waits
  * without a retry timer, and the run releasing the computer starts it.
  */
@@ -885,12 +921,23 @@ export async function finishRunAttempt(
   if (!deps.shutdownSignal?.aborted && !lease.handedBack) {
     await bestEffort("start runs waiting on the chat", startRunsWaitingOnChat(deps, run));
   }
+  let settled = false;
   if (deps.shutdownSignal?.aborted) {
     // A renewal still in flight must not treat this release as a lost lease.
     lease.completed = true;
-    await requeueInterruptedRun(deps, runId, workerId, fence).catch((error) =>
-      getLogger().error("shutdown run requeue", error),
-    );
+    if (run.trigger === "goal") {
+      // Helpers settle under the fence this worker holds; the drain raises it.
+      await settleHelpers().catch((error) => getLogger().error("settle run helpers", error));
+      settled = true;
+      // The ordinary requeue would clear a lease the drain may have to keep.
+      await releaseGoalRunOnShutdown(deps, runId, workerId, fence).catch((error) =>
+        getLogger().error("shutdown goal run release", error),
+      );
+    } else {
+      await requeueInterruptedRun(deps, runId, workerId, fence).catch((error) =>
+        getLogger().error("shutdown run requeue", error),
+      );
+    }
   }
   await deps.prisma.attempt
     .updateMany({
@@ -898,7 +945,7 @@ export async function finishRunAttempt(
       data: { status: "interrupted", finishedAt: new Date() },
     })
     .catch(() => undefined);
-  await settleHelpers();
+  if (!settled) await settleHelpers();
 }
 
 /** Whether a run this attempt could not finalize is over for this worker: it
