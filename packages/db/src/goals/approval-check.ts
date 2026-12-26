@@ -330,9 +330,10 @@ export async function validateApprovalIn(
   `;
   if (!batch) return invalidated("batch_changed");
 
+  // Decode the deadline on the same UTC basis as the database clock below.
   const [row] = await tx.$queryRaw<Array<ActionRow>>`
     SELECT "goalId", "actionId", "batchId", "effectId", "requestHash", "intentRef", "grantEpoch",
-      "connectionVersion", "expiresAt", "waitMessageId", "state"
+      "connectionVersion", ("expiresAt" AT TIME ZONE 'UTC') AS "expiresAt", "waitMessageId", "state"
     FROM "goal_actions"
     WHERE "goalId" = ${goalId} AND "actionId" = ${found.actionId}
     FOR UPDATE
