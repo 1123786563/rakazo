@@ -36,9 +36,9 @@ import {
   withTransactionRetry,
 } from "../database/transaction-retry.js";
 import { contentEncryptionOf, loadSpaceContentKeys } from "../encryption/content-encryption.js";
+import { finishGoalBatchAtRunEnd } from "../goals/finish-run.js";
 import { cancelRunsInTransaction, runsForChatClear } from "../runs/cancel-runs.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
-import type { RoutineItemNote } from "../runs/routine-items.js";
 import {
   finalizeRoutineItems,
   lockRoutineItemScope,
@@ -68,6 +68,7 @@ import {
   notifyCommittedEvent,
   notifyRealtime,
 } from "./event-stream.js";
+import type { FinalizeRunInput, FinalizeRunResult } from "./finalize-run-input.js";
 import { readMessageBlocks } from "./message-blocks.js";
 import type { RunLease } from "./messages.js";
 import {
@@ -183,45 +184,10 @@ export interface ClearThreadResult {
   historyCompactionGeneration: number;
 }
 
-export interface FinalizeRunResult {
-  continuationRunId: string | null;
-  messageId?: string;
-}
-
-interface FinalizeRunBase {
-  spaceId: string;
-  threadId: string;
-  botId: string;
-  runId: string;
-  taskId: string;
-  attemptId: string;
-  leaseOwner: string;
-  leaseFence: number;
-}
-
-export type FinalizeRunInput = FinalizeRunBase &
-  (
-    | {
-        outcome: "completed";
-        /** Steps may carry their tool and kept calls; they are stored apart from the blocks. */
-        blocks: MessageBlock[];
-        markUnread?: boolean;
-        /** Only an explicit false permits team-chat files. Older completions lack this decision. */
-        explicitSilence?: boolean;
-        enqueueWorkspaceSave?: (tx: Prisma.TransactionClient) => Promise<void>;
-        routineScript?: string;
-        routineItemNotes?: readonly RoutineItemNote[];
-        /** The runtime's record of the turn as sent, kept with the reply's tool history. */
-        transcript?: string;
-      }
-    | {
-        outcome: "failed";
-        error: string;
-        retryable?: boolean;
-        /** Reply text the user saw streaming before the failure, kept as a bot message. */
-        partialReply?: MessageBlock[];
-      }
-  );
+export type { StepReceipt } from "../goals/checkpoint.js";
+export type { ClosedBatch, FinishFence } from "../goals/finish.js";
+export { finalizeRun as finalizeGoalRun } from "../goals/finish.js";
+export type { FinalizeRunInput, FinalizeRunResult } from "./finalize-run-input.js";
 
 export interface SendUserMessageInput {
   spaceId: string;
@@ -867,6 +833,7 @@ async function finalizeRunOnce(
     const now = new Date();
     const { spaceId, threadId, botId } = input;
     const scope = { spaceId, threadId, botId };
+    const closedGoal = writableRun ? await finishGoalBatchAtRunEnd(tx, input) : null;
     const terminal = await tx.run.updateMany({
       where: {
         id: input.runId,
@@ -884,7 +851,12 @@ async function finalizeRunOnce(
         leaseExpiresAt: null,
       },
     });
-    if (terminal.count !== 1) return null;
+    if (terminal.count !== 1) {
+      // The goal batch was already closed in this transaction; committing that alone would
+      // leave a closed batch behind a run that never ended.
+      if (closedGoal) throw new RunHistoryWriteError();
+      return null;
+    }
     if (input.outcome === "completed") await input.enqueueWorkspaceSave?.(tx);
     await tx.externalEffect.deleteMany({
       where: {

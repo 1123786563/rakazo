@@ -18,7 +18,7 @@ export interface FinishFence {
   readonly leaseFence: number;
 }
 
-/** The batch a finish closed, the checkpoint version it wrote and the events it confirmed. */
+/** The batch a finish closed, its checkpoint and result versions, and the events it confirmed. */
 export interface ClosedBatch {
   readonly goalId: string;
   readonly batchId: string;
@@ -27,6 +27,8 @@ export interface ClosedBatch {
   readonly checkpointVersion: bigint;
   /** Arrival numbers (goal_inbox.seq) of the events this batch confirmed, ascending. */
   readonly applied: readonly bigint[];
+  /** The goal's result version after this batch's result was recorded: the previous one plus one. */
+  readonly resultVersion: bigint;
 }
 
 // A token is 1..N characters, none of them whitespace or a control character.
@@ -36,7 +38,7 @@ const TOKEN_128 = /^[^\s\p{Cc}]{1,128}$/u;
 
 const RECEIPT_KEYS = ["stepKey", "artifactRef", "digest"] as const;
 
-type GoalRow = { generation: bigint; checkpointVersion: bigint };
+type GoalRow = { generation: bigint; checkpointVersion: bigint; resultVersion: bigint };
 type BatchRow = { state: string; generation: bigint; runId: string | null };
 type RunRow = {
   status: string;
@@ -103,8 +105,8 @@ function sameProgress(progress: Prisma.JsonValue, receipt: StepReceipt): boolean
  * Closes one batch and records its result by reference, inside the caller's transaction: the
  * receipt is saved as the goal's next checkpoint, or the saved one is reused when the same step
  * came again with the same content; exactly the events the batch attached are confirmed, and the
- * batch is closed with the goal back to idle. A goal that a decision moved out of the batch's
- * `ready` phase since, by pausing it, is stale: nothing is written and the batch stays open. The
+ * batch is closed with the goal back to idle and its result version incremented once. The goal
+ * must be claimed (running); otherwise nothing is written and the batch stays open. The
  * run, its task and the completion event stay the caller's to end, and a rollback leaves none of
  * this behind. Like `checkpointIn`, the caller runs in the system context.
  */
@@ -119,7 +121,8 @@ export async function finalizeRun(
 
   // Lock order: goal, then batch, then run.
   const [goal] = await tx.$queryRaw<GoalRow[]>`
-    SELECT "generation", "checkpointVersion" FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
+    SELECT "generation", "checkpointVersion", "resultVersion"
+    FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
   `;
   if (!goal) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
 
@@ -165,9 +168,12 @@ export async function finalizeRun(
       id: goalId,
       checkpointVersion: goal.checkpointVersion,
       generation: batchRow.generation,
-      phase: "ready",
+      phase: "running",
+      resultVersion: goal.resultVersion,
     },
-    data: saved ? { phase: "idle" } : { checkpointVersion: version, phase: "idle" },
+    data: saved
+      ? { phase: "idle", resultVersion: { increment: 1 } }
+      : { checkpointVersion: version, phase: "idle", resultVersion: { increment: 1 } },
   });
   if (advanced.count !== 1) throw new StaleCheckpointError();
   if (!saved) {
@@ -199,5 +205,13 @@ export async function finalizeRun(
   });
   if (closed.count !== 1) throw new StaleCheckpointError();
 
-  return { goalId, batchId, runId, state: "closed", checkpointVersion: version, applied };
+  return {
+    goalId,
+    batchId,
+    runId,
+    state: "closed",
+    checkpointVersion: version,
+    applied,
+    resultVersion: goal.resultVersion + 1n,
+  };
 }
