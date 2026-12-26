@@ -8,6 +8,41 @@
       "types": "./src/index.ts",
       "development": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./approved-goal-binding": {
+      "types": "./src/goals/approval-check.ts",
+      "development": "./src/goals/approval-check.ts",
+      "default": "./src/goals/approval-check.ts"
+    },
+    "./goal-action-payment": {
+      "types": "./src/billing/spending.ts",
+      "development": "./src/billing/spending.ts",
+      "default": "./src/billing/spending.ts"
+    },
+    "./goal-private-draft": {
+      "types": "./src/goals/private-draft.ts",
+      "development": "./src/goals/private-draft.ts",
+      "default": "./src/goals/private-draft.ts"
+    },
+    "./goal-queries": {
+      "types": "./src/goals/query-entry.ts",
+      "development": "./src/goals/query-entry.ts",
+      "default": "./src/goals/query-entry.ts"
+    },
+    "./goal-quote-snapshot": {
+      "types": "./src/goals/quote-snapshot-entry.ts",
+      "development": "./src/goals/quote-snapshot-entry.ts",
+      "default": "./src/goals/quote-snapshot-entry.ts"
+    },
+    "./goal-read-position": {
+      "types": "./src/goals/read-position-entry.ts",
+      "development": "./src/goals/read-position-entry.ts",
+      "default": "./src/goals/read-position-entry.ts"
+    },
+    "./goal-recovery-gaps": {
+      "types": "./src/goals/recovery-gaps-entry.ts",
+      "development": "./src/goals/recovery-gaps-entry.ts",
+      "default": "./src/goals/recovery-gaps-entry.ts"
     }
   },
   "scripts": {

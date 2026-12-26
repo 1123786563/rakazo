@@ -236,7 +236,13 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "GoalTimer",
   "GoalBatch",
   "GoalInbox",
+  "GoalInboxQuoteSnapshot",
   "GoalCheckpoint",
+  "GoalPrivateDraft",
+  "GoalAction",
+  "GoalBudgetWindow",
+  "GoalReservation",
+  "GoalOutbox",
 ]);
 
 /**

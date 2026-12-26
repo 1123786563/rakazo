@@ -45,6 +45,7 @@ export const MAX_ALARM_DELAY_MS = 2_147_483_647;
 
 const FOLLOW_UP_VERSION = /^(0|[1-9][0-9]{0,18})$/;
 const MAX_FOLLOW_UP_VERSION = 9223372036854775807n;
+const ONE_OFF_SOURCE_REQUIRED = "A follow-up timer needs a one-off source of its goal";
 
 type TimerTransaction = Prisma.TransactionClient & JobTransaction;
 
@@ -89,7 +90,7 @@ function timerRefusalOf(error: unknown): FollowUpTimerConflictError | undefined 
     return new FollowUpTimerConflictError("A follow-up timer already exists for this source");
   }
   if (isForeignKeyViolation(error)) {
-    return new FollowUpTimerConflictError("A follow-up timer needs a one-off source of its goal");
+    return new FollowUpTimerConflictError(ONE_OFF_SOURCE_REQUIRED);
   }
   return undefined;
 }
@@ -125,21 +126,33 @@ export function createGoalTimers(
       goalJobKey({ stage: "timer", workId, generation });
       const timeoutSeconds = (dueInstant.getTime() - instantOf(now(), "now").getTime()) / 1000;
 
+      // A shared lock on the goal waits for a control change or a rebind in flight, which write
+      // the goal, and lets a source insert through: its key share on the goal changes no authority.
+      const [goal] = await tx.$queryRaw<Array<{ grantEpoch: bigint }>>`
+        SELECT "grantEpoch" FROM "goals" WHERE "id" = ${timer.goalId} FOR SHARE`;
+      // Hold the source through the timer write so its binding cannot change under the trigger.
+      const [source] = await tx.$queryRaw<
+        Array<{ epoch: bigint; bindingRef: string; routineId: string | null }>
+      >`
+        SELECT "epoch", "bindingRef", "routineId" FROM "goal_sources"
+        WHERE "goalId" = ${timer.goalId} AND "sourceId" = ${timer.timerId}
+        FOR SHARE`;
+      // A source holding a routine is refused before anything is written. A source or goal the
+      // caller cannot see is left to the write's own foreign key or row policy, as before.
+      if (source?.routineId != null) {
+        throw new FollowUpTimerConflictError(ONE_OFF_SOURCE_REQUIRED);
+      }
+      const authority =
+        goal && source
+          ? {
+              sourceEpoch: source.epoch,
+              grantEpoch: goal.grantEpoch,
+              bindingRef: source.bindingRef,
+              snapshotVersion: next,
+            }
+          : {};
+
       if (expectedVersion === "0") {
-        // Takes the source row's shared lock before the insert, so a bind, a move or a same-id
-        // delete and re-insert in flight is finished when the insert's trigger reads the source
-        // (left alone under READ COMMITTED, the trigger can read the old row while the foreign
-        // key passes the new one). A source that holds a routine is refused here, before
-        // anything is written.
-        const [source] = await tx.$queryRaw<{ routineId: string | null }[]>`
-          SELECT "routineId" FROM "goal_sources"
-          WHERE "goalId" = ${timer.goalId} AND "sourceId" = ${timer.timerId}
-          FOR SHARE`;
-        if (source?.routineId != null) {
-          throw new FollowUpTimerConflictError(
-            "A follow-up timer needs a one-off source of its goal",
-          );
-        }
         try {
           await tx.goalTimer.create({
             data: {
@@ -149,6 +162,7 @@ export function createGoalTimers(
               dueAt: dueInstant,
               zone: timer.zone,
               state: "armed",
+              ...authority,
             },
           });
         } catch (error) {
@@ -164,7 +178,7 @@ export function createGoalTimers(
             version: BigInt(expectedVersion),
             state: "armed",
           },
-          data: { version: next, dueAt: dueInstant, zone: timer.zone },
+          data: { version: next, dueAt: dueInstant, zone: timer.zone, ...authority },
         });
         if (count !== 1) {
           throw new FollowUpTimerConflictError(
@@ -212,8 +226,10 @@ export function createGoalTimers(
         throw error;
       });
       if (!chat) return "stale";
-      const [goal] = await tx.$queryRaw<Array<{ endsAt: Date | null; ownerId: string }>>`
-        SELECT g."endsAt", g."ownerId" FROM "goals" g
+      const [goal] = await tx.$queryRaw<
+        Array<{ endsAt: Date | null; ownerId: string; grantEpoch: bigint }>
+      >`
+        SELECT g."endsAt", g."ownerId", g."grantEpoch" FROM "goals" g
         JOIN "space_members" m ON m."id" = g."membershipId" AND m."userId" = g."ownerId"
           AND m."spaceId" = g."spaceId"
         JOIN "threads" t ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
@@ -222,19 +238,38 @@ export function createGoalTimers(
         FOR UPDATE OF g`;
       if (!goal) return "stale";
       const [source] = await tx.$queryRaw<
-        Array<{ epoch: bigint; mode: SourceMode; cursorVersion: bigint }>
+        Array<{ epoch: bigint; bindingRef: string; mode: SourceMode; cursorVersion: bigint }>
       >`
-        SELECT "epoch", "mode", "cursorVersion" FROM "goal_sources"
+        SELECT "epoch", "bindingRef", "mode", "cursorVersion" FROM "goal_sources"
         WHERE "goalId" = ${goalId} AND "sourceId" = ${timerId} AND "enabled"
           AND "routineId" IS NULL FOR UPDATE`;
       if (!source) return "stale";
-      const [timer] = await tx.$queryRaw<Array<{ state: string; version: bigint; dueAt: Date }>>`
-        SELECT "state", "version", "dueAt" FROM "goal_timers"
+      const [timer] = await tx.$queryRaw<
+        Array<{
+          state: string;
+          version: bigint;
+          dueAt: Date;
+          sourceEpoch: bigint | null;
+          grantEpoch: bigint | null;
+          bindingRef: string | null;
+          snapshotVersion: bigint | null;
+        }>
+      >`
+        SELECT "state", "version", "dueAt", "sourceEpoch", "grantEpoch", "bindingRef", "snapshotVersion" FROM "goal_timers"
         WHERE "goalId" = ${goalId} AND "timerId" = ${timerId} FOR UPDATE`;
       if (
         timer?.state !== "armed" ||
         timer.version !== BigInt(version) ||
         timer.dueAt.getTime() !== dueAt.getTime()
+      ) {
+        return "stale";
+      }
+
+      if (
+        timer.snapshotVersion !== timer.version ||
+        timer.sourceEpoch !== source.epoch ||
+        timer.grantEpoch !== goal.grantEpoch ||
+        timer.bindingRef !== source.bindingRef
       ) {
         return "stale";
       }

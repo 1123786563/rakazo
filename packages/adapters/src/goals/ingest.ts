@@ -92,6 +92,12 @@ interface PageTarget {
   readonly epoch: string;
 }
 
+/** A server-selected subscription, rechecked under the target's work and goal locks. */
+interface Subscription extends PageTarget {
+  verifyIn(tx: PageTransaction): Promise<void>;
+  storeNewEventsIn?(tx: PageTransaction, events: readonly ReceiptEvent[]): Promise<void>;
+}
+
 /** T1 waits for the locks a page needs; a saturated pool frees a connection before it expires. */
 const PAGE_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
@@ -106,7 +112,7 @@ export function createPageIngest(
   jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancelIn">,
   protection: PageProtection,
   now: () => Date = () => new Date(),
-): { ingest(verifiedPage: VerifiedPage): Promise<IngestResult> } {
+): { ingest(verifiedPage: VerifiedPage, subscription?: Subscription): Promise<IngestResult> } {
   const acceptor = createPageAcceptor(jobs, protection, now);
   const startBatch = createStartBatch(jobs, now);
 
@@ -178,23 +184,28 @@ export function createPageIngest(
   };
 
   return {
-    async ingest(verifiedPage: VerifiedPage): Promise<IngestResult> {
+    async ingest(verifiedPage: VerifiedPage, subscription?: Subscription): Promise<IngestResult> {
       const opened = await withTransactionRetry(() =>
         prisma.$transaction(async (tx: PageTransaction) => {
-          const targets: PageTarget[] = (
-            await runAsSystemInTransaction(tx, "match a source page's targets", () =>
-              tx.goalSource.findMany({
-                where: { sourceId: verifiedPage.sourceId, enabled: true },
-                orderBy: { goalId: "asc" },
-                select: { goalId: true, epoch: true },
-              }),
-            )
-          ).map((row) => ({ goalId: row.goalId, epoch: String(row.epoch) }));
+          const targets: PageTarget[] = subscription
+            ? [subscription]
+            : (
+                await runAsSystemInTransaction(tx, "match a source page's targets", () =>
+                  tx.goalSource.findMany({
+                    where: { sourceId: verifiedPage.sourceId, enabled: true },
+                    orderBy: { goalId: "asc" },
+                    select: { goalId: true, epoch: true },
+                  }),
+                )
+              ).map((row) => ({ goalId: row.goalId, epoch: String(row.epoch) }));
           if (targets.length === 0) throw new PageUnboundError();
           const ids = targets.map((target) => target.goalId);
 
           // Each target's work locks come before the first goal row, in target order.
-          for (const target of targets) await lockGoalForWork(tx, target.goalId);
+          for (const target of targets) {
+            const chat = await lockGoalForWork(tx, target.goalId);
+            if (subscription && !chat) throw new IsolationError();
+          }
 
           // The goal rows follow, in the order acceptPageIn takes them. A sequence number read
           // here is the one the page starts from: no other transaction writes the row until commit.
@@ -206,6 +217,11 @@ export function createPageIngest(
               SELECT "id", "nextSeq" FROM "goals" WHERE "id" = ANY(${ids}::text[])
               ORDER BY "id" FOR UPDATE`,
           );
+          if (subscription) {
+            await runAsSystemInTransaction(tx, "recheck a single subscription", () =>
+              subscription.verifyIn(tx),
+            );
+          }
           const before = new Map(locked.map((row) => [row.id, row.nextSeq]));
 
           const bindings = targets.map((target) => ({
@@ -249,7 +265,7 @@ export function createPageIngest(
             if (!verifiedPage.events.every((event) => event.stream.mode === source.mode)) continue;
             const goal = current.get(target.goalId);
             const previous = before.get(target.goalId);
-            if (!goal || !previous) throw new IsolationError();
+            if (!goal || previous === undefined) throw new IsolationError();
             const generation = String(goal.generation);
             // The receipt is what the target stored, read back here and never what this call did.
             const stored = await storedEventsOf(
@@ -269,6 +285,15 @@ export function createPageIngest(
                 takeover,
               });
               continue;
+            }
+            const storeNewEventsIn = subscription?.storeNewEventsIn;
+            if (storeNewEventsIn) {
+              await runAsSystemInTransaction(tx, "seal newly received quote snapshots", () =>
+                storeNewEventsIn(
+                  tx,
+                  stored.events.filter((event) => event.seq >= previous),
+                ),
+              );
             }
             const started = await startBatch.startBatchIn(tx, {
               goalId: target.goalId,

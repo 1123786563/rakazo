@@ -1,0 +1,30 @@
+{
+  "number": 213,
+  "module": "runtime",
+  "id": "X0213",
+  "lane": "B",
+  "title": "提供已批准目标动作的服务端具名入口",
+  "stage": "G4",
+  "mechanism": "M07",
+  "journey": "J06",
+  "costs": [5, 5, 10, 5, 5],
+  "deps": ["X0191", "D19", "X0205"],
+  "symbol": "exports",
+  "path": "packages/adapters/package.json",
+  "line": 6,
+  "evidence": "approval",
+  "writes": ["=packages/adapters/package.json"],
+  "test": "packages/adapters/src/goals/dispatch-entry.test.ts",
+  "deliver": "通过 @rakazo/adapters/goal-dispatch 直接提供现有服务端 claimActionIn，保留包内其他导出。",
+  "good": "从服务端包子路径解析并加载的 claimActionIn 与 D19 实现是同一函数。",
+  "bad": "删除子路径时服务端解析失败，不能回退包根、测试入口或跨包相对导入。",
+  "contract": "@rakazo/adapters/goal-dispatch → claimActionIn",
+  "input": {
+    "entry": "@rakazo/adapters/goal-dispatch"
+  },
+  "expected": "子路径加载真实 D19 实现，其他入口及授权条件保持原状。",
+  "method": "使用现有 Vitest 离线定向套件验证 Node 子路径解析与同一函数引用。D19 原过审套件负责授权和事务行为。",
+  "mutation": "独立检出移除清单中的目标子路径，定向套件应因无法解析失败。恢复原清单后复跑。",
+  "limit": "清单仅加一行具名子路径，另加定向测试。不改根导出、授权逻辑、外部工具或 D24 已发布依赖。",
+  "existingTest": false
+}
