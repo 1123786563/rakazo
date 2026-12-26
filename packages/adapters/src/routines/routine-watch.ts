@@ -241,7 +241,8 @@ export async function checkRoutineWatch(
       await checkRestockPage(deps.http, watch, routine.id),
       now,
     );
-  const baseline = withWatchBinding(routine.watchState, watchBinding(routine));
+  const binding = watch.kind === "tool" ? watchBinding(routine) : {};
+  const baseline = withWatchBinding(routine.watchState, binding);
   const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
       ? readHttp(deps, watch, routine.id)
@@ -739,7 +740,6 @@ export async function tickRoutineWatch(
   const previous = parseRoutineWatchState(routine.watchState);
   const now = deps.now?.() ?? new Date();
   const attempt: ComputerCheck = {};
-  // Measure the scheduled read separately from claiming or delivering any resulting run.
   function recordCheck(result: string) {
     if (!watch) return;
     const start = now.getTime();

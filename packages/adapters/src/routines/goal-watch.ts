@@ -123,7 +123,13 @@ export async function judgeRoutineWatch(
     if (observeWatch(lastValid, { fault }).kind === "unavailable") throw error;
     throw new Error("A watch fault must be unavailable");
   }
-  const verdict = observeWatch(lastValid, reading);
+  // Older tool readings have a digest but no binding. The successful read has already
+  // resolved, authorized and pinned the route when the watch is scheduled.
+  const baseline =
+    lastValid && !lastValid.installId && !lastValid.routeKey
+      ? { ...lastValid, installId: reading.installId, routeKey: reading.routeKey }
+      : lastValid;
+  const verdict = observeWatch(baseline, reading);
   if (verdict.kind === "unavailable") {
     if (verdict.fault === REBOUND_WATCH_ERROR) throw new RoutineWatchToolFailure(verdict.fault);
     throw new RoutineWatchError(verdict.fault);
