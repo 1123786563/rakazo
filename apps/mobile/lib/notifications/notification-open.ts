@@ -102,6 +102,34 @@ export function notificationResponseRoute(
   return notificationOpenTarget(response.notification.request.content.data);
 }
 
+/** The signed-in session a goal notification tap is checked against; null when signed out. */
+export type GoalNotificationSession = {
+  readonly spaceId: string | null;
+};
+
+/** What a goal notification tap should do: locate the goal, confirm identity first, or ignore it. */
+export type GoalNotificationOpen =
+  | { readonly action: "navigate"; readonly goalId: string; readonly spaceId: string }
+  | { readonly action: "reauthenticate"; readonly goalId: string; readonly spaceId: string }
+  | { readonly action: "ignore" };
+
+/** Reads only the location fields from the untrusted payload; decisions and commands are never acted on. */
+export function openGoalNotification(
+  notification: unknown,
+  currentSession: GoalNotificationSession | null,
+): GoalNotificationOpen {
+  if (!notification || typeof notification !== "object" || Array.isArray(notification)) {
+    return { action: "ignore" };
+  }
+  const record = notification as Record<string, unknown>;
+  if (notificationField(record, "route") !== "goal") return { action: "ignore" };
+  const goalId = notificationField(record, "goalId");
+  const spaceId = notificationField(record, "spaceId") ?? notificationField(record, "space");
+  if (!goalId || !spaceId) return { action: "ignore" };
+  if (currentSession?.spaceId !== spaceId) return { action: "reauthenticate", goalId, spaceId };
+  return { action: "navigate", goalId, spaceId };
+}
+
 export function threadSpaceRequest(
   spaceId: string | string[] | undefined,
   selectedSpaceId: string | null,
