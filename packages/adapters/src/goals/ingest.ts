@@ -12,12 +12,27 @@ import type { PageProtection, PageTransaction, VerifiedPage } from "./fanout.js"
 import { createPageAcceptor, PageUnboundError } from "./fanout.js";
 import { createStartBatch } from "./start-batch.js";
 
-/** What takes a target's work over once the page's transaction has committed. */
+/**
+ * What takes a target's work over once the page's transaction has committed. A gap re-read and
+ * the protection of a running or open batch are two things: when both stand, the batch's takeover
+ * carries the page's gap backup beside it instead of replacing it.
+ */
 export type Takeover =
   /** The run this process woke: its attempt backup covers it. */
-  | { readonly kind: "run"; readonly runId: string; readonly backupKey: string }
+  | {
+      readonly kind: "run";
+      readonly runId: string;
+      readonly backupKey: string;
+      /** Set while events of the page still wait behind a gap. */
+      readonly gap?: { readonly key: string };
+    }
   /** A batch of the goal is open and holds the continuation. */
-  | { readonly kind: "open_batch"; readonly runId: string }
+  | {
+      readonly kind: "open_batch";
+      readonly runId: string;
+      /** Set while events of the page still wait behind a gap. */
+      readonly gap?: { readonly key: string };
+    }
   /** An event of the page waits behind a gap: the page's backup re-reads the source. */
   | { readonly kind: "page_backup"; readonly key: string }
   /** Nothing is to wake: the goal waits or is stopped, or its Space takes no work. */
@@ -106,24 +121,36 @@ export function createPageIngest(
     return open?.runId ? { kind: "open_batch", runId: open.runId } : { kind: "none" };
   };
 
+  const pageKeyOf = (goalId: string, generation: string) => ({
+    key: goalJobKey({ stage: protection.stage, workId: goalId, generation }).key,
+  });
+  /** The page's own backup for a gap, as it stands beside the protection of a batch. */
+  const pageGapOf = (goalId: string, generation: string, gapped: boolean) =>
+    gapped ? { gap: pageKeyOf(goalId, generation) } : {};
+
   /** What takes a target's work over once its batch could not be opened. */
   const takeoverOf = async (
     tx: PageTransaction,
     goalId: string,
     reason: NoWorkReason,
     generation: string,
+    gapped: boolean,
   ): Promise<Takeover> => {
-    if (reason === "batch_open") return openBatchOf(tx, goalId);
-    if (reason === "nothing_ready") {
-      return {
-        kind: "page_backup",
-        key: goalJobKey({ stage: protection.stage, workId: goalId, generation }).key,
-      };
+    if (reason === "batch_open") {
+      const open = await openBatchOf(tx, goalId);
+      return open.kind === "open_batch"
+        ? { ...open, ...pageGapOf(goalId, generation, gapped) }
+        : open;
     }
+    if (reason === "nothing_ready")
+      return { kind: "page_backup", ...pageKeyOf(goalId, generation) };
     return { kind: "none" };
   };
 
-  /** What takes a replayed target's work over: its open batch, or the page's backup for a gap. */
+  /**
+   * What takes a replayed target's work over: its open batch with the page's gap backup beside
+   * it, or the page's gap backup alone. A replay wakes nothing.
+   */
   const replayTakeoverOf = async (
     tx: PageTransaction,
     goalId: string,
@@ -131,8 +158,8 @@ export function createPageIngest(
     gapped: boolean,
   ): Promise<Takeover> => {
     const open = await openBatchOf(tx, goalId);
-    if (open.kind !== "none") return open;
-    return gapped ? takeoverOf(tx, goalId, "nothing_ready", generation) : { kind: "none" };
+    if (open.kind === "open_batch") return { ...open, ...pageGapOf(goalId, generation, gapped) };
+    return gapped ? { kind: "page_backup", ...pageKeyOf(goalId, generation) } : { kind: "none" };
   };
 
   /**
@@ -251,8 +278,8 @@ export function createPageIngest(
             receipts.push({ goalId: target.goalId, epoch: target.epoch, events: stored.events });
             if (goal.nextSeq === previous) {
               // A redelivery stored nothing for this target. No batch is opened and nothing is
-              // woken; an open batch, or the page's backup for events still behind a gap, is the
-              // takeover that can be verified.
+              // woken; an open batch keeps its takeover, with the page's own backup beside it
+              // while events of the page still wait behind a gap.
               const takeover = await replayTakeoverOf(tx, target.goalId, generation, stored.gapped);
               outcomes.push({
                 goalId: target.goalId,
@@ -271,14 +298,25 @@ export function createPageIngest(
               outcomes.push({
                 goalId: target.goalId,
                 disposition: started.reason,
-                takeover: await takeoverOf(tx, target.goalId, started.reason, generation),
+                takeover: await takeoverOf(
+                  tx,
+                  target.goalId,
+                  started.reason,
+                  generation,
+                  stored.gapped,
+                ),
               });
               continue;
             }
             outcomes.push({
               goalId: target.goalId,
               disposition: "started",
-              takeover: { kind: "run", runId: started.runId, backupKey: started.backupKey },
+              takeover: {
+                kind: "run",
+                runId: started.runId,
+                backupKey: started.backupKey,
+                ...pageGapOf(target.goalId, generation, stored.gapped),
+              },
             });
             wakeups.push(started.runId);
           }
