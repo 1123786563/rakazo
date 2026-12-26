@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { MessageBlock } from "@rakazo/contracts";
+import { redactSensitiveText } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrapUserSpace } from "../account/bootstrap-user.js";
 import { botThreadPreviews } from "../bots/bot-previews.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { runAsSystem } from "../database/row-security.js";
+import { runAsSystem, runAsTenant } from "../database/row-security.js";
 import type { ContentExportRecord } from "../history/content-export.js";
 import { exportContent } from "../history/content-export.js";
 import { createChatHistoryPruner } from "../history/history-retention.js";
@@ -14,8 +15,14 @@ import { codeModeRecorder, readCodeModeActivity } from "../threads/code-mode.js"
 import { appendEventInTransaction } from "../threads/events.js";
 import { createThreadMessage, createThreadMessageInTransaction } from "../threads/messages.js";
 import { claimSteering } from "../threads/thread-steering.js";
-import { ContentDecryptionError } from "./content-crypto.js";
-import { contentEncryptionOf, measureContentRead } from "./content-encryption.js";
+import { ContentDecryptionError, ciphertextKeyId } from "./content-crypto.js";
+import type { GoalContentSpace } from "./content-encryption.js";
+import {
+  contentEncryptionOf,
+  measureContentRead,
+  openGoalContent,
+  protectGoalContent,
+} from "./content-encryption.js";
 import { LocalKeyProvider, masterKeysFromEnv } from "./content-keys.js";
 import {
   contentEncryptionStatus,
@@ -952,6 +959,250 @@ describePostgres("content encryption (PostgreSQL)", () => {
       expect(
         (await prisma.thread.findUnique({ where: { id: threadId } }))?.historyCompactionSummary,
       ).toBe("They discussed the wombat budget");
+    }));
+
+  // A goal row binds its owner's member instance and private chat anchor in the Space.
+  const goalOwnerIn = async (space: string, key: string) => {
+    const createdAt = new Date();
+    await prisma.member.upsert({
+      where: { organizationId_userId: { organizationId, userId } },
+      create: { id: `enc-member-${suffix}`, organizationId, userId, role: "owner", createdAt },
+      update: {},
+    });
+    const membership = await prisma.spaceMember.upsert({
+      where: { spaceId_userId: { spaceId: space, userId } },
+      create: {
+        id: `enc-membership-${key}-${suffix}`,
+        organizationId,
+        spaceId: space,
+        userId,
+        role: "owner",
+        createdAt,
+      },
+      update: {},
+    });
+    const bot = await prisma.bot.create({
+      data: {
+        id: `enc-goal-bot-${key}-${suffix}`,
+        spaceId: space,
+        userId,
+        name: "Planner",
+        color: "ink",
+      },
+    });
+    const chat = await prisma.thread.create({
+      data: {
+        id: `enc-goal-chat-${key}-${suffix}`,
+        spaceId: space,
+        userId,
+        memberBotId: bot.id,
+        memberUserId: userId,
+      },
+    });
+    return { membershipId: membership.id, botId: bot.id, threadId: chat.id };
+  };
+  const goalSpace = (db: PrismaClient, spaceId: string, ownerId = userId): GoalContentSpace => ({
+    spaceId,
+    ownerId,
+    encryption: contentEncryptionOf(db)!,
+  });
+
+  it("seals a goal's instruction for its Space and owner, and opens it only on the owner's read", () =>
+    runAsSystem("test fixture", async () => {
+      const chat = await goalOwnerIn(spaceId, "own");
+      const marker = "fixture-private-174";
+      const sealed = await protectGoalContent(goalSpace(prisma, spaceId), marker);
+      expect(sealed).toMatch(/^rkz1:/);
+      expect(sealed).not.toContain(marker);
+      const goal = await prisma.goal.create({
+        data: {
+          id: `enc-goal-own-${suffix}`,
+          spaceId,
+          ownerId: userId,
+          ...chat,
+          creationKey: `goal-${suffix}`,
+          creationHash: `hash-${suffix}`,
+          instructionRef: sealed,
+          policyRef: "policy-1",
+        },
+      });
+      const stored = (
+        await raw.query(`SELECT row_to_json(g)::text AS row FROM goals g WHERE id = $1`, [goal.id])
+      ).rows[0].row as string;
+      expect(stored).toContain(sealed);
+      expect(stored).not.toContain(marker);
+
+      // The owner's own read through row-level security on a second connection restores it.
+      const fresh = client();
+      const own = await runAsTenant({ spaceId, userId }, () =>
+        fresh.prisma.goal.findUniqueOrThrow({
+          where: { id: goal.id },
+          select: { instructionRef: true },
+        }),
+      );
+      expect(await openGoalContent(goalSpace(fresh.prisma, spaceId), own.instructionRef)).toBe(
+        marker,
+      );
+
+      // Another member of the Space cannot read the row that holds it.
+      const readerId = `enc-goal-reader-${suffix}`;
+      await prisma.user.create({
+        data: {
+          id: readerId,
+          name: "Reader",
+          email: `${readerId}@rakazo.test`,
+          emailVerified: false,
+        },
+      });
+      await prisma.member.create({
+        data: {
+          id: `enc-member-reader-${suffix}`,
+          organizationId,
+          userId: readerId,
+          role: "member",
+          createdAt: new Date(),
+        },
+      });
+      await prisma.spaceMember.create({
+        data: {
+          id: `enc-membership-reader-${suffix}`,
+          organizationId,
+          spaceId,
+          userId: readerId,
+          role: "member",
+          createdAt: new Date(),
+        },
+      });
+      expect(
+        await runAsTenant({ spaceId, userId: readerId }, () =>
+          fresh.prisma.goal.count({ where: { id: goal.id } }),
+        ),
+      ).toBe(0);
+    }));
+
+  it("refuses a goal instruction moved to another Space, another owner, a wrong key or plaintext", () =>
+    runAsSystem("test fixture", async () => {
+      const otherSpace = `enc-goal-other-${suffix}`;
+      await prisma.space.create({ data: { id: otherSpace, organizationId, name: "Other" } });
+      await goalOwnerIn(spaceId, "kept");
+      const movedChat = await goalOwnerIn(otherSpace, "moved");
+      const marker = "fixture-private-174";
+      const sealed = await protectGoalContent(goalSpace(prisma, spaceId), marker);
+      // The ciphertext as it stands, in a goal record of another Space.
+      const moved = await prisma.goal.create({
+        data: {
+          id: `enc-goal-moved-${suffix}`,
+          spaceId: otherSpace,
+          ownerId: userId,
+          ...movedChat,
+          creationKey: `goal-moved-${suffix}`,
+          creationHash: `hash-moved-${suffix}`,
+          instructionRef: sealed,
+          policyRef: "policy-1",
+        },
+      });
+      const read = await prisma.goal.findUniqueOrThrow({
+        where: { id: moved.id },
+        select: { instructionRef: true },
+      });
+      expect(read.instructionRef).toBe(sealed);
+      const refusal = await openGoalContent(
+        goalSpace(prisma, otherSpace),
+        read.instructionRef,
+      ).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(refusal).toBeInstanceOf(ContentDecryptionError);
+      // The refusal a log collects carries no marker.
+      const logged = redactSensitiveText(
+        `${(refusal as Error).name}: ${(refusal as Error).message}\n${(refusal as Error).stack}`,
+      );
+      expect(logged).not.toContain(marker);
+
+      // Same Space, another owner: same key, different bound owner.
+      await expect(
+        openGoalContent(goalSpace(prisma, spaceId, `enc-other-owner-${suffix}`), sealed),
+      ).rejects.toBeInstanceOf(ContentDecryptionError);
+      // A ciphertext sealed by the other Space names its key, which this Space refuses.
+      const sealedElsewhere = await protectGoalContent(goalSpace(prisma, otherSpace), marker);
+      await expect(
+        openGoalContent(goalSpace(prisma, spaceId), sealedElsewhere),
+      ).rejects.toBeInstanceOf(ContentDecryptionError);
+      // A damaged ciphertext is refused, not returned as it stands.
+      const damaged = `${sealed.slice(0, -8)}${sealed.at(-8) === "A" ? "B" : "A"}${sealed.slice(-7)}`;
+      await expect(openGoalContent(goalSpace(prisma, spaceId), damaged)).rejects.toBeInstanceOf(
+        ContentDecryptionError,
+      );
+      // Plaintext in the column never passes for an opened instruction.
+      await expect(openGoalContent(goalSpace(prisma, spaceId), marker)).rejects.toBeInstanceOf(
+        ContentDecryptionError,
+      );
+    }));
+
+  it("keeps a sealed goal instruction only when its transaction commits", () =>
+    runAsSystem("test fixture", async () => {
+      const chat = await goalOwnerIn(spaceId, "tx");
+      const marker = "fixture-private-174";
+      const sealed = await protectGoalContent(goalSpace(prisma, spaceId), marker);
+      const goal = (id: string) => ({
+        id,
+        spaceId,
+        ownerId: userId,
+        ...chat,
+        creationKey: `goal-${id}`,
+        creationHash: `hash-${id}`,
+        instructionRef: sealed,
+        policyRef: "policy-1",
+      });
+      const rolledBack = `enc-goal-rolled-back-${suffix}`;
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await tx.goal.create({ data: goal(rolledBack) });
+          throw new Error("goal rolled back");
+        }),
+      ).rejects.toThrow("goal rolled back");
+      expect(await prisma.goal.count({ where: { id: rolledBack } })).toBe(0);
+
+      const committed = `enc-goal-committed-${suffix}`;
+      await prisma.$transaction(async (tx) => {
+        await tx.goal.create({ data: goal(committed) });
+      });
+      const fresh = client();
+      const row = await fresh.prisma.goal.findUniqueOrThrow({
+        where: { id: committed },
+        select: { instructionRef: true },
+      });
+      expect(await openGoalContent(goalSpace(fresh.prisma, spaceId), row.instructionRef)).toBe(
+        marker,
+      );
+    }));
+
+  it("opens a goal instruction sealed before the Space's key rotated, and the rewrapped one", () =>
+    runAsSystem("test fixture", async () => {
+      const rotated = `enc-goal-rotated-${suffix}`;
+      await prisma.space.create({ data: { id: rotated, organizationId, name: "Rotated" } });
+      const marker = "fixture-private-174";
+      const space = goalSpace(prisma, rotated);
+      const before = await protectGoalContent(space, marker);
+      const rotatedKey = await space.encryption.ring.rotate(rotated);
+      const after = await protectGoalContent(space, marker);
+      expect(after).not.toBe(before);
+      expect(ciphertextKeyId(after)).not.toBe(ciphertextKeyId(before));
+      expect(rotatedKey.version).toBeGreaterThan(1);
+      expect(await openGoalContent(space, before)).toBe(marker);
+      expect(await openGoalContent(space, after)).toBe(marker);
+    }));
+
+  it("refuses to seal goal content while content encryption is off, and still opens sealed values", () =>
+    runAsSystem("test fixture", async () => {
+      const marker = "fixture-private-174";
+      const sealed = await protectGoalContent(goalSpace(prisma, spaceId), marker);
+      const off = client([masterB, masterA], { encryptContent: false });
+      await expect(protectGoalContent(goalSpace(off.prisma, spaceId), marker)).rejects.toThrow(
+        /content encryption is off/,
+      );
+      expect(await openGoalContent(goalSpace(off.prisma, spaceId), sealed)).toBe(marker);
     }));
 
   it("creates a thread and its first message in one transaction", () =>

@@ -37,13 +37,29 @@ export function handoff({ plan, state, members }, actor) {
     if (action === "implement" && row.owner !== actor) continue;
     const slice = row.preparing ? activePreparation(plan, card, row) : undefined;
     const stale = row.preparing && !slice;
+    const implement = action === "implement" && !stale;
+    const review = action === "dispatch-review" && row.owner === actor && !stale;
     items.push({
       id: card.id,
       number: taskName(card),
-      ...(action === "implement" && !stale
+      ...(implement || review
+        ? {
+            delegate: {
+              mode: "async",
+              target: {
+                providerInstanceId: "codex",
+                driverKind: "codex",
+                model: "gpt-6.2-sol",
+                options: { reasoningEffort: "low", serviceTier: "priority" },
+              },
+              ...(review ? { role: "review" } : {}),
+            },
+          }
+        : {}),
+      ...(implement
         ? {
             swarm: {
-              skill: "$swarm",
+              parallelism: "max",
               files: slice?.files ?? card.files,
               ...(slice ? { scope: slice.scope } : {}),
               inputs: row.inputs,
@@ -135,7 +151,7 @@ export function restartProgram() {
   );
 }
 
-// Register before reading. A commit between the caller's snapshot and this watch is visible immediately.
+// Include changes made while the OS is still activating the directory watches.
 export async function waitForChange(location, read, token, seconds, planDir = dir, outdated) {
   assert(
     /^[a-f0-9]{64}$/.test(token) &&
@@ -156,14 +172,15 @@ export async function waitForChange(location, read, token, seconds, planDir = di
           reject(error);
         }
       };
+      const scheduleRefresh = () => {
+        flush ??= setTimeout(() => {
+          flush = undefined;
+          refresh();
+        }, 30);
+      };
       const listen = (folder, relevant) => {
         const watcher = watch(folder, (_, entry) => {
-          if (entry && !relevant(entry)) return;
-          if (!flush)
-            flush = setTimeout(() => {
-              flush = undefined;
-              refresh();
-            }, 30);
+          if (!entry || relevant(entry)) scheduleRefresh();
         });
         watchers.push(watcher);
         watcher.on("error", reject);
@@ -175,7 +192,7 @@ export async function waitForChange(location, read, token, seconds, planDir = di
       );
       listen(join(planDir, "specs"), (name) => name.endsWith(".json"));
       if (seconds !== undefined) timer = setTimeout(() => refresh(true), seconds * 1000);
-      refresh();
+      scheduleRefresh();
     });
   } finally {
     for (const watcher of watchers) watcher.close();

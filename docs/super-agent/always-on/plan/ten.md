@@ -6,53 +6,53 @@
 
 按人员查建议分工。卡号链接到原任务书。实时运行以 `board.mjs team` 和 `handoff` 为准。已领取、退回和审核中的记录保留原责任人。增补卡自动进入实时队列。
 
-| 开发者 | 可领组 | 张数 | 预计分钟 | 任务清单 |
-| --- | --- | --- | --- | --- |
-| [A](agents/A.md) | A | 17 | 1850 | [按批次查看](#a) |
-| [B](agents/B.md) | B | 17 | 1830 | [按批次查看](#b) |
-| [C](agents/C.md) | C | 17 | 1840 | [按批次查看](#c) |
-| [D](agents/D.md) | D | 18 | 1915 | [按批次查看](#d) |
-| [E](agents/E.md) | E | 17 | 1765 | [按批次查看](#e) |
-| [F](agents/F.md) | C、E | 18 | 1895 | [按批次查看](#f) |
-| [G](agents/G.md) | A、C | 17 | 1885 | [按批次查看](#g) |
-| [H](agents/H.md) | D、E | 20 | 2135 | [按批次查看](#h) |
-| [I](agents/I.md) | B、D | 17 | 1820 | [按批次查看](#i) |
-| [J](agents/J.md) | A、B | 17 | 1835 | [按批次查看](#j) |
+| 开发者           | 可领组 | 张数 | 预计分钟 | 任务清单         |
+| ---------------- | ------ | ---- | -------- | ---------------- |
+| [A](agents/A.md) | A      | 17   | 1850     | [按批次查看](#a) |
+| [B](agents/B.md) | B      | 17   | 1830     | [按批次查看](#b) |
+| [C](agents/C.md) | C      | 17   | 1835     | [按批次查看](#c) |
+| [D](agents/D.md) | D      | 18   | 1920     | [按批次查看](#d) |
+| [E](agents/E.md) | E      | 18   | 1875     | [按批次查看](#e) |
+| [F](agents/F.md) | C、E   | 18   | 1920     | [按批次查看](#f) |
+| [G](agents/G.md) | A、C   | 16   | 1765     | [按批次查看](#g) |
+| [H](agents/H.md) | D、E   | 19   | 2010     | [按批次查看](#h) |
+| [I](agents/I.md) | B、D   | 18   | 1930     | [按批次查看](#i) |
+| [J](agents/J.md) | A、B   | 17   | 1835     | [按批次查看](#j) |
 
 ## 同批可并行的卡
 
 空位表示当批无可分配的新卡。审核由每位作者另派空白上下文。真实进度按每张卡的依赖解锁，无需整批等待。
 
-| 批次 | A | B | C | D | E | F | G | H | I | J |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | [A01](../08-tasks/backend/TASK-0001.md) | [B01](../08-tasks/sync/TASK-0002.md) | [C01](../08-tasks/backend/TASK-0003.md) | [D01](../08-tasks/backend/TASK-0004.md) | [E01](../08-tasks/sync/TASK-0005.md) | · | · | · | · | · |
-| 2 | [A02](../08-tasks/database/TASK-0008.md) | [B04](../08-tasks/sync/TASK-0017.md) | [C03](../08-tasks/runtime/TASK-0007.md) | [D13](../08-tasks/backend/TASK-0009.md) | [E02](../08-tasks/backend/TASK-0010.md) | [C05](../08-tasks/recovery/TASK-0018.md) | [C08](../08-tasks/runtime/TASK-0013.md) | [D06](../08-tasks/backend/TASK-0014.md) | [B02](../08-tasks/sync/TASK-0006.md) | [B03](../08-tasks/sync/TASK-0012.md) |
-| 3 | · | · | [C07](../08-tasks/backend/TASK-0037.md) | [D02](../08-tasks/runtime/TASK-0019.md) | [E03](../08-tasks/backend/TASK-0015.md) | [C02](../08-tasks/runtime/TASK-0023.md) | [A03](../08-tasks/database/TASK-0011.md) | [D23](../08-tasks/backend/TASK-0029.md) | [B06](../08-tasks/recovery/TASK-0022.md) | [B19](../08-tasks/backend/TASK-0036.md) |
-| 4 | [A04](../08-tasks/database/TASK-0016.md) | [B07](../08-tasks/recovery/TASK-0027.md) | [C06](../08-tasks/backend/TASK-0033.md) | [D03](../08-tasks/runtime/TASK-0024.md) | [E25](../08-tasks/sync/TASK-0041.md) | [C04](../08-tasks/runtime/TASK-0028.md) | [A17](../08-tasks/database/TASK-0055.md) | [E04](../08-tasks/backend/TASK-0020.md) | [B21](../08-tasks/backend/TASK-0040.md) | [A15](../08-tasks/database/TASK-0039.md) |
-| 5 | [A16](../08-tasks/database/TASK-0050.md) | [B29](../08-tasks/integration/TASK-0066.md) | · | [D05](../08-tasks/runtime/TASK-0044.md) | [E30](../08-tasks/frontend/TASK-0069.md) | [E32](../08-tasks/backend/TASK-0064.md) | · | [E05](../08-tasks/backend/TASK-0025.md) | [B08](../08-tasks/recovery/TASK-0032.md) | [A05](../08-tasks/database/TASK-0021.md) |
-| 6 | · | [B05](../08-tasks/database/TASK-0043.md) | · | · | · | [E07](../08-tasks/sync/TASK-0030.md) | [A06](../08-tasks/database/TASK-0026.md) | [E06](../08-tasks/backend/TASK-0034.md) | · | · |
-| 7 | [A18](../08-tasks/database/TASK-0065.md) | · | · | · | [E08](../08-tasks/sync/TASK-0045.md) | [E14](../08-tasks/sync/TASK-0038.md) | · | · | [B13](../08-tasks/recovery/TASK-0061.md) | [A07](../08-tasks/database/TASK-0031.md) |
-| 8 | [A19](../08-tasks/backend/TASK-0087.md) | · | · | · | [E10](../08-tasks/backend/TASK-0073.md) | · | [A08](../08-tasks/database/TASK-0035.md) | [E09](../08-tasks/sync/TASK-0049.md) | · | [A22](../08-tasks/backend/TASK-0074.md) |
-| 9 | [A21](../08-tasks/backend/TASK-0097.md) | [B09](../08-tasks/database/TASK-0047.md) | · | · | · | [E15](../08-tasks/sync/TASK-0054.md) | [A09](../08-tasks/database/TASK-0042.md) | [E16](../08-tasks/sync/TASK-0059.md) | · | [A20](../08-tasks/backend/TASK-0093.md) |
-| 10 | · | · | [C10](../08-tasks/recovery/TASK-0048.md) | · | [E11](../08-tasks/backend/TASK-0105.md) | [E28](../08-tasks/sync/TASK-0077.md) | [A10](../08-tasks/database/TASK-0046.md) | [E29](../08-tasks/sync/TASK-0081.md) | [B10](../08-tasks/database/TASK-0051.md) | · |
-| 11 | [A11](../08-tasks/database/TASK-0060.md) | [B11](../08-tasks/sync/TASK-0056.md) | [C09](../08-tasks/database/TASK-0057.md) | [D14](../08-tasks/database/TASK-0053.md) | · | · | [C23](../08-tasks/database/TASK-0052.md) | · | · | [A23](../08-tasks/backend/TASK-0082.md) |
-| 12 | · | · | [C11](../08-tasks/recovery/TASK-0062.md) | [D15](../08-tasks/backend/TASK-0058.md) | · | · | · | [D07](../08-tasks/database/TASK-0080.md) | [D17](../08-tasks/runtime/TASK-0063.md) | [A12](../08-tasks/database/TASK-0070.md) |
-| 13 | [A13](../08-tasks/database/TASK-0078.md) | · | [C13](../08-tasks/recovery/TASK-0067.md) | [D16](../08-tasks/database/TASK-0068.md) | · | [C12](../08-tasks/runtime/TASK-0103.md) | · | [D08](../08-tasks/database/TASK-0089.md) | [D18](../08-tasks/runtime/TASK-0072.md) | · |
-| 14 | [A14](../08-tasks/integration/TASK-0111.md) | [B15](../08-tasks/sync/TASK-0112.md) | [C14](../08-tasks/recovery/TASK-0071.md) | [D19](../08-tasks/runtime/TASK-0076.md) | [E19](../08-tasks/sync/TASK-0086.md) | [C15](../08-tasks/recovery/TASK-0075.md) | [A24](../08-tasks/backend/TASK-0090.md) | [D09](../08-tasks/database/TASK-0096.md) | [B20](../08-tasks/database/TASK-0083.md) | [B14](../08-tasks/recovery/TASK-0107.md) |
-| 15 | [A25](../08-tasks/backend/TASK-0101.md) | [B16](../08-tasks/sync/TASK-0146.md) | [C16](../08-tasks/runtime/TASK-0079.md) | [D20](../08-tasks/runtime/TASK-0085.md) | · | [C24](../08-tasks/runtime/TASK-0095.md) | [C17](../08-tasks/recovery/TASK-0084.md) | [D24](../08-tasks/backend/TASK-0129.md) | [D10](../08-tasks/database/TASK-0104.md) | [A29](../08-tasks/recovery/TASK-0126.md) |
-| 16 | [A30](../08-tasks/backend/TASK-0131.md) | [B17](../08-tasks/sync/TASK-0150.md) | [C29](../08-tasks/recovery/TASK-0118.md) | [D21](../08-tasks/recovery/TASK-0092.md) | · | [C25](../08-tasks/database/TASK-0099.md) | [C18](../08-tasks/runtime/TASK-0088.md) | [D25](../08-tasks/database/TASK-0119.md) | [B18](../08-tasks/recovery/TASK-0117.md) | [A26](../08-tasks/backend/TASK-0106.md) |
-| 17 | [A28](../08-tasks/backend/TASK-0141.md) | · | [C19](../08-tasks/database/TASK-0091.md) | [D22](../08-tasks/recovery/TASK-0100.md) | [E12](../08-tasks/backend/TASK-0110.md) | [C30](../08-tasks/recovery/TASK-0133.md) | [C26](../08-tasks/database/TASK-0108.md) | [D11](../08-tasks/runtime/TASK-0114.md) | [D04](../08-tasks/runtime/TASK-0109.md) | [A27](../08-tasks/integration/TASK-0116.md) |
-| 18 | · | [B22](../08-tasks/runtime/TASK-0094.md) | [C27](../08-tasks/recovery/TASK-0113.md) | [D12](../08-tasks/runtime/TASK-0124.md) | [E13](../08-tasks/backend/TASK-0115.md) | [C31](../08-tasks/frontend/TASK-0147.md) | [C20](../08-tasks/recovery/TASK-0123.md) | [D27](../08-tasks/integration/TASK-0139.md) | [D26](../08-tasks/recovery/TASK-0134.md) | [B12](../08-tasks/sync/TASK-0166.md) |
-| 19 | [A32](../08-tasks/backend/TASK-0121.md) | [B23](../08-tasks/runtime/TASK-0098.md) | [C28](../08-tasks/recovery/TASK-0128.md) | · | [E21](../08-tasks/frontend/TASK-0120.md) | [E22](../08-tasks/frontend/TASK-0125.md) | [C21](../08-tasks/runtime/TASK-0143.md) | [E20](../08-tasks/backend/TASK-0130.md) | · | · |
-| 20 | · | [B24](../08-tasks/sync/TASK-0102.md) | [C32](../08-tasks/runtime/TASK-0138.md) | · | [E26](../08-tasks/frontend/TASK-0135.md) | [E27](../08-tasks/frontend/TASK-0140.md) | [C22](../08-tasks/recovery/TASK-0151.md) | [E17](../08-tasks/backend/TASK-0145.md) | [B26](../08-tasks/runtime/TASK-0132.md) | [B27](../08-tasks/sync/TASK-0137.md) |
-| 21 | [A31](../08-tasks/frontend/TASK-0136.md) | [B25](../08-tasks/recovery/TASK-0122.md) | · | [D32](../08-tasks/runtime/TASK-0144.md) | · | · | · | [D30](../08-tasks/recovery/TASK-0160.md) | [B31](../08-tasks/frontend/TASK-0142.md) | [B32](../08-tasks/sync/TASK-0158.md) |
-| 22 | [A33](../08-tasks/integration/TASK-0170.md) | [B28](../08-tasks/database/TASK-0127.md) | [C33](../08-tasks/integration/TASK-0155.md) | [D29](../08-tasks/runtime/TASK-0148.md) | [E23](../08-tasks/frontend/TASK-0153.md) | [E24](../08-tasks/frontend/TASK-0157.md) | · | [D28](../08-tasks/integration/TASK-0152.md) | [B30](../08-tasks/runtime/TASK-0154.md) | [B33](../08-tasks/integration/TASK-0171.md) |
-| 23 | · | · | · | [D33](../08-tasks/integration/TASK-0164.md) | [E18](../08-tasks/backend/TASK-0149.md) | [E33](../08-tasks/integration/TASK-0165.md) | [C35](../08-tasks/integration/TASK-0159.md) | [E34](../08-tasks/integration/TASK-0169.md) | · | · |
-| 24 | · | · | · | [D31](../08-tasks/frontend/TASK-0156.md) | [E31](../08-tasks/frontend/TASK-0161.md) | · | · | · | [D34](../08-tasks/integration/TASK-0168.md) | · |
-| 25 | [A34](../08-tasks/integration/TASK-0162.md) | [B34](../08-tasks/integration/TASK-0163.md) | · | · | · | · | · | · | · | · |
-| 26 | · | [B35](../08-tasks/integration/TASK-0174.md) | [C34](../08-tasks/integration/TASK-0167.md) | [D35](../08-tasks/integration/TASK-0172.md) | · | · | · | · | · | · |
-| 27 | · | · | · | · | · | · | [A35](../08-tasks/integration/TASK-0173.md) | · | · | · |
-| 28 | · | · | · | · | [E35](../08-tasks/integration/TASK-0175.md) | · | · | · | · | · |
+| 批次 | A                                           | B                                           | C                                           | D                                           | E                                           | F                                           | G                                           | H                                           | I                                           | J                                           |
+| ---- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
+| 1    | [A01](../08-tasks/backend/TASK-0001.md)     | [B01](../08-tasks/sync/TASK-0002.md)        | [C01](../08-tasks/backend/TASK-0003.md)     | [D01](../08-tasks/backend/TASK-0004.md)     | [E01](../08-tasks/sync/TASK-0005.md)        | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           |
+| 2    | [A02](../08-tasks/database/TASK-0008.md)    | [B04](../08-tasks/sync/TASK-0017.md)        | [C03](../08-tasks/runtime/TASK-0007.md)     | [D13](../08-tasks/backend/TASK-0009.md)     | [E02](../08-tasks/backend/TASK-0010.md)     | [C05](../08-tasks/recovery/TASK-0018.md)    | [C08](../08-tasks/runtime/TASK-0013.md)     | [D06](../08-tasks/backend/TASK-0014.md)     | [B02](../08-tasks/sync/TASK-0006.md)        | [B03](../08-tasks/sync/TASK-0012.md)        |
+| 3    | ·                                           | ·                                           | [C07](../08-tasks/backend/TASK-0037.md)     | [D02](../08-tasks/runtime/TASK-0019.md)     | [E03](../08-tasks/backend/TASK-0015.md)     | [C02](../08-tasks/runtime/TASK-0023.md)     | [A03](../08-tasks/database/TASK-0011.md)    | [D23](../08-tasks/backend/TASK-0029.md)     | [B06](../08-tasks/recovery/TASK-0022.md)    | [B19](../08-tasks/backend/TASK-0036.md)     |
+| 4    | [A04](../08-tasks/database/TASK-0016.md)    | [B07](../08-tasks/recovery/TASK-0027.md)    | [C06](../08-tasks/backend/TASK-0033.md)     | [D03](../08-tasks/runtime/TASK-0024.md)     | [E25](../08-tasks/sync/TASK-0041.md)        | [C04](../08-tasks/runtime/TASK-0028.md)     | [A17](../08-tasks/database/TASK-0055.md)    | [E04](../08-tasks/backend/TASK-0020.md)     | [B21](../08-tasks/backend/TASK-0040.md)     | [A15](../08-tasks/database/TASK-0039.md)    |
+| 5    | [A16](../08-tasks/database/TASK-0050.md)    | [B29](../08-tasks/integration/TASK-0066.md) | ·                                           | [D05](../08-tasks/runtime/TASK-0044.md)     | [E30](../08-tasks/frontend/TASK-0069.md)    | [E32](../08-tasks/backend/TASK-0064.md)     | ·                                           | [E05](../08-tasks/backend/TASK-0025.md)     | [B08](../08-tasks/recovery/TASK-0032.md)    | [A05](../08-tasks/database/TASK-0021.md)    |
+| 6    | ·                                           | [B05](../08-tasks/database/TASK-0043.md)    | ·                                           | ·                                           | ·                                           | [E07](../08-tasks/sync/TASK-0030.md)        | [A06](../08-tasks/database/TASK-0026.md)    | [E06](../08-tasks/backend/TASK-0034.md)     | ·                                           | ·                                           |
+| 7    | [A18](../08-tasks/database/TASK-0065.md)    | ·                                           | ·                                           | ·                                           | [E08](../08-tasks/sync/TASK-0045.md)        | [E14](../08-tasks/sync/TASK-0038.md)        | ·                                           | ·                                           | [B13](../08-tasks/recovery/TASK-0061.md)    | [A07](../08-tasks/database/TASK-0031.md)    |
+| 8    | [A19](../08-tasks/backend/TASK-0087.md)     | ·                                           | ·                                           | ·                                           | [E10](../08-tasks/backend/TASK-0073.md)     | ·                                           | [A08](../08-tasks/database/TASK-0035.md)    | [E09](../08-tasks/sync/TASK-0049.md)        | ·                                           | [A22](../08-tasks/backend/TASK-0074.md)     |
+| 9    | [A21](../08-tasks/backend/TASK-0097.md)     | [B09](../08-tasks/database/TASK-0047.md)    | ·                                           | ·                                           | ·                                           | [E15](../08-tasks/sync/TASK-0054.md)        | [A09](../08-tasks/database/TASK-0042.md)    | [E16](../08-tasks/sync/TASK-0059.md)        | ·                                           | [A20](../08-tasks/backend/TASK-0093.md)     |
+| 10   | ·                                           | ·                                           | [C10](../08-tasks/recovery/TASK-0048.md)    | ·                                           | [E11](../08-tasks/backend/TASK-0105.md)     | [E28](../08-tasks/sync/TASK-0077.md)        | [A10](../08-tasks/database/TASK-0046.md)    | [E29](../08-tasks/sync/TASK-0081.md)        | [B10](../08-tasks/database/TASK-0051.md)    | ·                                           |
+| 11   | [A11](../08-tasks/database/TASK-0060.md)    | [B11](../08-tasks/sync/TASK-0056.md)        | [C09](../08-tasks/database/TASK-0057.md)    | [D14](../08-tasks/database/TASK-0053.md)    | ·                                           | ·                                           | [C23](../08-tasks/database/TASK-0052.md)    | ·                                           | ·                                           | [A23](../08-tasks/backend/TASK-0082.md)     |
+| 12   | ·                                           | ·                                           | [C11](../08-tasks/recovery/TASK-0062.md)    | [D15](../08-tasks/backend/TASK-0058.md)     | ·                                           | ·                                           | ·                                           | [D07](../08-tasks/database/TASK-0080.md)    | [D17](../08-tasks/runtime/TASK-0063.md)     | [A12](../08-tasks/database/TASK-0070.md)    |
+| 13   | [A13](../08-tasks/database/TASK-0078.md)    | ·                                           | [C13](../08-tasks/recovery/TASK-0067.md)    | [D16](../08-tasks/database/TASK-0068.md)    | ·                                           | [C12](../08-tasks/runtime/TASK-0103.md)     | ·                                           | [D08](../08-tasks/database/TASK-0089.md)    | [D18](../08-tasks/runtime/TASK-0072.md)     | ·                                           |
+| 14   | [A14](../08-tasks/integration/TASK-0111.md) | [B15](../08-tasks/sync/TASK-0112.md)        | [C14](../08-tasks/recovery/TASK-0071.md)    | [D19](../08-tasks/runtime/TASK-0076.md)     | [E19](../08-tasks/sync/TASK-0086.md)        | [C15](../08-tasks/recovery/TASK-0075.md)    | [A24](../08-tasks/backend/TASK-0090.md)     | [D09](../08-tasks/database/TASK-0096.md)    | [B20](../08-tasks/database/TASK-0083.md)    | [B14](../08-tasks/recovery/TASK-0107.md)    |
+| 15   | [A25](../08-tasks/backend/TASK-0101.md)     | [B16](../08-tasks/sync/TASK-0146.md)        | [C16](../08-tasks/runtime/TASK-0079.md)     | [D20](../08-tasks/runtime/TASK-0085.md)     | ·                                           | [C24](../08-tasks/runtime/TASK-0095.md)     | [C17](../08-tasks/recovery/TASK-0084.md)    | [D24](../08-tasks/backend/TASK-0129.md)     | [D10](../08-tasks/database/TASK-0104.md)    | [A29](../08-tasks/recovery/TASK-0126.md)    |
+| 16   | ·                                           | [B18](../08-tasks/recovery/TASK-0117.md)    | [C29](../08-tasks/recovery/TASK-0118.md)    | [D21](../08-tasks/recovery/TASK-0092.md)    | ·                                           | [C25](../08-tasks/database/TASK-0099.md)    | [C18](../08-tasks/runtime/TASK-0088.md)     | [D26](../08-tasks/recovery/TASK-0134.md)    | [B17](../08-tasks/sync/TASK-0150.md)        | [A26](../08-tasks/backend/TASK-0106.md)     |
+| 17   | [A27](../08-tasks/integration/TASK-0116.md) | ·                                           | [C19](../08-tasks/database/TASK-0091.md)    | [D22](../08-tasks/recovery/TASK-0100.md)    | [E12](../08-tasks/backend/TASK-0110.md)     | [C30](../08-tasks/recovery/TASK-0133.md)    | [C26](../08-tasks/database/TASK-0108.md)    | [D11](../08-tasks/runtime/TASK-0114.md)     | [D04](../08-tasks/runtime/TASK-0109.md)     | ·                                           |
+| 18   | [A28](../08-tasks/backend/TASK-0141.md)     | [B12](../08-tasks/sync/TASK-0166.md)        | [C27](../08-tasks/recovery/TASK-0113.md)    | [D12](../08-tasks/runtime/TASK-0124.md)     | [E13](../08-tasks/backend/TASK-0115.md)     | [C22](../08-tasks/recovery/TASK-0151.md)    | [C20](../08-tasks/recovery/TASK-0123.md)    | ·                                           | [D27](../08-tasks/integration/TASK-0139.md) | [B22](../08-tasks/runtime/TASK-0094.md)     |
+| 19   | ·                                           | [B23](../08-tasks/runtime/TASK-0098.md)     | [C21](../08-tasks/runtime/TASK-0143.md)     | [D25](../08-tasks/database/TASK-0119.md)    | [E21](../08-tasks/frontend/TASK-0120.md)    | [E22](../08-tasks/frontend/TASK-0125.md)    | ·                                           | [E20](../08-tasks/backend/TASK-0130.md)     | [D30](../08-tasks/recovery/TASK-0160.md)    | [A32](../08-tasks/backend/TASK-0121.md)     |
+| 20   | [A30](../08-tasks/backend/TASK-0131.md)     | [B24](../08-tasks/sync/TASK-0102.md)        | [C28](../08-tasks/recovery/TASK-0128.md)    | ·                                           | [E26](../08-tasks/frontend/TASK-0135.md)    | [C32](../08-tasks/runtime/TASK-0138.md)     | [C31](../08-tasks/frontend/TASK-0147.md)    | [E27](../08-tasks/frontend/TASK-0140.md)    | [B26](../08-tasks/runtime/TASK-0132.md)     | [B27](../08-tasks/sync/TASK-0137.md)        |
+| 21   | [A31](../08-tasks/frontend/TASK-0136.md)    | [B25](../08-tasks/recovery/TASK-0122.md)    | ·                                           | [D32](../08-tasks/runtime/TASK-0144.md)     | [E17](../08-tasks/backend/TASK-0145.md)     | ·                                           | ·                                           | ·                                           | [B31](../08-tasks/frontend/TASK-0142.md)    | [B32](../08-tasks/sync/TASK-0158.md)        |
+| 22   | [A33](../08-tasks/integration/TASK-0170.md) | [B28](../08-tasks/database/TASK-0127.md)    | ·                                           | [D28](../08-tasks/integration/TASK-0152.md) | [E23](../08-tasks/frontend/TASK-0153.md)    | [E24](../08-tasks/frontend/TASK-0157.md)    | [C33](../08-tasks/integration/TASK-0155.md) | [D29](../08-tasks/runtime/TASK-0148.md)     | [B30](../08-tasks/runtime/TASK-0154.md)     | [B33](../08-tasks/integration/TASK-0171.md) |
+| 23   | ·                                           | ·                                           | [C35](../08-tasks/integration/TASK-0159.md) | [D33](../08-tasks/integration/TASK-0164.md) | [E18](../08-tasks/backend/TASK-0149.md)     | [E34](../08-tasks/integration/TASK-0169.md) | ·                                           | [E33](../08-tasks/integration/TASK-0165.md) | ·                                           | ·                                           |
+| 24   | ·                                           | ·                                           | ·                                           | [D31](../08-tasks/frontend/TASK-0156.md)    | [E31](../08-tasks/frontend/TASK-0161.md)    | ·                                           | ·                                           | ·                                           | [D34](../08-tasks/integration/TASK-0168.md) | ·                                           |
+| 25   | ·                                           | [B34](../08-tasks/integration/TASK-0163.md) | ·                                           | ·                                           | ·                                           | ·                                           | [A34](../08-tasks/integration/TASK-0162.md) | ·                                           | ·                                           | ·                                           |
+| 26   | ·                                           | [B35](../08-tasks/integration/TASK-0174.md) | [C34](../08-tasks/integration/TASK-0167.md) | ·                                           | ·                                           | ·                                           | ·                                           | [D35](../08-tasks/integration/TASK-0172.md) | ·                                           | ·                                           |
+| 27   | [A35](../08-tasks/integration/TASK-0173.md) | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           |
+| 28   | ·                                           | ·                                           | ·                                           | ·                                           | [E35](../08-tasks/integration/TASK-0175.md) | ·                                           | ·                                           | ·                                           | ·                                           | ·                                           |
 
 ## 按人查任务书
 
@@ -69,12 +69,12 @@
 - 第 13 批 · [TASK-0078 A13 固定交付目的地](../08-tasks/database/TASK-0078.md) · 115 分钟 · 前置 A12
 - 第 14 批 · [TASK-0111 A14 复查整套访问策略](../08-tasks/integration/TASK-0111.md) · 100 分钟 · 前置 A13
 - 第 15 批 · [TASK-0101 A25 修改范围时提升代数](../08-tasks/backend/TASK-0101.md) · 110 分钟 · 前置 A24、B05
-- 第 16 批 · [TASK-0131 A30 对齐交付与审计链](../08-tasks/backend/TASK-0131.md) · 110 分钟 · 前置 A21、A13、A12
-- 第 17 批 · [TASK-0141 A28 删除正文时保留核对凭据](../08-tasks/backend/TASK-0141.md) · 110 分钟 · 前置 A14、A24
-- 第 19 批 · [TASK-0121 A32 把已确认草稿变为可执行目标](../08-tasks/backend/TASK-0121.md) · 115 分钟 · 前置 A27、C12、B13、E13、E32
+- 第 17 批 · [TASK-0116 A27 验证滚动升级可读](../08-tasks/integration/TASK-0116.md) · 115 分钟 · 前置 A14、A26
+- 第 18 批 · [TASK-0141 A28 删除正文时保留核对凭据](../08-tasks/backend/TASK-0141.md) · 110 分钟 · 前置 A14、A24、C30
+- 第 20 批 · [TASK-0131 A30 对齐交付与审计链](../08-tasks/backend/TASK-0131.md) · 110 分钟 · 前置 A21、A13、A12、B20、C26、D25
 - 第 21 批 · [TASK-0136 A31 Web 与桌面确认创建范围](../08-tasks/frontend/TASK-0136.md) · 110 分钟 · 前置 E26、E30
 - 第 22 批 · [TASK-0170 A33 两端同键创建后回读](../08-tasks/integration/TASK-0170.md) · 115 分钟 · 前置 A31、B31、B12、B32、C32、E32、B16
-- 第 25 批 · [TASK-0162 A34 切账号和清除旧材料](../08-tasks/integration/TASK-0162.md) · 115 分钟 · 前置 A28、D27、D31、E31、E28、E29、E09
+- 第 27 批 · [TASK-0173 A35 回档后先阻止重发](../08-tasks/integration/TASK-0173.md) · 115 分钟 · 前置 A34、C34、A27
 
 ### B
 
@@ -87,8 +87,8 @@
 - 第 11 批 · [TASK-0056 B11 共享来源只确认完整页](../08-tasks/sync/TASK-0056.md) · 115 分钟 · 前置 B10、B08
 - 第 14 批 · [TASK-0112 B15 消除周期的双触发](../08-tasks/sync/TASK-0112.md) · 115 分钟 · 前置 B10、B08、C12
 - 第 15 批 · [TASK-0146 B16 拦下无变化检查](../08-tasks/sync/TASK-0146.md) · 110 分钟 · 前置 B15
-- 第 16 批 · [TASK-0150 B17 暂停与重绑后安全补读](../08-tasks/sync/TASK-0150.md) · 110 分钟 · 前置 B11、A25
-- 第 18 批 · [TASK-0094 B22 领取前重验收件人](../08-tasks/runtime/TASK-0094.md) · 115 分钟 · 前置 B20、B21、D19、C19
+- 第 16 批 · [TASK-0117 B18 让两个运行入口都接管](../08-tasks/recovery/TASK-0117.md) · 110 分钟 · 前置 B07、B14、C17、B15
+- 第 18 批 · [TASK-0166 B12 接入已鉴权的 Webhook](../08-tasks/sync/TASK-0166.md) · 115 分钟 · 前置 B11、C12、A27、B18
 - 第 19 批 · [TASK-0098 B23 把发送权交给已有消息队列](../08-tasks/runtime/TASK-0098.md) · 110 分钟 · 前置 B22
 - 第 20 批 · [TASK-0102 B24 合并受理与送达回执](../08-tasks/sync/TASK-0102.md) · 110 分钟 · 前置 B23
 - 第 21 批 · [TASK-0122 B25 丢回执后只按能力恢复](../08-tasks/recovery/TASK-0122.md) · 115 分钟 · 前置 B24、D22
@@ -111,9 +111,9 @@
 - 第 16 批 · [TASK-0118 C29 区分可重试故障和等待](../08-tasks/recovery/TASK-0118.md) · 100 分钟 · 前置 C17
 - 第 17 批 · [TASK-0091 C19 收尾原子写入结果和进度](../08-tasks/database/TASK-0091.md) · 115 分钟 · 前置 C18、C10
 - 第 18 批 · [TASK-0113 C27 让截止与批准互斥](../08-tasks/recovery/TASK-0113.md) · 115 分钟 · 前置 C26
-- 第 19 批 · [TASK-0128 C28 答复提交后立即恢复原 Run](../08-tasks/recovery/TASK-0128.md) · 110 分钟 · 前置 C27、C14、E08
-- 第 20 批 · [TASK-0138 C32 通过真实运行入口完成一次只读委托](../08-tasks/runtime/TASK-0138.md) · 115 分钟 · 前置 B18、C20、A32、C30
-- 第 22 批 · [TASK-0155 C33 在检查点之后中断再竞争](../08-tasks/integration/TASK-0155.md) · 115 分钟 · 前置 C30、C32、C22、D32
+- 第 19 批 · [TASK-0143 C21 让私有结果和交付意图一起生效](../08-tasks/runtime/TASK-0143.md) · 110 分钟 · 前置 C20、B20
+- 第 20 批 · [TASK-0128 C28 答复提交后立即恢复原 Run](../08-tasks/recovery/TASK-0128.md) · 110 分钟 · 前置 C27、C14、E08、A32
+- 第 23 批 · [TASK-0159 C35 验证按真实时间接管](../08-tasks/integration/TASK-0159.md) · 115 分钟 · 前置 C33、B18、B30、C32
 - 第 26 批 · [TASK-0167 C34 停止后重放所有迟到项](../08-tasks/integration/TASK-0167.md) · 115 分钟 · 前置 A24、B32、D24、C33、B34
 
 ### D
@@ -131,11 +131,11 @@
 - 第 16 批 · [TASK-0092 D21 按能力选择恢复路径](../08-tasks/recovery/TASK-0092.md) · 100 分钟 · 前置 D20
 - 第 17 批 · [TASK-0100 D22 接入工具核对与原始回执](../08-tasks/recovery/TASK-0100.md) · 110 分钟 · 前置 D21
 - 第 18 批 · [TASK-0124 D12 区分预算等待与可恢复错误](../08-tasks/runtime/TASK-0124.md) · 100 分钟 · 前置 D11
-- 第 21 批 · [TASK-0144 D32 在受限回合使用已有运行时](../08-tasks/runtime/TASK-0144.md) · 110 分钟 · 前置 D04、D05、D11、D17、C32、E32、D19
-- 第 22 批 · [TASK-0148 D29 把已批准动作接回原工具](../08-tasks/runtime/TASK-0148.md) · 110 分钟 · 前置 C28、D20、D17、D32
+- 第 19 批 · [TASK-0119 D25 按目标汇总费用真值](../08-tasks/database/TASK-0119.md) · 100 分钟 · 前置 D10、A28
+- 第 21 批 · [TASK-0144 D32 在受限回合使用已有运行时](../08-tasks/runtime/TASK-0144.md) · 110 分钟 · 前置 D04、D05、D11、D17、C32、E32、D19、D25
+- 第 22 批 · [TASK-0152 D28 对空闲成本做端到端计数](../08-tasks/integration/TASK-0152.md) · 115 分钟 · 前置 D12、B16、D32
 - 第 23 批 · [TASK-0164 D33 竞争最后额度再结算](../08-tasks/integration/TASK-0164.md) · 115 分钟 · 前置 D25、D28、D32、D12
 - 第 24 批 · [TASK-0156 D31 Web 和桌面找回成果并核对](../08-tasks/frontend/TASK-0156.md) · 110 分钟 · 前置 E23、E18、E20、C31
-- 第 26 批 · [TASK-0172 D35 让审计找出断链](../08-tasks/integration/TASK-0172.md) · 100 分钟 · 前置 D30、D33、D34、A30、B34
 
 ### E
 
@@ -152,6 +152,7 @@
 - 第 18 批 · [TASK-0115 E13 让测试空间可创建和回读](../08-tasks/backend/TASK-0115.md) · 115 分钟 · 前置 E10、E11、E12、A26、C07
 - 第 19 批 · [TASK-0120 E21 在现有活动入口显示委托](../08-tasks/frontend/TASK-0120.md) · 100 分钟 · 前置 E15、E05、E13
 - 第 20 批 · [TASK-0135 E26 Web 和桌面可独立暂停或停止](../08-tasks/frontend/TASK-0135.md) · 100 分钟 · 前置 E21、E25
+- 第 21 批 · [TASK-0145 E17 提交准确的批准和拒绝](../08-tasks/backend/TASK-0145.md) · 110 分钟 · 前置 E20、C28
 - 第 22 批 · [TASK-0153 E23 Web 和桌面展示原批准范围](../08-tasks/frontend/TASK-0153.md) · 110 分钟 · 前置 E17、E26、A31
 - 第 23 批 · [TASK-0149 E18 把核对与重发分开](../08-tasks/backend/TASK-0149.md) · 100 分钟 · 前置 E17、B28
 - 第 24 批 · [TASK-0161 E31 在手机找回私有成果](../08-tasks/frontend/TASK-0161.md) · 110 分钟 · 前置 E24、E18、E20、C31
@@ -171,12 +172,12 @@
 - 第 14 批 · [TASK-0075 C15 续租时顺延对应保护](../08-tasks/recovery/TASK-0075.md) · 100 分钟 · 前置 C13、B08
 - 第 15 批 · [TASK-0095 C24 写入 T4 等待及截止保护](../08-tasks/runtime/TASK-0095.md) · 115 分钟 · 前置 C23、D15、B08、C10、C14
 - 第 16 批 · [TASK-0099 C25 让旧答复入口识别委托专属卡](../08-tasks/database/TASK-0099.md) · 110 分钟 · 前置 C24、A16
-- 第 17 批 · [TASK-0133 C30 在关闭信号处安全让出](../08-tasks/recovery/TASK-0133.md) · 110 分钟 · 前置 C29、C18
-- 第 18 批 · [TASK-0147 C31 按投影生成可核对的结果详情](../08-tasks/frontend/TASK-0147.md) · 100 分钟 · 前置 E05、D25、E04
+- 第 17 批 · [TASK-0133 C30 在关闭信号处安全让出](../08-tasks/recovery/TASK-0133.md) · 110 分钟 · 前置 C29、C18、A26
+- 第 18 批 · [TASK-0151 C22 仅修复缺失的接管责任](../08-tasks/recovery/TASK-0151.md) · 110 分钟 · 前置 C17、A29
 - 第 19 批 · [TASK-0125 E22 把委托接入手机活动入口](../08-tasks/frontend/TASK-0125.md) · 100 分钟 · 前置 E16、E05、E13
-- 第 20 批 · [TASK-0140 E27 手机可独立暂停或停止](../08-tasks/frontend/TASK-0140.md) · 100 分钟 · 前置 E22、E25
+- 第 20 批 · [TASK-0138 C32 通过真实运行入口完成一次只读委托](../08-tasks/runtime/TASK-0138.md) · 115 分钟 · 前置 B18、C20、A32、C30
 - 第 22 批 · [TASK-0157 E24 手机原生确认原操作](../08-tasks/frontend/TASK-0157.md) · 110 分钟 · 前置 E17、E27、B31
-- 第 23 批 · [TASK-0165 E33 开卡不答，再在另一端续跑](../08-tasks/integration/TASK-0165.md) · 115 分钟 · 前置 E23、E24、C28、D29
+- 第 23 批 · [TASK-0169 E34 关闭客户端后的空闲与活性](../08-tasks/integration/TASK-0169.md) · 115 分钟 · 前置 B16、D28、C32、A32、B32
 
 ### G
 
@@ -193,10 +194,9 @@
 - 第 16 批 · [TASK-0088 C18 装配确定性只读执行](../08-tasks/runtime/TASK-0088.md) · 110 分钟 · 前置 C16、C17
 - 第 17 批 · [TASK-0108 C26 把决策和续跑放入 T5](../08-tasks/database/TASK-0108.md) · 115 分钟 · 前置 C25、D16
 - 第 18 批 · [TASK-0123 C20 收尾检查迟到输入](../08-tasks/recovery/TASK-0123.md) · 115 分钟 · 前置 C19、C12
-- 第 19 批 · [TASK-0143 C21 让私有结果和交付意图一起生效](../08-tasks/runtime/TASK-0143.md) · 110 分钟 · 前置 C20、B20
-- 第 20 批 · [TASK-0151 C22 仅修复缺失的接管责任](../08-tasks/recovery/TASK-0151.md) · 110 分钟 · 前置 C17、A29
-- 第 23 批 · [TASK-0159 C35 验证按真实时间接管](../08-tasks/integration/TASK-0159.md) · 115 分钟 · 前置 C33、B18、B30、C32
-- 第 27 批 · [TASK-0173 A35 回档后先阻止重发](../08-tasks/integration/TASK-0173.md) · 115 分钟 · 前置 A34、C34、A27
+- 第 20 批 · [TASK-0147 C31 按投影生成可核对的结果详情](../08-tasks/frontend/TASK-0147.md) · 100 分钟 · 前置 E05、D25、E04
+- 第 22 批 · [TASK-0155 C33 在检查点之后中断再竞争](../08-tasks/integration/TASK-0155.md) · 115 分钟 · 前置 C30、C32、C22、D32
+- 第 25 批 · [TASK-0162 A34 切账号和清除旧材料](../08-tasks/integration/TASK-0162.md) · 115 分钟 · 前置 A28、D27、D31、E31、E28、E29、E09
 
 ### H
 
@@ -212,14 +212,13 @@
 - 第 13 批 · [TASK-0089 D08 先占用再调用](../08-tasks/database/TASK-0089.md) · 115 分钟 · 前置 D07、A12
 - 第 14 批 · [TASK-0096 D09 把未知费用留在原窗口](../08-tasks/database/TASK-0096.md) · 110 分钟 · 前置 D08
 - 第 15 批 · [TASK-0129 D24 限制设备回执能改变的事实](../08-tasks/backend/TASK-0129.md) · 110 分钟 · 前置 D23、D19
-- 第 16 批 · [TASK-0119 D25 按目标汇总费用真值](../08-tasks/database/TASK-0119.md) · 100 分钟 · 前置 D10
+- 第 16 批 · [TASK-0134 D26 记录接管与拒绝原因](../08-tasks/recovery/TASK-0134.md) · 100 分钟 · 前置 C13
 - 第 17 批 · [TASK-0114 D11 把预算判定接到模型前](../08-tasks/runtime/TASK-0114.md) · 110 分钟 · 前置 D08、D10、C18
-- 第 18 批 · [TASK-0139 D27 让记忆质量退化可见](../08-tasks/integration/TASK-0139.md) · 100 分钟 · 前置 D02、D03、D04
 - 第 19 批 · [TASK-0130 E20 挂载已读命令](../08-tasks/backend/TASK-0130.md) · 100 分钟 · 前置 E19、E13
-- 第 20 批 · [TASK-0145 E17 提交准确的批准和拒绝](../08-tasks/backend/TASK-0145.md) · 110 分钟 · 前置 E20、C28
-- 第 21 批 · [TASK-0160 D30 识别保护丢失并通知运维](../08-tasks/recovery/TASK-0160.md) · 110 分钟 · 前置 D26、A29、C22
-- 第 22 批 · [TASK-0152 D28 对空闲成本做端到端计数](../08-tasks/integration/TASK-0152.md) · 115 分钟 · 前置 D12、B16、D32
-- 第 23 批 · [TASK-0169 E34 关闭客户端后的空闲与活性](../08-tasks/integration/TASK-0169.md) · 115 分钟 · 前置 B16、D28、C32、A32、B32
+- 第 20 批 · [TASK-0140 E27 手机可独立暂停或停止](../08-tasks/frontend/TASK-0140.md) · 100 分钟 · 前置 E22、E25
+- 第 22 批 · [TASK-0148 D29 把已批准动作接回原工具](../08-tasks/runtime/TASK-0148.md) · 110 分钟 · 前置 C28、D20、D17、D32
+- 第 23 批 · [TASK-0165 E33 开卡不答，再在另一端续跑](../08-tasks/integration/TASK-0165.md) · 115 分钟 · 前置 E23、E24、C28、D29
+- 第 26 批 · [TASK-0172 D35 让审计找出断链](../08-tasks/integration/TASK-0172.md) · 100 分钟 · 前置 D30、D33、D34、A30、B34
 
 ### I
 
@@ -231,11 +230,12 @@
 - 第 10 批 · [TASK-0051 B10 补齐缺口再推进游标](../08-tasks/database/TASK-0051.md) · 110 分钟 · 前置 B09、B05、A15、E09
 - 第 12 批 · [TASK-0063 D17 在普通工具入口拦住旁路](../08-tasks/runtime/TASK-0063.md) · 110 分钟 · 前置 D14、D01
 - 第 13 批 · [TASK-0072 D18 合并重复效果的不同状态](../08-tasks/runtime/TASK-0072.md) · 100 分钟 · 前置 D17
-- 第 14 批 · [TASK-0083 B20 随收尾保存发件意图](../08-tasks/database/TASK-0083.md) · 110 分钟 · 前置 B19、A13
+- 第 14 批 · [TASK-0083 B20 随收尾保存发件意图](../08-tasks/database/TASK-0083.md) · 110 分钟 · 前置 B19、A13、C09
 - 第 15 批 · [TASK-0104 D10 修复迟到用量的重复登记风险](../08-tasks/database/TASK-0104.md) · 115 分钟 · 前置 D09
-- 第 16 批 · [TASK-0117 B18 让两个运行入口都接管](../08-tasks/recovery/TASK-0117.md) · 110 分钟 · 前置 B07、B14、C17、B15
+- 第 16 批 · [TASK-0150 B17 暂停与重绑后安全补读](../08-tasks/sync/TASK-0150.md) · 110 分钟 · 前置 B11、A25
 - 第 17 批 · [TASK-0109 D04 把授权笔记接入上下文](../08-tasks/runtime/TASK-0109.md) · 110 分钟 · 前置 D03、C16、C18
-- 第 18 批 · [TASK-0134 D26 记录接管与拒绝原因](../08-tasks/recovery/TASK-0134.md) · 100 分钟 · 前置 C13
+- 第 18 批 · [TASK-0139 D27 让记忆质量退化可见](../08-tasks/integration/TASK-0139.md) · 100 分钟 · 前置 D02、D03、D04
+- 第 19 批 · [TASK-0160 D30 识别保护丢失并通知运维](../08-tasks/recovery/TASK-0160.md) · 110 分钟 · 前置 D26、A29、C22
 - 第 20 批 · [TASK-0132 B26 封住完工镜像旁路](../08-tasks/runtime/TASK-0132.md) · 100 分钟 · 前置 B23
 - 第 21 批 · [TASK-0142 B31 手机确认创建范围](../08-tasks/frontend/TASK-0142.md) · 110 分钟 · 前置 E27、E30
 - 第 22 批 · [TASK-0154 B30 接通提交后的唯一发送者](../08-tasks/runtime/TASK-0154.md) · 110 分钟 · 前置 B25、B26、B27、C21、B18、E32
@@ -254,9 +254,9 @@
 - 第 12 批 · [TASK-0070 A12 约束一次调用的预留](../08-tasks/database/TASK-0070.md) · 110 分钟 · 前置 A11
 - 第 14 批 · [TASK-0107 B14 把到期时钟转成唯一事件](../08-tasks/recovery/TASK-0107.md) · 115 分钟 · 前置 B13、B09、C12
 - 第 15 批 · [TASK-0126 A29 找出无人接手的记录](../08-tasks/recovery/TASK-0126.md) · 100 分钟 · 前置 A14
-- 第 16 批 · [TASK-0106 A26 向 API 提供受限数据库入口](../08-tasks/backend/TASK-0106.md) · 100 分钟 · 前置 A19、A21、A25、A20、E05、B10、C09
-- 第 17 批 · [TASK-0116 A27 验证滚动升级可读](../08-tasks/integration/TASK-0116.md) · 115 分钟 · 前置 A14、A26
-- 第 18 批 · [TASK-0166 B12 接入已鉴权的 Webhook](../08-tasks/sync/TASK-0166.md) · 115 分钟 · 前置 B11、C12、A27、B18
+- 第 16 批 · [TASK-0106 A26 向 API 提供受限数据库入口](../08-tasks/backend/TASK-0106.md) · 100 分钟 · 前置 A19、A21、A25、A20、E05、B10、C09、B20、C10
+- 第 18 批 · [TASK-0094 B22 领取前重验收件人](../08-tasks/runtime/TASK-0094.md) · 115 分钟 · 前置 B20、B21、D19、C19
+- 第 19 批 · [TASK-0121 A32 把已确认草稿变为可执行目标](../08-tasks/backend/TASK-0121.md) · 115 分钟 · 前置 A27、C12、B13、E13、E32
 - 第 20 批 · [TASK-0137 B27 已读后撤下旧通知](../08-tasks/sync/TASK-0137.md) · 110 分钟 · 前置 B21、E20
-- 第 21 批 · [TASK-0158 B32 把控制命令接到闹钟](../08-tasks/sync/TASK-0158.md) · 110 分钟 · 前置 B14、B17、E12、A32、B18
+- 第 21 批 · [TASK-0158 B32 把控制命令接到闹钟](../08-tasks/sync/TASK-0158.md) · 110 分钟 · 前置 B14、B17、E12、A32、B18、C28
 - 第 22 批 · [TASK-0171 B33 重放实际来源并制造版本缺口](../08-tasks/integration/TASK-0171.md) · 115 分钟 · 前置 B12、B15、B16、B17、C32
