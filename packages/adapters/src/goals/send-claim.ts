@@ -280,7 +280,12 @@ export function createDeliveryClaims(deps: Deps) {
       const attempt = delivery.attempt + 1n;
       const cancel = async () => {
         await updateDelivery(tx, delivery, "cancelled", delivery.attempt, null, delivery.notBefore);
-        await createGoalBackups(deps.jobs).releaseIn(tx, "delivery", workId, delivery.generation.toString());
+        await createGoalBackups(deps.jobs).releaseIn(
+          tx,
+          "delivery",
+          workId,
+          delivery.generation.toString(),
+        );
         return CANCELLED;
       };
       if (!validBinding(current, firstCheckAt) || (action && action.state !== "approved")) {
