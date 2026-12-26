@@ -266,6 +266,97 @@ export function databaseNowIn(tx: Prisma.TransactionClient): () => Promise<Date>
   };
 }
 
+async function lockApprovalSources(tx: Prisma.TransactionClient, goalId: string, ownerId: string) {
+  // Hold the goal's sources and the connections they name, in key order, before comparing.
+  const sources = await tx.$queryRaw<
+    Array<{ sourceId: string; epoch: bigint; bindingRef: string; enabled: boolean }>
+  >`
+    SELECT "sourceId", "epoch", "bindingRef", "enabled" FROM "goal_sources"
+    WHERE "goalId" = ${goalId} ORDER BY "sourceId" FOR SHARE
+  `;
+  const enabledSources = sources.filter((source) => source.enabled);
+  const connectionIds = [...new Set(enabledSources.map((source) => source.bindingRef))].sort();
+  const connections =
+    connectionIds.length === 0
+      ? []
+      : await tx.$queryRaw<Array<{ id: string; status: string; userId: string | null }>>`
+          SELECT "id", "status", "userId" FROM "connections"
+          WHERE "id" = ANY(${connectionIds}::text[]) ORDER BY "id" FOR SHARE
+        `;
+  // A bound connection is the goal owner's own and connected. The Space it lies in is held
+  // while it is bound (goal_source_connection_in_space), so it is not compared again.
+  const connected = new Set(
+    connections
+      .filter((connection) => connection.status === "connected" && connection.userId === ownerId)
+      .map((connection) => connection.id),
+  );
+
+  return { enabledSources, connected };
+}
+
+function approvalSourcesMatch(
+  { enabledSources, connected }: Awaited<ReturnType<typeof lockApprovalSources>>,
+  frozenBindings: ReadonlyMap<string, string>,
+  connectionVersion: bigint,
+): boolean {
+  return (
+    enabledSources.length > 0 &&
+    frozenBindings.size === enabledSources.length &&
+    enabledSources.every(
+      (source) =>
+        frozenBindings.get(source.sourceId) === source.bindingRef &&
+        source.epoch === connectionVersion &&
+        connected.has(source.bindingRef),
+    )
+  );
+}
+
+/** Recheck only after the caller locks the authorized goal, original batch, action and effect.
+ * The caller checks the database clock after these source and connection locks. */
+export async function approvedGoalBindingsHoldIn(
+  tx: Prisma.TransactionClient,
+  binding: GoalSession & {
+    readonly goalId: string;
+    readonly batchId: string;
+    readonly runId: string;
+    readonly actionId: string;
+    readonly effectId: string;
+  },
+): Promise<boolean> {
+  const { goalId, batchId, runId, actionId, effectId, spaceId, userId } = binding;
+  const [frozen] = await tx.$queryRaw<
+    Array<{ request: unknown; requestHash: string; connectionVersion: bigint }>
+  >`
+    SELECT e."request", a."requestHash", a."connectionVersion"
+    FROM "goals" g
+    JOIN "goal_batches" b ON b."goalId" = g."id"
+    JOIN "goal_actions" a ON a."goalId" = g."id" AND a."batchId" = b."batchId"
+    JOIN "runs" r ON r."id" = b."runId"
+    JOIN "external_effects" e ON e."id" = a."effectId" AND e."runId" = r."id"
+    WHERE g."id" = ${goalId} AND g."spaceId" = ${spaceId} AND g."ownerId" = ${userId}
+      AND b."batchId" = ${batchId} AND b."state" = 'open' AND b."generation" = g."generation"
+      AND r."id" = ${runId} AND r."spaceId" = g."spaceId" AND r."userId" = g."ownerId"
+      AND r."threadId" = g."threadId" AND r."botId" = g."botId"
+      AND a."actionId" = ${actionId} AND a."state" = 'approved' AND a."grantEpoch" = g."grantEpoch"
+      AND e."id" = ${effectId} AND e."spaceId" = g."spaceId" AND e."status" = 'approved'
+  `;
+  if (!frozen || requestDigest(frozen.request) !== frozen.requestHash) return false;
+
+  const { request, connectionVersion } = frozen;
+  const bindings =
+    typeof request === "object" && request !== null && "connectionBindings" in request
+      ? readConnectionBindings(request.connectionBindings)
+      : undefined;
+  if (!bindings || !requestInputs(request)?.size) return false;
+
+  const sources = await lockApprovalSources(tx, goalId, userId);
+  return approvalSourcesMatch(
+    sources,
+    new Map(bindings.map(({ sourceId, bindingRef }) => [sourceId, bindingRef])),
+    connectionVersion,
+  );
+}
+
 export async function validateApprovalIn(
   tx: Prisma.TransactionClient,
   session: GoalSession,
@@ -353,31 +444,7 @@ export async function validateApprovalIn(
     bound = true;
   }
 
-  // Hold the goal's sources and the connections they name, in key order, before comparing.
-  const sources = await tx.$queryRaw<
-    Array<{ sourceId: string; epoch: bigint; bindingRef: string; enabled: boolean }>
-  >`
-    SELECT "sourceId", "epoch", "bindingRef", "enabled" FROM "goal_sources"
-    WHERE "goalId" = ${goalId} ORDER BY "sourceId" FOR SHARE
-  `;
-  const enabledSources = sources.filter((source) => source.enabled);
-  const connectionIds = [...new Set(enabledSources.map((source) => source.bindingRef))].sort();
-  const connections =
-    connectionIds.length === 0
-      ? []
-      : await tx.$queryRaw<Array<{ id: string; status: string; userId: string | null }>>`
-          SELECT "id", "status", "userId" FROM "connections"
-          WHERE "id" = ANY(${connectionIds}::text[]) ORDER BY "id" FOR SHARE
-        `;
-  // A bound connection is the goal owner's own and connected. The Space it lies in is held
-  // while it is bound (goal_source_connection_in_space), so it is not compared again.
-  const connected = new Set(
-    connections
-      .filter(
-        (connection) => connection.status === "connected" && connection.userId === goal.ownerId,
-      )
-      .map((connection) => connection.id),
-  );
+  const sources = await lockApprovalSources(tx, goalId, goal.ownerId);
 
   if (row.waitMessageId !== messageId || row.actionId !== actionId) {
     return invalidated("card_mismatch");
@@ -417,14 +484,7 @@ export async function validateApprovalIn(
   }
   if (
     connectionVersion !== row.connectionVersion ||
-    enabledSources.length === 0 ||
-    frozenBindings.size !== enabledSources.length ||
-    enabledSources.some(
-      (source) =>
-        frozenBindings.get(source.sourceId) !== source.bindingRef ||
-        source.epoch !== connectionVersion ||
-        !connected.has(source.bindingRef),
-    )
+    !approvalSourcesMatch(sources, frozenBindings, connectionVersion)
   ) {
     return invalidated("connection_changed");
   }
