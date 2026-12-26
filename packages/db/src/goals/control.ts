@@ -3,17 +3,21 @@ import { ClientError } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import type { RecordedDecision } from "./journal.js";
+import type { DecisionReceipt, RecordedDecision } from "./journal.js";
 import { recordDecisionIn, StaleRevisionError } from "./journal.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 
-/** A pause as a request sends it: the goal it names, its command key and the version it read. */
-export interface PauseGoalCommand {
+/**
+ * A control command as a request sends it: the goal it names, its command key, the version it
+ * read and the one thing it asks. It carries nothing about what may be pending and no way to ask
+ * for a check to be skipped: the database decides that under the goal's lock.
+ */
+export interface ControlGoalCommand {
   readonly goalId: string;
   readonly commandId: string;
   readonly expectedRevision: bigint;
-  readonly op: "pause";
+  readonly op: "pause" | "resume";
 }
 
 /**
@@ -39,60 +43,125 @@ export class InvalidTransitionError extends ClientError {
   }
 }
 
+/** What a control command gives back: its receipt, and what its caller owes after it commits. */
+export interface ControlResult {
+  /** The decision this call wrote, or the first decision recorded under its command key. */
+  readonly receipt: RecordedDecision;
+  /**
+   * The one wake a resume hands back when it found nothing of unknown outcome: the goal and the
+   * generation the resume gave it. The caller wakes that generation after its transaction
+   * commits; nothing here starts work while the transaction is open.
+   */
+  readonly wake?: { readonly goalId: string; readonly generation: bigint };
+  /**
+   * Why an applied resume left the goal in `review` instead of waking it: an action of the goal
+   * may already have taken effect, so no new work starts until someone checks it.
+   */
+  readonly review?: "uncertain_effect";
+}
+
 // The digest a control command's key is bound to: its goal, its operation and the version it read.
-function inputHashOf(pause: PauseGoalCommand): string {
+function inputHashOf(command: ControlGoalCommand): string {
   return createHash("sha256")
-    .update(JSON.stringify([pause.goalId, pause.op, pause.expectedRevision.toString()]))
+    .update(JSON.stringify([command.goalId, command.op, command.expectedRevision.toString()]))
     .digest("hex");
 }
 
 /**
- * Pauses a goal in the caller's transaction: the phase becomes paused at the next revision and
- * the generation and grant epoch rise by one, so work and approvals that entered under the old
- * generation no longer match. The command's receipt is recorded once per command key.
+ * Pauses or resumes a goal in the caller's transaction: the receipt says what the command wrote,
+ * and a resume that found nothing unknown hands back the one wake its caller consumes after the
+ * transaction commits. The goal's row is locked before anything is read, so every check sees the
+ * goal as it is when the command gets to act.
  *
- * A key recorded before returns its first receipt and changes nothing, whatever the goal has
- * reached since; a key recorded with another content is refused. A new key must name the goal's
- * current revision: one written against a version the goal has left or has not reached is stale,
- * and a goal that cannot be paused where it is refuses with invalid_transition.
+ * A pause moves a goal that is neither paused nor stopped to `paused`. A resume moves a paused
+ * goal to `idle` and hands back a wake naming the new generation; when one of the goal's actions
+ * is still being sent or its outcome is unknown, the resume stops the goal in `review` instead,
+ * names that reason and hands back no wake. A stopped goal refuses either command with
+ * `invalid_transition`, and a goal that is not paused refuses a resume the same way. Each applied
+ * command raises the generation and grant epoch by one, so work and approvals that entered under
+ * the old generation no longer match; the wake names the generation the resume raised.
  *
- * Under a signed-in member's context the goal must be theirs, with the member instance and the
- * private chat it names, checked and locked as every goal writer does. The goal row stays locked
- * until the caller's transaction ends, so call it where nothing waits on an outside answer.
+ * The command's receipt is recorded once per command key. A key recorded before returns its
+ * first receipt and changes nothing, whatever the goal has reached since, and neither a replay
+ * nor a refusal hands back a wake. A key recorded with another content is refused. A new key
+ * must name the goal's current revision: one written against a version the goal has left or has
+ * not reached is stale, and a goal that cannot take the command where it is refuses with
+ * invalid_transition.
+ *
+ * Under a signed-in member's context the goal must be theirs, with the member instance, the bot
+ * and the private chat it names as they are now, checked and locked as every goal writer does.
+ * The goal row stays locked until the caller's transaction ends, so call it where nothing waits
+ * on an outside answer, and act on `wake` only after the transaction commits.
  */
 export async function controlGoalIn(
   tx: Prisma.TransactionClient,
   scope: GoalSession,
-  pause: PauseGoalCommand,
-): Promise<RecordedDecision> {
+  command: ControlGoalCommand,
+): Promise<ControlResult> {
+  // An operation this function does not know is malformed input, never taken for a resume.
+  if (command.op !== "pause" && command.op !== "resume")
+    throw new TypeError("A control command is a pause or a resume.");
   const underTenant = currentDbContext()?.kind === "tenant";
-  if (underTenant) await requireGoalScope(tx, scope, pause.goalId);
-  const goal = await tx.goal.findUnique({
-    where: { id: pause.goalId },
-    select: { phase: true, revision: true },
-  });
+  if (underTenant) await requireGoalScope(tx, scope, command.goalId);
+  // The request role may read a goal but not change it. The lock and the writes run as the
+  // system, on the caller's own connection and transaction, after the scope check above.
+  const write = <T>(fn: () => Promise<T>) =>
+    underTenant ? runAsSystemInTransaction(tx, "apply a goal control command", fn) : fn();
+
+  const [goal] = await write(
+    () => tx.$queryRaw<Array<{ phase: string; revision: bigint; generation: bigint }>>`
+    SELECT "phase", "revision", "generation" FROM "goals" WHERE "id" = ${command.goalId} FOR UPDATE
+  `,
+  );
   if (!goal) throw new IsolationError();
   const recorded = await tx.goalJournal.findUnique({
-    where: { goalId_commandKey: { goalId: pause.goalId, commandKey: pause.commandId } },
+    where: { goalId_commandKey: { goalId: command.goalId, commandKey: command.commandId } },
     select: { commandKey: true },
   });
+  let receipt: DecisionReceipt = { phase: goal.phase, revision: goal.revision };
+  let review: ControlResult["review"];
   if (!recorded) {
-    if (pause.expectedRevision !== goal.revision) throw new StaleRevisionError();
-    if (!PAUSABLE_PHASES.has(goal.phase)) throw new InvalidTransitionError(goal.phase, pause.op);
+    if (command.expectedRevision !== goal.revision) throw new StaleRevisionError();
+    if (command.op === "pause") {
+      if (!PAUSABLE_PHASES.has(goal.phase))
+        throw new InvalidTransitionError(goal.phase, command.op);
+      receipt = { phase: "paused", revision: command.expectedRevision + 1n };
+    } else {
+      if (goal.phase !== "paused") throw new InvalidTransitionError(goal.phase, command.op);
+      // An action still being sent or of unknown outcome may already have taken effect. The
+      // goal's actions hold that outcome: an ExternalEffect is reached only through its action.
+      const [unsettled] = await write(
+        () => tx.$queryRaw<Array<{ actionId: string }>>`
+        SELECT "actionId" FROM "goal_actions"
+        WHERE "goalId" = ${command.goalId} AND "state" IN ('sending', 'uncertain')
+        LIMIT 1
+      `,
+      );
+      if (unsettled) review = "uncertain_effect";
+      receipt = {
+        phase: unsettled ? "review" : "idle",
+        revision: command.expectedRevision + 1n,
+      };
+    }
   }
-  const decision = await recordDecisionIn(tx, pause.goalId, pause.commandId, inputHashOf(pause), {
-    phase: "paused",
-    revision: pause.expectedRevision + 1n,
-  });
-  if (decision.code === "applied") {
-    const raise = () =>
-      tx.goal.update({
-        where: { id: pause.goalId },
-        data: { generation: { increment: 1n }, grantEpoch: { increment: 1n } },
-      });
-    await (underTenant
-      ? runAsSystemInTransaction(tx, "raise a paused goal's generation", raise)
-      : raise());
-  }
-  return decision;
+  const decision = await recordDecisionIn(
+    tx,
+    command.goalId,
+    command.commandId,
+    inputHashOf(command),
+    receipt,
+  );
+  if (decision.code !== "applied") return { receipt: decision };
+  const raise = () =>
+    tx.goal.update({
+      where: { id: command.goalId },
+      data: { generation: { increment: 1n }, grantEpoch: { increment: 1n } },
+    });
+  await write(raise);
+  if (command.op === "pause") return { receipt: decision };
+  if (review) return { receipt: decision, review };
+  return {
+    receipt: decision,
+    wake: { goalId: command.goalId, generation: goal.generation + 1n },
+  };
 }
