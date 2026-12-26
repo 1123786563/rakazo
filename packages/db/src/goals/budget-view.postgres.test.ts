@@ -423,4 +423,26 @@ describePostgres("goal budget view (PostgreSQL)", () => {
     ]);
     expect(await system.usageRecord.findUnique({ where: { callId: input.callId } })).toBeNull();
   });
+  it("rolls back a future window when D08 uses the current window", async () => {
+    const { input, service } = await serviceFixture();
+    await runAsTenant(input, async () => {
+      await service.reserve(input);
+      const callId = randomUUID();
+      const startsAt = input.window.endsAt;
+      const window = { ...input.window, startsAt, endsAt: new Date(startsAt.getTime() + 86400000) };
+      for (const upperMicros of [1n, 10n]) {
+        await expect(
+          service.reserve({ ...input, callId, window, upperMicros }),
+        ).rejects.toMatchObject({ code: "idempotency_conflict" });
+      }
+      expect(await service.reserve({ ...input, callId, upperMicros: 6n })).toMatchObject({
+        code: "held",
+        heldMicros: 10n,
+        replayed: false,
+      });
+    });
+    expect(
+      await asSystem(reader.prisma).goalJournal.count({ where: { goalId: input.goalId } }),
+    ).toBe(0);
+  });
 });
