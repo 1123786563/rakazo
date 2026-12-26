@@ -118,9 +118,11 @@ export async function claimGoalRunIn(
         SELECT "id" FROM "runs" WHERE "id" = ${run.id} FOR UPDATE
       `;
     if (!lockedRun) return { kind: "lost" };
-    const [{ now: base }] = await tx.$queryRaw<[{ now: Date }]>`
-        SELECT clock_timestamp() AS "now"
+    // Prisma can decode a raw timestamptz as the session's wall time. Read explicit UTC text.
+    const [{ now }] = await tx.$queryRaw<[{ now: string }]>`
+        SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "now"
       `;
+    const base = new Date(now);
     const current = await tx.run.findUnique({
       where: { id: run.id },
       select: { status: true, leaseExpiresAt: true, wakeAt: true },
