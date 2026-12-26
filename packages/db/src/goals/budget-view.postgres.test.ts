@@ -642,4 +642,99 @@ describePostgres("goal budget view (PostgreSQL)", () => {
       [input.callId, second.callId].map((id) => `budget-denied:${id}`).sort(),
     );
   });
+
+  // A deferred constraint trigger refuses the transaction only at COMMIT, after every statement
+  // succeeded. Each file runs on its own copy of the migrated database and the trigger is dropped
+  // in finally, so the refusal never leaves this test's database copy.
+  it("fails at commit after the hold and usage row were written and commits nothing", async () => {
+    const { input, service } = await serviceFixture();
+    const owner = createDb(migrationUrl!);
+    const system = asSystem(reader.prisma);
+    await owner.prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION goal_commit_failure_test() RETURNS trigger AS $$
+      BEGIN
+        IF NEW."callId" = '${input.callId}' THEN
+          RAISE EXCEPTION 'simulated commit failure' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN NULL;
+      END $$ LANGUAGE plpgsql`);
+    await owner.prisma.$executeRawUnsafe(`
+      CREATE CONSTRAINT TRIGGER goal_commit_failure_test AFTER INSERT ON "goal_reservations"
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION goal_commit_failure_test()`);
+    try {
+      await expect(runAsTenant(input, () => service.reserve(input))).rejects.toThrow(
+        /simulated commit failure/,
+      );
+    } finally {
+      await owner.prisma.$executeRawUnsafe(
+        'DROP TRIGGER IF EXISTS goal_commit_failure_test ON "goal_reservations"',
+      );
+      await owner.prisma.$executeRawUnsafe("DROP FUNCTION IF EXISTS goal_commit_failure_test()");
+      await owner.prisma.$disconnect();
+      await owner.pool.end();
+    }
+    const [counts] = await system.$queryRaw<[{ windows: bigint; holds: bigint; usage: bigint }]>`
+      SELECT (SELECT count(*) FROM "goal_budget_windows" WHERE "goalId" = ${input.goalId}) AS windows,
+        (SELECT count(*) FROM "goal_reservations" WHERE "goalId" = ${input.goalId}) AS holds,
+        (SELECT count(*) FROM "usage_records" WHERE "callId" = ${input.callId}) AS usage
+    `;
+    expect(counts).toEqual({ windows: 0n, holds: 0n, usage: 0n });
+    expect(await system.goalJournal.count({ where: { goalId: input.goalId } })).toBe(0);
+    // Nothing committed, so the same call reserves again as a first attempt rather than a replay.
+    await runAsTenant(input, async () => {
+      expect(await service.reserve(input)).toMatchObject({
+        code: "held",
+        replayed: false,
+        upperMicros: 4n,
+        committedReservation: { callId: input.callId, committed: true },
+      });
+    });
+  });
+
+  it("fails at commit of a budget denial and records no prior denial", async () => {
+    const { input, service } = await serviceFixture(0n);
+    const owner = createDb(migrationUrl!);
+    const system = asSystem(reader.prisma);
+    const commandKey = `budget-denied:${input.callId}`;
+    await owner.prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION goal_denial_commit_failure_test() RETURNS trigger AS $$
+      BEGIN
+        IF NEW."goalId" = '${input.goalId}' AND NEW."commandKey" = '${commandKey}' THEN
+          RAISE EXCEPTION 'simulated denial commit failure' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN NULL;
+      END $$ LANGUAGE plpgsql`);
+    await owner.prisma.$executeRawUnsafe(`
+      CREATE CONSTRAINT TRIGGER goal_denial_commit_failure_test AFTER INSERT ON "goal_journal"
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION goal_denial_commit_failure_test()`);
+    try {
+      await expect(runAsTenant(input, () => service.reserve(input))).rejects.toThrow(
+        /simulated denial commit failure/,
+      );
+    } finally {
+      await owner.prisma.$executeRawUnsafe(
+        'DROP TRIGGER IF EXISTS goal_denial_commit_failure_test ON "goal_journal"',
+      );
+      await owner.prisma.$executeRawUnsafe(
+        "DROP FUNCTION IF EXISTS goal_denial_commit_failure_test()",
+      );
+      await owner.prisma.$disconnect();
+      await owner.pool.end();
+    }
+    const [counts] = await system.$queryRaw<[{ windows: bigint; holds: bigint }]>`
+      SELECT (SELECT count(*) FROM "goal_budget_windows" WHERE "goalId" = ${input.goalId}) AS windows,
+        (SELECT count(*) FROM "goal_reservations" WHERE "goalId" = ${input.goalId}) AS holds
+    `;
+    expect(counts).toEqual({ windows: 0n, holds: 0n });
+    expect(await system.goalJournal.count({ where: { goalId: input.goalId } })).toBe(0);
+    // The refused commit is not a prior denial: retrying records the denial once.
+    await runAsTenant(input, async () => {
+      expect(await service.reserve(input)).toMatchObject({
+        code: "budget_wait",
+        reason: "insufficient_budget",
+        attemptKey: input.callId,
+      });
+    });
+    expect(await system.goalJournal.count({ where: { goalId: input.goalId } })).toBe(1);
+  });
 });
