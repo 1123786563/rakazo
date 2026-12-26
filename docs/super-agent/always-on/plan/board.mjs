@@ -12,9 +12,10 @@ import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
 import { verifyCheckout, workspace } from "./checkout.mjs";
 import { checkBaseline } from "./claim.mjs";
+import { checkDraft } from "./draft-check.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
-import { handoff, waitForChange } from "./handoff.mjs";
+import { handoff, restartProgram, waitForChange } from "./handoff.mjs";
 import { integrate } from "./integrate.mjs";
 import {
   current,
@@ -41,6 +42,7 @@ import {
   simulate,
   taskName,
 } from "./plan.mjs";
+import { draftHint, sprint } from "./sprint.mjs";
 import { take } from "./take.mjs";
 import { expansion, tenPersonSchedule } from "./team.mjs";
 
@@ -101,6 +103,8 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
   const readOnly = [
     "status",
+    "sprint",
+    "draft-check",
     "team",
     "handoff",
     "review-brief",
@@ -140,10 +144,23 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     git(root, "rev-parse", "--git-common-dir"),
     "always-on-plan.sqlite",
   );
+  const refreshPlan = () => {
+    try {
+      return loadPlan();
+    } catch (error) {
+      throw Error(
+        "计划变更后读取失败，请核对主工作区并重新执行 " +
+          [op, actor, id].join(" ") +
+          "。" +
+          error.message,
+        { cause: error },
+      );
+    }
+  };
   if (op === "wait" || (op === "team" && actor === "wait")) {
     assert(actor && id && !arg, "用法 wait 人员 token 秒数");
     const readQueue = () => {
-      const reader = openLedger(base, existsSync(location) ? location : ":memory:");
+      const reader = openLedger(refreshPlan(), existsSync(location) ? location : ":memory:");
       try {
         const snapshot = reader.snapshot();
         return op === "team" ? teamPreview(snapshot) : handoff(snapshot, actor);
@@ -153,7 +170,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     };
     return print(await waitForChange(location, readQueue, id, Number(version ?? 300)));
   }
-  const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
+  const db = openLedger(
+    op === "take" && id === "--wait" ? refreshPlan : base,
+    readOnly && !existsSync(location) ? ":memory:" : location,
+  );
   try {
     if (op === "integrate") {
       assert((!actor || actor === "--apply") && !id, "integrate [--apply]");
@@ -175,7 +195,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         primary,
         "请在本人独立工作树用 RAKAZO_BOARD_WORKTREE=1 调用主工作区的 board.mjs",
       );
-      return print(await take(db, location, actor, root, id === "--wait"));
+      const task = await take(db, location, actor, root, id === "--wait");
+      if (task.action === "reload") return task;
+      return print(task.id ? { ...task, draft: draftHint(location, task.id) } : task);
     }
     if (op === "join") {
       const groups = id?.split(",") ?? expansion.get(actor);
@@ -198,6 +220,18 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     }
     const snapshot = db.snapshot();
     const { plan, state, members } = snapshot;
+    if (op === "sprint") {
+      assert(!id, "用法 sprint [人员或卡号]");
+      return print(sprint(snapshot, location, actor));
+    }
+    if (op === "draft-check") {
+      assert(actor && !id, "用法 draft-check 卡号");
+      const card = lookup(plan, actor);
+      const row = state.get(card.id);
+      const target = workCard(plan, card, row?.status === "claimed" ? row : {});
+      const patch = resolve(location, "..", "always-on-drafts", card.id, "change.patch");
+      return print(checkDraft(root, target, patch));
+    }
     if (op === "team") {
       assert(!id && (!actor || actor === "remaining"), "用法 team [remaining | wait token 秒数]");
       return print(actor ? remainingWork(snapshot) : teamPreview(snapshot));
@@ -247,12 +281,13 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
           (row.preparing
             ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
             : "") +
-          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
     if (op === "show") {
       const c = live(actor);
       console.log(renderCard(plan, c));
+      console.log("并行拆分与交接　board.mjs sprint " + c.id + " · plan/sprint.md");
       console.log(
         "实时后继　" +
           (plan.children.get(c.id).join(" ") || "无") +
@@ -433,7 +468,8 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
 }
 try {
-  await main(process.argv.slice(2));
+  const result = await main(process.argv.slice(2));
+  if (result?.action === "reload") restartProgram();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

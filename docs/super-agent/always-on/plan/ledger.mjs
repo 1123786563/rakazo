@@ -706,7 +706,8 @@ export function transition(plan, state, request, members = initialMembers()) {
   }
 }
 
-export function openLedger(base, file, { readOnly = false } = {}) {
+export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
+  const loadBase = typeof baseOrLoad === "function" ? baseOrLoad : () => baseOrLoad;
   const db = new DatabaseSync(file, { readOnly });
   db.exec("PRAGMA busy_timeout=10000");
   if (!readOnly)
@@ -800,7 +801,7 @@ export function openLedger(base, file, { readOnly = false } = {}) {
       .prepare("SELECT spec FROM additions ORDER BY number")
       .all()
       .map((r) => JSON.parse(r.spec));
-  const plan = () => livePlan(extend(base, specs()));
+  const plan = () => livePlan(extend(loadBase(), specs()));
   function insert(spec) {
     db.prepare("INSERT INTO additions(number,spec) VALUES(?,?)").run(
       spec.number,
@@ -820,7 +821,7 @@ export function openLedger(base, file, { readOnly = false } = {}) {
           pending.push(s);
         }
       }
-      const draft = livePlan(extend(base, [...rows, ...pending]));
+      const draft = livePlan(extend(loadBase(), [...rows, ...pending]));
       for (const s of pending) {
         preflight(draft, own(draft, s.id), { allowPlannedSource: true });
         insert(s);
@@ -837,7 +838,8 @@ export function openLedger(base, file, { readOnly = false } = {}) {
       "由台账分配编号，不允许覆盖既有卡",
     );
     return atomic(() => {
-      const rows = specs();
+      const base = loadBase(),
+        rows = specs();
       const number = 1 + Math.max(...base.cards.map((c) => c.number), ...rows.map((c) => c.number));
       const id = "X" + String(number).padStart(4, "0");
       const candidate = compile({ ...input, number, id }, true);
@@ -902,9 +904,12 @@ export function openLedger(base, file, { readOnly = false } = {}) {
       .all(id)
       .map((row) => ({ ...JSON.parse(row.data), at: row.recorded }));
   }
-  function apply(request) {
+  function apply(request, expectedPlanStamp) {
     return atomic(() => {
-      const event = transition(plan(), state(), request, members());
+      const live = plan();
+      if (expectedPlanStamp !== undefined)
+        assert.equal(live.stamp, expectedPlanStamp, "领取期间任务规格已变");
+      const event = transition(live, state(), request, members());
       if (event.status === "claimed" && event.workspace) {
         for (const w of waiters()) {
           if (w.actor === event.owner || w.workspace === event.workspace)

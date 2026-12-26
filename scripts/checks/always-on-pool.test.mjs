@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
 import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
@@ -14,8 +18,15 @@ import {
   preparation,
   preparationHash,
 } from "../../docs/super-agent/always-on/plan/parallel.mjs";
-import { extend, hash, livePlan, loadPlan } from "../../docs/super-agent/always-on/plan/plan.mjs";
-import { offers } from "../../docs/super-agent/always-on/plan/take.mjs";
+import {
+  compile,
+  extend,
+  graph,
+  hash,
+  livePlan,
+  loadPlan,
+} from "../../docs/super-agent/always-on/plan/plan.mjs";
+import { offers, take } from "../../docs/super-agent/always-on/plan/take.mjs";
 import { expansion, initialMembers } from "../../docs/super-agent/always-on/plan/team.mjs";
 
 const plan = loadPlan();
@@ -69,6 +80,96 @@ test("one waiting process per actor and checkout, with no task reservation or pa
   );
   stop();
   assert.equal(db.history("A01").length, 1);
+});
+
+test("a waiter uses rebased specifications and still rejects a real mismatch", async (t) => {
+  for (const consistent of [true, false]) {
+    await t.test(consistent ? "rebased spec" : "mismatched spec", { timeout: 30000 }, async (t) => {
+      const dir = mkdtempSync(join(tmpdir(), "always-on-pool-"));
+      const file = join(dir, "ledger.sqlite");
+      const worktree = join(dir, "worker");
+      const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+      git("init", "--quiet", "--initial-branch=main");
+      git("config", "user.name", "Pool Fixture");
+      git("config", "user.email", "pool@example.test");
+      git("config", "commit.gpgsign", "false");
+      git("config", "core.hooksPath", join(dir, "disabled-hooks"));
+      git("commit", "--quiet", "--allow-empty", "-m", "base");
+      const base = git("rev-parse", "HEAD");
+      git("commit", "--quiet", "--allow-empty", "-m", "reviewed dependency");
+      const head = git("rev-parse", "HEAD");
+      git("worktree", "add", "--quiet", "-b", "worker", worktree, base);
+      const original = plan.map.get("A01");
+      const dependent = compile({ ...plan.map.get("B01").spec, deps: [original.id] });
+      let producer = original;
+      const loadBase = () => {
+        const cards = [producer, dependent];
+        return { ...graph(cards), order: cards, stamp: hash(cards.map((c) => c.text).join("\n")) };
+      };
+      const writer = openLedger(loadBase, file);
+      const waiter = openLedger(loadBase, file);
+      t.after(() => {
+        waiter.close();
+        writer.close();
+        rmSync(dir, { recursive: true, force: true });
+      });
+      const request = { id: original.id, actor: "A" };
+      writer.apply({ ...request, op: "claim", rev: 0, base });
+      writer.apply({ ...request, op: "block", rev: 1, note: "rebase the specification" });
+      const pending = take(waiter, file, "B", worktree, true);
+      assert.deepEqual(writer.snapshot().standby, ["B"]);
+      const previousStamp = writer.plan().stamp;
+      producer = compile({ ...original.spec, title: "Updated prerequisite specification" });
+      assert.throws(
+        () => waiter.apply({ ...request, op: "claim", rev: 2, base }, previousStamp),
+        /领取期间任务规格已变/,
+      );
+      writer.apply({ ...request, actor: "PLAN", op: "rebase-spec", rev: 2, note: "spec updated" });
+      writer.apply({ ...request, op: "resume", rev: 3, note: "continue with updated spec" });
+      writer.apply({ ...request, op: "claim", rev: 4, base });
+      const proof = {
+        minutes: [10, 10, 10, 10, 10],
+        normal: "normal",
+        fault: "fault",
+        control: "control",
+      };
+      const run = {
+        command: producer.command,
+        exit: 0,
+        skipped: 0,
+        passed: 2,
+        files: hash("files"),
+        output: hash("output"),
+      };
+      writer.apply({ ...request, op: "submit", rev: 5, proof, run });
+      writer.apply({
+        ...request,
+        actor: "C",
+        op: "accept",
+        rev: 6,
+        proof: { base, head, ci: "passed", run: "offline review", observed: "dependency reviewed" },
+        run,
+      });
+      if (!consistent) producer = original;
+      const result = await pending;
+      assert.deepEqual(writer.snapshot().standby, []);
+      if (consistent) {
+        assert.equal(result.action, "implement");
+        assert.equal(result.id, dependent.id);
+        assert.equal(result.claimed, true);
+        assert.deepEqual(result.swarm.inputs, { [original.id]: head });
+        assert.equal(git("-C", worktree, "branch", "--show-current"), result.branch);
+        producer = original;
+        await assert.rejects(take(waiter, file, "B", worktree, true), /前置规格已变 A01/);
+        assert.equal(writer.history(dependent.id).length, 1);
+      } else {
+        assert.equal(result.action, "resolve");
+        assert.deepEqual(result.skipped, [{ id: dependent.id, error: "前置规格已变 A01" }]);
+        assert.deepEqual(writer.history(dependent.id), []);
+        assert.equal(git("-C", worktree, "branch", "--show-current"), "worker");
+      }
+    });
+  }
 });
 
 test("the full task wins even if a slice was recommended before the worker woke", () => {

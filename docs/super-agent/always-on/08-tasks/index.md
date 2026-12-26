@@ -90,44 +90,44 @@ node docs/super-agent/always-on/plan/board.mjs status
 
 ## 共享契约与业务接口
 
-| 任务书                                                         | 组内编号 | 阶段 | 分钟 | 前置                              |
-| -------------------------------------------------------------- | -------- | ---- | ---- | --------------------------------- |
-| [TASK-0001 识别同一次创建意图](backend/TASK-0001.md)           | A01      | G0   | 85   | 无                                |
-| [TASK-0003 把委托触发与普通对话分开](backend/TASK-0003.md)     | C01      | G0   | 100  | 无                                |
-| [TASK-0004 计算代理能做的最小动作集合](backend/TASK-0004.md)   | D01      | G0   | 100  | 无                                |
-| [TASK-0009 冻结跨尝试业务动作键](backend/TASK-0009.md)         | D13      | G4   | 100  | D01                               |
-| [TASK-0010 界定创建意图与身份边界](backend/TASK-0010.md)       | E02      | G0   | 100  | E01                               |
-| [TASK-0014 计算可证明的单次费用上界](backend/TASK-0014.md)     | D06      | G4   | 100  | D01                               |
-| [TASK-0015 定义控制与修订命令](backend/TASK-0015.md)           | E03      | G0   | 100  | E02                               |
-| [TASK-0020 区分答复、核对与已读](backend/TASK-0020.md)         | E04      | G0   | 100  | E03                               |
-| [TASK-0025 设计安全的可见投影](backend/TASK-0025.md)           | E05      | G0   | 110  | E04                               |
-| [TASK-0029 电脑离线时等待指定设备](backend/TASK-0029.md)       | D23      | G4   | 100  | D01                               |
-| [TASK-0033 从公共活动列表移除私有运行](backend/TASK-0033.md)   | C06      | G0   | 100  | C01、C02                          |
-| [TASK-0034 定义九个独立的 RPC 操作](backend/TASK-0034.md)      | E06      | G0   | 100  | E05                               |
-| [TASK-0036 按接收人冻结交付键](backend/TASK-0036.md)           | B19      | G6   | 100  | B01                               |
-| [TASK-0037 默认禁止生产触发](backend/TASK-0037.md)             | C07      | G0   | 85   | C01                               |
-| [TASK-0040 给通知选择静默、延后或待发](backend/TASK-0040.md)   | B21      | G6   | 100  | B19                               |
-| [TASK-0058 生成可核对的批准预览](backend/TASK-0058.md)         | D15      | G4   | 100  | D14                               |
-| [TASK-0064 限制付费与外部能力的开放顺序](backend/TASK-0064.md) | E32      | G4   | 100  | D01、C07                          |
-| [TASK-0073 验证创建请求的身份与拒绝](backend/TASK-0073.md)     | E10      | G1   | 110  | E06、A18                          |
-| [TASK-0074 暂停时作废旧执行权](backend/TASK-0074.md)           | A22      | G1   | 110  | A16、A18                          |
-| [TASK-0082 恢复前检查不确定效果](backend/TASK-0082.md)         | A23      | G1   | 100  | A22、A10                          |
-| [TASK-0087 先重验再返回快照](backend/TASK-0087.md)             | A19      | G1   | 100  | A15、A18                          |
-| [TASK-0090 停止委托且保留结算](backend/TASK-0090.md)           | A24      | G1   | 115  | A23、A13                          |
-| [TASK-0093 稳定分页列出委托](backend/TASK-0093.md)             | A20      | G1   | 110  | A19                               |
-| [TASK-0097 回读授权范围内的历史](backend/TASK-0097.md)         | A21      | G1   | 100  | A16、A19                          |
-| [TASK-0101 修改范围时提升代数](backend/TASK-0101.md)           | A25      | G1   | 110  | A24、B05                          |
-| [TASK-0105 在查询中强制可见性](backend/TASK-0105.md)           | E11      | G1   | 110  | E06、A19、A20、A21                |
-| [TASK-0106 向 API 提供受限数据库入口](backend/TASK-0106.md)    | A26      | G1   | 100  | A19、A21、A25、A20、E05、B10、C09 |
-| [TASK-0110 路由控制命令和冲突](backend/TASK-0110.md)           | E12      | G1   | 100  | E03、A24、A25                     |
-| [TASK-0115 让测试空间可创建和回读](backend/TASK-0115.md)       | E13      | G1   | 115  | E10、E11、E12、A26、C07           |
-| [TASK-0121 把已确认草稿变为可执行目标](backend/TASK-0121.md)   | A32      | G3   | 115  | A27、C12、B13、E13、E32           |
-| [TASK-0129 限制设备回执能改变的事实](backend/TASK-0129.md)     | D24      | G5   | 110  | D23、D19                          |
-| [TASK-0130 挂载已读命令](backend/TASK-0130.md)                 | E20      | G5   | 100  | E19、E13                          |
-| [TASK-0131 对齐交付与审计链](backend/TASK-0131.md)             | A30      | G6   | 110  | A21、A13、A12                     |
-| [TASK-0141 删除正文时保留核对凭据](backend/TASK-0141.md)       | A28      | G6   | 110  | A14、A24                          |
-| [TASK-0145 提交准确的批准和拒绝](backend/TASK-0145.md)         | E17      | G5   | 110  | E20、C28                          |
-| [TASK-0149 把核对与重发分开](backend/TASK-0149.md)             | E18      | G6   | 100  | E17、B28                          |
+| 任务书 | 组内编号 | 阶段 | 分钟 | 前置 |
+| --- | --- | --- | --- | --- |
+| [TASK-0001 识别同一次创建意图](backend/TASK-0001.md) | A01 | G0 | 85 | 无 |
+| [TASK-0003 把委托触发与普通对话分开](backend/TASK-0003.md) | C01 | G0 | 100 | 无 |
+| [TASK-0004 计算代理能做的最小动作集合](backend/TASK-0004.md) | D01 | G0 | 100 | 无 |
+| [TASK-0009 冻结跨尝试业务动作键](backend/TASK-0009.md) | D13 | G4 | 100 | D01 |
+| [TASK-0010 界定创建意图与身份边界](backend/TASK-0010.md) | E02 | G0 | 100 | E01 |
+| [TASK-0014 计算可证明的单次费用上界](backend/TASK-0014.md) | D06 | G4 | 100 | D01 |
+| [TASK-0015 定义控制与修订命令](backend/TASK-0015.md) | E03 | G0 | 100 | E02 |
+| [TASK-0020 区分答复、核对与已读](backend/TASK-0020.md) | E04 | G0 | 100 | E03 |
+| [TASK-0025 设计安全的可见投影](backend/TASK-0025.md) | E05 | G0 | 110 | E04 |
+| [TASK-0029 电脑离线时等待指定设备](backend/TASK-0029.md) | D23 | G4 | 100 | D01 |
+| [TASK-0033 从公共活动列表移除私有运行](backend/TASK-0033.md) | C06 | G0 | 100 | C01、C02 |
+| [TASK-0034 定义九个独立的 RPC 操作](backend/TASK-0034.md) | E06 | G0 | 100 | E05 |
+| [TASK-0036 按接收人冻结交付键](backend/TASK-0036.md) | B19 | G6 | 100 | B01 |
+| [TASK-0037 默认禁止生产触发](backend/TASK-0037.md) | C07 | G0 | 85 | C01 |
+| [TASK-0040 给通知选择静默、延后或待发](backend/TASK-0040.md) | B21 | G6 | 100 | B19 |
+| [TASK-0058 生成可核对的批准预览](backend/TASK-0058.md) | D15 | G4 | 100 | D14 |
+| [TASK-0064 限制付费与外部能力的开放顺序](backend/TASK-0064.md) | E32 | G4 | 100 | D01、C07 |
+| [TASK-0073 验证创建请求的身份与拒绝](backend/TASK-0073.md) | E10 | G1 | 110 | E06、A18 |
+| [TASK-0074 暂停时作废旧执行权](backend/TASK-0074.md) | A22 | G1 | 110 | A16、A18 |
+| [TASK-0082 恢复前检查不确定效果](backend/TASK-0082.md) | A23 | G1 | 100 | A22、A10 |
+| [TASK-0087 先重验再返回快照](backend/TASK-0087.md) | A19 | G1 | 100 | A15、A18 |
+| [TASK-0090 停止委托且保留结算](backend/TASK-0090.md) | A24 | G1 | 115 | A23、A13 |
+| [TASK-0093 稳定分页列出委托](backend/TASK-0093.md) | A20 | G1 | 110 | A19 |
+| [TASK-0097 回读授权范围内的历史](backend/TASK-0097.md) | A21 | G1 | 100 | A16、A19 |
+| [TASK-0101 修改范围时提升代数](backend/TASK-0101.md) | A25 | G1 | 110 | A24、B05 |
+| [TASK-0105 在查询中强制可见性](backend/TASK-0105.md) | E11 | G1 | 110 | E06、A19、A20、A21 |
+| [TASK-0106 向 API 提供受限数据库入口](backend/TASK-0106.md) | A26 | G1 | 100 | A19、A21、A25、A20、E05、B10、C09 |
+| [TASK-0110 路由控制命令和冲突](backend/TASK-0110.md) | E12 | G1 | 100 | E03、A24、A25、A26 |
+| [TASK-0115 让测试空间可创建和回读](backend/TASK-0115.md) | E13 | G1 | 115 | E10、E11、E12、A26、C07 |
+| [TASK-0121 把已确认草稿变为可执行目标](backend/TASK-0121.md) | A32 | G3 | 115 | A27、C12、B13、E13、E32 |
+| [TASK-0129 限制设备回执能改变的事实](backend/TASK-0129.md) | D24 | G5 | 110 | D23、D19 |
+| [TASK-0130 挂载已读命令](backend/TASK-0130.md) | E20 | G5 | 100 | E19、E13 |
+| [TASK-0131 对齐交付与审计链](backend/TASK-0131.md) | A30 | G6 | 110 | A21、A13、A12 |
+| [TASK-0141 删除正文时保留核对凭据](backend/TASK-0141.md) | A28 | G6 | 110 | A14、A24 |
+| [TASK-0145 提交准确的批准和拒绝](backend/TASK-0145.md) | E17 | G5 | 110 | E20、C28 |
+| [TASK-0149 把核对与重发分开](backend/TASK-0149.md) | E18 | G6 | 100 | E17、B28 |
 
 ## Web、Electron 与 Expo 交互
 

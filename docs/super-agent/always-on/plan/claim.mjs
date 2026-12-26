@@ -9,12 +9,14 @@ export function checkBaseline({ plan, state }, c, op, base, cwd) {
   const integrating = op === "claim" && (before.preparing || before.prepared);
   if (integrating || (op === "prepare" && !before.preparing)) {
     const slice = workCard(plan, c, { preparing: true });
-    const added = [...slice.scope.filter((s) => s.add).map((s) => s.file), slice.test];
-    assert(
-      !git(cwd, "ls-tree", "--name-only", base, "--", ...added),
-      "须使用未包含预做文件的干净新基线，领取后再移植改动",
-    );
-    for (const s of slice.scope) {
+    const files = [...slice.scope, { file: slice.test, add: !slice.existingTest }];
+    const added = files.filter((s) => s.add).map((s) => s.file);
+    if (added.length)
+      assert(
+        !git(cwd, "ls-tree", "--name-only", base, "--", ...added),
+        "须使用未包含预做文件的干净新基线，领取后再移植改动",
+      );
+    for (const s of files) {
       if (s.add) continue;
       assert(git(cwd, "ls-tree", "--name-only", base, "--", s.file), "缺少已有文件 " + s.file);
       if (integrating)
