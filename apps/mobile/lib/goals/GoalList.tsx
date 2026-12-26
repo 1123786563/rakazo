@@ -6,7 +6,7 @@ import { SheetBar, SheetBarClose } from "../../components/native/sheet-bar";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import { currentApiBase, rpc, selectedSpaceId, subscribeSpaceSelection } from "../api/api";
 import { currentSessionAccountGeneration, subscribeSessionGeneration } from "../api/session";
-import { useAppForeground } from "../platform/app-foreground";
+import { currentForeground, useAppForeground } from "../platform/app-foreground";
 import { useMobileGoalSync } from "./sync";
 
 /** Native navigation the host supplies. The detail opens above this list, so system Back returns to the same Space. */
@@ -119,6 +119,10 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     null,
   );
   const [selection, select] = useState<{ goalId: string; space: string } | null>(null);
+  if (!foreground && (projection || selection)) {
+    setProjection(null);
+    select(null);
+  }
   useMobileGoalSync({
     enabled,
     clear: () => {
@@ -128,6 +132,7 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     read: async ([server, login, readSpace], signal) => {
       const isCurrent = () =>
         !signal.aborted &&
+        currentForeground() &&
         server === currentApiBase() &&
         login === String(currentSessionAccountGeneration()) &&
         readSpace === selectedSpaceId();

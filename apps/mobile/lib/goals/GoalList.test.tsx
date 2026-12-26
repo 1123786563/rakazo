@@ -50,7 +50,10 @@ vi.mock("../api/api", () => ({
   subscribeSpaceSelection: () => () => undefined,
   rpc: activity.rpc,
 }));
-vi.mock("../platform/app-foreground", () => ({ useAppForeground: () => activity.foreground }));
+vi.mock("../platform/app-foreground", () => ({
+  currentForeground: () => activity.foreground,
+  useAppForeground: () => activity.foreground,
+}));
 vi.mock("./sync", () => ({ useMobileGoalSync: activity.sync }));
 vi.mock("react-native", async () => {
   const { createElement } = await import("react");
@@ -196,6 +199,7 @@ afterEach(() => {
 it("reads Activity rows, opens the selected goal and drops the detail on account switch", async () => {
   activity.rpc.mockResolvedValueOnce({ items: [quote], nextCursor: "older" });
   activity.rpc.mockResolvedValueOnce({ items: [delivery], nextCursor: null });
+  activity.rpc.mockResolvedValueOnce({ items: [quote, delivery], nextCursor: null });
   activity.rpc.mockRejectedValueOnce(new Error("procedure unavailable"));
   activity.sync.mockClear();
   act(() => root.render(createElement(GoalActivity, { enabled: true })));
@@ -208,6 +212,13 @@ it("reads Activity rows, opens the selected goal and drops the detail on account
   press(2);
   expect(host.querySelector("dialog")).toBeNull();
   expect(rows()).toEqual(quoteRows);
+  activity.foreground = false;
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  nothingRendered();
+  activity.foreground = true;
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  nothingRendered();
+  await act(async () => sync.read(["server", "7", "s1"], signal));
   press(1);
   act(() => session.switchTo(8));
   expect(host.querySelector("dialog")).toBeNull();
