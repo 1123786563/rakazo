@@ -235,15 +235,15 @@ function refusalOf(claim: ReadOnlyClaim, context: ReadOnlyContext): ReadOnlyWait
   return null;
 }
 
+function stepDigest(goalId: string, stepKey: string, quoteMicros: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify([goalId, stepKey, quoteMicros]))
+    .digest("hex");
+}
+
 /**
- * Run one read-only step of a claimed goal batch: conclude it unchanged, hand back a private draft
- * reference, or wait for a person. It is deterministic and touches nothing: the same claim and
- * context always give the same result, no model or outbound send is ever used, and inputs are not
- * changed.
- *
- * A step whose receipt is already confirmed reuses that stored reference (or waits on conflict);
- * otherwise the first read drafts, a proven previous snapshot with the same quote is unchanged,
- * and a changed or unproven value drafts or waits for the missing checkpoint.
+ * Reuse confirmed drafts and draft on first read. Wait on conflicting receipts or
+ * when the previous quote lacks a matching step and digest.
  */
 export function executeReadOnlyGoal(
   claim: ReadOnlyClaim,
@@ -255,9 +255,7 @@ export function executeReadOnlyGoal(
   if (refusal !== null) return { kind: "wait", reason: refusal, usage: USAGE };
 
   const { stepKey, quoteMicros } = context.source;
-  const digest = createHash("sha256")
-    .update(JSON.stringify([claim.goalId, stepKey, quoteMicros]))
-    .digest("hex");
+  const digest = stepDigest(claim.goalId, stepKey, quoteMicros);
   const fresh = { artifactRef: `goal-draft:${digest}`, digest };
 
   const confirmed = context.receipts.find((receipt) => receipt.stepKey === stepKey);
@@ -279,8 +277,11 @@ export function executeReadOnlyGoal(
   }
 
   const previous = context.previous;
-  const proven = context.receipts.some((receipt) => receipt.stepKey === previous.stepKey);
-  if (!proven) return { kind: "wait", reason: "missing_checkpoint", usage: USAGE };
+  const proof = context.receipts.find((receipt) => receipt.stepKey === previous.stepKey);
+  if (!proof) return { kind: "wait", reason: "missing_checkpoint", usage: USAGE };
+  if (proof.digest !== stepDigest(claim.goalId, previous.stepKey, previous.quoteMicros)) {
+    return { kind: "wait", reason: "checkpoint_conflict", usage: USAGE };
+  }
 
   if (BigInt(previous.quoteMicros) === BigInt(quoteMicros)) {
     return { kind: "unchanged", stepKey, quoteMicros, usage: USAGE };

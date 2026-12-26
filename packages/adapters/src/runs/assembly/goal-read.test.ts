@@ -23,7 +23,6 @@ const READ_SCOPE: GoalActionScope = {
   connection: [READ_ONLY_CAPABILITY],
   tool: [READ_ONLY_CAPABILITY],
 };
-const PROOF: ReadOnlyReceipt = { stepKey: "p1@1", artifactRef: "f-proof", digest: "d-proof" };
 
 function digestFor(goalId: string, stepKey: string, quoteMicros: string): string {
   return createHash("sha256")
@@ -40,6 +39,11 @@ function previous(quoteMicros: string, stepKey = "p1@1"): ReadOnlyPrevious {
   return { stepKey, quoteMicros };
 }
 
+function proofFor(snapshot: ReadOnlyPrevious, goalId = GOAL_ID): ReadOnlyReceipt {
+  const { stepKey, quoteMicros } = snapshot;
+  return { stepKey, ...freshReference(goalId, stepKey, quoteMicros) };
+}
+
 function waitsWith(reason: ReadOnlyWaitReason): ReadOnlyGoalResult {
   return { kind: "wait", reason, usage: ZERO_USAGE };
 }
@@ -49,6 +53,7 @@ function baseClaim(overrides: Partial<ReadOnlyClaim> = {}): ReadOnlyClaim {
 }
 
 function baseContext(overrides: Partial<ReadOnlyContext> = {}): ReadOnlyContext {
+  const { previous: snapshot = previous("140") } = overrides;
   return {
     account: { userId: "u1", spaceId: "s1" },
     goal: { ownerId: "u1", spaceId: "s1", threadId: "t1", botId: "bot1" },
@@ -57,8 +62,8 @@ function baseContext(overrides: Partial<ReadOnlyContext> = {}): ReadOnlyContext 
     scope: READ_SCOPE,
     capabilities: { model: false, writeTools: false },
     source: { stepKey: "p1@2", quoteMicros: "150" },
-    previous: previous("140"),
-    receipts: [PROOF],
+    previous: snapshot,
+    receipts: snapshot ? [proofFor(snapshot)] : [],
     ...overrides,
   };
 }
@@ -109,7 +114,7 @@ describe("re-entry into a confirmed step", () => {
     const confirmed: ReadOnlyReceipt = { stepKey: "p1@2", artifactRef: "f-confirmed", digest };
     const context = baseContext({
       previous: previous("150"),
-      receipts: [PROOF, confirmed],
+      receipts: [proofFor(previous("150")), confirmed],
     });
     expect(executeReadOnlyGoal(baseClaim(), context)).toEqual({
       kind: "draft",
@@ -122,7 +127,10 @@ describe("re-entry into a confirmed step", () => {
 
   it("waits with checkpoint_conflict when the confirmed digest differs", () => {
     const context = baseContext({
-      receipts: [PROOF, { stepKey: "p1@2", artifactRef: "f-old", digest: "d-old" }],
+      receipts: [
+        proofFor(previous("140")),
+        { stepKey: "p1@2", artifactRef: "f-old", digest: "d-old" },
+      ],
     });
     expect(executeReadOnlyGoal(baseClaim(), context)).toEqual(waitsWith("checkpoint_conflict"));
   });
@@ -132,7 +140,7 @@ describe("re-entry into a confirmed step", () => {
     const context = baseContext({
       previous: null,
       receipts: [
-        PROOF,
+        proofFor(previous("140")),
         { stepKey: "p1@2", artifactRef: "f-first", digest },
         { stepKey: "p1@2", artifactRef: "f-second", digest },
       ],
@@ -150,7 +158,7 @@ describe("re-entry into a confirmed step", () => {
     const digest = digestFor(GOAL_ID, "p1@2", "150");
     const context = baseContext({
       receipts: [
-        PROOF,
+        proofFor(previous("140")),
         { stepKey: "p1@2", artifactRef: "f-conflict", digest: "d-other" },
         { stepKey: "p1@2", artifactRef: "f-match", digest },
       ],
@@ -170,6 +178,51 @@ describe("re-entry into a confirmed step", () => {
       reference: freshReference(GOAL_ID, "p1@2", "150"),
       reused: false,
       usage: { modelCalls: 0, outboundSends: 0 },
+    });
+  });
+});
+
+describe("previous quote proof", () => {
+  function nextRead(previousQuote: string, quoteMicros: string) {
+    const claim = baseClaim();
+    const first = executeReadOnlyGoal(
+      claim,
+      baseContext({ source: { stepKey: "q@18", quoteMicros: "140" }, previous: null }),
+    );
+    if (first.kind !== "draft") throw new Error("Expected a draft for q@18");
+    return executeReadOnlyGoal(
+      claim,
+      baseContext({
+        source: { stepKey: "q@19", quoteMicros },
+        previous: previous(previousQuote, first.stepKey),
+        receipts: [{ stepKey: first.stepKey, ...first.reference }],
+      }),
+    );
+  }
+
+  it.each(["150", "140"])(
+    "waits on a conflicting previous quote when the current quote is %s",
+    (quoteMicros) => {
+      expect(nextRead("150", quoteMicros)).toEqual(waitsWith("checkpoint_conflict"));
+    },
+  );
+
+  it("returns unchanged when the current quote matches the proven quote", () => {
+    expect(nextRead("140", "140")).toEqual({
+      kind: "unchanged",
+      stepKey: "q@19",
+      quoteMicros: "140",
+      usage: ZERO_USAGE,
+    });
+  });
+
+  it("drafts a new reference when the current quote differs from the proven quote", () => {
+    expect(nextRead("140", "150")).toEqual({
+      kind: "draft",
+      stepKey: "q@19",
+      reference: freshReference(GOAL_ID, "q@19", "150"),
+      reused: false,
+      usage: ZERO_USAGE,
     });
   });
 });
@@ -433,7 +486,8 @@ describe("business value comparison", () => {
   });
 
   it("derives a different digest when the goal id changes", () => {
-    expect(executeReadOnlyGoal(baseClaim({ goalId: "g2" }), baseContext())).toEqual({
+    const context = baseContext({ receipts: [proofFor(previous("140"), "g2")] });
+    expect(executeReadOnlyGoal(baseClaim({ goalId: "g2" }), context)).toEqual({
       kind: "draft",
       stepKey: "p1@2",
       reference: freshReference("g2", "p1@2", "150"),
