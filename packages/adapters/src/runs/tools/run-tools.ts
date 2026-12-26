@@ -242,16 +242,40 @@ export function prepareToolRequest(
 const goalToolScopes = new AsyncLocalStorage<GoalToolScope>();
 
 /**
+ * The scope a binding inside another scope holds: at most its parent's and never looser. It can
+ * drop allowed actions, add refusals or add actions that wait for a person's answer. An action
+ * the parent makes wait keeps waiting, and an action a binding makes wait is not allowed on its
+ * own: the main run is asked and a helper is refused.
+ */
+function bindGoalToolScope(parent: GoalToolScope, scope: GoalToolScope): GoalToolScope {
+  const granted = new Set([...parent.allowed, ...parent.requiresApproval]);
+  const disabled = [...new Set([...parent.disabled, ...scope.disabled])];
+  const kept = (action: string) => granted.has(action) && !disabled.includes(action);
+  const requiresApproval = [
+    ...new Set([...parent.requiresApproval, ...scope.requiresApproval]),
+  ].filter(kept);
+  return {
+    allowed: parent.allowed.filter(
+      (action) =>
+        kept(action) && scope.allowed.includes(action) && !requiresApproval.includes(action),
+    ),
+    requiresApproval,
+    disabled,
+  };
+}
+
+/**
  * Runs `work` with the goal's tool scope in force: every tool call it dispatches is judged
  * against the scope before it is gated. A nested helper call inside that work inherits the scope,
  * narrowed. Bind it only from server code that starts a goal's work. A scope bound inside another
- * is narrowed from it, so no nested binding widens what the outer one allows, and it holds its
- * own copies of the lists: a caller changing its arrays later cannot widen or narrow the scope.
+ * is narrowed from it, so no nested binding widens what the outer one allows or lifts an approval
+ * it requires, and it holds its own copies of the lists: a caller changing its arrays later
+ * cannot widen or narrow the scope.
  */
 export function runWithGoalToolScope<T>(scope: GoalToolScope, work: () => T): T {
   const parent = goalToolScopes.getStore();
   const bound: GoalToolScope = parent
-    ? narrowGoalToolScope(parent, { allowed: scope.allowed, disabled: scope.disabled })
+    ? bindGoalToolScope(parent, scope)
     : {
         allowed: [...scope.allowed],
         requiresApproval: [...scope.requiresApproval],

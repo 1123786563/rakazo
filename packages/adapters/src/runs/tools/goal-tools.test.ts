@@ -118,7 +118,7 @@ describe("goal tool scope boundaries", () => {
     expect(requested).toEqual({ allowed: ["read", "write"], disabled: ["list"] });
   });
 
-  it("narrows a scope bound inside another, so no nested binding widens the outer one", async () => {
+  it("keeps a nested binding at most as wide as the outer scope and never lifts its asks", async () => {
     const request = toolRequest("read");
     const { outcome, gate } = allowingGate(request);
     const wider = {
@@ -130,16 +130,27 @@ describe("goal tool scope boundaries", () => {
     const result = await runWithGoalToolScope(taskBookScope, async () => {
       const nested = currentGoalToolScope();
       await runWithGoalToolScope(wider, async () => {
-        for (const [name, executionId] of [
-          ["delete", MAIN_EXECUTION],
-          ["send", MAIN_EXECUTION],
-        ] as const) {
-          const call = toolRequest(name);
-          const refused = await gateToolCallUnderGoal(call, executionId, allowingGate(call).gate);
-          expect(refusalCode("result" in refused ? refused.result : undefined)).toBe(
-            "goal_action_denied",
-          );
-        }
+        expect(currentGoalToolScope()).toEqual({
+          allowed: ["read"],
+          requiresApproval: ["send"],
+          disabled: ["delete"],
+        });
+        const deleted = toolRequest("delete");
+        const refused = await gateToolCallUnderGoal(
+          deleted,
+          MAIN_EXECUTION,
+          allowingGate(deleted).gate,
+        );
+        expect(refusalCode("result" in refused ? refused.result : undefined)).toBe(
+          "goal_action_denied",
+        );
+
+        const sent = toolRequest("send");
+        const asked = await gateToolCallUnderGoal(sent, MAIN_EXECUTION, allowingGate(sent).gate);
+        expect(refusalCode("result" in asked ? asked.result : undefined)).toBe(
+          "goal_action_needs_approval",
+        );
+        expect(sent.heldForApproval).toBe(true);
       });
       expect(nested).toEqual(taskBookScope);
       return gateToolCallUnderGoal(request, MAIN_EXECUTION, gate);
@@ -147,6 +158,37 @@ describe("goal tool scope boundaries", () => {
 
     expect(result).toBe(outcome);
     expect(gate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an approval a nested binding adds: the main run asks and a helper is refused", async () => {
+    const parent = { allowed: ["read"], requiresApproval: [], disabled: [] };
+    const nested = { allowed: ["read"], requiresApproval: ["read"], disabled: [] };
+    const main = toolRequest("read");
+    const helper = toolRequest("read");
+    const held = { result: { error: "Waiting for the owner's answer." } };
+
+    await runWithGoalToolScope(parent, async () => {
+      await runWithGoalToolScope(nested, async () => {
+        const bound = currentGoalToolScope();
+        expect(bound).toEqual({ allowed: [], requiresApproval: ["read"], disabled: [] });
+        expect(prepareToolRequest(bound!, { actions: ["read"], child: true })).toEqual({
+          outcome: "deny",
+          reason: "unknown_capability",
+        });
+
+        const asking = vi.fn(async () => held);
+        expect(await gateToolCallUnderGoal(main, MAIN_EXECUTION, asking)).toBe(held);
+        expect(main.heldForApproval).toBe(true);
+
+        const helperGate = allowingGate(helper);
+        const refused = await gateToolCallUnderGoal(helper, HELPER_EXECUTION, helperGate.gate);
+        expect(refusalCode("result" in refused ? refused.result : undefined)).toBe(
+          "goal_action_denied",
+        );
+        expect(helperGate.gate).not.toHaveBeenCalled();
+      });
+      expect(currentGoalToolScope()).toEqual(parent);
+    });
   });
 
   it("binds its own copies of the lists, so later changes to the caller's arrays do not reach it", async () => {
