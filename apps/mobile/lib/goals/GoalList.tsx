@@ -1,11 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
 import type { GoalView } from "@rakazo/contracts";
 import { useState, useSyncExternalStore } from "react";
-import { Modal } from "react-native";
+import { Modal, View } from "react-native";
 import { SheetBar, SheetBarClose } from "../../components/native/sheet-bar";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import { currentApiBase, rpc, selectedSpaceId, subscribeSpaceSelection } from "../api/api";
 import { currentSessionAccountGeneration, subscribeSessionGeneration } from "../api/session";
+import { useSheetPadding } from "../layout/side-insets";
+import { useMobileTokens } from "../native/native";
 import { currentForeground, useAppForeground } from "../platform/app-foreground";
 import { useMobileGoalSync } from "./sync";
 
@@ -112,6 +114,8 @@ export function GoalList({ nativeNavigation, authorizedItems }: GoalListProps) {
 /** The Activity entry owns both the authorized projection and its native detail sheet. */
 export function GoalActivity({ enabled }: { enabled: boolean }) {
   const { t } = useLingui();
+  const tokens = useMobileTokens();
+  const sheetPadding = useSheetPadding();
   const account = useSyncExternalStore(subscribeSessionGeneration, currentSessionAccountGeneration);
   const space = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
   const foreground = useAppForeground();
@@ -186,11 +190,20 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
           presentationStyle="pageSheet"
           onRequestClose={close}
         >
-          <SheetBar leading={<SheetBarClose label={t`Done`} onPress={close} />} />
-          <SettingsGroup label={t`Goal`}>
-            <SettingsRow title={selectedGoal.title} />
-            {selectedGoal.latestResult && <SettingsRow title={selectedGoal.latestResult.title} />}
-          </SettingsGroup>
+          <View
+            accessibilityViewIsModal
+            style={[{ flex: 1, backgroundColor: tokens.background }, sheetPadding]}
+          >
+            <SheetBar leading={<SheetBarClose label={t`Done`} onPress={close} />} />
+            <View style={{ paddingHorizontal: 16 }}>
+              <SettingsGroup>
+                <SettingsRow title={selectedGoal.title} />
+                {selectedGoal.latestResult && (
+                  <SettingsRow title={selectedGoal.latestResult.title} />
+                )}
+              </SettingsGroup>
+            </View>
+          </View>
         </Modal>
       )}
     </>

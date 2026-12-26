@@ -800,7 +800,13 @@ function Home({
             : undefined
         }
       />
-      {showActivity && <GoalActivity enabled={inboxShown} />}
+      {showActivity && (
+        <View
+          style={{ paddingLeft: columnInsets.left + 16, paddingRight: columnInsets.right + 16 }}
+        >
+          <GoalActivity enabled={inboxShown} />
+        </View>
+      )}
     </>
   );
   const listEmpty =

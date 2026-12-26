@@ -55,9 +55,12 @@ vi.mock("../platform/app-foreground", () => ({
   useAppForeground: () => activity.foreground,
 }));
 vi.mock("./sync", () => ({ useMobileGoalSync: activity.sync }));
+vi.mock("../native/native", () => ({ useMobileTokens: () => ({ background: "white" }) }));
+vi.mock("../layout/side-insets", () => ({ useSheetPadding: () => ({}) }));
 vi.mock("react-native", async () => {
   const { createElement } = await import("react");
   return {
+    View: ({ children }: { children: ReactNode }) => createElement("div", null, children),
     Modal: ({ children }: { children: ReactNode }) =>
       createElement("dialog", { open: true }, children),
   };
