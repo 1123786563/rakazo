@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 
 /** What a person checks before approving one goal action. The builder freezes it. */
 export type ApprovalPreview = {
@@ -55,25 +54,24 @@ function artifactOf(value: unknown): ApprovalPreview["artifact"] {
   const at = revision.lastIndexOf("@");
   const version = at > 0 ? revision.slice(at + 1) : "";
   if (!/^[1-9]\d*$/.test(version) || !Number.isSafeInteger(Number(version))) {
-    throw new TypeError("An artifact revision is name@version with a positive whole version");
+    throw new TypeError("An approval preview needs name@version with a positive whole version");
   }
   return { name: revision.slice(0, at), version: Number(version) };
 }
 
 function deadlineOf(value: unknown): string {
   const instant = text(value, "a deadline in UTC", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-  // A day the calendar does not have rolls over when parsed; only an exact round trip is an instant.
-  if (`${new Date(instant).toISOString().slice(0, 19)}Z` !== instant) {
+  const parsed = new Date(instant);
+  // Parsing can roll a nonexistent day into the next month.
+  if (Number.isNaN(parsed.getTime()) || `${parsed.toISOString().slice(0, 19)}Z` !== instant) {
     throw new TypeError("An approval preview needs a deadline that exists");
   }
   return instant;
 }
 
 /**
- * Projects the fields a person checks from a frozen request, and digests exactly that projection
- * together with the destination's real id and the revision it shows. The same frozen request
- * always gives the same preview and digest; a change to the group, the revision shown, the price
- * or the deadline gives another one, so an earlier approval no longer covers it.
+ * The preview digest identifies what the person checked. Fields they cannot check stay out
+ * of both the preview and its digest. The goal action's request hash identifies the exact request.
  */
 export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   preview: ApprovalPreview;
@@ -81,7 +79,8 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
 } {
   const request = object(frozenRequest, "a frozen request");
   const destination = object(request.destination, "a destination");
-  if (typeof request.reversible !== "boolean") {
+  const { reversible } = request;
+  if (typeof reversible !== "boolean") {
     throw new TypeError("An approval preview needs to know whether the action is reversible");
   }
   const preview: ApprovalPreview = Object.freeze({
@@ -95,8 +94,8 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
       currency: text(request.currency, "a currency code", /^[A-Z]{3}$/),
     }),
     expiresAt: deadlineOf(request.expiresAt),
-    reversible: request.reversible,
+    reversible,
   });
-  const digest = createHash("sha256").update(stableJsonValue(preview)).digest("hex");
-  return Object.freeze({ preview, previewDigest: `${PREVIEW_TAG}:${digest}` });
+  const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(preview)}`;
+  return Object.freeze({ preview, previewDigest });
 }

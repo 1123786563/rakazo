@@ -1,3 +1,4 @@
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { describe, expect, it } from "vitest";
 import type { ApprovalPreview, FrozenApprovalRequest } from "./goal-preview.js";
 import { buildApprovalPreview } from "./goal-preview.js";
@@ -48,6 +49,12 @@ describe("buildApprovalPreview", () => {
     expect(buildApprovalPreview(reordered).previewDigest).toBe(first);
   });
 
+  it("digests the shown fields with the same function as the frozen request", () => {
+    const { previewDigest } = buildApprovalPreview(frozen());
+
+    expect(previewDigest).toBe(`ap1:${goalActionRequestDigest(shown)}`);
+  });
+
   it("keeps the group id and the shown words out of the digest in clear", () => {
     const { previewDigest } = buildApprovalPreview(frozen());
 
@@ -79,6 +86,41 @@ describe("buildApprovalPreview", () => {
 
     expect(digests).not.toContain(base);
     expect(new Set(digests).size).toBe(changes.length);
+  });
+
+  it("changes both the request and preview digests when a checkable field changes", () => {
+    const base = frozen();
+    const requestDigest = goalActionRequestDigest(base);
+    const { previewDigest } = buildApprovalPreview(base);
+    const changes = [
+      { destination: { id: "group2", label: "甲组" } },
+      { destination: { id: "group1", label: "乙组" } },
+      { artifact: "报价@2" },
+      { artifact: "报价单@1" },
+      { amountMicros: "11" },
+      { currency: "EUR" },
+      { expiresAt: "2026-01-15T12:00:01Z" },
+      { reversible: true },
+    ];
+
+    for (const change of changes) {
+      const request = frozen(change);
+      expect(goalActionRequestDigest(request)).not.toBe(requestDigest);
+      expect(buildApprovalPreview(request).previewDigest).not.toBe(previewDigest);
+    }
+  });
+
+  it("distinguishes requests with different credentials and connection details in the request digest alone", () => {
+    const clean = frozen();
+    const withCredentials = frozen({
+      credential: "test-only-credential",
+      connection: { id: "conn1", address: "https://hooks.example.test/send" },
+    });
+
+    expect(goalActionRequestDigest(withCredentials)).not.toBe(goalActionRequestDigest(clean));
+    expect(buildApprovalPreview(withCredentials).previewDigest).toBe(
+      buildApprovalPreview(clean).previewDigest,
+    );
   });
 
   it("keeps plaintext credentials and connection details out of the preview and its digest", () => {
@@ -127,6 +169,40 @@ describe("buildApprovalPreview", () => {
     for (const [name, request] of invalid) {
       expect(() => buildApprovalPreview(request as FrozenApprovalRequest), name).toThrow(TypeError);
     }
+  });
+
+  it("accepts the largest safe artifact version and refuses the next one", () => {
+    const { preview } = buildApprovalPreview(frozen({ artifact: "报价@9007199254740991" }));
+
+    expect(preview.artifact.version).toBe(9007199254740991);
+    expect(() => buildApprovalPreview(frozen({ artifact: "报价@9007199254740992" }))).toThrow(
+      TypeError,
+    );
+  });
+
+  it("refuses a deadline with a date or time component out of range", () => {
+    const deadlines = [
+      "2026-13-01T12:00:00Z",
+      "2026-01-00T12:00:00Z",
+      "2026-01-32T12:00:00Z",
+      "2026-01-15T25:00:00Z",
+      "2026-01-15T12:60:00Z",
+      "2026-01-15T12:00:60Z",
+      "2026-00-10T12:00:00Z",
+    ];
+
+    for (const expiresAt of deadlines) {
+      expect.soft(() => buildApprovalPreview(frozen({ expiresAt })), expiresAt).toThrow(TypeError);
+    }
+  });
+
+  it("returns a frozen result whose digest cannot be replaced", () => {
+    const result = buildApprovalPreview(frozen());
+
+    expect(() => {
+      result.previewDigest = "changed";
+    }).toThrow(TypeError);
+    expect(Object.isFrozen(result)).toBe(true);
   });
 
   it("returns a preview that cannot change after its digest is taken", () => {
