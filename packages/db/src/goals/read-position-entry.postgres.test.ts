@@ -132,7 +132,9 @@ describePostgres("@rakazo/db/goal-read-position (PostgreSQL)", () => {
       expect(await mark(scope, version)).toBe(2n);
       expect(await stored(scope.goalId)).toEqual({
         readVersion: 2n,
-        receipts: [{ commandKey: "read:2", actorKind: "member", disposition: "read" }],
+        receipts: [
+          { commandKey: "read:0000000000000000002", actorKind: "member", disposition: "read" },
+        ],
       });
     }
   });
