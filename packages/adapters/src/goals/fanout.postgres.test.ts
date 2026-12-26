@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { GoalJobPayload, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import type { EventBinding } from "@rakazo/db";
-import { asSystem, createDb, IsolationError } from "@rakazo/db";
+import { asSystem, createDb, IsolationError, runAsSystem } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -64,7 +64,8 @@ const received = (sourceVersion: string): InboxRow => ({
 });
 
 describePostgres("acceptPageIn (PostgreSQL)", () => {
-  const db = createDb(databaseUrl!);
+  // Eight connections: one may be held by a test while a page still needs its own.
+  const db = createDb(databaseUrl!, { poolMax: 8 });
   const system = asSystem(db.prisma);
   // Read back on a second pool, so the read runs on a connection that ran no call.
   const reader = createDb(databaseUrl!);
@@ -547,6 +548,49 @@ describePostgres("acceptPageIn (PostgreSQL)", () => {
 
     expect(await accept(acceptorAt(), pageOf("feed", eventOf("8")), [third.binding])).toBe(8n);
     expect(await jobsByKey(keyOf(third))).toEqual([protectionOf(third)]);
+  });
+
+  it("keys the backup by the generation the goal has when the page reaches it", async () => {
+    const g1 = await target("waiting-g1");
+    const g2 = await target("waiting-g2");
+    // Two warm connections whose sessions keep the system settings, so one can lock protected
+    // rows while the page reuses the other instead of opening one of its own.
+    const connect = () => runAsSystem("goal fan-out test: hold a target", () => db.pool.connect());
+    const spare = await connect();
+    const hold = await connect();
+    spare.release();
+    const waiting = async () => {
+      const result = await hold.query<{ waiting: string }>(
+        `select count(*)::text as waiting from pg_stat_activity
+         where wait_event_type = 'Lock' and pid <> pg_backend_pid()
+           and datname = current_database()`,
+      );
+      return Number(result.rows[0]!.waiting);
+    };
+
+    try {
+      await hold.query("begin");
+      await hold.query("select 1 from goals where id = $1 for update", [g2.goalId]);
+      // The page starts while its second target is held, and waits for that row.
+      const pending = accept(acceptorAt(), pageOf("feed", eventOf("8")), [g1.binding, g2.binding]);
+      // Waits until PostgreSQL itself shows the page waiting for the held row.
+      for (let polls = 0; (await waiting()) === 0; polls += 1) {
+        if (polls === 80)
+          throw new Error("timed out waiting for the page to block on the held row");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      // The goal moves to its next generation while the page waits.
+      await hold.query("update goals set generation = generation + 1 where id = $1", [g2.goalId]);
+      await hold.query("commit");
+      expect(await pending).toBe(8n);
+    } finally {
+      await hold.query("rollback").catch(() => undefined);
+      hold.release();
+    }
+
+    // The receipt was stored under the next generation, so that generation holds the backup.
+    const next = { ...g2, generation: "2" };
+    expect(await jobsByKey(keyOf(next))).toEqual([protectionOf(next)]);
   });
 
   it("leaves the cursor of an appended source where it is", async () => {
