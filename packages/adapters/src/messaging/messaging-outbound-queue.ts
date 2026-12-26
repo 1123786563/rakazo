@@ -448,6 +448,11 @@ export class MessagingOutboundQueue {
         const failure = outcome.error instanceof MessagingSendError ? outcome.error : null;
         const attempt = own ? job?.attempt : undefined;
         const last = attempt !== undefined && attempt.number >= attempt.max;
+        // A goal send may have reached its recipient before the response was lost.
+        // Keep its claim for reconciliation instead of making the row dispatchable again.
+        if (!failure?.permanent && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)) {
+          return;
+        }
         if (!failure?.permanent && !last) {
           await this.retryLater(row, claimedAt, failure?.retryAfterMs ?? null, own, outcome.error);
           return;

@@ -219,4 +219,20 @@ describePostgres("goal delivery handoff", () => {
     ]);
     expect(await readJob(id)).toHaveLength(1);
   });
+  it("does not call the provider again after a response is lost following acceptance", async () => {
+    const { intent, key, queue, sendToThread } = fixture();
+    const id = await system.$transaction((tx) => queue.handoffIn(tx, key, intent));
+    let receiverEffects = 0;
+    sendToThread.mockImplementation(async () => {
+      receiverEffects += 1;
+      return { handle: "non-idempotent-receiver" };
+    });
+    sendToThread.mockImplementationOnce(async () => {
+      receiverEffects += 1;
+      throw new Error("socket closed after receiver accepted");
+    });
+    await queue.sendJob(id).catch(() => undefined);
+    await queue.sendJob(id);
+    expect(receiverEffects).toBe(1);
+  });
 });
