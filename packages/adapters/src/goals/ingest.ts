@@ -1,6 +1,16 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
+import { goalJobKey } from "@rakazo/adapter-kit";
 import type { NoWorkReason, PrismaClient } from "@rakazo/db";
-import type { PageProtection, VerifiedPage } from "./fanout.js";
+import {
+  IsolationError,
+  lockGoalForWork,
+  runAsSystemInTransaction,
+  withTransactionRetry,
+} from "@rakazo/db";
+import { wakeRun } from "../runs/wakeups/wake-run.js";
+import type { PageProtection, PageTransaction, VerifiedPage } from "./fanout.js";
+import { createPageAcceptor, PageUnboundError } from "./fanout.js";
+import { createStartBatch } from "./start-batch.js";
 
 /** What takes a target's work over once the page's transaction has committed. */
 export type Takeover =
@@ -39,6 +49,17 @@ export interface IngestResult {
   readonly wakeups: readonly string[];
 }
 
+/** A target as T1 matched it, before any of its rows are locked. */
+interface PageTarget {
+  readonly goalId: string;
+  readonly epoch: string;
+  /** The goal's nextSeq before the page was received: a later one means the target stored an event. */
+  readonly before: bigint;
+}
+
+/** T1 waits for the locks a page needs; a saturated pool frees a connection before it expires. */
+const PAGE_TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
+
 /**
  * Takes one verified page of a shared source into every target bound to it, in one transaction:
  * the page is matched to its targets, each target receives the page, and every target that may
@@ -51,13 +72,122 @@ export function createPageIngest(
   protection: PageProtection,
   now: () => Date = () => new Date(),
 ): { ingest(verifiedPage: VerifiedPage): Promise<IngestResult> } {
-  void prisma;
-  void jobs;
-  void protection;
-  void now;
+  const acceptor = createPageAcceptor(jobs, protection, now);
+  const startBatch = createStartBatch(jobs, now);
+
+  /** What takes a target's work over once its batch could not be opened. */
+  const takeoverOf = async (
+    tx: PageTransaction,
+    goalId: string,
+    reason: NoWorkReason,
+    generation: string,
+    stored: boolean,
+  ): Promise<Takeover> => {
+    if (reason === "batch_open") {
+      const open = await runAsSystemInTransaction(tx, "read a goal's open batch", () =>
+        tx.goalBatch.findFirst({
+          where: { goalId, state: "open" },
+          select: { runId: true },
+        }),
+      );
+      return open?.runId ? { kind: "open_batch", runId: open.runId } : { kind: "none" };
+    }
+    if (reason === "nothing_ready" && stored) {
+      return {
+        kind: "page_backup",
+        key: goalJobKey({ stage: protection.stage, workId: goalId, generation }).key,
+      };
+    }
+    return { kind: "none" };
+  };
+
   return {
-    async ingest(_verifiedPage: VerifiedPage): Promise<IngestResult> {
-      throw new Error("ingest is not implemented");
+    async ingest(verifiedPage: VerifiedPage): Promise<IngestResult> {
+      const opened = await withTransactionRetry(() =>
+        prisma.$transaction(async (tx: PageTransaction) => {
+          const targets: PageTarget[] = (
+            await runAsSystemInTransaction(tx, "match a source page's targets", () =>
+              tx.goalSource.findMany({
+                where: { sourceId: verifiedPage.sourceId, enabled: true },
+                orderBy: { goalId: "asc" },
+                select: { goalId: true, epoch: true, goal: { select: { nextSeq: true } } },
+              }),
+            )
+          ).map((row) => ({
+            goalId: row.goalId,
+            epoch: String(row.epoch),
+            before: row.goal.nextSeq,
+          }));
+          if (targets.length === 0) throw new PageUnboundError();
+
+          // Each target's work locks come before the first goal row, in target order.
+          for (const target of targets) await lockGoalForWork(tx, target.goalId);
+
+          const bindings = targets.map((target) => ({
+            goalId: target.goalId,
+            sourceId: verifiedPage.sourceId,
+            epoch: target.epoch,
+          }));
+          const committed = await acceptor.acceptPageIn(tx, verifiedPage, bindings);
+
+          const reread = await runAsSystemInTransaction(tx, "reread a source page's targets", () =>
+            tx.goal.findMany({
+              where: { id: { in: targets.map((target) => target.goalId) } },
+              select: { id: true, generation: true, nextSeq: true },
+            }),
+          );
+          const current = new Map(reread.map((row) => [row.id, row]));
+
+          // acceptPageIn refused a page without events, so the page has its last event.
+          const lastEvent = verifiedPage.events[verifiedPage.events.length - 1];
+          if (!lastEvent) throw new TypeError("A source page carries at least one event");
+
+          const receipts: TargetReceipt[] = [];
+          const wakeups: string[] = [];
+          for (const target of targets) {
+            const goal = current.get(target.goalId);
+            if (!goal) throw new IsolationError();
+            const generation = String(goal.generation);
+            const started = await startBatch.startBatchIn(tx, {
+              goalId: target.goalId,
+              eventKey: lastEvent.eventKey,
+              generation,
+              stage: "attempt",
+            });
+            if ("code" in started) {
+              receipts.push({
+                goalId: target.goalId,
+                disposition: started.reason,
+                takeover: await takeoverOf(
+                  tx,
+                  target.goalId,
+                  started.reason,
+                  generation,
+                  goal.nextSeq > target.before,
+                ),
+              });
+              continue;
+            }
+            receipts.push({
+              goalId: target.goalId,
+              disposition: "started",
+              takeover: { kind: "run", runId: started.runId, backupKey: started.backupKey },
+            });
+            wakeups.push(started.runId);
+          }
+          return { committed, receipts, wakeups };
+        }, PAGE_TRANSACTION),
+      );
+
+      for (const runId of opened.wakeups) await wakeRun(jobs, runId);
+      return {
+        receipt: {
+          sourceId: verifiedPage.sourceId,
+          committed: opened.committed,
+          targets: opened.receipts,
+        },
+        wakeups: opened.wakeups,
+      };
     },
   };
 }
