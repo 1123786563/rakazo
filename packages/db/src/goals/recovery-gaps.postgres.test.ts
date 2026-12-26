@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { Prisma } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
+import type { RecoveryGapRef, RecoveryGapReport } from "./recovery-gaps.js";
 import { createRecoveryGapReader } from "./recovery-gaps.js";
 
 const url = process.env.DATABASE_URL;
@@ -128,7 +129,8 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
     return key;
   }
 
-  const report = (asOf = at, limit?: number) => runAsSystem(reason, () => find(asOf, limit));
+  const report = (asOf = at, limit?: number): Promise<RecoveryGapReport> =>
+    runAsSystem(reason, () => find(asOf, limit));
 
   const snapshot = () =>
     runAsSystem(reason, async () => ({
@@ -298,14 +300,20 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
   });
 
   it("counts across spaces, sorts ties by goal and caps diagnostic references", async () => {
-    const first = await fixture({ run: { createdAt: earlier } });
-    const second = await fixture({ run: expired });
-    const third = await fixture({}, second);
-    const ordered = [...[first.id, second.id].sort(), third.id];
+    const rows = [await fixture(), await fixture(), await fixture()];
+    const [a, b, c] = rows.sort((x, y) => (x.id < y.id ? -1 : 1));
+    if (!a || !b || !c) throw new Error("expected three fixtures");
+    // Due order (b and c tie, then a) disagrees with goal order, so a report that sorts by goal
+    // alone cannot pass. Wake times are set after the ids are known to keep that deterministic.
+    await system.run.update({ where: { id: b.runId }, data: { wakeAt: earlier } });
+    await system.run.update({ where: { id: c.runId }, data: { wakeAt: earlier } });
+    await system.run.update({ where: { id: a.runId }, data: { wakeAt: at } });
+    const ordered = [b.id, c.id, a.id];
     for (const limit of [1, 2, undefined]) {
       const result = await report(at, limit);
       expect(result.count).toBe(3);
-      expect(result.refs.map(({ goal }) => goal)).toEqual(ordered.slice(0, limit ?? 3));
+      const refs: readonly RecoveryGapRef[] = result.refs;
+      expect(refs.map(({ goal }) => goal)).toEqual(ordered.slice(0, limit ?? 3));
     }
   });
 
@@ -322,7 +330,7 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("uses the database time and newly committed row after a conflicting run lock", async () => {
+  it("reports the lease expiry committed while the reader waits on a conflicting run lock", async () => {
     const row = await fixture({
       run: { ...expired, leaseExpiresAt: new Date("2099-01-01T00:00:00Z") },
     });
@@ -334,8 +342,9 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
         SELECT pg_backend_pid() AS pid FROM runs WHERE id = ${row.runId} FOR UPDATE`;
         locked.resolve(backend!.pid);
         await release.promise;
+        // The run turns due with this commit; the reader reports the committed expiry.
         const [updated] = await tx.$queryRaw<{ leaseExpiresAt: Date }[]>`
-        UPDATE runs SET "leaseExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 second'
+        UPDATE runs SET "leaseExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC')
         WHERE id = ${row.runId} RETURNING "leaseExpiresAt"`;
         return updated!.leaseExpiresAt;
       },
