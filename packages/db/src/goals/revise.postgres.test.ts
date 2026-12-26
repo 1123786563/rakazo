@@ -1,13 +1,17 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { deferred } from "@rakazo/core/test-async";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { contentEncryptionOf } from "../encryption/content-encryption.js";
+import { LocalKeyProvider } from "../encryption/content-keys.js";
 import type { SourceMode } from "./bind.js";
 import { GoalSourceConflictError } from "./bind.js";
 import { IdempotencyConflictError, StaleRevisionError } from "./journal.js";
+import { listGoals } from "./list.js";
+import { readGoal } from "./read.js";
 import type { ReviseGoalCommand, ReviseResult } from "./revise.js";
 import { reviseGoalIn } from "./revise.js";
 import type { GoalSession } from "./scope.js";
@@ -50,6 +54,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
   const reason = "goal revise test";
   let db: ReturnType<typeof createDb>;
   let owner: ReturnType<typeof createDb>;
+  let reader: ReturnType<typeof createDb>;
   let prisma: PrismaClient;
   let system: PrismaClient;
   let botId = "";
@@ -351,7 +356,10 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
   });
 
   beforeAll(async () => {
-    db = createDb(runtimeUrl!);
+    const key = { id: "revise-title-test", key: randomBytes(32) };
+    const options = { keyProvider: new LocalKeyProvider([key]), encryptContent: true };
+    db = createDb(runtimeUrl!, options);
+    reader = createDb(runtimeUrl!, options);
     owner = createDb(migrationUrl!);
     prisma = db.prisma;
     system = asSystem(prisma);
@@ -396,6 +404,8 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       await Promise.all([
         db.prisma.$disconnect(),
         db.pool.end(),
+        reader.prisma.$disconnect(),
+        reader.pool.end(),
         owner.prisma.$disconnect(),
         owner.pool.end(),
       ]);
@@ -555,21 +565,69 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       }),
     ]);
 
-    // Clearing the title is explicit with null; a display preference naming no title changes none.
+    const session = sessionOf(ada);
+    const encryption = contentEncryptionOf(reader.prisma);
+    const readTitle = async (title: string | null) => {
+      const [detail, page] = await runAsTenant(session, () =>
+        reader.prisma.$transaction(
+          async (tx) =>
+            [
+              await readGoal(tx, session, goal, undefined, encryption),
+              await listGoals(tx, session, "all", null, 100, encryption),
+            ] as const,
+        ),
+      );
+      expect(detail).toMatchObject({ unchanged: false, snapshot: { displayTitle: title } });
+      expect(page.items.find((item) => item.id === goal)?.displayTitle).toBe(title);
+    };
+    await readTitle("Quarterly quotes");
+    const sealed = await runAsSystem(reason, () =>
+      owner.prisma.goal.findUniqueOrThrow({
+        where: { id: goal },
+        select: { displayTitleCiphertext: true },
+      }),
+    );
+    expect(sealed.displayTitleCiphertext).toEqual(expect.any(String));
+    expect(sealed.displayTitleCiphertext).not.toContain("Quarterly quotes");
+    expect(
+      JSON.stringify(after.receipts, (_, value) =>
+        typeof value === "bigint" ? String(value) : value,
+      ),
+    ).not.toContain(sealed.displayTitleCiphertext!);
+
     const k2 = randomUUID();
-    expect(await send(ada, revise(goal, k2, 2n, { display: { title: null } }))).toEqual({
-      code: "applied",
-      revision: 3n,
-      changedSources: [],
-    });
+    expect(await send(ada, revise(goal, k2, 2n, { display: { title: "Updated quotes" } }))).toEqual(
+      {
+        code: "applied",
+        revision: 3n,
+        changedSources: [],
+      },
+    );
+    await readTitle("Updated quotes");
     const k3 = randomUUID();
     expect(await send(ada, revise(goal, k3, 3n, { display: {} }))).toEqual({
       code: "applied",
       revision: 4n,
       changedSources: [],
     });
+    await readTitle("Updated quotes");
+    const k4 = randomUUID();
+    expect(await send(ada, revise(goal, k4, 4n, { display: { title: null } }))).toEqual({
+      code: "applied",
+      revision: 5n,
+      changedSources: [],
+    });
+    await readTitle(null);
+    expect(
+      await send(ada, revise(goal, k1, 1n, { display: { title: "Quarterly quotes" } })),
+    ).toEqual({
+      code: "replayed",
+      revision: 2n,
+      changedSources: [],
+    });
+    await readTitle(null);
     const cleared = await stored(goal);
-    expect(cleared.goal).toEqual({ ...before.goal, revision: 4n });
+    expect(cleared.goal).toEqual({ ...before.goal, revision: 5n });
     expect(cleared.sources).toEqual(before.sources);
     expect(cleared.timers).toEqual(before.timers);
     expect(cleared.actions).toEqual(before.actions);
@@ -581,6 +639,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       }),
       receipt(k2, 3n, "member", { changedSources: [] }),
       receipt(k3, 4n, "member", { changedSources: [] }),
+      receipt(k4, 5n, "member", { changedSources: [] }),
     ]);
   });
 

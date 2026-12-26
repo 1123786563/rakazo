@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "../database/client.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { contentEncryptionOf, sealGoalDisplayTitle } from "../encryption/content-encryption.js";
 import type { SourceMode, SourceSelection } from "./bind.js";
 import { bindSourceIn } from "./bind.js";
 import { IdempotencyConflictError, StaleRevisionError } from "./journal.js";
@@ -294,6 +295,18 @@ export async function reviseGoalIn(
     if (checked.expectedRevision !== goal.revision) throw new StaleRevisionError();
 
     const { patch } = checked;
+    let displayTitleCiphertext: string | null | undefined;
+    const title = patch.display?.title;
+    if (title === null) {
+      displayTitleCiphertext = null;
+    } else if (title !== undefined) {
+      const encryption = contentEncryptionOf(tx);
+      if (!encryption) throw new Error("Goal display title requires content encryption");
+      displayTitleCiphertext = await sealGoalDisplayTitle(
+        { goalId: goal.id, spaceId: session.spaceId, ownerId: session.userId, encryption },
+        title,
+      );
+    }
     const changedSources =
       patch.sourceSelections === undefined
         ? []
@@ -317,6 +330,7 @@ export async function reviseGoalIn(
       where: { id: goal.id },
       data: {
         revision,
+        ...(displayTitleCiphertext === undefined ? {} : { displayTitleCiphertext }),
         ...(sourceChange || cancelled?.count ? { generation: { increment: 1n } } : {}),
         ...(sourceChange ? { grantEpoch: { increment: 1n } } : {}),
       },
