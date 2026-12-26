@@ -1,9 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PrismaClient } from "../database/client.js";
+import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
+import {
+  isForeignKeyViolation,
+  isRecordNotFound,
+  isUniqueViolation,
+} from "../database/prisma-errors.js";
+import {
+  asSystem,
+  drainUnscopedDatabaseAccess,
+  ROW_SECURITY_MODELS,
+  runAsSystem,
+  runAsTenant,
+} from "../database/row-security.js";
 
 // Needs DATABASE_URL as the runtime login and DATABASE_MIGRATION_URL as the table owner,
 // as `pnpm test:integration` provides after `pnpm db:migrate`.
@@ -276,6 +287,31 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       recipientKey,
       channel,
     }));
+  // What a sender names when staging a delivery through the model; attempt, lease and receipt
+  // start at zero and empty.
+  const content = (row: Delivery): Prisma.GoalOutboxUncheckedCreateInput => ({
+    goalId: row.goalId,
+    deliveryKey: row.deliveryKey,
+    recipientKey: row.recipientKey,
+    channel: row.channel,
+    generation: row.generation,
+    grantEpoch: row.grantEpoch,
+    actionId: row.actionId,
+    bodyRef: row.bodyRef,
+    payloadHash: row.payloadHash,
+    notBefore: row.notBefore,
+    state: row.state,
+    leaseUntil: row.leaseUntil,
+    receiptRef: row.receiptRef,
+  });
+  const whereKey = (key: Key) => ({
+    goalId_deliveryKey_recipientKey_channel: {
+      goalId: key.goalId,
+      deliveryKey: key.deliveryKey,
+      recipientKey: key.recipientKey,
+      channel: key.channel,
+    },
+  });
 
   // The statement that inserts a row naming only the given columns, and its parameters: a test
   // can leave a defaulted column out, and run it on any connection.
@@ -1550,5 +1586,195 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       { deliveryKey: "report@2", channel: IN_APP },
     ]);
     expect(await stored(first)).toHaveLength(9);
+  });
+
+  // Through the model, system context.
+  it("reaches the table through the model from a system context, with its goal and its action from either side", async () => {
+    const goalId = await addGoal("model-reach");
+    const actionId = await addAction(goalId, "a1", await addBatch(goalId, "b1"));
+    const ownerCopy = delivery(to(goalId, "report@2", ada.userId, IN_APP));
+    const chatCopy = delivery(to(goalId, "report@2", ROOM, EXTERNAL), {
+      actionId,
+      bodyRef: "artifact:report-2",
+    });
+    // Staged through the model with what a sender names, a delivery comes back with its attempt
+    // at zero and no lease or receipt yet.
+    expect(await system.goalOutbox.create({ data: content(ownerCopy) })).toEqual(ownerCopy);
+    expect(await system.goalOutbox.create({ data: content(chatCopy) })).toEqual(chatCopy);
+    expect(await stored(goalId)).toEqual([chatCopy, ownerCopy]);
+
+    // The goal reads its deliveries, and the action reads the one delivery that names it.
+    expect(
+      await system.goal.findUnique({
+        where: { id: goalId },
+        select: { outbox: { orderBy: [{ channel: "asc" }, { recipientKey: "asc" }] } },
+      }),
+    ).toEqual({ outbox: [chatCopy, ownerCopy] });
+    expect(
+      await system.goalAction.findUnique({
+        where: { goalId_actionId: { goalId, actionId } },
+        select: { outbox: true },
+      }),
+    ).toEqual({ outbox: [chatCopy] });
+
+    // Through the model, a delivery names its goal and the action it was staged under; the
+    // owner's copy names no action.
+    expect(
+      await system.goalOutbox.findUnique({
+        where: whereKey(chatCopy),
+        include: { goal: { select: { id: true } }, action: { select: { state: true } } },
+      }),
+    ).toEqual({ ...chatCopy, goal: { id: goalId }, action: { state: "approved" } });
+    expect(
+      await system.goalOutbox.findUnique({
+        where: whereKey(ownerCopy),
+        include: { goal: { select: { id: true } }, action: { select: { state: true } } },
+      }),
+    ).toEqual({ ...ownerCopy, goal: { id: goalId }, action: null });
+  });
+
+  // Through the model, protected table.
+  it("treats the model as a protected table: a read without a context reaches nothing and is logged", async () => {
+    const goalId = await addGoal("model-unscoped");
+    await insertRow(system, delivery(to(goalId, "report@2", ada.userId, IN_APP)));
+    expect(ROW_SECURITY_MODELS.has("GoalOutbox")).toBe(true);
+
+    // No context reaches the stored row, and the call is logged for the run to fail on.
+    expect(await prisma.goalOutbox.findMany({ where: { goalId } })).toEqual([]);
+    expect(drainUnscopedDatabaseAccess()).toContainEqual(
+      expect.stringMatching(/^GoalOutbox\.findMany\n/),
+    );
+  });
+
+  // Through the model, refusals.
+  it("maps the table's refusals through the model and leaves the stored rows as they were", async () => {
+    const goalId = await addGoal("model-refusals");
+    const other = await addGoal("model-refusals-other");
+    const actionId = await addAction(goalId, "a1", await addBatch(goalId, "b1"));
+    const foreign = await addAction(other, "a2", await addBatch(other, "b1"));
+    const ownerCopy = delivery(to(goalId, "report@2", ada.userId, IN_APP));
+    const chatCopy = delivery(to(goalId, "report@2", ROOM, EXTERNAL), { actionId });
+    await system.goalOutbox.create({ data: content(ownerCopy) });
+    await system.goalOutbox.create({ data: content(chatCopy) });
+
+    // A system context moves the chat's copy on: pending to sending under a lease goes through...
+    const moved = { ...chatCopy, state: "sending", leaseUntil: LEASE, attempt: 1n };
+    await expect(
+      system.goalOutbox.update({
+        where: whereKey(chatCopy),
+        data: { state: "sending", leaseUntil: LEASE, attempt: 1n },
+      }),
+    ).resolves.toEqual(moved);
+    // ...and a send moved to another recipient is refused by the trigger, with its words.
+    await expect(
+      system.goalOutbox.update({ where: whereKey(moved), data: { recipientKey: bea.userId } }),
+    ).rejects.toThrow(/keeps the destination, action and content it was staged with/);
+
+    // The restrictive delete policy holds every session of the runtime login, a system context
+    // included.
+    await expect(system.goalOutbox.deleteMany({ where: { goalId } })).resolves.toEqual({
+      count: 0,
+    });
+
+    // The same delivery again is a duplicate, an action of another goal is no action of this
+    // goal, and the bounds hold through the model as they hold through raw SQL.
+    await expect(
+      system.goalOutbox.create({ data: content(ownerCopy) }),
+      "the same delivery again",
+    ).rejects.toSatisfy(isUniqueViolation);
+    await expect(
+      system.goalOutbox.create({
+        data: content(delivery(to(goalId, "report@3", ROOM, EXTERNAL), { actionId: foreign })),
+      }),
+      "another goal's action",
+    ).rejects.toSatisfy(isForeignKeyViolation);
+    const refused: Array<[string, Prisma.GoalOutboxUncheckedCreateInput, RegExp]> = [
+      [
+        "a send with no action",
+        content(delivery(to(goalId, "report@4", ROOM, EXTERNAL))),
+        /violates check constraint "goal_outbox_external_check"/,
+      ],
+      [
+        "a lease on nothing",
+        content(delivery(to(goalId, "report@4", ada.userId, IN_APP), { state: "sending" })),
+        /violates check constraint "goal_outbox_sending_check"/,
+      ],
+      [
+        "an acceptance without a receipt",
+        content(delivery(to(goalId, "report@4", ada.userId, IN_APP), { state: "accepted" })),
+        /violates check constraint "goal_outbox_receipt_check"/,
+      ],
+      [
+        "a state outside the eight",
+        content(delivery(to(goalId, "report@4", ada.userId, IN_APP), { state: "sent" })),
+        /violates check constraint "goal_outbox_state_check"/,
+      ],
+      [
+        "a blank receipt",
+        content(
+          delivery(to(goalId, "report@4", ada.userId, IN_APP), {
+            state: "confirmed",
+            receiptRef: " ",
+          }),
+        ),
+        /violates check constraint "goal_outbox_receiptRef_check"/,
+      ],
+    ];
+    for (const [name, data, words] of refused) {
+      await expect(system.goalOutbox.create({ data }), name).rejects.toThrow(words);
+    }
+    expect(await stored(goalId)).toEqual([moved, ownerCopy]);
+  });
+
+  // Through the model, request role.
+  it("lets the request role read her own goal's deliveries through the model and take no write", async () => {
+    const own = await addGoal("model-rls-own");
+    const mate = await addGoal("model-rls-mate", beaChat, bea);
+    const actionId = await addAction(own, "a1", await addBatch(own, "b1"));
+    const ownChat = delivery(to(own, "report@2", ROOM, EXTERNAL), { actionId });
+    const ownCopy = delivery(to(own, "report@2", ada.userId, IN_APP));
+    const mateCopy = delivery(to(mate, "report@2", bea.userId, IN_APP));
+    for (const row of [ownChat, ownCopy, mateCopy]) {
+      await system.goalOutbox.create({ data: content(row) });
+    }
+    const before = await stored(own);
+
+    // A member reads the deliveries of her own goal, and none of another member's.
+    const visible = (reader: { spaceId: string; userId: string }, goalId: string) =>
+      runAsTenant(reader, () =>
+        prisma.goalOutbox.findMany({
+          where: { goalId },
+          orderBy: [{ channel: "asc" }, { recipientKey: "asc" }],
+          select: { deliveryKey: true, recipientKey: true, channel: true, state: true },
+        }),
+      );
+    const shown = (row: Delivery) => ({
+      deliveryKey: row.deliveryKey,
+      recipientKey: row.recipientKey,
+      channel: row.channel,
+      state: row.state,
+    });
+    expect(await visible(as(ada), own)).toEqual([shown(ownChat), shown(ownCopy)]);
+    expect(await visible(as(ada), mate)).toEqual([]);
+    expect(await visible(as(bea), mate)).toEqual([shown(mateCopy)]);
+
+    // The request role has no policy for a write: its insert is refused, an update reaches no
+    // row (which the model reports as a missing record), and a delete reaches no row.
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalOutbox.create({
+          data: content(delivery(to(own, "summary@1", ada.userId, IN_APP))),
+        }),
+      ),
+    ).rejects.toThrow(/violates row-level security/);
+    await expect(
+      runAsTenant(as(ada), () =>
+        prisma.goalOutbox.update({ where: whereKey(ownChat), data: { state: "cancelled" } }),
+      ),
+    ).rejects.toSatisfy(isRecordNotFound);
+    await expect(
+      runAsTenant(as(ada), () => prisma.goalOutbox.deleteMany({ where: { goalId: own } })),
+    ).resolves.toEqual({ count: 0 });
+    expect(await stored(own)).toEqual(before);
   });
 });
