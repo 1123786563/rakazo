@@ -1,5 +1,8 @@
 import type { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
+import { ContentDecryptionError } from "../encryption/content-crypto.js";
+import type { ContentEncryption, GoalDisplayTitleSpace } from "../encryption/content-encryption.js";
+import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
 import type { SourceMode } from "./bind.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
@@ -17,6 +20,7 @@ export interface GoalSnapshot {
   readonly id: string;
   readonly revision: bigint;
   readonly phase: string;
+  readonly displayTitle: string | null;
   readonly sources: readonly GoalSourceView[];
 }
 
@@ -34,6 +38,7 @@ export async function readGoal(
   session: GoalSession,
   goalId: string,
   knownRevision?: bigint,
+  encryption?: ContentEncryption,
 ): Promise<GoalRead> {
   const scope = await requireGoalScope(tx, session, goalId);
 
@@ -46,12 +51,35 @@ export async function readGoal(
       threadId: scope.threadId,
       botId: scope.botId,
     },
-    select: { id: true, revision: true, phase: true },
+    select: {
+      id: true,
+      revision: true,
+      phase: true,
+      spaceId: true,
+      ownerId: true,
+      displayTitleCiphertext: true,
+    },
   });
   if (!goal) throw new IsolationError();
 
   if (knownRevision !== undefined && knownRevision === goal.revision) {
     return { unchanged: true, revision: goal.revision };
+  }
+
+  let displayTitle: string | null = null;
+  if (goal.displayTitleCiphertext !== null) {
+    if (!encryption) {
+      throw new ContentDecryptionError(
+        "Goal display title cannot be opened without content encryption",
+      );
+    }
+    const titleSpace: GoalDisplayTitleSpace = {
+      goalId: goal.id,
+      spaceId: goal.spaceId,
+      ownerId: goal.ownerId,
+      encryption,
+    };
+    displayTitle = await openGoalDisplayTitle(titleSpace, goal.displayTitleCiphertext);
   }
 
   const rows = await tx.goalSource.findMany({
@@ -69,6 +97,6 @@ export async function readGoal(
 
   return {
     unchanged: false,
-    snapshot: { id: goal.id, revision: goal.revision, phase: goal.phase, sources },
+    snapshot: { id: goal.id, revision: goal.revision, phase: goal.phase, displayTitle, sources },
   };
 }
