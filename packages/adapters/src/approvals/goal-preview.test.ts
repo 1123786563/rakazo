@@ -506,6 +506,11 @@ describe("buildApprovalPreview", () => {
       ],
       ["Intl formatter", plainPrototype(new Intl.DateTimeFormat("en"))],
       ["Blob", plainPrototype(new Blob(["x"]))],
+      ["AbortController", plainPrototype(new AbortController())],
+      [
+        "AbortController with a plain prototype",
+        plainPrototype(new AbortController(), Object.prototype),
+      ],
       ["array with a plain prototype", Object.setPrototypeOf([1, 2], Object.prototype)],
       ["array without a prototype", Object.setPrototypeOf([1, 2], null)],
     ];
@@ -526,6 +531,75 @@ describe("buildApprovalPreview", () => {
     });
     expect(buildApprovalPreview(frozen({ args: plain })).preview).toEqual(shown);
     expect(buildApprovalPreview(frozen({ args: { deep: [{ ok: true }] } })).preview).toEqual(shown);
+  });
+
+  it("refuses an AbortController wearing a plain prototype and leaves it untouched", () => {
+    for (const prototype of [null, Object.prototype]) {
+      const controller = new AbortController();
+      const signal = controller.signal;
+      Object.setPrototypeOf(controller, prototype);
+
+      expect(() => buildApprovalPreview(frozen({ args: { controller } }))).toThrow(TypeError);
+      expect(signal.aborted).toBe(false);
+      expect(Object.isFrozen(controller)).toBe(false);
+    }
+  });
+
+  it("returns a frozen plain-data request that reads back to the same preview and digest", () => {
+    const input = {
+      ...named(),
+      args: { body: "报价", options: { reply: true } },
+    };
+    const { request, preview, previewDigest } = buildApprovalPreview(input);
+
+    expect(request).not.toBe(input);
+    expect(request).toEqual({
+      destination: { id: "group1", label: "甲组" },
+      recipients: [{ id: "u1", label: "甲" }],
+      artifact: "报价@1",
+      amountMicros: "10",
+      currency: "USD",
+      expiresAt: "2026-01-15T12:00:00Z",
+      reversible: false,
+      args: { body: "报价", options: { reply: true } },
+    });
+    expect(goalActionRequestDigest(request)).toBe(previewDigest.slice("ap1:".length));
+    expect(Object.isFrozen(request)).toBe(true);
+    expect(Object.isFrozen((request.args as Record<string, unknown>).options)).toBe(true);
+    expect(Object.getPrototypeOf(request)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(request.args)).toBe(Object.prototype);
+    expect(Array.isArray(request.recipients)).toBe(true);
+    expect(JSON.parse(JSON.stringify(request))).toEqual(request);
+    const again = buildApprovalPreview(request as FrozenApprovalRequest);
+    expect(again.preview).toEqual(preview);
+    expect(again.previewDigest).toBe(previewDigest);
+  });
+
+  it("keeps the returned request and digest the same when hidden state of the input changes", () => {
+    class Hidden {
+      #state = 0;
+      static bump(target: Hidden): number {
+        target.#state += 1;
+        return target.#state;
+      }
+    }
+    for (const prototype of [null, Object.prototype]) {
+      const hidden = new Hidden();
+      Object.setPrototypeOf(hidden, prototype);
+      const { request, preview, previewDigest } = buildApprovalPreview(
+        frozen({ args: { hidden } }),
+      );
+      const stored = JSON.stringify(request);
+
+      expect(Hidden.bump(hidden)).toBe(1);
+      expect(Hidden.bump(hidden)).toBe(2);
+      expect(JSON.stringify(request)).toBe(stored);
+      expect(request).toEqual({ ...frozen(), args: { hidden: {} } });
+      expect(JSON.stringify(preview)).not.toContain("hidden");
+      const plain = buildApprovalPreview(frozen({ args: { hidden: {} } }));
+      expect(preview).toEqual(plain.preview);
+      expect(previewDigest).toBe(plain.previewDigest);
+    }
   });
 
   it("leaves the frozen request digesting as the preview and its digest say", () => {

@@ -142,6 +142,21 @@ const BUILT_IN: ReadonlyArray<(value: unknown) => boolean> = [
 ];
 
 /**
+ * WebIDL objects keep state in internal slots too, and their getters brand check without side
+ * effects, so an AbortController is still recognized once its prototype is replaced.
+ */
+const signalGetter = Object.getOwnPropertyDescriptor(AbortController.prototype, "signal")?.get;
+function isAbortController(value: object): boolean {
+  if (signalGetter === undefined) return false;
+  try {
+    signalGetter.call(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * PostgreSQL JSONB stores no U+0000 and no unpaired surrogate, so text carrying either could be
  * shown here yet never stored and read back by D14. A whole surrogate pair is one character.
  */
@@ -174,7 +189,8 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
   if (
     typeof value !== "object" ||
     types.isProxy(value) ||
-    BUILT_IN.some((builtIn) => builtIn(value))
+    BUILT_IN.some((builtIn) => builtIn(value)) ||
+    isAbortController(value)
   )
     throw new TypeError(NOT_PLAIN);
   const array = Array.isArray(value);
@@ -207,39 +223,38 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
 }
 
 /**
- * Projects the fields a person checks from a frozen request. The preview and its digest come
- * from one read of the request, so they can never disagree. Only plain data is accepted, so
- * freezing the request next cannot run anything that changes it: once this returns, the
- * request reads and digests as the preview and its digest did, and it still does after JSON
- * stores and restores it, which is the form D14 checks.
+ * Projects the fields a person checks from a frozen request, all from one re-materialized
+ * plain-data snapshot. The request is read once, rebuilt as JSON values in fresh objects and
+ * frozen; the preview, its digest and the request this returns — the value D14 stores, checks
+ * and sends — come from that snapshot alone, so they can never disagree and the caller's
+ * object is never read again. State a built-in keeps out of its own plain properties stays out
+ * of the snapshot: changing it after this returns changes neither the request nor its digest.
  *
  * The digest is the one D14 records for the whole frozen request, after the preview tag, so
  * an approval of this preview covers exactly that request: any change to it needs a new
  * approval.
  */
 export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
+  request: Readonly<Record<string, unknown>>;
   preview: ApprovalPreview;
   previewDigest: string;
 } {
-  const request = object(frozenRequest, "a frozen request");
-  const read = plainCopyOf(request) as Record<string, unknown>;
-  const requestDigest = goalActionRequestDigest(read);
-  // D14 stores the request as JSON and digests that. What JSON writes has to be what was read
-  // here, so a value that stores otherwise than its properties show, such as a boxed primitive
-  // carrying plain properties, is refused before the request is frozen.
-  const stored = JSON.parse(JSON.stringify(request)) as Record<string, unknown>;
-  if (goalActionRequestDigest(stored) !== requestDigest) throw new TypeError(NOT_PLAIN);
+  const input = object(frozenRequest, "a frozen request");
+  const read = plainCopyOf(input) as Record<string, unknown>;
   // Plain data clones back as plain data: a built-in wearing a plain prototype clones as itself
   // or refuses to clone at all. structuredClone nests less deeply than JSON, so a RangeError
   // there leaves the answer to the checks already made.
   try {
-    plainCopyOf(structuredClone(request));
+    plainCopyOf(structuredClone(input));
   } catch (error) {
     if (!(error instanceof RangeError)) throw new TypeError(NOT_PLAIN);
   }
-  freezeDeep(request);
-  const destination = object(read.destination, "a destination");
-  const { reversible } = read;
+  freezeDeep(input);
+  const snapshot = JSON.parse(JSON.stringify(read)) as Record<string, unknown>;
+  freezeDeep(snapshot);
+  const requestDigest = goalActionRequestDigest(snapshot);
+  const destination = object(snapshot.destination, "a destination");
+  const { reversible } = snapshot;
   if (typeof reversible !== "boolean") {
     throw new TypeError("An approval preview needs to know whether the action is reversible");
   }
@@ -249,15 +264,15 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   });
   const preview: ApprovalPreview = Object.freeze({
     destination: shown,
-    impact: impactOf(read.recipients, shown),
-    artifact: Object.freeze(artifactOf(read.artifact)),
+    impact: impactOf(snapshot.recipients, shown),
+    artifact: Object.freeze(artifactOf(snapshot.artifact)),
     amount: Object.freeze({
-      micros: text(read.amountMicros, "a price in whole micro-units", /^(0|[1-9]\d*)$/),
-      currency: text(read.currency, "a currency code", /^[A-Z]{3}$/),
+      micros: text(snapshot.amountMicros, "a price in whole micro-units", /^(0|[1-9]\d*)$/),
+      currency: text(snapshot.currency, "a currency code", /^[A-Z]{3}$/),
     }),
-    expiresAt: deadlineOf(read.expiresAt),
+    expiresAt: deadlineOf(snapshot.expiresAt),
     reversible,
   });
   const previewDigest = `${PREVIEW_TAG}:${requestDigest}`;
-  return Object.freeze({ preview, previewDigest });
+  return Object.freeze({ request: snapshot, preview, previewDigest });
 }
