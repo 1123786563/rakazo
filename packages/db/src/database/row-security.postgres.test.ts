@@ -1259,6 +1259,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
     GoalTimer: "goal_timers",
     GoalBatch: "goal_batches",
     GoalInbox: "goal_inbox",
+    GoalInboxQuoteSnapshot: "goal_inbox_quote_snapshots",
     GoalCheckpoint: "goal_checkpoints",
     GoalAction: "goal_actions",
     GoalBudgetWindow: "goal_budget_windows",
@@ -1280,7 +1281,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
               FROM pg_policies p WHERE p.schemaname = t.schemaname
                 AND p.tablename = t.tablename AND p.cmd IN ('SELECT','ALL')) AS policies
       FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename ~ '^goal(s$|_)'`);
-    expect(new Set(tables).size).toBe(11);
+    expect(new Set(tables).size).toBe(12);
     for (const [name, t] of Object.entries(family)) {
       expect(models[name]?.dbName, `${t} ${name} client`).toBe(t);
       expect(ROW_SECURITY_MODELS.has(name), `${t} ${name} registry`).toBe(true);
@@ -1289,7 +1290,9 @@ describePostgres("row-level security (PostgreSQL)", () => {
       const expected =
         t === "goals"
           ? ["goals_tenant/SELECT/PERMISSIVE", "goals_owner/SELECT/RESTRICTIVE"]
-          : [`${t}_read/SELECT/PERMISSIVE`];
+          : t === family.GoalInboxQuoteSnapshot
+            ? []
+            : [`${t}_read/SELECT/PERMISSIVE`];
       if (t !== "goal_journal") expected.push(`${t}_system/ALL/PERMISSIVE`);
       expect(row?.policies.sort(), `${t} read policies`).toEqual(expected.sort());
     }
@@ -1316,6 +1319,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
     const sourceId = "timer";
     const batchId = "batch";
     const actionId = "action";
+    const quoteSnapshotCiphertext = "synthetic-matrix-snapshot";
     const journal = {
       goalId,
       commandKey: "create",
@@ -1396,6 +1400,9 @@ describePostgres("row-level security (PostgreSQL)", () => {
             state: "attached",
             batchId,
           },
+        });
+        await tx.goalInboxQuoteSnapshot.create({
+          data: { goalId, seq: 1n, quoteSnapshotCiphertext },
         });
         await tx.goalCheckpoint.create({
           data: { goalId, version: 1n, generation: 1n, batchId, stepKey: "step", progress: {} },
@@ -1481,7 +1488,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
               [goalId],
             );
             expect(result.rows, `${t} actor=${actor} role=${login.role}`).toEqual(
-              actor === "owner" ? [{ id: goalId }] : [],
+              actor === "owner" && t !== family.GoalInboxQuoteSnapshot ? [{ id: goalId }] : [],
             );
           }
         } finally {
@@ -1531,6 +1538,12 @@ describePostgres("row-level security (PostgreSQL)", () => {
     });
     await matrix("rejoined", original);
     await runAsSystem("check retained goal rows", async () => {
+      expect(
+        await db.goalInboxQuoteSnapshot.findUnique({
+          where: { goalId_seq: { goalId, seq: 1n } },
+        }),
+      ).toEqual({ goalId, seq: 1n, quoteSnapshotCiphertext });
+
       for (const t of tables) {
         const key = t === "goals" ? "id" : "goalId";
         const result = await owner.pool.query(
