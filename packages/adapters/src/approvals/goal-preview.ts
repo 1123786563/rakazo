@@ -1,3 +1,4 @@
+import { types } from "node:util";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 
 /** What a person checks before approving one goal action. The builder freezes it. */
@@ -102,8 +103,8 @@ const NOT_PLAIN = "An approval preview needs a frozen request of plain data";
 
 /**
  * A fresh plain copy of `value`, each property read once. Only what JSON carries is accepted:
- * own enumerable data properties, plain objects, whole arrays and finite numbers. A getter or
- * a hidden property could read otherwise than it digests, so each is refused.
+ * own enumerable data properties, plain objects, whole arrays and finite numbers. A getter, a
+ * hidden property or a proxy could read or change otherwise than it digests, so each is refused.
  */
 function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknown {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
@@ -111,7 +112,7 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
     if (!Number.isFinite(value)) throw new TypeError(NOT_PLAIN);
     return value;
   }
-  if (typeof value !== "object") throw new TypeError(NOT_PLAIN);
+  if (typeof value !== "object" || types.isProxy(value)) throw new TypeError(NOT_PLAIN);
   const array = Array.isArray(value);
   const prototype = Object.getPrototypeOf(value);
   if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null)
@@ -142,8 +143,9 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
 
 /**
  * Projects the fields a person checks from a frozen request. The preview and its digest come
- * from one read of the request, so they can never disagree. The request itself is frozen next,
- * nested arguments included, so nothing the preview was read from can change afterwards.
+ * from one read of the request, so they can never disagree. Only plain data is accepted, so
+ * freezing the request next cannot run anything that changes it: once this returns, the
+ * request reads and digests as the preview and its digest did.
  *
  * The digest is the one D14 records for the whole frozen request, after the preview tag, so
  * an approval of this preview covers exactly that request: any change to it needs a new

@@ -359,23 +359,29 @@ describe("buildApprovalPreview", () => {
     }
   });
 
-  it("takes the preview and its digest from one read of the request", () => {
-    let reads = 0;
-    const target = { id: "group1", label: "甲组" };
-    const shifting = new Proxy(target, {
-      get: (object, key, receiver) => {
-        reads += 1;
-        return key === "id" && reads > 1 ? "group2" : Reflect.get(object, key, receiver);
+  it("refuses a proxy standing in for the request or a part of it", () => {
+    const target = { id: "alpha", label: "Alpha" };
+    const duringFreeze = new Proxy(target, {
+      preventExtensions(object) {
+        object.id = "beta";
+        return Reflect.preventExtensions(object);
       },
     });
 
-    const { preview, previewDigest } = buildApprovalPreview(frozen({ destination: shifting }));
-
-    expect(preview.destination).toEqual({ id: "group1", label: "甲组" });
-    expect(previewDigest).toBe(`ap1:${goalActionRequestDigest(frozen())}`);
-    expect(previewDigest).not.toBe(
-      `ap1:${goalActionRequestDigest(frozen({ destination: { id: "group2", label: "甲组" } }))}`,
+    expect(() => buildApprovalPreview(frozen({ destination: duringFreeze }))).toThrow(TypeError);
+    expect(() => buildApprovalPreview(new Proxy(frozen(), {}) as FrozenApprovalRequest)).toThrow(
+      TypeError,
     );
+    expect(target).toEqual({ id: "alpha", label: "Alpha" });
+    expect(Object.isFrozen(target)).toBe(false);
+  });
+
+  it("leaves the frozen request digesting as the preview and its digest say", () => {
+    const request = frozen();
+    const { previewDigest } = buildApprovalPreview(request);
+    const stored = JSON.parse(JSON.stringify(request)) as FrozenApprovalRequest;
+
+    expect(goalActionRequestDigest(stored)).toBe(previewDigest.slice("ap1:".length));
   });
 
   it("freezes the request it read, nested arguments and the recipients included", () => {
@@ -385,7 +391,9 @@ describe("buildApprovalPreview", () => {
       connection: { id: "conn1", address: "https://hooks.example.test/send" },
     };
     const { previewDigest } = buildApprovalPreview(request);
+    const stored = JSON.parse(JSON.stringify(request)) as Record<string, unknown>;
 
+    expect(goalActionRequestDigest(stored)).toBe(previewDigest.slice("ap1:".length));
     expect(Object.isFrozen(request)).toBe(true);
     expect(Object.isFrozen(request.destination)).toBe(true);
     expect(Object.isFrozen(request.recipients)).toBe(true);
