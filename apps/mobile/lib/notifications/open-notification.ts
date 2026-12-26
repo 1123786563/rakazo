@@ -1,14 +1,17 @@
+import { bestEffort } from "@rakazo/logging/best-effort";
 import * as Notifications from "expo-notifications";
 import { router, useNavigationContainerRef } from "expo-router";
 import { CommonActions } from "expo-router/react-navigation";
 import { useEffect } from "react";
-import { currentSessionGeneration, snapshotSessionToken } from "../api/session";
+import { currentSessionGeneration, loadVerifiedScope, snapshotSessionToken } from "../api/session";
+import { replaceWithSignIn } from "../auth/auth-routing";
 import { findChatStack } from "../navigation/chat-stack";
 import { closeSettingsSheet } from "../settings/settings-sheet";
 import type { NotificationRoute } from "./notification-open";
 import {
   notificationResponseRoute,
   notifyNotificationThreadOpened,
+  openGoalNotification,
   threadRouteId,
 } from "./notification-open";
 
@@ -88,7 +91,11 @@ export async function openNotificationResponse(
   const previous = responseStates.get(key);
   if (previous === "claimed") return false;
   const target = notificationResponseRoute(response, Notifications.DEFAULT_ACTION_IDENTIFIER);
-  if (!target) return false;
+  const data = response.notification.request.content.data;
+  const isGoalTap =
+    response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER &&
+    openGoalNotification(data, null).action !== "ignore";
+  if (!target && !isGoalTap) return false;
   // Claim before the session read so a cold-start hook and the tap listener
   // cannot both open the same response.
   const currentGeneration = currentSessionGeneration();
@@ -112,6 +119,7 @@ export async function openNotificationResponse(
     if (!session.ok || !session.value) {
       // Only a confirmed sign-out clears the tap. An unreadable session can retry.
       if (session.ok) {
+        if (isGoalTap) replaceWithSignIn();
         clearNotificationResponseIfCurrent(key);
         responseStates.delete(key);
       } else {
@@ -120,7 +128,32 @@ export async function openNotificationResponse(
       }
       return false;
     }
-    openNotificationThread(navigation, target);
+    if (isGoalTap) {
+      const scope =
+        (await bestEffort(
+          "read the verified scope for a goal notification",
+          loadVerifiedScope(),
+        )) ?? null;
+      const spaceId = scope ? (scope.selectionId ?? scope.spaceId) : null;
+      const decision = openGoalNotification(data, { spaceId });
+      if (decision.action === "navigate") {
+        router.navigate({
+          pathname: "/",
+          params: { goalId: decision.goalId, spaceId: decision.spaceId },
+        });
+      } else if (decision.action === "reauthenticate") {
+        replaceWithSignIn();
+        clearNotificationResponseIfCurrent(key);
+        responseStates.delete(key);
+        return false;
+      } else {
+        return false;
+      }
+    } else if (target) {
+      openNotificationThread(navigation, target);
+    } else {
+      return false;
+    }
   } catch {
     if (generation === currentSessionGeneration()) responseStates.set(key, generation);
     return false;
