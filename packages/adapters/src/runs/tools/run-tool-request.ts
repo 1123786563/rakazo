@@ -96,6 +96,11 @@ export interface ToolRequest {
   fleetSummary: FleetCardSummary | undefined;
   /** Gated like a consequential action, even when the tool alone is not. */
   heldForApproval: boolean;
+  /**
+   * The goal that started this work reserves the call for a person's own answer. Only server code
+   * that knows the goal's scope sets it (see run-tools.ts); tool arguments and model text never do.
+   */
+  goalApproval?: boolean;
   /** Changes the owner's or this bot's settings: the approval model checks it after outside text. */
   settingsChange: boolean;
   /** Outside text may have asked for it, so a saved Always allow rule does not skip its approval. */
@@ -358,6 +363,7 @@ export async function resolveToolRequest(
     replayEffectToolName,
     fleetSummary: undefined,
     heldForApproval: false,
+    goalApproval: false,
     settingsChange: false,
     ignoresAllowRules: false,
     purchase: undefined,
