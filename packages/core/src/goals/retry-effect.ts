@@ -37,9 +37,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/** The instant an ISO 8601 string names, or null when it cannot be read. */
+const INSTANT =
+  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
+
+/** The instant an offset-qualified timestamp names, or null when it cannot be read. */
 function instant(value: unknown): number | null {
   if (typeof value !== "string") return null;
+  const parts = INSTANT.exec(value);
+  if (!parts) return null;
+  const [, year, month, day] = parts;
+  const monthEnd = new Date(`${year}-${month}-01T00:00:00Z`);
+  monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+  if (Number(day) > monthEnd.getUTCDate()) return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : null;
 }

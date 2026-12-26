@@ -175,6 +175,18 @@ describe("chooseEffectRecovery", () => {
     expect(chooseEffectRecovery(conflicting, capabilities(), insideWindow)).toBe("review");
   });
 
+  it("requires a real instant for the dedup window and compares offsets by time", () => {
+    for (const end of ["2026-12-31", "2026-02-30T09:00:00Z", "2026-01-15T09:00:00"]) {
+      expect(chooseEffectRecovery(uncertain, capabilities({ dedupUntil: end }), insideWindow)).toBe(
+        "review",
+      );
+    }
+    expect(chooseEffectRecovery(uncertain, capabilities(), "2026-01-15T08:00:00")).toBe("review");
+    const offset = capabilities({ dedupUntil: "2026-01-15T10:00:00+01:00" });
+    expect(chooseEffectRecovery(uncertain, offset, insideWindow)).toBe("retrySameKey");
+    expect(chooseEffectRecovery(uncertain, offset, dedupUntil)).toBe("review");
+  });
+
   it("reads what it cannot parse as no proof, no guarantee and no permission", () => {
     const unreadable: readonly [unknown, unknown, unknown][] = [
       [null, capabilities(), insideWindow],
