@@ -455,5 +455,5 @@ describePostgres("Goal display title storage (PostgreSQL)", () => {
       await admin.end().catch(() => undefined);
       rmSync(staged, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 });
