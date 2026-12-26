@@ -311,6 +311,30 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     }
   });
 
+  it("records one usage row when two first deliveries of the same call contend", async () => {
+    await funded();
+    const newCall = randomUUID();
+    const { holder, waiter } = await whileHeld(
+      (tx) => recordUsageIn(tx, newCall, attribution, 11n),
+      async () => {
+        await expect(usage(newCall)).resolves.toEqual([]);
+      },
+    );
+    expect(holder).toBe("inserted");
+    expect(waiter).toBe("duplicate");
+    await expect(usage(newCall)).resolves.toEqual([
+      expect.objectContaining({
+        ...attribution,
+        costUsd: 0.000011,
+        costSource: MEASURED_COST_SOURCE,
+        auditRevision: 0,
+      }),
+    ]);
+    const [counted] = await owner.prisma.$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(*) AS count FROM "usage_records" WHERE "callId" = ${newCall}`;
+    expect(counted?.count).toBe(1n);
+  });
+
   it("rejects each mismatched attribution without writing and then accepts the correct receipt", async () => {
     const fixture = await funded();
     const empty = await seedEmpty(fixture.callId);
