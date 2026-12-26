@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentToolExecutionObserver, ConnectorTool } from "@rakazo/adapter-kit";
 import type { GoalActionPolicy, GoalActionReason, GoalActionScope } from "@rakazo/core";
 import {
-  approvalPreferenceFromMode,
   BACKGROUND_HELPER_TRIGGER,
   batchActions,
   decideGoalActions,
@@ -293,27 +292,6 @@ export function currentGoalToolScope(): GoalToolScope | undefined {
 /** What the approval gate hands back for one call: the call to run, or the result that ends it. */
 export type ToolGateOutcome = { result: unknown; replayed?: true } | { call: ToolCall };
 
-/**
- * The approval preference for a call a goal reserves for a person. Auto has the approval model
- * review instead of asking, so for this one call it reads as Ask and the gate asks the owner.
- * Ask and Never ask read as the owner set them.
- */
-export function goalAskPreference(saved: { enabled: boolean; skipApprovals: boolean }) {
-  return saved.enabled && !saved.skipApprovals ? approvalPreferenceFromMode("ask") : saved;
-}
-
-/** The same context, with the approval preference read the way `goalAskPreference` says. */
-function askingContext(ctx: RunContext): RunContext {
-  const load = ctx.trust.loadAutoReviewPreference;
-  return {
-    ...ctx,
-    trust: {
-      ...ctx.trust,
-      loadAutoReviewPreference: async () => goalAskPreference(await load()),
-    },
-  };
-}
-
 /** What one proposed call does: the actions of a batch, or else the name of the tool called. */
 function goalCallActions(request: ToolRequest, connectorTool: ConnectorTool | undefined) {
   const batch = connectorTool?.batch ? batchActions(connectorTool.batch, request.args) : undefined;
@@ -326,20 +304,19 @@ function goalCallActions(request: ToolRequest, connectorTool: ConnectorTool | un
 /**
  * Runs one call's approval gate under the goal's own decision. The decision sits before the gate:
  * a refusal returns here, so neither the gate nor the tool handler sees the call, and no automatic
- * review or saved rule can lift it. An action that needs a person's answer holds the call with the
- * frozen request and runs the gate with the approval preference read as Ask, so a person is
- * asked: no saved rule or automatic review stands in for the answer, whether the tool is built in
- * or a connector's. An approved replay of exactly this request is the one call that may run after
- * that answer. If the gate still lets such a call through without asking (Never ask), it is
- * refused here, and an effect the gate had claimed is settled with the refusal: nothing runs and
- * no tool is reached. A nested helper call is judged against the narrowed scope, so delegating
- * never widens what the goal allows.
+ * review or saved rule can lift it. An action that needs a person's answer marks the request as
+ * the goal's and holds it with the frozen request: the gate asks the owner through its ordinary
+ * card before any effect is claimed, whatever the approval mode, a standing consent or a saved
+ * rule would have decided, whether the tool is built in or a connector's. An approved replay of
+ * exactly this request is the one call that may run after that answer. If the gate still lets
+ * such a call through without asking, it is refused here, and an effect the gate had claimed is
+ * settled with the refusal: nothing runs and no tool is reached. A nested helper call is judged
+ * against the narrowed scope, so delegating never widens what the goal allows.
  */
 export async function gateToolCallUnderGoal(
-  ctx: RunContext,
   request: ToolRequest,
   executionId: string,
-  gate: (ctx: RunContext) => Promise<ToolGateOutcome>,
+  gate: () => Promise<ToolGateOutcome>,
   connectorTool: ConnectorTool | undefined = request.resolvedTool,
 ): Promise<ToolGateOutcome> {
   const goalScope = currentGoalToolScope();
@@ -360,13 +337,14 @@ export async function gateToolCallUnderGoal(
     request.nextApprovedTool === request.name || Boolean(request.approvedEffectKey);
   const goalNeedsAnswer = goalCall?.outcome === "ask" && !approvedReplay;
   if (goalNeedsAnswer) {
+    request.goalApproval = true;
     request.heldForApproval = true;
     request.ignoresAllowRules = true;
   }
-  const outcome = await gate(goalNeedsAnswer ? askingContext(ctx) : ctx);
-  // The gate let the call through without asking (Never ask): the goal still needs the person's
-  // answer, so nothing runs and no tool is reached. An effect the gate claimed for the call is completed with the refusal, so it does not
-  // stay claimed.
+  const outcome = await gate();
+  // The gate let the call through without asking: the goal still needs the person's answer, so
+  // nothing runs and no tool is reached. An effect the gate claimed for the call is completed
+  // with the refusal, so it does not stay claimed.
   if (goalNeedsAnswer && "call" in outcome) {
     const refused = refusal(
       "goal_action_needs_approval",
@@ -673,17 +651,16 @@ async function dispatchTimedTool(
   // A goal's own action decision comes before the gate: a refusal never reaches it, and an action
   // that needs a person asks once with the frozen request. A nested helper call is narrowed.
   const gate = await gateToolCallUnderGoal(
-    ctx,
     request,
     executionId,
-    async (gated) => {
+    async () => {
       if (await credentialProxySignUpHeld(ctx, request)) {
         request.heldForApproval = true;
         request.ignoresAllowRules = true;
       }
       noteComputerTaskStep(ctx.state.reply, request.name);
       advance("gate");
-      return gateToolCall(gated, request, observer);
+      return gateToolCall(ctx, request, observer);
     },
     request.resolvedTool ?? ctx.tools.connector.get(name),
   );
