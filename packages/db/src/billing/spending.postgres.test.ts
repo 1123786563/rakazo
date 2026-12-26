@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { deferred } from "@rakazo/core/test-async";
+import { recordGoalActionPaymentIn } from "@rakazo/db/goal-action-payment";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import type { PaymentInput } from "./spending.js";
@@ -7,6 +9,7 @@ import {
   checkPayment,
   recentPayments,
   recordPayment,
+  recordPaymentIn,
   releasePayment,
   releasePendingSpacePayments,
   saveSpendingLimit,
@@ -18,6 +21,7 @@ const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe :
 
 describePostgres("spending limit (PostgreSQL)", () => {
   const db = databaseUrl ? createDb(databaseUrl, { poolMax: 6 }) : undefined;
+  const inspect = databaseUrl ? createDb(databaseUrl, { poolMax: 1 }) : undefined;
   const users: string[] = [];
 
   afterAll(async () => {
@@ -27,6 +31,8 @@ describePostgres("spending limit (PostgreSQL)", () => {
     await prisma.user.deleteMany({ where: { id: { in: users } } });
     await db.prisma.$disconnect();
     await db.pool.end();
+    await inspect?.prisma.$disconnect();
+    await inspect?.pool.end();
   });
 
   async function seedUser(timezone: string | null = null) {
@@ -93,6 +99,190 @@ describePostgres("spending limit (PostgreSQL)", () => {
       spent: 6_000,
       shown: true,
     });
+  });
+
+  it("rolls a business payment back with the calling transaction", async () => {
+    const actor = await seedUser();
+    const prisma = db!.prisma;
+    const as = <T>(fn: () => Promise<T>) => runAsTenant(actor, fn);
+    await as(() =>
+      saveSpendingLimit(prisma, actor.userId, { amount: 1_000, currency: "usd", period: "none" }),
+    );
+    const discarded = payment(actor, 800);
+    await expect(
+      as(() =>
+        prisma.$transaction(async (tx) => {
+          expect(await recordPaymentIn(tx, discarded)).toBeNull();
+          throw new Error("abort dispatch");
+        }),
+      ),
+    ).rejects.toThrow("abort dispatch");
+    expect(
+      await as(() =>
+        prisma.payment.findUnique({ where: { operationKey: discarded.operationKey } }),
+      ),
+    ).toBeNull();
+    expect(await as(() => recordPayment(prisma, payment(actor, 1_000)))).toBeNull();
+  });
+
+  it("binds a goal payment key to the exact unreleased ledger entry", async () => {
+    const actor = await seedUser();
+    const other = await seedUser();
+    const prisma = db!.prisma;
+    const input = payment(actor, 25);
+    const action = {
+      goalId: randomUUID(),
+      actionId: "a1",
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const key = `goal-action-payment:${JSON.stringify([action.goalId, action.actionId])}`;
+    const record = (fields: Partial<PaymentInput> = {}, member = actor) =>
+      runAsTenant(member, () =>
+        prisma.$transaction((tx) => recordGoalActionPaymentIn(tx, action, { ...input, ...fields })),
+      );
+
+    expect(await record()).toBe("recorded");
+    expect(await record()).toBe("replayed");
+    for (const fields of [
+      { amount: 26 },
+      { currency: "eur" },
+      { botId: "other-bot" },
+      { threadId: "other-thread" },
+      { spaceId: other.spaceId },
+      { site: "other.example.test" },
+    ]) {
+      expect(await record(fields)).toBe("conflict");
+    }
+    expect(await record(other, other)).toBe("conflict");
+    expect(
+      await asSystem(inspect!.prisma).payment.findUniqueOrThrow({ where: { operationKey: key } }),
+    ).toMatchObject({ userId: actor.userId, spaceId: actor.spaceId, amount: 25, currency: "usd" });
+
+    await runAsTenant(actor, () => releasePayment(prisma, key));
+    expect(await record()).toBe("conflict");
+    expect(await asSystem(inspect!.prisma).payment.count({ where: { operationKey: key } })).toBe(1);
+  });
+
+  it("serializes two goal actions against the same limit", async () => {
+    const actor = await seedUser();
+    const prisma = db!.prisma;
+    const goalId = randomUUID();
+    await runAsTenant(actor, () =>
+      saveSpendingLimit(prisma, actor.userId, { amount: 100, currency: "usd", period: "none" }),
+    );
+    const record = (actionId: string) =>
+      runAsTenant(actor, () =>
+        prisma.$transaction((tx) =>
+          recordGoalActionPaymentIn(
+            tx,
+            { goalId, actionId, expiresAt: new Date(Date.now() + 60_000) },
+            payment(actor, 60),
+          ),
+        ),
+      );
+    expect((await Promise.all([record("first"), record("second")])).sort()).toEqual([
+      "over_limit",
+      "recorded",
+    ]);
+    expect(
+      await asSystem(inspect!.prisma).payment.findMany({
+        where: { userId: actor.userId },
+        select: { amount: true },
+      }),
+    ).toEqual([{ amount: 60 }]);
+  });
+
+  it("reads the tightened limit after waiting for the payer lock", async () => {
+    const actor = await seedUser();
+    const prisma = db!.prisma;
+    const as = <T>(fn: () => Promise<T>) => runAsTenant(actor, fn);
+    await as(() =>
+      saveSpendingLimit(prisma, actor.userId, { amount: 100, currency: "usd", period: "none" }),
+    );
+    const held = deferred<number>();
+    const commit = deferred<void>();
+    const paymentBackend = deferred<number>();
+    const tightening = as(() =>
+      prisma.$transaction(
+        async (tx) => {
+          const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          await tx.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${`spending:${actor.userId}`}, 0))::text
+        `;
+          await tx.spendingLimit.update({ where: { userId: actor.userId }, data: { amount: 40 } });
+          held.resolve(backend!.pid);
+          await commit.promise;
+        },
+        { timeout: 15_000 },
+      ),
+    );
+    void tightening.catch(held.reject);
+
+    const holder = await held.promise;
+    const action = {
+      goalId: randomUUID(),
+      actionId: "tightened",
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const contender = as(() =>
+      prisma.$transaction(
+        async (tx) => {
+          const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          paymentBackend.resolve(backend!.pid);
+          return recordGoalActionPaymentIn(tx, action, payment(actor, 60));
+        },
+        { timeout: 15_000 },
+      ),
+    );
+    void contender.catch(paymentBackend.reject);
+
+    try {
+      const pid = await paymentBackend.promise;
+      await vi.waitFor(async () => {
+        const [lock] = await asSystem(inspect!.prisma).$queryRaw<{ blocked: boolean }[]>`
+          SELECT ${holder}::int = ANY(pg_blocking_pids(${pid}::int)) AS blocked
+        `;
+        expect(lock?.blocked).toBe(true);
+      });
+    } finally {
+      commit.resolve();
+      await Promise.allSettled([tightening, contender]);
+    }
+    await tightening;
+    expect(await contender).toBe("over_limit");
+    expect(await asSystem(inspect!.prisma).payment.count({ where: { userId: actor.userId } })).toBe(
+      0,
+    );
+  });
+
+  it("rolls back the strict goal payment with the caller and leaves the full limit free", async () => {
+    const actor = await seedUser();
+    const prisma = db!.prisma;
+    await runAsTenant(actor, () =>
+      saveSpendingLimit(prisma, actor.userId, { amount: 100, currency: "usd", period: "none" }),
+    );
+    const action = {
+      goalId: randomUUID(),
+      actionId: "a1",
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const abort = new Error("qualification update failed");
+    await expect(
+      runAsTenant(actor, () =>
+        prisma.$transaction(async (tx) => {
+          expect(await recordGoalActionPaymentIn(tx, action, payment(actor, 100))).toBe("recorded");
+          throw abort;
+        }),
+      ),
+    ).rejects.toBe(abort);
+    expect(await asSystem(inspect!.prisma).payment.count({ where: { userId: actor.userId } })).toBe(
+      0,
+    );
+    expect(
+      await runAsTenant(actor, () =>
+        prisma.$transaction((tx) => recordGoalActionPaymentIn(tx, action, payment(actor, 100))),
+      ),
+    ).toBe("recorded");
   });
 
   it("counts an operation once and stops counting a released one", async () => {
