@@ -10,7 +10,11 @@ import {
   teamPreview,
   transition,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
-import { preparation, workCard } from "../../docs/super-agent/always-on/plan/parallel.mjs";
+import {
+  preparation,
+  preparationHash,
+  workCard,
+} from "../../docs/super-agent/always-on/plan/parallel.mjs";
 import { hash, loadPlan, preflight } from "../../docs/super-agent/always-on/plan/plan.mjs";
 import { expansion, initialMembers } from "../../docs/super-agent/always-on/plan/team.mjs";
 
@@ -289,17 +293,60 @@ test("goal runtime preparations use reviewed inputs and reserve full integration
   }
 });
 
+test("C14 keeps its reviewed preparation when C32 takes over both files", () => {
+  const attempt = plan.map.get("C14");
+  const successor = plan.map.get("C32");
+  const [source, suite] = attempt.files;
+  const slice = preparation(plan, attempt);
+  assert.deepEqual(slice.files, attempt.files);
+  assert.equal(
+    preparationHash(slice),
+    "3035d9baae27d38c0da606646e627dc28799cdb523ff62d0994bb8e10cdcccda",
+  );
+
+  const map = new Map(plan.map);
+  for (const change of [
+    { regression: undefined },
+    { regression: successor.test },
+    { id: "C17" },
+    { scope: [] },
+    { files: successor.files.filter((file) => file !== suite) },
+  ]) {
+    map.set("C32", { ...successor, ...change });
+    assert.equal(preparation({ ...plan, map }, attempt), undefined);
+  }
+
+  const ancestors = new Map(plan.ancestors);
+  ancestors.set("C32", new Set([...ancestors.get("C32")].filter((key) => key !== attempt.id)));
+  assert.equal(preparation({ ...plan, ancestors }, attempt), undefined);
+  ancestors.delete("C32");
+  assert.equal(preparation({ ...plan, ancestors }, attempt), undefined);
+
+  for (const file of [source, suite]) {
+    const writes = new Map(plan.writes);
+    for (const writers of [
+      [attempt.id],
+      ["C32"],
+      [attempt.id, "C17"],
+      [attempt.id, "C32", "C17"],
+    ]) {
+      writes.set(file, writers);
+      assert.equal(preparation({ ...plan, writes }, attempt), undefined);
+    }
+  }
+  const unrelated = plan.map.get("C17");
+  assert.equal(preparation(plan, { ...attempt, test: unrelated.test }), undefined);
+  assert.equal(preparation(plan, { ...attempt, scope: unrelated.scope }), undefined);
+  assert.equal(
+    preparation(plan, { ...attempt, files: [...attempt.files, unrelated.test] }),
+    undefined,
+  );
+});
+
 test("PostgreSQL preparation requires opt-in, a new module, a matching test and one writer", () => {
   const card = plan.map.get("C17");
   const [source] = card.scope;
   assert.equal(preparation(plan, plan.map.get("C15")), undefined);
-  const attempt = plan.map.get("C14");
-  assert.deepEqual(preparation(plan, attempt).files, attempt.files);
-  assert.equal(preparation(plan, { ...attempt, test: card.test }), undefined);
-  assert.equal(preparation(plan, { ...attempt, scope: card.scope }), undefined);
-  const shared = new Map(plan.writes);
-  shared.set(attempt.scope[0].file, [attempt.id, "C17"]);
-  assert.equal(preparation({ ...plan, writes: shared }, attempt), undefined);
   assert.equal(preparation(plan, { ...card, existingTest: true }), undefined);
   assert.equal(preparation(plan, { ...card, scope: [{ ...source, add: false }] }), undefined);
 
