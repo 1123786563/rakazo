@@ -118,34 +118,106 @@ export async function recordPayment(
   input: PaymentInput,
   at?: Date,
 ): Promise<PaymentRefusal | null> {
-  return prisma.$transaction(async (tx) => {
-    await lockSpending(tx, input.userId);
-    // Read once the lock is held: a payment that waited past a reset belongs to the new period.
-    const now = at ?? new Date();
-    const existing = await tx.payment.findUnique({
-      where: { operationKey: input.operationKey },
-      select: { releasedAt: true },
-    });
-    if (existing && !existing.releasedAt) return null;
-    const limit = await loadSpendingLimit(tx, input.userId);
-    const refusal = judge(limit, limit ? await spentIn(tx, input.userId, limit, now) : 0, input);
-    if (refusal || input.amount === null || input.currency === null) return refusal;
-    const data = {
-      userId: input.userId,
-      spaceId: input.spaceId,
-      botId: input.botId,
-      threadId: input.threadId,
-      site: input.site.slice(0, 253),
-      amount: input.amount,
-      currency: input.currency,
-    };
-    await tx.payment.upsert({
-      where: { operationKey: input.operationKey },
-      create: { operationKey: input.operationKey, ...data, createdAt: now },
-      update: { ...data, releasedAt: null, createdAt: now },
-    });
-    return null;
+  return prisma.$transaction((tx) => recordPaymentIn(tx, input, at));
+}
+
+/** Count the payment under the existing per-user spending lock in the caller's transaction. */
+export async function recordPaymentIn(
+  tx: SpendingTx,
+  input: PaymentInput,
+  at?: Date,
+): Promise<PaymentRefusal | null> {
+  await lockSpending(tx, input.userId);
+  // Read once the lock is held: a payment that waited past a reset belongs to the new period.
+  const now = at ?? new Date();
+  const existing = await tx.payment.findUnique({
+    where: { operationKey: input.operationKey },
+    select: { releasedAt: true },
   });
+  if (existing && !existing.releasedAt) return null;
+  const refusal = await paymentRefusalIn(tx, input, now);
+  if (refusal || input.amount === null || input.currency === null) return refusal;
+  const data = paymentData(input, input.amount, input.currency);
+  await tx.payment.upsert({
+    where: { operationKey: input.operationKey },
+    create: { operationKey: input.operationKey, ...data, createdAt: now },
+    update: { ...data, releasedAt: null, createdAt: now },
+  });
+  return null;
+}
+
+function paymentData(input: PaymentInput, amount: number, currency: string) {
+  const { userId, spaceId, botId, threadId, site } = input;
+  return { userId, spaceId, botId, threadId, site: site.slice(0, 253), amount, currency };
+}
+
+async function paymentRefusalIn(tx: SpendingTx, input: PaymentInput, now: Date) {
+  const limit = await loadSpendingLimit(tx, input.userId);
+  return judge(limit, limit ? await spentIn(tx, input.userId, limit, now) : 0, input);
+}
+
+type GoalActionPaymentResult =
+  | "recorded"
+  | "replayed"
+  | "conflict"
+  | "unreadable"
+  | "over_limit"
+  | "expired";
+
+/** Records a page payment from a locked goal action, with no new permission on a replay. */
+export async function recordGoalActionPaymentIn(
+  tx: SpendingTx,
+  action: { goalId: string; actionId: string; expiresAt: Date },
+  input: Omit<PaymentInput, "operationKey">,
+): Promise<GoalActionPaymentResult> {
+  const { amount, currency } = input;
+  if (
+    amount === null ||
+    !Number.isInteger(amount) ||
+    amount < 1 ||
+    amount > 2_147_483_647 ||
+    !currency ||
+    !/^[a-z]{3}$/.test(currency) ||
+    !input.site ||
+    input.site.length > 253 ||
+    !Number.isFinite(action.expiresAt.getTime())
+  ) {
+    return "unreadable";
+  }
+  const operationKey = `goal-action-payment:${JSON.stringify([action.goalId, action.actionId])}`;
+  const payment = { ...input, operationKey };
+  const data = paymentData(payment, amount, currency);
+  const priorResult = async (): Promise<"replayed" | "conflict" | null> => {
+    const existing = await tx.payment.findUnique({ where: { operationKey } });
+    if (!existing) return null;
+    return existing.releasedAt === null &&
+      existing.userId === data.userId &&
+      existing.spaceId === data.spaceId &&
+      existing.botId === data.botId &&
+      existing.threadId === data.threadId &&
+      existing.site === data.site &&
+      existing.amount === data.amount &&
+      existing.currency === data.currency
+      ? "replayed"
+      : "conflict";
+  };
+
+  await lockSpending(tx, input.userId);
+  const prior = await priorResult();
+  if (prior) return prior;
+  const [clock] = await tx.$queryRaw<Array<{ now: Date }>>`
+    SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS "now"
+  `;
+  if (!clock || action.expiresAt.getTime() <= clock.now.getTime()) return "expired";
+  const refusal = await paymentRefusalIn(tx, payment, clock.now);
+  if (refusal) return refusal.refused === "over_limit" ? "over_limit" : "unreadable";
+
+  // A different payer holds a different advisory lock. The global operation key still has one winner.
+  const { count } = await tx.payment.createMany({
+    data: { operationKey, ...data, createdAt: clock.now },
+    skipDuplicates: true,
+  });
+  return count === 1 ? "recorded" : ((await priorResult()) ?? "conflict");
 }
 
 /** Stop counting a payment that did not go through. */
