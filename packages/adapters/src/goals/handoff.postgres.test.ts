@@ -360,13 +360,65 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       await expect(finish(first)).rejects.toMatchObject({ name: "StaleCheckpointError" });
       expect(await state(first)).toMatchObject({
         goal: { phase, generation: 8n },
-        inbox: [{ state: "attached" }, { eventKey: "e3", generation: 8n, batchId: null }],
+        inbox: [
+          { state: "attached" },
+          { eventKey: "e3", state: "ready", generation: 8n, batchId: null },
+        ],
         checkpoints: [],
         runs: 1,
         tasks: 1,
       });
     });
   }
+  it("hands off nothing from a closed batch of an earlier generation", async () => {
+    const first = await begin("old-generation");
+    // The batch closes in generation 7 with nothing waiting, so no successor opens.
+    const closed = await system.$transaction(
+      async (tx) => {
+        if (!(await lockGoalForWork(tx, first.goalId))) throw new Error("Goal not workable");
+        return finalizeGoalRun(tx, first, {
+          stepKey: "finish",
+          artifactRef: "result",
+          digest: "digest",
+        });
+      },
+      { timeout: 15000 },
+    );
+    // The goal then moves to generation 8 and stands idle with an event ready for it.
+    await system.goal.update({
+      where: { id: first.goalId },
+      data: { generation: { increment: 1n } },
+    });
+    await readSystem.goalInbox.create({
+      data: {
+        goalId: first.goalId,
+        seq: 2n,
+        sourceId: "feed",
+        epoch: 1n,
+        generation: 8n,
+        eventKey: "e3",
+        kind: "change",
+        payloadHash: "h9",
+        state: "ready",
+        batchId: null,
+      },
+    });
+    const before = await state(first);
+    const known = new Set(created);
+
+    // The closing side still holds the receipt of generation 7: it may not open generation 8's
+    // batch, even though the goal is idle with work ready.
+    const next = await system.$transaction(
+      async (tx) => {
+        if (!(await lockGoalForWork(tx, first.goalId))) throw new Error("Goal not workable");
+        return createHandoff(jobs, now).closeAndHandoffIn(tx, closed);
+      },
+      { timeout: 15000 },
+    );
+    expect(next).toBeUndefined();
+    expect(await state(first)).toEqual(before);
+    expect([...created].filter((key) => !known.has(key))).toEqual([]);
+  });
   it("leaves the backlog alone while the Space is paused", async () => {
     const first = await begin("space");
     await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
