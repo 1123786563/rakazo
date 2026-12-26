@@ -308,6 +308,8 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
         expect.objectContaining({ subjectRef: input.grantRef }),
       ]),
     );
+    const source = goal!.sources.find(({ sourceId }) => sourceId === timerId)!;
+    expect(source).toMatchObject({ epoch: expect.any(BigInt), bindingRef: timerId });
     expect(goal!.sources.flatMap(({ timer }) => (timer ? [timer] : []))).toEqual([
       {
         goalId: result.goal.id,
@@ -316,6 +318,9 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
         dueAt: firstAt,
         zone: "UTC",
         state: "armed",
+        sourceEpoch: source.epoch,
+        grantEpoch: goal!.grantEpoch,
+        bindingRef: source.bindingRef,
       },
     ]);
     const { key, payload } = goalJobKey({
@@ -389,7 +394,7 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
 
     // GoalTimer has no updatedAt at this base. A new tuple version detects even an identical update.
     const timerSnapshot = () => observed.$queryRaw`
-      SELECT version, "dueAt", xmin::text AS "rowVersion"
+      SELECT version, "dueAt", "sourceEpoch", "grantEpoch", "bindingRef", xmin::text AS "rowVersion"
       FROM goal_timers WHERE "goalId" = ${goalId} AND "timerId" = ${timerId}
     `;
     const beforeTimer = await timerSnapshot();

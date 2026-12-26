@@ -1,11 +1,20 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
-import { asSystem, createDb } from "@rakazo/db";
+import { normalizeCreateGoal } from "@rakazo/contracts";
+import {
+  asSystem,
+  createDb,
+  createGoalDb,
+  LocalKeyProvider,
+  runAsSystemInTransaction,
+  runAsTenant,
+} from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { createGoalActivation } from "./activate.js";
-import { FollowUpWakes } from "./timer.js";
+import type { FollowUpWake } from "./timer.js";
+import { createGoalTimers, FollowUpWakes } from "./timer.js";
 
 const firstAt = new Date("2026-01-16T09:00:00.123Z");
 const databaseUrl = process.env.DATABASE_URL;
@@ -13,7 +22,10 @@ const describePostgres =
   process.env.VERIFY_DATABASE === "1" && databaseUrl ? describe : describe.skip;
 
 describePostgres("goal activation adapter (PostgreSQL)", () => {
-  const db = createDb(databaseUrl!);
+  const db = createDb(databaseUrl!, {
+    encryptContent: true,
+    keyProvider: new LocalKeyProvider([{ id: "activation-test", key: randomBytes(32) }]),
+  });
   const observer = createDb(databaseUrl!);
   const system = asSystem(db.prisma);
   const observed = asSystem(observer.prisma);
@@ -107,6 +119,13 @@ describePostgres("goal activation adapter (PostgreSQL)", () => {
     return { timer: { goalId, timerId, zone: "UTC" }, job };
   }
 
+  function trackBackup(
+    { goalId, timerId }: { goalId: string; timerId: string },
+    generation: string,
+  ) {
+    keys.add(goalJobKey({ stage: "timer", workId: `${goalId}/${timerId}`, generation }).key);
+  }
+
   async function readJobs(key: string) {
     const { rows } = await observer.pool.query<{
       key: string;
@@ -152,6 +171,160 @@ describePostgres("goal activation adapter (PostgreSQL)", () => {
       },
     ]);
   });
+
+  it.each(["keep", "refresh"] as const)(
+    "applies pause once and fences timer wakes when the continuation chooses to %s",
+    async (strategy) => {
+      const scope = { spaceId, userId };
+      const intent = normalizeCreateGoal(
+        {
+          commandId: randomUUID(),
+          botId,
+          threadId,
+          instruction: "Watch for a supplier quote",
+          sourceSelections: [bindingRef],
+          policySelection: { mode: "read" },
+          budgetSelection: { capMicros: "0", currency: "USD" },
+          schedule: { zone: "UTC", at: "09:00" },
+        },
+        [],
+      );
+      const now = () => new Date("2026-01-16T08:00:00.000Z");
+      const activation = createGoalActivation(publisher, new FollowUpWakes({ due: vi.fn() }), now);
+      const timers = createGoalTimers(publisher, now);
+      const { goals } = createGoalDb(db.prisma);
+      const { goal, wake } = await runAsTenant(scope, () =>
+        db.prisma.$transaction(async (tx) => {
+          const goal = await goals.createIn(tx, scope, intent);
+          const timer = { goalId: goal.id, timerId: bindingRef, zone: "UTC" };
+          trackBackup(timer, "1");
+          const wake = await runAsSystemInTransaction(tx, "arm the validated test timer", () =>
+            activation.armInitialGoalIn(tx, timer, firstAt),
+          );
+          return { goal, wake };
+        }),
+      );
+      const { goalId, timerId } = wake;
+      const where = { goalId_timerId: { goalId, timerId } };
+      const readTimer = () => observed.goalTimer.findUniqueOrThrow({ where });
+      const readAuthority = () =>
+        observed.goalSource.findUniqueOrThrow({
+          where: { goalId_sourceId: { goalId, sourceId: timerId } },
+          select: { epoch: true, bindingRef: true, goal: { select: { grantEpoch: true } } },
+        });
+      const firstAuthority = await readAuthority();
+      const readEffects = async () => ({
+        timer: await observed.$queryRaw`
+          SELECT *, xmin::text AS "rowVersion" FROM goal_timers
+          WHERE "goalId" = ${goalId} AND "timerId" = ${timerId}
+        `,
+        batches: await observed.goalBatch.findMany({
+          where: { goalId },
+          orderBy: { batchId: "asc" },
+        }),
+        runs: await observed.run.findMany({ where: { spaceId }, orderBy: { id: "asc" } }),
+      });
+      const fire = (wake: FollowUpWake) =>
+        system.$transaction((tx) => timers.fireIn(tx, wake, wake.version, wake.scheduledFor));
+
+      type Continuation = NonNullable<Parameters<typeof createGoalDb<FollowUpWake | undefined>>[1]>;
+      const afterControlIn = vi.fn<Continuation["afterControlIn"]>(async (tx, change, [active]) => {
+        if (
+          strategy !== "refresh" ||
+          change.kind !== "command" ||
+          change.op === "stop" ||
+          !active
+        ) {
+          return undefined;
+        }
+        const { goalId, timerId, zone, version, scheduledFor } = active;
+        const timer = { goalId, timerId, zone };
+        trackBackup(timer, String(BigInt(version) + 1n));
+        return runAsSystemInTransaction(tx, "refresh the validated test timer", () =>
+          timers.armFollowUpIn(tx, timer, version, scheduledFor),
+        );
+      });
+      const controlled = createGoalDb(db.prisma, { afterControlIn }).goals;
+      const pause = {
+        goalId,
+        commandId: randomUUID(),
+        expectedRevision: goal.revision,
+        op: "pause",
+      } as const;
+      const paused = await controlled.command(scope, pause);
+      expect(paused.receipt.code).toBe("applied");
+      expect(afterControlIn).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ kind: "command", op: "pause", goalId }),
+        [{ ...wake, zone: "UTC" }],
+      );
+      const authority = await readAuthority();
+      expect(authority).toEqual({
+        ...firstAuthority,
+        goal: { grantEpoch: firstAuthority.goal.grantEpoch + 1n },
+      });
+      const beforeFire = await readEffects();
+      expect(await fire(wake)).toBe("stale");
+      expect(await readEffects()).toEqual(beforeFire);
+      const replay = await controlled.command(scope, pause);
+      expect(replay.receipt.code).toBe("replayed");
+      expect(replay).not.toHaveProperty("continued");
+      expect(afterControlIn).toHaveBeenCalledTimes(1);
+      expect(await readEffects()).toEqual(beforeFire);
+
+      let revision = paused.receipt.revision;
+      if (strategy === "refresh") {
+        const refreshed = { ...wake, version: "2" };
+        expect(paused.continued).toEqual(refreshed);
+        expect(await readTimer()).toMatchObject({
+          state: "armed",
+          version: 2n,
+          dueAt: firstAt,
+          sourceEpoch: authority.epoch,
+          grantEpoch: authority.goal.grantEpoch,
+          bindingRef: authority.bindingRef,
+        });
+        expect(await fire(refreshed)).toBe("stale");
+        expect(await readEffects()).toEqual(beforeFire);
+        const resumed = await controlled.command(scope, {
+          goalId,
+          commandId: randomUUID(),
+          expectedRevision: revision,
+          op: "resume",
+        });
+        expect(resumed.receipt.code).toBe("applied");
+        const resumedWake = { ...wake, version: "3" };
+        expect(resumed.continued).toEqual(resumedWake);
+        expect(resumed.wake).toMatchObject({ goalId, generation: expect.any(BigInt) });
+        keys.add(
+          goalJobKey({
+            stage: "attempt",
+            workId: goalId,
+            generation: String(resumed.wake!.generation),
+          }).key,
+        );
+        expect(await fire(resumedWake)).toBe("accepted");
+        expect(await readTimer()).toMatchObject({ version: 3n, state: "fired" });
+        revision = resumed.receipt.revision;
+      }
+
+      const stopped = await controlled.command(scope, {
+        goalId,
+        commandId: randomUUID(),
+        expectedRevision: revision,
+        op: "stop",
+      });
+      expect(stopped.receipt.code).toBe("applied");
+      expect(afterControlIn).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ kind: "command", op: "stop", goalId }),
+        [],
+      );
+      if (strategy === "keep") {
+        expect(await readTimer()).toMatchObject({ version: 1n, state: "cancelled" });
+      }
+    },
+  );
 
   it("rolls back the timer and backup when enqueue throws after writing the job", async () => {
     const { timer, job } = await newTimer();
