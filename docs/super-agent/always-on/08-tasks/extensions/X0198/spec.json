@@ -1,0 +1,32 @@
+{
+  "number": 198,
+  "module": "integration",
+  "id": "X0198",
+  "lane": "E",
+  "title": "合并验收续租时钟与自然接管",
+  "stage": "G7",
+  "mechanism": "M12",
+  "journey": "J04",
+  "costs": [10, 10, 30, 15, 10],
+  "deps": ["E35", "C35", "X0197"],
+  "symbol": "integration",
+  "path": "packages/testkit/src/cli/harness.ts",
+  "line": 19,
+  "evidence": "recovery",
+  "writes": [],
+  "test": "packages/testkit/src/goals/rollback.postgres.test.ts",
+  "deliver": "在包含原 G7 验收、C35 自然接管及续租修复的同一候选版本上完成补充验收，记录 J04 在两种会话时区的续租和备份证据。",
+  "good": "同一候选版本复跑原 G7 回滚套件与真实续租套件，核对 UTC 和 Asia/Shanghai 各自持久化的 300 秒租约和 330 秒备份，并核对 C35 自然接管证据及认领修复的上游记录。",
+  "bad": "同一候选缺少任一时区、任一时间界限、故障对照、C35 自然接管证据或 E35 原验收时，记录缺项并阻塞补充验收。",
+  "contract": "G7(E35, C35, renewClock) → readyForDecision | blocked",
+  "input": {
+    "sessionTimeZones": ["UTC", "Asia/Shanghai"],
+    "leaseSeconds": 300,
+    "backupDelaySeconds": 330
+  },
+  "expected": "原验收和自然接管证据均可追溯到候选版本，续租正反例和故障对照齐全，形成待放行记录。",
+  "method": "复用 E35 既有套件和续租卡的 goal-renew-clock.postgres.test.ts，复跑并保存命令、候选版本和结果。核对 C35 自然接管时间线、X0196 与 C17 独立审验记录、续租卡故障对照，缺一项即记录阻塞原因。",
+  "mutation": "从隔离验收证据副本移除 Asia/Shanghai 的备份 run_at 或续租 raw 时钟故障对照，验证缺项会阻塞。恢复证据后重新核对。",
+  "limit": "复用现有套件和候选版本，保留 E35 冻结范围及 C17 原验收顺序。产品上线仍须负责人明确授权。",
+  "existingTest": true
+}

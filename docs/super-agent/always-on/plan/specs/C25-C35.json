@@ -49,12 +49,16 @@
     "path": "packages/db/src/threads/thread-ask.ts",
     "line": 202,
     "evidence": "journey",
-    "writes": ["+packages/db/src/goals/answer.ts", "=packages/db/src/threads/thread-ask.ts"],
+    "writes": [
+      "+packages/db/src/goals/answer.ts",
+      "=packages/db/src/threads/thread-ask.ts",
+      "+packages/db/src/threads/ask-queries.ts"
+    ],
     "test": "packages/db/src/goals/answer.postgres.test.ts",
-    "deliver": "把目标裁决、原答复、收据、删除截止和创建原 Run 续跑备份置于同一事务。返回提交后意图。",
+    "deliver": "把目标裁决、原答复、收据、删除截止和创建原 Run 续跑备份置于同一事务。返回提交后意图。通过既有 thread-ask 包入口公开 commitGoalAnswerRunInput，保留既有公开签名与验收测试。原样重放返回原收据，续跑意图为空。",
     "good": "一次有效批准后仍是原 Run、原批次，有一份新保护，旧截止已撤销。",
     "bad": "写备份前抛错，卡仍未答，截止仍存在。两端相反决定并发只能一方成功。",
-    "contract": "answerGoalIn(tx, session, decision) → receipt + resume intent",
+    "contract": "commitGoalAnswerRunInput(tx, session, decision) → { receipt, resume }",
     "input": {
       "goalId": "41d65634-4d33-40d6-882b-e658beac56ec",
       "commandId": "451c1563-b4a7-4f4c-9ad5-a8b06c31144c",
@@ -66,9 +70,9 @@
       "decision": "approve"
     },
     "expected": "原 r1、原批 b1 保留，决策一条，截止保护撤销，续跑保护一份。",
-    "method": "按固定锁序重新验证批准内容和授权，调用既有答复步骤。把决定、收据、截止清理和原 Run 保护写入同一 T5，提交后再通知。",
+    "method": "按固定锁序重新验证批准内容和授权，调用既有答复步骤。把决定、收据、截止清理和原 Run 保护写入同一 T5，提交后再通知。thread-ask 向内部答复实现注入现有的事件追加器。ask-queries.ts 仅提取 thread-ask 的既有查询，保持查询行为与原有公开入口。",
     "mutation": "先在写续跑备份前抛错，验证 m1 未答。再让两个独立会话同时提交相反决定，仅一个能形成有效收据。",
-    "limit": "批准只适用于原冻结内容。重复命令不能二次答复，拒绝也必须留下明确处置。",
+    "limit": "批准只适用于原冻结内容。重复命令不能二次答复，拒绝也必须留下明确处置。保持 packages/db/src/index.ts 原样，事件追加器留在包内。",
     "existingTest": false
   },
   {
@@ -117,17 +121,17 @@
     "mechanism": "M09",
     "journey": "J05",
     "costs": [15, 40, 30, 15, 10],
-    "deps": ["C27", "C14", "E08"],
+    "deps": ["C27", "C14", "E08", "A32"],
     "symbol": "wakeRun",
     "path": "packages/adapters/src/runs/wakeups/wake-run.ts",
     "line": 11,
     "evidence": "journey",
-    "writes": ["+packages/adapters/src/goals/answer.ts"],
+    "writes": ["+packages/adapters/src/goals/answer.ts", "=packages/adapters/src/index.ts"],
     "test": "packages/adapters/src/goals/answer.postgres.test.ts",
-    "deliver": "提交后发布个人变化并启动原 Run 的新 Attempt，复用已有租约逻辑。缺少客户端连接也要推进。",
+    "deliver": "通过 @rakazo/adapters 具名导出受限服务端编排 submitGoalAnswer 及调用必需类型。保留 A32 导出，将根入口交给 B32。",
     "good": "批准后读取同一 Run 两个 Attempt，旧 Attempt 不再持有执行权。",
     "bad": "在提交后立刻中断并通过真实备份恢复，不能留下卡已答却永远等待的记录。",
-    "contract": "afterAnswerCommit(resumeIntent) → wake original Run",
+    "contract": "submitGoalAnswer(session, frozenDecision) → original Run receipt",
     "input": {
       "runId": "r1",
       "previousAttempt": "a1",
@@ -136,9 +140,9 @@
       "clients": 0
     },
     "expected": "r1 下有两个 Attempt，新尝试取得新 fence，旧尝试不能写，待答不再悬空。",
-    "method": "只在 T5 成功返回后发布个人失效信号并调用原唤醒函数。实现本地直启和备份接管共用的幂等认领，保留原批次。",
-    "mutation": "在事务提交后、调用 wakeRun 之前中断，使用备份恢复。关闭订阅后再重演，核查同一 Run 的尝试和已答状态。",
-    "limit": "推送或订阅失败不能阻塞续跑。已作废或拒绝的决定不能重启被禁止的动作。",
+    "method": "用已鉴权服务端会话调用 @rakazo/db 的 commitGoalAnswerRunInput，在真实 T5 中提交。事务成功返回且 resume 非空时，由同一服务调用内部 afterAnswerCommit，通过正式输入提供的 @rakazo/db 具名入口 publishGoalChangeIn 发布个人失效信号，并唤醒原 Run。直启与备份复用同一幂等认领，保留原批次。测试经具名包入口调用真实事务。",
+    "mutation": "覆盖事务回滚、相同命令重放、零订阅、T5 提交后且直启前退出。重放返回原收据且零通知、零唤醒。退出后由既有备份认领并接管。",
+    "limit": "afterAnswerCommit、底层唤醒和测试辅助函数留在内部。通知失败不阻塞续跑，直启失败保留已提交备份。拒绝允许原 Run 续接处理结果，禁止派发被拒绝或已作废的动作。",
     "existingTest": false
   },
   {
@@ -182,16 +186,20 @@
     "mechanism": "M09",
     "journey": "J10",
     "costs": [15, 40, 30, 15, 10],
-    "deps": ["C29", "C18"],
+    "deps": ["C29", "C18", "A26"],
     "symbol": "scanLane",
     "path": "packages/adapters/src/runs/wakeups/run-wakeup.ts",
     "line": 444,
     "evidence": "recovery",
-    "writes": ["=packages/adapters/src/runs/wakeups/run-wakeup.ts"],
+    "writes": [
+      "=packages/adapters/src/runs/wakeups/run-wakeup.ts",
+      "=packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
+      "=packages/adapters/src/runs/turn/run-turn.ts"
+    ],
     "test": "packages/adapters/src/runs/wakeups/goal-drain.postgres.test.ts",
-    "deliver": "在已有 drain 流程保护目标最后一次检查点和接手责任，停止本地继续工作。",
-    "good": "有序关闭后另一进程接手一次，完成过的步骤计数不增加。",
-    "bad": "最后一次保存失败保留旧接手保护，旧实例恢复不能写新版本。",
+    "deliver": "在真实关闭与相邻步骤间停机入口复用目标 drain，保护最后一次检查点和接手责任，停止本地继续工作。",
+    "good": "有序关闭或相邻步骤间停机后，另一进程接手一次，完成过的步骤计数不增加。带 retryAt 的限速重试和普通 Run 保留各自的原重排路径。",
+    "bad": "保存失败或 drain 无法确认安全点时保留原租约与接手保护，旧实例恢复不能写新版本。",
     "contract": "drainGoal(claim, checkpoint) → released | protected",
     "input": {
       "runId": "r1",
@@ -201,9 +209,9 @@
       "shutdown": "graceful"
     },
     "expected": "旧进程停止继续写，新进程从 p2 接手，p1 业务读取仍恰好一次。",
-    "method": "接入既有停止接收工作的阶段。在最后安全点保存进度及交接责任，确认可接管后让出执行权，并让旧回调检查 fence。",
-    "mutation": "使最后一次保存失败，重新查询前一份保护。接管后恢复旧回调，断言不能发布新版本。",
-    "limit": "进程退出不能删除唯一恢复路径。未能保存的新内存结果必须视作未核实。",
+    "method": "用原 PostgreSQL 测试从真实 run-turn 相邻步骤交还入口与关闭入口触发，覆盖关闭信号尚未触发时的步骤间停机。目标 Run 停写并等待在途工作结束，使用 A26 的服务端具名入口保存最后安全点与接手保护，再按原持有人及同一 fence 让出。分别验证限速 retryAt 和普通 Run 的分流。",
+    "mutation": "注入最后一次保存失败，验证旧保护与租约仍在且没有走普通重排。用失效 fence 让出应被拒绝，接管后恢复旧回调也不能发布新版本。",
+    "limit": "进程退出不能删除唯一恢复路径。未保存的内存结果视作未核实。沿用现有授权、持有人与 fence 校验。",
     "existingTest": false
   },
   {
@@ -259,12 +267,13 @@
     "evidence": "product",
     "writes": [
       "=packages/adapters/src/runs/assembly/run-runtime.ts",
-      "=packages/adapters/src/runs/assembly/run-assembly.ts"
+      "=packages/adapters/src/runs/assembly/run-assembly.ts",
+      "=packages/adapters/src/runs/lifecycle/run-attempt.ts"
     ],
     "test": "packages/adapters/src/runs/assembly/goal-runtime.postgres.test.ts",
     "deliver": "把已实现的只读分支和 T6 交接装入现有执行器。只在授权测试空间和兼容版本开放。",
     "good": "从真实唤醒到已确认结果，检查一个 Task、一个 Run、一个结果。生产默认关闭。",
-    "bad": "禁用后新触发零次，旧消费者不会接管新类型。普通后台任务仍执行。",
+    "bad": "禁用后新触发零次。无服务端试用配置、异空间、试用或租约过期、旧消费者或批次代数失配均零认领。普通后台任务仍执行。",
     "contract": "assembleRuntime(capabilities).wake(runId) → read-only result",
     "input": {
       "scope": "trial",
@@ -275,9 +284,9 @@
       "allowedTools": ["read"]
     },
     "expected": "合法测试空间从唤醒到结果各有一个 Task、Run 和私有成果，默认空间零启动。",
-    "method": "把已验证的目标批次处理和 T6 收尾注入共享运行装配。沿用现有 claim、续租和立即启动，检查试用范围及消费端版本。",
+    "method": "把已验证的目标批次处理和 T6 收尾注入共享运行装配。沿用现有续租与立即启动。运行时直启与备份走同一受限认领入口，在认领前检查服务端试用配置、空间、只读范围和消费端版本。传入预期原批次和代数时，在锁内校验，过期零认领。本卡仅约定受限入口，不替代 C28 的 T5 接手逻辑。",
     "mutation": "将 Worker 版本降一级后重复新触发，核对目标创建为零。再驱动现有 Routine，确认普通后台路径未被禁用。",
-    "limit": "试用只放行已通过的只读能力。付费、写工具与跨端外发仍各有独立门禁。",
+    "limit": "试用只放行已通过的只读能力。付费、写工具与跨端外发仍各有独立门禁。C14 配套套件只为合法接手正例配置服务端真实 read 试用范围与兼容身份，保留原租约、栅栏及其余全部断言，禁止为夹具开放生产旁路。",
     "existingTest": false
   },
   {

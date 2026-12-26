@@ -1,0 +1,36 @@
+{
+  "number": 191,
+  "module": "sync",
+  "id": "X0191",
+  "lane": "B",
+  "title": "为已鉴权的单个订阅提供受限收件入口",
+  "stage": "G3",
+  "mechanism": "M02",
+  "journey": "J03",
+  "costs": [10, 40, 35, 15, 10],
+  "deps": ["B04", "C12", "X0177"],
+  "symbol": "exports",
+  "path": "packages/adapters/package.json",
+  "line": 6,
+  "evidence": "events",
+  "writes": [
+    "=packages/adapters/package.json",
+    "=packages/adapters/src/goals/ingest.ts",
+    "+packages/adapters/src/goals/webhook-entry.ts"
+  ],
+  "test": "packages/adapters/src/goals/webhook-entry.postgres.test.ts",
+  "deliver": "提供 @rakazo/adapters/goal-webhook 的具名受限端口，让 B12 复用 B04 和 C12。已验证的服务端订阅限定到选定绑定，在 T1 内复核租户、所有者、机器人、来源和绑定代。普通共享页仍可正常扇出。",
+  "good": "同一已验证的事件走真实收件事务，原样重投返回稳定的可序列化收据，只有绑定目标在提交后立即启动一次。没有匹配委托的旧订阅明确交回原路径。",
+  "bad": "其他空间即使同名来源也不能收件。订阅撤销、换绑或事务回滚时不得转投常规路径或发出成功信号。",
+  "contract": "@rakazo/adapters/goal-webhook → receive(verifiedDelivery) → receipt | unbound",
+  "input": {
+    "routineIds": ["scheduled-1"],
+    "eventId": "k7",
+    "body": "synthetic update"
+  },
+  "expected": "只接收已验证订阅的事件，绑定错配零写入。收据不含正文或内部目标标识。",
+  "method": "从包子路径接入隔离 PostgreSQL，验证首次、重投、未绑定旧订阅、跨空间同源和事务故障。换连接查询收件、批次与保护，复跑 C12 原套件。",
+  "mutation": "在隔离检出取消单订阅过滤，确认同名来源用例失败。还原后检查合法订阅的正向行为和未绑定分支。",
+  "limit": "不改协议认证、开关、生产配置和存储结构。端口仅供认证后的服务端使用，不接受客户端选择目标。不复制 C12 开批与接管逻辑，不公开无范围限制的系统摄取入口。",
+  "existingTest": false
+}

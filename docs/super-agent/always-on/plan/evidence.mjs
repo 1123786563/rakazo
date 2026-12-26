@@ -74,6 +74,9 @@ export function verify(card, cwd = root, pgOwner) {
   const regression = card.regression
     ? verify({ ...card.regressionSuite, files: [card.regression] }, cwd, pgOwner)
     : null;
+  const companions = card.companionSuites?.map((entry) =>
+    verify({ ...entry, files: [entry.test] }, cwd, pgOwner),
+  );
   assert.equal(files, workspaceFiles(card, cwd), "测试期间卡内文件发生变化");
   return {
     command: card.command,
@@ -83,6 +86,7 @@ export function verify(card, cwd = root, pgOwner) {
     files,
     output: hash(result.stdout + result.stderr),
     ...(regression ? { regression } : {}),
+    ...(companions ? { companions } : {}),
   };
 }
 
@@ -98,6 +102,8 @@ export function validateScope(card, files) {
   assert(files.includes(card.test), "差异中缺少本卡测试");
   if (card.regression)
     assert(files.includes(card.regression), "缺少配套回归变更 " + card.regression);
+  for (const entry of card.companionSuites ?? [])
+    assert(files.includes(entry.test), "缺少配套回归变更 " + entry.test);
   if (card.scope.length)
     assert(
       card.scope.some((s) => files.includes(s.file)),

@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { preparation } from "./parallel.mjs";
-import { bookPath, dir, modules, read, reviewer, sourceCreator, taskName } from "./plan.mjs";
+import {
+  authorizationRegression,
+  bookPath,
+  dir,
+  modules,
+  read,
+  reviewer,
+  sourceCreator,
+  taskName,
+} from "./plan.mjs";
 
 const stages = [
   "基线与隔离",
@@ -150,8 +159,30 @@ function fileChange(c, file) {
     return "仅登记 GoalAction.attempt 的精确例外，说明该字段用于发送尝试计数。";
   if (c.id === "C13" && file.endsWith("/goal-claim.ts"))
     return "抽出认领时的目标、批次和代数检查，保持同一事务和锁顺序。普通执行仍走原入口。";
+  if (c.id === "C15" && file.endsWith("/goal-claim.ts"))
+    return "只抽取认领和续租共用的租期与接管余量，两个入口同时引用。保留原认领权限和锁序。";
+  if (c.id === "C30" && file.endsWith("/run-lifecycle.ts"))
+    return "接入真实关闭分支，目标运行先停写再移交。保存未成功时不得经普通重排清除租约。";
+  if (c.id === "A28" && file === "packages/db/src/index.ts")
+    return "仅为服务端调用具名导出 `purgeGoalIn` 和必需类型，保留原有导出与权限。";
+  if (c.id === "C30" && file === "packages/db/src/index.ts")
+    return "仅具名导出已有的目标检查点写入、租约错误和所需类型，保留 A26 受限入口。";
+  if (c.id === "B20" && file === "packages/db/src/index.ts")
+    return "为服务端的 C21、B22 具名导出发件登记、交付标识、目标变更通知和所需类型。保留 C09 的批次入口，不挂到客户端。";
+  if (c.id === "C32" && file.endsWith("/run-attempt.ts"))
+    return "复用执行前已有的 Run 读取，在认领前核对试用空间、版本与只读范围。旧消费者保留备份，普通任务沿用原流程。";
+  if (c.id === "D17" && file.endsWith("/run-tool-request.ts"))
+    return "仅传递由可信上下文判定的本人确认要求，不从工具参数或模型文本读取。";
+  if (c.id === "D17" && file.endsWith("/run-tool-gate.ts"))
+    return "对需本人确认的目标动作，在认领任何工具效果之前走既有待答流程，保留硬拒绝和非目标任务的行为。";
   if (c.id === "C09" && file === "packages/db/src/index.ts")
     return "导出 `openBatchIn`、其前置锁 `lockGoalForWork` 及本卡类型，保留原有导出。";
+  if (file === "packages/adapters/src/index.ts") {
+    if (c.id === "A32")
+      return "仅向受信任服务端具名导出 `createGoalActivation` 和必要类型，供 API 及真实联测使用。保留既有导出。";
+    if (c.id === "B32")
+      return "仅向受信任服务端具名导出正式重排端口及必要类型，供 API 及真实联测使用。保留 A32 和其他既有导出。";
+  }
   if (file.endsWith("/index.ts")) return "只导出本卡约定的受控调用和类型，保留原有导出。";
   if (file.endsWith("/GoalList.tsx")) return "在现有目标列表接入本卡交互，复用已鉴权状态。";
   if (file.endsWith("/app-contract.ts"))
@@ -241,6 +272,12 @@ export function renderCard(plan, c) {
     project("database.md", "事务与锁序") +
     " · " +
     project("state-machines.md", "状态机");
+  const limit = c.companionSuites
+    ? c.limit.replace(
+        "只改三处读实现与独立套件。",
+        "只改三处读实现、独立套件和第 4 节指定的三处旧测试。",
+      )
+    : c.limit;
   const todo = c.method.split("。").filter(Boolean);
   const out = [
     "# " + taskName(c) + " " + c.title,
@@ -296,7 +333,7 @@ export function renderCard(plan, c) {
       (evidenceNotes[c.evidence] ?? "本项的隔离对照") +
       "。本卡的实现、接口和工时均为**提案**，仍需按第 10 节在产品路径验证。",
     "",
-    "**风险**　" + c.limit,
+    "**风险**　" + limit,
     "",
     "## 3. 开始前需要阅读",
     "",
@@ -339,10 +376,20 @@ export function renderCard(plan, c) {
               ? "更新订阅能力断言，保留桌面通知覆盖，验证目标信号回读。"
               : c.id === "A03"
                 ? "只更新策略上线前的本人不可读断言，保留无身份、越权和写入拒绝检查。"
-                : "在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。") +
+                : c.id === "C32"
+                  ? "为 C14 原有四个合法接手正例配置真实服务端 read 试用范围与兼容身份，更新原 policyRef 夹具，保留原断言。"
+                  : c.regression === authorizationRegression
+                    ? "为本卡新增路径补匿名 401 和实际登录无权限拒绝，保留完整授权矩阵与登录路径穷举。"
+                    : "在既有穷举表中声明 goal 为 false，禁止回放历史工具输入与结果。") +
             " |",
         ]
       : []),
+    ...(c.companionSuites?.map(
+      ({ test }) =>
+        "| " +
+        code(test) +
+        " | 扩展 | 仅在精确对象与键集合断言补入 `displayTitle: null` 和 `displayTitle` 键，保留原有断言。 |",
+    ) ?? []),
     "",
     "只改表内文件。禁止修改 " +
       joinList(forbidden.filter((file) => !c.files.includes(file)).slice(0, 2), code) +
@@ -419,7 +466,7 @@ export function renderCard(plan, c) {
     "",
     "## 9. 边界情况",
     "",
-    "- 本卡限制　" + c.limit,
+    "- 本卡限制　" + limit,
     "- 授权边界　" + relocate(m.access),
     "- 恢复约束　" + relocate(m.recovery),
     "",
@@ -456,6 +503,7 @@ export function renderCard(plan, c) {
           "# me 使用领取人代号，复核时使用简报的 pgOwner。沿用上方 plan。",
           "# verify 在共享容器的临时库中执行下列命令",
           "# " + c.command,
+          ...(c.companionSuites?.map(({ command }) => "# " + command) ?? []),
           ...(c.regression ? ["# " + c.regressionSuite.command] : []),
           'RAKAZO_BOARD_WORKTREE=1 node "$plan/agents/pg.mjs" "$me" run node "$plan/board.mjs" verify ' +
             c.id,
@@ -472,13 +520,20 @@ export function renderCard(plan, c) {
     "- [ ] " + c.good,
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
+    ...(c.companionSuites
+      ? ["- [ ] 主套件与三套配套旧测试全部通过，无跳过。旧测试仅补齐新增字段的精确断言。"]
+      : []),
     ...(c.regression
       ? [
           c.id === "E15"
             ? "- [ ] 通知钩子与回读测试均通过，保留桌面提醒并显式请求目标信号。"
             : c.id === "A03"
               ? "- [ ] 本卡和 A02 两套数据库测试分别通过。对独立目标核实本人读一行、同空间其他成员与空身份读零行，请求角色不能写入。不得依赖其他测试留下的行数。"
-              : "- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。",
+              : c.id === "C32"
+                ? "- [ ] 主套件与 C14 配套套件分别通过。缺试用配置、异空间、过期或旧版本均零认领，普通 Run 仍可认领。保留原栅栏、续租、失败与其余断言。"
+                : c.regression === authorizationRegression
+                  ? "- [ ] 主套件与授权矩阵分别在 PostgreSQL 通过。匿名请求返回 401，已登录无权限请求被拒。保留既有授权断言，允许后续卡合法新增路径。"
+                  : "- [ ] 删除 goal 的穷举项会失败。补回 false 后两套测试分别通过，工具历史仍不可回放。",
         ]
       : []),
     "- [ ] 故障对照能复现错误，恢复后指定文件至少两条行为用例通过，无跳过，无范围外变更。",

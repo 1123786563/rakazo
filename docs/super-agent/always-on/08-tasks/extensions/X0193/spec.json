@@ -1,0 +1,41 @@
+{
+  "number": 193,
+  "module": "database",
+  "id": "X0193",
+  "lane": "A",
+  "title": "为目标独立保存密封展示标题",
+  "stage": "G1",
+  "mechanism": "M05",
+  "journey": "J06",
+  "costs": [10, 35, 35, 15, 10],
+  "deps": ["X0192", "A17", "A18"],
+  "symbol": "Space",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 1021,
+  "evidence": "approval",
+  "writes": [
+    "=packages/db/prisma/schema.prisma",
+    "+packages/db/prisma/migrations/20270325000000_goal_display_title/migration.sql",
+    "=packages/db/src/encryption/content-encryption.ts"
+  ],
+  "test": "packages/db/src/goals/display-title-storage.postgres.test.ts",
+  "deliver": "在 Goal 增加独立的可空 displayTitleCiphertext 和向后兼容的增量迁移。复用 A17 的 Space 内容密钥，提供 A25 可从数据库包内部调用的密封和解封入口。",
+  "good": "用真实创建链建立 Goal，普通角色在已鉴权事务中密封写入，从独立连接验证列内只有密文，再用正确的 Goal、Space 和 owner 解封。显式清除写 SQL NULL，旧行保持 SQL NULL。",
+  "bad": "同 Space 同 owner 的不同 Goal、不同 owner 或不同 Space 都不能打开复制的密文。缺少密钥或加密关闭时拒绝非空写入，回滚后原值保持。",
+  "contract": "保护与打开标题使用来自已授权 Goal 行的 goalId、spaceId、ownerId 及既有 ContentEncryption；空标题槽使用 SQL NULL。A25 在 reviseGoalIn 所用事务中调用，既有公开入口保持兼容。",
+  "input": {
+    "display": {
+      "title": "后续事项"
+    },
+    "clear": {
+      "display": {
+        "title": null
+      }
+    }
+  },
+  "expected": "部署新迁移后，旧代码仍能创建和更新 Goal。非空标题绑定真实 Goal ID、Space 与 owner，清除不需要为 null 生成密文。",
+  "method": "等待 X0192 的 schema 交接、A17 的密钥入口和 A18 的真实创建链。在 A17 模块增加专用标题密封入口，用实际 Goal ID 和独立列名形成认证位置，并检查密钥归属 Space。用真实事务验证同包调用可取得加密上下文，测试直接验证存储能力；A25 接手修订事务的标题更新。",
+  "mutation": "隔离副本暂时省略真实 Goal ID 的认证绑定，确认同 Space 同 owner 跨 Goal 复制密文的断言失败；恢复并重跑。",
+  "limit": "只改本卡三处实现文件及独立套件。禁止让标题或密文进入日志、历史、收据字段或指令字段；不修改既有迁移，不新增密钥、不接入修订和读投影。",
+  "existingTest": false
+}

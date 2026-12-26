@@ -26,6 +26,7 @@ import {
   reviewerFor,
   teamPreview,
   validateReview,
+  validateSubmission,
 } from "./ledger.mjs";
 import { activePreparation, preparation, preparationAncestors, workCard } from "./parallel.mjs";
 import {
@@ -61,6 +62,7 @@ function info(c) {
     title: c.title,
     minutes: c.minutes,
     file: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
+    ...(c.companionSuites ? { companionSuites: c.companionSuites } : {}),
     ...(c.regression
       ? { requiredRegression: c.regression, regressionCommand: c.regressionSuite.command }
       : {}),
@@ -275,13 +277,14 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         command: card.command,
         regression: card.regression,
         regressionCommand: card.regressionSuite?.command,
+        companionSuites: card.companionSuites,
         task: renderCard(plan, card),
         ...(row.preparing ? { preparation: preparation(plan, card), inputs: row.inputs } : {}),
         instruction:
           (row.preparing
             ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
             : "") +
-          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject。review-local 的末项是 JSON 文件路径，reject 的末项直接传入可复现输入、预期和实际结果的文字，不能仅传文件路径。缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
     if (op === "show") {
@@ -386,11 +389,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const work = workCard(plan, c, before);
       request.proof = input(arg);
       if (op === "submit") {
-        if (before.checkout) {
-          verifyCheckout(root, before);
-          assert(request.proof.head, "自动领取的任务需要完整送验提交和独立派审");
-        }
+        if (before.checkout) verifyCheckout(root, before);
         request.asyncReview = true;
+        validateSubmission(before, request);
         verifyChanges(work, before);
         if (request.proof.base !== undefined)
           assert.equal(request.proof.base, before.base, "送验基线不符");

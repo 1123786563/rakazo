@@ -20,19 +20,18 @@
       "+apps/api/src/routes/goals.ts"
     ],
     "test": "apps/api/src/goals/router.postgres.test.ts",
-    "deliver": "将已完成的 create、get、list、history、command、revise 六个操作挂载到 authed。未接入的答复、核对和已读保持不可用。测试写入须显式开启。",
+    "deliver": "将已完成的 create、get、list、history、command、revise 六个操作挂载到 authed。测试写入须显式开启。",
     "good": "通过真实 RPC 以同一命令号从两端创建，一次写入，两个回复指向同一目标。",
     "bad": "能力关闭时写入拒绝，旧聊天路由继续可用。不能暴露空处理器。",
     "contract": "authed.goals → create | get | list | history | command | revise",
     "input": {
       "enabled": ["create", "get", "list", "history", "command", "revise"],
-      "absent": ["answer", "review", "markRead"],
       "trial": true,
       "clients": 2
     },
-    "expected": "六个已完成操作可按权限使用，同键并发创建只落一项，三个未接入的操作均不可调用。",
+    "expected": "六个已完成操作可按权限使用，同键并发创建只落一项。",
     "method": "在共享契约与服务路由挂载相同六个操作。通过现有登录和能力上下文向处理器传递已实现的端口，继续按服务端范围限制测试写入。",
-    "mutation": "关闭试用能力并递交新创建，再请求三个未挂载操作。确认目标无新增且现有聊天路由可读写。",
+    "mutation": "关闭试用能力并递交新创建，确认目标无新增且现有聊天路由可读写。路由覆盖断言只检查本卡新增的键，允许后续合法新增路径。",
     "limit": "不以客户端能力代替服务端放行。已保存的委托仍须可按权限读取和安全停止。",
     "existingTest": false
   },
@@ -162,7 +161,7 @@
       "=packages/contracts/src/rpc/app-contract.ts"
     ],
     "test": "apps/api/src/goals/answer.postgres.test.ts",
-    "deliver": "仅当 T5 入口就绪时挂载 goals.answer，检查请求中的原卡与当前身份，回传原 Run 决定。",
+    "deliver": "挂载受登录保护的 goals.answer。检查请求中的原卡与当前身份，回传原 Run 决定。受信答复服务未就绪时，登录后返回受控 NOT_FOUND，且无副作用。",
     "good": "Web 与手机同时作相反决定，数据库一份决定，失方得到已处理。",
     "bad": "普通已读、旧预览或他人消息号不能调用续跑，目标保持等待。",
     "contract": "goals.answer(session, frozenDecision) → original Run receipt",
@@ -176,9 +175,9 @@
       "concurrent": ["approve", "deny"]
     },
     "expected": "只有一个决定进入 T5，一个原运行续跑意图。另一请求返回已处理并提示回读。",
-    "method": "把共享批准输入挂到登录路由，核对当前身份和同一张卡，再调用原子答复事务。返回原 Run 决定与待办版本。",
-    "mutation": "两个登录客户端在同一屏障分别批准、拒绝。另对新夹具替换预览或消息号，核对新夹具仍待答且无人续跑。",
-    "limit": "已读、普通消息和旧批准都不能进入这个入口。客户端禁止直接声明审核通过。",
+    "method": "把共享批准输入挂到登录路由，用当前已鉴权服务端会话核对同一张卡。在 routes/goals.ts 中扩展既有 GoalTrial 类型承载受信答复服务，通过 @rakazo/adapters 具名调用 C28 的真实 submitGoalAnswer，返回原 Run 收据与待办版本。",
+    "mutation": "两个登录客户端在同一屏障分别批准、拒绝。另对新夹具替换预览或消息号，核对新夹具仍待答且无人续跑。移除受信答复服务，确认登录后返回 NOT_FOUND，其他路由仍可用。",
+    "limit": "已读、普通消息和旧批准都不能进入这个入口。客户端禁止直接声明审核通过。C28 服务统一编排 T5 提交与续跑。原样重放返回原收据。保留全局 os.router，禁止改动卡外 router.ts 或增加试用权限。",
     "existingTest": false
   },
   {
@@ -269,7 +268,7 @@
     "test": "apps/api/src/goals/mark-read.postgres.test.ts",
     "deliver": "将 goals.markRead 接到原位置更新，提交后发出本人信号，读取收据而不改变动作决定。",
     "good": "同一命令重投只发一次变更，另一端读到相同读位。",
-    "bad": "旧端漏版本不得标记新结果。只打开审批卡的请求不能触发 answer。",
+    "bad": "旧端漏版本不得标记新结果。只打开审批卡的请求不能触发答复。",
     "contract": "goals.markRead(session, {goalId,resultVersion,commandId}) → receipt",
     "input": {
       "goalId": "41d65634-4d33-40d6-882b-e658beac56ec",
@@ -278,7 +277,7 @@
     },
     "expected": "同一命令只前移一次，提交后本人收到一次变化，另一已授权端回读得到位置 2。",
     "method": "在已登录路由接入读位事务。将写入结果区分为前移与已处理，实际变化才发个人失效信号，失联重试取首份收据。",
-    "mutation": "去掉 resultVersion 或仅打开审批消息，确认读位不跳至最新、answer 调用为零。再回滚更新，确认零变化信号。",
+    "mutation": "去掉 resultVersion 或仅打开审批消息，确认读位不跳至最新、答复调用为零。再回滚更新，确认零变化信号。不要把 goals.answer 路径缺席作为断言。",
     "limit": "不得根据客户端“已看过页面”推断已读哪份成果。读位不决定外部交付结局。",
     "existingTest": false
   },

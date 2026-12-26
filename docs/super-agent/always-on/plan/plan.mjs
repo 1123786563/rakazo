@@ -68,13 +68,19 @@ const plain = (value) =>
   !/[\r\n`<>]|\]\(|\b(?:TODO|TBD|FIXME)\b/.test(
     value.replaceAll("→", "").replaceAll(" > ", "").replaceAll(" < ", ""),
   );
+export const authorizationRegression = "packages/testkit/src/product/authorization.test.ts";
 const regressionFiles = {
+  E13: authorizationRegression,
+  E20: authorizationRegression,
+  E17: authorizationRegression,
+  E18: authorizationRegression,
+  C32: "packages/adapters/src/runs/lifecycle/goal-attempt.postgres.test.ts",
   E15: "apps/web/src/pages/shell/use-browser-notifications.test.tsx",
   A03: "packages/db/src/goals/schema-goal.postgres.test.ts",
   C01: "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts",
 };
-function suite(test) {
-  const pg = test.endsWith(".postgres.test.ts");
+function suite(test, integration = false) {
+  const pg = integration || test.endsWith(".postgres.test.ts");
   const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
   return { test, pg, command };
 }
@@ -196,19 +202,33 @@ export function compile(input, extension = false) {
   });
   // The companion suite participates in both the write lock and the submission snapshot.
   const regression = regressionFiles[id];
-  const files = [...scope.map((s) => s.file), test, ...(regression ? [regression] : [])];
+  const companionSuites =
+    extension && id === "X0194"
+      ? [
+          "packages/db/src/goals/read.postgres.test.ts",
+          "packages/db/src/goals/list.postgres.test.ts",
+          "apps/api/src/goals/read.postgres.test.ts",
+        ].map((file) => suite(file))
+      : undefined;
+  const files = [
+    ...scope.map((s) => s.file),
+    test,
+    ...(regression ? [regression] : []),
+    ...(companionSuites?.map((entry) => entry.test) ?? []),
+  ];
   assert(new Set(files).size === files.length, id + " 重复的文件路径");
   return {
     ...spec,
     spec,
-    text: JSON.stringify(spec),
+    text: JSON.stringify(companionSuites ? { ...spec, companionSuites } : spec),
     minutes: sum(costs),
     scope,
     files,
     pg,
     command,
     regression,
-    regressionSuite: regression && suite(regression),
+    regressionSuite: regression && suite(regression, regression === authorizationRegression),
+    ...(companionSuites ? { companionSuites } : {}),
     extension,
   };
 }
@@ -234,7 +254,11 @@ export function preparationRules(source) {
   return rules;
 }
 
-export function graph(cards, preparations = preparationRules(read("preparations.json"))) {
+export function graph(
+  cards,
+  preparations = preparationRules(read("preparations.json")),
+  priorityHandoffs = new Map(),
+) {
   const map = new Map(cards.map((card) => [card.id, card]));
   assert.equal(map.size, cards.length, "卡号重复");
   const ancestors = new Map(),
@@ -273,7 +297,18 @@ export function graph(cards, preparations = preparationRules(read("preparations.
   }
   const depth = new Map();
   function distance(id) {
-    if (!depth.has(id)) depth.set(id, 1 + Math.max(0, ...children.get(id).map(distance)));
+    if (!depth.has(id))
+      depth.set(
+        id,
+        1 +
+          Math.max(
+            0,
+            ...children
+              .get(id)
+              .filter((child) => priorityHandoffs.get(child) !== id)
+              .map(distance),
+          ),
+      );
     return depth.get(id);
   }
   for (const c of cards) distance(c.id);
@@ -316,14 +351,22 @@ export function loadPlan() {
     .flatMap((name) => JSON.parse(read("specs/" + name)))
     .map((spec) => compile(spec));
   assert.equal(new Set(cards.map((c) => c.number)).size, cards.length, "任务书编号重复");
-  const plan = graph(cards),
-    waves = simulate(plan);
+  const plan = graph(cards);
+  // These package-entry handoffs fall between existing waves. Keep their
+  // scheduling priority stable so unrelated published task books stay intact.
+  const entryHandoffs = new Map([
+    ["C28", "A32"],
+    ["B32", "C28"],
+  ]);
+  const priority = graph(cards, plan.preparations, entryHandoffs);
+  const ordered = priority.ordered;
+  const waves = simulate({ ...plan, ordered });
   const order = waves
     .flat()
     .filter(Boolean)
     .map((id) => plan.map.get(id));
   const stamp = hash(JSON.stringify([cards.map((c) => c.text), [...plan.preparations.values()]]));
-  return { ...plan, waves, order, stamp };
+  return { ...plan, ordered, waves, order, stamp };
 }
 export function extend(base, specs) {
   if (!specs.length) return base;
@@ -359,12 +402,24 @@ const consumers = new Map([
 // These dependencies connect full implementations. A reviewed module still
 // uses the original, narrower inputs until its integration pass.
 const integrationInputs = new Map([
+  ["packages/adapters/src/runs/lifecycle/goal-claim-clock.postgres.test.ts", ["C17"]],
+  ["packages/db/src/goals/signal.postgres.test.ts", ["C28"]],
+  ["packages/db/src/goals/display-title-storage.postgres.test.ts", ["A25"]],
+  ["apps/api/src/goals/display-title-read.postgres.test.ts", ["A25"]],
+  ["packages/adapters/src/goals/timer-authority.postgres.test.ts", ["B32", "C32"]],
+  ["packages/adapters/src/goals/webhook-entry.postgres.test.ts", ["B12"]],
+  ["packages/db/src/goals/create.postgres.test.ts", ["E12"]],
   ["packages/db/src/goals/result-version.postgres.test.ts", ["C19", "E19"]],
 ]);
 
 export function livePlan(plan) {
   const required = new Map();
-  const integration = new Map();
+  // A29 uses the backup key defined by B06 and exported from the package root by B07.
+  const integration = new Map([
+    ["A29", ["B06", "B07"]],
+    // E19 imports scope and journal, and verifies the history and list projections.
+    ["E19", ["A15", "A16", "A20", "A21"]],
+  ]);
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
@@ -418,11 +473,14 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
       assert(Object.keys(record).length, c.id + " 缺少对照结果");
       evidence.add(c.evidence);
     }
-    if (c.regression)
+    for (const file of [
+      c.regression,
+      ...(c.companionSuites?.map((entry) => entry.test) ?? []),
+    ].filter(Boolean))
       assert(
-        existsSync(join(root, c.regression)) ||
-          [...plan.ancestors.get(c.id)].some((id) => plan.map.get(id).test === c.regression),
-        c.id + " 缺少配套回归文件或前置 " + c.regression,
+        existsSync(join(root, file)) ||
+          [...plan.ancestors.get(c.id)].some((id) => plan.map.get(id).test === file),
+        c.id + " 缺少配套回归文件或前置 " + file,
       );
     for (const { file, add } of c.scope) {
       const upstream = [...plan.ancestors.get(c.id)].some((d) =>

@@ -464,6 +464,37 @@ export function validateRun(card, run) {
   );
   assert(digest(run.files) && digest(run.output), "缺少文件或测试输出摘要");
   if (card.regression) validateRun(card.regressionSuite, run.regression);
+  if (card.companionSuites) {
+    assert(Array.isArray(run.companions), "缺少配套回归结果");
+    assert.equal(run.companions.length, card.companionSuites.length, "配套回归结果数量不符");
+    for (const [index, entry] of card.companionSuites.entries())
+      validateRun(entry, run.companions[index]);
+  }
+}
+
+export function validateSubmission(prev, { proof, asyncReview }) {
+  const preparedHead = prev.prepared?.head ?? prev.preparedHead;
+  if (prev.preparing || preparedHead || prev.checkout)
+    assert(
+      asyncReview && commit(proof?.head),
+      "预做、集成和自动领取须绑定提交并派出独立审核（head 填写完整 40 位小写提交号）",
+    );
+  if (preparedHead) assert.notEqual(proof.head, preparedHead, "集成须重新送验，不能复用预做提交");
+  assert(
+    proof &&
+      detail(proof.normal) &&
+      detail(proof.fault) &&
+      proof.normal !== proof.fault &&
+      detail(proof.control),
+    "填写正例、反例与故障对照（normal、fault、control 去空白后至少 4 字，原文最多 500 字，normal 与 fault 不可相同）",
+  );
+  assert(
+    Array.isArray(proof.minutes) &&
+      proof.minutes.length === 5 &&
+      proof.minutes.every((x) => Number.isInteger(x) && x >= 0) &&
+      proof.minutes[2] > 0,
+    "如实记录五段分钟数，测试用时不可为零",
+  );
 }
 
 export function validateReview(card, review, local = false) {
@@ -618,6 +649,12 @@ export function transition(plan, state, request, members = initialMembers()) {
       };
       assert(expected[op].includes(prev.status), "当前状态不能执行 " + op);
       assert(detail(note), "说明具体阻塞、退回或恢复依据");
+      if (op === "reject") {
+        assert(
+          !/^(?:\S+[/\\])?[^/\\\s]+\.json$/i.test(note.trim()),
+          "reject 需要直接传入复现步骤、预期和实际结果，不能仅传凭据文件路径",
+        );
+      }
       return {
         ...event,
         reviewer: prev.fallback ?? inspector,
@@ -627,29 +664,8 @@ export function transition(plan, state, request, members = initialMembers()) {
     }
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
-      if (preparing || preparedHead || prev.checkout)
-        assert(
-          request.asyncReview && commit(proof?.head),
-          "预做、集成和自动领取须绑定提交并派出独立审核",
-        );
-      if (preparedHead)
-        assert.notEqual(proof.head, preparedHead, "集成须重新送验，不能复用预做提交");
+      validateSubmission(prev, request);
       validateRun(card, run);
-      assert(
-        proof &&
-          detail(proof.normal) &&
-          detail(proof.fault) &&
-          proof.normal !== proof.fault &&
-          detail(proof.control),
-        "填写正例、反例与故障对照",
-      );
-      assert(
-        Array.isArray(proof.minutes) &&
-          proof.minutes.length === 5 &&
-          proof.minutes.every((x) => Number.isInteger(x) && x >= 0) &&
-          proof.minutes[2] > 0,
-        "如实记录五段分钟数，测试用时不可为零",
-      );
       return {
         ...event,
         status: "review",
@@ -669,6 +685,18 @@ export function transition(plan, state, request, members = initialMembers()) {
         assert.equal(run.regression.passed, prev.run.regression?.passed, "配套回归用例数已变化");
         assert.equal(run.regression.files, prev.run.regression?.files, "配套回归文件已变化");
       }
+      card.companionSuites?.forEach((_, index) => {
+        assert.equal(
+          run.companions[index].passed,
+          prev.run.companions[index].passed,
+          "配套回归用例数已变化",
+        );
+        assert.equal(
+          run.companions[index].files,
+          prev.run.companions[index].files,
+          "配套回归文件已变化",
+        );
+      });
       const local = op === "review-local";
       validateReview(card, proof, local);
       if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
