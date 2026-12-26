@@ -98,6 +98,7 @@ import { auditLogConfig, createAuditLogReconciler } from "../../webhooks/audit-f
 import { createRunExecutor } from "../executor/executor.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { deploymentLabsFromEnv } from "../labs-env.js";
+import type { ReadOnlyGoalPort } from "../lifecycle/run-attempt.js";
 import { createBackgroundJobHandlers } from "../wakeups/background-job-handlers.js";
 import { createJobReconciler } from "../wakeups/job-reconciler.js";
 
@@ -318,6 +319,7 @@ export function createRunRuntime(
     /** Also keeps one sender's direct-message settles in order. */
     jobs: JobPublisher & JobQueueOrder;
     artifacts: ArtifactStore;
+    readOnlyGoal?: ReadOnlyGoalPort;
     pageRevisionRuntime: AgentRuntime;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
