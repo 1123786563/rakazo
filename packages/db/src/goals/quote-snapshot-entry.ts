@@ -55,9 +55,20 @@ function location(row: QuoteLocation) {
 
 type QuoteSnapshotKeys = Readonly<{ spaceId: string }>;
 
+const quoteStepKey = ({ sourceId, epoch, seq }: QuoteLocation) =>
+  JSON.stringify([sourceId, String(epoch), String(seq)]);
+
+const quoteProgressSchema = z.strictObject({
+  artifactRef: z.string().regex(/^goal-draft:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+type QuoteReceipt = z.infer<typeof quoteProgressSchema> & { stepKey: string };
+
 const preparedKeys = new WeakMap<
   QuoteSnapshotKeys,
   {
+    verifyDraft(row: HeldQuote, receipt: QuoteReceipt, grantEpoch: bigint, sealed: string): boolean;
     seal(row: QuoteLocation, quote: QuoteSnapshot): string;
     open(row: QuoteLocation, ciphertext: string): QuoteSnapshot | undefined;
   }
@@ -81,6 +92,45 @@ export async function prepareQuoteSnapshotKeys(
 
   const scope = Object.freeze({ spaceId });
   preparedKeys.set(scope, {
+    verifyDraft(row, receipt, grantEpoch, sealed) {
+      if (row.spaceId !== spaceId) return false;
+      const id = ciphertextKeyId(sealed);
+      const key = id ? keys.get(id) : undefined;
+      if (!key || key.spaceId !== spaceId) return false;
+      try {
+        // The location must match the one used by persistPrivateGoalDraftIn.
+        const content = decryptText(
+          key,
+          {
+            table: "goal_private_drafts",
+            column: "contentCiphertext",
+            owner: row.userId,
+            rowId: JSON.stringify([
+              row.membershipId,
+              row.goalId,
+              String(grantEpoch),
+              receipt.stepKey,
+              receipt.artifactRef,
+              receipt.digest,
+            ]),
+          },
+          sealed,
+        );
+        const decoded: unknown = JSON.parse(content);
+        return (
+          Array.isArray(decoded) &&
+          decoded.length === 3 &&
+          decoded[0] === row.goalId &&
+          decoded[1] === receipt.stepKey &&
+          decimal64.safeParse(decoded[2]).success &&
+          content === JSON.stringify(decoded) &&
+          createHash("sha256").update(content).digest("hex") === receipt.digest
+        );
+      } catch (error) {
+        if (error instanceof ContentDecryptionError || error instanceof SyntaxError) return false;
+        throw error;
+      }
+    },
     seal(row, quote) {
       if (!writeKey || writeKey.spaceId !== spaceId || row.spaceId !== spaceId)
         throw new IsolationError();
@@ -139,25 +189,34 @@ export async function storeQuoteSnapshotIn(
   });
 }
 
-/** Read only the exact attached event and the live attempt holding it. */
-export async function readQuoteSnapshotIn(
-  keys: QuoteSnapshotKeys,
+type QuoteClaim = {
+  goalId: string;
+  batchId: string;
+  runId: string;
+  attemptId: string;
+  generation: bigint;
+  grantEpoch: bigint;
+  seq: bigint;
+  workerId: string;
+  fence: number;
+  userId: string;
+  spaceId: string;
+};
+
+type HeldQuote = QuoteLocation & {
+  ciphertext: string | null;
+  membershipId: string;
+  checkpointVersion: bigint;
+};
+
+const wait = { kind: "wait" } as const;
+
+async function withHeldQuotes<T>(
   tx: Prisma.TransactionClient,
-  claim: {
-    goalId: string;
-    batchId: string;
-    runId: string;
-    attemptId: string;
-    generation: bigint;
-    grantEpoch: bigint;
-    seq: bigint;
-    workerId: string;
-    fence: number;
-    userId: string;
-    spaceId: string;
-  },
+  claim: QuoteClaim,
+  prefix: boolean,
+  read: (rows: HeldQuote[], live: () => Promise<boolean>) => Promise<T>,
 ) {
-  const wait = { kind: "wait" } as const;
   const context = currentDbContext();
   if (
     context?.kind !== "tenant" ||
@@ -176,9 +235,11 @@ export async function readQuoteSnapshotIn(
     }
     if (!threadId) return wait;
 
-    const [row] = await tx.$queryRaw<Array<QuoteLocation & { ciphertext: string }>>`
+    const rows = await tx.$queryRaw<HeldQuote[]>`
       SELECT i."goalId", i."sourceId", i.epoch, i.seq, i."eventKey", i."payloadHash", g."spaceId",
-             g."ownerId" AS "userId", s."bindingRef", q."quoteSnapshotCiphertext" AS ciphertext
+             g."ownerId" AS "userId", s."bindingRef",
+             CASE WHEN NOT ${prefix} THEN q."quoteSnapshotCiphertext" END AS ciphertext,
+             g."membershipId", g."checkpointVersion"
       FROM goal_inbox i
       JOIN goal_inbox_quote_snapshots q ON q."goalId"=i."goalId" AND q.seq=i.seq
       JOIN goals g ON g.id=i."goalId" AND g.generation=i.generation
@@ -192,31 +253,135 @@ export async function readQuoteSnapshotIn(
       WHERE g.id=${claim.goalId} AND g."spaceId"=${claim.spaceId} AND g."ownerId"=${claim.userId}
         AND g."threadId"=${threadId} AND g.phase='running' AND g.generation=${claim.generation}
         AND g."grantEpoch"=${claim.grantEpoch}
-        AND i.seq=${claim.seq} AND i.state='attached' AND b."batchId"=${claim.batchId} AND b.state='open'
+        AND i.seq BETWEEN CASE WHEN ${prefix} THEN 1 ELSE ${claim.seq} END AND ${claim.seq}
+        AND i.state='attached' AND b."batchId"=${claim.batchId} AND b.state='open'
         AND r.id=${claim.runId} AND r.trigger='goal' AND r.status='running'
         AND r."leaseOwner"=${claim.workerId} AND r."leaseFence"=${claim.fence} AND a.id=${claim.attemptId}
+      ORDER BY i.seq
       FOR SHARE OF g,i,b,r,a,s,c,q
     `;
-    if (!row) return wait;
+    if (rows.at(-1)?.seq !== claim.seq) return wait;
+    if (prefix) {
+      // An invalid source or missing snapshot must not disappear through an inner join.
+      const attached = await tx.goalInbox.findMany({
+        where: { goalId: claim.goalId, batchId: claim.batchId, seq: { lte: claim.seq } },
+        orderBy: { seq: "asc" },
+        select: { seq: true },
+      });
+      if (
+        attached.length !== rows.length ||
+        attached.some(({ seq }, index) => seq !== rows[index]?.seq)
+      )
+        return wait;
+    }
 
-    const [clock] = await tx.$queryRaw<Array<{ live: boolean }>>`
-      SELECT r."leaseExpiresAt" > now.utc AND (g."endsAt" IS NULL OR g."endsAt" > now.utc) AS live
-      FROM runs r, goals g, (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS utc) AS now
-      WHERE r.id=${claim.runId} AND g.id=${claim.goalId}
-    `;
-    if (!clock?.live) return wait;
-    const quote = preparedKeys.get(keys)?.open(row, row.ciphertext);
-    if (!quote) return wait;
-    return {
-      kind: "quote",
-      ...quote,
-      sourceId: row.sourceId,
-      epoch: row.epoch,
-      seq: row.seq,
-      bindingRef: row.bindingRef,
-      payloadHash: row.payloadHash,
-      stepKey: JSON.stringify([row.sourceId, String(row.epoch), String(row.seq)]),
-    } as const;
+    async function live() {
+      const [clock] = await tx.$queryRaw<Array<{ live: boolean }>>`
+        SELECT r."leaseExpiresAt" > now.utc AND (g."endsAt" IS NULL OR g."endsAt" > now.utc) AS live
+        FROM runs r, goals g, (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS utc) AS now
+        WHERE r.id=${claim.runId} AND g.id=${claim.goalId}
+      `;
+      return clock?.live === true;
+    }
+
+    return (await live()) ? read(rows, live) : wait;
+  });
+}
+
+function openHeldQuote(keys: QuoteSnapshotKeys, row: HeldQuote) {
+  const quote = row.ciphertext && preparedKeys.get(keys)?.open(row, row.ciphertext);
+  if (!quote) return wait;
+  return {
+    kind: "quote",
+    ...quote,
+    sourceId: row.sourceId,
+    epoch: row.epoch,
+    seq: row.seq,
+    bindingRef: row.bindingRef,
+    payloadHash: row.payloadHash,
+    stepKey: quoteStepKey(row),
+  } as const;
+}
+
+/** Read only the exact attached event and the live attempt holding it. */
+export async function readQuoteSnapshotIn(
+  keys: QuoteSnapshotKeys,
+  tx: Prisma.TransactionClient,
+  claim: QuoteClaim,
+) {
+  return withHeldQuotes(tx, claim, false, async ([row]) => (row ? openHeldQuote(keys, row) : wait));
+}
+
+type OpenBatchReceipt = QuoteReceipt & { seq: bigint; version: bigint };
+
+/** Inspect an attached step after proving every earlier step in the same open batch. */
+export async function readOpenBatchQuoteIn(
+  keys: QuoteSnapshotKeys,
+  tx: Prisma.TransactionClient,
+  claim: QuoteClaim,
+) {
+  return withHeldQuotes(tx, claim, true, async (rows, live) => {
+    const prepared = preparedKeys.get(keys);
+    const current = rows.at(-1);
+    if (!prepared || keys.spaceId !== claim.spaceId || !current) return wait;
+
+    const stepKeys = rows.map(quoteStepKey);
+    const [checkpoints, drafts] = await Promise.all([
+      tx.goalCheckpoint.findMany({
+        where: { goalId: claim.goalId, stepKey: { in: stepKeys } },
+      }),
+      tx.goalPrivateDraft.findMany({
+        where: { goalId: claim.goalId, stepKey: { in: stepKeys } },
+      }),
+    ]);
+    const checkpointsByStep = new Map(checkpoints.map((row) => [row.stepKey, row]));
+    const draftsByStep = new Map(drafts.map((row) => [row.stepKey, row]));
+    let previous: OpenBatchReceipt | null = null;
+
+    for (const row of rows) {
+      const stepKey = quoteStepKey(row);
+      const checkpoint = checkpointsByStep.get(stepKey);
+      const draft = draftsByStep.get(stepKey);
+      if (!checkpoint) {
+        if (draft || row !== current) return wait;
+        const snapshot = await tx.goalInboxQuoteSnapshot.findUnique({
+          where: { goalId_seq: { goalId: row.goalId, seq: row.seq } },
+          select: { quoteSnapshotCiphertext: true },
+        });
+        if (!snapshot || !(await live())) return wait;
+        const quote = openHeldQuote(keys, { ...row, ciphertext: snapshot.quoteSnapshotCiphertext });
+        return quote.kind === "quote"
+          ? { ...quote, previous, checkpointVersion: row.checkpointVersion }
+          : wait;
+      }
+
+      const progress = quoteProgressSchema.safeParse(checkpoint.progress);
+      if (
+        !progress.success ||
+        checkpoint.schemaVersion !== 1 ||
+        checkpoint.batchId !== claim.batchId ||
+        checkpoint.generation !== claim.generation ||
+        checkpoint.version <= (previous?.version ?? 0n) ||
+        checkpoint.version > row.checkpointVersion ||
+        !draft ||
+        draft.ref !== progress.data.artifactRef ||
+        draft.grantEpoch !== claim.grantEpoch ||
+        !prepared.verifyDraft(
+          row,
+          { stepKey, ...progress.data },
+          claim.grantEpoch,
+          draft.contentCiphertext,
+        )
+      )
+        return wait;
+
+      const saved = { stepKey, ...progress.data, seq: row.seq, version: checkpoint.version };
+      if (row === current) {
+        return (await live()) ? ({ kind: "committed", receipt: saved, previous } as const) : wait;
+      }
+      previous = saved;
+    }
+    return wait;
   });
 }
 
