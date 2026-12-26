@@ -380,7 +380,7 @@ describePostgres("goal reservations (PostgreSQL)", () => {
   });
 
   // 1. Catalog.
-  it("has the eight columns, the key, the four checks, the window key, one index, one trigger, three policies and the grant", async () => {
+  it("has the eight columns, the key, the four checks, the window key, one index, two triggers, three policies and the grant", async () => {
     const [table] = await owner.prisma.$queryRaw<Array<{ name: string | null }>>`
       SELECT to_regclass('public.goal_reservations')::text AS name`;
     expect(table).toEqual({ name: "goal_reservations" });
@@ -536,7 +536,12 @@ describePostgres("goal reservations (PostgreSQL)", () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = 'goal_reservations' AND NOT t.tgisinternal
       ORDER BY t.tgname`;
-    expect(triggers).toHaveLength(1);
+    expect(triggers).toHaveLength(2);
+    expect(triggers[1]).toEqual({
+      name: "goal_unknown_call_change",
+      definition:
+        "CREATE TRIGGER goal_unknown_call_change AFTER INSERT OR DELETE OR UPDATE OF state ON public.goal_reservations FOR EACH ROW EXECUTE FUNCTION notify_goal_member()",
+    });
     expect(triggers[0]!.name).toBe("goal_reservations_move_forward");
     expect(triggers[0]!.definition).toMatch(
       /BEFORE UPDATE ON public\.goal_reservations FOR EACH ROW EXECUTE FUNCTION goal_reservation_moves_forward\(\)/,

@@ -1,6 +1,7 @@
 import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
+import type { GoalSession } from "@rakazo/db";
 import { publishGoalChangeIn, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
@@ -82,6 +83,11 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       : undefined,
   );
   const allowed = (spaceId: string) => goalTrialAllowsSpace(deps.goalTrial, spaceId);
+  async function currentView(session: GoalSession, goalId: string) {
+    const result = await reads.get(session, { goalId });
+    if (result.unchanged) throw new Error("Expected a goal snapshot");
+    return goalView(result.snapshot, true);
+  }
   function requireTrial(spaceId: string) {
     if (!allowed(spaceId))
       throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
@@ -95,7 +101,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
           input,
           create,
         );
-        return goalView(goal, true);
+        return currentView(actor, goal.id);
       }),
       get: authed.goals.get.handler(async ({ context: { actor }, input }) => {
         const result = await reads.get(actor, {
@@ -168,9 +174,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       revise: authed.goals.revise.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
         await controls.revise(actor, input);
-        const result = await reads.get(actor, { goalId: input.goalId });
-        if (result.unchanged) throw new Error("Expected a goal snapshot");
-        return goalView(result.snapshot, true);
+        return currentView(actor, input.goalId);
       }),
     },
   };

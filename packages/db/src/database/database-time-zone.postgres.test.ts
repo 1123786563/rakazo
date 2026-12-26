@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createPool } from "./client.js";
 import { deployMigrations } from "./deferred-migrations.js";
 
 const ownerUrl = process.env.DATABASE_MIGRATION_URL ?? process.env.DATABASE_URL;
@@ -50,6 +51,24 @@ dbTests("database time zone", () => {
     await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     await admin.end();
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("uses UTC for pooled dates without dropping client flags or overriding a connection URL", async () => {
+    vi.stubEnv("PGOPTIONS", "-c lock_timeout=7s -c timezone=Asia/Kathmandu");
+    const url = new URL(process.env.DATABASE_URL ?? ownerUrl!);
+    url.searchParams.delete("options");
+    const pooled = createPool(url.href);
+    url.searchParams.set("options", "-c timezone=America/New_York");
+    const explicit = createPool(url.href);
+    try {
+      const settings =
+        "SELECT current_setting('TimeZone') AS zone, current_setting('lock_timeout') AS timeout";
+      expect((await pooled.query(settings)).rows).toEqual([{ zone: "UTC", timeout: "7s" }]);
+      expect((await explicit.query(settings)).rows[0]?.zone).toBe("America/New_York");
+    } finally {
+      vi.unstubAllEnvs();
+      await Promise.all([pooled.end(), explicit.end()]);
+    }
   });
 
   it("runs every new session in UTC once migrated", async () => {

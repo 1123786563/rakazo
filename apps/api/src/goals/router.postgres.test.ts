@@ -82,7 +82,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
         sandboxProvider: "fake",
       },
       events: {},
-      jobs: goalTrial?.replay ? new GraphileJobPublisher(db.pool) : {},
+      jobs: goalTrial?.replay || goalTrial?.activation ? new GraphileJobPublisher(db.pool) : {},
       dataDir: "/tmp/rakazo-goal-test",
     } as unknown as RouterDeps);
     return createRouterClient(router, { context: { actor: who } });
@@ -140,6 +140,48 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     const page = await owner.goals.list({ limit: 20 });
     expect(page.items.find((item) => item.id === goalId)?.budget).toEqual(budget);
     expect(JSON.stringify([view, page])).not.toContain("private-payer");
+  });
+
+  it("returns the registered appointment on create and command replay", async () => {
+    const firstAt = new Date(Date.now() + 3_600_000);
+    const { id: source } = await asSystem(writer.prisma).connection.create({
+      data: {
+        spaceId,
+        userId,
+        provider: "imap",
+        connectorId: "mail",
+        displayName: "Read source",
+        status: "connected",
+      },
+    });
+    const goals = client(writer, {
+      ...trial,
+      activation: {
+        authorize: async () => ({ firstAt, grantRef: "trial-read" }),
+        register: () => {},
+      },
+    }).goals;
+    const input = {
+      ...createInput(),
+      sourceSelections: [source],
+      budgetSelection: { capMicros: "0", currency: "USD" },
+    };
+    const created = await goals.create(input);
+    const goalId = created.id;
+    try {
+      const saved = await client(reader, trial).goals.get({ goalId });
+      expect(saved).toMatchObject({ upcoming: { at: firstAt.toISOString(), timezone: "UTC" } });
+      expect(created).toEqual(saved);
+      expect(await goals.create(input)).toEqual(saved);
+      expect((await goals.list({ limit: 50 })).items).toContainEqual(saved);
+    } finally {
+      await goals.command({
+        goalId,
+        commandId: randomUUID(),
+        op: "stop",
+        expectedRevision: created.revision,
+      });
+    }
   });
 
   it("mounts the trial operations and converges across two authenticated clients", async () => {

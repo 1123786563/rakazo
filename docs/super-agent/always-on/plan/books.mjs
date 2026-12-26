@@ -212,7 +212,7 @@ export function renderCard(plan, c) {
   const producer = sourceCreator(plan, c);
   const source = producer
     ? link(producer) + " 新建的 " + code(c.path + " · " + c.symbol)
-    : rootLink(repo, c.path + "#L" + sourceLine(c), code(c.path + " · " + c.symbol));
+    : rootLink(repo, `${c.path}#L${sourceLine(c)}`, code(`${c.path} · ${c.symbol}`));
   const slice = preparation(plan, c);
   const mechanism = rootLink(
     research,

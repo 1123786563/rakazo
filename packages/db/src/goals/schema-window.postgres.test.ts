@@ -328,7 +328,7 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
     }
   });
 
-  it("has the seven columns, the constraints, one index, one trigger and two policies", async () => {
+  it("has the seven columns, the constraints, one index, two triggers and two policies", async () => {
     const [table] = await owner.prisma.$queryRaw<Array<{ name: string | null }>>`
       SELECT to_regclass('public.goal_budget_windows')::text AS name`;
     expect(table).toEqual({ name: "goal_budget_windows" });
@@ -471,9 +471,14 @@ describePostgres("goal budget windows (PostgreSQL)", () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = 'goal_budget_windows' AND NOT t.tgisinternal
       ORDER BY t.tgname`;
-    expect(triggers).toHaveLength(1);
-    expect(triggers[0]!.name).toBe("goal_budget_window_fits_its_goal");
-    expect(triggers[0]!.definition).toMatch(
+    expect(triggers).toHaveLength(2);
+    expect(triggers[0]).toEqual({
+      name: "goal_budget_change",
+      definition:
+        'CREATE TRIGGER goal_budget_change AFTER INSERT OR DELETE OR UPDATE OF "startsAt", "endsAt", currency, "capMicros", "heldMicros", "spentMicros" ON public.goal_budget_windows FOR EACH ROW EXECUTE FUNCTION notify_goal_member()',
+    });
+    expect(triggers[1]!.name).toBe("goal_budget_window_fits_its_goal");
+    expect(triggers[1]!.definition).toMatch(
       /BEFORE INSERT OR UPDATE OF "goalId", "startsAt", "endsAt", currency ON public\.goal_budget_windows FOR EACH ROW EXECUTE FUNCTION goal_budget_window_fits_its_goal\(\)/,
     );
 

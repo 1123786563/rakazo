@@ -715,7 +715,7 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
     it.each(["aborted", "closed", "expired"])(
       "keeps the thread untouched for an %s goal batch",
       async (state) => {
-        const staged = await stageThread("stale-" + state);
+        const staged = await stageThread(`stale-${state}`);
         if (state === "expired")
           await system.goal.update({ where: { id: staged.goalId }, data: { endsAt: new Date(0) } });
         else

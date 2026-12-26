@@ -900,7 +900,7 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
   it.each(["sending", "uncertain"])(
     "holds a resume while an external delivery is %s even if the action is still approved",
     async (state) => {
-      const goalId = await scene(ada, "outbound-" + state, { phase: "paused", uncertain: 0 });
+      const goalId = await scene(ada, `outbound-${state}`, { phase: "paused", uncertain: 0 });
       await addActions(goalId, ["approved"]);
       await addDeliveries(goalId, [
         {

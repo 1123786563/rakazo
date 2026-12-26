@@ -502,8 +502,8 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
   it.each(["pause", "space", "source"] as const)(
     "retires an open batch on %s without replaying its input",
     async (mode) => {
-      const who = await member("retire-" + mode);
-      const { id: goalId } = await addGoal(who, "retire-" + mode);
+      const who = await member(`retire-${mode}`);
+      const { id: goalId } = await addGoal(who, `retire-${mode}`);
       await addSource(goalId);
       const binding = bindingOf(goalId);
       await deliver(binding, envelopeOf(binding, { eventKey: "prior" }));

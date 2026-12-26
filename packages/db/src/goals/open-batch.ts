@@ -158,6 +158,7 @@ export async function openBatchIn(
   tx: Prisma.TransactionClient,
   goalId: string,
   generation: string,
+  options?: { separateQuotes: boolean },
 ): Promise<OpenBatchResult> {
   const id = goalIdOf(goalId);
   if (typeof generation !== "string" || !WHOLE_NUMBER.test(generation)) {
@@ -228,9 +229,9 @@ export async function openBatchIn(
       FROM prefix p LEFT JOIN goal_inbox_quote_snapshots q ON q."goalId"=${id} AND q.seq=p.seq
       ORDER BY p.available,p.position,p.seq
     `;
-    // A private quote has one receipt. Leave all later inputs for the handoff and
-    // return arrival numbers in the same canonical order as any other batch.
-    const quote = waiting.findIndex((row) => row.quote);
+    // A single-read executor can confirm only one private quote. Other consumers
+    // can checkpoint several quotes in the same batch and resume at the next receipt.
+    const quote = options?.separateQuotes ? waiting.findIndex((row) => row.quote) : -1;
     const prefix = quote < 0 ? waiting : waiting.slice(0, Math.max(1, quote));
     const { selected } = selectBatch(
       prefix.map((row) => ({

@@ -172,7 +172,7 @@ describePostgres("goal delivery reconciliation authority (PostgreSQL)", () => {
   it("ties a frozen attachment to the specific publication and recipient", async () => {
     const { request, artifactRef, row } = await stageOwnerDelivery(db.prisma);
     expect(matchesDeliveryResult(request, row)).toBe(true);
-    for (const attachment of [artifactRef, artifactRef + "@3", artifactRef + "@04"]) {
+    for (const attachment of [artifactRef, `${artifactRef}@3`, `${artifactRef}@04`]) {
       expect(matchesDeliveryResult({ ...request, attachment, inputs: [attachment] }, row)).toBe(
         false,
       );

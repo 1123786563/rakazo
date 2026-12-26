@@ -326,7 +326,7 @@ describePostgres("renewing a goal run's lease moves its protection (PostgreSQL)"
   it.each(["lease", "deadline", "generation", "batch"] as const)(
     "leaves the backup alone after the %s expires",
     async (cause) => {
-      const sceneOfRun = await scene("expired-" + cause);
+      const sceneOfRun = await scene(`expired-${cause}`);
       const { runId, goalId } = sceneOfRun;
       if (cause === "lease")
         await system.run.update({ where: { id: runId }, data: { leaseExpiresAt: new Date(0) } });

@@ -73,7 +73,7 @@ export function createHandoff(
           }),
       );
       const generation = closed.generation.toString();
-      const next = await openBatchIn(tx, goalId, generation);
+      const next = await openBatchIn(tx, goalId, generation, { separateQuotes: true });
       if (next.code === "noWork") return undefined;
       await backups.coverIn(tx, "attempt", next.runId, generation, 300, 30);
       return next.runId;
