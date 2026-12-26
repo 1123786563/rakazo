@@ -94,14 +94,10 @@ const WAIT_STEP_PREFIX = "wait:";
 
 type GoalRow = { generation: bigint; checkpointVersion: bigint };
 type BatchRow = { state: string; generation: bigint; runId: string | null };
-type RunRow = {
-  status: string;
-  leaseOwner: string | null;
-  leaseFence: number;
-  threadId: string;
-  leaseLive: boolean | null;
-};
+type RunRow = { status: string; leaseOwner: string | null; leaseFence: number; threadId: string };
 type AttemptRow = { runId: string; fence: number; status: string };
+/** What the database clock says once every lock is held. */
+type Judged = { base: Date; leaseLive: boolean; expired: boolean };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -145,12 +141,10 @@ function assertValidWait(claim: WaitClaim, frozen: FrozenDecision): void {
  * Freezes a goal's pending decision in the caller's transaction: the waiting step's checkpoint, the
  * action bound to its real card, the deadline protection that replaces the run's ordinary takeover
  * backup, and the release of the ordinary lease. The batch stays open. The caller commits; nothing
- * here reaches the network or wakes a run.
+ * here reaches the network or wakes a run. Time is the database clock, read once every lock is
+ * held: a lease that ran out or a deadline that passed while the wait waited for a lock is refused.
  */
-export function createDecisionWait(
-  jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
-  now: () => Date = () => new Date(),
-): {
+export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">): {
   waitForDecisionIn(
     tx: Prisma.TransactionClient,
     claim: WaitClaim,
@@ -174,14 +168,6 @@ export function createDecisionWait(
         connectionVersion,
         expiresAt,
       } = frozenAction;
-      // The deadline is judged by the injected clock, before any lock and again once the locks
-      // are held: a wait that crossed its deadline while it waited is refused as well. Only the
-      // lease uses the database clock.
-      let at = now();
-      if (!isValidInstant(at)) {
-        throw new TypeError("now is a valid Date");
-      }
-      if (expiresAt.getTime() <= at.getTime()) throw new WaitDeadlinePassedError();
       const stepKey = WAIT_STEP_PREFIX + actionId;
 
       return runAsSystemInTransaction(
@@ -207,15 +193,13 @@ export function createDecisionWait(
           }
 
           const [run] = await tx.$queryRaw<RunRow[]>`
-            SELECT "status", "leaseOwner", "leaseFence", "threadId",
-                   "leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS "leaseLive"
+            SELECT "status", "leaseOwner", "leaseFence", "threadId"
             FROM "runs" WHERE "id" = ${runId} FOR UPDATE
           `;
           if (
             run?.status !== "running" ||
             run.leaseOwner !== holder ||
-            run.leaseFence !== leaseFence ||
-            run.leaseLive !== true
+            run.leaseFence !== leaseFence
           ) {
             throw new WaitLeaseLostError();
           }
@@ -231,13 +215,19 @@ export function createDecisionWait(
             throw new WaitLeaseLostError();
           }
 
-          // The locks were waited for: the deadline is read again now that they are held.
-          const held = now();
-          if (!isValidInstant(held)) {
-            throw new TypeError("now is a valid Date");
-          }
-          if (expiresAt.getTime() <= held.getTime()) throw new WaitDeadlinePassedError();
-          at = held;
+          // Every lock is held. One reading of the database clock now judges the lease and the
+          // deadline, so neither can have run out unnoticed while a lock was waited for. The
+          // lease comes first: a worker that lost it stops, whatever the deadline says.
+          const [judged] = await tx.$queryRaw<Judged[]>`
+            SELECT clock."now" AS "base",
+                   (SELECT "leaseExpiresAt" AT TIME ZONE 'UTC' FROM "runs" WHERE "id" = ${runId})
+                     > clock."now" AS "leaseLive",
+                   ${expiresAt.toISOString()}::timestamptz <= clock."now" AS "expired"
+            FROM (SELECT clock_timestamp()) AS clock("now")
+          `;
+          if (judged?.leaseLive !== true) throw new WaitLeaseLostError();
+          if (judged.expired) throw new WaitDeadlinePassedError();
+          const { base } = judged;
 
           // The card the action waits on is the one this run inserted in this transaction.
           const card = await tx.message.findUnique({
@@ -305,15 +295,13 @@ export function createDecisionWait(
           });
 
           // The deadline protection takes over the ordinary attempt backup's key: due at the
-          // deadline, with no margin. The protection takes seconds and turns them back into
-          // whole milliseconds; half a millisecond keeps that rounding from landing one
-          // millisecond before the deadline.
-          await createGoalBackups(jobs, () => at).coverIn(
+          // deadline, with no margin.
+          await createGoalBackups(jobs, () => base).coverIn(
             tx,
             "attempt",
             runId,
             batch.generation.toString(),
-            (expiresAt.getTime() - at.getTime() + 0.5) / 1000,
+            (expiresAt.getTime() - base.getTime()) / 1000,
             0,
           );
 
@@ -324,7 +312,7 @@ export function createDecisionWait(
           if (released.count !== 1) throw new WaitLeaseLostError();
           const finished = await tx.attempt.updateMany({
             where: { id: attemptId, runId, fence: leaseFence, status: "running" },
-            data: { status: "waiting_input", finishedAt: at },
+            data: { status: "waiting_input", finishedAt: base },
           });
           if (finished.count !== 1) throw new WaitLeaseLostError();
           return "waiting_input";
