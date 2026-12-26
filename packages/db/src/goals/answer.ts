@@ -6,7 +6,7 @@ import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import { appendEventInTransaction } from "../threads/events.js";
+import type { appendEventInTransaction } from "../threads/events.js";
 import { changeMessageBlocks, pendingAskIn, readMessageBlocks } from "../threads/message-blocks.js";
 import type { ApprovalAction } from "./approval-check.js";
 import { databaseNowIn, validateApprovalIn } from "./approval-check.js";
@@ -140,6 +140,7 @@ function conflict(code: keyof typeof conflictMessages): never {
   throw new ClientError("CONFLICT", conflictMessages[code], code);
 }
 async function persistAnsweredAskIn(
+  appendEvent: typeof appendEventInTransaction,
   tx: Prisma.TransactionClient,
   message: { id: string; blocks: unknown },
   replaceBlock: (block: MessageBlock) => MessageBlock,
@@ -148,7 +149,7 @@ async function persistAnsweredAskIn(
   const edited = changeMessageBlocks(message, replaceBlock);
   if (!edited) return null;
   await tx.message.update({ where: { id: message.id }, data: { blocks: edited.stored } });
-  const updated = await appendEventInTransaction(tx, {
+  const updated = await appendEvent(tx, {
     ...ids,
     type: "thread.message.updated",
     payload: { messageId: message.id, role: "bot", blocks: edited.blocks },
@@ -160,30 +161,41 @@ type GoalExpiryResult =
   | { outcome: "resolved"; receipt: GoalAnswerReceipt | null; resume: null }
   | { outcome: "expired"; receipt: GoalAnswerReceipt; resume: GoalResumeIntent };
 
-/** The caller prepares the Space content keys before opening T5 and consumes the resume after commit. */
-export async function answerGoalIn(
-  tx: Prisma.TransactionClient,
-  session: GoalAnswerSession,
-  decision: GoalDecision,
-): Promise<GoalAnswerResult> {
-  const result = await decideGoalAnswerIn(tx, session, decision);
-  if ("outcome" in result) throw new Error("Unexpected goal expiry result.");
-  return result;
-}
+export function bindGoalAnswerEntries(appendEvent: typeof appendEventInTransaction) {
+  /** The caller prepares the Space content keys before opening T5 and consumes the resume after commit. */
+  async function commitGoalAnswerRunInput(
+    tx: Prisma.TransactionClient,
+    session: GoalAnswerSession,
+    decision: GoalDecision,
+  ): Promise<GoalAnswerResult> {
+    const result = await decideGoalAnswerIn(appendEvent, tx, session, decision);
+    if ("outcome" in result) throw new Error("Unexpected goal expiry result.");
+    return result;
+  }
 
-/** Trusted deadline jobs call this on the original waiting card. */
-export async function expireGoalAnswerIn(
-  tx: Prisma.TransactionClient,
-  session: GoalAnswerSession,
-  pending: Omit<GoalDecision, "decision">,
-  dbNow = databaseNowIn(tx),
-): Promise<GoalExpiryResult> {
-  const result = await decideGoalAnswerIn(tx, session, { ...pending, decision: "deny" }, dbNow);
-  if (!("outcome" in result)) throw new Error("Unexpected goal answer result.");
-  return result;
+  /** Trusted deadline jobs call this on the original waiting card. */
+  async function expireGoalAnswerIn(
+    tx: Prisma.TransactionClient,
+    session: GoalAnswerSession,
+    pending: Omit<GoalDecision, "decision">,
+    dbNow = databaseNowIn(tx),
+  ): Promise<GoalExpiryResult> {
+    const result = await decideGoalAnswerIn(
+      appendEvent,
+      tx,
+      session,
+      { ...pending, decision: "deny" },
+      dbNow,
+    );
+    if (!("outcome" in result)) throw new Error("Unexpected goal answer result.");
+    return result;
+  }
+
+  return { commitGoalAnswerRunInput, expireGoalAnswerIn };
 }
 
 async function decideGoalAnswerIn(
+  appendEvent: typeof appendEventInTransaction,
   tx: Prisma.TransactionClient,
   session: GoalAnswerSession,
   decision: GoalDecision,
@@ -454,6 +466,7 @@ async function decideGoalAnswerIn(
     });
     if (count !== 1) conflict("stale");
     const updated = await persistAnsweredAskIn(
+      appendEvent,
       tx,
       message,
       (block) =>

@@ -62,14 +62,6 @@ export * from "./encryption/content-encryption.js";
 export * from "./encryption/content-keys.js";
 export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
-export type {
-  GoalAnswerReceipt,
-  GoalAnswerResult,
-  GoalAnswerSession,
-  GoalDecision,
-  GoalResumeIntent,
-} from "./goals/answer.js";
-export { answerGoalIn as commitGoalAnswerRunInput, expireGoalAnswerIn } from "./goals/answer.js";
 export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
 export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
@@ -86,7 +78,7 @@ export type {
 } from "./goals/receive.js";
 export { receiveIn } from "./goals/receive.js";
 export * from "./goals/scope.js";
-export { currentGoalMembership, goalChangesTopic, publishGoalChangeIn } from "./goals/signal.js";
+export { currentGoalMembership, goalChangesTopic } from "./goals/signal.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";

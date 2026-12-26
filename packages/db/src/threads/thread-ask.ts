@@ -46,6 +46,7 @@ import {
 } from "../database/json-column.js";
 import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
+import { bindGoalAnswerEntries } from "../goals/answer.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
 import {
   RUN_TURN_CHECKPOINT_KIND,
@@ -67,7 +68,17 @@ import { createThreadMessageInTransaction, loadMessageAuthor } from "./messages.
 import { editOutgoingDraft } from "./outgoing-draft.js";
 import { createPendingSteeringRun, releaseUnreadHandovers } from "./thread-steering.js";
 
+export type {
+  GoalAnswerReceipt,
+  GoalAnswerResult,
+  GoalAnswerSession,
+  GoalDecision,
+  GoalResumeIntent,
+} from "../goals/answer.js";
 export { PENDING_ASK_SCAN } from "./ask-queries.js";
+
+export const { commitGoalAnswerRunInput, expireGoalAnswerIn } =
+  bindGoalAnswerEntries(appendEventInTransaction);
 
 export const STRATEGIC_INITIATIVE_NONCE_PREFIX = "strategic-initiative";
 
