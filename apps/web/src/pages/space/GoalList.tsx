@@ -239,7 +239,7 @@ function GoalDetails({
       );
       if (!controller.signal.aborted) {
         setReply({ reply: { kind: "receipt", commandId, revision: receipt.revision } });
-        await applyGoalSignal(queryClient, scope, goalId);
+        readBack();
       }
     } catch (error) {
       if (controller.signal.aborted || !error || typeof error !== "object" || !("status" in error))
