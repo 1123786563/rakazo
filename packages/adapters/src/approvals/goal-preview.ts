@@ -4,6 +4,8 @@ import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 export type ApprovalPreview = {
   /** The destination by its real id, under the name the person reads. */
   destination: { id: string; label: string };
+  /** The scope the action reaches: every recipient by its real id, under the name the person reads. */
+  impact: { recipients: ReadonlyArray<{ id: string; label: string }> };
   /** The attachment revision shown, as its name and whole version. */
   artifact: { name: string; version: number };
   /** The price and its unit stay together, so no screen shows one without the other. */
@@ -19,6 +21,8 @@ export type ApprovalPreview = {
  */
 export type FrozenApprovalRequest = {
   destination: { id: string; label: string };
+  /** Who the action reaches, each by its real id under the name the person reads. */
+  recipients: ReadonlyArray<{ id: string; label: string }>;
   /** The attachment revision as `name@version`. */
   artifact: string;
   /** Whole micro-units of `currency`, as digits. */
@@ -69,10 +73,38 @@ function deadlineOf(value: unknown): string {
   return instant;
 }
 
+function impactOf(value: unknown): ApprovalPreview["impact"] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new TypeError("An approval preview needs the recipients the action reaches");
+  }
+  const recipients = value.map((recipient) => {
+    const named = object(recipient, "a recipient");
+    return Object.freeze({
+      id: text(named.id, "a recipient id"),
+      label: text(named.label, "a recipient name"),
+    });
+  });
+  if (new Set(recipients.map((recipient) => recipient.id)).size !== recipients.length) {
+    throw new TypeError("An approval preview needs each recipient once");
+  }
+  return Object.freeze({ recipients: Object.freeze(recipients) });
+}
+
+/** Freezes `value` and everything nested in it, shared references included, once each. */
+function freezeDeep(value: unknown, seen: WeakSet<object> = new WeakSet()): void {
+  if (typeof value !== "object" || value === null || seen.has(value)) return;
+  seen.add(value);
+  for (const nested of Object.values(value)) freezeDeep(nested, seen);
+  Object.freeze(value);
+}
+
 /**
- * Projects the fields a person checks from a frozen request. The digest is the one D14 records
- * for the whole frozen request, after the preview tag, so an approval of this preview covers
- * exactly that request: any change to it needs a new approval.
+ * Projects the fields a person checks from a frozen request, and freezes the whole request,
+ * nested arguments included, so nothing the preview was read from can change afterwards.
+ *
+ * The digest is the one D14 records for the whole frozen request, after the preview tag, so
+ * an approval of this preview covers exactly that request: any change to it needs a new
+ * approval.
  */
 export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   preview: ApprovalPreview;
@@ -89,6 +121,7 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
       id: text(destination.id, "a destination id"),
       label: text(destination.label, "a destination name"),
     }),
+    impact: impactOf(request.recipients),
     artifact: Object.freeze(artifactOf(request.artifact)),
     amount: Object.freeze({
       micros: text(request.amountMicros, "a price in whole micro-units", /^(0|[1-9]\d*)$/),
@@ -97,6 +130,7 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
     expiresAt: deadlineOf(request.expiresAt),
     reversible,
   });
+  freezeDeep(request);
   const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(request)}`;
   return Object.freeze({ preview, previewDigest });
 }
