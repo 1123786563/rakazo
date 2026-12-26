@@ -52,6 +52,9 @@ import { createGoalRecovery } from "../../goals/recover.js";
 import { createStartBatch } from "../../goals/start-batch.js";
 import type { FollowUpWake } from "../../goals/timer.js";
 import { createGoalTimers, FollowUpWakes } from "../../goals/timer.js";
+import { recoverDispatchedTool, recoverUnsentTool } from "../../goals/tool-execution.js";
+import type { GoalToolService } from "../../goals/tool-service.js";
+import { createGoalToolResolver } from "../../goals/tool-service.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
@@ -357,6 +360,8 @@ export interface GoalAttemptStart {
 }
 
 export interface GoalRecoveryOptions {
+  tools?: GoalToolService;
+  spaceId?: string;
   /** A refusal keeps the backup job for another attempt. */
   takeOver?: (expected: Readonly<GoalAttemptStart>) => Promise<boolean>;
 }
@@ -370,6 +375,12 @@ function goalRecoveryHandlers(
   const timers = createGoalTimers(jobs);
   const batch = createStartBatch(jobs);
   const attempt = createGoalRecovery({ prisma, jobs });
+
+  function requireRecoverySpace(spaceId: string) {
+    if (options?.spaceId !== undefined && spaceId !== options.spaceId) {
+      throw new RetryJobLaterError(60_000, { held: true });
+    }
+  }
 
   async function readWake(
     tx: Prisma.TransactionClient,
@@ -447,9 +458,15 @@ function goalRecoveryHandlers(
       const ref = { goalId, timerId };
       const row = await tx.goalTimer.findUnique({
         where: { goalId_timerId: ref },
-        select: { dueAt: true, version: true, state: true },
+        select: {
+          dueAt: true,
+          version: true,
+          state: true,
+          source: { select: { goal: { select: { spaceId: true } } } },
+        },
       });
       if (row?.state !== "armed" || String(row.version) !== generation) return;
+      requireRecoverySpace(row.source.goal.spaceId);
       if (scheduledFor && row.dueAt.getTime() !== scheduledFor.getTime()) return;
       // fireIn takes the work and timer locks, rechecks the version and reads database time.
       if ((await timers.fireIn(tx, ref, generation, row.dueAt)) !== "accepted") return;
@@ -508,7 +525,8 @@ function goalRecoveryHandlers(
         FROM "goal_timers" t
         JOIN "goals" g ON g."id" = t."goalId"
         JOIN "goal_sources" s ON s."goalId" = t."goalId" AND s."sourceId" = t."timerId"
-        WHERE t."state" = 'armed' AND s."enabled" AND s."routineId" IS NULL
+        WHERE (${options?.spaceId ?? null}::text IS NULL OR g."spaceId" = ${options?.spaceId ?? null})
+          AND t."state" = 'armed' AND s."enabled" AND s."routineId" IS NULL
           AND g."phase" NOT IN ('paused','stopped')
           AND (g."endsAt" IS NULL OR g."endsAt" > CURRENT_TIMESTAMP)
           AND (${after?.goalId ?? null}::text IS NULL OR
@@ -524,7 +542,45 @@ function goalRecoveryHandlers(
   }
   const goalJobHandlers: GoalJobHandlers = {
     timer: ({ workId, generation }) => fireTimer(workId, generation),
-    async attempt({ stage, workId, generation }) {
+    async attempt(job) {
+      const { stage, workId, generation } = job;
+      if (workId.startsWith("claim/") || workId.startsWith("tool/")) {
+        const tools = options?.tools;
+        if (!tools || (options.spaceId !== undefined && options.spaceId !== tools.spaceId)) {
+          throw new RetryJobLaterError(60_000, { held: true });
+        }
+        if (workId.startsWith("tool/")) {
+          await runAsSystem("reconcile overdue goal tool dispatch", () =>
+            prisma.$transaction((tx) => recoverDispatchedTool(tx, job, tools.spaceId)),
+          );
+          return;
+        }
+        await recoverUnsentTool(
+          job,
+          {
+            jobs,
+            transaction: (work) => prisma.$transaction(work),
+            send: (request, signal) => tools.send(request, signal),
+          },
+          async (tx, permit, request) => {
+            const goal = await tx.goal.findFirst({
+              where: { id: permit.goalId, spaceId: tools.spaceId },
+              select: { id: true },
+            });
+            return !!goal && tools.authorizeRecovered(tx, permit, request);
+          },
+        );
+        return;
+      }
+      if (options?.spaceId !== undefined) {
+        const batch = await runAsSystem("check goal recovery space", () =>
+          prisma.goalBatch.findUnique({
+            where: { runId: workId },
+            select: { goal: { select: { spaceId: true } } },
+          }),
+        );
+        if (batch) requireRecoverySpace(batch.goal.spaceId);
+      }
       const [time] = await runAsSystem(
         "read the goal attempt clock",
         () =>
@@ -566,9 +622,10 @@ function goalRecoveryHandlers(
     await receive(async (tx) => {
       const source = await tx.goalSource.findUnique({
         where: { routineId },
-        select: { goalId: true, enabled: true },
+        select: { goalId: true, enabled: true, goal: { select: { spaceId: true } } },
       });
       if (!source?.enabled) return;
+      requireRecoverySpace(source.goal.spaceId);
       const { goalId } = source;
       if (!(await lockGoalForWork(tx, goalId))) return;
       const [goal] = await tx.$queryRaw<Array<{ generation: bigint }>>`
@@ -605,6 +662,9 @@ function goalRecoveryHandlers(
   }
   return {
     handlers: { goalJobHandlers, recoverGoalRoutine },
+    registerGoalWake(wake: FollowUpWake) {
+      if (!disposed) wakes.register(wake);
+    },
     refreshNearestWake: () => refresh(),
     disposeGoalWakes() {
       disposed = true;
@@ -681,6 +741,15 @@ export function createRunRuntime(
     : undefined;
   const executor = createRunExecutor({
     ...executorDeps,
+    ...(goalRecoveryEnabled && goalRecoveryOptions?.tools
+      ? {
+          resolveGoalTool: createGoalToolResolver(
+            deps.prisma,
+            deps.jobs,
+            goalRecoveryOptions.tools,
+          ),
+        }
+      : {}),
     runtime,
     browserEgress: browserEgressRouteIssuer(
       deps.prisma,
@@ -797,6 +866,7 @@ export function createRunRuntime(
     messagingDelivery,
     teamChat,
     pageRevisions,
+    registerGoalWake: (wake: FollowUpWake) => goals?.registerGoalWake(wake),
     refreshNearestWake: () => goals?.refreshNearestWake() ?? Promise.resolve(),
     disposeGoalWakes: () => goals?.disposeGoalWakes(),
   };

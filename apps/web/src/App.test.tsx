@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { AuthCapabilities } from "@rakazo/contracts";
 import { deferred, flush } from "@rakazo/core/test-async";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +17,8 @@ interface SessionState {
 const signedIn: SessionState = { isPending: false, data: { user: { id: "user-1" } }, error: null };
 const capability = vi.hoisted(() => ({
   enabled: false,
+  goalGet: vi.fn(),
+  subscribe: vi.fn(),
   boardLoaded: vi.fn(),
   screen: vi.fn(async () => ({ ok: true })),
   session: null as SessionState | null,
@@ -54,6 +57,11 @@ vi.mock("./lib/platform/performance", () => ({ markOnce: () => {}, markAfterPain
 vi.mock("./lib/query/rpc", () => ({
   rpc: { analytics: { screen: capability.screen } },
   selectedSpaceId: () => null,
+  SPACE_SELECTED_EVENT: "rakazo:space-selected",
+  createSpaceRpc: () => ({
+    goals: { get: capability.goalGet },
+    notifications: { subscribe: capability.subscribe },
+  }),
 }));
 vi.mock("./components/billing/SubscriptionGate", () => ({
   SubscriptionGate: ({ children }: { children: ReactNode }) => children,
@@ -325,5 +333,42 @@ it.each([
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
+  }
+});
+
+it("reads a desktop goal location under the signed-in identity and clears it on revocation", async () => {
+  const goalId = "41d65634-4d33-40d6-882b-e658beac56ec";
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const client = new QueryClient();
+  const changed = deferred<void>();
+  capability.goalGet
+    .mockResolvedValueOnce({
+      id: goalId,
+      title: "Delivery status",
+      waiting: [],
+      delivery: "confirmed",
+    })
+    .mockRejectedValueOnce(new Error("not_found"));
+  capability.subscribe.mockImplementation(async function* () {
+    await changed.promise;
+    yield { type: "goals" };
+  });
+  try {
+    root.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/goals/${goalId}`]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await vi.waitFor(() => expect(container.textContent).toContain("Delivery confirmed"));
+    expect(capability.goalGet.mock.calls[0]?.[0]).toEqual({ goalId });
+    changed.resolve();
+    await vi.waitFor(() => expect(container.textContent).not.toContain("Delivery status"));
+    expect(capability.goalGet).toHaveBeenCalledTimes(2);
+  } finally {
+    root.unmount();
+    client.clear();
   }
 });

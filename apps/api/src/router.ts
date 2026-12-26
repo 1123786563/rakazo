@@ -82,7 +82,7 @@ import { contentRoutes } from "./routes/content.js";
 import { createRouterContext } from "./routes/context.js";
 import { credentialProviderRoutes } from "./routes/credential-providers.js";
 import { devicesRoutes } from "./routes/devices.js";
-import type { GoalTrial } from "./routes/goals.js";
+import type { GoalTrial } from "./goals/trial.js";
 import { goalsRoutes } from "./routes/goals.js";
 import { mailRoutes } from "./routes/mail.js";
 import { mcpRoutes } from "./routes/mcp.js";

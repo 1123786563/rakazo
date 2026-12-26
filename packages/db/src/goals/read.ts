@@ -3,6 +3,8 @@ import { IsolationError } from "../database/scope.js";
 import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption, GoalDisplayTitleSpace } from "../encryption/content-encryption.js";
 import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
+import type { GoalActivity } from "./activity.js";
+import { readGoalActivity } from "./activity.js";
 import type { SourceMode } from "./bind.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
@@ -16,7 +18,7 @@ export interface GoalSourceView {
 }
 
 /** The whitelisted projection of one goal. */
-export interface GoalSnapshot {
+export interface GoalSnapshot extends GoalActivity {
   readonly id: string;
   readonly revision: bigint;
   readonly phase: string;
@@ -55,6 +57,9 @@ export async function readGoal(
       id: true,
       revision: true,
       phase: true,
+      generation: true,
+      grantEpoch: true,
+      resultVersion: true,
       spaceId: true,
       ownerId: true,
       displayTitleCiphertext: true,
@@ -97,6 +102,13 @@ export async function readGoal(
 
   return {
     unchanged: false,
-    snapshot: { id: goal.id, revision: goal.revision, phase: goal.phase, displayTitle, sources },
+    snapshot: {
+      id: goal.id,
+      revision: goal.revision,
+      phase: goal.phase,
+      displayTitle,
+      sources,
+      ...(await readGoalActivity(tx, scope, goal)),
+    },
   };
 }

@@ -1,10 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import type { GoalView } from "@rakazo/contracts";
-import { useState, useSyncExternalStore } from "react";
-import { Modal, View } from "react-native";
+import { goalDetailLines } from "@rakazo/i18n/goal-detail";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Modal, ScrollView, View } from "react-native";
 import { SheetBar, SheetBarClose } from "../../components/native/sheet-bar";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import { currentApiBase, rpc, selectedSpaceId, subscribeSpaceSelection } from "../api/api";
+import { useGoalSignals } from "../api/roster-signals";
 import { currentSessionAccountGeneration, subscribeSessionGeneration } from "../api/session";
 import { useSheetPadding } from "../layout/side-insets";
 import { useMobileTokens } from "../native/native";
@@ -113,9 +115,6 @@ export function GoalList({ nativeNavigation, authorizedItems }: GoalListProps) {
 
 /** The Activity entry owns both the authorized projection and its native detail sheet. */
 export function GoalActivity({ enabled }: { enabled: boolean }) {
-  const { t } = useLingui();
-  const tokens = useMobileTokens();
-  const sheetPadding = useSheetPadding();
   const account = useSyncExternalStore(subscribeSessionGeneration, currentSessionAccountGeneration);
   const space = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
   const foreground = useAppForeground();
@@ -182,30 +181,82 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
   return (
     <>
       <GoalList authorizedItems={authorizedItems} nativeNavigation={{ openGoal: select }} />
-      {selectedGoal && (
-        <Modal
-          visible
-          allowSwipeDismissal
-          animationType="slide"
-          presentationStyle="pageSheet"
-          onRequestClose={close}
-        >
-          <View
-            accessibilityViewIsModal
-            style={[{ flex: 1, backgroundColor: tokens.background }, sheetPadding]}
-          >
-            <SheetBar leading={<SheetBarClose label={t`Done`} onPress={close} />} />
-            <View style={{ paddingHorizontal: 16 }}>
-              <SettingsGroup>
-                <SettingsRow title={selectedGoal.title} />
-                {selectedGoal.latestResult && (
-                  <SettingsRow title={selectedGoal.latestResult.title} />
-                )}
-              </SettingsGroup>
-            </View>
-          </View>
-        </Modal>
+      {selectedGoal && selection && (
+        <AuthorizedGoalSheet
+          key={selectedGoal.id}
+          goalId={selectedGoal.id}
+          spaceId={selection.space}
+          close={close}
+        />
       )}
     </>
   );
+}
+
+function GoalSheet({ goal, close }: { goal: GoalView | null; close: () => void }) {
+  const { t } = useLingui();
+  const tokens = useMobileTokens();
+  const sheetPadding = useSheetPadding();
+  return (
+    <Modal
+      visible
+      allowSwipeDismissal
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={close}
+    >
+      <View
+        accessibilityViewIsModal
+        style={[{ flex: 1, backgroundColor: tokens.background }, sheetPadding]}
+      >
+        <SheetBar leading={<SheetBarClose label={t`Done`} onPress={close} />} />
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16 }}>
+          <SettingsGroup>
+            <SettingsRow title={goal?.title ?? t`This goal isn't available.`} />
+            {goal && goalDetailLines(goal).map((line) => <SettingsRow key={line} title={line} />)}
+          </SettingsGroup>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+export function AuthorizedGoalSheet({
+  goalId,
+  spaceId,
+  close,
+}: {
+  goalId: string;
+  spaceId: string;
+  close: () => void;
+}) {
+  const account = useSyncExternalStore(subscribeSessionGeneration, currentSessionAccountGeneration);
+  const space = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
+  const foreground = useAppForeground();
+  const [opened] = useState(() => ({ account, server: currentApiBase() }));
+  const current =
+    opened.account === account && opened.server === currentApiBase() && space === spaceId;
+  const [goal, setGoal] = useState<GoalView | null>();
+  const [revision, refresh] = useState(0);
+  useGoalSignals(() => refresh((value) => value + 1), current && foreground);
+
+  useEffect(() => {
+    if (!current || !foreground) {
+      setGoal(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void rpc("goals/get", { goalId }, { signal, skipSpaceAuthRecovery: true }).then(
+      (view) => {
+        if (!signal.aborted) setGoal("id" in view && view.id === goalId ? view : null);
+      },
+      () => {
+        if (!signal.aborted) setGoal(null);
+      },
+    );
+    return () => controller.abort();
+  }, [current, foreground, goalId, revision]);
+  if (!current || !foreground || goal === undefined) return null;
+  return <GoalSheet goal={goal} close={close} />;
 }

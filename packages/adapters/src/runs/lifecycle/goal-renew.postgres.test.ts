@@ -3,7 +3,7 @@ import type { GoalJobPayload } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import type { Prisma } from "@rakazo/db";
 import { asSystem, createDb, runAsSystem } from "@rakazo/db";
-import { unwrapJobPayload } from "@rakazo/logging";
+import { getLogger, unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGoalBackups } from "../../goals/backup.js";
@@ -213,6 +213,7 @@ describePostgres("renewing a goal run's lease moves its protection (PostgreSQL)"
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     const mine = [...created];
     created.clear();
     for (const key of mine) await publisher.cancel(key);
@@ -293,6 +294,7 @@ describePostgres("renewing a goal run's lease moves its protection (PostgreSQL)"
 
   it("stops the old worker's renewal once another worker holds the lease", async () => {
     const s = await scene("taken-over");
+    const log = vi.spyOn(getLogger(), "info");
     // The lease runs out and another worker claims the run under a new fence.
     await system.$executeRaw`UPDATE runs
       SET "leaseExpiresAt" = clock_timestamp() - interval '1 second' WHERE id = ${s.runId}`;
@@ -304,6 +306,21 @@ describePostgres("renewing a goal run's lease moves its protection (PostgreSQL)"
     expect(await renewRunLease(depsOf(), s.runId, OWNER, FENCE, 420)).toBe(false);
     expect(await stateOf(s)).toEqual(kept);
     expect((await leaseOf(s.runId)).leaseOwner).toBe("worker-b");
+    expect(log).toHaveBeenCalledWith("goal.runtime", {
+      stage: "takeover",
+      version: 1,
+      outcome: "granted",
+    });
+    expect(log).toHaveBeenCalledWith("goal.runtime", {
+      stage: "cover",
+      version: 1,
+      outcome: "covered",
+    });
+    expect(log).toHaveBeenCalledWith("goal.runtime", {
+      stage: "write",
+      version: 1,
+      outcome: "stale",
+    });
   });
 
   it("counts a lease from the moment its row lock is taken, not from before the wait", async () => {

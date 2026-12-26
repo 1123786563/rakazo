@@ -26,6 +26,7 @@ import type { PoolClient } from "pg";
 import { reconcileCallRequests } from "../../calls/call-request.js";
 import { scheduleComputerControlExpiry } from "../../computers/screens/computer-control.js";
 import { createGoalBackups } from "../../goals/backup.js";
+import { observeGoalRuntime } from "../../goals/metrics.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import { messageBlocksText } from "../assembly/run-replies.prompt.js";
@@ -347,6 +348,7 @@ export function createJobReconciler(
     );
     if (health) reportGoalHealth(windowSeconds, health);
     for (const candidate of refs) {
+      observeGoalRuntime("cover", 1, "missing");
       await repairMissingCover(candidate).catch((error: unknown) => {
         report("missing cover repair", error);
       });

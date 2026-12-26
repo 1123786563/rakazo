@@ -4457,6 +4457,8 @@ model GoalSource {
   routineId     String?   @unique
   ruleRef       String?
   replayUntil   DateTime?
+  /// Missing source positions are (cursorVersion, replayThrough] until replay catches up.
+  replayThrough BigInt?
   /// The number of the binding this row describes. A source bound again takes the next one, so
   /// the events of two bindings of one source never look alike.
   epoch         BigInt    @default(1)

@@ -56,6 +56,25 @@ function assembled(result: GoalContext) {
 }
 
 describe("assembleGoalContext", () => {
+  it("only schedules a dependent step after its prerequisite has a receipt", () => {
+    const plan = { steps: [2, 1], dependencies: new Map([[2, [1]]]) };
+    expect(assembled(assembleGoalContext(AUTHORIZED, plan, [], 100)).next).toBe(1);
+    expect(
+      assembled(assembleGoalContext(AUTHORIZED, plan, [receipt(1, "f1", "h1")], 100)).next,
+    ).toBe(2);
+    expect(assembleGoalContext(AUTHORIZED, { ...plan, steps: [2] }, [], 100)).toEqual({
+      wait: { step: 2, dependency: 1 },
+    });
+  });
+
+  it("holds an unresolved action ahead of any new work even at zero input budget", () => {
+    expect(
+      assembleGoalContext(AUTHORIZED, { steps: [1], unresolvedAction: "send" }, [], 0),
+    ).toEqual({
+      wait: { actionId: "send" },
+    });
+  });
+
   it("schedules step 2 from verified steps 1 and 3 and carries long bodies only by reference", () => {
     const instructions = AUTHORIZED;
     const longBody = "x".repeat(8192);

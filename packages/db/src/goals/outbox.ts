@@ -3,6 +3,7 @@ import { ClientError, deliveryKey } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { approvedGoalBindingsHoldIn } from "./approval-check.js";
 
 /** A published result of a goal: where it lives and its version, as a decimal string. */
 export interface ResultRef {
@@ -119,13 +120,15 @@ type GoalRow = {
   readonly threadId: string | null;
   readonly generation: bigint;
   readonly grantEpoch: bigint;
-  readonly revision: bigint;
+  readonly resultVersion: bigint;
 };
 
 type ActionRow = {
-  readonly state: string;
-  readonly grantEpoch: bigint;
-  readonly live: boolean;
+  readonly batchId: string;
+  readonly runId: string;
+  readonly effectId: string;
+  readonly recipient: string | null;
+  readonly inputs: unknown;
 };
 
 type OutboxRow = {
@@ -320,7 +323,7 @@ export async function stageDeliveryIn(
   return runAsSystemInTransaction(tx, "stage a goal delivery", async () => {
     const [goal] = await tx.$queryRaw<GoalRow[]>`
       SELECT "spaceId", "ownerId", "membershipId", "botId", "threadId",
-             "generation", "grantEpoch", "revision"
+             "generation", "grantEpoch", "resultVersion"
       FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
     `;
     if (!goal) throw new IsolationError();
@@ -329,28 +332,8 @@ export async function stageDeliveryIn(
     if (channels.includes("inbox") && recipientKey !== goal.ownerId) {
       throw new DeliveryRecipientError();
     }
-    if (versionNumber > goal.revision) throw new ResultNotReadyError();
-
-    if (channels.includes("external")) {
-      if (actionId === null) throw new DeliveryNotApprovedError();
-      // The approval can expire while FOR SHARE waits, even if the holder changes nothing.
-      const [action] = await tx.$queryRaw<ActionRow[]>`
-        WITH locked AS MATERIALIZED (
-          SELECT "state", "grantEpoch", "expiresAt" FROM "goal_actions"
-          WHERE "goalId" = ${goalId} AND "actionId" = ${actionId}
-          FOR SHARE
-        )
-        SELECT "state", "grantEpoch", ("expiresAt" > clock_timestamp()) AS "live" FROM locked
-      `;
-      if (!action) throw new DeliveryNotApprovedError();
-      if (
-        action.state !== "approved" ||
-        action.grantEpoch !== goal.grantEpoch ||
-        action.live !== true
-      ) {
-        throw new DeliveryNotApprovedError();
-      }
-    }
+    if (versionNumber > goal.resultVersion) throw new ResultNotReadyError();
+    if (channels.includes("external") && actionId === null) throw new DeliveryNotApprovedError();
 
     const payloadHash = createHash("sha256")
       .update(JSON.stringify(["goal-result", artifactRef, version]))
@@ -378,6 +361,57 @@ export async function stageDeliveryIn(
       if (!row) continue;
       if (sameKey && row.payloadHash !== payloadHash) throw new DeliveryConflictError();
       stored.set(entry.channel, row);
+    }
+
+    // The finalizer seals result@N in the same transaction as resultVersion.
+    // Other completed steps and earlier generations cannot authorize a new delivery.
+    if (stored.size !== checked.deliveries.length) {
+      const [receipt] = await tx.$queryRaw<Array<{ version: bigint }>>`
+        SELECT "version" FROM "goal_checkpoints"
+        WHERE "goalId" = ${goalId} AND "generation" = ${goal.generation}
+          AND "stepKey" = ${`result@${version}`} AND "schemaVersion" = 1
+          AND "progress"->'artifactRef' = to_jsonb(${artifactRef}::text)
+          AND jsonb_typeof("progress"->'digest') = 'string'
+          AND length(trim("progress"->>'digest')) > 0
+        FOR SHARE
+      `;
+      if (!receipt) throw new ResultNotReadyError();
+    }
+
+    if (channels.includes("external") && actionId !== null) {
+      const [action] = await tx.$queryRaw<ActionRow[]>`
+        SELECT a."batchId", b."runId", a."effectId", e."request"->'recipientKey' AS recipient,
+               e."request"->'inputs' AS inputs
+        FROM "goal_actions" a
+        JOIN "goal_batches" b ON b."goalId" = a."goalId" AND b."batchId" = a."batchId"
+        JOIN "external_effects" e ON e."id" = a."effectId" AND e."runId" = b."runId"
+        WHERE a."goalId" = ${goalId} AND a."actionId" = ${actionId} AND e."kind" = 'send'
+        FOR SHARE OF b, a, e
+      `;
+      if (
+        !action ||
+        action.recipient !== recipientKey ||
+        !Array.isArray(action.inputs) ||
+        action.inputs.length !== 1 ||
+        action.inputs[0] !== `${artifactRef}@${version}` ||
+        !(await approvedGoalBindingsHoldIn(tx, {
+          spaceId: goal.spaceId,
+          userId: goal.ownerId,
+          goalId,
+          actionId,
+          batchId: action.batchId,
+          runId: action.runId,
+          effectId: action.effectId,
+        }))
+      )
+        throw new DeliveryNotApprovedError();
+
+      // The deadline can pass while the approval or its current connections are locked.
+      const [live] = await tx.$queryRaw<Array<{ live: boolean }>>`
+        SELECT "expiresAt" > clock_timestamp() AS live FROM "goal_actions"
+        WHERE "goalId" = ${goalId} AND "actionId" = ${actionId}
+      `;
+      if (!live?.live) throw new DeliveryNotApprovedError();
     }
 
     const rows: DeliveryRow[] = [];

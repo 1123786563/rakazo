@@ -74,3 +74,11 @@ it("carries a pricing plan through sign-in or new-account onboarding", () => {
   expect(signInNext(link)).toBe(link);
   expect(newAccountDestination(link)).toBe("/onboarding?plans=pro&interval=month");
 });
+
+it("keeps a read-only goal path across sign-in", () => {
+  const path = "/goals/41d65634-4d33-40d6-882b-e658beac56ec";
+  expect(signInNext(path)).toBe(path);
+  for (const suffix of ["?approve=1", "#answer", "/../app", "/"]) {
+    expect(signInNext(path + suffix)).toBeNull();
+  }
+});

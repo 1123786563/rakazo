@@ -454,10 +454,24 @@ function isExpiredResult(result: unknown): boolean {
   );
 }
 
+type RecordedEffect = { status: string; result?: unknown };
+
 export function resolveDuplicateEffectGate(
-  effect: { status: string; result?: unknown },
+  action: DuplicateActionRecord,
+  evidence: DuplicateActionEvidence,
+): DuplicateActionGate;
+export function resolveDuplicateEffectGate(
+  effect: RecordedEffect,
   toolName: string,
-): DuplicateEffectGate {
+): DuplicateEffectGate;
+export function resolveDuplicateEffectGate(
+  effect: RecordedEffect | DuplicateActionRecord,
+  toolName: string | DuplicateActionEvidence,
+): DuplicateEffectGate | DuplicateActionGate {
+  if ("actionId" in effect && typeof toolName !== "string")
+    return resolveDuplicateActionGate(effect, toolName);
+  if (!("status" in effect) || typeof toolName !== "string")
+    throw new TypeError("Mismatched duplicate effect evidence");
   if (effect.status === "completed") {
     return { action: "return", result: effect.result ?? { duplicate: true } };
   }

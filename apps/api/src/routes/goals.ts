@@ -1,19 +1,13 @@
+import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
-import type { GoalCapability } from "@rakazo/core";
-import { ClientError, canStartGoal } from "@rakazo/core";
+import { ClientError } from "@rakazo/core";
 import { createGoalDb } from "@rakazo/db";
 import * as z from "zod";
 import { createGoalControls } from "../goals/control.js";
-import { createGoalHandler } from "../goals/create.js";
+import { createGoalHandler, trialCreatePort } from "../goals/create.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
+import { goalTrialAllowed } from "../goals/trial.js";
 import type { RouterContext } from "./context.js";
-
-export interface GoalTrial {
-  readonly spaceId: string;
-  readonly required: number;
-  readonly producers: readonly GoalCapability[];
-  readonly consumers: readonly GoalCapability[];
-}
 
 function phaseOf(phase: string): GoalView["phase"] {
   switch (phase) {
@@ -32,9 +26,10 @@ function phaseOf(phase: string): GoalView["phase"] {
   }
 }
 
-// Trial drafts have no activated schedule, spend authority or published results.
-function draftView(
-  row: { id: string; revision: bigint; phase: string; displayTitle?: string | null },
+function goalView(
+  row: { id: string; revision: bigint; phase: string; displayTitle?: string | null } & Partial<
+    Pick<GoalView, "waiting" | "delivery" | "upcoming">
+  >,
   writable: boolean,
 ): GoalView {
   const phase = phaseOf(row.phase);
@@ -49,10 +44,10 @@ function draftView(
     phase,
     title: row.displayTitle ?? "Read-only goal",
     lastProgress: null,
-    upcoming: null,
-    waiting: [],
+    upcoming: row.upcoming ?? null,
+    waiting: row.waiting ?? [],
     latestResult: null,
-    delivery: null,
+    delivery: row.delivery ?? null,
     budget: { unit: "micros", cap: "0", held: "0", spent: "0", unknownCalls: 0 },
     allowedCommands,
   };
@@ -77,19 +72,15 @@ function historyCursor(goalId: string, token: string | undefined) {
 
 export function goalsRoutes({ authed, deps }: RouterContext) {
   const goals = createGoalDb(deps.prisma).goals;
+  const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const reads = createGoalReads(goalReadPorts(deps.prisma));
-  const controls = createGoalControls(goals);
-  function allowed(spaceId: string) {
-    const trial = deps.goalTrial;
-    return (
-      !!trial &&
-      canStartGoal(
-        { trial: trial.spaceId === spaceId, required: trial.required },
-        trial.producers,
-        trial.consumers,
-      ).allowed
-    );
-  }
+  const controls = createGoalControls(
+    goals,
+    deps.goalTrial?.replay
+      ? createResumeReplay(deps.prisma, deps.jobs, deps.goalTrial.replay)
+      : undefined,
+  );
+  const allowed = (spaceId: string) => goalTrialAllowed(deps.goalTrial, spaceId);
   function requireTrial(spaceId: string) {
     if (!allowed(spaceId))
       throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
@@ -101,9 +92,9 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         const goal = await createGoalHandler(
           { userId: actor.userId, spaceId: actor.spaceId },
           input,
-          goals.create,
+          create,
         );
-        return draftView(goal, true);
+        return goalView(goal, true);
       }),
       get: authed.goals.get.handler(async ({ context: { actor }, input }) => {
         const result = await reads.get(actor, {
@@ -112,7 +103,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         });
         return result.unchanged
           ? { unchanged: true as const }
-          : draftView(result.snapshot, allowed(actor.spaceId));
+          : goalView(result.snapshot, allowed(actor.spaceId));
       }),
       list: authed.goals.list.handler(async ({ context: { actor }, input }) => {
         if (input.filter !== undefined)
@@ -124,7 +115,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         const page = await reads.list(actor, { after: input.after, limit: input.limit });
         const writable = allowed(actor.spaceId);
         return {
-          items: page.items.map((row) => draftView(row, writable)),
+          items: page.items.map((row) => goalView(row, writable)),
           nextCursor: page.nextCursor,
         };
       }),
@@ -159,7 +150,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         await controls.revise(actor, input);
         const result = await reads.get(actor, { goalId: input.goalId });
         if (result.unchanged) throw new Error("Expected a goal snapshot");
-        return draftView(result.snapshot, true);
+        return goalView(result.snapshot, true);
       }),
     },
   };

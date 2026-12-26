@@ -1,9 +1,16 @@
-import type { createGoalActivation, FollowUpWake } from "@rakazo/adapters";
+import type { FollowUpWake } from "@rakazo/adapters";
+import { createGoalActivation } from "@rakazo/adapters";
 import type { CreateGoalIntent, GoalCapability } from "@rakazo/contracts";
 import { normalizeCreateGoal } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { createGoalDb, GoalSession, Prisma } from "@rakazo/db";
-import { IsolationError, runAsSystemInTransaction } from "@rakazo/db";
+import type { GoalSession, Prisma, PrismaClient } from "@rakazo/db";
+import {
+  createGoalDb,
+  IsolationError,
+  runAsSystemInTransaction,
+  runAsTenant,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
 import { ZodError } from "zod";
 
 /** The signed-in caller a create is performed for. Identity comes from here, never from the request. */
@@ -162,6 +169,66 @@ export function createActivateGoal(
         firstAt,
       );
       return { goal, wake };
+    });
+  };
+}
+
+/** Trial authorization and the first instant come from the server, never the request. */
+export interface TrialActivation {
+  authorize(
+    scope: GoalSession,
+    intent: CreateGoalIntent,
+  ): Promise<{
+    grantRef: string;
+    firstAt: Date;
+  } | null>;
+  register(wake: FollowUpWake): void;
+}
+
+export function trialCreatePort(
+  prisma: PrismaClient,
+  jobs: Parameters<typeof createGoalActivation>[0],
+  activation: TrialActivation | undefined,
+): CreateGoalPort<GoalView> {
+  const { goals } = createGoalDb(prisma);
+  if (!activation) return goals.create;
+  const timers = createGoalActivation(jobs, activation);
+  const activate = createActivateGoal(goals, timers);
+  return async (scope, intent) => {
+    const grant = await activation.authorize(scope, intent);
+    if (!grant) throw new ClientError("FORBIDDEN", "Goal activation is disabled");
+    return runAsTenant(scope, async () => {
+      const { goal, wake } = await prisma.$transaction(
+        (tx) =>
+          activate(tx, { scope, intent, firstAt: grant.firstAt, grantRef: grant.grantRef }, [
+            "read",
+          ]),
+        THREAD_LOCK_TRANSACTION_OPTIONS,
+      );
+      if (wake) {
+        await timers.registerGoalActivation(wake, async ({ goalId, timerId }) => {
+          const timer = await prisma.goalTimer.findFirst({
+            where: {
+              goalId,
+              timerId,
+              state: "armed",
+              source: {
+                enabled: true,
+                goal: {
+                  spaceId: scope.spaceId,
+                  ownerId: scope.userId,
+                  phase: "idle",
+                },
+              },
+            },
+            select: { dueAt: true, version: true },
+          });
+          return timer
+            ? { goalId, timerId, version: String(timer.version), scheduledFor: timer.dueAt }
+            : undefined;
+        });
+      }
+      return goal;
     });
   };
 }

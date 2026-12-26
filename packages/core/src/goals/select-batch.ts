@@ -24,20 +24,21 @@ export function selectBatch<T extends BatchCandidate>(
 ): { selected: T[]; remaining: T[] } {
   const ordered = [...ready].sort(
     (a, b) =>
-      Number(a.seq) - Number(b.seq) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0),
+      Number(BigInt(a.seq) - BigInt(b.seq)) ||
+      (a.source < b.source ? -1 : a.source > b.source ? 1 : 0),
   );
   // A gap is a missing increment this generation is still waiting for: nothing later from the
   // same stream may pass it. An older generation's gap says nothing about the current stream.
-  const gapAt = new Map<string, number>();
+  const gapAt = new Map<string, bigint>();
   for (const entry of ordered) {
     if (entry.state !== "gap" || entry.generation !== currentGeneration) continue;
-    if (!gapAt.has(entry.source)) gapAt.set(entry.source, Number(entry.seq));
+    if (!gapAt.has(entry.source)) gapAt.set(entry.source, BigInt(entry.seq));
   }
   const candidates = ordered.filter((entry) => {
     if (entry.generation !== currentGeneration || entry.state !== "ready") return false;
     if (!entry.authorized) return false;
     const gap = gapAt.get(entry.source);
-    return gap === undefined || Number(entry.seq) < gap;
+    return gap === undefined || BigInt(entry.seq) < gap;
   });
   const selected = candidates.slice(0, Math.max(0, limit));
   const picked = new Set(selected);

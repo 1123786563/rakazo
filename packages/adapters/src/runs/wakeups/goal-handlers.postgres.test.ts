@@ -183,6 +183,14 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         )
       ).rows[0].n;
     }
+    it("holds another Space's timer for a host configured to run it", async () => {
+      const { payload, rows } = await fixture();
+      const restricted = assemble(worker, true, jobs, { spaceId: randomUUID() });
+      await expect(restricted["goal.recover"](payload)).rejects.toMatchObject({ held: true });
+      expect(await rows()).toHaveLength(0);
+      await assemble(worker, true)["goal.recover"](payload);
+      expect(await rows()).toHaveLength(1);
+    });
     it("re-reads committed alarms, hands over to the next instant and races a backup safely", async () => {
       const later = await fixture("timer", -5000);
       const first = await fixture("timer", -20000);

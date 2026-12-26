@@ -1,14 +1,21 @@
 import { createHash } from "node:crypto";
 import type { GoalJobPayload, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
-import { ClientError } from "@rakazo/core";
+import { ClientError, chooseEffectRecovery } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import type { Prisma } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { lockGoalForWork, runAsSystem } from "@rakazo/db";
+import type { GoalActionIntent } from "@rakazo/db/goal-action";
+import { stageGoalActionIn } from "@rakazo/db/goal-action";
 import { getLogger } from "@rakazo/logging";
+import {
+  duplicateActionRecordOf,
+  resolveDuplicateEffectGate,
+} from "../approvals/approval-effect.js";
 import { createGoalBackups } from "./backup.js";
-import type { ActionClaim, DispatchRefusalReason } from "./dispatch-permission.js";
-import { claimedToolBackup } from "./dispatch-permission.js";
+import type { ActionClaim, DispatchPolicy, DispatchRefusalReason } from "./dispatch-permission.js";
+import { claimActionIn, claimedToolBackup } from "./dispatch-permission.js";
 
 export type ToolPermit = Extract<ActionClaim, { decision: "permit" }>;
 type ClaimedToolRequest = Readonly<{ effectKey: string; input: Prisma.InputJsonObject }>;
@@ -37,10 +44,108 @@ export class ToolExecutionRefused extends ClientError {
 
 type ToolExecutionResult =
   | ({ kind: "receipt" } & Receipt)
-  | { kind: "uncertain"; reason: "adapter_interrupted" | "invalid_receipt" | "superseded" };
+  | {
+      kind: "uncertain";
+      reason: "adapter_interrupted" | "invalid_receipt" | "superseded" | "conflicting_evidence";
+    };
 
 const SEND_TIMEOUT_MS = 60_000;
 const BACKUP_MARGIN_MS = 30_000;
+
+export interface ApprovedGoalTool {
+  readonly intent: GoalActionIntent;
+  readonly effectId: string;
+  readonly request: ClaimedToolRequest;
+  readCurrentPolicy(tx: Prisma.TransactionClient): Promise<DispatchPolicy | null>;
+}
+
+type ToolAttempt = {
+  runId: string;
+  attemptId: string;
+  workerId: string;
+  fence: number;
+  name: string;
+  args: Record<string, unknown>;
+};
+
+/** Only the server can supply the approved effect and independently read its current policy. */
+export async function dispatchGoalTool(
+  call: ApprovedGoalTool,
+  adapter: ClaimedToolAdapter,
+  attempt: ToolAttempt,
+): Promise<ToolExecutionResult> {
+  const { effectId, intent } = call;
+  const { effectKey, input } = call.request;
+  const { goalId, batchId, actionId, requestHash } = intent;
+  if (
+    input.tool !== attempt.name ||
+    input.args == null ||
+    stableJsonValue(input.args) !== stableJsonValue(attempt.args) ||
+    goalActionRequestDigest(input) !== requestHash
+  )
+    throw new ToolExecutionRefused("request_changed");
+
+  const outcome = await runAsSystem("dispatch an approved goal tool", () =>
+    adapter.transaction(async (tx) => {
+      if (!(await lockGoalForWork(tx, goalId)))
+        throw new ToolExecutionRefused("authorization_changed");
+      await stageGoalActionIn(tx, intent, { effectId });
+      const [bound] = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT e.status FROM goals g
+        JOIN goal_batches b ON b."goalId" = g.id AND b.generation = g.generation
+        JOIN runs r ON r.id = b."runId" AND r."spaceId" = g."spaceId" AND r."userId" = g."ownerId"
+        JOIN attempts a ON a."runId" = r.id AND a.fence = r."leaseFence"
+        JOIN external_effects e ON e."runId" = r.id AND e."spaceId" = r."spaceId"
+        WHERE g.id = ${goalId} AND g."grantEpoch" = ${intent.policyVersion}
+          AND b."batchId" = ${batchId} AND b.state = 'open'
+          AND r.id = ${attempt.runId} AND r.trigger = 'goal' AND r.status = 'running'
+          AND r."leaseOwner" = ${attempt.workerId} AND r."leaseFence" = ${attempt.fence}
+          AND a.id = ${attempt.attemptId} AND a.status = 'running'
+          AND e.id = ${effectId} AND e.kind = ${attempt.name} AND e."idempotencyKey" = ${effectKey}
+        FOR SHARE OF b, r, a, e
+      `;
+      if (!bound) throw new ToolExecutionRefused("stale_attempt");
+      const action = await tx.goalAction.findUniqueOrThrow({
+        where: { goalId_actionId: { goalId, actionId } },
+      });
+      if (action.effectId !== effectId) throw new ToolExecutionRefused("wrong_action");
+      if (action.state === "confirmed" && bound.status === "completed") {
+        const policy = await call.readCurrentPolicy(tx);
+        if (!policy) throw new ToolExecutionRefused("authorization_changed");
+        const decision = resolveDuplicateEffectGate(duplicateActionRecordOf(action), {
+          requestHash,
+          grantEpoch: policy.grantEpoch,
+          connectionVersion: policy.connectionVersion,
+        });
+        if (decision.action !== "reuse") throw new ToolExecutionRefused("authorization_changed");
+        return { kind: "receipt", effectKey, receiptRef: decision.receipt } as const;
+      }
+      const claim = await claimActionIn(tx, actionId, requestHash, async (client) => {
+        const policy = await call.readCurrentPolicy(client);
+        return (
+          policy && {
+            ...policy,
+            protection: {
+              kind: "tool",
+              jobs: adapter.jobs,
+              timeoutSeconds: SEND_TIMEOUT_MS / 1000,
+              marginSeconds: BACKUP_MARGIN_MS / 1000,
+            },
+          }
+        );
+      });
+      if (claim.decision === "refused") throw new ToolExecutionRefused(claim.reason);
+      const [live] = await tx.$queryRaw<Array<{ live: boolean }>>`
+        SELECT "leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS live
+        FROM runs WHERE id = ${attempt.runId}
+      `;
+      if (!live?.live) throw new ToolExecutionRefused("stale_attempt");
+      return claim;
+    }),
+  );
+  if ("kind" in outcome) return outcome;
+  return executeClaimedTool(outcome, { effectKey, input }, adapter);
+}
 
 function attemptBackup(permit: ToolPermit) {
   const workId = `tool/${permit.effectId}`;
@@ -84,9 +189,10 @@ async function lockAttempt(
       requestHash: string;
       attempt: bigint;
       state: string;
+      receiptRef: string | null;
     }[]
   >`
-    select "batchId", "effectId", "requestHash", attempt, state from goal_actions
+    select "batchId", "effectId", "requestHash", attempt, state, "receiptRef" from goal_actions
     where "goalId" = ${permit.goalId} and "actionId" = ${permit.actionId} for update
   `;
   if (!action || action.batchId !== named.batchId || action.effectId !== permit.effectId)
@@ -116,7 +222,7 @@ async function lockAttempt(
   if (createHash("sha256").update(stableJsonValue(effect.request)).digest("hex") !== requestHash) {
     return { reason: "request_changed" } as const;
   }
-  return { effect };
+  return { effect, receiptRef: action.receiptRef };
 }
 
 async function sendTool(
@@ -160,7 +266,7 @@ export async function executeClaimedTool(
   const { payload } = attemptBackup(permit);
   const dispatchedAttempt = payload.generation;
 
-  await runAsSystem("record goal tool dispatch", () =>
+  const dispatch = await runAsSystem("record goal tool dispatch", () =>
     adapter.transaction(async (tx) => {
       const locked = await lockAttempt(tx, permit, effectKey, requestHash);
       if (locked.reason) throw new ToolExecutionRefused(locked.reason);
@@ -173,10 +279,12 @@ export async function executeClaimedTool(
       ) {
         throw new ToolExecutionRefused("authorization_changed");
       }
-      const [current] = await tx.$queryRaw<Array<{ authorized: boolean; live: boolean }>>`
+      const [current] = await tx.$queryRaw<
+        Array<{ authorized: boolean; live: boolean; now: Date }>
+      >`
         SELECT (a."grantEpoch" = g."grantEpoch" AND b.generation = g.generation
           AND b.state = 'open' AND g.phase IN ('ready', 'running', 'waiting_input')) AS authorized,
-          a."expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS live
+          a."expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS live, clock_timestamp() AT TIME ZONE 'UTC' AS now
         FROM goal_actions a
         JOIN goals g ON g.id = a."goalId"
         JOIN goal_batches b ON b."goalId" = a."goalId" AND b."batchId" = a."batchId"
@@ -184,6 +292,23 @@ export async function executeClaimedTool(
       `;
       if (!current?.authorized) throw new ToolExecutionRefused("authorization_changed");
       if (!current.live) throw new ToolExecutionRefused("expired");
+      if (authorizeRecovery) {
+        // Only an intact pre-dispatch claim proves absence. A result of any shape may
+        // represent a previous send, even if its attempt marker cannot be decoded.
+        const decision = chooseEffectRecovery(
+          {
+            state: "uncertain",
+            conflict: locked.receiptRef !== null,
+            notStarted: locked.effect.result === null,
+          },
+          { lookup: false, readPermitted: false, writePermitted: true, dedupUntil: null },
+          current.now.toISOString(),
+        );
+        if (decision !== "retrySameKey") {
+          await holdUncertainTool(tx, permit.effectId);
+          return false;
+        }
+      }
       await tx.externalEffect.update({
         where: { id: permit.effectId },
         data: { result: { dispatchedAttempt } },
@@ -200,9 +325,11 @@ export async function executeClaimedTool(
         BACKUP_MARGIN_MS / 1000,
       );
       await adapter.jobs.cancelIn(tx, claimedToolBackup(permit.effectId, permit.attempt).key);
+      return true;
     }),
   );
 
+  if (!dispatch) return { kind: "uncertain", reason: "conflicting_evidence" };
   const outcome = await sendTool(adapter, { effectKey, input: JSON.parse(canonical) });
   const persisted = await runAsSystem("record goal tool outcome", () =>
     adapter.transaction(async (tx) => {
@@ -251,7 +378,7 @@ export async function executeClaimedTool(
   return result;
 }
 
-type AuthorizeRecoveredTool = (
+export type AuthorizeRecoveredTool = (
   tx: Prisma.TransactionClient,
   permit: ToolPermit,
   request: ClaimedToolRequest,
@@ -297,4 +424,40 @@ export async function recoverUnsentTool(
       throw error;
   }
   return "handled";
+}
+
+async function holdUncertainTool(tx: Prisma.TransactionClient, effectId: string) {
+  await tx.goalAction.update({ where: { effectId }, data: { state: "uncertain" } });
+  await tx.externalEffect.update({ where: { id: effectId }, data: { status: "uncertain" } });
+}
+
+/** A dispatch backup can never be used as an unsent claim, even if the marker is missing. */
+export async function recoverDispatchedTool(
+  tx: Prisma.TransactionClient,
+  job: GoalJobPayload,
+  spaceId: string,
+) {
+  if (job.stage !== "attempt" || !job.workId.startsWith("tool/")) return;
+  const effectId = job.workId.slice("tool/".length);
+  const [action] = await tx.$queryRaw<{ receiptRef: string | null }[]>`
+    SELECT a."receiptRef" FROM goal_actions a
+    JOIN goals g ON g.id=a."goalId"
+    WHERE a."effectId"=${effectId} AND a.attempt=${BigInt(job.generation)}
+      AND a.state='sending' AND g."spaceId"=${spaceId}
+    FOR UPDATE OF a
+  `;
+  if (!action) return;
+  const [effect] = await tx.$queryRaw<{ now: Date }[]>`
+    SELECT clock_timestamp() AT TIME ZONE 'UTC' AS now FROM external_effects
+    WHERE id=${effectId} AND status='executing' AND "spaceId"=${spaceId}
+      AND result->>'dispatchedAttempt'=${job.generation}
+    FOR UPDATE
+  `;
+  if (!effect) return;
+  const decision = chooseEffectRecovery(
+    { state: "uncertain", conflict: action.receiptRef !== null },
+    { lookup: false, readPermitted: false, writePermitted: false, dedupUntil: null },
+    effect.now.toISOString(),
+  );
+  if (decision === "review") await holdUncertainTool(tx, effectId);
 }

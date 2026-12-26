@@ -40,7 +40,7 @@ export function goalClaimOf(goal: GoalRunClaim | undefined): GoalRunClaim | unde
 type GoalClaimResult =
   | { kind: "ordinary" }
   | { kind: "lost" }
-  | { kind: "claimed"; backupKey: string };
+  | { kind: "claimed"; backupKey: string; stage: "claim" | "takeover" };
 
 type GoalRun = {
   id: string;
@@ -177,6 +177,10 @@ export async function claimGoalRunIn(
       GOAL_RUN_LEASE_SECONDS,
       GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
     );
-    return { kind: "claimed", backupKey };
+    return {
+      kind: "claimed",
+      backupKey,
+      stage: current.status === "queued" ? "claim" : "takeover",
+    };
   });
 }

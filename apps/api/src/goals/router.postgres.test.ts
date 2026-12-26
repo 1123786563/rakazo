@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createRouterClient } from "@orpc/server";
+import { GraphileJobPublisher } from "@rakazo/adapters";
 import { appContract } from "@rakazo/contracts";
 import { asSystem, createDb, createGoalDb } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -60,7 +61,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
   });
 
   const current = { supported: [1] };
-  const trial = { spaceId, required: 1, producers: [current], consumers: [current] };
+  const trial = {
+    spaceId,
+    required: 1,
+    producers: [current],
+    consumers: { api: [current], worker: [current] },
+  };
   function client(
     db: typeof writer,
     goalTrial?: RouterDeps["goalTrial"],
@@ -76,7 +82,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
         sandboxProvider: "fake",
       },
       events: {},
-      jobs: {},
+      jobs: goalTrial?.replay ? new GraphileJobPublisher(db.pool) : {},
       dataDir: "/tmp/rakazo-goal-test",
     } as unknown as RouterDeps);
     return createRouterClient(router, { context: { actor: who } });
@@ -182,12 +188,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     const { id: goalId } = await client(writer, trial).goals.create(createInput());
     const off = client(reader);
     const blocked = createInput();
+    await expect(
+      client(writer, { ...trial, consumers: { api: [current, current], worker: [] } }).goals.create(
+        blocked,
+      ),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
     await expect(off.goals.create(blocked)).rejects.toMatchObject({ kind: "FORBIDDEN" });
     await expect(
       client(writer, { ...trial, spaceId: randomUUID() }).goals.create(blocked),
     ).rejects.toMatchObject({ kind: "FORBIDDEN" });
     await expect(
-      client(writer, { ...trial, consumers: [{ supported: [2] }] }).goals.create(blocked),
+      client(writer, {
+        ...trial,
+        consumers: { api: [current], worker: [{ supported: [2] }] },
+      }).goals.create(blocked),
     ).rejects.toMatchObject({ kind: "FORBIDDEN" });
     expect(
       await asSystem(reader.prisma).goal.count({ where: { creationKey: blocked.commandId } }),
@@ -228,5 +242,74 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
       phase: "idle",
       revision: "1",
     });
+  });
+  it("retries a failed resume fetch and closes a stored gap without opening two batches", async () => {
+    const db = asSystem(writer.prisma);
+    const { id: goalId } = await client(writer, trial).goals.create(createInput());
+    const { id: bindingRef } = await db.connection.create({
+      data: {
+        spaceId,
+        userId,
+        connectorId: "mail",
+        provider: "imap",
+        displayName: "Replay",
+        status: "connected",
+      },
+    });
+    const sourceId = randomUUID();
+    await db.goalSource.create({
+      data: { goalId, sourceId, bindingRef, mode: "delta", epoch: 2n, cursorVersion: 7n },
+    });
+    const source = () =>
+      db.goalSource.findUniqueOrThrow({ where: { goalId_sourceId: { goalId, sourceId } } });
+    let attempts = 0;
+    const api = client(writer, {
+      ...trial,
+      replay: async (binding) => {
+        expect(binding).toMatchObject({ spaceId, userId, goalId, sourceId, bindingRef, epoch: 2n });
+        expect((await db.goal.findUniqueOrThrow({ where: { id: goalId } })).phase).not.toBe(
+          "paused",
+        );
+        if (++attempts === 1) throw new Error("feed unavailable");
+        if (binding.cursorVersion === 9n) return null;
+        const version = attempts === 2 ? "9" : "8";
+        return {
+          until: "9",
+          page: {
+            sourceId,
+            events: [
+              {
+                eventKey: `v${version}`,
+                kind: "change",
+                receivedAt: "2026-01-15T09:00:00.000Z",
+                payloadRef: `sha256:h${version}`,
+                payloadHash: `h${version}`,
+                stream: { mode: "delta", sourceVersion: version },
+              },
+            ],
+          },
+        };
+      },
+    });
+    await api.goals.command({
+      goalId,
+      op: "pause",
+      expectedRevision: "1",
+      commandId: randomUUID(),
+    });
+    const resume = {
+      goalId,
+      op: "resume" as const,
+      expectedRevision: "2",
+      commandId: randomUUID(),
+    };
+    await expect(api.goals.command(resume)).rejects.toThrow();
+    await api.goals.command(resume);
+    expect(await source()).toMatchObject({ cursorVersion: 7n, replayThrough: 9n });
+    await api.goals.command(resume);
+    await api.goals.command(resume);
+    expect(await source()).toMatchObject({ cursorVersion: 9n, replayThrough: null });
+    expect(await db.goalInbox.count({ where: { goalId } })).toBe(2);
+    expect(await db.goalBatch.count({ where: { goalId } })).toBe(1);
   });
 });

@@ -28,13 +28,18 @@ function parse(caller: Caller, input: unknown) {
 }
 
 /** The command journal owns the first decision. A later read may already be newer. */
-export function createGoalControls(goals: ControlPorts) {
+export function createGoalControls(
+  goals: ControlPorts,
+  replay?: (session: GoalSession, goalId: string, revision: bigint) => Promise<void>,
+) {
   return {
     async command(caller: Caller, input: unknown) {
       const { session, intent, header } = parse(caller, input);
       if (intent.op === "revise")
         throw new ClientError("BAD_REQUEST", "Use revise to change a goal");
       const { receipt } = await goals.command(session, { ...header, op: intent.op });
+      if (intent.op === "resume" && receipt.phase === "idle")
+        await replay?.(session, header.goalId, receipt.revision);
       return { code: receipt.code, revision: String(receipt.revision), phase: receipt.phase };
     },
     async revise(caller: Caller, input: unknown) {

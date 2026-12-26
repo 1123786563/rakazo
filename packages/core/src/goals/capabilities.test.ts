@@ -20,6 +20,10 @@ const sides = (...groups: number[][]) => groups.map((supported) => speaks(...sup
 const closed = (reason: GoalStartRefusal): GoalStartDecision => ({ allowed: false, reason });
 
 describe("goal start capability", () => {
+  it("requires both processors even when the only reporter is current", () => {
+    expect(canStartGoal(trial, sides([1]), sides([1]))).toEqual(closed("unconfigured"));
+  });
+
   it("starts in a trial Space once the producer and both processors speak its version", () => {
     expect(canStartGoal(trial, sides([1]), sides([1], [1]))).toEqual({ allowed: true });
     // A side may speak other versions beside the required one.

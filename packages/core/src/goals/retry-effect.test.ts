@@ -48,6 +48,16 @@ describe("chooseEffectRecovery", () => {
     ).toBe("done");
   });
 
+  it("requires review when positive and negative proofs coexist without a conflict flag", () => {
+    for (const evidence of [
+      { state: "confirmed", notStarted: true },
+      { ...uncertain, receipt: "confirmed", lookupResult: "definitelyAbsent" },
+      { ...lookedUp("applied"), notStarted: true },
+    ] as const) {
+      expect(chooseEffectRecovery(evidence, capabilities(), insideWindow)).toBe("review");
+    }
+  });
+
   it("asks for a lookup first when the destination can and may be queried", () => {
     expect(chooseEffectRecovery(uncertain, capabilities({ lookup: true }), afterWindow)).toBe(
       "lookup",

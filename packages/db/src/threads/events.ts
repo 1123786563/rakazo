@@ -36,6 +36,7 @@ import {
   withTransactionRetry,
 } from "../database/transaction-retry.js";
 import { contentEncryptionOf, loadSpaceContentKeys } from "../encryption/content-encryption.js";
+import { finishGoalResultIn } from "../goals/finish.js";
 import { cancelRunsInTransaction, runsForChatClear } from "../runs/cancel-runs.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
 import type { RoutineItemNote } from "../runs/routine-items.js";
@@ -817,9 +818,8 @@ export async function finalizeRun(
   await notifyRealtime(realtime, committed.threadId, committed.seq);
   await publishSpaceChange(realtime, input.spaceId, "runs");
   const timing = await readRunTimingFields(prisma, input.runId);
-  if (committed.firstResponse) {
+  if (committed.firstResponse)
     getLogger().info("run.first_response", { "run.id": input.runId, ...timing });
-  }
   getLogger().info("run.finished", {
     "run.id": input.runId,
     "run.outcome": input.outcome,
@@ -855,6 +855,7 @@ async function finalizeRunOnce(
     input.outcome === "completed" ? input.routineItemNotes : undefined,
   );
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    if (!(await finishGoalResultIn(tx, input))) return null;
     const itemScope = routineItems ? await lockRoutineItemScope(tx, input.runId) : undefined;
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
     let writableRun: Awaited<ReturnType<typeof assertRunCanWriteHistory>>;
@@ -921,7 +922,6 @@ async function finalizeRunOnce(
     const retryable =
       input.outcome === "failed" && (await settleFailedRunSteering(tx, input, writableRun?.userId));
     let firstResponse = false;
-    // Clients get the blocks without the kept calls, in the message and in its event alike.
     const { blocks: replyBlocks, toolHistory: steps } = splitToolHistory(
       input.outcome === "completed"
         ? completedRunBlocks(input.blocks, writableRun?.startedAt ?? null, now)

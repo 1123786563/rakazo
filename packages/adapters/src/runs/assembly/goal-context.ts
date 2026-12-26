@@ -10,6 +10,8 @@ export interface GoalContextInput {
 export interface GoalContextBatch {
   readonly steps: readonly GoalStep[];
   readonly inputs?: readonly GoalContextInput[];
+  readonly dependencies?: ReadonlyMap<GoalStep, readonly GoalStep[]>;
+  readonly unresolvedAction?: string;
   /** Compressed chat text. It is never assembled and never decides a step. */
   readonly summary?: string | null;
 }
@@ -48,6 +50,8 @@ export type GoalContext =
       /** UTF-8 bytes of the instructions plus every inlined body. */
       readonly bytes: number;
     }
+  | { readonly wait: { readonly actionId: string } }
+  | { readonly wait: { readonly step: GoalStep; readonly dependency: GoalStep } }
   | {
       /** A checkpoint's reference is no longer valid: re-read or pause; nothing is rescheduled or invented. */
       readonly wait: { readonly step: GoalStep; readonly ref: string };
@@ -59,6 +63,7 @@ export function assembleGoalContext(
   receipts: readonly GoalCheckpointReceipt[],
   byteLimit: number,
 ): GoalContext {
+  if (batch.unresolvedAction !== undefined) return { wait: { actionId: batch.unresolvedAction } };
   const listed = new Set<GoalStep>();
   const steps: GoalStep[] = [];
   for (const step of batch.steps) {
@@ -95,6 +100,14 @@ export function assembleGoalContext(
     checkpointRefs.add(first.artifactRef);
   }
 
+  const missing = (step: GoalStep) =>
+    batch.dependencies?.get(step)?.find((dependency) => !receiptsOf.has(dependency));
+  const next = pending.find((step) => missing(step) === undefined);
+  if (next === undefined && pending.length) {
+    const step = pending[0]!;
+    return { wait: { step, dependency: missing(step)! } };
+  }
+
   // The instructions are always carried whole; only refetchable bodies compete for what is left.
   const instructionsBytes = Buffer.byteLength(instructions, "utf8");
   let room = byteLimit - instructionsBytes;
@@ -128,7 +141,7 @@ export function assembleGoalContext(
   }
 
   return {
-    next: pending[0] ?? null,
+    next: next ?? null,
     pending,
     checkpoints,
     instructions,

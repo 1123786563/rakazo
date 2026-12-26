@@ -1,9 +1,12 @@
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
 import { storedRoutinesStartedBy } from "@rakazo/adapters";
+import { createGoalWebhookReceiver } from "@rakazo/adapters/goal-webhook";
 import { INBOUND_ROUTINE_MAX } from "@rakazo/core";
 import { hasValidBearerToken } from "@rakazo/core/node/secrets-guard";
 import { spacePaused } from "@rakazo/db";
 import type { Hono } from "hono";
+import type { TrialReports } from "../goals/trial.js";
+import { goalTrialAllowed } from "../goals/trial.js";
 import { readBoundedBytes } from "../http/http-body.js";
 import { formatWebhookPrompt } from "../messaging/inbound-delivery.prompt.js";
 import { mountGithubWebhookRoute } from "./github-webhook.js";
@@ -35,6 +38,20 @@ export {
   type WebhookEvents,
   type WebhookTarget,
 } from "./webhook-inbound.js";
+
+export function goalWebhookForTrial(
+  trial: TrialReports | undefined,
+  prisma: WebhookDeps["prisma"],
+  jobs: Parameters<typeof createGoalWebhookReceiver>[1],
+): WebhookDeps["goalWebhook"] {
+  if (!trial || !goalTrialAllowed(trial, trial.spaceId)) return undefined;
+  const receiver = createGoalWebhookReceiver(prisma, jobs);
+  return {
+    async receive(delivery) {
+      return goalTrialAllowed(trial, delivery.spaceId) ? receiver.receive(delivery) : null;
+    },
+  };
+}
 
 export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
   const secretCache: WebhookSecretCache = new Map();

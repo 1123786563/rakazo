@@ -153,6 +153,23 @@ describe("desktop deep-link events", () => {
     }
   });
 
+  it("checks cold and live goal links against the configured server before opening a read", () => {
+    const target = "https://one.example/goals/41d65634-4d33-40d6-882b-e658beac56ec";
+    const events = listen([target]);
+    const win = fakeWindow();
+    desktop.mainWindow = win;
+    desktop.currentTargetUrl = "https://one.example/app";
+    events.finishStartup();
+    expect(win.webContents.loadURL).toHaveBeenCalledExactlyOnceWith(target);
+    events.launch(target.replace("one.example", "other.example"));
+    events.openUrl(`${target}?approve=1`);
+    expect(win.webContents.loadURL).toHaveBeenCalledOnce();
+    events.launch(target);
+    events.openUrl(target);
+    expect(win.webContents.loadURL).toHaveBeenCalledTimes(3);
+    expect(win.webContents.loadURL).toHaveBeenLastCalledWith(target);
+  });
+
   it("reuses the signed-in window for a second-instance launch", () => {
     const events = listen();
     events.finishStartup();

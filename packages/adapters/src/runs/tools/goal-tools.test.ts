@@ -68,7 +68,13 @@ function realGateRun(
     deps: {
       prisma: {
         attempt: { count: async () => 1 },
-        run: { updateMany: renew },
+        $transaction: async (work: (tx: unknown) => Promise<unknown>) =>
+          work({
+            $queryRaw: async (sql: TemplateStringsArray) =>
+              sql[0]?.includes("clock_timestamp") ? [{ base: new Date(0) }] : [{ id: "run-1" }],
+            run: { updateMany: renew },
+            goalBatch: { findUnique: async () => null },
+          }),
         space: {
           findUniqueOrThrow: async () => ({
             organization: { allowPermanentApprovals: true },
@@ -892,6 +898,35 @@ describe("a goal's action at the real gate", () => {
     matchKind: "tool",
     matchValue: "save_page",
   };
+
+  it("refuses a goal without a server grant even if the arguments claim one", async () => {
+    const run = realGateRun({ auto: true, renew: true });
+    run.ctx.run.trigger = "goal";
+    const result = await applyTool(
+      run.ctx as never,
+      "save_page",
+      { allowed: ["save_page"] },
+      MAIN_EXECUTION,
+    );
+    expect(refusalCode(result)).toBe("goal_action_denied");
+    expect(run.created).toHaveLength(0);
+    expect(run.pause).not.toHaveBeenCalled();
+  });
+
+  it("uses the server scope at dispatch and refuses a helper the owner's reserved write", async () => {
+    const run = realGateRun({ auto: true, rules: [alwaysAllowSavePage], renew: true });
+    run.ctx.run.trigger = "goal";
+    Object.assign(run.ctx.deps, { resolveGoalTool: async () => ({ scope: savePageScope }) });
+    const nested = await applyTool(run.ctx as never, "save_page", {}, HELPER_EXECUTION);
+    expect(refusalCode(nested)).toBe("goal_action_denied");
+    expect(run.pause).not.toHaveBeenCalled();
+    const result = await applyTool(run.ctx as never, "save_page", {}, MAIN_EXECUTION);
+    expect(result).toEqual(approvalPausedToolResult());
+    expect(run.pause).toHaveBeenCalledTimes(1);
+    expect(run.created).toMatchObject([{ status: "intended" }]);
+    expect(run.updates).toEqual([]);
+    expect(currentGoalToolScope()).toBeUndefined();
+  });
 
   it("asks a person in Auto for a reserved write over a saved Always allow rule, before any claim", async () => {
     const run = realGateRun({ auto: true, rules: [alwaysAllowSavePage], renew: true });

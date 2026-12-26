@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { GoalJobPayload, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import type { EventBinding, ReadyEvent } from "@rakazo/db";
-import { asSystem, bindSourceIn, createDb, IsolationError } from "@rakazo/db";
+import { advanceCursorIn, asSystem, bindSourceIn, createDb, IsolationError } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -822,7 +822,7 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
   });
 
   describe("unproven positions", () => {
-    it("reports a gap when the caller's previous cursor is past the stored one and writes nothing", async () => {
+    it("reports a gap when the caller's previous cursor is past the stored one without consuming events", async () => {
       const g1 = await target("ahead-g1");
       const key = keyOf(g1);
       const before = await queueSize();
@@ -941,6 +941,27 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
       expect(await cursorOf(goal.goalId)).toBe(8n);
       expect(await inboxOf(goal.goalId)).toEqual([]);
       expect(await jobsByKey(key)).toEqual([]);
+    });
+
+    it("retains an unproven tail across readers until replay or a new binding", async () => {
+      const source = await target("persistent-gap");
+      keyOf(source);
+      const page = pageOf("p1", eventOf("9"));
+      const read = (epoch: string) =>
+        readSystem.$transaction((tx) => advanceCursorIn(tx, bindingFor(source, epoch), []));
+      await windowOf(source, PAST);
+      await catchUp(replayAt(), source.binding, "8", "10", page);
+      await catchUp(replayAt(), source.binding, "8", "9", page);
+      expect((await read("2")).gap).toEqual({ from: 9n, to: 10n });
+      await windowOf(source, FUTURE);
+      await catchUp(replayAt(), source.binding, "8", "9", page);
+      expect((await read("2")).gap).toEqual({ from: 10n, to: 10n });
+      await catchUp(replayAt(), source.binding, "9", "10", pageOf("p1", eventOf("10")));
+      expect((await read("2")).gap).toBeNull();
+      await windowOf(source, PAST);
+      await catchUp(replayAt(), source.binding, "10", "11", pageOf("p1", eventOf("11")));
+      await rebind(source, 3n, 0n);
+      expect((await read("3")).gap).toBeNull();
     });
 
     it("reports a gap while the replay window is closed and accepts the page while it is open", async () => {

@@ -141,8 +141,8 @@ function eventOf(value: unknown, mode: PageEvent["stream"]["mode"]): void {
  * A page fetched under the binding is taken in only when the source still has that binding, is
  * enabled and can prove the range from where the source was last received: a delta source moves
  * its cursor only over its contiguous stored versions, a snapshot source over the newest stored
- * version. A source that cannot be taken in (another binding, disabled, unversioned, a closed
- * replay window, a claimed cursor past the stored one) reports only the gap and writes nothing;
+ * version. A stale epoch never changes the binding. An unproven range on the current binding
+ * retains its upper bound for the next read without opening the body or moving the cursor;
  * an accepted page that stops short of `until` leaves its uncovered tail as a gap and the cursor
  * moves only over the proven contiguous prefix.
  */
@@ -202,7 +202,16 @@ export function createReplay(
 
         const confirmed = source.cursorVersion;
         if (source.epoch !== epoch) return { code: "baseline", epoch: source.epoch };
-        if (prev > confirmed) return { code: "gap", from: confirmed + 1n, to: want };
+        async function gap(cursor: bigint): Promise<CatchUpGap> {
+          await tx.$executeRaw`
+            UPDATE "goal_sources" SET "replayThrough" = ${want}
+            WHERE "goalId" = ${bound.goalId} AND "sourceId" = ${bound.sourceId}
+              AND "epoch" = ${epoch}
+              AND ("replayThrough" IS NULL OR "replayThrough" < ${want})
+          `;
+          return { code: "gap", from: cursor + 1n, to: want };
+        }
+        if (prev > confirmed) return gap(confirmed);
         if (want <= prev || want <= confirmed) {
           return { code: "page", cursor: confirmed, ready: [] };
         }
@@ -214,7 +223,7 @@ export function createReplay(
           // source cannot take it in, so only the gap is reported and the page is never opened.
           source.mode !== pageMode
         ) {
-          return { code: "gap", from: confirmed + 1n, to: want };
+          return gap(confirmed);
         }
 
         const cursor = await acceptor.acceptPageIn(tx, verified, [bound]);
@@ -227,7 +236,7 @@ export function createReplay(
           ORDER BY "sourceVersion"
         `;
         if (cursor >= want) return { code: "page", cursor, ready };
-        return { code: "gap", from: cursor + 1n, to: want };
+        return gap(cursor);
       });
     },
   };
