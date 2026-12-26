@@ -66,6 +66,47 @@ export function expoPushData(
   };
 }
 
+type GoalPushSession = {
+  owner: string;
+  spaceId: string;
+  goalId: string;
+  readVersion: string;
+};
+
+type GoalPushDevice = {
+  id: string;
+  owner: string;
+  sessionId: string;
+  subscribed: boolean;
+  registration: { sessionId: string; token: string } | null;
+};
+
+/** Select from the authorization, subscription and read snapshots loaded at dispatch. */
+export function selectPushTargets(
+  session: GoalPushSession,
+  devices: readonly GoalPushDevice[],
+  resultVersion: string,
+) {
+  if (
+    !/^[1-9][0-9]{0,18}$/.test(resultVersion) ||
+    !/^(0|[1-9][0-9]{0,18})$/.test(session.readVersion)
+  )
+    return [];
+
+  const version = BigInt(resultVersion);
+  if (version > 9223372036854775807n || BigInt(session.readVersion) >= version) return [];
+
+  const data = { spaceId: session.spaceId, goalId: session.goalId, resultVersion };
+  const destinations = new Map<string, { deviceId: string; token: string; data: typeof data }>();
+  for (const { id, owner, sessionId, subscribed, registration } of devices) {
+    if (owner !== session.owner || !subscribed || !registration?.token) continue;
+    if (registration.sessionId !== sessionId || destinations.has(id)) continue;
+
+    destinations.set(id, { deviceId: id, token: registration.token, data });
+  }
+  return [...destinations.values()];
+}
+
 /** Android devices with native call support render data-only pushes themselves. */
 function incomingCallPayload(token: string, call: IncomingCallPush, dataOnly = false) {
   const expiration = Math.floor(Date.parse(call.expiresAt) / 1000);

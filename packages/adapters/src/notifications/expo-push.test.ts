@@ -10,6 +10,7 @@ import {
   expoPushData,
   expoPushErrorMessage,
   MAX_EXPO_PUSH_RESPONSE_BYTES,
+  selectPushTargets,
 } from "./expo-push.js";
 
 import { MemoryPushTokenStore } from "./push-token-store.test-support.js";
@@ -1277,5 +1278,59 @@ describe("oversized Expo push answers", () => {
     const failure = send(new Response(body));
     await expect(failure).rejects.toThrow("Response is too large");
     await expect(failure).rejects.not.toBeInstanceOf(ResponseTooLargeError);
+  });
+});
+
+describe("selectPushTargets", () => {
+  const session = { owner: "u1", readVersion: "2", spaceId: "space", goalId: "goal" };
+  const device = { id: "d1", owner: "u1", sessionId: "login", subscribed: true };
+  const registration = { sessionId: "login", token: "ExponentPushToken[current]" };
+  const current = { ...device, registration };
+
+  it("suppresses the queued result after Web advances the read position", () => {
+    expect(selectPushTargets({ ...session, readVersion: "1" }, [current], "2")).toHaveLength(1);
+    expect(selectPushTargets(session, [current], "2")).toEqual([]);
+    expect(selectPushTargets({ ...session, readVersion: "10" }, [current], "9")).toEqual([]);
+  });
+
+  it("suppresses unauthorized devices, prior logins and disabled subscriptions", () => {
+    expect(
+      selectPushTargets(
+        session,
+        [
+          { ...current, owner: "u2" },
+          { ...current, sessionId: "new-login" },
+          { ...current, subscribed: false },
+          { ...device, registration: null },
+        ],
+        "3",
+      ),
+    ).toEqual([]);
+  });
+
+  it("returns one navigation-only destination per device for a newer result", () => {
+    const result = {
+      ...session,
+      body: "private result",
+      approvalToken: "private capability",
+    };
+    const otherOwner = { ...current, id: "d2", owner: "u2" };
+    const duplicate = {
+      ...current,
+      registration: { ...registration, token: "ExponentPushToken[duplicate]" },
+    };
+    expect(selectPushTargets(result, [otherOwner, current, duplicate], "3")).toEqual([
+      {
+        deviceId: "d1",
+        token: registration.token,
+        data: { spaceId: "space", goalId: "goal", resultVersion: "3" },
+      },
+    ]);
+    expect(selectPushTargets(result, [current], "10")).toHaveLength(1);
+  });
+
+  it("suppresses delivery when version data is malformed", () => {
+    expect(selectPushTargets(session, [current], "3.5")).toEqual([]);
+    expect(selectPushTargets({ ...session, readVersion: "" }, [current], "3")).toEqual([]);
   });
 });
