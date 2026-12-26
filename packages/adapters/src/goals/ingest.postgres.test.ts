@@ -1351,6 +1351,139 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     await expectOneRunContinue(runId);
   });
 
+  it.each([
+    {
+      name: "no open batch and a gap-only page",
+      targetName: "paused-no-batch-gap",
+      hasOpenBatch: false,
+      versions: ["10"],
+      events: [["k10", 1n]],
+      committed: 7n,
+    },
+    {
+      name: "no open batch and a mixed page",
+      targetName: "paused-no-batch-mixed",
+      hasOpenBatch: false,
+      versions: ["8", "10"],
+      events: [
+        ["k8", 1n],
+        ["k10", 2n],
+      ],
+      committed: 8n,
+    },
+    {
+      name: "an open batch and a gap-only page",
+      targetName: "paused-open-batch-gap",
+      hasOpenBatch: true,
+      versions: ["10"],
+      events: [["k10", 2n]],
+      committed: 8n,
+    },
+    {
+      name: "an open batch and a mixed page",
+      targetName: "paused-open-batch-mixed",
+      hasOpenBatch: true,
+      versions: ["9", "11"],
+      events: [
+        ["k9", 2n],
+        ["k11", 3n],
+      ],
+      committed: 9n,
+    },
+  ] satisfies {
+    name: string;
+    targetName: string;
+    hasOpenBatch: boolean;
+    versions: string[];
+    events: [string, bigint][];
+    committed: bigint;
+  }[])(
+    "keeps the persisted takeover across a Space pause with $name",
+    async ({ targetName, hasOpenBatch, versions, events, committed }) => {
+      const g = await target(targetName, { cursorVersion: 7n });
+      const pageKey = pageBackupKey(g.goalId, g.generation);
+      let takeover: Takeover = { kind: "page_backup", key: pageKey };
+      if (hasOpenBatch) {
+        const started = await ingestAt(recordJobs().jobs).ingest(pageOf("feed", eventOf("8")));
+        const { runId } = await openBatchOf(g.goalId);
+        expect(started.wakeups).toEqual([runId]);
+        takeover = { kind: "open_batch", runId, gap: { key: pageKey } };
+      }
+
+      const batches = await batchesOf(g.goalId);
+      const runs = await runsOf(g.owner.threadId);
+      const tasks = await tasksOf(g.owner.threadId);
+      expect(batches).toHaveLength(hasOpenBatch ? 1 : 0);
+      expect(runs).toHaveLength(hasOpenBatch ? 1 : 0);
+      const expectUnchangedWork = async () => {
+        expect(await batchesOf(g.goalId)).toEqual(batches);
+        expect(await runsOf(g.owner.threadId)).toEqual(runs);
+        expect(await tasksOf(g.owner.threadId)).toEqual(tasks);
+        expect(await jobsByKey(pageKey)).toEqual([protectionOf(g.goalId, g.generation)]);
+      };
+
+      const page = pageOf("feed", ...versions.map((version) => eventOf(version)));
+      const receipt = { sourceId: "feed", targets: [stored(g.goalId, events)] };
+      const replayOutcome = {
+        receipt,
+        committed,
+        outcomes: [
+          {
+            goalId: g.goalId,
+            disposition: hasOpenBatch ? "batch_open" : "replayed",
+            takeover,
+          },
+        ],
+        wakeups: [],
+      };
+
+      try {
+        await system.space.update({ where: { id: space }, data: { pausedAt: new Date() } });
+        const delivery = recordJobs();
+        const first = await ingestAt(delivery.jobs).ingest(page);
+        expect(first).toEqual({
+          receipt,
+          committed,
+          outcomes: [{ goalId: g.goalId, disposition: "unauthorized", takeover }],
+          wakeups: [],
+        });
+        expect(delivery.enqueues).toEqual([]);
+        expect(delivery.enqueuedIn).toEqual([
+          { name: "goal.recover", key: pageKey, workId: g.goalId },
+        ]);
+
+        const inbox = await inboxOf(g.goalId);
+        for (const [index, [eventKey, seq]] of events.entries()) {
+          expect(inbox).toContainEqual({
+            seq,
+            eventKey,
+            sourceVersion: BigInt(versions[index]!),
+            payloadHash: `h${versions[index]}`,
+            state: index === events.length - 1 ? "gap" : "ready",
+            batchId: null,
+          });
+        }
+        await expectUnchangedWork();
+
+        const replay = recordJobs();
+        const second = await ingestAt(replay.jobs).ingest(page);
+        expect(second).toEqual(replayOutcome);
+        expect(second.receipt).toEqual(first.receipt);
+        expect(replay.enqueues).toEqual([]);
+        expect(replay.enqueuedIn).toEqual([]);
+        await expectUnchangedWork();
+      } finally {
+        await system.space.update({ where: { id: space }, data: { pausedAt: null } });
+      }
+
+      const resumed = recordJobs();
+      expect(await ingestAt(resumed.jobs).ingest(page)).toEqual(replayOutcome);
+      expect(resumed.enqueues).toEqual([]);
+      expect(resumed.enqueuedIn).toEqual([]);
+      await expectUnchangedWork();
+    },
+  );
+
   it("stops naming the page's gap backup once the gap is filled", async () => {
     const g = await target("filled-gap", { cursorVersion: 7n });
     const ingest = ingestAt(recordJobs().jobs);

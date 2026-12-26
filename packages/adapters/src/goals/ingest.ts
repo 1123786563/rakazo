@@ -128,30 +128,13 @@ export function createPageIngest(
   const pageGapOf = (goalId: string, generation: string, gapped: boolean) =>
     gapped ? { gap: pageKeyOf(goalId, generation) } : {};
 
-  /** What takes a target's work over once its batch could not be opened. */
-  const takeoverOf = async (
-    tx: PageTransaction,
-    goalId: string,
-    reason: NoWorkReason,
-    generation: string,
-    gapped: boolean,
-  ): Promise<Takeover> => {
-    if (reason === "batch_open") {
-      const open = await openBatchOf(tx, goalId);
-      return open.kind === "open_batch"
-        ? { ...open, ...pageGapOf(goalId, generation, gapped) }
-        : open;
-    }
-    if (reason === "nothing_ready")
-      return { kind: "page_backup", ...pageKeyOf(goalId, generation) };
-    return { kind: "none" };
-  };
-
   /**
-   * What takes a replayed target's work over: its open batch with the page's gap backup beside
-   * it, or the page's gap backup alone. A replay wakes nothing.
+   * What takes a target's work over when this call woke no run: its open batch with the page's
+   * own gap backup beside it, or that gap backup alone; nothing else is to wake. It is read from
+   * what stands, not inferred from why a batch was not opened: a paused Space stops the opening
+   * before the open batch or the gap rows are looked at.
    */
-  const replayTakeoverOf = async (
+  const takeoverOf = async (
     tx: PageTransaction,
     goalId: string,
     generation: string,
@@ -278,9 +261,8 @@ export function createPageIngest(
             receipts.push({ goalId: target.goalId, epoch: target.epoch, events: stored.events });
             if (goal.nextSeq === previous) {
               // A redelivery stored nothing for this target. No batch is opened and nothing is
-              // woken; an open batch keeps its takeover, with the page's own backup beside it
-              // while events of the page still wait behind a gap.
-              const takeover = await replayTakeoverOf(tx, target.goalId, generation, stored.gapped);
+              // woken; what stands takes the target's work over.
+              const takeover = await takeoverOf(tx, target.goalId, generation, stored.gapped);
               outcomes.push({
                 goalId: target.goalId,
                 disposition: takeover.kind === "open_batch" ? "batch_open" : "replayed",
@@ -298,13 +280,7 @@ export function createPageIngest(
               outcomes.push({
                 goalId: target.goalId,
                 disposition: started.reason,
-                takeover: await takeoverOf(
-                  tx,
-                  target.goalId,
-                  started.reason,
-                  generation,
-                  stored.gapped,
-                ),
+                takeover: await takeoverOf(tx, target.goalId, generation, stored.gapped),
               });
               continue;
             }
