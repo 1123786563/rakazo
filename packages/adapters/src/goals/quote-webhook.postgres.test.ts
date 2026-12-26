@@ -12,6 +12,9 @@ import {
 import { prepareQuoteSnapshotKeys, readQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { READ_ONLY_CAPABILITY } from "../runs/assembly/goal-read.js";
+import type { ReadOnlyGoalRuntime } from "../runs/assembly/run-assembly.js";
+import { assembleRunTurn } from "../runs/assembly/run-assembly.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { startAttempt } from "../runs/lifecycle/run-attempt.js";
 import { claimRun } from "../runs/lifecycle/run-lifecycle.js";
@@ -220,6 +223,100 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         ),
       };
     }
+    it("assembles a claimed quote into a private checkpoint before model setup", async () => {
+      const target = await fixture();
+      await receiver(api, target).receive({ ...target.delivery, body: quoteBody() });
+      const {
+        goalId,
+        delivery: { spaceId, userId, botId },
+      } = target;
+      const batch = await target.readback.goalBatch.findFirstOrThrow({ where: { goalId } });
+      const { runId, batchId, generation } = batch;
+      if (!runId) throw new Error("missing run");
+      const workerId = "quote-reader";
+      const { attemptId, grantEpoch, fence } = await claimQuoteRun(
+        target,
+        runId,
+        batchId,
+        generation,
+        workerId,
+      );
+      const { threadId, membershipId, checkpointVersion } =
+        await target.readback.goal.findUniqueOrThrow({ where: { id: goalId } });
+      if (!threadId) throw new Error("missing thread");
+      const { seq } = await target.readback.goalInbox.findFirstOrThrow({
+        where: { goalId, batchId },
+      });
+      const read = [READ_ONLY_CAPABILITY] as const;
+      const results: unknown[] = [];
+      const readOnlyGoal: ReadOnlyGoalRuntime = {
+        spaceId,
+        select: async () => ({
+          claim: { goalId, batchId, generation, runId },
+          seq,
+          memberId: membershipId,
+          grantEpoch,
+          checkpointVersion,
+          context: {
+            account: { spaceId, userId },
+            goal: { ownerId: userId, spaceId, threadId, botId },
+            chat: { id: threadId, spaceId, memberUserId: userId, memberBotId: botId },
+            generation,
+            scope: { goal: read, member: read, connection: read, tool: read },
+            capabilities: { model: false, writeTools: false },
+          },
+        }),
+        async settle(_, result) {
+          results.push(result);
+        },
+      };
+      const run = await target.readback.run.findUniqueOrThrow({ where: { id: runId } });
+      const held = {
+        run,
+        runId,
+        workerId,
+        attempt: { id: attemptId },
+        lease: { valid: true },
+        fence,
+        deps: { prisma: api.prisma, readOnlyGoal },
+      } as unknown as Parameters<typeof assembleRunTurn>[1];
+      await target.db.goalJournal.create({
+        data: {
+          goalId,
+          commandKey: `activate:${goalId}`,
+          revision: 1n,
+          inputHash: "synthetic",
+          actorKind: "member",
+          disposition: "applied",
+          subjectRef: "trial-read",
+          reason: new Date().toISOString(),
+        },
+      });
+      for (const reader of [undefined, { ...readOnlyGoal, spaceId: randomUUID() }]) {
+        const noReader = { ...held, deps: { ...held.deps, readOnlyGoal: reader } };
+        expect(
+          await assembleRunTurn({} as Parameters<typeof assembleRunTurn>[0], noReader),
+        ).toBeUndefined();
+        expect(results).toEqual([]);
+        expect(await target.readback.goalCheckpoint.count({ where: { goalId } })).toBe(0);
+        expect(await target.readback.run.findUniqueOrThrow({ where: { id: runId } })).toMatchObject(
+          {
+            status: "running",
+            leaseOwner: workerId,
+            leaseFence: fence,
+          },
+        );
+      }
+      expect(
+        await assembleRunTurn({} as Parameters<typeof assembleRunTurn>[0], held),
+      ).toBeUndefined();
+      expect(results).toMatchObject([
+        { kind: "draft", usage: { modelCalls: 0, outboundSends: 0 } },
+      ]);
+      expect(await target.readback.goalPrivateDraft.count({ where: { goalId } })).toBe(1);
+      expect(await target.readback.goalCheckpoint.count({ where: { goalId, batchId } })).toBe(1);
+    });
+
     it("seals the first quote through the real receiver and confines authorized reads to one current attempt", async () => {
       const target = await fixture();
       const port = receiver(api, target);

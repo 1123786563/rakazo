@@ -88,6 +88,7 @@ const AccountDataPage = lazyComponent(() =>
 const PageAppPage = lazyComponent(() =>
   import("./pages/PageAppPage").then((module) => module.default),
 );
+const GoalPage = lazyComponent(() => import("./pages/GoalPage").then((module) => module.default));
 const ConversationAsksPage = lazyComponent(() =>
   import("./pages/ConversationAsksPage").then((module) => module.default),
 );
@@ -579,6 +580,7 @@ function SessionApp() {
                   <Route path="/app/artifacts" element={<ArtifactsPage />} />
                   <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
                   <Route path="/app/x/:linkId" element={<NavLinkPage />} />
+                  <Route path="/goals/:goalId" element={<GoalPage />} />
                   <Route path="/app/c/:conversationId" element={<ConversationAsksPage />} />
                 </Route>
               </Route>

@@ -9,6 +9,7 @@ import { refusalCode } from "../turn/tool-refusal.js";
 import { gateToolCall } from "./run-tool-gate.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { resolveToolRequest } from "./run-tool-request.js";
+import { selectBuiltinToolsForRun } from "./run-tool-selection.js";
 import type { GoalToolScope, ToolGateOutcome } from "./run-tools.js";
 import {
   applyTool,
@@ -68,7 +69,13 @@ function realGateRun(
     deps: {
       prisma: {
         attempt: { count: async () => 1 },
-        run: { updateMany: renew },
+        $transaction: async (work: (tx: unknown) => Promise<unknown>) =>
+          work({
+            $queryRaw: async (sql: TemplateStringsArray) =>
+              sql[0]?.includes("clock_timestamp") ? [{ base: new Date(0) }] : [{ id: "run-1" }],
+            run: { updateMany: renew },
+            goalBatch: { findUnique: async () => null },
+          }),
         space: {
           findUniqueOrThrow: async () => ({
             organization: { allowPermanentApprovals: true },
@@ -892,6 +899,76 @@ describe("a goal's action at the real gate", () => {
     matchKind: "tool",
     matchValue: "save_page",
   };
+
+  it("offers only the gated group proposal to a member's goal with a destination", () => {
+    const offered = (extra: Partial<Parameters<typeof selectBuiltinToolsForRun>[0]>) =>
+      selectBuiltinToolsForRun({
+        graphicalToolsAllowed: false,
+        groupId: null,
+        trigger: "goal",
+        semanticMemoryEnabled: false,
+        messagingChannelRun: false,
+        privateChat: true,
+        hasGroups: true,
+        ...extra,
+      }).map((tool) => tool.name);
+    const ordinary = offered({});
+    expect(ordinary).not.toContain("post_to_group");
+    expect(offered({ goalGroupProposal: true }).filter((name) => !ordinary.includes(name))).toEqual(
+      ["post_to_group"],
+    );
+    expect(offered({ goalGroupProposal: true, hasGroups: false })).not.toContain("post_to_group");
+    expect(offered({ goalGroupProposal: true, trigger: "user" })).not.toContain("post_to_group");
+  });
+
+  it("refuses a private goal's group call with only a generic ask grant", async () => {
+    const { ctx, created, pause } = realGateRun({ auto: true, renew: true });
+    ctx.run.trigger = "goal";
+    Object.assign(ctx, { privateMemberUserId: ctx.run.userId });
+    Object.assign(ctx.deps, {
+      resolveGoalTool: async () => ({
+        scope: { allowed: [], requiresApproval: ["post_to_group"], disabled: [] },
+      }),
+    });
+    const result = await applyTool(
+      ctx as never,
+      "post_to_group",
+      { group_id: "group", message: "hello" },
+      MAIN_EXECUTION,
+    );
+    expect(refusalCode(result)).toBe("private_chat_tool_unavailable");
+    expect(created).toEqual([]);
+    expect(pause).not.toHaveBeenCalled();
+  });
+
+  it("refuses a goal without a server grant even if the arguments claim one", async () => {
+    const run = realGateRun({ auto: true, renew: true });
+    run.ctx.run.trigger = "goal";
+    const result = await applyTool(
+      run.ctx as never,
+      "save_page",
+      { allowed: ["save_page"] },
+      MAIN_EXECUTION,
+    );
+    expect(refusalCode(result)).toBe("goal_action_denied");
+    expect(run.created).toHaveLength(0);
+    expect(run.pause).not.toHaveBeenCalled();
+  });
+
+  it("uses the server scope at dispatch and refuses a helper the owner's reserved write", async () => {
+    const run = realGateRun({ auto: true, rules: [alwaysAllowSavePage], renew: true });
+    run.ctx.run.trigger = "goal";
+    Object.assign(run.ctx.deps, { resolveGoalTool: async () => ({ scope: savePageScope }) });
+    const nested = await applyTool(run.ctx as never, "save_page", {}, HELPER_EXECUTION);
+    expect(refusalCode(nested)).toBe("goal_action_denied");
+    expect(run.pause).not.toHaveBeenCalled();
+    const result = await applyTool(run.ctx as never, "save_page", {}, MAIN_EXECUTION);
+    expect(result).toEqual(approvalPausedToolResult());
+    expect(run.pause).toHaveBeenCalledTimes(1);
+    expect(run.created).toMatchObject([{ status: "intended" }]);
+    expect(run.updates).toEqual([]);
+    expect(currentGoalToolScope()).toBeUndefined();
+  });
 
   it("asks a person in Auto for a reserved write over a saved Always allow rule, before any claim", async () => {
     const run = realGateRun({ auto: true, rules: [alwaysAllowSavePage], renew: true });

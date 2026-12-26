@@ -16,8 +16,12 @@ import {
   READ_ONLY_CAPABILITY,
   readOnlyPreviousFromDraft,
 } from "./goal-read.js";
-import type { ReadOnlyQuoteSelection } from "./run-assembly.js";
-import { assembleReadOnlyGoal, assembleReadOnlyGoalQuote } from "./run-assembly.js";
+import type { ReadOnlyGoalRuntime, ReadOnlyQuoteSelection } from "./run-assembly.js";
+import {
+  assembleReadOnlyGoal,
+  assembleReadOnlyGoalQuote,
+  assembleRunTurn,
+} from "./run-assembly.js";
 
 const MAX_VERSION = 9223372036854775807n;
 const GOAL_ID = "g1";
@@ -87,6 +91,44 @@ describe("read-only assembly", () => {
     workerId: "worker",
     fence: 1,
   };
+
+  it("routes a held read-only goal before ordinary history and model setup, refusing a stale delegation", async () => {
+    const settled: ReadOnlyGoalResult[] = [];
+    const reader: ReadOnlyGoalRuntime = {
+      spaceId: "s1",
+      select: async () => ({
+        claim: baseClaim(),
+        seq: 2n,
+        memberId: "m1",
+        grantEpoch: 1n,
+        checkpointVersion: 0n,
+        context: baseContext({ generation: 2n }),
+      }),
+      async settle(attempt, result) {
+        expect(attempt).toMatchObject({
+          runId: "r1",
+          workerId: "worker",
+          fence: 1,
+          attemptId: "a1",
+        });
+        settled.push(result);
+      },
+    };
+    const held = {
+      ...hold,
+      lease: { ...hold.lease },
+      runId: hold.run.id,
+      attempt: { id: "a1" },
+      deps: { readOnlyGoal: reader },
+    } as unknown as Parameters<typeof assembleRunTurn>[1];
+    expect(
+      await assembleRunTurn({} as Parameters<typeof assembleRunTurn>[0], held),
+    ).toBeUndefined();
+    expect(settled).toEqual([waitsWith("stale_generation")]);
+    const expired = { ...held, lease: { ...held.lease, valid: false } };
+    await assembleRunTurn({} as Parameters<typeof assembleRunTurn>[0], expired);
+    expect(settled).toHaveLength(1);
+  });
 
   it("accepts only the canonical original draft bytes bound to the anchor", () => {
     const anchor = previous("140");
@@ -186,6 +228,12 @@ describe("draft on a changed snapshot", () => {
       reused: false,
       usage: { modelCalls: 0, outboundSends: 0 },
     });
+  });
+
+  it("does not draft over an action that still needs reconciliation", () => {
+    expect(executeReadOnlyGoal(baseClaim(), baseContext({ unresolvedAction: "a1" }))).toEqual(
+      waitsWith("pending_action"),
+    );
   });
 
   it("returns equal results for the same inputs on repeated calls", () => {

@@ -325,6 +325,10 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
     ...leftWith(`"organizationId" = ANY($3)`),
   },
   space_invites: { skip: "invite links are sent again", ...leftWith(IN_SPACES) },
+  goal_draft_permits: {
+    skip: "draft permits must be granted again on the destination",
+    count: "space_id = ANY($1)",
+  },
   // The numbers belong to the source deployment's phone account, and each call to one of them.
   phone_lines: { skip: "phone numbers belong to the source deployment", ...leftWith(IN_SPACES) },
   phone_calls: { skip: "phone numbers belong to the source deployment", ...leftWith(IN_SPACES) },
@@ -336,6 +340,10 @@ export const TABLE_PLANS: Readonly<Record<string, TablePlan>> = {
   },
   messaging_link_codes: { skip: TRANSIENT, ...leftWith(IN_SPACES) },
   meeting_calendar_authorizations: { skip: TRANSIENT, ...leftWith(IN_SPACES) },
+  goal_delivery_attempt_bindings: {
+    skip: QUEUED,
+    count: `"goalId" IN (SELECT id FROM goals WHERE ${IN_SPACES})`,
+  },
   messaging_outbound: { skip: QUEUED, ...leftWith(`"threadId" IN (${SPACE_THREADS})`) },
   messaging_delivery_receipts: { skip: TRANSIENT },
   computer_execution_leases: {

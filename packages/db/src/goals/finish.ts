@@ -1,7 +1,12 @@
+import { isDeepStrictEqual } from "node:util";
+import { goalJobKey } from "@rakazo/adapter-kit";
+import type { MessageBlock } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
+import { unwrapJobPayload } from "@rakazo/logging";
 import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { hasOnlyDeliveryInput } from "./approval-check.js";
 import type { StepReceipt } from "./checkpoint.js";
 import {
   CheckpointConflictError,
@@ -11,6 +16,8 @@ import {
   StaleCheckpointError,
 } from "./checkpoint.js";
 import { lockGoalForWork } from "./open-batch.js";
+import type { ActionRef, DeliveryAudience, DeliveryRow } from "./outbox.js";
+import { ResultNotReadyError, stageDeliveryIn } from "./outbox.js";
 
 /** The batch whose Run ends, and the worker that still holds the Run's lease at this fence. */
 export interface FinishFence {
@@ -32,12 +39,16 @@ export interface ClosedBatch {
   readonly applied: readonly bigint[];
   /** The goal's result version after this batch's result was recorded: the previous one plus one. */
   readonly resultVersion: bigint;
+  /** Already authorized and staged while the batch was open, before the handoff. */
+  readonly deliveries?: readonly DeliveryRow[];
 }
 
 /** What a finishing run brings to the thread finalize: its step evidence and an in-transaction follow-up. */
 export interface GoalCompletion {
-  /** The goal step's evidence; required when this run still owns an open goal batch. */
+  /** The goal step's evidence. A single private output file may also supply its receipt. */
   readonly goalReceipt?: StepReceipt;
+  /** A requested delivery needs its approval checked before the batch is closed. */
+  readonly goalDelivery?: { readonly audience: DeliveryAudience; readonly action?: ActionRef };
   /**
    * Called inside the finalize transaction after the batch closed and its result was saved,
    * before commit. Throwing rolls the whole finalize back.
@@ -45,13 +56,20 @@ export interface GoalCompletion {
   readonly onGoalClosedIn?: (tx: Prisma.TransactionClient, closed: ClosedBatch) => Promise<void>;
 }
 
-/** What the finish transaction holds about the run whose goal batch may close. */
-interface GoalRunFinish {
+/** The run fields the goal batch needs before writing its terminal result. */
+interface GoalRunFinish extends GoalCompletion {
   readonly runId: string;
   readonly leaseOwner: string;
   readonly leaseFence: number;
   readonly outcome: "completed" | "failed";
-  readonly goalReceipt?: StepReceipt;
+  readonly blocks?: readonly MessageBlock[];
+  readonly explicitSilence?: boolean;
+}
+
+function resultAttachment(input: GoalRunFinish) {
+  if (input.outcome !== "completed" || input.explicitSilence) return;
+  const files = input.blocks?.filter((block) => block.kind === "file" || block.kind === "image");
+  if (files?.length === 1) return files[0]?.artifactId;
 }
 
 // A token is 1..N characters, none of them whitespace or a control character.
@@ -138,8 +156,18 @@ export async function finalizeRun(
   fence: FinishFence,
   receipt: StepReceipt,
 ): Promise<ClosedBatch> {
+  return closeBatch(tx, fence, receipt);
+}
+
+async function closeBatch(
+  tx: Prisma.TransactionClient,
+  fence: FinishFence,
+  receipt: StepReceipt | undefined,
+  artifactId?: string,
+  delivery?: GoalCompletion["goalDelivery"],
+): Promise<ClosedBatch> {
   if (!isValidFence(fence)) throw new InvalidCheckpointError();
-  const snapshot = validatedReceipt(receipt);
+  let snapshot = receipt === undefined && artifactId ? undefined : validatedReceipt(receipt);
   const { goalId, batchId, runId, holder, leaseFence } = fence;
 
   // Lock order: goal, then batch, then run.
@@ -180,11 +208,51 @@ export async function finalizeRun(
     throw new CheckpointLeaseLostError();
   }
 
+  const resultVersion = goal.resultVersion + 1n;
+  let recipient: string | undefined;
+  if (artifactId) {
+    const [file] = await tx.$queryRaw<Array<{ hash: string; ownerId: string }>>`
+      SELECT f.hash, g."ownerId"
+      FROM artifacts f JOIN runs r ON r.id = f."runId"
+      JOIN goals g ON g.id = ${goalId} AND g."spaceId" = r."spaceId" AND g."botId" = r."botId"
+        AND g."threadId" = r."threadId" AND g."ownerId" = r."userId"
+      WHERE f.id = ${artifactId} AND r.id = ${runId} AND r.trigger = 'goal'
+        AND f."spaceId" = g."spaceId" AND f."botId" = g."botId" AND f."groupId" IS NULL
+        AND f."userId" = g."ownerId" AND f."memberUserId" = g."ownerId"
+      FOR SHARE OF f
+    `;
+    if (!file) throw new ResultNotReadyError();
+    const sealed = validatedReceipt({
+      stepKey: `result@${resultVersion}`,
+      artifactRef: artifactId,
+      digest: file.hash,
+    });
+    if (
+      snapshot &&
+      (snapshot.stepKey !== sealed.stepKey ||
+        snapshot.artifactRef !== artifactId ||
+        snapshot.digest !== file.hash)
+    ) {
+      throw new CheckpointConflictError();
+    }
+    snapshot = sealed;
+    recipient = file.ownerId;
+  }
+  if (!snapshot) throw new InvalidReceiptError();
+  if (delivery && snapshot.stepKey !== `result@${resultVersion}`) throw new ResultNotReadyError();
   const saved = await tx.goalCheckpoint.findUnique({
     where: { goalId_stepKey: { goalId, stepKey: snapshot.stepKey } },
-    select: { version: true, progress: true },
+    select: { version: true, progress: true, generation: true, batchId: true, schemaVersion: true },
   });
-  if (saved && !sameProgress(saved.progress, snapshot)) throw new CheckpointConflictError();
+  if (
+    saved &&
+    (!sameProgress(saved.progress, snapshot) ||
+      ((artifactId || delivery) &&
+        (saved.generation !== batchRow.generation ||
+          saved.batchId !== batchId ||
+          saved.schemaVersion !== 1)))
+  )
+    throw new CheckpointConflictError();
   const version = saved ? saved.version : goal.checkpointVersion + 1n;
   const advanced = await tx.goal.updateMany({
     where: {
@@ -194,9 +262,12 @@ export async function finalizeRun(
       phase: "running",
       resultVersion: goal.resultVersion,
     },
-    data: saved
-      ? { phase: "idle", resultVersion: { increment: 1 } }
-      : { checkpointVersion: version, phase: "idle", resultVersion: { increment: 1 } },
+    data: {
+      phase: "idle",
+      resultVersion,
+      ...(!saved ? { checkpointVersion: version } : {}),
+      ...(recipient ? { revision: { increment: 1 } } : {}),
+    },
   });
   if (advanced.count !== 1) throw new StaleCheckpointError();
   if (!saved) {
@@ -211,6 +282,16 @@ export async function finalizeRun(
       },
     });
   }
+
+  // Delivery authorization still needs the open batch. A refusal rolls back the seal as well.
+  const deliveries = await stageResultIn(
+    tx,
+    fence,
+    snapshot.artifactRef,
+    String(resultVersion),
+    recipient,
+    delivery,
+  );
 
   // Confirm exactly the events this batch attached; other rows of the inbox do not move.
   const confirmed = await tx.$queryRaw<Array<{ seq: bigint }>>`
@@ -235,21 +316,70 @@ export async function finalizeRun(
     state: "closed",
     checkpointVersion: version,
     applied,
-    resultVersion: goal.resultVersion + 1n,
+    resultVersion,
+    ...(deliveries.length ? { deliveries } : {}),
   };
+}
+
+async function stageResultIn(
+  tx: Prisma.TransactionClient,
+  { goalId, batchId, runId }: FinishFence,
+  artifactRef: string,
+  version: string,
+  recipient?: string,
+  delivery?: GoalCompletion["goalDelivery"],
+) {
+  const result = { goalId, artifactRef, version };
+  const rows = delivery
+    ? await stageDeliveryIn(tx, result, delivery.audience, delivery.action)
+    : [];
+  if (!recipient) return rows;
+  if (!rows.some((row) => row.channel === "inbox")) {
+    rows.push(
+      ...(await stageDeliveryIn(tx, result, { recipientKey: recipient, channels: ["inbox"] })),
+    );
+  }
+  const binding = `${artifactRef}@${version}`;
+  const approvals = await tx.$queryRaw<
+    Array<{ actionId: string; recipientKey: string; request: unknown }>
+  >`
+    SELECT a."actionId", e.request->>'recipientKey' AS "recipientKey", e.request
+    FROM goal_actions a JOIN external_effects e ON e.id=a."effectId"
+    WHERE a."goalId"=${goalId} AND a."batchId"=${batchId} AND a.state='approved'
+      AND e."runId"=${runId} AND e.kind='send' AND e.status='approved'
+      AND e.request->'inputs'=jsonb_build_array(${binding}::text)
+    ORDER BY a."actionId"
+    FOR SHARE OF a,e
+  `;
+  const recipients = new Set(
+    rows.filter((row) => row.channel === "external").map((row) => row.recipientKey),
+  );
+  for (const { actionId, recipientKey, request } of approvals) {
+    if (recipients.has(recipientKey) || !hasOnlyDeliveryInput(request, binding)) continue;
+    rows.push(
+      ...(await stageDeliveryIn(
+        tx,
+        result,
+        { recipientKey, channels: ["external"] },
+        { actionId },
+      )),
+    );
+    recipients.add(recipientKey);
+  }
+  return rows;
 }
 
 /**
  * Takes, before the finalize locks the thread, the locks a goal run's finish needs: the Space's
  * work lock, then the goal's member and chat. Does nothing unless the finish is a completed run
- * carrying a goal receipt. Refuses when the run's open batch belongs to a goal that may no longer
- * work here (its Space is paused or being deleted, or its anchor is gone).
+ * carrying a goal receipt or a final attachment. Refuses if the goal may no longer work here
+ * (its Space is paused or being deleted, or its anchor is gone).
  */
 export async function lockGoalForRunEnd(
   tx: Prisma.TransactionClient,
   finish: GoalRunFinish,
 ): Promise<void> {
-  if (finish.outcome !== "completed" || !finish.goalReceipt) return;
+  if (finish.outcome !== "completed" || (!finish.goalReceipt && !resultAttachment(finish))) return;
   await runAsSystemInTransaction(tx, "lock a goal before finalizing its run", async () => {
     const [batch] = await tx.$queryRaw<Array<{ goalId: string }>>`
       SELECT "goalId" FROM "goal_batches" WHERE "runId" = ${finish.runId} AND state = 'open'
@@ -266,16 +396,24 @@ export async function lockGoalForRunEnd(
 export async function finishGoalBatchAtRunEnd(
   tx: Prisma.TransactionClient,
   finish: GoalRunFinish,
+  run: { trigger: string | null; leaseFence: number; leaseOwner: string | null } | undefined,
 ): Promise<ClosedBatch | null> {
-  if (finish.outcome !== "completed") return null;
-  return runAsSystemInTransaction(tx, "finish a goal batch at run end", async () => {
+  if (run?.trigger !== "goal" || finish.outcome !== "completed") return null;
+  // A late automatic result follows normal run finalization: the fenced terminal write loses.
+  if (
+    !finish.goalReceipt &&
+    (run.leaseFence !== finish.leaseFence || run.leaseOwner !== finish.leaseOwner)
+  )
+    return null;
+  const { goalDelivery, onGoalClosedIn } = finish;
+  const closed = await runAsSystemInTransaction(tx, "finish a goal batch at run end", async () => {
     const [batch] = await tx.$queryRaw<Array<{ goalId: string; batchId: string }>>`
       SELECT "goalId", "batchId" FROM "goal_batches"
       WHERE "runId" = ${finish.runId} AND state = 'open'
     `;
     if (!batch) return null;
-    if (!finish.goalReceipt) throw new InvalidReceiptError();
-    return finalizeRun(
+    const artifactId = resultAttachment(finish);
+    return closeBatch(
       tx,
       {
         goalId: batch.goalId,
@@ -285,6 +423,38 @@ export async function finishGoalBatchAtRunEnd(
         leaseFence: finish.leaseFence,
       },
       finish.goalReceipt,
+      artifactId,
+      goalDelivery,
     );
   });
+  if (!closed) return null;
+  const staged = goalDelivery ? closed.deliveries?.filter((row) => row.code === "staged") : [];
+  await onGoalClosedIn?.(tx, closed);
+  if (staged?.length) await requireDeliveryBackups(tx, staged);
+  return closed;
+}
+
+// A returning callback alone does not establish that the new deliveries can be recovered.
+async function requireDeliveryBackups(tx: Prisma.TransactionClient, deliveries: DeliveryRow[]) {
+  const expected = new Map(
+    deliveries.map(({ workId, generation }) => {
+      const job = goalJobKey({ stage: "delivery", workId, generation: generation.toString() });
+      return [job.key, job.payload] as const;
+    }),
+  );
+  const jobs = await tx.$queryRaw<Array<{ key: string; payload: unknown }>>`
+    SELECT j.key, j.payload
+    FROM graphile_worker._private_jobs j
+    JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+    WHERE j.key = ANY(${[...expected.keys()]}::text[]) AND t.identifier = 'goal.recover'
+      AND j.job_queue_id IS NULL AND j.locked_at IS NULL
+      AND j.attempts < j.max_attempts AND isfinite(j.run_at)
+    FOR SHARE OF j
+  `;
+  for (const job of jobs) {
+    if (isDeepStrictEqual(unwrapJobPayload(job.payload).payload, expected.get(job.key))) {
+      expected.delete(job.key);
+    }
+  }
+  if (expected.size) throw new Error("Goal delivery requires a recovery job");
 }

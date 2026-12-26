@@ -1,18 +1,109 @@
 import { ROUTINE_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import { REDACTED_MARKER } from "@rakazo/core";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApprovalAskBlock } from "../../approvals/approval-ask.js";
+import { createApprovedEffectReplayQueue } from "../../approvals/approval-effect.js";
 import { relabelVaultItem, resolveLoginFill, storeBotSecret } from "../../secrets/bot-secrets.js";
 import { fakeDatabase } from "../../secrets/bot-secrets.test-support.js";
 import { EncryptedSecretStore } from "../../secrets/secrets.js";
 import { LOGIN_CODE_FIELD, vaultLoginUseOf } from "../../secrets/vault/vault-card-use.js";
 import { attachFileWithScreenshot } from "../../tools/builtin-computer.tool-definition.js";
 import type { ToolRequest } from "./run-tool-request.js";
-import { prepareScheduleUpdateApproval, prepareToolRequest } from "./run-tool-request.js";
+import {
+  prepareScheduleUpdateApproval,
+  prepareToolRequest,
+  resolveToolRequest,
+} from "./run-tool-request.js";
 import { taskTools } from "./run-tools-tasks.js";
 
 // RFC 6238's test key, written in pieces so it never reads as a saved secret.
 const TEST_KEY = ("GEZDGNBV" + "GY3TQOJQ").repeat(2);
+
+describe("durable goal approval replay", () => {
+  const args = { title: "Weekly report", content: "Approved" };
+  const input = { tool: "save_page", args, version: 2 };
+  const call = {
+    effectId: "effect-1",
+    intent: {
+      goalId: "goal-1",
+      batchId: "batch-1",
+      actionId: "action-1",
+      requestHash: goalActionRequestDigest(input),
+      policyVersion: 1n,
+      connectionVersion: 1n,
+      expiresAt: new Date("2100-01-01"),
+    },
+    request: { effectKey: "key-1", input },
+    readCurrentPolicy: async () => null,
+  };
+
+  function context(trigger = "goal", request = input) {
+    const approvedReplays = createApprovedEffectReplayQueue([
+      { kind: "save_page", request, idempotencyKey: "key-1" },
+    ]);
+    const ctx = {
+      run: { trigger },
+      tools: { connector: new Map(), approvedReplays },
+      deps: {},
+      context: {},
+    };
+    return { ctx: ctx as never, approvedReplays };
+  }
+
+  it("passes the inner arguments to dispatch and keeps the whole approved effect", async () => {
+    const { ctx, approvedReplays } = context();
+    const result = await resolveToolRequest(
+      ctx,
+      "save_page",
+      { content: args.content, title: args.title },
+      "execution",
+      call,
+    );
+    if ("error" in result) throw new Error(String(result.error));
+    expect(result.args).toEqual(args);
+    expect(result.effectRequest).toEqual(input);
+    expect(result.approvedEffectKey).toBe("key-1");
+    approvedReplays.assertDrained();
+  });
+
+  it("keeps the queue intact on mismatched grant, key, payload, digest or live arguments", async () => {
+    const { ctx, approvedReplays } = context();
+    for (const approval of [
+      undefined,
+      { ...call, request: { ...call.request, effectKey: "key-2" } },
+      { ...call, intent: { ...call.intent, requestHash: "wrong" } },
+    ]) {
+      expect(
+        await resolveToolRequest(ctx, "save_page", args, "execution", approval),
+      ).toHaveProperty("error");
+      expect(approvedReplays.nextIdempotencyKey()).toBe("key-1");
+    }
+    expect(
+      await resolveToolRequest(
+        ctx,
+        "save_page",
+        { ...args, content: "Changed" },
+        "execution",
+        call,
+      ),
+    ).toHaveProperty("error");
+    expect(approvedReplays.nextIdempotencyKey()).toBe("key-1");
+    const changed = context("goal", { ...input, version: 3 });
+    expect(
+      await resolveToolRequest(changed.ctx, "save_page", args, "execution", call),
+    ).toHaveProperty("error");
+    expect(changed.approvedReplays.nextIdempotencyKey()).toBe("key-1");
+  });
+
+  it("does not unwrap an ordinary approval with fields named tool and args", async () => {
+    const { ctx, approvedReplays } = context("message");
+    const result = await resolveToolRequest(ctx, "save_page", {}, "execution");
+    if ("error" in result) throw new Error(String(result.error));
+    expect(result.args).toEqual(input);
+    approvedReplays.assertDrained();
+  });
+});
 
 function ownBotUpdateCall() {
   const ctx = {

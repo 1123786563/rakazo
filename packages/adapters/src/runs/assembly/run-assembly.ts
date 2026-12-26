@@ -3,6 +3,7 @@ import { ClientError, withAbort } from "@rakazo/core";
 import type { ClosedBatch } from "@rakazo/db";
 import {
   CheckpointLeaseLostError,
+  contentEncryptionOf,
   IsolationError,
   lockGoalForWork,
   Prisma,
@@ -128,7 +129,7 @@ type ReadOnlyDraftPersistence = {
   memberId: string;
   grantEpoch: bigint;
   checkpointVersion: bigint;
-  keys: Awaited<ReturnType<typeof preparePrivateGoalDraftKeys>>;
+  keys?: Awaited<ReturnType<typeof preparePrivateGoalDraftKeys>>;
 };
 
 type QuoteTx = Parameters<typeof readQuoteSnapshotIn>[1];
@@ -184,6 +185,10 @@ export async function assembleReadOnlyGoalQuote(
 
   try {
     return await runAsTenant(identity, async () => {
+      const ring = contentEncryptionOf(prisma)?.ring;
+      if (!persistence.keys && !ring) return readOnlyWait("unauthorized");
+      const draftKeys =
+        persistence.keys ?? (await preparePrivateGoalDraftKeys(ring!, identity.spaceId));
       const keys = await prepareQuoteSnapshotKeys(prisma, identity.spaceId, "read");
       const readQuote = async (tx: QuoteTx) => {
         const proof = await provePreviousQuoteIn(keys, tx, quoteClaim);
@@ -200,7 +205,7 @@ export async function assembleReadOnlyGoalQuote(
         // The owner read uses its own transaction. Do not call it while holding the goal lock.
         const content = await readPrivateGoalDraft(
           prisma,
-          { all: async () => persistence.keys.keys },
+          { all: async () => draftKeys.keys },
           identity,
           { goalId: claim.goalId, ref: anchor.artifactRef },
         );
@@ -238,7 +243,26 @@ export async function assembleReadOnlyGoalQuote(
             digest: anchor.digest,
           });
         if (saved) receipts.push(saved);
-        const result = executeReadOnlyGoal(claim, { ...context, previous, source, receipts });
+        const unresolved = await runAsSystemInTransaction(
+          tx,
+          "check outstanding actions before a goal read",
+          () =>
+            tx.goalAction.findFirst({
+              where: {
+                goalId: claim.goalId,
+                batchId: claim.batchId,
+                state: { in: ["pending", "approved", "sending", "uncertain"] },
+              },
+              select: { actionId: true },
+            }),
+        );
+        const result = executeReadOnlyGoal(claim, {
+          ...context,
+          previous,
+          source,
+          receipts,
+          unresolvedAction: unresolved?.actionId,
+        });
         if (result.kind !== "draft") return result;
 
         const attempt = {
@@ -257,7 +281,7 @@ export async function assembleReadOnlyGoalQuote(
             draftDigest: result.reference.digest,
             content: readOnlyDraftContent(claim.goalId, result.stepKey, source.quoteMicros),
           },
-          persistence.keys,
+          draftKeys,
         );
         const verifiedStep = await storedQuoteReceipt(tx, claim, source.stepKey);
         const handoff = { ...attempt, generation: claim.generation.toString() };
@@ -284,9 +308,29 @@ export async function assembleReadOnlyGoalQuote(
   }
 }
 
+type QuoteAttempt = {
+  runId: string;
+  attemptId: string;
+  workerId: string;
+  fence: number;
+  spaceId: string;
+  userId: string;
+};
+
+/** Only the host selects an authorized batch and settles its fenced outcome. */
+export interface ReadOnlyGoalRuntime {
+  readonly spaceId: string;
+  select(
+    attempt: QuoteAttempt,
+  ): Promise<
+    (ReadOnlyQuoteSelection & Omit<ReadOnlyDraftPersistence, "keys" | "attemptId">) | null
+  >;
+  settle(attempt: QuoteAttempt, result: ReadOnlyGoalResult): Promise<void>;
+}
+
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
-  if (hold.run.trigger === "goal") {
+  if (hold.run.trigger === "goal" && services.executorDeps?.goalTrial) {
     await runGoalRead(services.executorDeps, hold);
     return;
   }
@@ -294,6 +338,39 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
   const timing = assemblyTiming();
   let outcome = "failed";
   try {
+    const reader = hold.deps.readOnlyGoal;
+    if (hold.run.trigger === "goal" && reader && reader.spaceId === hold.run.spaceId) {
+      const attempt = {
+        runId: hold.runId,
+        attemptId: hold.attempt.id,
+        workerId: hold.workerId,
+        fence: hold.fence,
+        spaceId: hold.run.spaceId,
+        userId: hold.run.userId,
+      };
+      const selection = hold.lease.valid ? await reader.select(attempt) : null;
+      const result = await assembleReadOnlyGoalQuote(
+        hold.deps.prisma,
+        hold,
+        selection,
+        selection
+          ? {
+              attemptId: attempt.attemptId,
+              grantEpoch: selection.grantEpoch,
+              memberId: selection.memberId,
+              checkpointVersion: selection.checkpointVersion,
+            }
+          : undefined,
+      );
+      if (result && hold.lease.valid) await reader.settle(attempt, result);
+      outcome = result?.kind ?? "stopped";
+      return;
+    }
+    if (hold.run.trigger === "goal") {
+      // Keep the existing attempt backup. An immediate handoff could wake this same host.
+      outcome = "wait";
+      return;
+    }
     const result = await assemble(services, hold, timing);
     outcome = result ? "ready" : "stopped";
     return result;

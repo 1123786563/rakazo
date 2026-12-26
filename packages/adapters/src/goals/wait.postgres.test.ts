@@ -14,6 +14,7 @@ import type { ToolRequest } from "../runs/tools/run-tool-request.js";
 import { pauseGoalForDecision } from "../runs/turn/run-turn-pause.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { createGoalBackups } from "./backup.js";
+import { createGoalRecovery } from "./recover.js";
 import type { FrozenDecision, WaitClaim, WaitOutcome } from "./wait.js";
 import {
   createDecisionWait,
@@ -219,7 +220,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
       },
       select: { id: true },
     });
-    const goalId = `wait-goal-${name}-${suffix}`;
+    const goalId = randomUUID();
     const goalGeneration = GENERATION;
     await system.goal.create({
       data: {
@@ -822,6 +823,10 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     });
     expect(gate).toHaveProperty("result");
     expect(gate).not.toHaveProperty("call");
+    const recovery = createGoalRecovery({ prisma: runtime.prisma, jobs: publisher });
+    expect(await recovery.recover("attempt", scene.runId, GENERATION_TEXT, await dbNow())).toBe(
+      "rearm",
+    );
     const action = await reader.goalAction.findFirstOrThrow({ where: { goalId: scene.goalId } });
     const effect = await reader.externalEffect.findFirstOrThrow({ where: { runId: scene.runId } });
     const card = await reader.message.findUniqueOrThrow({ where: { id: action.waitMessageId! } });

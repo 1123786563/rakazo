@@ -7,6 +7,7 @@ import { asSystem, commitGoalAnswerRunInput, createDb, runAsTenant } from "@raka
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { expireGoalDecisionIn } from "./expire.js";
+import { createGoalRecovery } from "./recover.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -282,11 +283,12 @@ describePostgres("goal approval deadline T5 (PostgreSQL)", () => {
   it.each(["approve", "deny"] as const)(
     "preserves a committed %s when expiry arrives",
     async (decision) => {
-      const s = await fixture(3_000);
+      const s = await fixture(6_000);
       const answered = await s.answer({ ...s.command, decision });
+      // Measure the commit before the independent reader walks all of the affected tables.
+      expect((await readNow()).getTime()).toBeLessThan(s.expiresAt.getTime());
       const beforeExpiry = await s.state();
       expect(beforeExpiry.journal).toEqual([expect.objectContaining({ reason: decision })]);
-      expect((await readNow()).getTime()).toBeLessThan(s.expiresAt.getTime());
       await waitUntilExpired(s.expiresAt);
 
       expect(await s.expire()).toMatchObject({ outcome: "resolved", receipt: answered.receipt });
@@ -294,6 +296,39 @@ describePostgres("goal approval deadline T5 (PostgreSQL)", () => {
       expect(answered.receipt.decision).toBe(decision);
     },
   );
+
+  it("rearms a waiting run at the exact deadline, without the ordinary attempt margin", async () => {
+    const s = await fixture(60_000);
+    const recovery = createGoalRecovery({ prisma: writer.prisma, jobs });
+    const { runId } = s.command;
+    const { key } = goalJobKey({ stage: "attempt", workId: runId, generation: "3" });
+    await system.$transaction((tx) => jobs.cancelIn(tx, key));
+    expect((await s.state()).backups).toEqual([]);
+    expect(await recovery.recover("attempt", runId, "3", await readNow())).toBe("rearm");
+    const after = await s.state();
+    expect(after.backups).toEqual([expect.objectContaining({ key, runAt: s.expiresAt })]);
+    expect(after.actions[0]?.state).toBe("pending");
+    expect(after.runs[0]?.status).toBe("waiting_input");
+  });
+
+  it("expires the original card through attempt recovery and protects the queued run", async () => {
+    const s = await fixture(-1_000);
+    const recovery = createGoalRecovery({ prisma: writer.prisma, jobs });
+    const recover = async (generation: string) =>
+      recovery.recover("attempt", s.command.runId, generation, await readNow());
+    const before = await s.state();
+    expect(await recover("2")).toBe("obsolete");
+    expect(await s.state()).toEqual(before);
+    expect(await recover("3")).toBe("claim");
+    const after = await s.state();
+    expect(after.actions[0]?.state).toBe("expired");
+    expect(after.runs[0]?.status).toBe("queued");
+    expect(after.journal).toEqual([expect.objectContaining({ reason: "expired" })]);
+    expect(after.backups).toHaveLength(1);
+    expect(after.backups[0]!.runAt.getTime()).toBeGreaterThan(s.expiresAt.getTime());
+    expect(await recover("3")).toBe("claim");
+    expect(await s.state()).toEqual(after);
+  });
 
   it("leaves the protection in place when the expiry job runs early", async () => {
     const s = await fixture(60_000);

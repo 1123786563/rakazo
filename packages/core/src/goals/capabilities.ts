@@ -35,7 +35,7 @@ export function canStartGoal(
   if (
     typeof required !== "number" ||
     !producers?.length ||
-    !consumers?.length ||
+    (consumers?.length ?? 0) < 2 ||
     reported.some((supported) => !supported)
   )
     return { allowed: false, reason: "unconfigured" };

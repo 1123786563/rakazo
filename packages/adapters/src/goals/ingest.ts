@@ -1,15 +1,17 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
-import type { NoWorkReason, PrismaClient } from "@rakazo/db";
+import type { GoalSession, NoWorkReason, PrismaClient } from "@rakazo/db";
 import {
   IsolationError,
   lockGoalForWork,
+  runAsSystem,
   runAsSystemInTransaction,
   withTransactionRetry,
 } from "@rakazo/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import type { PageProtection, PageTransaction, VerifiedPage } from "./fanout.js";
 import { createPageAcceptor, PageUnboundError } from "./fanout.js";
+import { createReplay } from "./replay.js";
 import { createStartBatch } from "./start-batch.js";
 
 /**
@@ -333,5 +335,109 @@ export function createPageIngest(
         wakeups: opened.wakeups,
       };
     },
+  };
+}
+
+/** A trusted reader fetches one verified page outside the transaction, under the named binding. */
+export type GoalReplayReader = (source: {
+  goalId: string;
+  sourceId: string;
+  bindingRef: string;
+  epoch: bigint;
+  mode: "delta" | "snapshot";
+  cursorVersion: bigint;
+  spaceId: string;
+  userId: string;
+}) => Promise<{ page: VerifiedPage; until: string } | null>;
+
+export function createResumeReplay(
+  prisma: PrismaClient,
+  jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancelIn">,
+  read: GoalReplayReader,
+) {
+  const replay = createReplay(jobs, { stage: "attempt", timeoutSeconds: 300, marginSeconds: 30 });
+  const batches = createStartBatch(jobs);
+  return async (session: GoalSession, goalId: string, revision: bigint) => {
+    const { spaceId, userId } = session;
+    const sources = await runAsSystem(
+      "match a resumed goal to its versioned sources",
+      () =>
+        prisma.$queryRaw<
+          Array<{
+            sourceId: string;
+            bindingRef: string;
+            epoch: bigint;
+            mode: "delta" | "snapshot";
+            cursorVersion: bigint;
+            generation: bigint;
+            expired: boolean;
+          }>
+        >`
+        SELECT s."sourceId", s."bindingRef", s."epoch", s.mode, s."cursorVersion", g.generation,
+               (s."replayUntil" IS NOT NULL AND s."replayUntil" <= (clock_timestamp() AT TIME ZONE 'UTC')) AS expired
+        FROM goals g JOIN goal_sources s ON s."goalId"=g.id
+        JOIN space_members m ON m.id=g."membershipId" AND m."userId"=g."ownerId" AND m."spaceId"=g."spaceId"
+        JOIN connections c ON c.id=s."bindingRef" AND c."spaceId"=g."spaceId"
+          AND (c."userId" IS NULL OR c."userId"=g."ownerId") AND c.status='connected'
+        WHERE g.id=${goalId} AND g."spaceId"=${spaceId} AND g."ownerId"=${userId}
+          AND g.revision=${revision} AND g.phase IN ('idle','ready','running')
+          AND s.enabled AND s.mode IN ('delta','snapshot')
+        ORDER BY s."sourceId"`,
+    );
+    for (const { generation, expired, ...source } of sources) {
+      const { sourceId, bindingRef, epoch, mode, cursorVersion } = source;
+      const response = expired ? null : await read({ ...source, goalId, spaceId, userId });
+      if (!expired && !response) continue;
+      const runId = await withTransactionRetry(() =>
+        prisma.$transaction(async (tx) => {
+          if (!(await lockGoalForWork(tx, goalId))) return;
+          return runAsSystemInTransaction(tx, "recheck resumed page before catch-up", async () => {
+            const [current] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT g.id FROM goals g JOIN goal_sources s ON s."goalId"=g.id
+            JOIN connections c ON c.id=s."bindingRef" AND c."spaceId"=g."spaceId"
+              AND (c."userId" IS NULL OR c."userId"=g."ownerId") AND c.status='connected'
+            WHERE g.id=${goalId} AND g."spaceId"=${spaceId} AND g."ownerId"=${userId}
+              AND g.revision=${revision} AND g.generation=${generation} AND g.phase IN ('idle','ready','running')
+              AND s.enabled AND s."sourceId"=${sourceId} AND s."bindingRef"=${bindingRef}
+              AND s.mode=${mode} AND s.epoch=${epoch}
+            FOR UPDATE OF g FOR SHARE OF c`;
+            if (!current) return;
+            if (!response) {
+              // Without permission to fetch a high-water mark, only the next position needs
+              // verification. Never narrow a known gap or mark a replacement binding.
+              await tx.$executeRaw`
+                UPDATE goal_sources SET "replayThrough" = "cursorVersion" + 1
+                WHERE "goalId" = ${goalId} AND "sourceId" = ${sourceId}
+                  AND enabled AND epoch = ${epoch} AND "bindingRef" = ${bindingRef} AND mode = ${mode}
+                  AND "replayUntil" <= (clock_timestamp() AT TIME ZONE 'UTC')
+                  AND "replayThrough" IS NULL AND "cursorVersion" = ${cursorVersion}
+                  AND "cursorVersion" < 9223372036854775807
+              `;
+              return;
+            }
+            const { page, until } = response;
+            const result = await replay.catchUpIn(
+              tx,
+              { goalId, sourceId, epoch: String(epoch) },
+              String(cursorVersion),
+              until,
+              page,
+            );
+            // A partial page may still have released a contiguous prefix.
+            if (result.code === "baseline") return;
+            if (result.code === "gap" ? result.from <= cursorVersion + 1n : !result.ready.length)
+              return;
+            const batch = await batches.startBatchIn(tx, {
+              goalId,
+              generation: String(generation),
+              stage: "attempt",
+              eventKey: page.events[0]!.eventKey,
+            });
+            return "runId" in batch ? batch.runId : undefined;
+          });
+        }, PAGE_TRANSACTION),
+      );
+      if (runId) await wakeRun(jobs, runId);
+    }
   };
 }

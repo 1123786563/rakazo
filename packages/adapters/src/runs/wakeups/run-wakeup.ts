@@ -36,6 +36,8 @@ import { createGoalBackups } from "../../goals/backup.js";
 import { RunExecutionHost } from "../lifecycle/run-execution.js";
 import { findRunRecoveryBlockers } from "../lifecycle/run-recovery.js";
 
+import { wakeRun } from "./wake-run.js";
+
 const RUN_READY_TOPIC = "runs:ready";
 const INTERACTIVE_QUEUE_WARNING_MS = 30_000;
 
@@ -90,6 +92,41 @@ export function drainRunAttempts(stoppingSignal: AbortSignal, enabled = true) {
       checkpoints.end();
     },
   };
+}
+
+/**
+ * A stopping worker hands a goal run back through its goal's drain, not through the ordinary
+ * requeue: the drain confirms under the goal's locks that nothing moved since the last safe
+ * point, releases the run under the next fence and makes its recovery backup due at once. When
+ * the drain cannot confirm that, or fails, nothing is written: the lease, the fence and the
+ * earlier backup stay as they are for the takeover that follows the lease's end. Returns
+ * whether the run was released and another worker told to take it.
+ */
+export async function handOffGoalRun(
+  deps: { prisma: PrismaClient; jobs: JobPublisher },
+  runId: string,
+  workerId: string,
+  fence: number,
+): Promise<boolean> {
+  const batch = await deps.prisma.goalBatch.findUnique({
+    where: { runId },
+    select: { goalId: true, batchId: true, generation: true },
+  });
+  if (!batch) return false;
+  // Read after the turn stopped, so every write that already committed is part of the safe
+  // point the drain confirms; one still in flight makes the drain keep the old protection.
+  const goal = await deps.prisma.goal.findUnique({
+    where: { id: batch.goalId },
+    select: { checkpointVersion: true },
+  });
+  if (!goal) return false;
+  const released = await createGoalDrain(deps.prisma, deps.jobs)(
+    { ...batch, runId, holder: workerId, leaseFence: fence },
+    { expectedVersion: goal.checkpointVersion, receipt: null },
+  );
+  if (released !== "released") return false;
+  await wakeRun(deps.jobs, runId, { keepExisting: true });
+  return true;
 }
 
 export type GoalDrainClaim = Readonly<

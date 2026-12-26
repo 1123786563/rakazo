@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { GoalJobStage, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { isTerminal } from "@rakazo/core";
@@ -9,6 +10,7 @@ import {
   withTransactionRetry,
 } from "@rakazo/db";
 import { createGoalBackups } from "./backup.js";
+import { expireGoalDecisionIn } from "./expire.js";
 
 export type GoalRecoveryOutcome = "rearm" | "claim" | "obsolete";
 
@@ -21,9 +23,17 @@ export interface GoalRecoveryDeps {
 const ATTEMPT_BACKUP_MARGIN_SECONDS = 30;
 
 type GoalRow = { phase: string; generation: bigint };
-type BatchRow = { goalId: string; generation: bigint; state: string };
+type BatchRow = { goalId: string; batchId: string; generation: bigint; state: string };
+
+type Deadline = {
+  readonly outcome: "deadline";
+  readonly card: Omit<Parameters<typeof expireGoalDecisionIn>[1], "session" | "commandId">;
+  readonly spaceId: string;
+  readonly userId: string;
+};
 
 type AttemptDecision =
+  | Deadline
   | { readonly outcome: "claim" | "obsolete" }
   | { readonly outcome: "rearm"; readonly until: Date };
 
@@ -72,7 +82,7 @@ async function decideAttempt(
   if (!goal) return obsolete;
 
   const [batch] = await tx.$queryRaw<BatchRow[]>`
-    SELECT "goalId", "generation", "state" FROM "goal_batches"
+    SELECT "goalId", "batchId", "generation", "state" FROM "goal_batches"
     WHERE "runId" = ${workId} FOR SHARE
   `;
   if (!batch || batch.goalId !== located.goalId) return obsolete;
@@ -97,7 +107,7 @@ async function decideAttempt(
   if (!run) return obsolete;
   const placed = await tx.goal.findUnique({
     where: { id: located.goalId },
-    select: { endsAt: true, spaceId: true, botId: true, threadId: true },
+    select: { endsAt: true, spaceId: true, ownerId: true, botId: true, threadId: true },
   });
   if (!placed) return obsolete;
 
@@ -133,6 +143,28 @@ async function decideAttempt(
     placed.threadId === chatId &&
     run.threadId === chatId;
 
+  if (run.status === "waiting_input" && chatId !== null) {
+    const action = await tx.goalAction.findFirst({
+      where: { goalId: batch.goalId, batchId: batch.batchId, state: "pending" },
+      select: { actionId: true, waitMessageId: true, intentRef: true, grantEpoch: true },
+    });
+    if (action?.waitMessageId && action.intentRef) {
+      return {
+        outcome: "deadline",
+        spaceId: placed.spaceId,
+        userId: placed.ownerId,
+        card: {
+          goalId: batch.goalId,
+          runId: workId,
+          actionId: action.actionId,
+          messageId: action.waitMessageId,
+          approvalVersion: String(action.grantEpoch),
+          previewDigest: action.intentRef,
+        },
+      };
+    }
+  }
+
   if (
     run.status === "waiting_input" ||
     run.status === "waiting_takeover" ||
@@ -165,7 +197,8 @@ async function decideAttempt(
  * and `obsolete` clears exactly this job's key. A protection still in the future stays until it
  * falls due. Work that is due is handed over to `claim` only when the claim flow would take it:
  * never for a waiting goal, a lease without an expiry, a goal past its grant, a run away from the
- * goal's anchor, or a goal whose Space, member, chat or bot cannot work; those clear the key.
+ * goal's anchor, or a goal whose Space, member, chat or bot cannot work. A pending card owns
+ * the attempt key until its deadline. Only a committed expiry can wake that waiting run.
  */
 export function createGoalRecovery(deps: GoalRecoveryDeps): {
   recover(
@@ -185,7 +218,7 @@ export function createGoalRecovery(deps: GoalRecoveryDeps): {
         throw new TypeError("A goal recovery needs a valid database time");
       }
       const now = dbNow.getTime();
-      return withTransactionRetry(() =>
+      const result = await withTransactionRetry(() =>
         deps.prisma.$transaction((tx) =>
           runAsSystemInTransaction(tx, "recover a goal attempt", async () => {
             const decision = await decideAttempt(tx, workId, BigInt(generation), now);
@@ -201,8 +234,43 @@ export function createGoalRecovery(deps: GoalRecoveryDeps): {
                 ATTEMPT_BACKUP_MARGIN_SECONDS,
               );
             }
-            return decision.outcome;
+            return decision;
           }),
+        ),
+      );
+      if (result.outcome !== "deadline") return result.outcome;
+
+      // Release shared attempt locks before the decision takes exclusive Space and member
+      // locks. It rechecks the exact card and reads the database clock under the answer locks.
+      const { card, userId, spaceId } = result;
+      return withTransactionRetry(() =>
+        deps.prisma.$transaction((tx) =>
+          runAsSystemInTransaction<GoalRecoveryOutcome>(
+            tx,
+            "recover a waiting goal decision",
+            async () => {
+              const expiry = await expireGoalDecisionIn(tx, {
+                ...card,
+                commandId: randomUUID(),
+                session: { userId, spaceId, jobs: deps.jobs, goalJobKey },
+              });
+              if (expiry.resume) return "claim";
+              const pending = await tx.goalAction.findUnique({
+                where: { waitMessageId: card.messageId, state: "pending" },
+                select: { expiresAt: true },
+              });
+              if (!pending) return "obsolete";
+              await createGoalBackups(deps.jobs, () => pending.expiresAt).coverIn(
+                tx,
+                "attempt",
+                workId,
+                generation,
+                0,
+                0,
+              );
+              return "rearm";
+            },
+          ),
         ),
       );
     },

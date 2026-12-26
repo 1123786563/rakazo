@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { ClientError, deliveryKey } from "@rakazo/core";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import type { ClosedBatch, DeliveryRow, FinalizeRunInput } from "@rakazo/db";
 import {
@@ -70,7 +71,6 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
   /** Every job key a test asked for, cancelled after the test. */
   const created = new Set<string>();
   let botId = "";
-  let connectionId = "";
   const protectionOf = (workId: string, generation: string): JobRow => ({
     identifier: "goal.recover",
     payload: { version: 1, stage: PROTECTION.stage, workId, generation },
@@ -132,6 +132,19 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
         generation,
       },
     });
+    const connectionId = (
+      await system.connection.create({
+        data: {
+          spaceId: space,
+          userId: owner.userId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Feed",
+          status: "connected",
+        },
+        select: { id: true },
+      })
+    ).id;
     const sourceId = "feed";
     await system.goalSource.create({
       data: {
@@ -170,19 +183,6 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
     botId = (
       await system.bot.create({
         data: { spaceId: space, userId: founder.userId, name: "Planner", color: "blue" },
-        select: { id: true },
-      })
-    ).id;
-    connectionId = (
-      await system.connection.create({
-        data: {
-          spaceId: space,
-          userId: founder.userId,
-          connectorId: "mail",
-          provider: "imap",
-          displayName: "Feed",
-          status: "connected",
-        },
         select: { id: true },
       })
     ).id;
@@ -526,7 +526,7 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
     });
   }
 
-  const receipt = { stepKey: "finish", artifactRef: "result", digest: "digest" };
+  const receipt = { stepKey: "result@1", artifactRef: "result", digest: "digest" };
   const inboxRequest = ({ owner }: First): DeliveryRequest => ({
     audience: { recipientKey: owner.userId, channels: ["inbox"] },
   });
@@ -556,6 +556,7 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
         outcome: "completed",
         blocks: [],
         goalReceipt,
+        goalDelivery: request,
         onGoalClosedIn: async (tx, closed) => {
           intents = await handoff.finishWithDeliveryIn(
             tx,
@@ -677,7 +678,11 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
         revision: 2n,
         batches: [{ state: "closed" }],
         checkpoints: [
-          { stepKey: "finish", version: 1n, progress: { artifactRef: "result", digest: "digest" } },
+          {
+            stepKey: "result@1",
+            version: 1n,
+            progress: { artifactRef: "result", digest: "digest" },
+          },
         ],
         outbox: [
           {
@@ -771,6 +776,39 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       });
     });
   }
+  it.each(["missing", "empty"])(
+    "rolls back an explicit delivery when its handoff is %s",
+    async (mode) => {
+      const first = await begin(`delivery-no-cover-${mode}`);
+      const before = await snapshot(first);
+      const backups = await savedJobs(first);
+      await withSignals(first, async (signals, flushed) => {
+        const operation = runAsTenant({ spaceId: space, userId: first.owner.userId }, () =>
+          finalizeRun(db.prisma, {
+            spaceId: space,
+            threadId: first.threadId,
+            botId,
+            runId: first.runId,
+            taskId: first.taskId,
+            attemptId: first.attemptId,
+            leaseOwner: first.holder,
+            leaseFence: first.leaseFence,
+            outcome: "completed",
+            blocks: [],
+            goalReceipt: receipt,
+            goalDelivery: inboxRequest(first),
+            onGoalClosedIn: mode === "missing" ? undefined : async () => {},
+          }),
+        );
+        await expect(operation).rejects.toThrow("Goal delivery requires a recovery job");
+        await flushed();
+        expect(signals).toEqual([]);
+        expect(await snapshot(first)).toEqual(before);
+        expect(await savedJobs(first)).toEqual(backups);
+      });
+    },
+  );
+
   it("publishes a private result without delivery eligibility", async () => {
     const first = await begin("private-only");
     const deliver = vi.fn();
@@ -792,13 +830,32 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       expect(signals).toEqual([{ type: "goals" }]);
     });
   });
-  const approveDelivery = async ({ goalId, batchId }: First, actionId: string) => {
+  const approveDelivery = async ({ goalId, batchId, runId, owner }: First, actionId: string) => {
+    const request = {
+      recipientKey: owner.userId,
+      inputs: ["result@1"],
+      connectionBindings: await system.goalSource.findMany({
+        where: { goalId, enabled: true },
+        select: { sourceId: true, bindingRef: true },
+      }),
+    };
+    const effect = await system.externalEffect.create({
+      data: {
+        spaceId: space,
+        runId,
+        kind: "send",
+        idempotencyKey: randomUUID(),
+        status: "approved",
+        request,
+      },
+    });
     await system.goalAction.create({
       data: {
         goalId,
         batchId,
         actionId,
-        requestHash: "approved-send-hash",
+        effectId: effect.id,
+        requestHash: goalActionRequestDigest(request),
         grantEpoch: 1n,
         connectionVersion: 1n,
         expiresAt: new Date(Date.now() + 300000),
@@ -837,7 +894,7 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
     expect(await outboxOf(first)).toHaveLength(2);
   });
   const successorReceipt = {
-    stepKey: "finish-next",
+    stepKey: "result@2",
     artifactRef: "result-next",
     digest: "digest-next",
   };

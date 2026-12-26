@@ -105,14 +105,18 @@ export function createHandoff(
           return goal;
         },
       );
-      const rows = request
-        ? await stageDeliveryIn(
-            tx,
-            { goalId, artifactRef: receipt.artifactRef, version: resultVersion.toString() },
-            request.audience,
-            request.action,
-          )
-        : [];
+      const rows = [...(closed.deliveries ?? [])];
+      if (request) {
+        const requested = await stageDeliveryIn(
+          tx,
+          { goalId, artifactRef: receipt.artifactRef, version: resultVersion.toString() },
+          request.audience,
+          request.action,
+        );
+        for (const row of requested) {
+          if (!rows.some((prior) => prior.workId === row.workId)) rows.push(row);
+        }
+      }
       for (const row of rows) {
         if (row.code === "staged") {
           await backups.coverIn(

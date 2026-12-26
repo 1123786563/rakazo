@@ -13,7 +13,7 @@ import type {
   GoalListProps,
   GoalNextAction,
 } from "./GoalList";
-import { GoalActivity, GoalList, goalNextAction } from "./GoalList";
+import { AuthorizedGoalSheet, GoalActivity, GoalList, goalNextAction } from "./GoalList";
 
 // The real session store and the real settings rows both import react-native, which cannot load
 // under Vitest. Everything else the list uses is real.
@@ -41,11 +41,15 @@ const session = vi.hoisted(() => {
 });
 const activity = vi.hoisted(() => ({
   rpc: vi.fn(),
+  alert: vi.fn(),
   foreground: true,
   sync: vi.fn(),
+  signals: vi.fn(),
 }));
 vi.mock("../api/api", () => ({
   currentApiBase: () => "server",
+  currentSpaceSelectionGeneration: () => 1,
+  captureApiRequestContext: async () => ({ spaceId: "s1" }),
   selectedSpaceId: () => "s1",
   subscribeSpaceSelection: () => () => undefined,
   rpc: activity.rpc,
@@ -54,12 +58,16 @@ vi.mock("../platform/app-foreground", () => ({
   currentForeground: () => activity.foreground,
   useAppForeground: () => activity.foreground,
 }));
+vi.mock("../api/roster-signals", () => ({ useGoalSignals: activity.signals }));
 vi.mock("./sync", () => ({ useMobileGoalSync: activity.sync }));
 vi.mock("../native/native", () => ({ useMobileTokens: () => ({ background: "white" }) }));
 vi.mock("../layout/side-insets", () => ({ useSheetPadding: () => ({}) }));
 vi.mock("react-native", async () => {
   const { createElement } = await import("react");
   return {
+    Platform: { OS: "android" },
+    Alert: { alert: activity.alert },
+    ScrollView: ({ children }: { children: ReactNode }) => createElement("div", null, children),
     View: ({ children }: { children: ReactNode }) => createElement("div", null, children),
     Modal: ({ children }: { children: ReactNode }) =>
       createElement("dialog", { open: true }, children),
@@ -202,7 +210,9 @@ afterEach(() => {
 it("reads Activity rows, opens the selected goal and drops the detail on account switch", async () => {
   activity.rpc.mockResolvedValueOnce({ items: [quote], nextCursor: "older" });
   activity.rpc.mockResolvedValueOnce({ items: [delivery], nextCursor: null });
+  activity.rpc.mockResolvedValueOnce({ ...delivery, delivery: "accepted" });
   activity.rpc.mockResolvedValueOnce({ items: [quote, delivery], nextCursor: null });
+  activity.rpc.mockResolvedValueOnce(delivery);
   activity.rpc.mockRejectedValueOnce(new Error("procedure unavailable"));
   activity.sync.mockClear();
   act(() => root.render(createElement(GoalActivity, { enabled: true })));
@@ -210,7 +220,8 @@ it("reads Activity rows, opens the selected goal and drops the detail on account
   const signal = new AbortController().signal;
   await act(async () => sync.read(["server", "7", "s1"], signal));
   expect(rows()).toEqual(quoteRows);
-  press(1);
+  await act(async () => press(1));
+  expect(host.querySelector("dialog")?.textContent).toContain("Accepted for delivery");
   expect(host.querySelector("dialog")?.textContent).toContain(delivery.title);
   press(2);
   expect(host.querySelector("dialog")).toBeNull();
@@ -222,12 +233,44 @@ it("reads Activity rows, opens the selected goal and drops the detail on account
   act(() => root.render(createElement(GoalActivity, { enabled: true })));
   nothingRendered();
   await act(async () => sync.read(["server", "7", "s1"], signal));
-  press(1);
+  await act(async () => press(1));
   act(() => session.switchTo(8));
   expect(host.querySelector("dialog")).toBeNull();
   nothingRendered();
   await act(async () => sync.read(["server", "8", "s1"], signal));
   nothingRendered();
+});
+
+it("uses the authorized detail for controls and refreshes it after a command", async () => {
+  const summary = { ...delivery, allowedCommands: ["stop"] };
+  const detail = { ...delivery, revision: "2", allowedCommands: ["pause"], delivery: "pending" };
+  const paused = { ...delivery, phase: "paused", revision: "3", delivery: "confirmed" };
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce({ items: [summary], nextCursor: null })
+    .mockResolvedValueOnce(detail)
+    .mockResolvedValueOnce({ phase: "paused", revision: "3" })
+    .mockResolvedValueOnce({ items: [paused], nextCursor: null })
+    .mockResolvedValueOnce(paused);
+  activity.alert.mockReset();
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  await act(async () =>
+    activity.sync.mock.lastCall?.[0].read(["server", "7", "s1"], new AbortController().signal),
+  );
+  await act(async () => press(0));
+  expect(host.querySelector("dialog")?.textContent).toContain("Delivery pending");
+  expect(rows()).toContain("Actions");
+  await act(async () => press(rows().indexOf("Actions")));
+  const menu = activity.alert.mock.lastCall?.[2];
+  expect(menu.map((entry: { text: string }) => entry.text)).toEqual(["Pause", "Cancel"]);
+  await act(async () => menu[0].onPress());
+  expect(activity.rpc).toHaveBeenCalledWith(
+    "goals/command",
+    { goalId: delivery.id, op: "pause", commandId: expect.any(String), expectedRevision: "2" },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(host.querySelector("dialog")?.textContent).toContain("Delivery confirmed");
+  expect(rows()).not.toContain("Actions");
 });
 
 describe("GoalList", () => {
@@ -429,4 +472,30 @@ describe("goalNextAction", () => {
     expect(next("running", [clarify, uncertain])).toBe("answer");
     expect(next("running", [uncertain, approval])).toBe("approve");
   });
+});
+
+it("opens the notification target outside Activity and drops its facts on revocation", async () => {
+  const close = vi.fn();
+  activity.rpc.mockClear().mockResolvedValueOnce({
+    ...delivery,
+    waiting: [clarify],
+    delivery: "accepted",
+  });
+  await act(async () => {
+    root.render(createElement(AuthorizedGoalSheet, { goalId: delivery.id, spaceId: "s1", close }));
+  });
+  expect(activity.rpc).toHaveBeenCalledExactlyOnceWith(
+    "goals/get",
+    { goalId: delivery.id },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(host.querySelector("dialog")?.textContent).toContain(clarify.question);
+  expect(host.querySelector("dialog")?.textContent).toContain("Accepted for delivery");
+  activity.rpc.mockRejectedValueOnce(new Error("not_found"));
+  await act(async () => activity.signals.mock.lastCall?.[0]());
+  expect(host.textContent).not.toContain(delivery.title);
+  expect(host.textContent).not.toContain(clarify.question);
+  act(() => session.switchTo(9));
+  nothingRendered();
+  expect(activity.rpc).toHaveBeenCalledTimes(2);
 });

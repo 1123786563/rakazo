@@ -11,6 +11,13 @@ const item = (
 const seqs = (items: { seq: string }[]) => items.map((entry) => entry.seq);
 
 describe("selectBatch", () => {
+  it("orders adjacent bigint sequences without letting a later gap hide the first event", () => {
+    const first = item("9007199254740992");
+    const next = item("9007199254740993");
+    expect(selectBatch([next, first], "2", 1).selected).toEqual([first]);
+    expect(selectBatch([first, { ...next, state: "gap" }], "2", 1).selected).toEqual([first]);
+  });
+
   it("takes the lowest sequence numbers up to the limit and keeps the rest", () => {
     const { selected, remaining } = selectBatch([item("3", "p2"), item("1"), item("2")], "2", 2);
     expect(seqs(selected)).toEqual(["1", "2"]);

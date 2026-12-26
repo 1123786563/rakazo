@@ -164,6 +164,10 @@ type GoalActionPaymentResult =
   | "over_limit"
   | "expired";
 
+export function goalActionPaymentKey(action: { goalId: string; actionId: string }): string {
+  return `goal-action-payment:${JSON.stringify([action.goalId, action.actionId])}`;
+}
+
 /** Records a page payment from a locked goal action, with no new permission on a replay. */
 export async function recordGoalActionPaymentIn(
   tx: SpendingTx,
@@ -184,7 +188,7 @@ export async function recordGoalActionPaymentIn(
   ) {
     return "unreadable";
   }
-  const operationKey = `goal-action-payment:${JSON.stringify([action.goalId, action.actionId])}`;
+  const operationKey = goalActionPaymentKey(action);
   const payment = { ...input, operationKey };
   const data = paymentData(payment, amount, currency);
   const priorResult = async (): Promise<"replayed" | "conflict" | null> => {

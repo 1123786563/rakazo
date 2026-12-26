@@ -1205,7 +1205,7 @@ describePostgres("goal actions (PostgreSQL)", () => {
     expect(await storedCount(goalId)).toBe(0);
   });
 
-  it("holds its keys, indexes and policies, and registers both triggers", async () => {
+  it("holds its keys, indexes and policies, and registers the action triggers", async () => {
     const indexes = await owner.prisma.$queryRaw<Array<{ indexname: string; indexdef: string }>>`
       SELECT indexname, indexdef FROM pg_indexes
       WHERE schemaname = 'public' AND tablename = 'goal_actions' ORDER BY indexname`;
@@ -1262,6 +1262,7 @@ describePostgres("goal actions (PostgreSQL)", () => {
       WHERE c.relname = 'goal_actions' AND NOT t.tgisinternal ORDER BY t.tgname`;
     expect(triggers.map((trigger) => trigger.name)).toEqual([
       "goal_action_binding_is_frozen",
+      "goal_action_change",
       "goal_action_effect_in_batch_run",
     ]);
     const triggerDefs = Object.fromEntries(triggers.map((trigger) => [trigger.name, trigger.def]));

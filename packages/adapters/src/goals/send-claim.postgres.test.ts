@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
@@ -76,7 +76,18 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
       provider: identity.provider,
       installationId: identity.installationId,
     };
-    const request = { destination, attachment: "approved-body", audience: "owner" };
+    const artifactRef = randomUUID();
+    const version = "4";
+    const attachment = `${artifactRef}@${version}`;
+    const bindingRef = randomUUID();
+    const request = {
+      destination,
+      recipientKey: identity.id,
+      attachment,
+      audience: "owner",
+      inputs: [attachment],
+      connectionBindings: [{ sourceId: "mail", bindingRef }],
+    };
     const requestHash = goalActionRequestDigest(request);
     const effectId = randomUUID();
     const row = await system.$transaction(async (tx) => {
@@ -97,6 +108,20 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
           revision: 4n,
         },
       });
+      await tx.connection.create({
+        data: {
+          id: bindingRef,
+          spaceId: chat.spaceId,
+          userId: chat.userId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Mail",
+          status: "connected",
+        },
+      });
+      await tx.goalSource.create({
+        data: { goalId, sourceId: "mail", mode: "append", bindingRef },
+      });
       const anchor = {
         spaceId: chat.spaceId,
         botId: chat.botId,
@@ -107,10 +132,10 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
         data: { ...anchor, prompt: "Send result", status: "queued" },
       });
       const run = await tx.run.create({
-        data: { ...anchor, taskId: task.id, status: "running", trigger: "user" },
+        data: { ...anchor, taskId: task.id, status: "running", trigger: "goal" },
       });
       await tx.goalBatch.create({
-        data: { goalId, batchId: "b1", runId: run.id, state: "closed", generation },
+        data: { goalId, batchId: "b1", runId: run.id, state: "open", generation },
       });
       await tx.externalEffect.create({
         data: {
@@ -137,13 +162,49 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
           expiresAt: options.expiresAt ?? new Date(Date.now() + 300_000),
         },
       });
+      const body = "approved-body";
+      const digest = createHash("sha256").update(body).digest("hex");
+      await tx.artifact.create({
+        data: {
+          id: artifactRef,
+          spaceId: chat.spaceId,
+          botId: chat.botId,
+          userId: chat.userId,
+          memberUserId: chat.userId,
+          runId: run.id,
+          name: "result.txt",
+          mimeType: "text/plain",
+          size: Buffer.byteLength(body),
+          hash: digest,
+          storageKey: artifactRef,
+        },
+      });
+      // A result counter starts at zero and advances one version per publication.
+      for (let current = 1n; current <= BigInt(version); current++) {
+        await tx.goal.update({ where: { id: goalId }, data: { resultVersion: current } });
+      }
+      await tx.goalCheckpoint.create({
+        data: {
+          goalId,
+          batchId: "b1",
+          generation,
+          version: 1n,
+          stepKey: `result@${version}`,
+          progress: { artifactRef, digest },
+        },
+      });
+      await tx.goal.update({ where: { id: goalId }, data: { checkpointVersion: 1n } });
       const [staged] = await stageDeliveryIn(
         tx,
-        { goalId, artifactRef: "approved-body", version: "4" },
+        { goalId, artifactRef, version },
         { recipientKey: identity.id, channels: ["external"] },
         { actionId: "a1" },
       );
       if (!staged) throw new Error("Could not stage the test delivery");
+      await tx.goalBatch.update({
+        where: { goalId_batchId: { goalId, batchId: "b1" } },
+        data: { state: "closed" },
+      });
       return staged;
     });
 
@@ -151,7 +212,12 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
       jobs,
       async readDecisionIn(_tx, { effect, delivery, goal }, now) {
         // The fixture supplies policy for an owner-only email. B22 reads and locks the live identity.
-        if (!effect || delivery.bodyRef !== request.attachment) return { kind: "cancelled" };
+        if (
+          !effect ||
+          delivery.bodyRef !== artifactRef ||
+          `${delivery.bodyRef}@${version}` !== request.attachment
+        )
+          return { kind: "cancelled" };
         const allowed = {
           recipientKey: destination.id,
           channel: "external",

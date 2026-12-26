@@ -403,6 +403,32 @@ describePostgres("bindSourceIn (PostgreSQL)", () => {
     ]);
   });
 
+  it("refuses another member's connection or a disconnected one in the same Space", async () => {
+    const goal = await addGoal();
+    for (const [userId, status] of [
+      [bea.userId, "connected"],
+      [ada.userId, "disconnected"],
+    ] as const) {
+      const connection = await system.connection.create({
+        data: {
+          spaceId: space,
+          userId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Personal",
+          status,
+        },
+      });
+      await expect(
+        bind(scopeOf(goal), [
+          { ref: inbox, mode: "snapshot" },
+          { ref: connection.id, mode: "delta" },
+        ]),
+      ).rejects.toBeInstanceOf(IsolationError);
+      expect(await stored(goal)).toEqual([]);
+    }
+  });
+
   it("refuses a connection outside the goal's Space and leaves every binding of the call unwritten", async () => {
     const goal = await addGoal();
     const routine = await addRoutine("Foreign reader");

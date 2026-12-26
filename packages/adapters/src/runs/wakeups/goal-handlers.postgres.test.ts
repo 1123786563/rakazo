@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { JobPublisher, JobQueueOrder } from "@rakazo/adapter-kit";
 import { goalJobKey, RetryJobLaterError, runJobKey } from "@rakazo/adapter-kit";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import { asSystem, createDb, provisionMessagingIdentity, runAsSystem } from "@rakazo/db";
 import { DatabaseError, Pool } from "pg";
@@ -56,6 +57,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       enabled = false,
       publisher: JobPublisher & JobQueueOrder = jobs,
       goalRecoveryOptions?: GoalRecoveryOptions,
+      readOnlyGoal?: Parameters<typeof createRunRuntime>[2]["readOnlyGoal"],
+      modelRun = vi.fn(),
+      stoppingSignal?: AbortSignal,
     ) {
       type Params = Parameters<typeof createRunRuntime>;
       return createRunRuntime(
@@ -74,7 +78,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
             fetch: async () => new Response("v2"),
             resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
           },
-          runtime: {},
+          runtime: { run: modelRun },
+          stoppingSignal,
+          readOnlyGoal,
           pageRevisionRuntime: {},
           billingEnabled: true,
           goalRecoveryEnabled: enabled,
@@ -173,7 +179,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           where: { goalId },
           select: { runId: true, state: true, generation: true },
         });
-      return { goalId, timerId, payload, key, rows, due, inspect };
+      return { spaceId, goalId, timerId, payload, key, rows, due, inspect };
     }
     async function count(key: string) {
       return (
@@ -183,6 +189,83 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         )
       ).rows[0].n;
     }
+    it.each(["claim", "tool"])(
+      "holds another Space's active %s backup without holding stale attempts",
+      async (kind) => {
+        const { goalId, spaceId, payload, inspect } = await fixture();
+        await assemble(api, true)["goal.recover"](payload);
+        const { batchId, runId } = await inspect.goalBatch.findFirstOrThrow({ where: { goalId } });
+        if (!runId) throw new Error("An open batch must point to a run");
+        const effectId = randomUUID();
+        const binding = await inspect.goalSource.findFirstOrThrow({
+          where: { goalId },
+          select: { sourceId: true, bindingRef: true },
+        });
+        const request = { tool: "send", inputs: ["brief@1"], connectionBindings: [binding] };
+        await inspect.externalEffect.create({
+          data: {
+            id: effectId,
+            spaceId,
+            runId,
+            kind: "send",
+            idempotencyKey: effectId,
+            status: "executing",
+            request,
+            ...(kind === "tool" ? { result: { dispatchedAttempt: "2" } } : {}),
+          },
+        });
+        await inspect.goalAction.create({
+          data: {
+            goalId,
+            batchId,
+            effectId,
+            actionId: randomUUID(),
+            state: "sending",
+            attempt: 2n,
+            requestHash: goalActionRequestDigest(request),
+            grantEpoch: 1n,
+            connectionVersion: 1n,
+            expiresAt: new Date("2100-01-01T00:00:00Z"),
+          },
+        });
+        const send = vi.fn(async () => ({ effectKey: effectId, receiptRef: "receipt" }));
+        const authorizeRecovered = vi.fn(async () => true);
+        const host = (db: typeof api, owner: string) =>
+          assemble(db, true, jobs, {
+            tools: {
+              spaceId: owner,
+              send,
+              authorizeRecovered,
+              readCurrentPolicy: async () => null,
+            },
+          })["goal.recover"];
+        const job = goalJobKey({
+          stage: "attempt",
+          workId: `${kind}/${effectId}`,
+          generation: "2",
+        }).payload;
+        const other = host(worker, randomUUID());
+        await other({ ...job, generation: "1" });
+        await expect(other(job)).rejects.toMatchObject({ held: true });
+        expect(authorizeRecovered).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+        await host(api, spaceId)(job);
+        await other(job);
+        expect(send).toHaveBeenCalledTimes(kind === "claim" ? 1 : 0);
+        expect(await inspect.goalAction.findUniqueOrThrow({ where: { effectId } })).toMatchObject({
+          state: kind === "claim" ? "confirmed" : "uncertain",
+        });
+      },
+    );
+
+    it("holds another Space's timer for a host configured to run it", async () => {
+      const { payload, rows } = await fixture();
+      const restricted = assemble(worker, true, jobs, { spaceId: randomUUID() });
+      await expect(restricted["goal.recover"](payload)).rejects.toMatchObject({ held: true });
+      expect(await rows()).toHaveLength(0);
+      await assemble(worker, true)["goal.recover"](payload);
+      expect(await rows()).toHaveLength(1);
+    });
     it("re-reads committed alarms, hands over to the next instant and races a backup safely", async () => {
       const later = await fixture("timer", -5000);
       const first = await fixture("timer", -20000);
@@ -251,7 +334,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       await jobs.cancel(runJobKey(runId));
       await b["goal.recover"]({ ...attempt.payload, generation: "6" });
       expect(await count(runJobKey(runId))).toBe(0);
-      await a["goal.recover"](attempt.payload);
+      await expect(a["goal.recover"](attempt.payload)).rejects.toMatchObject({ held: true });
       expect(await count(runJobKey(runId))).toBe(1);
       expect(await rows()).toEqual(batches);
     });
@@ -376,6 +459,51 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(rows).toHaveLength(1);
       return rows[0]!;
     }
+
+    it.each(["missing", "other Space", "stopping"])(
+      "holds a due legacy attempt when the host cannot claim it (%s)",
+      async (mode) => {
+        const { payload, rows, inspect, spaceId } = await fixture();
+        await assemble(api, true)["goal.recover"](payload);
+        const [batch] = await rows();
+        if (!batch?.runId) throw new Error("An open batch must point to a run");
+        const { runId } = batch;
+        const generation = String(batch.generation);
+        const backup = goalJobKey({ stage: "attempt", workId: runId, generation });
+        await jobs.cancel(runJobKey(runId));
+        await inspect.$transaction((tx) =>
+          createGoalBackups(jobs, () => new Date(0)).dueNowIn(tx, "attempt", runId, generation),
+        );
+        const timing = await backupTime(backup.key);
+        expect(timing.due).toBe(true);
+        const lease = () =>
+          inspect.run.findUniqueOrThrow({
+            where: { id: runId },
+            select: { status: true, leaseOwner: true, leaseFence: true, leaseExpiresAt: true },
+          });
+        const before = await lease();
+        expect(before.status).toBe("queued");
+        const modelRun = vi.fn();
+        const reader = { spaceId, select: vi.fn(async () => null), settle: vi.fn(async () => {}) };
+        const hostReader = mode === "other Space" ? { ...reader, spaceId: randomUUID() } : reader;
+        const held = assemble(
+          worker,
+          true,
+          jobs,
+          { spaceId },
+          mode === "missing" ? undefined : hostReader,
+          modelRun,
+          mode === "stopping" ? AbortSignal.abort() : undefined,
+        );
+        await expect(held["goal.recover"](backup.payload)).rejects.toMatchObject({ held: true });
+        expect(await backupTime(backup.key)).toEqual(timing);
+        expect(await count(runJobKey(runId))).toBe(0);
+        expect(await lease()).toEqual(before);
+        expect(await inspect.attempt.count({ where: { runId } })).toBe(0);
+        expect(reader.select).not.toHaveBeenCalled();
+        expect(modelRun).not.toHaveBeenCalled();
+      },
+    );
 
     it.each(["started", "refused", "throws"] as const)(
       "dispatches a due queued attempt through takeOver (%s)",
@@ -625,9 +753,11 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           expect(published).toEqual([runId]);
           expect(await count(runKey)).toBe(0);
 
-          await second["goal.recover"](backup.payload);
+          await expect(second["goal.recover"](backup.payload)).rejects.toMatchObject({
+            held: true,
+          });
           expect(await count(runKey)).toBe(1);
-          await first["goal.recover"](backup.payload);
+          await expect(first["goal.recover"](backup.payload)).rejects.toMatchObject({ held: true });
           expect(published).toEqual([runId, runId, runId]);
           expect(await count(runKey)).toBe(1);
 

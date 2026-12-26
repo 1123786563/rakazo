@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { deliveryKey } from "@rakazo/core";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import type {
   ActionRef,
@@ -20,6 +21,8 @@ import {
   runAsTenant,
 } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { finalizeRun } from "../threads/events.js";
+import { CheckpointConflictError, checkpointIn } from "./checkpoint.js";
 import {
   DeliveryConflictError,
   DeliveryNotApprovedError,
@@ -35,7 +38,15 @@ const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe :
 const MAX_VERSION = 9223372036854775807n;
 
 type Member = { userId: string; membershipId: string; threadId: string };
-type ActionSetup = { state?: string; grantEpoch?: bigint; expiresAt?: Date };
+type ActionSetup = {
+  attachments?: string[];
+  recipientKey?: string;
+  version?: string;
+  artifactRef?: string;
+  state?: string;
+  grantEpoch?: bigint;
+  expiresAt?: Date;
+};
 type Stored = {
   goalId: string;
   deliveryKey: string;
@@ -109,7 +120,14 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
   const addGoal = async (
     name: string,
-    setup: { owner?: Member; revision?: bigint; generation?: bigint; grantEpoch?: bigint } = {},
+    setup: {
+      owner?: Member;
+      artifactRef?: string;
+      sealed?: boolean;
+      resultVersion?: bigint;
+      generation?: bigint;
+      grantEpoch?: bigint;
+    } = {},
   ) => {
     const owner = setup.owner ?? u1;
     const id = `goal-stage-${name}-${suffix}`;
@@ -126,26 +144,105 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         instructionRef: `instruction-${id}`,
         policyRef: `policy-${id}`,
         generation: setup.generation ?? 1n,
-        revision: setup.revision ?? 1n,
+        revision: 2n,
         grantEpoch: setup.grantEpoch ?? 1n,
       },
     });
+    const versions: bigint[] = [];
+    for (let version = 1n; version <= (setup.resultVersion ?? 1n); version++) {
+      await system.goal.update({ where: { id }, data: { resultVersion: version } });
+      versions.push(version);
+    }
+    if (versions.length && setup.sealed !== false) await seal(id, versions, setup.artifactRef);
     return id;
+  };
+
+  const seal = async (goalId: string, versions: bigint[], artifactRef = "f1") => {
+    const goal = await system.goal.findUniqueOrThrow({ where: { id: goalId } });
+    await system.goalBatch.upsert({
+      where: { goalId_batchId: { goalId, batchId: "publication" } },
+      create: { goalId, batchId: "publication", generation: goal.generation, state: "closed" },
+      update: {},
+    });
+    await system.goalCheckpoint.createMany({
+      data: versions.map((version, index) => ({
+        goalId,
+        batchId: "publication",
+        generation: goal.generation,
+        version: goal.checkpointVersion + BigInt(index + 1),
+        stepKey: `result@${version}`,
+        progress: { artifactRef, digest: sha256(artifactRef) },
+      })),
+    });
+    await system.goal.update({
+      where: { id: goalId },
+      data: { checkpointVersion: { increment: versions.length } },
+    });
   };
 
   const addAction = async (goalId: string, actionId: string, setup: ActionSetup = {}) => {
     const state = setup.state ?? "approved";
-    await system.goalBatch.upsert({
+    const goal = await system.goal.findUniqueOrThrow({ where: { id: goalId } });
+    let batch = await system.goalBatch.findUnique({
       where: { goalId_batchId: { goalId, batchId: "b1" } },
-      create: { goalId, batchId: "b1", runId: null, generation: 1n, state: "closed" },
-      update: {},
+    });
+    if (!batch) {
+      const anchor = { spaceId: space, botId, threadId: goal.threadId!, userId: goal.ownerId };
+      const task = await system.task.create({
+        data: { ...anchor, prompt: "Send result", status: "queued" },
+      });
+      const run = await system.run.create({
+        data: {
+          ...anchor,
+          id: randomUUID(),
+          taskId: task.id,
+          trigger: "goal",
+          status: "completed",
+        },
+      });
+      batch = await system.goalBatch.create({
+        data: { goalId, batchId: "b1", runId: run.id, generation: goal.generation, state: "open" },
+      });
+      const connection = await system.connection.create({
+        data: {
+          spaceId: space,
+          userId: goal.ownerId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Mail",
+          status: "connected",
+        },
+      });
+      await system.goalSource.create({
+        data: { goalId, sourceId: "mail", mode: "append", bindingRef: connection.id },
+      });
+    }
+    const source = await system.goalSource.findUniqueOrThrow({
+      where: { goalId_sourceId: { goalId, sourceId: "mail" } },
+    });
+    const request = {
+      recipientKey: setup.recipientKey ?? goal.ownerId,
+      ...(setup.attachments && { message: { attachments: setup.attachments } }),
+      inputs: [`${setup.artifactRef ?? "f1"}@${setup.version ?? "2"}`],
+      connectionBindings: [{ sourceId: source.sourceId, bindingRef: source.bindingRef }],
+    };
+    const effect = await system.externalEffect.create({
+      data: {
+        spaceId: space,
+        runId: batch.runId!,
+        kind: "send",
+        idempotencyKey: randomUUID(),
+        status: "approved",
+        request,
+      },
     });
     await system.goalAction.create({
       data: {
         goalId,
         actionId,
         batchId: "b1",
-        requestHash: `hash-${actionId}`,
+        effectId: effect.id,
+        requestHash: goalActionRequestDigest(request),
         intentRef: state === "pending" ? `preview-${actionId}` : null,
         grantEpoch: setup.grantEpoch ?? 1n,
         connectionVersion: 1n,
@@ -466,9 +563,223 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
   });
 
+  async function prepareFinish(name: string) {
+    const goalId = await addGoal(name, { resultVersion: 0n });
+    const artifactId = randomUUID();
+    await addAction(goalId, "send-finished", { artifactRef: artifactId, version: "1" });
+    const batch = await system.goalBatch.findFirstOrThrow({ where: { goalId } });
+    const runId = batch.runId!;
+    const run = await system.run.update({
+      where: { id: runId },
+      data: { status: "running", leaseOwner: "runner", leaseFence: 4, leaseExpiresAt: LIVE },
+    });
+    await system.goal.update({ where: { id: goalId }, data: { phase: "running" } });
+    const attempt = await system.attempt.create({ data: { runId, fence: 4, status: "running" } });
+    const file = { name: "result.txt", mimeType: "text/plain", size: 10 };
+    const input = {
+      spaceId: space,
+      threadId: u1.threadId,
+      botId,
+      runId,
+      taskId: run.taskId,
+      attemptId: attempt.id,
+      leaseOwner: "runner",
+      leaseFence: 4,
+      outcome: "completed" as const,
+      blocks: [{ kind: "file" as const, artifactId, ...file }],
+    };
+    const finish = (overrides: Partial<Pick<typeof input, "leaseFence" | "attemptId">> = {}) =>
+      runAsSystem(reason, () => finalizeRun(prisma, { ...input, ...overrides }));
+    const hash = sha256("result");
+    const storeResult = () =>
+      system.artifact.create({
+        data: {
+          id: artifactId,
+          spaceId: space,
+          userId: u1.userId,
+          memberUserId: u1.userId,
+          botId,
+          runId,
+          ...file,
+          hash,
+          storageKey: randomUUID(),
+        },
+      });
+    const goalReceipt = { stepKey: "result@1", artifactRef: artifactId, digest: hash };
+    return { goalId, runId, artifactId, hash, input, finish, storeResult, goalReceipt, batch };
+  }
+
+  it("seals only this run's final private artifact and rolls back both deliveries with the terminal transaction", async () => {
+    const { goalId, runId, artifactId, hash, input, finish, storeResult, goalReceipt } =
+      await prepareFinish("finalize");
+    await expect(finish({ leaseFence: 3 })).resolves.toBe(false);
+    await expect(finish()).rejects.toBeInstanceOf(ResultNotReadyError);
+    await storeResult();
+    await expect(
+      runAsSystem(reason, () =>
+        finalizeRun(prisma, {
+          ...input,
+          goalReceipt: { ...goalReceipt, digest: "stale" },
+        }),
+      ),
+    ).rejects.toBeInstanceOf(CheckpointConflictError);
+    const rollback = new Error("interrupt after closing the batch");
+    await expect(
+      runAsSystem(reason, () =>
+        finalizeRun(prisma, {
+          ...input,
+          goalReceipt,
+          async onGoalClosedIn(tx, closed) {
+            expect(closed).toMatchObject({
+              goalId,
+              state: "closed",
+              resultVersion: 1n,
+              checkpointVersion: 1n,
+            });
+            expect(await tx.goalOutbox.count({ where: { goalId } })).toBe(2);
+            throw rollback;
+          },
+        }),
+      ),
+    ).rejects.toBe(rollback);
+    expect(await stored(goalId)).toEqual([]);
+    expect(await system.goalBatch.findUnique({ where: { runId } })).toMatchObject({
+      state: "open",
+    });
+    await expect(finish({ attemptId: randomUUID() })).rejects.toThrow("Active run attempt");
+    expect(await stored(goalId)).toEqual([]);
+    expect(await goalRow(goalId)).toMatchObject({
+      resultVersion: 0n,
+      checkpointVersion: 0n,
+      phase: "running",
+    });
+    expect(await finish()).toBeTruthy();
+    expect(await finish()).toBe(false);
+    expect(await stored(goalId)).toMatchObject([
+      { channel: "external", actionId: "send-finished", bodyRef: artifactId },
+      { channel: "inbox", actionId: null, bodyRef: artifactId },
+    ]);
+    expect(await system.goalCheckpoint.findMany({ where: { goalId } })).toMatchObject([
+      { stepKey: "result@1", progress: { artifactRef: artifactId, digest: hash } },
+    ]);
+    expect(await system.goalBatch.findUnique({ where: { runId } })).toMatchObject({
+      state: "closed",
+    });
+  });
+
+  it("requires a single approved input across the entire frozen delivery request", async () => {
+    const goalId = await addGoal("extra-input", { resultVersion: 2n });
+    await addAction(goalId, "send-both", { attachments: ["other@1"] });
+    await expect(
+      stage(
+        { goalId, artifactRef: "f1", version: "2" },
+        { recipientKey: u1.userId, channels: ["inbox", "external"] },
+        { actionId: "send-both" },
+      ),
+    ).rejects.toBeInstanceOf(DeliveryNotApprovedError);
+    expect(await stored(goalId)).toEqual([]);
+  });
+
+  it("ignores an approval with extra inputs when sealing a single result", async () => {
+    const { goalId, artifactId, finish, storeResult } = await prepareFinish("ignore-broad");
+    await addAction(goalId, "send-both", {
+      artifactRef: artifactId,
+      version: "1",
+      recipientKey: "room",
+      attachments: ["another@2"],
+    });
+    await storeResult();
+    expect(await finish()).toBeTruthy();
+    expect(await stored(goalId)).toMatchObject([
+      { channel: "external", actionId: "send-finished" },
+      { channel: "inbox", actionId: null },
+    ]);
+  });
+
+  it("stages one send per recipient and never replays it under a different action", async () => {
+    const { goalId, artifactId, finish, storeResult } = await prepareFinish("two-approvals");
+    await addAction(goalId, "second-approval", { artifactRef: artifactId, version: "1" });
+    await storeResult();
+    expect(await finish()).toBeTruthy();
+    const rows = await stored(goalId);
+    expect(rows).toHaveLength(2);
+    const external = rows.find((row) => row.channel === "external")!;
+    expect(external.recipientKey).toBe(u1.userId);
+    const other = external.actionId === "send-finished" ? "second-approval" : "send-finished";
+    // This row shares the delivery key text only. It cannot authorize another recipient.
+    await seed(
+      goalId,
+      {
+        deliveryKey: external.deliveryKey,
+        recipientKey: "other",
+        channel: "external",
+      },
+      { actionId: other },
+    );
+    const result = { goalId, artifactRef: artifactId, version: "1" };
+    const audience = { recipientKey: u1.userId, channels: ["external"] };
+    await expect(stage(result, audience, { actionId: other })).rejects.toBeInstanceOf(
+      DeliveryNotApprovedError,
+    );
+    expect(await stage(result, audience, { actionId: external.actionId! })).toMatchObject([
+      { code: "replayed", actionId: external.actionId, recipientKey: u1.userId },
+    ]);
+  });
+
+  it("reuses the current batch's matching result checkpoint when closing the run", async () => {
+    const { goalId, batch, input, storeResult, goalReceipt } = await prepareFinish("checkpoint");
+    await storeResult();
+    const version = await system.$transaction((tx) =>
+      checkpointIn(
+        tx,
+        { goalId, batchId: batch.batchId, holder: input.leaseOwner },
+        input.leaseFence,
+        0n,
+        goalReceipt,
+      ),
+    );
+    expect(version).toBe(1n);
+    expect(
+      await runAsSystem(reason, () => finalizeRun(prisma, { ...input, goalReceipt })),
+    ).toBeTruthy();
+    expect(await goalRow(goalId)).toMatchObject({
+      phase: "idle",
+      resultVersion: 1n,
+      checkpointVersion: version,
+    });
+    expect(await stored(goalId)).toHaveLength(2);
+    expect(await system.goalCheckpoint.count({ where: { goalId } })).toBe(1);
+  });
+
+  it("replays an approved external row after the real terminal transaction closes the batch", async () => {
+    const { goalId, artifactId, finish, storeResult } = await prepareFinish("replay-closed");
+    await addAction(goalId, "other-send", {
+      artifactRef: artifactId,
+      version: "1",
+      recipientKey: "different",
+    });
+    await storeResult();
+    expect(await finish()).toBeTruthy();
+    const rows = await stored(goalId);
+    const result = { goalId, artifactRef: artifactId, version: "1" };
+    const audience = { recipientKey: u1.userId, channels: ["inbox", "external"] };
+    const action = { actionId: "send-finished" };
+    const replay = await stage(result, audience, action);
+    expect(replay.map(({ code }) => code)).toEqual(["replayed", "replayed"]);
+    await expect(stage(result, audience, { actionId: "other-send" })).rejects.toBeInstanceOf(
+      DeliveryNotApprovedError,
+    );
+    await system.goalSource.update({
+      where: { goalId_sourceId: { goalId, sourceId: "mail" } },
+      data: { epoch: 2n },
+    });
+    await expect(stage(result, audience, action)).rejects.toBeInstanceOf(DeliveryNotApprovedError);
+    expect(await stored(goalId)).toEqual(rows);
+  });
+
   describe("staging a result", () => {
     it("stages the owner's inbox copy and an approved external copy of one result, in channel order", async () => {
-      const goalId = await addGoal("sample", { revision: 2n, generation: 3n, grantEpoch: 2n });
+      const goalId = await addGoal("sample", { resultVersion: 2n, generation: 3n, grantEpoch: 2n });
       await addAction(goalId, "a1", { grantEpoch: 2n });
       const goalBefore = await goalRow(goalId);
       const actionsBefore = await actionRows(goalId);
@@ -562,7 +873,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("replays a committed delivery unchanged and returns the row's current outcome after it moves", async () => {
-      const goalId = await addGoal("replay", { revision: 2n, generation: 2n, grantEpoch: 3n });
+      const goalId = await addGoal("replay", { resultVersion: 2n, generation: 2n, grantEpoch: 3n });
       await addAction(goalId, "a1", { grantEpoch: 3n });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const audience = { recipientKey: u1.userId, channels: ["inbox", "external"] };
@@ -598,11 +909,23 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("replays the carried rows after a goal id rename instead of staging them again", async () => {
-      const goalId = await addGoal("rename", { revision: 2n, generation: 4n, grantEpoch: 2n });
+      const goalId = await addGoal("rename", {
+        sealed: false,
+        resultVersion: 2n,
+        generation: 4n,
+        grantEpoch: 2n,
+      });
       const result = (id: string) => ({ goalId: id, artifactRef: "f1", version: "2" });
       const audience = { recipientKey: u1.userId, channels: ["inbox"] as const };
-      const [first] = await stage(result(goalId), audience);
-      expect(first?.code).toBe("staged");
+      const first = await seed(
+        goalId,
+        {
+          deliveryKey: deliveryKey(goalId, "2", u1.userId, "inbox"),
+          recipientKey: u1.userId,
+          channel: "inbox",
+        },
+        { bodyRef: "f1", payloadHash: sha256(["goal-result", "f1", "2"]) },
+      );
 
       // A13 carries the deliveries with the goal id; their key text still names the old id.
       await system.$executeRawUnsafe(
@@ -631,7 +954,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("tells deliveries apart by their whole destination, not by the key text alone", async () => {
-      const goalId = await addGoal("composite", { revision: 2n });
+      const goalId = await addGoal("composite", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const digest = sha256(["goal-result", "f1", "2"]);
       const key = deliveryKey(goalId, "2", u1.userId, "inbox");
@@ -657,7 +980,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("stages each channel on its own, keeping an existing inbox row as a replay", async () => {
-      const goalId = await addGoal("channels", { revision: 2n });
+      const goalId = await addGoal("channels", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
 
@@ -683,7 +1006,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("stages an inbox-only audience with no action at all, and an external-only audience under its action", async () => {
-      const goalId = await addGoal("single", { revision: 3n });
+      const goalId = await addGoal("single", { resultVersion: 3n });
       const result = (version: string) => ({ goalId, artifactRef: "f1", version });
 
       // No goal_actions row exists yet: the owner's copy needs no approval.
@@ -693,20 +1016,22 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       ]);
 
       await addAction(goalId, "a1");
+      await addAction(goalId, "room", { recipientKey: "c1" });
       const externalOnly = await stage(
         result("2"),
         { recipientKey: "c1", channels: ["external"] },
-        { actionId: "a1" },
+        { actionId: "room" },
       );
       expect(externalOnly.map((row) => [row.channel, row.code, row.actionId])).toEqual([
-        ["external", "staged", "a1"],
+        ["external", "staged", "room"],
       ]);
 
       // The requested order is kept whichever way the channels are listed.
+      await addAction(goalId, "v3", { version: "3" });
       const reversed = await stage(
         result("3"),
         { recipientKey: u1.userId, channels: ["external", "inbox"] },
-        { actionId: "a1" },
+        { actionId: "v3" },
       );
       expect(reversed.map((row) => [row.channel, row.code])).toEqual([
         ["external", "staged"],
@@ -716,16 +1041,18 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("stages another result version and another external recipient under their own keys", async () => {
-      const goalId = await addGoal("separate", { revision: 3n, generation: 4n });
+      const goalId = await addGoal("separate", { resultVersion: 3n, generation: 4n });
       await addAction(goalId, "a1");
       const both = { recipientKey: u1.userId, channels: ["inbox", "external"] };
 
       const v2 = await stage({ goalId, artifactRef: "f1", version: "2" }, both, { actionId: "a1" });
-      const v3 = await stage({ goalId, artifactRef: "f1", version: "3" }, both, { actionId: "a1" });
+      await addAction(goalId, "room", { recipientKey: "c1" });
+      await addAction(goalId, "v3", { version: "3" });
+      const v3 = await stage({ goalId, artifactRef: "f1", version: "3" }, both, { actionId: "v3" });
       const room = await stage(
         { goalId, artifactRef: "f1", version: "2" },
         { recipientKey: "c1", channels: ["external"] },
-        { actionId: "a1" },
+        { actionId: "room" },
       );
       expect(v2.map((row) => row.code)).toEqual(["staged", "staged"]);
       expect(v3.map((row) => row.code)).toEqual(["staged", "staged"]);
@@ -751,7 +1078,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       const again = await stage(
         { goalId, artifactRef: "f1", version: "2" },
         { recipientKey: "c1", channels: ["external"] },
-        { actionId: "a1" },
+        { actionId: "room" },
       );
       expect(again.map((row) => [row.code, row.deliveryKey])).toEqual([["replayed", keys.room]]);
 
@@ -762,10 +1089,10 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("accepts the longest artifact reference and recipient key", async () => {
-      const goalId = await addGoal("bounds", { revision: 2n });
-      await addAction(goalId, "a1");
       const artifact = "a".repeat(512);
       const room = "r".repeat(192);
+      const goalId = await addGoal("bounds", { resultVersion: 2n, artifactRef: artifact });
+      await addAction(goalId, "a1", { recipientKey: room, artifactRef: artifact, version: "1" });
 
       const rows = await stage(
         { goalId, artifactRef: artifact, version: "1" },
@@ -786,10 +1113,10 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("keeps a non-blank action id exactly as named on an external send, read back on a second connection", async () => {
-      const goalId = await addGoal("action-id", { revision: 2n });
+      const goalId = await addGoal("action-id", { resultVersion: 2n });
       // A goal action is named by any non-blank text: padding, punctuation and non-ASCII are legal.
       const actionId = " 动作 act-1.v2:c/d_e ";
-      await addAction(goalId, actionId);
+      await addAction(goalId, actionId, { recipientKey: "c1" });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const room = { recipientKey: "c1", channels: ["external"] };
 
@@ -808,7 +1135,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
   describe("refusals", () => {
     it("refuses an external delivery without an approved action and writes nothing", async () => {
-      const goalId = await addGoal("approval", { revision: 2n });
+      const goalId = await addGoal("approval", { resultVersion: 2n });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const room = { recipientKey: "c1", channels: ["external"] };
 
@@ -851,7 +1178,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(await stored(goalId)).toEqual([]);
 
       // The goal's own action, approved under its epoch with a live deadline, passes.
-      await addAction(goalId, "a-approved");
+      await addAction(goalId, "a-approved", { recipientKey: "c1" });
       const rows = await stage(result, room, { actionId: "a-approved" });
       expect(rows.map((row) => [row.channel, row.code, row.actionId, row.state])).toEqual([
         ["external", "staged", "a-approved", "pending"],
@@ -859,9 +1186,9 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("refuses an approved action granted under another epoch and stages one under the goal's current epoch", async () => {
-      const goalId = await addGoal("epoch", { revision: 2n, grantEpoch: 5n });
-      await addAction(goalId, "a-stale", { grantEpoch: 4n });
-      await addAction(goalId, "a-live", { grantEpoch: 5n });
+      const goalId = await addGoal("epoch", { resultVersion: 2n, grantEpoch: 5n });
+      await addAction(goalId, "a-stale", { recipientKey: "c1", grantEpoch: 4n });
+      await addAction(goalId, "a-live", { recipientKey: "c1", grantEpoch: 5n });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const room = { recipientKey: "c1", channels: ["external"] };
 
@@ -880,9 +1207,9 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("refuses an approved action past its expiry and stages one still live", async () => {
-      const goalId = await addGoal("expiry", { revision: 2n });
-      await addAction(goalId, "a-expired", { expiresAt: PAST });
-      await addAction(goalId, "a-live", { expiresAt: LIVE });
+      const goalId = await addGoal("expiry", { resultVersion: 2n });
+      await addAction(goalId, "a-expired", { recipientKey: "c1", expiresAt: PAST });
+      await addAction(goalId, "a-live", { recipientKey: "c1", expiresAt: LIVE });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const room = { recipientKey: "c1", channels: ["external"] };
 
@@ -901,10 +1228,10 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("refuses an action that belongs to another goal and stages the goal's own", async () => {
-      const goalId = await addGoal("own", { revision: 2n });
-      const other = await addGoal("other", { revision: 2n });
+      const goalId = await addGoal("own", { resultVersion: 2n });
+      const other = await addGoal("other", { resultVersion: 2n });
       await addAction(other, "a-foreign");
-      await addAction(goalId, "a-own");
+      await addAction(goalId, "a-own", { recipientKey: "c1" });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const room = { recipientKey: "c1", channels: ["external"] };
 
@@ -925,7 +1252,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("writes nothing, not even the inbox row, when the external channel is refused", async () => {
-      const goalId = await addGoal("atomic", { revision: 2n });
+      const goalId = await addGoal("atomic", { resultVersion: 2n });
       await addAction(goalId, "a-pending", { state: "pending" });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const both = { recipientKey: u1.userId, channels: ["inbox", "external"] };
@@ -946,8 +1273,48 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(inbox.map((row) => [row.channel, row.code])).toEqual([["inbox", "staged"]]);
     });
 
-    it("refuses a result version the goal has not published yet and stages it once the revision advances", async () => {
-      const goalId = await addGoal("unready", { revision: 1n });
+    it("requires a published version and the exact sealed artifact before either channel can be staged", async () => {
+      const goalId = await addGoal("no-publication", { resultVersion: 0n, sealed: false });
+      await addAction(goalId, "a1");
+      const result = { goalId, artifactRef: "f1", version: "2" };
+      const both = { recipientKey: u1.userId, channels: ["inbox", "external"] };
+      await expect(stage(result, both, { actionId: "a1" })).rejects.toBeInstanceOf(
+        ResultNotReadyError,
+      );
+      await system.goal.update({ where: { id: goalId }, data: { resultVersion: 1n } });
+      await system.goal.update({ where: { id: goalId }, data: { resultVersion: 2n } });
+      await expect(stage(result, both, { actionId: "a1" })).rejects.toBeInstanceOf(
+        ResultNotReadyError,
+      );
+      await seal(goalId, [2n], "other");
+      await expect(stage(result, both, { actionId: "a1" })).rejects.toBeInstanceOf(
+        ResultNotReadyError,
+      );
+      expect(await stored(goalId)).toEqual([]);
+    });
+
+    it("does not reuse external approval after an input, destination or connection version changes", async () => {
+      const goalId = await addGoal("destination", { resultVersion: 3n });
+      await addAction(goalId, "a1");
+      const result = { goalId, artifactRef: "f1", version: "2" };
+      const both = { recipientKey: u1.userId, channels: ["inbox", "external"] };
+      const action = { actionId: "a1" };
+      await expect(
+        stage(result, { recipientKey: "other", channels: ["external"] }, action),
+      ).rejects.toBeInstanceOf(DeliveryNotApprovedError);
+      await expect(stage({ ...result, version: "3" }, both, action)).rejects.toBeInstanceOf(
+        DeliveryNotApprovedError,
+      );
+      await system.goalSource.update({
+        where: { goalId_sourceId: { goalId, sourceId: "mail" } },
+        data: { epoch: 2n },
+      });
+      await expect(stage(result, both, action)).rejects.toBeInstanceOf(DeliveryNotApprovedError);
+      expect(await stored(goalId)).toEqual([]);
+    });
+
+    it("refuses a result version the goal has not published yet and stages it once the result is published", async () => {
+      const goalId = await addGoal("unready", { resultVersion: 1n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
 
@@ -970,26 +1337,26 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(external.code).toBe("result_not_ready");
       expect(await stored(goalId)).toEqual([]);
 
-      // The revision the goal reached so far is deliverable.
+      // The previously published version is still deliverable.
       const published = await stage(
         { goalId, artifactRef: "f1", version: "1" },
         { recipientKey: u1.userId, channels: ["inbox"] },
       );
       expect(published.map((row) => [row.channel, row.code])).toEqual([["inbox", "staged"]]);
-      await system.goal.update({ where: { id: goalId }, data: { revision: 2n } });
+      await seal(goalId, [2n]);
+      await system.goal.update({ where: { id: goalId }, data: { resultVersion: 2n } });
       const ready = await stage(result, { recipientKey: u1.userId, channels: ["inbox"] });
       expect(ready.map((row) => [row.channel, row.code])).toEqual([["inbox", "staged"]]);
     });
 
-    it("accepts the largest signed 64-bit result version when the goal's revision has reached it", async () => {
-      const goalId = await addGoal("max-version", { revision: MAX_VERSION });
-      const rows = await stage(
-        { goalId, artifactRef: "f1", version: MAX_VERSION.toString() },
-        { recipientKey: u1.userId, channels: ["inbox"] },
-      );
-      expect(rows.map((row) => [row.channel, row.code, row.deliveryKey])).toEqual([
-        ["inbox", "staged", deliveryKey(goalId, MAX_VERSION.toString(), u1.userId, "inbox")],
-      ]);
+    it("distinguishes an unpublished signed 64-bit version from an out-of-range argument", async () => {
+      const goalId = await addGoal("max-version");
+      await expect(
+        stage(
+          { goalId, artifactRef: "f1", version: MAX_VERSION.toString() },
+          { recipientKey: u1.userId, channels: ["inbox"] },
+        ),
+      ).rejects.toBeInstanceOf(ResultNotReadyError);
       // One past the signed range is a malformed argument, refused before any SQL.
       const over = await refusedWithoutSql(
         (tx) =>
@@ -1004,7 +1371,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("refuses an inbox delivery to anyone but the goal's owner and writes nothing", async () => {
-      const goalId = await addGoal("owner", { revision: 2n });
+      const goalId = await addGoal("owner", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
 
@@ -1032,7 +1399,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
       // The owner left the Space: the membership row is gone, the goal row stays.
       const leaver = await addMember("leaver");
-      const left = await addGoal("left", { owner: leaver, revision: 2n });
+      const left = await addGoal("left", { owner: leaver, resultVersion: 2n });
       await addAction(left, "a1");
       await system.spaceMember.delete({ where: { id: leaver.membershipId } });
       const leftAttempts: Array<[DeliveryAudience, ActionRef | undefined]> = [
@@ -1051,7 +1418,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
       // The owner's private chat is gone, which cleared the goal's thread binding.
       const unthreaded = await addMember("unthreaded");
-      const chatted = await addGoal("unthreaded", { owner: unthreaded, revision: 2n });
+      const chatted = await addGoal("unthreaded", { owner: unthreaded, resultVersion: 2n });
       await addAction(chatted, "a1");
       await system.thread.delete({ where: { id: unthreaded.threadId } });
       const noChat: Array<[DeliveryAudience, ActionRef | undefined]> = [
@@ -1072,7 +1439,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         data: { spaceId: space, userId: founder.userId, name: "Other bot", color: "red" },
         select: { id: true },
       });
-      const misbound = await addGoal("misbound", { revision: 2n });
+      const misbound = await addGoal("misbound", { resultVersion: 2n });
       await system.goal.update({ where: { id: misbound }, data: { botId: otherBot.id } });
       const wrongBot = await refused(
         (tx) =>
@@ -1111,7 +1478,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("refuses invalid channel requests with InvalidDeliveryError before touching the database", async () => {
-      const goalId = await addGoal("invalid-delivery", { revision: 2n });
+      const goalId = await addGoal("invalid-delivery", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
       const ref = { actionId: "a1" };
@@ -1147,12 +1514,12 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("refuses an approved action named by whitespace before any statement and stages under a real id", async () => {
-      const goalId = await addGoal("blank-action", { revision: 2n });
+      const goalId = await addGoal("blank-action", { resultVersion: 2n });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const room = { recipientKey: "c1", channels: ["external"] };
       // Live approved actions named only by whitespace: the database takes the rows as they are.
       for (const blank of [" \t\n", "\u00a0", "\u3000", " \t\r\n\f\v"]) {
-        await addAction(goalId, blank);
+        await addAction(goalId, blank, { recipientKey: "c1" });
         const error = await refusedWithoutSql(
           (tx) => callRaw(tx, result, room, { actionId: blank }),
           TypeError,
@@ -1162,14 +1529,14 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(await stored(goalId)).toEqual([]);
 
       // The same goal stages once its action is named by real text.
-      await addAction(goalId, "a1");
+      await addAction(goalId, "a1", { recipientKey: "c1" });
       const rows = await stage(result, room, { actionId: "a1" });
       expect(rows.map((row) => [row.code, row.actionId])).toEqual([["staged", "a1"]]);
       expect((await stored(goalId)).map((row) => row.actionId)).toEqual(["a1"]);
     });
 
     it("rejects malformed arguments with TypeError before touching the database", async () => {
-      const goalId = await addGoal("malformed", { revision: 2n });
+      const goalId = await addGoal("malformed", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
       const audience = { recipientKey: u1.userId, channels: ["inbox"] };
@@ -1287,7 +1654,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
       // A broken anchor is judged before the inbox recipient and the result version.
       const leaver = await addMember("order-leaver");
-      const gone = await addGoal("order-anchor", { owner: leaver, revision: 1n });
+      const gone = await addGoal("order-anchor", { owner: leaver, resultVersion: 1n });
       await system.spaceMember.delete({ where: { id: leaver.membershipId } });
       const anchorFirst = await refused(
         (tx) =>
@@ -1301,7 +1668,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(anchorFirst.code).toBe("recipient_not_readable");
 
       // The inbox recipient is judged before the result version.
-      const goalId = await addGoal("order", { revision: 1n });
+      const goalId = await addGoal("order", { resultVersion: 1n });
       await addAction(goalId, "a1");
       const recipientFirst = await refused(
         (tx) =>
@@ -1327,7 +1694,8 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(versionFirst.code).toBe("result_not_ready");
 
       // External approval is judged before a digest conflict on the inbox row.
-      await system.goal.update({ where: { id: goalId }, data: { revision: 2n } });
+      await seal(goalId, [2n]);
+      await system.goal.update({ where: { id: goalId }, data: { resultVersion: 2n } });
       await stage(
         { goalId, artifactRef: "f1", version: "2" },
         { recipientKey: u1.userId, channels: ["inbox"] },
@@ -1350,7 +1718,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
   describe("digest conflicts", () => {
     it("refuses a different digest for a staged key and leaves the staged row unchanged", async () => {
-      const goalId = await addGoal("conflict", { revision: 3n });
+      const goalId = await addGoal("conflict", { resultVersion: 3n });
       await addAction(goalId, "a1");
       const audience = { recipientKey: u1.userId, channels: ["inbox", "external"] };
       const first = await stage({ goalId, artifactRef: "f1", version: "2" }, audience, {
@@ -1392,11 +1760,10 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("writes no row for any channel when one of the requested channels conflicts", async () => {
-      const goalId = await addGoal("conflict-atomic", { revision: 5n });
+      const goalId = await addGoal("conflict-atomic", { resultVersion: 5n });
       await addAction(goalId, "a1");
       const owner = u1.userId;
       const audience = (channels: string[]) => ({ recipientKey: owner, channels });
-      const action = { actionId: "a1" };
       // Each round stages one channel, then asks for both with another body: the staged channel
       // conflicts and the other is new. The conflicting channel is asked for first in one round
       // and last in the other, so a check that writes as it goes is caught either way.
@@ -1407,6 +1774,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         ["inbox staged, conflict asked for last", "inbox", ["external", "inbox"], "4"],
       ];
       for (const [label, stagedChannel, requested, version] of rounds) {
+        const action = { actionId: await addAction(goalId, `version-${version}`, { version }) };
         await stage(
           { goalId, artifactRef: "f1", version },
           audience([stagedChannel]),
@@ -1441,7 +1809,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
       // A stored row matching the digest under a body reference written as something else: a
       // replay, reported with the row's current values.
-      const matching = await addGoal("hash-match", { revision: 2n });
+      const matching = await addGoal("hash-match", { resultVersion: 2n });
       const matchingKey = deliveryKey(matching, "2", u1.userId, "inbox");
       const seeded = await seed(
         matching,
@@ -1461,7 +1829,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       expect(await stored(matching)).toEqual([seeded]);
 
       // A stored row naming the same body reference under another digest: a conflict.
-      const conflicting = await addGoal("hash-conflict", { revision: 2n });
+      const conflicting = await addGoal("hash-conflict", { resultVersion: 2n });
       const conflictingKey = deliveryKey(conflicting, "2", u1.userId, "inbox");
       const seededConflict = await seed(
         conflicting,
@@ -1485,7 +1853,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
   describe("transactions and row security", () => {
     it("keeps staged rows invisible before commit, writes nothing on rollback, and stages on a later commit", async () => {
-      const goalId = await addGoal("rollback", { revision: 2n });
+      const goalId = await addGoal("rollback", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
       const audience = { recipientKey: u1.userId, channels: ["inbox", "external"] };
@@ -1516,7 +1884,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("runs in a plain or tenant-opened transaction and leaves the connection's context as it was", async () => {
-      const goalId = await addGoal("context", { revision: 2n });
+      const goalId = await addGoal("context", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const audience = { recipientKey: u1.userId, channels: ["inbox", "external"] };
 
@@ -1531,6 +1899,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
       // A transaction a tenant opened: the step runs as system and hands the session back as it
       // found it.
+      await addAction(goalId, "v1", { version: "1" });
       const owned = await runAsTenant({ spaceId: space, userId: u1.userId }, () =>
         prisma.$transaction(async (tx) => {
           const before = await tx.$queryRaw<Array<{ bypass: string | null }>>`
@@ -1539,7 +1908,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
             tx,
             { goalId, artifactRef: "f1", version: "1" },
             audience,
-            { actionId: "a1" },
+            { actionId: "v1" },
           );
           const after = await tx.$queryRaw<Array<{ bypass: string | null }>>`
             SELECT current_setting('app.rls_bypass', true) AS bypass`;
@@ -1553,7 +1922,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("touches the caller's transaction on a valid call, so the no-SQL refusals mean something", async () => {
-      const goalId = await addGoal("guard-control", { revision: 2n });
+      const goalId = await addGoal("guard-control", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const touched = await prisma.$transaction(async (tx) => {
         const watched = guarded(tx);
@@ -1572,7 +1941,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("lets the owner's tenant read the staged deliveries and hides them without a context", async () => {
-      const goalId = await addGoal("rls", { revision: 2n });
+      const goalId = await addGoal("rls", { resultVersion: 2n });
       await addAction(goalId, "a1");
       await stage(
         { goalId, artifactRef: "f1", version: "2" },
@@ -1604,7 +1973,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
 
   describe("concurrency", () => {
     it("replays when a second connection stages the same result while the first holds it uncommitted", async () => {
-      const goalId = await addGoal("race-same", { revision: 2n });
+      const goalId = await addGoal("race-same", { resultVersion: 2n });
       await addAction(goalId, "a1");
       const result = { goalId, artifactRef: "f1", version: "2" };
       const audience = { recipientKey: u1.userId, channels: ["inbox", "external"] };
@@ -1644,7 +2013,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     });
 
     it("makes another result's staging wait on the goal row, then stage its own row", async () => {
-      const goalId = await addGoal("race-other", { revision: 3n });
+      const goalId = await addGoal("race-other", { resultVersion: 3n });
       await addAction(goalId, "a1");
       const audience = { recipientKey: u1.userId, channels: ["inbox"] };
 
@@ -1693,15 +2062,15 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     it.each(["withdrawn", "expired"])(
       "refuses an approval that was %s while waiting for the action lock",
       async (change) => {
-        const goalId = await addGoal(`race-action-${change}`, { revision: 2n });
+        const goalId = await addGoal(`race-action-${change}`, { resultVersion: 2n });
         const expiring = change === "expired";
         if (expiring) {
           const [deadline] = await system.$queryRaw<[{ expiresAt: Date }]>`
             SELECT clock_timestamp() + interval '2 seconds' AS "expiresAt"
           `;
-          await addAction(goalId, "a1", deadline);
+          await addAction(goalId, "a1", { ...deadline, recipientKey: "c1" });
         } else {
-          await addAction(goalId, "a1");
+          await addAction(goalId, "a1", { recipientKey: "c1" });
         }
         const result = { goalId, artifactRef: "f1", version: "2" };
         const holder = await barrierClient("the action row");
@@ -1756,8 +2125,8 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       },
     );
 
-    it("re-reads the goal under its row lock and refuses when the revision dropped while waiting", async () => {
-      const goalId = await addGoal("race-revision", { revision: 2n });
+    it("re-reads the goal under its row lock and refuses when the publication rolls back while waiting", async () => {
+      const goalId = await addGoal("race-resultVersion", { resultVersion: 1n });
       const result = { goalId, artifactRef: "f1", version: "2" };
       const audience = { recipientKey: u1.userId, channels: ["inbox"] };
       const holder = await barrierClient("the goal row");
@@ -1766,7 +2135,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
         await holder.query("BEGIN");
         open = true;
         const { rows } = await holder.query<{ pid: number }>(
-          `UPDATE "goals" SET "revision" = 1 WHERE "id" = $1 RETURNING pg_backend_pid() AS pid`,
+          `UPDATE "goals" SET "resultVersion" = 2 WHERE "id" = $1 RETURNING pg_backend_pid() AS pid`,
           [goalId],
         );
         const holderPid = rows[0]!.pid;
@@ -1774,7 +2143,7 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
           prisma.$transaction((tx) => stageDeliveryIn(tx, result, audience), TX),
         );
         await waitForBlockedOn(holderPid, "the delivery to read the goal");
-        await holder.query("COMMIT");
+        await holder.query("ROLLBACK");
         open = false;
         const error = await staging.then(
           () => undefined,
@@ -1789,8 +2158,8 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
       }
       expect(await stored(goalId)).toEqual([]);
 
-      // With the revision put back, the same call stages its row.
-      await system.goal.update({ where: { id: goalId }, data: { revision: 2n } });
+      await seal(goalId, [2n]);
+      await system.goal.update({ where: { id: goalId }, data: { resultVersion: 2n } });
       const rows = await stage(result, audience);
       expect(rows.map((row) => [row.channel, row.code])).toEqual([["inbox", "staged"]]);
     });

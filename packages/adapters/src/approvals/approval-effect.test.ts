@@ -423,6 +423,17 @@ describe("resolveDuplicateActionGate", () => {
     });
   });
 
+  it("routes goal evidence at the effect gate without treating it as an ordinary tool", () => {
+    const action = confirmed("receipt1");
+    expect(resolveDuplicateEffectGate(action, binding)).toEqual({
+      action: "reuse",
+      receipt: "receipt1",
+    });
+    expect(resolveDuplicateEffectGate(action, { ...binding, notStarted: true })).toEqual(
+      review("receipt_conflict"),
+    );
+  });
+
   it("reuses the recorded receipt verbatim, even with surrounding spaces", () => {
     const action = confirmed(" original ");
     expect(resolveDuplicateActionGate(action, binding)).toEqual({

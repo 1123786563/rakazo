@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { deliveryKey } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "../database/client.js";
@@ -312,6 +313,32 @@ describePostgres("readGoal (PostgreSQL)", () => {
       await prisma.$disconnect();
       await db.pool.end();
     }
+  });
+
+  it("shows only the owner's current result delivery without exposing its references", async () => {
+    const goalId = await addGoal(ada);
+    await system.goal.update({ where: { id: goalId }, data: { resultVersion: 1n } });
+    await system.goalOutbox.create({
+      data: {
+        goalId,
+        recipientKey: ada.userId,
+        channel: "inbox",
+        generation: 1n,
+        grantEpoch: 1n,
+        deliveryKey: deliveryKey(goalId, "1", ada.userId, "inbox"),
+        payloadHash: "private-hash",
+        bodyRef: "private-artifact",
+        state: "pending",
+        notBefore: new Date(0),
+      },
+    });
+    const view = snapshotOf(await readAs(prisma, sessionOf(ada), goalId));
+    expect(view.delivery).toBe("pending");
+    expect(
+      JSON.stringify(view, (_, value) => (typeof value === "bigint" ? String(value) : value)),
+    ).not.toContain("private-");
+    await system.goal.update({ where: { id: goalId }, data: { resultVersion: 2n } });
+    expect(snapshotOf(await readAs(prisma, sessionOf(ada), goalId)).delivery).toBeUndefined();
   });
 
   it("returns the current snapshot when the owner's known revision is behind", async () => {

@@ -203,8 +203,10 @@ export async function goalClaimRefusal(
   run: GoalRunRef,
 ): Promise<GoalClaimRefusal | undefined> {
   const trial = enabledGoalTrial(deps.goalTrial);
-  if (!trial) return "trial";
-  if (trial.spaceId !== run.spaceId) return "space";
+  // A configured but incompatible trial must never fall back to the private quote reader.
+  const reader = deps.goalTrial === undefined ? deps.readOnlyGoal : undefined;
+  if (!trial && !reader) return "trial";
+  if ((trial ?? reader)?.spaceId !== run.spaceId) return "space";
   if (run.batch?.goal.policyRef !== "read") return "policy";
   const identity = goalIdentityOf(deps.goalClaim, run.id);
   if (identity) {
@@ -217,7 +219,7 @@ export async function goalClaimRefusal(
       return "batch";
   }
   // A trial that stopped producing still hands its started work to a new attempt or a backup.
-  if (trial.producersEnabled === false && run.leaseFence === 0) return "producer";
+  if (trial?.producersEnabled === false && run.leaseFence === 0) return "producer";
   if (
     !(await runAsSystem("check a goal run can be read", () => readableGoalBatch(deps.prisma, run)))
   )

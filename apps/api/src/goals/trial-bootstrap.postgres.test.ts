@@ -49,7 +49,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal trial bootstrap
   });
 
   const current = { supported: [1] };
-  const trial = { spaceId: trialSpace, required: 1, producers: [current], consumers: [current] };
+  const trial = {
+    spaceId: trialSpace,
+    required: 1,
+    producers: [current],
+    consumers: { api: [current], worker: [current] },
+  };
 
   function client(goalTrial?: RouterDeps["goalTrial"], who: typeof first | null = first) {
     const router = createRouter({
@@ -86,7 +91,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal trial bootstrap
 
   it("closes for missing configuration and an incompatible process", async () => {
     expect((await client().bootstrap({})).goalsEnabled).toBe(false);
-    const oldConsumer = { ...trial, consumers: [{ supported: [0] }] };
+    const missingWorker = { ...trial, consumers: { api: [current, current], worker: [] } };
+    expect((await client(missingWorker).bootstrap({})).goalsEnabled).toBe(false);
+    const oldConsumer = { ...trial, consumers: { api: [current], worker: [{ supported: [0] }] } };
     expect((await client(oldConsumer).bootstrap({})).goalsEnabled).toBe(false);
 
     const { goalsEnabled: _goalsEnabled, ...legacy } = await client(trial).bootstrap({});

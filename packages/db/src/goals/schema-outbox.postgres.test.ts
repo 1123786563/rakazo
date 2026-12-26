@@ -790,6 +790,11 @@ describePostgres("goal outbox (PostgreSQL)", () => {
       ORDER BY tgname`;
     expect(triggers).toEqual([
       {
+        tgname: "goal_delivery_change",
+        definition:
+          "CREATE TRIGGER goal_delivery_change AFTER INSERT OR DELETE OR UPDATE OF state ON public.goal_outbox FOR EACH ROW EXECUTE FUNCTION notify_goal_member()",
+      },
+      {
         tgname: "goal_outbox_binding_is_frozen",
         definition:
           "CREATE TRIGGER goal_outbox_binding_is_frozen BEFORE UPDATE ON public.goal_outbox FOR EACH ROW EXECUTE FUNCTION goal_outbox_binding_is_frozen()",

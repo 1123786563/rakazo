@@ -166,6 +166,30 @@ function sameDevices(one: readonly string[], other: readonly string[]): boolean 
   return true;
 }
 
+/** The same frozen authority must hold at claim and again at the dispatch commitment. */
+export function dispatchPolicyRefusal(
+  request: Record<string, unknown>,
+  action: Pick<ActionRow, "grantEpoch" | "connectionVersion">,
+  policy: DispatchPolicy,
+): DispatchRefusalReason | null {
+  const frozen = frozenBindingOf(request);
+  if (!frozen) return "request_changed";
+  if (
+    policy.grantEpoch !== action.grantEpoch ||
+    policy.connectionVersion !== action.connectionVersion
+  )
+    return "authorization_changed";
+  if (frozen.recipient !== policy.recipient) return "destination_changed";
+  if (frozen.attachment !== policy.attachment) return "attachment_changed";
+  if (!sameDevices(frozen.devices, policy.devices)) return "device_changed";
+  if (frozen.quoteMicros !== policy.quoteMicros) return "quote_changed";
+  if (policy.remainingMicros < frozen.quoteMicros) return "budget_exhausted";
+  const { payment } = policy;
+  if (frozen.quoteMicros > 0n ? !payment : payment !== undefined) return "quote_changed";
+  if (payment && !Number.isFinite(payment.expiresAt.getTime())) return "quote_changed";
+  return null;
+}
+
 function cardAnswersEffect(blocks: unknown, effectId: string): boolean {
   if (!Array.isArray(blocks)) return false;
   return blocks.some((block: unknown) => {
@@ -356,15 +380,8 @@ export async function claimActionIn(
 
     const currentPolicy = await readCurrentPolicy(tx);
     if (!currentPolicy) return refused("authorization_changed");
-    if (currentPolicy.grantEpoch !== action.grantEpoch) return refused("authorization_changed");
-    if (currentPolicy.connectionVersion !== action.connectionVersion) {
-      return refused("authorization_changed");
-    }
-    if (frozen.recipient !== currentPolicy.recipient) return refused("destination_changed");
-    if (frozen.attachment !== currentPolicy.attachment) return refused("attachment_changed");
-    if (!sameDevices(frozen.devices, currentPolicy.devices)) return refused("device_changed");
-    if (frozen.quoteMicros !== currentPolicy.quoteMicros) return refused("quote_changed");
-    if (currentPolicy.remainingMicros < frozen.quoteMicros) return refused("budget_exhausted");
+    const reason = dispatchPolicyRefusal(request.data, action, currentPolicy);
+    if (reason) return refused(reason);
 
     const { protection } = currentPolicy;
     if (
@@ -375,11 +392,9 @@ export async function claimActionIn(
       return refused("authorization_changed");
 
     const payment = currentPolicy.payment;
-    if (frozen.quoteMicros > 0n ? !payment : payment !== undefined) return refused("quote_changed");
     let expiresAt = action.expiresAt;
     if (payment) {
       const quoteDeadline = payment.expiresAt.getTime();
-      if (!Number.isFinite(quoteDeadline)) return refused("quote_changed");
       expiresAt = new Date(Math.min(quoteDeadline, expiresAt.getTime()));
       const recorded = await recordGoalActionPaymentIn(
         tx,

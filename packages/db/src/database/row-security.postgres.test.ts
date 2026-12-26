@@ -1262,10 +1262,12 @@ describePostgres("row-level security (PostgreSQL)", () => {
     GoalInboxQuoteSnapshot: "goal_inbox_quote_snapshots",
     GoalCheckpoint: "goal_checkpoints",
     GoalPrivateDraft: "goal_private_drafts",
+    GoalDraftPermit: "goal_draft_permits",
     GoalAction: "goal_actions",
     GoalBudgetWindow: "goal_budget_windows",
     GoalReservation: "goal_reservations",
     GoalOutbox: "goal_outbox",
+    GoalDeliveryAttemptBinding: "goal_delivery_attempt_bindings",
     GoalJournal: "goal_journal",
   } as const;
   const tables = Object.values(family);
@@ -1280,16 +1282,28 @@ describePostgres("row-level security (PostgreSQL)", () => {
       SELECT t.tablename::text AS t, t.rowsecurity AS enabled,
         ARRAY(SELECT p.policyname::text || '/' || p.cmd || '/' || p.permissive
               FROM pg_policies p WHERE p.schemaname = t.schemaname
-                AND p.tablename = t.tablename AND p.cmd IN ('SELECT','ALL')) AS policies
+                AND p.tablename = t.tablename
+                AND (t.tablename = 'goal_draft_permits' OR p.cmd IN ('SELECT','ALL'))) AS policies
       FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename ~ '^goal(s$|_)'`);
-    expect(new Set(tables).size).toBe(13);
+    expect(new Set(tables).size).toBe(15);
     for (const [name, t] of Object.entries(family)) {
       expect(models[name]?.dbName, `${t} ${name} client`).toBe(t);
       expect(ROW_SECURITY_MODELS.has(name), `${t} ${name} registry`).toBe(true);
       const row = rows.find((r) => r.t === t);
       expect(row?.enabled, `${t} RLS`).toBe(true);
-      if (t === "goal_private_drafts") {
-        expect(row?.policies).toEqual(["goal_private_drafts_system/ALL/PERMISSIVE"]);
+      if (t === family.GoalDraftPermit) {
+        expect(row?.policies).toEqual(["goal_draft_permits_system_read/SELECT/PERMISSIVE"]);
+        const grants = await app.pool.query(`
+          SELECT privilege FROM unnest(ARRAY[
+            'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+          ]) AS p(privilege)
+          WHERE has_table_privilege(current_user, 'goal_draft_permits', privilege)
+        `);
+        expect(grants.rows).toEqual([{ privilege: "SELECT" }]);
+        continue;
+      }
+      if (t === family.GoalPrivateDraft || t === family.GoalDeliveryAttemptBinding) {
+        expect(row?.policies).toEqual([`${t}_system/ALL/PERMISSIVE`]);
         continue;
       }
       const expected =
@@ -1452,6 +1466,21 @@ describePostgres("row-level security (PostgreSQL)", () => {
             state: "pending",
           },
         });
+        const outbound = await tx.messagingOutbound.create({
+          data: { idempotencyKey: goalId, kind: "dm", body: "fixture" },
+        });
+        await tx.goalDeliveryAttemptBinding.create({
+          data: {
+            channelRowId: outbound.id,
+            goalId,
+            deliveryKey: "result",
+            recipientKey: userId,
+            channel: "external",
+            generation: 1n,
+            grantEpoch: 1n,
+            outboxSequence: 1n,
+          },
+        });
         await tx.goalPrivateDraft.create({
           data: {
             goalId,
@@ -1469,6 +1498,13 @@ describePostgres("row-level security (PostgreSQL)", () => {
       await seed.pool.end();
     });
 
+    // The runtime can read permits only as system. Provision through the migration role.
+    await writer.$executeRaw`
+      INSERT INTO goal_draft_permits
+        (space_id, member_id, thread_id, bot_id, sources, currency, cap_micros, expires_at, version)
+      VALUES (${spaceId}, ${membershipId}, ${threadId}, ${botId}, ARRAY[${sourceId}]::text[],
+              'USD', 0, ${endsAt}, 1)
+    `;
     const login = await describeRowSecurity(db);
     expect(login.enforced).toBe(true);
     const matrix = async (actor: string, reader?: { spaceId: string; userId: string }) => {
@@ -1496,6 +1532,14 @@ describePostgres("row-level security (PostgreSQL)", () => {
           });
           expect(rows[0].pid).not.toBe(pid);
           for (const t of tables) {
+            if (t === family.GoalDraftPermit) {
+              const permits = await c.query(
+                "SELECT 1 FROM goal_draft_permits WHERE member_id = $1",
+                [membershipId],
+              );
+              expect(permits.rows, `${t} actor=${actor}`).toEqual([]);
+              continue;
+            }
             const key = t === "goals" ? "id" : "goalId";
             const result = await c.query(
               `SELECT "${key}" AS id FROM public."${t}" WHERE "${key}" = $1`,
@@ -1504,7 +1548,8 @@ describePostgres("row-level security (PostgreSQL)", () => {
             expect(result.rows, `${t} actor=${actor} role=${login.role}`).toEqual(
               actor === "owner" &&
                 t !== family.GoalInboxQuoteSnapshot &&
-                t !== family.GoalPrivateDraft
+                t !== family.GoalPrivateDraft &&
+                t !== family.GoalDeliveryAttemptBinding
                 ? [{ id: goalId }]
                 : [],
             );
@@ -1563,6 +1608,15 @@ describePostgres("row-level security (PostgreSQL)", () => {
       ).toEqual({ goalId, seq: 1n, quoteSnapshotCiphertext });
 
       for (const t of tables) {
+        if (t === family.GoalDraftPermit) {
+          expect(
+            await db.goalDraftPermit.findMany({
+              where: { spaceId, memberId: membershipId },
+              select: { memberId: true },
+            }),
+          ).toEqual([{ memberId: membershipId }]);
+          continue;
+        }
         const key = t === "goals" ? "id" : "goalId";
         const result = await owner.pool.query(
           `SELECT "${key}" AS id FROM public."${t}" WHERE "${key}" = $1`,

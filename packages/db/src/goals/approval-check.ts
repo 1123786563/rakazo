@@ -226,6 +226,15 @@ function requestInputs(content: unknown): Set<string> | undefined {
   return revisions;
 }
 
+/** A single-result send must cover exactly that revision, including nested attachments. */
+export function hasOnlyDeliveryInput(request: unknown, revision: string): boolean {
+  if (typeof request !== "object" || request === null || !("inputs" in request)) return false;
+  const { inputs } = request;
+  if (!Array.isArray(inputs) || inputs.length !== 1 || inputs[0] !== revision) return false;
+  const frozen = requestInputs(request);
+  return frozen?.size === 1 && frozen.has(revision);
+}
+
 // Whether the frozen content still hashes to the recorded digest and, once an effect carries it,
 // holds exactly the claimed input revisions: each claimed revision is one the request names, and
 // its input fields name no other. A claim of only the revisions the request happens to carry is
@@ -329,16 +338,33 @@ type ClaimedGoalEffectBinding = GoalEffectBinding & {
   readonly botId: string;
 };
 
+const APPROVED = Prisma.sql`a."state" = 'approved' AND e."status" = 'approved'`;
+
 /** Recheck after the caller locks the authorized goal, original batch, action and effect.
  * The caller checks the database clock after the source and connection locks. */
 export function approvedGoalBindingsHoldIn(
   tx: Prisma.TransactionClient,
   binding: GoalEffectBinding,
 ): Promise<boolean> {
+  return goalEffectBindingsHoldIn(tx, binding, APPROVED);
+}
+
+/** A committed delivery can be read back after the finalizer closes its batch. Only its
+ * original action and grant may do so. A new delivery still needs an open batch. */
+export function approvedDeliveryBindingsHoldIn(
+  tx: Prisma.TransactionClient,
+  binding: GoalEffectBinding,
+  stored: { actionId: string | null; generation: bigint; grantEpoch: bigint } | undefined,
+): Promise<boolean> {
+  if (!stored) return approvedGoalBindingsHoldIn(tx, binding);
+  // The caller locked this exact recipient, channel and digest. A key alone is not unique.
+  if (stored.actionId !== binding.actionId) return Promise.resolve(false);
   return goalEffectBindingsHoldIn(
     tx,
     binding,
-    Prisma.sql`a."state" = 'approved' AND e."status" = 'approved'`,
+    APPROVED,
+    Prisma.sql`b."state" IN ('open', 'closed')
+      AND g."generation" = ${stored.generation} AND g."grantEpoch" = ${stored.grantEpoch}`,
   );
 }
 
@@ -374,6 +400,7 @@ async function goalEffectBindingsHoldIn(
   tx: Prisma.TransactionClient,
   binding: GoalEffectBinding,
   state: Prisma.Sql,
+  batch = Prisma.sql`b."state" = 'open'`,
 ): Promise<boolean> {
   const { goalId, batchId, runId, actionId, effectId, spaceId, userId } = binding;
   const [frozen] = await tx.$queryRaw<
@@ -386,7 +413,7 @@ async function goalEffectBindingsHoldIn(
     JOIN "runs" r ON r."id" = b."runId"
     JOIN "external_effects" e ON e."id" = a."effectId" AND e."runId" = r."id"
     WHERE g."id" = ${goalId} AND g."spaceId" = ${spaceId} AND g."ownerId" = ${userId}
-      AND b."batchId" = ${batchId} AND b."state" = 'open' AND b."generation" = g."generation"
+      AND b."batchId" = ${batchId} AND b."generation" = g."generation" AND ${batch}
       AND r."id" = ${runId} AND r."spaceId" = g."spaceId" AND r."userId" = g."ownerId"
       AND r."threadId" = g."threadId" AND r."botId" = g."botId"
       AND a."actionId" = ${actionId} AND a."grantEpoch" = g."grantEpoch"

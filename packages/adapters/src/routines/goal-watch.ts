@@ -141,7 +141,7 @@ export async function isGoalWatch(prisma: PrismaClient, routineId: string): Prom
   return prisma.$transaction((tx) =>
     runAsSystemInTransaction(tx, "check whether a routine feeds a goal", async () => {
       const [binding] = await tx.$queryRaw<Array<{ bound: boolean }>>`
-        SELECT EXISTS (SELECT 1 FROM "goal_sources" WHERE "routineId" = ${routineId}) AS bound
+        SELECT EXISTS (SELECT 1 FROM "goal_sources" WHERE "routineId" = ${routineId} AND "enabled") AS bound
       `;
       return binding?.bound === true;
     }),

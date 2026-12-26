@@ -1,8 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import { useLatestGate } from "@rakazo/chat-ui/hooks";
 import type { GoalView } from "@rakazo/contracts";
 import type { ClientScope, PendingClientCommand } from "@rakazo/core";
-import { useRef, useState, useSyncExternalStore } from "react";
-import { Alert, Modal, Platform, View } from "react-native";
+import { goalDetailLines } from "@rakazo/i18n/goal-detail";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Alert, Modal, Platform, ScrollView, View } from "react-native";
 import { SheetBar, SheetBarClose } from "../../components/native/sheet-bar";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import {
@@ -13,6 +15,7 @@ import {
   selectedSpaceId,
   subscribeSpaceSelection,
 } from "../api/api";
+import { useGoalSignals } from "../api/roster-signals";
 import { currentSessionAccountGeneration, subscribeSessionGeneration } from "../api/session";
 import { useSheetPadding } from "../layout/side-insets";
 import { showIOSActionSheet } from "../native/ios-action-sheet";
@@ -124,8 +127,6 @@ export function GoalList({ nativeNavigation, authorizedItems }: GoalListProps) {
 /** The Activity entry owns both the authorized projection and its native detail sheet. */
 export function GoalActivity({ enabled }: { enabled: boolean }) {
   const { t } = useLingui();
-  const tokens = useMobileTokens();
-  const sheetPadding = useSheetPadding();
   const account = useSyncExternalStore(subscribeSessionGeneration, currentSessionAccountGeneration);
   const space = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
   const foreground = useAppForeground();
@@ -137,7 +138,7 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     setProjection(null);
     select(null);
   }
-  const readVersion = useRef(0);
+  const reads = useLatestGate();
   function holdsScope([server, login, readSpace]: ClientScope) {
     return (
       currentForeground() &&
@@ -148,8 +149,8 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
   }
   async function read(scope: ClientScope, signal: AbortSignal) {
     const [server, login, readSpace] = scope;
-    const version = ++readVersion.current;
-    const isCurrent = () => version === readVersion.current && !signal.aborted && holdsScope(scope);
+    const latest = reads.begin();
+    const isCurrent = () => latest() && !signal.aborted && holdsScope(scope);
     try {
       const items: GoalView[] = [];
       let after: string | undefined;
@@ -180,7 +181,7 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
   useMobileGoalSync({
     enabled,
     clear: () => {
-      readVersion.current++;
+      reads.invalidate();
       pending.current = null;
       setProjection(null);
       select(null);
@@ -195,10 +196,11 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     projection.space === space
       ? projection
       : null;
-  const selectedGoal =
+  const summary =
     selection && selection.space === authorizedItems?.space
       ? authorizedItems.items.find((goal) => goal.id === selection.goalId)
       : undefined;
+  const selectedGoal = useGoalDetail(summary?.id, summary);
   const current = useRef({ goal: selectedGoal, account });
   current.current = { goal: selectedGoal, account };
   async function openControls() {
@@ -320,40 +322,109 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
   return (
     <>
       <GoalList authorizedItems={authorizedItems} nativeNavigation={{ openGoal: select }} />
-      {selectedGoal && (
-        <Modal
-          visible
-          allowSwipeDismissal
-          animationType="slide"
-          presentationStyle="pageSheet"
-          onRequestClose={close}
-        >
-          <View
-            accessibilityViewIsModal
-            style={[{ flex: 1, backgroundColor: tokens.background }, sheetPadding]}
-          >
-            <SheetBar leading={<SheetBarClose label={t`Done`} onPress={close} />} />
-            <View style={{ paddingHorizontal: 16 }}>
-              <SettingsGroup>
-                <SettingsRow title={selectedGoal.title} />
-                {selectedGoal.allowedCommands.some(
-                  (op) => op === "pause" || op === "resume" || op === "stop",
-                ) && (
-                  <SettingsRow
-                    title={t`Actions`}
-                    chevron="down"
-                    disabled={controlling}
-                    onPress={() => void openControls()}
-                  />
-                )}
-                {selectedGoal.latestResult && (
-                  <SettingsRow title={selectedGoal.latestResult.title} />
-                )}
-              </SettingsGroup>
-            </View>
-          </View>
-        </Modal>
+      {selectedGoal !== undefined && (
+        <GoalSheet
+          goal={selectedGoal}
+          close={close}
+          onActions={openControls}
+          controlling={controlling}
+        />
       )}
     </>
   );
+}
+
+function GoalSheet({
+  goal,
+  close,
+  onActions,
+  controlling,
+}: {
+  goal: GoalView | null;
+  close: () => void;
+  onActions?: () => Promise<void>;
+  controlling?: boolean;
+}) {
+  const { t } = useLingui();
+  const tokens = useMobileTokens();
+  const sheetPadding = useSheetPadding();
+  return (
+    <Modal
+      visible
+      allowSwipeDismissal
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={close}
+    >
+      <View
+        accessibilityViewIsModal
+        style={[{ flex: 1, backgroundColor: tokens.background }, sheetPadding]}
+      >
+        <SheetBar leading={<SheetBarClose label={t`Done`} onPress={close} />} />
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16 }}>
+          <SettingsGroup>
+            <SettingsRow title={goal?.title ?? t`This goal isn't available.`} />
+            {onActions &&
+              goal?.allowedCommands.some(
+                (op) => op === "pause" || op === "resume" || op === "stop",
+              ) && (
+                <SettingsRow
+                  title={t`Actions`}
+                  chevron="down"
+                  disabled={controlling}
+                  onPress={() => void onActions()}
+                />
+              )}
+            {goal && goalDetailLines(goal).map((line) => <SettingsRow key={line} title={line} />)}
+          </SettingsGroup>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+export function AuthorizedGoalSheet({
+  goalId,
+  spaceId,
+  close,
+}: {
+  goalId: string;
+  spaceId: string;
+  close: () => void;
+}) {
+  const account = useSyncExternalStore(subscribeSessionGeneration, currentSessionAccountGeneration);
+  const space = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
+  const foreground = useAppForeground();
+  const [opened] = useState(() => ({ account, server: currentApiBase() }));
+  const current =
+    opened.account === account && opened.server === currentApiBase() && space === spaceId;
+  const [revision, refresh] = useState(0);
+  useGoalSignals(() => refresh((value) => value + 1), current && foreground);
+
+  const goal = useGoalDetail(current && foreground ? goalId : undefined, revision);
+  if (goal === undefined) return null;
+  return <GoalSheet goal={goal} close={close} />;
+}
+
+// Activity refreshes its summary on every goal signal. Notifications receive the signal directly.
+// Only the detail read can grant commands or show delivery information.
+function useGoalDetail(goalId: string | undefined, refresh: GoalView | number | undefined) {
+  const [detail, setDetail] = useState<{ id: string; goal: GoalView | null }>();
+  useEffect(() => {
+    if (!goalId) {
+      setDetail(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const signal = controller.signal;
+    function accept(goal: GoalView | null) {
+      if (!signal.aborted && goalId) setDetail({ id: goalId, goal });
+    }
+    void rpc("goals/get", { goalId }, { signal, skipSpaceAuthRecovery: true }).then(
+      (view) => accept("id" in view && view.id === goalId ? view : null),
+      () => accept(null),
+    );
+    return () => controller.abort();
+  }, [goalId, refresh]);
+  return goalId && detail?.id === goalId ? detail.goal : undefined;
 }

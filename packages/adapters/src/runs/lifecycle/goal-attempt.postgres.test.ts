@@ -209,9 +209,7 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
       { id: claim?.attempt.id, fence: 5, status: "running", finishedAt: null },
     ]);
 
-    // Three late completions of the old attempt: under its old lease; under the new lease with
-    // the old owner's name only; under the new lease with the old attempt, which fails after
-    // the Run update and rolls it back.
+    // A late completion cannot replace the current lease or finish a different attempt.
     // The Run still owns its open goal batch, so a completion carries its step's receipt: the
     // finish inside the completion is what refuses a lease the Run no longer holds.
     const completion = {
@@ -223,6 +221,9 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
       leaseFence: currentLease.fence,
       outcome: "completed" as const,
       blocks: [],
+    };
+    const attested = {
+      ...completion,
       goalReceipt: { stepKey: "read:1", artifactRef: "artifact:goal-attempt", digest: "digest-1" },
     };
     const taskBefore = await readback.task.findUniqueOrThrow({ where: { id: run.taskId } });
@@ -234,25 +235,34 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
         taskBefore,
       );
     };
-    await expect(
-      finalizeRun(system, {
-        ...completion,
-        attemptId: old.id,
-        leaseOwner: previousLease.workerId,
-        leaseFence: previousLease.fence,
-      }),
-    ).rejects.toBeInstanceOf(CheckpointLeaseLostError);
+    const oldLease = {
+      attemptId: old.id,
+      leaseOwner: previousLease.workerId,
+      leaseFence: previousLease.fence,
+    };
+    await expect(finalizeRun(system, { ...completion, ...oldLease })).resolves.toBe(false);
     await expectUntouched();
     await expect(
       finalizeRun(system, { ...completion, leaseOwner: previousLease.workerId }),
+    ).resolves.toBe(false);
+    await expectUntouched();
+    await expect(finalizeRun(system, { ...attested, ...oldLease })).rejects.toBeInstanceOf(
+      CheckpointLeaseLostError,
+    );
+    await expectUntouched();
+    await expect(
+      finalizeRun(system, { ...attested, leaseOwner: previousLease.workerId }),
     ).rejects.toBeInstanceOf(CheckpointLeaseLostError);
     await expectUntouched();
-    await expect(finalizeRun(system, { ...completion, attemptId: old.id })).rejects.toThrow(
+    await expect(finalizeRun(system, { ...attested, attemptId: old.id })).rejects.toThrow(
       "Active run attempt was not available to finalize",
     );
     await expectUntouched();
 
-    expect(await finalizeRun(system, completion)).toBeTruthy();
+    expect(await finalizeRun(system, attested)).toBeTruthy();
+    expect(await readback.goalBatch.findUnique({ where: { runId: run.id } })).toMatchObject({
+      state: "closed",
+    });
     const ended = await runRow(run.id);
     expect(ended).toMatchObject({
       status: "completed",
@@ -397,6 +407,38 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
     // time, which is not later than the start the registration records for the Run.
     expect(listed[0]!.finishedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1);
     expect(listed[0]!.finishedAt!.getTime()).toBeLessThanOrEqual(resumed.startedAt!.getTime());
+  });
+
+  it("keeps the private reader scoped and never falls back from a refused trial", async () => {
+    const run = await runWithLease({ leaseExpiresAt: new Date(0) });
+    await bindGoal(run.id);
+    const { goalTrial, ...withoutTrial } = deps;
+    const readOnlyGoal = {
+      spaceId: identity.spaceId,
+      select: vi.fn(async () => null),
+      settle: vi.fn(async () => {}),
+    };
+    const legacy = { ...withoutTrial, readOnlyGoal };
+    const lookup = (config: GoalTrialDeps) => findContinuableRun(config, () => {}, run.id);
+    await expect(lookup(legacy)).resolves.toMatchObject({ id: run.id });
+    await expect(
+      lookup({ ...legacy, readOnlyGoal: { ...readOnlyGoal, spaceId: randomUUID() } }),
+    ).resolves.toBeUndefined();
+    await expect(
+      lookup({ ...legacy, goalTrial: { ...goalTrial!, worker: 0 } }),
+    ).resolves.toBeUndefined();
+    await expect(
+      lookup({ ...legacy, goalClaim: { runId: run.id, batchId: "other", generation: "1" } }),
+    ).resolves.toBeUndefined();
+    await system.goalSource.updateMany({
+      where: { goal: { batches: { some: { runId: run.id } } } },
+      data: { enabled: false },
+    });
+    await expect(lookup(legacy)).resolves.toBeUndefined();
+    expect(readOnlyGoal.select).not.toHaveBeenCalled();
+    expect(readOnlyGoal.settle).not.toHaveBeenCalled();
+    expect(await runRow(run.id)).toEqual(run);
+    expect(await attempts(run.id)).toEqual([]);
   });
 
   it.each([

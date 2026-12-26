@@ -1,6 +1,13 @@
 import type { ConnectorCall, ConnectorTool } from "@rakazo/adapter-kit";
 import { BotSecretAuth, OneTimeCodeTarget } from "@rakazo/contracts";
-import { approvalCardExpires, extractForcedSkillName, textEditsGiven } from "@rakazo/core";
+import {
+  approvalCardExpires,
+  extractForcedSkillName,
+  isRecord,
+  textEditsGiven,
+} from "@rakazo/core";
+import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { runLoginKind } from "@rakazo/db";
 import type { FleetCardSummary } from "../../approvals/approval-ask.js";
 import type { TerminatingToolResult } from "../../approvals/approval-effect.js";
@@ -28,6 +35,7 @@ import {
   PHONE_APP_USAGE_TOOL,
   phoneAppUsageArgs,
 } from "../../devices/tools/phone-app-usage.tool-definition.js";
+import type { ApprovedGoalTool } from "../../goals/tool-execution.js";
 import { sanitizeConnectorError } from "../../integrations/connector-safety.js";
 import { paidRequestEffect, restorePaidRequest } from "../../payments/paid-request.js";
 import type { PurchaseApproval, UncheckedPress } from "../../payments/purchase-gate.js";
@@ -158,6 +166,7 @@ export async function resolveToolRequest(
   name: string,
   args: Record<string, unknown>,
   executionId: string,
+  approvedGoal?: ApprovedGoalTool,
 ): Promise<ToolRequest | ToolError> {
   const { deps, context } = ctx;
   const approvedReplays = ctx.tools.approvedReplays;
@@ -309,43 +318,64 @@ export async function resolveToolRequest(
     );
     if (resourceError) return { error: resourceError };
     approvedEffectKey = approvedReplays.nextIdempotencyKey();
-    const approvedRequest = approvedReplays.take(nextApprovedTool)!;
-    const approvedCatalog = catalogApprovalDetails(approvedRequest, CATALOG_APPROVAL_TOOL);
-    if (approvedCatalog && !catalogRemapped) {
-      // Shrink-to-direct: restore approved inner arguments, not the wrapper envelope.
-      const innerArgs = catalogApprovalInnerArgs(approvedCatalog);
-      if (!innerArgs) {
-        return refusal(
-          "approved_catalog_request_missing_arguments",
-          `Approved catalog request ${name} is missing tool arguments.`,
-        );
-      }
-      args = innerArgs;
+    // A goal stores the full action envelope. Match it against the independently
+    // authorized effect before consuming the head, even when two actions share a tool.
+    if (ctx.run?.trigger === "goal") {
+      const frozen = approvedGoal?.request.input;
+      if (
+        !approvedGoal ||
+        !approvedEffectKey ||
+        approvedEffectKey !== approvedGoal.request.effectKey ||
+        !frozen ||
+        frozen.tool !== name ||
+        !isRecord(frozen.args) ||
+        stableJsonValue(frozen.args) !== stableJsonValue(args) ||
+        stableJsonValue(frozen) !== stableJsonValue(nextApprovedRequest) ||
+        goalActionRequestDigest(frozen) !== approvedGoal.intent.requestHash
+      )
+        return refusal("goal_action_denied", "This goal needs a current approval.");
+      args = structuredClone(frozen.args);
+      effectRequest = frozen;
+      approvedReplays.take(nextApprovedTool);
     } else {
-      // Catalog wrappers keep resolveCall's parsed args so Zod stripping/coercion
-      // still matches the first-approval effect key and execute payload.
-      const live = args;
-      args = approvedReplayArgs(approvedRequest, args, CATALOG_APPROVAL_TOOL);
-      if (name === "paid_request") {
-        const restored = restorePaidRequest(args, live);
-        if ("error" in restored && typeof restored.error === "string")
-          return { error: restored.error };
-        args = restored;
+      const approvedRequest = approvedReplays.take(nextApprovedTool)!;
+      const approvedCatalog = catalogApprovalDetails(approvedRequest, CATALOG_APPROVAL_TOOL);
+      if (approvedCatalog && !catalogRemapped) {
+        // Shrink-to-direct: restore approved inner arguments, not the wrapper envelope.
+        const innerArgs = catalogApprovalInnerArgs(approvedCatalog);
+        if (!innerArgs) {
+          return refusal(
+            "approved_catalog_request_missing_arguments",
+            `Approved catalog request ${name} is missing tool arguments.`,
+          );
+        }
+        args = innerArgs;
+      } else {
+        // Catalog wrappers keep resolveCall's parsed args so Zod stripping/coercion
+        // still matches the first-approval effect key and execute payload.
+        const live = args;
+        args = approvedReplayArgs(approvedRequest, args, CATALOG_APPROVAL_TOOL);
+        if (name === "paid_request") {
+          const restored = restorePaidRequest(args, live);
+          if ("error" in restored && typeof restored.error === "string")
+            return { error: restored.error };
+          args = restored;
+        }
       }
-    }
-    // Bound / shrink-direct approvals may skip catalog parse — reject before execute
-    // if they no longer match the live schema.
-    if (
-      boundDirectApprovalDetails(approvedRequest, CATALOG_APPROVAL_TOOL) ||
-      (approvedCatalog && !catalogRemapped)
-    ) {
-      const liveSchema = (resolvedTool ?? ctx.tools.connector.get(name))?.inputSchema;
-      if (liveSchema) {
-        try {
-          assertConnectorToolArgs(liveSchema, args);
-        } catch (error) {
-          await markReadOutsideContent(ctx);
-          return { error: sanitizeConnectorError(error) };
+      // Bound / shrink-direct approvals may skip catalog parse — reject before execute
+      // if they no longer match the live schema.
+      if (
+        boundDirectApprovalDetails(approvedRequest, CATALOG_APPROVAL_TOOL) ||
+        (approvedCatalog && !catalogRemapped)
+      ) {
+        const liveSchema = (resolvedTool ?? ctx.tools.connector.get(name))?.inputSchema;
+        if (liveSchema) {
+          try {
+            assertConnectorToolArgs(liveSchema, args);
+          } catch (error) {
+            await markReadOutsideContent(ctx);
+            return { error: sanitizeConnectorError(error) };
+          }
         }
       }
     }

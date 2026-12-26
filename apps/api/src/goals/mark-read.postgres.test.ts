@@ -120,6 +120,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal markRead router
     for (const version of [1n, 2n]) {
       await system.goal.update({ where: { id }, data: { resultVersion: version } });
     }
+    // Creation and both published versions each commit before markRead starts.
+    await expectSignals(3);
     return { goalId: id, commandId: randomUUID(), resultVersion: "2" };
   }
 
@@ -203,7 +205,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal markRead router
     const { client } = rpc();
     await client.goals.markRead(latest);
     expect(await client.goals.markRead(older)).toEqual({ resultVersion: "2" });
+    await expectSignals(1);
     await system.goal.update({ where: { id: latest.goalId }, data: { resultVersion: 3n } });
+    await expectSignals(1);
     await client.goals.markRead({ ...latest, commandId: randomUUID(), resultVersion: "3" });
     expect(await client.goals.markRead(older)).toEqual({ resultVersion: "2" });
     expect(
@@ -220,7 +224,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal markRead router
     const journal = await client.goals.history({ goalId: latest.goalId, limit: 20 });
     expect(journal.items.filter(({ step }) => step === "read")).toHaveLength(2);
     expect(journal.items.map(({ step }) => step)).not.toContain("read-command");
-    await expectSignals(2);
+    await expectSignals(1);
   });
 
   it("returns one receipt and one change for concurrent identical commands", async () => {
@@ -387,6 +391,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal markRead router
         state: "pending",
       },
     });
+    await expectSignals(1);
     const { client } = rpc();
     const page = await client.threads.messages({ botId, around: { messageId: message.id } });
     expect(page.messages).toContainEqual(expect.objectContaining({ id: message.id }));

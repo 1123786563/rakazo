@@ -857,9 +857,8 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
       if (error instanceof RunHistoryWriteError) return null;
       throw error;
     }
-    const closedGoal =
-      writableRun?.trigger === "goal" ? await finishGoalBatchAtRunEnd(tx, input) : null;
-    if (closedGoal) await input.onGoalClosedIn?.(tx, closedGoal);
+    // Close the batch while the run still holds its lease. Both changes commit together.
+    const closedGoal = await finishGoalBatchAtRunEnd(tx, input, writableRun);
 
     const now = new Date();
     const { spaceId, threadId, botId } = input;

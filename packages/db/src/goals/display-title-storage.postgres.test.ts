@@ -336,9 +336,14 @@ describePostgres("Goal display title storage (PostgreSQL)", () => {
     let legacy: ReturnType<typeof createDb> | undefined;
     await admin.connect();
     try {
-      // Every migration before this card's, then an old writer inserts a goal row.
-      cpSync(migrations, staged, { recursive: true });
-      rmSync(path.join(staged, displayTitleMigration), { recursive: true, force: true });
+      // Reproduce the old schema without later migrations that depend on the title column.
+      cpSync(migrations, staged, {
+        recursive: true,
+        filter: (source) =>
+          path.dirname(source) !== migrations ||
+          path.basename(source) === "migration_lock.toml" ||
+          path.basename(source) < displayTitleMigration,
+      });
       await admin.query(`CREATE DATABASE "${database}"`);
       await deployMigrations({
         migrationUrl: urlFor(database),
@@ -405,18 +410,10 @@ describePostgres("Goal display title storage (PostgreSQL)", () => {
         VALUES (${legacyGoal}, ${spaceId}, ${userIds[0]}, ${membershipId}, ${botId}, ${threadId},
           'legacy', 'legacy', 'instruction', 'policy', CURRENT_TIMESTAMP)`;
 
-      // Then this card's migration runs on that database.
-      cpSync(
-        path.join(migrations, displayTitleMigration),
-        path.join(staged, displayTitleMigration),
-        {
-          recursive: true,
-        },
-      );
       await deployMigrations({
         migrationUrl: urlFor(database),
         dbPackageDir,
-        migrationsDir: staged,
+        migrationsDir: migrations,
       });
 
       const stored = await legacy.pool.query<{ isEmpty: boolean }>(

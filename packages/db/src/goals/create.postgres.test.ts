@@ -154,7 +154,7 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
     spaceId: space,
   });
 
-  // A create request as the contracts validate it: the Space's three sources, read-only, with a
+  // A create request as the contracts validate it: the caller's three sources, read-only, with a
   // budget and a schedule, for the member's own chat with the planner.
   const intentOf = (input: Partial<CreateGoalInput> = {}): CreateGoalIntent =>
     normalizeCreateGoal(
@@ -849,7 +849,8 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
   });
 
   it("refuses the old goal to a member who left the Space and came back as a new member instance", async () => {
-    const intent = intentOf({ threadId: cal.threadId });
+    const sourceSelections = [await addConnection(space, cal.userId, "Cal's inbox")];
+    const intent = intentOf({ threadId: cal.threadId, sourceSelections });
     await send(cal, intent);
     const written = await storedFor(intent.commandId);
     expect(written.goals).toHaveLength(1);
@@ -869,6 +870,7 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
     // checked before the intent it recorded.
     const changed = intentOf({
       threadId: cal.threadId,
+      sourceSelections,
       commandId: intent.commandId,
       budgetSelection: { capMicros: "11", currency: "USD" },
     });
@@ -878,7 +880,7 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
     // The member who came back creates a goal of their own in their new chat.
     const fresh = await send(
       returned,
-      intentOf({ threadId: returned.threadId, botId: returnedBot.id }),
+      intentOf({ threadId: returned.threadId, botId: returnedBot.id, sourceSelections }),
     );
     expect(fresh).toMatchObject({ revision: 1n, phase: "idle" });
     expect(await storedFor(intent.commandId)).toEqual(written);
@@ -886,7 +888,10 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
 
   it("waits for the member's row and refuses once that member has left and rejoined meanwhile", async () => {
     const dana = await join(await addUser("dana"));
-    const intent = intentOf({ threadId: dana.threadId });
+    const intent = intentOf({
+      threadId: dana.threadId,
+      sourceSelections: [await addConnection(space, dana.userId, "Dana's inbox")],
+    });
     const before = await tableCounts();
     const holder = await barrierClient("member lock");
     const started = deferred<number>();
@@ -952,7 +957,10 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
 
   it("waits for the private chat's row and refuses once the chat is gone meanwhile", async () => {
     const erin = await join(await addUser("erin"));
-    const intent = intentOf({ threadId: erin.threadId });
+    const intent = intentOf({
+      threadId: erin.threadId,
+      sourceSelections: [await addConnection(space, erin.userId, "Erin's inbox")],
+    });
     const before = await tableCounts();
     const holder = await barrierClient("chat lock");
     const started = deferred<number>();

@@ -3581,6 +3581,8 @@ model MessagingOutbound {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  goalDeliveryAttempt GoalDeliveryAttemptBinding?
+
   @@index([identityId, createdAt])
   @@index([threadId, createdAt])
   @@index([claimedAt])
@@ -4457,6 +4459,8 @@ model GoalSource {
   routineId     String?   @unique
   ruleRef       String?
   replayUntil   DateTime?
+  /// Missing source positions are (cursorVersion, replayThrough] until replay catches up.
+  replayThrough BigInt?
   /// The number of the binding this row describes. A source bound again takes the next one, so
   /// the events of two bindings of one source never look alike.
   epoch         BigInt    @default(1)
@@ -4526,6 +4530,23 @@ model GoalBatch {
   @@id([goalId, batchId])
   // Partial unique index goal_batches_one_open_idx (goalId) WHERE state = 'open' is created in SQL.
   @@map("goal_batches")
+}
+
+/// The runtime may read a permit only in system context. Provisioning owns writes.
+model GoalDraftPermit {
+  spaceId   String    @map("space_id")
+  memberId  String    @map("member_id")
+  threadId  String    @map("thread_id")
+  botId     String    @map("bot_id")
+  sources   String[]
+  currency  String
+  capMicros BigInt    @map("cap_micros")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  version   BigInt
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@id([spaceId, memberId, threadId, botId])
+  @@map("goal_draft_permits")
 }
 
 /// A system-only sealed result. The checkpoint records its opaque reference.
@@ -4746,6 +4767,8 @@ model GoalOutbox {
   /// The action of this goal that authorized a send outside it; the owner's copy names none.
   action GoalAction? @relation(fields: [goalId, actionId], references: [goalId, actionId], onDelete: NoAction, onUpdate: Cascade)
 
+  deliveryAttempts GoalDeliveryAttemptBinding[]
+
   @@id([goalId, deliveryKey, recipientKey, channel])
   // CHECKs goal_outbox_state_check (the eight states), goal_outbox_generation_check,
   // goal_outbox_grantEpoch_check, goal_outbox_attempt_check, goal_outbox_sending_check,
@@ -4756,4 +4779,26 @@ model GoalOutbox {
   // the policies and partial index goal_outbox_due_idx (notBefore, goalId) WHERE state IN
   // ('pending', 'deferred').
   @@map("goal_outbox")
+}
+
+/// Immutable attribution of a channel send to its original delivery attempt.
+model GoalDeliveryAttemptBinding {
+  channelRowId   String  @id
+  goalId         String
+  deliveryKey    String
+  recipientKey   String
+  channel        String
+  generation     BigInt
+  grantEpoch     BigInt
+  /// The original outbox and action numbers stay fixed when either send is retried.
+  outboxSequence BigInt  @map("attempt")
+  actionId       String?
+  actionSequence BigInt? @map("actionAttempt")
+  effectId       String?
+
+  outbound MessagingOutbound @relation(fields: [channelRowId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  delivery GoalOutbox        @relation(fields: [goalId, deliveryKey, recipientKey, channel], references: [goalId, deliveryKey, recipientKey, channel], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([goalId, deliveryKey, recipientKey, channel, generation, outboxSequence])
+  @@map("goal_delivery_attempt_bindings")
 }

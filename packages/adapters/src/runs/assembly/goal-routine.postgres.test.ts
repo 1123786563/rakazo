@@ -14,6 +14,7 @@ import {
   runAsTenant,
 } from "@rakazo/db";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { isGoalWatch } from "../../routines/goal-watch.js";
 import { createRunExecutor } from "../executor/executor.js";
 import type { RoutineGoalWake } from "./run-routines.js";
 
@@ -266,6 +267,7 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
 
   it("delivers from the routine owner's tenant without creating an ordinary Task or Run", async () => {
     const { wake, stored, nextRunAt, routineId } = await fixture({ tenant: true });
+    expect(await isGoalWatch(reader.prisma, routineId)).toBe(true);
     const result: RoutineGoalWake | undefined = await wake();
     expect(await stored()).toMatchObject({
       routine: { nextRunAt },
@@ -284,6 +286,7 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
       if (binding === "disabled") {
         await system.goalSource.update({ where: { routineId }, data: { enabled: false } });
       }
+      expect(await isGoalWatch(reader.prisma, routineId)).toBe(false);
       const result = await wake();
       const state = await stored();
       expect(state).toMatchObject({

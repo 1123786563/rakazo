@@ -2,7 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { JobPublisher, SecretStore } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { GraphileJobPublisher } from "@rakazo/adapters";
-import { createGoalWebhookReceiver } from "@rakazo/adapters/goal-webhook";
+
 import {
   asSystem,
   createDb,
@@ -12,7 +12,7 @@ import {
 } from "@rakazo/db";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mountWebhookHttpRoutes } from "./webhook.js";
+import { goalWebhookForTrial, mountWebhookHttpRoutes } from "./webhook.js";
 
 const token = "webhook-synthetic-signing-key-test-only";
 const url = process.env.DATABASE_URL;
@@ -137,7 +137,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       };
       let ordinary = 0;
       const events = createThreadEvents(api.prisma);
-      function mount(enabled = true, fail = false) {
+      function mount(enabled = true, fail = false, trialSpace = spaceId) {
         const app = new Hono();
         app.use("/api/v1/bots/*", (_c, next) => runAsSystem("bot webhook", next));
         app.onError((_error, c) => c.json({ ok: false }, 500));
@@ -167,7 +167,18 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
             },
           },
           jobs: publisher,
-          ...(enabled ? { goalWebhook: createGoalWebhookReceiver(api.prisma, publisher) } : {}),
+          goalWebhook: goalWebhookForTrial(
+            enabled
+              ? {
+                  spaceId: trialSpace,
+                  required: 1,
+                  producers: [{ supported: [1] }],
+                  consumers: { api: [{ supported: [1] }], worker: [{ supported: [1] }] },
+                }
+              : undefined,
+            api.prisma,
+            publisher,
+          ),
         });
         const timestamp = String(Math.floor(Date.now() / 1000));
         return (key = token, alias = "request-a", body = signedBody) => {
@@ -252,6 +263,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       const response = await f.mount()();
       expect(await response.json()).toEqual({ ok: true, receipt: expect.any(String) });
       expect(f.committed).toHaveLength(1);
+    });
+    it("does not open a bound webhook for another trial Space", async () => {
+      const f = await fixture();
+      const response = await f.mount(true, false, "other-space")();
+      expect(await response.json()).toMatchObject({ ok: true, messageId: expect.any(String) });
+      expect(f.ordinary()).toBe(1);
+      expect(await f.state()).toEqual({ inbox: 0, batches: 0 });
     });
     it("keeps unbound routines and disabled goal reception on the ordinary path", async () => {
       for (const enabled of [false, true]) {

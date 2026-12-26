@@ -158,15 +158,13 @@ export async function bindSourceIn(
   if (checked.length === 0) return [];
 
   const connectionIds = [...new Set(checked.map((entry) => entry.bindingRef))].sort();
-  const connections = await tx.$queryRaw<Array<{ id: string; spaceId: string | null }>>`
-    SELECT "id", "spaceId" FROM "connections"
-    WHERE "id" = ANY(${connectionIds}::text[])
+  const connections = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "connections"
+    WHERE "id" = ANY(${connectionIds}::text[]) AND "spaceId" = ${goal.spaceId}
+      AND ("userId" IS NULL OR "userId" = ${goal.ownerId}) AND "status" = 'connected'
     ORDER BY "id" FOR SHARE
   `;
-  const spaceOf = new Map(connections.map((connection) => [connection.id, connection.spaceId]));
-  for (const id of connectionIds) {
-    if (spaceOf.get(id) !== goal.spaceId) throw new IsolationError();
-  }
+  if (connections.length !== connectionIds.length) throw new IsolationError();
 
   const routineIds = checked
     .filter((entry) => entry.routineId !== null)

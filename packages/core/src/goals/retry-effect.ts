@@ -82,7 +82,7 @@ export function chooseEffectRecovery(
 
   if (conflict) return "review";
   if (receipt === "confirmed" || state === "confirmed" || lookupResult === "applied") {
-    return "done";
+    return notStarted === true || lookupResult === "definitelyAbsent" ? "review" : "done";
   }
   if (state !== "uncertain") return "review";
 

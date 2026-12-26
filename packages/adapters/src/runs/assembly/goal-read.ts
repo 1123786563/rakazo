@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { GoalActionScope } from "@rakazo/core";
 import { decideGoalAction } from "@rakazo/core";
 import type { OpenBatch } from "@rakazo/db";
+import { assembleGoalContext } from "./goal-context.js";
 
 /** The capability a read-only step runs under; it has to sit in every set of the scope. */
 export const READ_ONLY_CAPABILITY = "read";
@@ -57,6 +58,7 @@ export interface ReadOnlyContext {
   readonly previous: ReadOnlyPrevious | null;
   /** Verified step receipts of the goal. */
   readonly receipts: readonly ReadOnlyReceipt[];
+  readonly unresolvedAction?: string;
 }
 
 /** The private draft reference a read-only step produced: where it lives and its digest. */
@@ -75,6 +77,7 @@ export type ReadOnlyWaitReason =
   | "stale_generation"
   | "unauthorized"
   | "not_read_only"
+  | "pending_action"
   | "missing_checkpoint"
   | "checkpoint_conflict";
 
@@ -294,7 +297,29 @@ export function executeReadOnlyGoal(
   const digest = stepDigest(claim.goalId, stepKey, quoteMicros);
   const fresh = { artifactRef: `goal-draft:${digest}`, digest };
 
-  const confirmed = context.receipts.find((receipt) => receipt.stepKey === stepKey);
+  const prior = context.previous?.stepKey;
+  const plan = assembleGoalContext(
+    "",
+    {
+      steps: prior === undefined ? [stepKey] : [prior, stepKey],
+      dependencies: prior === undefined ? undefined : new Map([[stepKey, [prior]]]),
+      unresolvedAction: context.unresolvedAction,
+    },
+    context.receipts.map(({ stepKey, artifactRef, digest }) => ({
+      step: stepKey,
+      artifactRef,
+      digest,
+    })),
+    0,
+  );
+  if ("wait" in plan) {
+    return {
+      kind: "wait",
+      reason: "actionId" in plan.wait ? "pending_action" : "missing_checkpoint",
+      usage: USAGE,
+    };
+  }
+  const confirmed = plan.checkpoints.find((receipt) => receipt.step === stepKey);
   if (confirmed !== undefined) {
     if (confirmed.digest !== digest) {
       return { kind: "wait", reason: "checkpoint_conflict", usage: USAGE };
@@ -302,7 +327,7 @@ export function executeReadOnlyGoal(
     return {
       kind: "draft",
       stepKey,
-      reference: { artifactRef: confirmed.artifactRef, digest: confirmed.digest },
+      reference: { artifactRef: confirmed.ref, digest: confirmed.digest },
       reused: true,
       usage: USAGE,
     };
@@ -313,7 +338,7 @@ export function executeReadOnlyGoal(
   }
 
   const previous = context.previous;
-  const proof = context.receipts.find((receipt) => receipt.stepKey === previous.stepKey);
+  const proof = plan.checkpoints.find((receipt) => receipt.step === previous.stepKey);
   if (!proof) return { kind: "wait", reason: "missing_checkpoint", usage: USAGE };
   if (proof.digest !== stepDigest(claim.goalId, previous.stepKey, previous.quoteMicros)) {
     return { kind: "wait", reason: "checkpoint_conflict", usage: USAGE };

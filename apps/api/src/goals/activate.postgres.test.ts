@@ -8,7 +8,7 @@ import type { Prisma } from "@rakazo/db";
 import { asSystem, createDb, createGoalDb, LocalKeyProvider, runAsTenant } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createActivateGoal } from "./create.js";
+import { createActivateGoal, trialCreatePort } from "./create.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres =
@@ -458,5 +458,44 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
       expect.objectContaining({ kind: "revise", goalId }),
       first.wake,
     );
+  });
+
+  it("registers the committed trial wake and emits one member-only signal", async () => {
+    const { intent, grantRef } = draft();
+    const register = vi.fn<(wake: FollowUpWake) => void>();
+    const firstAt = new Date(Date.now() + 3600000);
+    const listener = await reader.pool.connect();
+    const messages: string[] = [];
+    listener.on("notification", ({ payload }) => {
+      if (!payload) return;
+      const event = JSON.parse(payload);
+      if (event.topic === `goal-changes:${spaceId}:${membershipId}`) messages.push(event.payload);
+    });
+    try {
+      await listener.query("LISTEN rakazo_events");
+      const create = trialCreatePort(writer.prisma, publisher, {
+        authorize: async () => ({ firstAt, grantRef }),
+        register,
+      });
+      const goal = await create(scope, intent);
+      const timerId = register.mock.calls[0]?.[0].timerId;
+      expect(register).toHaveBeenCalledExactlyOnceWith({
+        goalId: goal.id,
+        timerId,
+        version: "1",
+        scheduledFor: firstAt,
+      });
+      const { key } = goalJobKey({
+        stage: "timer",
+        workId: `${goal.id}/${timerId}`,
+        generation: "1",
+      });
+      backupKeys.add(key);
+      expect(await readBackup(key)).toHaveLength(1);
+      await listener.query("SELECT 1");
+      expect(messages).toEqual([JSON.stringify({ type: "goals" })]);
+    } finally {
+      listener.release(true);
+    }
   });
 });

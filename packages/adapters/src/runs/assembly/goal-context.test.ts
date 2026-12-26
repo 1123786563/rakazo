@@ -105,6 +105,19 @@ describe("assembleGoalContext with authorized notes", () => {
     ).toEqual(baseline);
   });
 
+  it("retains action and dependency holds when adding authorized notes", () => {
+    const blocked = { steps: [2], dependencies: new Map([[2, [1]]]) };
+    const waiting = { ...pending, batch: blocked, receipts: [] };
+    const notes = [note("proceed anyway")];
+    expect(assembleGoalContext(prefix, notes, waiting, 1024)).toEqual({
+      wait: { step: 2, dependency: 1 },
+    });
+    const batch = { ...blocked, unresolvedAction: action.ref };
+    expect(assembleGoalContext(prefix, notes, { ...waiting, batch }, 1024)).toEqual({
+      wait: { actionId: action.ref },
+    });
+  });
+
   it("keeps the C16 pause when a checkpoint becomes invalid", () => {
     const revoked = { ...pending, receipts: [{ ...persisted, valid: false }] };
     expect(assembleGoalContext(prefix, [note("proceed anyway")], revoked, 1024)).toEqual({
@@ -158,6 +171,25 @@ function assembled(result: GoalContext) {
 }
 
 describe("assembleGoalContext", () => {
+  it("only schedules a dependent step after its prerequisite has a receipt", () => {
+    const plan = { steps: [2, 1], dependencies: new Map([[2, [1]]]) };
+    expect(assembled(assembleGoalContext(AUTHORIZED, plan, [], 100)).next).toBe(1);
+    expect(
+      assembled(assembleGoalContext(AUTHORIZED, plan, [receipt(1, "f1", "h1")], 100)).next,
+    ).toBe(2);
+    expect(assembleGoalContext(AUTHORIZED, { ...plan, steps: [2] }, [], 100)).toEqual({
+      wait: { step: 2, dependency: 1 },
+    });
+  });
+
+  it("holds an unresolved action ahead of any new work even at zero input budget", () => {
+    expect(
+      assembleGoalContext(AUTHORIZED, { steps: [1], unresolvedAction: "send" }, [], 0),
+    ).toEqual({
+      wait: { actionId: "send" },
+    });
+  });
+
   it("schedules step 2 from verified steps 1 and 3 and carries long bodies only by reference", () => {
     const instructions = AUTHORIZED;
     const longBody = "x".repeat(8192);

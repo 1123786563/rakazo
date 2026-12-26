@@ -13,6 +13,7 @@
     "./cua-host-screen": "./src/computers/screens/cua-host-screen.ts",
     "./host-computer-server": "./src/computers/host/host-computer-server.ts",
     "./goal-dispatch": "./src/goals/dispatch-permission.ts",
+    "./goal-replay": "./src/goals/ingest.ts",
     "./goal-webhook": "./src/goals/webhook-entry.ts",
     "./host-screen": "./src/computers/screens/host-screen.ts",
     "./key-provider": "./src/secrets/key-provider-factory.ts",
