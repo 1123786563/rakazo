@@ -240,17 +240,17 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
   previewDigest: string;
 } {
   const input = object(frozenRequest, "a frozen request");
-  const read = plainCopyOf(input) as Record<string, unknown>;
-  // Plain data clones back as plain data: a built-in wearing a plain prototype clones as itself
-  // or refuses to clone at all. structuredClone nests less deeply than JSON, so a RangeError
-  // there leaves the answer to the checks already made.
+  let snapshot: Record<string, unknown>;
   try {
+    const read = plainCopyOf(input);
+    // A built-in wearing a plain prototype clones as itself or refuses to clone.
     plainCopyOf(structuredClone(input));
+    snapshot = JSON.parse(JSON.stringify(read)) as Record<string, unknown>;
   } catch (error) {
-    if (!(error instanceof RangeError)) throw new TypeError(NOT_PLAIN);
+    if (error instanceof TypeError && error.message === NOT_PLAIN) throw error;
+    throw new TypeError(NOT_PLAIN);
   }
   freezeDeep(input);
-  const snapshot = JSON.parse(JSON.stringify(read)) as Record<string, unknown>;
   freezeDeep(snapshot);
   const requestDigest = goalActionRequestDigest(snapshot);
   const destination = object(snapshot.destination, "a destination");

@@ -545,6 +545,57 @@ describe("buildApprovalPreview", () => {
     }
   });
 
+  it("rejects an Intl formatter with a null prototype before freezing the input", () => {
+    const formatter = Object.setPrototypeOf(new Intl.NumberFormat("en"), null);
+    let deep: unknown = formatter;
+    for (let depth = 0; depth < 3675; depth += 1) deep = [deep];
+
+    for (const value of [formatter, deep]) {
+      const args = { value };
+      const input = frozen({ args });
+      expect(() => buildApprovalPreview(input)).toThrow(
+        new TypeError("An approval preview needs a frozen request of plain data"),
+      );
+      expect(Object.isFrozen(input)).toBe(false);
+      expect(Object.isFrozen(args)).toBe(false);
+      expect(Object.isFrozen(value)).toBe(false);
+    }
+    expect(Object.isFrozen(formatter)).toBe(false);
+  });
+
+  it("rejects data too deep to verify before freezing the input", () => {
+    const leaf = { ok: true };
+    let deep: unknown = leaf;
+    for (let depth = 0; depth < 20000; depth += 1) deep = [deep];
+    const input = frozen({ args: { deep } });
+
+    expect(() => buildApprovalPreview(input)).toThrow(
+      new TypeError("An approval preview needs a frozen request of plain data"),
+    );
+    expect(Object.isFrozen(input)).toBe(false);
+    expect(Object.isFrozen(deep)).toBe(false);
+    expect(Object.isFrozen(leaf)).toBe(false);
+  });
+
+  it("freezes verified deep data and preserves its digest on readback", () => {
+    let deep: unknown = { ok: true };
+    for (let depth = 0; depth < 1200; depth += 1) deep = [deep];
+    const input = frozen({ args: { deep } });
+    const { request, preview, previewDigest } = buildApprovalPreview(input);
+    const again = buildApprovalPreview(request as FrozenApprovalRequest);
+
+    expect(JSON.stringify(request)).toBe(JSON.stringify(input));
+    expect(preview).toEqual(shown);
+    expect(again.previewDigest).toBe(previewDigest);
+    expect(Object.isFrozen(request)).toBe(true);
+    let value = (request.args as { deep: unknown }).deep;
+    while (Array.isArray(value)) {
+      expect(Object.isFrozen(value)).toBe(true);
+      [value] = value;
+    }
+    expect(Object.isFrozen(value)).toBe(true);
+  });
+
   it("returns a frozen plain-data request that reads back to the same preview and digest", () => {
     const input = {
       ...named(),
