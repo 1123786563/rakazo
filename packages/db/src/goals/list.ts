@@ -1,6 +1,9 @@
 import { ClientError } from "@rakazo/core";
 import { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
+import { ContentDecryptionError } from "../encryption/content-crypto.js";
+import type { ContentEncryption } from "../encryption/content-encryption.js";
+import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
 import type { GoalSession } from "./scope.js";
 
 /** The list's filters; "all" is the only one today. */
@@ -12,6 +15,7 @@ export interface GoalListItem {
   revision: bigint;
   phase: string;
   updatedAt: Date;
+  displayTitle: string | null;
 }
 
 /** One page of the caller's visible goals in the session's Space. */
@@ -51,6 +55,9 @@ type RankedRow = {
   phase: string;
   updatedAt: Date;
   priority: number;
+  ownerId: string;
+  spaceId: string;
+  displayTitleCiphertext: string | null;
   // updatedAt as that fixed-width UTC text, so the cursor and the sort compare the same value.
   instant: string;
 };
@@ -122,6 +129,7 @@ export async function listGoals(
   filter: GoalListFilter,
   after: string | null,
   limit: number,
+  encryption?: ContentEncryption,
 ): Promise<GoalListPage> {
   if (filter !== "all") {
     throw new ClientError("BAD_REQUEST", "Unknown goal filter.", "invalid_filter");
@@ -160,9 +168,11 @@ export async function listGoals(
   // chat anchor still points back at the owner.
   const rows = await tx.$queryRaw<RankedRow[]>(Prisma.sql`
     SELECT ranked."id", ranked."revision", ranked."phase", ranked."updatedAt",
-           ranked."priority", ranked."instant"
+           ranked."priority", ranked."instant", ranked."ownerId", ranked."spaceId",
+           ranked."displayTitleCiphertext"
       FROM (
-        SELECT g."id", g."revision", g."phase", g."updatedAt",
+        SELECT g."id", g."revision", g."phase", g."updatedAt", g."ownerId", g."spaceId",
+               g."displayTitleCiphertext",
                CASE g."phase"
                  WHEN 'waiting_input' THEN 0
                  WHEN 'review' THEN 1
@@ -194,7 +204,25 @@ export async function listGoals(
   const last = page[page.length - 1];
   const nextCursor = rows.length > limit && last ? encodeCursor(last, session, filter) : null;
   return {
-    items: page.map(({ id, revision, phase, updatedAt }) => ({ id, revision, phase, updatedAt })),
+    items: await Promise.all(
+      page.map(
+        async ({ id, revision, phase, updatedAt, spaceId, ownerId, displayTitleCiphertext }) => {
+          let displayTitle: string | null = null;
+          if (displayTitleCiphertext !== null) {
+            if (!encryption) {
+              throw new ContentDecryptionError(
+                "Goal display title cannot be opened without content encryption",
+              );
+            }
+            displayTitle = await openGoalDisplayTitle(
+              { goalId: id, spaceId, ownerId, encryption },
+              displayTitleCiphertext,
+            );
+          }
+          return { id, revision, phase, updatedAt, displayTitle };
+        },
+      ),
+    ),
     nextCursor,
   };
 }
