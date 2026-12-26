@@ -73,6 +73,33 @@ describe("buildApprovalPreview", () => {
     expect(goalActionRequestDigest(stored)).toBe(previewDigest.slice("ap1:".length));
   });
 
+  it.each([
+    ["args", (field: object) => named({ args: field })],
+    ["destination", (field: object) => named({ destination: { ...shown.destination, ...field } })],
+    ["recipients", (field: object) => named({ recipients: [{ id: "u1", label: "甲", ...field }] })],
+    ["the request root", (field: object) => named({ ...field })],
+  ] as const)("rejects an own __proto__ key in %s before freezing", (_location, requestWith) => {
+    const field = JSON.parse('{"__proto__":{"flag":true}}') as object;
+    const request = requestWith(field);
+
+    expect(() => buildApprovalPreview(request)).toThrow(
+      new TypeError("An approval preview needs a frozen request of plain data"),
+    );
+    for (const node of requestNodes(request)) expect(Object.isFrozen(node)).toBe(false);
+  });
+
+  it("preserves ordinary property names and the __proto__ string value through JSON", () => {
+    const request = frozen({
+      args: { constructor: 1, prototype: 2, toString: 3, valueOf: "__proto__" },
+    });
+    const { previewDigest } = buildApprovalPreview(request);
+    const stored = JSON.parse(JSON.stringify(request)) as FrozenApprovalRequest;
+
+    expect(stored).toEqual(request);
+    expect(buildApprovalPreview(stored).previewDigest).toBe(previewDigest);
+    expect(`ap1:${goalActionRequestDigest(stored)}`).toBe(previewDigest);
+  });
+
   it("shows an action that can be undone as reversible", () => {
     const { preview } = buildApprovalPreview(frozen({ reversible: true }));
 

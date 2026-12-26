@@ -217,6 +217,8 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
       throw new TypeError(NOT_PLAIN);
     const copy: Record<string, unknown> = array ? [] : Object.create(null);
     for (const key of keys) {
+      // The current JSON storage path drops this key from the request.
+      if (key === "__proto__") throw new TypeError(NOT_PLAIN);
       storableText(key);
       const property = Object.getOwnPropertyDescriptor(value, key);
       if (property === undefined || !("value" in property)) throw new TypeError(NOT_PLAIN);
