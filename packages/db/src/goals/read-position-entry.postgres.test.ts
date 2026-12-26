@@ -10,6 +10,7 @@ import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import { markResultReadIn as sourceMark } from "./read-position.js";
+import { publishGoalChangeIn as sourcePublish } from "./signal.js";
 
 // Check the package export through Node even when Vitest reuses a transformed import.
 createRequire(import.meta.url).resolve("@rakazo/db/goal-read-position");
@@ -121,8 +122,9 @@ describePostgres("@rakazo/db/goal-read-position (PostgreSQL)", () => {
     return { readVersion, receipts };
   };
 
-  it("exports only the original markResultReadIn", () => {
-    expect(Object.keys(entry)).toEqual(["markResultReadIn"]);
+  it("exports only the read position writer and change publisher", () => {
+    expect(Object.keys(entry).sort()).toEqual(["markResultReadIn", "publishGoalChangeIn"]);
+    expect(entry.publishGoalChangeIn).toBe(sourcePublish);
     expect(markResultReadIn).toBe(sourceMark);
   });
 

@@ -4,3 +4,4 @@
  * raise IsolationError.
  */
 export { markResultReadIn, type ReadScope } from "./read-position.js";
+export { type GoalMembership, publishGoalChangeIn } from "./signal.js";
