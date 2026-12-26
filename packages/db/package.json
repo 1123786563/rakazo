@@ -14,6 +14,11 @@
       "development": "./src/goals/approval-check.ts",
       "default": "./src/goals/approval-check.ts"
     },
+    "./goal-action-payment": {
+      "types": "./src/billing/spending.ts",
+      "development": "./src/billing/spending.ts",
+      "default": "./src/billing/spending.ts"
+    },
     "./goal-queries": {
       "types": "./src/goals/query-entry.ts",
       "development": "./src/goals/query-entry.ts",
