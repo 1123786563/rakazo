@@ -115,6 +115,19 @@ export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
       (typeof payload.id === "string" || typeof payload.event_id === "string" ? raw : "") ||
       undefined;
 
+    let verifiedWebhook: { eventId: string; body: string } | undefined;
+    if (deps.goalWebhook && !hasKey && signed.id) {
+      try {
+        verifiedWebhook = {
+          eventId: signed.id,
+          body: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+        };
+      } catch (error) {
+        if (error instanceof TypeError) return c.json({ error: "Invalid UTF-8 body" }, 400);
+        throw error;
+      }
+    }
+
     return webhookDeliveryResponse(
       c,
       deliverWebhookEvent(deps, target, {
@@ -122,6 +135,7 @@ export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
         routines: webhookRoutines,
         source: "webhook",
         idempotencyKey,
+        verifiedWebhook,
         ownerChat: true,
       }),
     );
