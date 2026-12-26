@@ -213,7 +213,7 @@ export async function openPendingGoal(): Promise<boolean> {
   const goal = pendingGoal;
   if (!goal) return false;
   const session = await snapshotSessionToken().catch(() => "rejected" as const);
-  if (session === "rejected") return false;
+  if (pendingGoal !== goal || session === "rejected") return false;
   if (!session.ok || !session.value) return false;
   pendingGoal = null;
   return (

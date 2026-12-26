@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
+import { Alert } from "react-native";
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -15,8 +16,6 @@ import type {
 } from "./GoalList";
 import { AuthorizedGoalSheet, GoalActivity, GoalList, goalNextAction } from "./GoalList";
 
-// The real session store and the real settings rows both import react-native, which cannot load
-// under Vitest. Everything else the list uses is real.
 const session = vi.hoisted(() => {
   const state = { account: 7, listeners: new Set<() => void>() };
   const notify = () => {
@@ -62,17 +61,6 @@ vi.mock("../api/roster-signals", () => ({ useGoalSignals: activity.signals }));
 vi.mock("./sync", () => ({ useMobileGoalSync: activity.sync }));
 vi.mock("../native/native", () => ({ useMobileTokens: () => ({ background: "white" }) }));
 vi.mock("../layout/side-insets", () => ({ useSheetPadding: () => ({}) }));
-vi.mock("react-native", async () => {
-  const { createElement } = await import("react");
-  return {
-    Platform: { OS: "android" },
-    Alert: { alert: activity.alert },
-    ScrollView: ({ children }: { children: ReactNode }) => createElement("div", null, children),
-    View: ({ children }: { children: ReactNode }) => createElement("div", null, children),
-    Modal: ({ children }: { children: ReactNode }) =>
-      createElement("dialog", { open: true }, children),
-  };
-});
 vi.mock("../../components/native/sheet-bar", async () => {
   const { createElement } = await import("react");
   return {
@@ -176,16 +164,15 @@ function mount(authorizedItems: GoalListProps["authorizedItems"]) {
 /** Native Back: the list unmounts, then the same screen mounts again fresh. */
 function back() {
   act(() => root.unmount());
-  host = document.createElement("div");
   root = createRoot(host);
 }
 
 function rows(): string[] {
-  return [...host.querySelectorAll("button")].map((button) => button.textContent ?? "");
+  return [...document.body.querySelectorAll("button")].map((button) => button.textContent ?? "");
 }
 
 function press(index: number) {
-  const button = host.querySelectorAll("button")[index];
+  const button = document.body.querySelectorAll("button")[index];
   if (!button) throw new Error(`No row at index ${index}`);
   act(() => button.click());
 }
@@ -199,12 +186,15 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   session.switchTo(7);
   openGoal = vi.fn<GoalListNavigation["openGoal"]>();
-  host = document.createElement("div");
+  vi.spyOn(Alert, "alert").mockImplementation(activity.alert);
+  host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.mocked(Alert.alert).mockRestore();
+  host.remove();
 });
 
 it("reads Activity rows, opens the selected goal and drops the detail on account switch", async () => {
@@ -221,10 +211,12 @@ it("reads Activity rows, opens the selected goal and drops the detail on account
   await act(async () => sync.read(["server", "7", "s1"], signal));
   expect(rows()).toEqual(quoteRows);
   await act(async () => press(1));
-  expect(host.querySelector("dialog")?.textContent).toContain("Accepted for delivery");
-  expect(host.querySelector("dialog")?.textContent).toContain(delivery.title);
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(
+    "Accepted for delivery",
+  );
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(delivery.title);
   press(2);
-  expect(host.querySelector("dialog")).toBeNull();
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
   expect(rows()).toEqual(quoteRows);
   activity.foreground = false;
   act(() => root.render(createElement(GoalActivity, { enabled: true })));
@@ -235,7 +227,7 @@ it("reads Activity rows, opens the selected goal and drops the detail on account
   await act(async () => sync.read(["server", "7", "s1"], signal));
   await act(async () => press(1));
   act(() => session.switchTo(8));
-  expect(host.querySelector("dialog")).toBeNull();
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
   nothingRendered();
   await act(async () => sync.read(["server", "8", "s1"], signal));
   nothingRendered();
@@ -258,7 +250,7 @@ it("uses the authorized detail for controls and refreshes it after a command", a
     activity.sync.mock.lastCall?.[0].read(["server", "7", "s1"], new AbortController().signal),
   );
   await act(async () => press(0));
-  expect(host.querySelector("dialog")?.textContent).toContain("Delivery pending");
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain("Delivery pending");
   expect(rows()).toContain("Actions");
   await act(async () => press(rows().indexOf("Actions")));
   const menu = activity.alert.mock.lastCall?.[2];
@@ -269,7 +261,9 @@ it("uses the authorized detail for controls and refreshes it after a command", a
     { goalId: delivery.id, op: "pause", commandId: expect.any(String), expectedRevision: "2" },
     expect.objectContaining({ skipSpaceAuthRecovery: true }),
   );
-  expect(host.querySelector("dialog")?.textContent).toContain("Delivery confirmed");
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(
+    "Delivery confirmed",
+  );
   expect(rows()).not.toContain("Actions");
 });
 
@@ -489,12 +483,14 @@ it("opens the notification target outside Activity and drops its facts on revoca
     { goalId: delivery.id },
     expect.objectContaining({ skipSpaceAuthRecovery: true }),
   );
-  expect(host.querySelector("dialog")?.textContent).toContain(clarify.question);
-  expect(host.querySelector("dialog")?.textContent).toContain("Accepted for delivery");
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(clarify.question);
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(
+    "Accepted for delivery",
+  );
   activity.rpc.mockRejectedValueOnce(new Error("not_found"));
   await act(async () => activity.signals.mock.lastCall?.[0]());
-  expect(host.textContent).not.toContain(delivery.title);
-  expect(host.textContent).not.toContain(clarify.question);
+  expect(document.body.textContent).not.toContain(delivery.title);
+  expect(document.body.textContent).not.toContain(clarify.question);
   act(() => session.switchTo(9));
   nothingRendered();
   expect(activity.rpc).toHaveBeenCalledTimes(2);

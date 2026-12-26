@@ -144,6 +144,7 @@ export type {
   GoalActionScope,
 } from "./goals/permission.js";
 export { decideGoalAction, decideGoalActions } from "./goals/permission.js";
+export { readGoalPages } from "./goals/read-pages.js";
 export type {
   GoalRefreshAction,
   GoalRefreshEvent,

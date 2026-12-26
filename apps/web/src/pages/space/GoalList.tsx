@@ -3,6 +3,7 @@ import { i18n } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
 import type { GoalNotFound, GoalView } from "@rakazo/contracts";
 import type { ClientCommandIntent, ClientScope } from "@rakazo/core";
+import { readGoalPages } from "@rakazo/core";
 import {
   Dialog,
   DialogContent,
@@ -136,9 +137,14 @@ function AuthorizedGoals({ userId, spaceId }: { userId: string; spaceId: string 
   const [denied, setDenied] = useState<ReadonlySet<string>>(() => new Set());
   const queries = spaceQueries(userId, spaceId);
   const context = { expectedUserId: userId };
-  const list = useQuery(
-    queries.goals.list.queryOptions({ input: { limit: 50 }, context, ...freshRead }),
-  );
+  const list = useQuery({
+    ...queries.goals.list.queryOptions({ input: { limit: 50 }, context, ...freshRead }),
+    queryFn: ({ signal }) =>
+      readGoalPages(
+        (input) => queries.goals.list.call(input, { context, signal }),
+        () => !signal.aborted,
+      ),
+  });
   const items =
     list.isSuccess && list.isFetchedAfterMount
       ? list.data.items.filter((goal) => !denied.has(goal.id))
