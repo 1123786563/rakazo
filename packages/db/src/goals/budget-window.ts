@@ -105,6 +105,13 @@ function assertInputs(goal: unknown, interval: unknown, currency: unknown): void
  * another is refused with `BudgetWindowOverlapError` and one in another currency with
  * `BudgetWindowCurrencyError`, writing nothing.
  *
+ * The caller is checked under its own database context before anything is bypassed, and again
+ * once the goal row is locked. Row security shows a goal only to the member instance that owns
+ * it, in its own Space: another organization, another Space of the same organization, another
+ * person of the same Space or a connection without a context sees none and is refused as not
+ * found. Locks and the window write alone run in a system context, which the window's policy
+ * and trigger admit.
+ *
  * Lock order starts with the goal's Space shared work lock (`spaceTakesWork` rejects paused
  * Spaces and Spaces being deleted), then the payer's wallet (the organization's
  * `model_credit_accounts` row, skipped if absent), then the goal row. The Space deletion claim
@@ -135,14 +142,19 @@ export async function openBudgetWindowIn(
   assertInputs(goal, interval, currency);
   const { startsAt, endsAt, capMicros } = interval;
 
-  return runAsSystemInTransaction(tx, "open a budget window", async () => {
-    // Lock order: the goal's Space, then the payer's wallet, then the goal row.
+  const readPlacement = async (): Promise<Placement> => {
     const [placed] = await tx.$queryRaw<Placement[]>`
       SELECT g."spaceId", s."organizationId"
       FROM "goals" g JOIN "spaces" s ON s."id" = g."spaceId"
       WHERE g."id" = ${goal}
     `;
     if (!placed) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
+    return placed;
+  };
+  const placed = await readPlacement();
+
+  await runAsSystemInTransaction(tx, "lock a goal and its payer for a budget window", async () => {
+    // Lock order: the goal's Space, then the payer's wallet, then the goal row.
     // A paused Space, or one being deleted, takes no new budget. Its shared lock comes before
     // every row lock: deleting a Space locks its goals and, with its organization, the wallet,
     // so a writer holding the wallet could otherwise wait for a goal the deletion holds.
@@ -178,7 +190,11 @@ export async function openBudgetWindowIn(
     if (locked.spaceId !== placed.spaceId || locked.organizationId !== placed.organizationId) {
       throw new StaleBudgetWindowGoalError();
     }
+  });
 
+  await readPlacement();
+
+  return runAsSystemInTransaction(tx, "open a budget window", async () => {
     // Read under the locks. The overlap test stays in SQL: a timestamptz keeps microseconds and a
     // Date would cut them off. Overlap is refused before the currency, as the migration's trigger
     // also orders them.

@@ -4,7 +4,7 @@ import { deferred } from "@rakazo/core/test-async";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { asSystem } from "../database/row-security.js";
+import { asSystem, runAsTenant } from "../database/row-security.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
 import {
   lockSpaceDeletion,
@@ -68,6 +68,7 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
   const otherSpace = `budget-window-other-space-${suffix}`;
   const space = `budget-window-space-${suffix}`;
   const bareSpace = `budget-window-bare-space-${suffix}`;
+  const sisterSpace = `budget-window-sister-space-${suffix}`;
   let runtime: ReturnType<typeof createDb>;
   let owner: ReturnType<typeof createDb>;
   let prisma: PrismaClient;
@@ -121,6 +122,8 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
   };
   let home: Awaited<ReturnType<typeof addMembership>>;
   let other: typeof home;
+  let mate: typeof home;
+  let sister: typeof home;
   let bare: Awaited<ReturnType<typeof addMembership>>;
 
   const addGoal = async (name: string, at: typeof home = home) => {
@@ -317,13 +320,20 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
     // The wallet row of the first organization: the account lock the window writers take first.
     await system.modelCreditAccount.create({ data: { organizationId: organization } });
     home = await addMembership(organization, space, "ada");
+    mate = await addMembership(organization, space, "dan");
+    await system.space.create({
+      data: { id: sisterSpace, organizationId: organization, name: "Separate Space" },
+    });
+    sister = await addMembership(organization, sisterSpace, "eve");
     bare = await addMembership(bareOrganization, bareSpace, "bea");
   });
 
   afterAll(async () => {
     if (!prisma) return;
     try {
-      await system.goal.deleteMany({ where: { spaceId: { in: [space, bareSpace, otherSpace] } } });
+      await system.goal.deleteMany({
+        where: { spaceId: { in: [space, bareSpace, otherSpace, sisterSpace] } },
+      });
       await system.organization.deleteMany({
         where: { id: { in: [organization, bareOrganization, otherOrganization] } },
       });
@@ -334,6 +344,84 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
       await owner.prisma.$disconnect();
       await owner.pool.end();
     }
+  });
+
+  describe("caller authorization", () => {
+    const openAsCaller = (goalId: string) =>
+      prisma.$transaction(
+        (tx) => openBudgetWindowIn(tx, goalId, interval(JAN_1, JAN_15), USD),
+        LONG,
+      );
+
+    it("lets the goal owner open a window in their tenant context", async () => {
+      const goalId = await addGoal("tenant-owner");
+      const opened = await runAsTenant(home, () => openAsCaller(goalId));
+      expect(opened).toMatchObject({ goalId, startsAt: JAN_1, endsAt: JAN_15, currency: USD });
+      expect(await stored(goalId)).toEqual([storedWindow(goalId, JAN_1, JAN_15)]);
+    });
+
+    it.each([
+      { name: "another member of the same Space", tenant: () => mate },
+      { name: "a member of another Space in the same organization", tenant: () => sister },
+      { name: "a member of another organization", tenant: () => other },
+      { name: "a caller without context", tenant: () => undefined },
+    ])("refuses $name without writing a window", async ({ name, tenant }) => {
+      const goalId = await addGoal(`hidden-${name.replaceAll(" ", "-")}`);
+      const caller = tenant();
+      const call = caller ? runAsTenant(caller, () => openAsCaller(goalId)) : openAsCaller(goalId);
+      await expectRefusal(call, ClientError, "NOT_FOUND", "not_found");
+      expect(await stored(goalId)).toEqual([]);
+    });
+
+    it("refuses another organization before it waits for the goal's locks", async () => {
+      const goalId = await addGoal("refused-before-locks");
+      const error = await whileHeld(
+        async (tx) => {
+          await tx.$queryRaw`
+            SELECT "organizationId" FROM "model_credit_accounts"
+            WHERE "organizationId" = ${organization} FOR UPDATE`;
+          return pidOf(tx);
+        },
+        async () => ({
+          // Settles while the holder still holds the payer's wallet: the caller was refused
+          // before it reached a lock of this goal.
+          later: await runAsTenant(other, () => openAsCaller(goalId)).then(
+            () => null,
+            (reason: unknown) => reason,
+          ),
+        }),
+      );
+      expect(error).toBeInstanceOf(ClientError);
+      expect(error).toHaveProperty("kind", "NOT_FOUND");
+      expect((error as ClientError).code).toBe("not_found");
+      expect(await stored(goalId)).toEqual([]);
+    });
+
+    it("refuses the former owner after the goal changes hands while waiting for locks", async () => {
+      const goalId = await addGoal("owner-while-waiting");
+      const outcome = await whileHeld(
+        async (tx) => {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${space}, 0))::text AS "lock"`;
+          await tx.goal.update({
+            where: { id: goalId },
+            data: {
+              ownerId: mate.userId,
+              membershipId: mate.membershipId,
+              botId: mate.botId,
+              threadId: mate.threadId,
+            },
+          });
+          return pidOf(tx);
+        },
+        async (holderPid) => {
+          const pending = settled(runAsTenant(home, () => openAsCaller(goalId)));
+          await blockedOn(holderPid, "the former owner's window opener");
+          return { later: pending };
+        },
+      );
+      await expectRefusal(Promise.reject(refusal(outcome)), ClientError, "NOT_FOUND", "not_found");
+      expect(await stored(goalId)).toEqual([]);
+    });
   });
 
   describe("opening windows", () => {
