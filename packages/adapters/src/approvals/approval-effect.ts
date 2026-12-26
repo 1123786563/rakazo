@@ -484,6 +484,74 @@ export function resolveDuplicateEffectGate(
   return { action: "uncertain", toolName };
 }
 
+/** The earlier attempt of one goal action, as its stored record says it ended. */
+export type DuplicateActionRecord = {
+  readonly actionId: string;
+  /**
+   * confirmed: the effect is known to have happened; not_started: known never to have left;
+   * timeout: it was dispatched and no answer came back.
+   */
+  readonly state: "confirmed" | "not_started" | "timeout";
+  /** The receipt the action recorded when it confirmed; blank proves nothing. */
+  readonly receipt?: string | null;
+};
+
+/** What this attempt brings to prove the earlier one: a receipt and what else is known. */
+export type DuplicateActionEvidence = {
+  /** The receipt a sender or lookup returned; a blank or missing receipt proves nothing. */
+  readonly receipt?: string | null;
+  /** Positive proof the earlier attempt never left: only `true` is proof. */
+  readonly notStarted?: boolean;
+  /** The earlier run has finished: it says nothing about whether the effect happened. */
+  readonly runFinished?: boolean;
+};
+
+export type DuplicateActionReviewReason =
+  | "missing_receipt"
+  | "receipt_mismatch"
+  | "not_started_unproven"
+  | "outcome_unknown";
+
+/** What to do about a repeated goal action: reuse its receipt, retry under the same key, or review. */
+export type DuplicateActionGate =
+  | { readonly action: "reuse"; readonly receipt: string }
+  | { readonly action: "retry"; readonly actionId: string }
+  | {
+      readonly action: "review";
+      readonly actionId: string;
+      readonly reason: DuplicateActionReviewReason;
+    };
+
+/**
+ * Decide a repeated goal action from what its record and this attempt's evidence prove: reuse a
+ * confirmation only with a readable receipt that belongs to this action, retry under the same key
+ * only with positive proof the earlier attempt never left, and send everything else to review.
+ * Whether the earlier run finished never changes the answer.
+ */
+export function resolveDuplicateActionGate(
+  action: DuplicateActionRecord,
+  evidence: DuplicateActionEvidence,
+): DuplicateActionGate {
+  if (action.state === "confirmed") {
+    const recorded = action.receipt?.trim() || undefined;
+    const given = evidence.receipt?.trim();
+    if (evidence.receipt != null && !given)
+      return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
+    if (given && recorded && given !== recorded)
+      return { action: "review", actionId: action.actionId, reason: "receipt_mismatch" };
+    const receipt = given ?? recorded;
+    return receipt
+      ? { action: "reuse", receipt }
+      : { action: "review", actionId: action.actionId, reason: "missing_receipt" };
+  }
+  if (action.state === "not_started") {
+    return evidence.notStarted === true
+      ? { action: "retry", actionId: action.actionId }
+      : { action: "review", actionId: action.actionId, reason: "not_started_unproven" };
+  }
+  return { action: "review", actionId: action.actionId, reason: "outcome_unknown" };
+}
+
 export type UncertainEffectResult = { error: string; uncertain: true };
 
 /** Fleet writes, including `update_bot` on a child, are checked with list_fleet. */
