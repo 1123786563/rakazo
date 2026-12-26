@@ -75,7 +75,24 @@ export function preparation(plan, c) {
   )
     return;
   const files = [...selected.map((s) => s.file), c.test];
-  if (
+  if (attempt) {
+    const [implementation, test] = files;
+    const successor = plan.map.get("C32");
+    if (
+      !isDeepStrictEqual(c.files, files) ||
+      successor?.id !== "C32" ||
+      successor.regression !== test ||
+      !successor.files.includes(test) ||
+      !successor.scope.some((entry) => entry.file === implementation && !entry.add) ||
+      !successor.files.includes(implementation) ||
+      !plan.ancestors.get(successor.id)?.has(c.id) ||
+      !files.every((file) => {
+        const writers = plan.writes.get(file);
+        return writers?.length === 2 && writers.includes(c.id) && writers.includes(successor.id);
+      })
+    )
+      return;
+  } else if (
     !files.every((file) => {
       const writers = plan.writes.get(file);
       if (transaction && file !== c.test) {
@@ -86,7 +103,7 @@ export function preparation(plan, c) {
           )
         );
       }
-      if (postgresModule || receipt || attempt) return writers?.length === 1 && writers[0] === c.id;
+      if (postgresModule || receipt) return writers?.length === 1 && writers[0] === c.id;
       return writers?.every((key) => key === c.id || plan.ancestors.get(key).has(c.id));
     })
   )

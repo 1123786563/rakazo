@@ -237,6 +237,10 @@ test("only verified public entries extend the live dependencies, including compo
     ["A18", "X0181"],
     ["E26", "X0182"],
     ["E27", "X0182"],
+    ["E12", "X0190"],
+    ["B12", "X0191"],
+    ["B32", "X0192"],
+    ["C32", "X0192"],
   ]) {
     const c = live.map.get(id);
     assert.equal(c.text, plan.map.get(id).text);

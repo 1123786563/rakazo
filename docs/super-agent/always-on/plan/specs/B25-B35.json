@@ -262,12 +262,16 @@
     "mechanism": "M03",
     "journey": "J10",
     "costs": [15, 40, 30, 15, 10],
-    "deps": ["B14", "B17", "E12", "A32", "B18"],
+    "deps": ["B14", "B17", "E12", "A32", "B18", "C28"],
     "symbol": "routineWakeupJob",
     "path": "packages/adapter-kit/src/background-jobs.ts",
     "line": 583,
     "evidence": "timers",
-    "writes": ["=apps/api/src/goals/control.ts", "+packages/adapters/src/goals/reschedule.ts"],
+    "writes": [
+      "=apps/api/src/goals/control.ts",
+      "+packages/adapters/src/goals/reschedule.ts",
+      "=packages/adapters/src/index.ts"
+    ],
     "test": "apps/api/src/goals/schedule.postgres.test.ts",
     "deliver": "把更新、暂停、恢复产生的调度意图和保护写入原事务。提交后重新安排最近唤醒。",
     "good": "暂停再恢复后，只有新代计时项能推进，旧键失效。",
@@ -280,9 +284,9 @@
       "lateCallback": "2"
     },
     "expected": "只有第四代计时能推进目标，暂停期与第二代的回调新增收件均为零。",
-    "method": "控制事务里根据返回的受影响来源失效旧键，写新计划和必要保护。提交后重算最近闹钟，任何回调都先核对绑定和授权代。",
+    "method": "控制事务里根据返回的受影响来源失效旧键，写新计划和必要保护。提交后重算最近闹钟，任何回调都先核对绑定和授权代。API 和联测从 @rakazo/adapters 调用真实重排端口。禁止用假端口或跨包相对导入替代。",
     "mutation": "在暂停后重绑，再执行旧回调，核对正文读取、收件和重建目标次数。撤权后重复相同检查。",
-    "limit": "重新排期不能自动扩大补读范围。提交失败继续沿用原有效计划。",
+    "limit": "重新排期不能自动扩大补读范围。提交失败继续沿用原有效计划。 修改适配器根入口时保留 A32 和 C28 的具名导出。",
     "existingTest": false
   },
   {
