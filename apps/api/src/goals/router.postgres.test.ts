@@ -102,6 +102,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
       "get",
       "history",
       "list",
+      "markRead",
       "revise",
     ]);
     const [a, b] = await Promise.all([web.goals.create(input), desktop.goals.create(input)]);
