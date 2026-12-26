@@ -36,6 +36,7 @@ import {
   Prisma,
   pruneRoutineItems,
   runAsSystem,
+  runAsTenant,
   securityEventRetentionDays,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   withTransactionRetry,
@@ -114,6 +115,13 @@ import { auditLogConfig, createAuditLogReconciler } from "../../webhooks/audit-f
 import { createRunExecutor } from "../executor/executor.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { deploymentLabsFromEnv } from "../labs-env.js";
+import type {
+  GoalClaimIdentity,
+  GoalClaimRefusal,
+  GoalRunTrial,
+  GoalTrialDeps,
+} from "../lifecycle/run-attempt.js";
+import { enabledGoalTrial, goalClaimRefusal, goalIdentityOf } from "../lifecycle/run-attempt.js";
 import { createBackgroundJobHandlers } from "../wakeups/background-job-handlers.js";
 import { createJobReconciler } from "../wakeups/job-reconciler.js";
 import { wakeRun } from "../wakeups/wake-run.js";
@@ -357,6 +365,7 @@ export interface GoalAttemptStart {
 }
 
 export interface GoalRecoveryOptions {
+  trial?: GoalRunTrial;
   /** A refusal keeps the backup job for another attempt. */
   takeOver?: (expected: Readonly<GoalAttemptStart>) => Promise<boolean>;
 }
@@ -367,6 +376,21 @@ function goalRecoveryHandlers(
   jobs: JobPublisher,
   options?: GoalRecoveryOptions,
 ) {
+  const trial = options?.trial;
+  // A trial that stopped producing records nothing new and refuses its late producer callbacks.
+  const producing = trial?.producersEnabled !== false;
+  const stopped = () => new RetryJobLaterError(60_000, { held: true });
+  async function requireTrialGoal(db: Prisma.TransactionClient, goalId: string) {
+    if (!trial) return;
+    const goal = await db.goal.findUnique({
+      where: { id: goalId },
+      select: { spaceId: true, policyRef: true },
+    });
+    if (goal && (goal.spaceId !== trial.spaceId || goal.policyRef !== "read")) {
+      throw new RetryJobLaterError(60_000, { held: true });
+    }
+  }
+
   const timers = createGoalTimers(jobs);
   const batch = createStartBatch(jobs);
   const attempt = createGoalRecovery({ prisma, jobs });
@@ -444,6 +468,8 @@ function goalRecoveryHandlers(
     const [goalId, timerId] = workId.split("/");
     if (!goalId || !timerId) throw new RetryJobLaterError(60_000, { held: true });
     await receive(async (tx) => {
+      await requireTrialGoal(tx, goalId);
+      if (!producing) throw stopped();
       const ref = { goalId, timerId };
       const row = await tx.goalTimer.findUnique({
         where: { goalId_timerId: ref },
@@ -453,6 +479,7 @@ function goalRecoveryHandlers(
       if (scheduledFor && row.dueAt.getTime() !== scheduledFor.getTime()) return;
       // fireIn takes the work and timer locks, rechecks the version and reads database time.
       if ((await timers.fireIn(tx, ref, generation, row.dueAt)) !== "accepted") return;
+      await requireTrialGoal(tx, goalId);
       const goal = await tx.goal.findUniqueOrThrow({
         where: { id: goalId },
         select: { generation: true, nextSeq: true },
@@ -497,7 +524,7 @@ function goalRecoveryHandlers(
   });
 
   async function refresh(after?: FollowUpWake) {
-    if (disposed) return;
+    if (disposed || !producing) return;
     const ticket = ++revision;
     const [row] = await runAsSystem(
       "read the nearest follow-up after commit",
@@ -509,6 +536,8 @@ function goalRecoveryHandlers(
         JOIN "goals" g ON g."id" = t."goalId"
         JOIN "goal_sources" s ON s."goalId" = t."goalId" AND s."sourceId" = t."timerId"
         WHERE t."state" = 'armed' AND s."enabled" AND s."routineId" IS NULL
+          AND (${trial?.spaceId ?? null}::text IS NULL OR
+            (g."spaceId" = ${trial?.spaceId ?? null} AND g."policyRef" = 'read'))
           AND g."phase" NOT IN ('paused','stopped')
           AND (g."endsAt" IS NULL OR g."endsAt" > CURRENT_TIMESTAMP)
           AND (${after?.goalId ?? null}::text IS NULL OR
@@ -525,6 +554,14 @@ function goalRecoveryHandlers(
   const goalJobHandlers: GoalJobHandlers = {
     timer: ({ workId, generation }) => fireTimer(workId, generation),
     async attempt({ stage, workId, generation }) {
+      if (trial)
+        await runAsSystem("check the goal recovery trial scope", async () => {
+          const batch = await prisma.goalBatch.findUnique({
+            where: { runId: workId },
+            select: { goalId: true },
+          });
+          await requireTrialGoal(prisma, batch?.goalId ?? workId);
+        });
       const [time] = await runAsSystem(
         "read the goal attempt clock",
         () =>
@@ -570,6 +607,8 @@ function goalRecoveryHandlers(
       });
       if (!source?.enabled) return;
       const { goalId } = source;
+      await requireTrialGoal(tx, goalId);
+      if (!producing) throw stopped();
       if (!(await lockGoalForWork(tx, goalId))) return;
       const [goal] = await tx.$queryRaw<Array<{ generation: bigint }>>`
         SELECT "generation" FROM "goals" WHERE "id"=${goalId} FOR UPDATE`;
@@ -623,9 +662,11 @@ export function createRunRuntime(
     jobs: JobPublisher & JobQueueOrder;
     artifacts: ArtifactStore;
     pageRevisionRuntime: AgentRuntime;
-    /** Only hosts with the complete recovery inputs may consume goal jobs. */
+    /** Mounts the existing recovery handlers when no trial is configured. */
     goalRecoveryEnabled?: boolean;
     goalRecoveryOptions?: GoalRecoveryOptions;
+    /** Server-owned configuration for one read-only trial Space. */
+    goalTrial?: GoalRunTrial;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -642,6 +683,7 @@ export function createRunRuntime(
     pageRevisionRuntime,
     goalRecoveryEnabled,
     goalRecoveryOptions,
+    goalTrial: configuredGoalTrial,
     ...executorDeps
   } = deps;
   const { meetingCalendar } = deps;
@@ -679,8 +721,10 @@ export function createRunRuntime(
         }),
       })
     : undefined;
-  const executor = createRunExecutor({
+  const goalTrial = enabledGoalTrial(configuredGoalTrial);
+  const runDeps: GoalTrialDeps = {
     ...executorDeps,
+    goalTrial,
     runtime,
     browserEgress: browserEgressRouteIssuer(
       deps.prisma,
@@ -744,7 +788,8 @@ export function createRunRuntime(
       : undefined,
     messagingDelivery,
     web: executorDeps.web ?? createWebProvider(),
-  });
+  };
+  const executor = createRunExecutor(runDeps);
   const pageRevisions = createPageRevisions({
     prisma: deps.prisma,
     events: deps.events,
@@ -752,9 +797,73 @@ export function createRunRuntime(
     runtime: cliModelRuntime(env, pageRevisionRuntime, deps),
     resolveModel: executor.resolveModel,
   });
+  // Every container runs node as the same pid, and deploys run old and new side by side.
+  const workerId = `${hostname()}:${process.pid}`;
+  // "started" means continuation was triggered. Only the database confirms the claim.
+  async function takeGoalAttempt(
+    identity: Readonly<GoalClaimIdentity>,
+  ): Promise<"started" | GoalClaimRefusal> {
+    goalIdentityOf(identity, identity.runId);
+    const run = await runAsSystem("read the goal run an attempt starts", () =>
+      runDeps.prisma.run.findUnique({
+        where: { id: identity.runId },
+        select: {
+          id: true,
+          spaceId: true,
+          userId: true,
+          threadId: true,
+          botId: true,
+          leaseFence: true,
+          batch: {
+            select: { batchId: true, generation: true, goal: { select: { policyRef: true } } },
+          },
+        },
+      }),
+    );
+    if (!run?.userId) return "batch";
+    const refusal = await goalClaimRefusal({ ...runDeps, goalClaim: identity }, run);
+    if (refusal) return refusal;
+    // Bind the locked claim to this call's identity, without changing shared executor state.
+    const dedicated = createRunExecutor(Object.freeze({ ...runDeps, goalClaim: identity }));
+    try {
+      await runAsTenant({ spaceId: run.spaceId, userId: run.userId }, () =>
+        dedicated.continueRun(identity.runId, workerId),
+      );
+    } finally {
+      await bestEffort(
+        "signal the goal continuation",
+        Promise.resolve(deps.events.publishSpaceChange?.(run.spaceId, "runs")),
+      );
+    }
+    return "started";
+  }
+  const startGoalAttempt = goalTrial
+    ? async (input: GoalAttemptStart): Promise<void> => {
+        const { runId, batchId, generation, backupKey } = input;
+        if (
+          [runId, batchId, generation, backupKey].some(
+            (value) => typeof value !== "string" || !value,
+          )
+        )
+          throw new TypeError(
+            "A goal attempt start names its run, batch, generation and backup key",
+          );
+        await takeGoalAttempt(Object.freeze({ runId, batchId, generation, backupKey }));
+      }
+    : undefined;
+  const legacyRecovery = configuredGoalTrial === undefined && goalRecoveryEnabled === true;
   const goals =
-    goalRecoveryEnabled === true
-      ? goalRecoveryHandlers(deps.prisma, deps.jobs, goalRecoveryOptions)
+    goalTrial || legacyRecovery
+      ? goalRecoveryHandlers(
+          deps.prisma,
+          deps.jobs,
+          goalTrial
+            ? {
+                trial: goalTrial,
+                takeOver: async (expected) => (await takeGoalAttempt(expected)) === "started",
+              }
+            : goalRecoveryOptions,
+        )
       : undefined;
   const jobHandlers = createBackgroundJobHandlers({
     ...goals?.handlers,
@@ -767,8 +876,7 @@ export function createRunRuntime(
     artifacts: deps.artifacts,
     jobs: deps.jobs,
     events: deps.events,
-    // Every container runs node as the same pid, and deploys run old and new side by side.
-    workerId: `${hostname()}:${process.pid}`,
+    workerId,
     runtime,
     notifications: deps.notifications instanceof ExpoPushProvider ? deps.notifications : undefined,
     secretStore: deps.secretStore,
@@ -797,6 +905,7 @@ export function createRunRuntime(
     messagingDelivery,
     teamChat,
     pageRevisions,
+    ...(startGoalAttempt ? { goal: { startAttempt: startGoalAttempt } } : {}),
     refreshNearestWake: () => goals?.refreshNearestWake() ?? Promise.resolve(),
     disposeGoalWakes: () => goals?.disposeGoalWakes(),
   };
