@@ -473,6 +473,12 @@ describe("evaluateMemory on the archived retrieval sample", () => {
   });
 
   it("flags valid notes pushed out of the cut by a highly similar expired note", async () => {
+    const extraDecoy = { ...decoys[0]!, doc: "paper-decoy-5" };
+    const crowdedArchive = { ...source, revisions: [...revisions, ...decoys, extraDecoy] };
+    expect(resolveGoalFact(crowdedArchive, undefined, "打印纸张")).toEqual({
+      kind: "candidates",
+      evidence: [{ document: "paper", revision: 2, page: 1, line: "打印纸张改用 B5。" }],
+    });
     vi.stubEnv("RAKAZO_EMBEDDING_MODEL", "");
     outbound = 0;
     const allowed = new Set(authorized.map(({ document, revision }) => `${document}@${revision}`));
