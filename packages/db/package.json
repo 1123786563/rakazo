@@ -8,6 +8,11 @@
       "types": "./src/index.ts",
       "development": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./goal-queries": {
+      "types": "./src/goals/query-entry.ts",
+      "development": "./src/goals/query-entry.ts",
+      "default": "./src/goals/query-entry.ts"
     }
   },
   "scripts": {

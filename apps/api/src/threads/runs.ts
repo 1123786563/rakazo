@@ -31,9 +31,11 @@ import {
 
 const RECENT_LIMIT = 20;
 // Background ticket work belongs on the board, not in the activity list. A background helper and
-// the turn passing on its result show in the chat, on the helper's card.
+// the turn passing on its result show in the chat, on the helper's card. A delegated goal is for
+// its goal view alone: its title, preview and asks stay out of the activity and its counts.
 const ACTIVITY_HIDDEN_TRIGGERS = [
   ...BACKGROUND_RUN_TRIGGERS,
+  "goal",
   BACKGROUND_HELPER_TRIGGER,
   HELPER_RESULT_TRIGGER,
 ] as const;

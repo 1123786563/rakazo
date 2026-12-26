@@ -136,12 +136,13 @@
       "actionId": "a1",
       "previewDigest": "h1",
       "inputs": ["p1@2"],
+      "connectionBindings": [{ "sourceId": "s1", "bindingRef": "c1" }],
       "generation": "3",
       "grantEpoch": "4",
       "connectionVersion": "5"
     },
     "expected": "全部匹配且未过期时只允许本次决定进入 T5。任何冻结维度变化都返回受控失效原因。",
-    "method": "在锁内重读当前成员、原私聊、动作和连接。逐项比较预览、输入集合和所有代数，最后用数据库当前时刻判断截止。",
+    "method": "从服务端冻结的动作取得原来源与连接实例的对应关系，和输入版本一同核对已存请求摘要。在锁内重读当前成员、原私聊、动作和连接。逐项比较预览、输入集合和所有代数，同一所有者且版本相同的换绑也必须失效。最后按数据库时刻判断截止。",
     "mutation": "逐次替换一个字段并单独提交。再把权限撤销后恢复同样的能力，记录旧 grantEpoch 仍然不能通过。",
     "limit": "有效决定不等同外发资格。派发时还要重核，禁止把客户端传来的权限或时间视为真值。",
     "existingTest": false
@@ -161,7 +162,11 @@
     "path": "packages/adapters/src/runs/tools/run-tools.ts",
     "line": 50,
     "evidence": "approval",
-    "writes": ["=packages/adapters/src/runs/tools/run-tools.ts"],
+    "writes": [
+      "=packages/adapters/src/runs/tools/run-tools.ts",
+      "=packages/adapters/src/runs/tools/run-tool-gate.ts",
+      "=packages/adapters/src/runs/tools/run-tool-request.ts"
+    ],
     "test": "packages/adapters/src/runs/tools/goal-tools.test.ts",
     "deliver": "把目标动作判定放在真实工具派发前，拒绝后续嵌套绕行。仅低风险只读在明确范围内直通。",
     "good": "许可读取到达测试工具一次，需审核写入返回准确的待答意图。",
@@ -174,7 +179,7 @@
       "attempts": ["read", "send", "delete", "child:delete"]
     },
     "expected": "只读工具一次执行，发送请求一次待答，两种删除尝试都不进入执行器。",
-    "method": "在普通工具派发入口识别可信目标上下文，应用同一动作判定。将允许的范围传给嵌套执行，子调用只能进一步收窄。",
+    "method": "在普通工具派发入口识别可信目标上下文，应用同一动作判定。将允许的范围传给嵌套执行，子调用只能进一步收窄。把需要本人确认的决定传给现有审批入口，在效果认领前进入待答。历史设备授权、自动审查和保存规则都不能替代本次确认。",
     "mutation": "令自动审查结果为允许，同时以子助手名义请求已禁用工具。断言没有工具效果，也没有绕过原限制的待批准动作。",
     "limit": "原生调用、子助手和通用工具都受相同硬拒绝约束。提示词不能授予能力。",
     "existingTest": false
