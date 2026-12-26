@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { deferred } from "@rakazo/core/test-async";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import type { PauseGoalCommand } from "./control.js";
+import type { ControlGoalCommand, ControlResult } from "./control.js";
 import { controlGoalIn, InvalidTransitionError } from "./control.js";
-import type { RecordedDecision } from "./journal.js";
 import { IdempotencyConflictError, StaleRevisionError } from "./journal.js";
 import type { GoalSession } from "./scope.js";
 
@@ -99,20 +98,79 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     goalId: string,
     commandId: string,
     expectedRevision: bigint,
-  ): PauseGoalCommand => ({ goalId, commandId, expectedRevision, op: "pause" });
+  ): ControlGoalCommand => ({ goalId, commandId, expectedRevision, op: "pause" });
+
+  const resumeCommand = (
+    goalId: string,
+    commandId: string,
+    expectedRevision: bigint,
+  ): ControlGoalCommand => ({ goalId, commandId, expectedRevision, op: "resume" });
+
+  // One action of a batch of the goal, in the state given. A pending one waits on its own card
+  // and a confirmed one carries a receipt, as the table demands.
+  const addActions = async (goalId: string, states: string[]) => {
+    await system.goalBatch.create({
+      data: { goalId, batchId: "b1", generation: 1n, state: "closed" },
+    });
+    for (const [index, state] of states.entries()) {
+      const actionId = `a${index + 1}`;
+      await system.goalAction.create({
+        data: {
+          goalId,
+          actionId,
+          batchId: "b1",
+          requestHash: `hash-${actionId}`,
+          intentRef: state === "pending" ? `preview-${actionId}` : null,
+          grantEpoch: 1n,
+          connectionVersion: 1n,
+          expiresAt: new Date("2026-02-01T00:00:00.000Z"),
+          waitMessageId: state === "pending" ? `${goalId}-msg-${actionId}` : null,
+          state,
+          receiptRef: state === "confirmed" ? `receipt-${actionId}` : null,
+        },
+      });
+    }
+  };
+
+  // The resume scene as the card states it: the goal in the given phase at version 2, as after
+  // one pause, with as many actions of unknown outcome as the fixture says.
+  const scene = async (
+    member: Member,
+    name: string,
+    fixture: { phase: string; uncertain: number },
+    bot = botId,
+  ) => {
+    const goalId = `goal-control-${name}-${suffix}`;
+    await system.goal.create({
+      data: {
+        ...goalFor(member, goalId),
+        botId: bot,
+        phase: fixture.phase,
+        revision: 2n,
+        generation: 2n,
+        grantEpoch: 2n,
+      },
+    });
+    if (fixture.uncertain > 0)
+      await addActions(
+        goalId,
+        Array.from({ length: fixture.uncertain }, () => "uncertain"),
+      );
+    return goalId;
+  };
 
   // A control command as a request sends it: inside the signed-in member's context and transaction.
-  const sendAs = (session: GoalSession, command: PauseGoalCommand): Promise<RecordedDecision> =>
+  const sendAs = (session: GoalSession, command: ControlGoalCommand): Promise<ControlResult> =>
     runAsTenant(session, () =>
       prisma.$transaction((tx) => controlGoalIn(tx, session, command), { timeout: 20_000 }),
     );
-  const send = (member: Member, command: PauseGoalCommand) => sendAs(sessionOf(member), command);
+  const send = (member: Member, command: ControlGoalCommand) => sendAs(sessionOf(member), command);
 
   // The same command, from a caller that catches the refusal and commits its transaction anyway.
   const sendAndKeepAs = (
     session: GoalSession,
-    command: PauseGoalCommand,
-  ): Promise<RecordedDecision | unknown> =>
+    command: ControlGoalCommand,
+  ): Promise<ControlResult | unknown> =>
     runAsTenant(session, () =>
       prisma.$transaction(
         async (tx) => {
@@ -125,18 +183,27 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
         { timeout: 20_000 },
       ),
     ).then((outcome) => ("error" in outcome ? outcome.error : outcome.decision));
-  const sendAndKeep = (member: Member, command: PauseGoalCommand) =>
+  const sendAndKeep = (member: Member, command: ControlGoalCommand) =>
     sendAndKeepAs(sessionOf(member), command);
 
+  // How many scheduling intents a list of outcomes hands back. A refusal hands back none.
+  const scheduled = (...outcomes: unknown[]) =>
+    outcomes.filter((outcome) => Reflect.has(outcome as object, "wake")).length;
+
   // Reads on a second pool, so the read runs on a connection that ran no command.
-  const stored = (goalId: string) => {
+  const onOtherPool = <T>(read: (other: PrismaClient) => Promise<T>): Promise<T> => {
     const other = createDb(databaseUrl!);
-    return runAsSystem(reason, async () => ({
-      goal: await other.prisma.goal.findUniqueOrThrow({
+    return runAsSystem(reason, () => read(other.prisma)).finally(() =>
+      Promise.all([other.prisma.$disconnect(), other.pool.end()]),
+    );
+  };
+  const stored = (goalId: string) =>
+    onOtherPool(async (other) => ({
+      goal: await other.goal.findUniqueOrThrow({
         where: { id: goalId },
         select: { phase: true, revision: true, generation: true, grantEpoch: true },
       }),
-      receipts: await other.prisma.goalJournal
+      receipts: await other.goalJournal
         .findMany({
           where: { goalId },
           orderBy: { revision: "asc" },
@@ -157,8 +224,15 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
             row.disposition,
           ]),
         ),
-    })).finally(() => Promise.all([other.prisma.$disconnect(), other.pool.end()]));
-  };
+    }));
+  const actionsOf = (goalId: string) =>
+    onOtherPool((other) =>
+      other.goalAction.findMany({
+        where: { goalId },
+        orderBy: { actionId: "asc" },
+        select: { actionId: true, state: true },
+      }),
+    );
 
   // Whether a promise is still waiting to end, be that well or badly.
   const stillWaiting = (settled: Promise<unknown>) =>
@@ -170,16 +244,38 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
       new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 300)),
     ]);
 
-  const applied = { code: "applied", phase: "paused", revision: 2n };
-  const replayed = { code: "replayed", phase: "paused", revision: 2n };
+  // How many other connections of this database wait for a lock.
+  const lockWaiters = () =>
+    runAsSystem(reason, () =>
+      db.pool
+        .query<{ waiting: number }>(
+          `SELECT count(*)::int AS waiting FROM pg_stat_activity
+           WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND wait_event_type = 'Lock'`,
+        )
+        .then((result) => result.rows[0]!.waiting),
+    );
+
+  // A command's outcome: the receipt it left, and the one wake a resume hands back.
+  const applied = { receipt: { code: "applied", phase: "paused", revision: 2n } };
+  const replayed = { receipt: { code: "replayed", phase: "paused", revision: 2n } };
   const pausedAt2 = { phase: "paused", revision: 2n, generation: 2n, grantEpoch: 2n };
-  const receipt = (commandId: string, actorKind: string, revision = 2n) => [
+  const receipt = (commandId: string, actorKind: string, revision = 2n, disposition = "paused") => [
     commandId,
     revision,
     expect.stringMatching(/^[0-9a-f]{64}$/),
     actorKind,
-    "paused",
+    disposition,
   ];
+  const resumed = (goalId: string) => ({
+    receipt: { code: "applied", phase: "idle", revision: 3n },
+    wake: { goalId, generation: 3n },
+  });
+  const reviewed = {
+    receipt: { code: "applied", phase: "review", revision: 3n },
+    review: "uncertain_effect",
+  };
+  const idleAt3 = { phase: "idle", revision: 3n, generation: 3n, grantEpoch: 3n };
 
   beforeAll(async () => {
     db = createDb(databaseUrl!);
@@ -317,7 +413,7 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     });
     const k1 = randomUUID();
     await send(ada, pauseCommand(goal.id, k1, 1n));
-    // Later commands move the goal past the pause; a resume comes with its own card.
+    // Later commands move the goal past the pause.
     await system.goal.update({ where: { id: goal.id }, data: { phase: "idle", revision: 3n } });
     expect(await send(ada, pauseCommand(goal.id, k1, 1n))).toEqual(replayed);
     expect(await stored(goal.id)).toEqual({
@@ -337,9 +433,7 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     });
     const k1 = randomUUID();
     expect(await send(ada, pauseCommand(goal.id, k1, 2n))).toEqual({
-      code: "applied",
-      phase: "paused",
-      revision: 3n,
+      receipt: { code: "applied", phase: "paused", revision: 3n },
     });
     expect(await stored(goal.id)).toEqual({
       goal: { phase: "paused", revision: 3n, generation: 6n, grantEpoch: 5n },
@@ -521,9 +615,9 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
     });
     const command = pauseCommand(goal.id, randomUUID(), 1n);
     const both = await Promise.all([send(ada, command), send(ada, command)]);
-    expect(both.map((one) => one.code).sort()).toEqual(["applied", "replayed"]);
-    expect(both.map((one) => one.phase)).toEqual(["paused", "paused"]);
-    expect(both.map((one) => one.revision)).toEqual([2n, 2n]);
+    expect(both.map((one) => one.receipt.code).sort()).toEqual(["applied", "replayed"]);
+    expect(both.map((one) => one.receipt.phase)).toEqual(["paused", "paused"]);
+    expect(both.map((one) => one.receipt.revision)).toEqual([2n, 2n]);
     expect(await stored(goal.id)).toEqual({
       goal: pausedAt2,
       receipts: [receipt(command.commandId, "member")],
@@ -560,5 +654,324 @@ describePostgres("controlGoalIn (PostgreSQL)", () => {
       generation: 1n,
       grantEpoch: 1n,
     });
+  });
+
+  it("resumes a paused goal at its next revision, raises generation and grant epoch once, and hands back one wake intent", async () => {
+    const goal = await system.goal.create({
+      data: goalFor(ada, `goal-control-resume-${suffix}`),
+    });
+    const pause = pauseCommand(goal.id, randomUUID(), 1n);
+    expect(await send(ada, pause)).toEqual(applied);
+
+    const k2 = randomUUID();
+    expect(await send(ada, resumeCommand(goal.id, k2, 2n))).toEqual(resumed(goal.id));
+    const after = {
+      goal: idleAt3,
+      receipts: [receipt(pause.commandId, "member"), receipt(k2, "member", 3n, "idle")],
+    };
+    // Read back from a connection that ran no command, and as the member under row-level security.
+    expect(await stored(goal.id)).toEqual(after);
+    expect(
+      await runAsTenant(sessionOf(ada), () =>
+        prisma.goal.findUnique({
+          where: { id: goal.id },
+          select: { phase: true, revision: true, generation: true, grantEpoch: true },
+        }),
+      ),
+    ).toEqual(idleAt3);
+
+    // The same command again returns the first receipt and raises nothing a second time.
+    const again = await send(ada, resumeCommand(goal.id, k2, 2n));
+    expect(again).toEqual({ receipt: { code: "replayed", phase: "idle", revision: 3n } });
+    // Another resume written against version 2 arrives after the goal moved to version 3, and
+    // one written against a version the goal has not reached is refused just the same.
+    const behind = await sendAndKeep(ada, resumeCommand(goal.id, randomUUID(), 2n));
+    expect(behind).toBeInstanceOf(StaleRevisionError);
+    const ahead = await sendAndKeep(ada, resumeCommand(goal.id, randomUUID(), 4n));
+    expect(ahead).toBeInstanceOf(StaleRevisionError);
+    // The pause's key sent again as a resume is another content under a recorded key.
+    const conflict = await sendAndKeep(ada, resumeCommand(goal.id, pause.commandId, 1n));
+    expect(conflict).toBeInstanceOf(IdempotencyConflictError);
+    // One wake was given in all: the one the applying call handed back.
+    expect(scheduled(again, behind, ahead, conflict)).toBe(0);
+    expect(await stored(goal.id)).toEqual(after);
+
+    // The old resume command replayed after the goal stopped hands back its receipt and revives nothing.
+    await system.goal.update({
+      where: { id: goal.id },
+      data: { phase: "stopped", revision: 4n },
+    });
+    const late = await send(ada, resumeCommand(goal.id, k2, 2n));
+    expect(late).toEqual({ receipt: { code: "replayed", phase: "idle", revision: 3n } });
+    expect(scheduled(late)).toBe(0);
+    expect((await stored(goal.id)).goal).toEqual({
+      phase: "stopped",
+      revision: 4n,
+      generation: 3n,
+      grantEpoch: 3n,
+    });
+  });
+
+  it("refuses a resume on a goal that has stopped and on one that was never paused, and writes nothing", async () => {
+    const untouched = {
+      goal: { phase: "stopped", revision: 2n, generation: 2n, grantEpoch: 2n },
+      receipts: [],
+    };
+    const stopped = await scene(ada, "resume-stopped", { phase: "stopped", uncertain: 0 });
+    const late = await sendAndKeep(ada, resumeCommand(stopped, randomUUID(), 2n));
+    expect(late).toBeInstanceOf(InvalidTransitionError);
+    expect((late as InvalidTransitionError).code).toBe("invalid_transition");
+    expect((late as InvalidTransitionError).message).toBe("The goal is stopped and cannot resume.");
+    expect(await stored(stopped)).toEqual(untouched);
+
+    // Only a paused goal resumes. Every other phase refuses the same way, whatever is pending.
+    const refusals: unknown[] = [late];
+    for (const phase of OPEN_PHASES) {
+      const goal = await scene(ada, `resume-${phase}`, { phase, uncertain: 0 });
+      const refusal = await sendAndKeep(ada, resumeCommand(goal, randomUUID(), 2n));
+      expect(refusal, phase).toBeInstanceOf(InvalidTransitionError);
+      expect((refusal as InvalidTransitionError).code, phase).toBe("invalid_transition");
+      expect(await stored(goal), phase).toEqual({
+        goal: { phase, revision: 2n, generation: 2n, grantEpoch: 2n },
+        receipts: [],
+      });
+      refusals.push(refusal);
+    }
+    expect(scheduled(...refusals)).toBe(0);
+  });
+
+  it("leaves a resume that finds an effect of unknown outcome in review, names the reason and wakes nothing", async () => {
+    const goal = await scene(ada, "resume-unknown", { phase: "paused", uncertain: 1 });
+    const k1 = randomUUID();
+    // A request that claims nothing is pending is not believed: only the database says.
+    const claiming = { ...resumeCommand(goal, k1, 2n), uncertain: 0 };
+    const outcome = await send(ada, claiming);
+    expect(outcome).toEqual(reviewed);
+    expect(await stored(goal)).toEqual({
+      goal: { phase: "review", revision: 3n, generation: 3n, grantEpoch: 3n },
+      receipts: [receipt(k1, "member", 3n, "review")],
+    });
+    // The unknown action stays as it was, and nothing was started beside it.
+    expect(await actionsOf(goal)).toEqual([{ actionId: "a1", state: "uncertain" }]);
+
+    // The same command again replays the review receipt and changes nothing.
+    const again = await send(ada, resumeCommand(goal, k1, 2n));
+    expect(again).toEqual({ receipt: { code: "replayed", phase: "review", revision: 3n } });
+    expect(scheduled(outcome, again)).toBe(0);
+  });
+
+  it("resumes past actions whose outcome is known, and holds the resume while one is still being sent", async () => {
+    // Waiting on its card, approved but not sent, refused, past its deadline, withdrawn,
+    // confirmed, and known not to have happened.
+    const known = [
+      "pending",
+      "approved",
+      "denied",
+      "expired",
+      "invalidated",
+      "confirmed",
+      "failed",
+    ];
+    for (const state of known) {
+      const goal = await scene(ada, `resume-known-${state}`, { phase: "paused", uncertain: 0 });
+      await addActions(goal, [state]);
+      expect(await send(ada, resumeCommand(goal, randomUUID(), 2n)), state).toEqual(resumed(goal));
+    }
+    // An action still being sent may already have happened, settled or not.
+    const sending = await scene(ada, "resume-sending", { phase: "paused", uncertain: 0 });
+    await addActions(sending, ["approved", "sending", "failed"]);
+    expect(await send(ada, resumeCommand(sending, randomUUID(), 2n))).toEqual(reviewed);
+    expect(await actionsOf(sending)).toEqual([
+      { actionId: "a1", state: "approved" },
+      { actionId: "a2", state: "sending" },
+      { actionId: "a3", state: "failed" },
+    ]);
+  });
+
+  it("control: one unknown effect returns the review reason and a stopped goal is refused, and neither schedules anything", async () => {
+    const goal = await scene(ada, "resume-control", { phase: "paused", uncertain: 0 });
+    // The fixture's uncertain count, set to 1.
+    await addActions(goal, ["uncertain"]);
+    const first = await send(ada, resumeCommand(goal, randomUUID(), 2n));
+    // The goal, set to stopped.
+    await system.goal.update({ where: { id: goal }, data: { phase: "stopped" } });
+    const second = await sendAndKeep(ada, resumeCommand(goal, randomUUID(), 3n));
+    const record = [
+      `${first.receipt.phase}/${first.review} scheduled ${scheduled(first)}`,
+      `${second instanceof InvalidTransitionError ? second.code : "not refused"} scheduled ${scheduled(second)}`,
+    ];
+    expect(record).toEqual([
+      "review/uncertain_effect scheduled 0",
+      "invalid_transition scheduled 0",
+    ]);
+  });
+
+  it("resumes once when two requests carrying one command key arrive together, and hands out one wake", async () => {
+    const goal = await scene(ada, "resume-race", { phase: "paused", uncertain: 0 });
+    const command = resumeCommand(goal, randomUUID(), 2n);
+    const both = await Promise.all([send(ada, command), send(ada, command)]);
+    expect(both.map((one) => one.receipt.code).sort()).toEqual(["applied", "replayed"]);
+    expect(scheduled(...both)).toBe(1);
+    expect(await stored(goal)).toEqual({
+      goal: idleAt3,
+      receipts: [receipt(command.commandId, "member", 3n, "idle")],
+    });
+  });
+
+  it("reviews the actions as they are when a waiting resume takes the goal row", async () => {
+    const goal = await scene(ada, "resume-held", { phase: "paused", uncertain: 0 });
+    await addActions(goal, ["approved"]);
+    const command = resumeCommand(goal, randomUUID(), 2n);
+    const holder = createDb(databaseUrl!);
+    // Two warm connections, so the held one does not leave the holder waiting for a fresh one.
+    const connect = () => runAsSystem(reason, () => holder.pool.connect());
+    const hold = await connect();
+    (await connect()).release();
+    try {
+      await hold.query("BEGIN");
+      await hold.query(`SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE`, [goal]);
+      const waiting = sendAndKeep(ada, command);
+      await vi.waitFor(async () => expect(await lockWaiters()).toBe(1), {
+        interval: 100,
+        timeout: 4_000,
+        message: "the resume never waited for the held goal row",
+      });
+      // While the resume waits, the approved action is sent and the answer is lost.
+      await hold.query(`UPDATE "goal_actions" SET "state" = 'uncertain' WHERE "goalId" = $1`, [
+        goal,
+      ]);
+      await hold.query("COMMIT");
+      expect(await waiting).toEqual(reviewed);
+      expect(await stored(goal)).toEqual({
+        goal: { phase: "review", revision: 3n, generation: 3n, grantEpoch: 3n },
+        receipts: [receipt(command.commandId, "member", 3n, "review")],
+      });
+    } finally {
+      hold.release();
+      await holder.pool.end();
+    }
+  });
+
+  it("leaves neither the resume, its receipt nor its new generation while the caller is open or after it rolls back", async () => {
+    const goal = await scene(ada, "resume-rollback", { phase: "paused", uncertain: 0 });
+    const k1 = randomUUID();
+    const written = deferred<void>();
+    const release = deferred<void>();
+    // The wake comes back inside the caller's transaction, and says nothing until that commits.
+    const pending = runAsTenant(sessionOf(ada), () =>
+      prisma.$transaction(
+        async (tx) => {
+          const outcome = await controlGoalIn(tx, sessionOf(ada), resumeCommand(goal, k1, 2n));
+          written.resolve();
+          expect(outcome.wake).toEqual({ goalId: goal, generation: 3n });
+          await release.promise;
+          throw new Error("the caller failed after the resume was written");
+        },
+        { timeout: 20_000 },
+      ),
+    );
+    pending.catch(() => undefined);
+    await written.promise;
+    // Another connection sees the goal as paused with no receipt while the caller is open.
+    const untouched = { goal: pausedAt2, receipts: [] };
+    expect(await stored(goal)).toEqual(untouched);
+    release.resolve();
+    await expect(pending).rejects.toThrow("the caller failed after the resume was written");
+    expect(await stored(goal)).toEqual(untouched);
+    // After the rollback the same command applies once, with one wake, and then replays.
+    expect(await send(ada, resumeCommand(goal, k1, 2n))).toEqual(resumed(goal));
+    expect(scheduled(await send(ada, resumeCommand(goal, k1, 2n)))).toBe(0);
+    expect((await stored(goal)).receipts).toEqual([receipt(k1, "member", 3n, "idle")]);
+  });
+
+  it("lets a resume through only to the member instance, private chat and bot the goal names, as they are now", async () => {
+    const goal = await scene(ada, "resume-own", { phase: "paused", uncertain: 0 });
+    // Another member of the Space, the owner from another Space and a goal that does not exist.
+    const outsiders = [
+      await sendAndKeep(bea, resumeCommand(goal, randomUUID(), 2n)),
+      await sendAndKeepAs(sessionOf(ada, otherSpace), resumeCommand(goal, randomUUID(), 2n)),
+      await sendAndKeepAs(
+        sessionOf(ada, otherSpace),
+        resumeCommand(`goal-control-missing-${suffix}`, randomUUID(), 2n),
+      ),
+    ];
+    for (const refusal of outsiders) expect(refusal).toBeInstanceOf(IsolationError);
+    const paused = { goal: pausedAt2, receipts: [] };
+    expect(await stored(goal)).toEqual(paused);
+
+    // A member who left the Space is no longer the member instance the goal names, and
+    // rejoining makes a new instance the goal does not name either.
+    const debUser = await addMember("deb");
+    const deb = { ...debUser, ...(await join(debUser)) };
+    const left = await scene(deb, "resume-left", { phase: "paused", uncertain: 0 });
+    await system.spaceMember.delete({ where: { id: deb.membershipId } });
+    const refusals: unknown[] = [...outsiders];
+    refusals.push(await sendAndKeep(deb, resumeCommand(left, randomUUID(), 2n)));
+    // Rejoining the Space makes a new member instance, which the goal does not name.
+    const again = await system.spaceMember.create({
+      data: {
+        id: randomUUID(),
+        organizationId: organization,
+        spaceId: space,
+        userId: debUser.userId,
+        role: "owner",
+        createdAt: new Date(),
+      },
+    });
+    refusals.push(
+      await sendAndKeep({ ...deb, membershipId: again.id }, resumeCommand(left, randomUUID(), 2n)),
+    );
+    expect(await stored(left)).toEqual(paused);
+
+    // A private chat that now names another bot, and a bot that is gone.
+    const planner = (member: Member) =>
+      system.bot.create({
+        data: { spaceId: space, userId: member.userId, name: "Planner", color: "blue" },
+        select: { id: true },
+      });
+    const eveUser = await addMember("eve");
+    const eveBot = (await planner(eveUser)).id;
+    const eve = { ...eveUser, ...(await join(eveUser, space, eveBot)) };
+    const rechat = await scene(eve, "resume-rechat", { phase: "paused", uncertain: 0 }, eveBot);
+    await system.thread.update({
+      where: { id: eve.threadId },
+      data: { memberBotId: (await planner(eveUser)).id },
+    });
+    refusals.push(await sendAndKeep(eve, resumeCommand(rechat, randomUUID(), 2n)));
+    expect(await stored(rechat)).toEqual(paused);
+
+    const fayUser = await addMember("fay");
+    const fayBot = (await planner(fayUser)).id;
+    const fay = { ...fayUser, ...(await join(fayUser, space, fayBot)) };
+    const unbot = await scene(fay, "resume-unbot", { phase: "paused", uncertain: 0 }, fayBot);
+    await system.bot.delete({ where: { id: fayBot } });
+    refusals.push(await sendAndKeep(fay, resumeCommand(unbot, randomUUID(), 2n)));
+    expect(await stored(unbot)).toEqual(paused);
+
+    for (const refusal of refusals.slice(outsiders.length))
+      expect(refusal).toBeInstanceOf(IsolationError);
+    expect(scheduled(...refusals)).toBe(0);
+  });
+
+  it("resumes in a system context as the system, and reviews an unknown effect just the same", async () => {
+    const inSystem = (goalId: string) =>
+      runAsSystem(reason, () =>
+        prisma.$transaction((tx) =>
+          controlGoalIn(tx, sessionOf(ada), resumeCommand(goalId, randomUUID(), 2n)),
+        ),
+      );
+    const goal = await scene(ada, "resume-system", { phase: "paused", uncertain: 0 });
+    const k1 = randomUUID();
+    expect(
+      await runAsSystem(reason, () =>
+        prisma.$transaction((tx) => controlGoalIn(tx, sessionOf(ada), resumeCommand(goal, k1, 2n))),
+      ),
+    ).toEqual(resumed(goal));
+    expect(await stored(goal)).toEqual({
+      goal: idleAt3,
+      receipts: [receipt(k1, "system", 3n, "idle")],
+    });
+    const unknown = await scene(ada, "resume-system-unknown", { phase: "paused", uncertain: 1 });
+    expect(await inSystem(unknown)).toEqual(reviewed);
   });
 });
