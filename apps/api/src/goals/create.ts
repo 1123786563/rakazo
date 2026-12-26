@@ -1,8 +1,9 @@
+import type { createGoalActivation, FollowUpWake } from "@rakazo/adapters";
 import type { CreateGoalIntent, GoalCapability } from "@rakazo/contracts";
 import { normalizeCreateGoal } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { GoalSession } from "@rakazo/db";
-import { IsolationError } from "@rakazo/db";
+import type { createGoalDb, GoalSession, Prisma } from "@rakazo/db";
+import { IsolationError, runAsSystemInTransaction } from "@rakazo/db";
 import { ZodError } from "zod";
 
 /** The signed-in caller a create is performed for. Identity comes from here, never from the request. */
@@ -58,4 +59,109 @@ export async function createGoalHandler<T>(
     }
     throw error;
   }
+}
+
+type GoalView = Awaited<ReturnType<ReturnType<typeof createGoalDb>["goals"]["create"]>>;
+type GoalCapabilityKind = "read" | "paid" | "wait" | "outbound";
+
+interface ValidatedActivationDraft {
+  readonly scope: GoalSession;
+  readonly intent: CreateGoalIntent;
+  readonly firstAt: Date;
+  readonly grantRef: string;
+}
+
+interface Activation {
+  readonly goal: GoalView;
+  readonly wake: FollowUpWake | null;
+}
+
+export function createActivateGoal(
+  goals: Pick<ReturnType<typeof createGoalDb>["goals"], "createIn">,
+  timers: Pick<ReturnType<typeof createGoalActivation>, "armInitialGoalIn">,
+) {
+  return async function activateGoalIn(
+    tx: Prisma.TransactionClient,
+    validatedDraft: ValidatedActivationDraft,
+    enabledCapabilities: readonly GoalCapabilityKind[],
+  ): Promise<Activation> {
+    const { scope, intent, firstAt, grantRef } = validatedDraft;
+    if (!isSignedIn(scope)) throw new ClientError("UNAUTHORIZED", "Sign in to create a goal");
+    if (
+      !enabledCapabilities.includes("read") ||
+      intent.policySelection.outbound !== undefined ||
+      BigInt(intent.budgetSelection.capMicros) !== 0n ||
+      grantRef.trim() === ""
+    ) {
+      throw new ClientError("FORBIDDEN", "Goal activation is disabled", "goal_activation_disabled");
+    }
+    if (!Number.isFinite(firstAt.getTime())) {
+      throw new ClientError("BAD_REQUEST", "The first scheduled time is invalid");
+    }
+
+    const goal = await goals.createIn(tx, scope, intent);
+    // The create entry holds the goal and its caller scope through commit.
+    return runAsSystemInTransaction(tx, "activate a validated goal", async () => {
+      const commandKey = `activate:${intent.commandId}`;
+      const receipt = await tx.goalJournal.findUnique({
+        where: { goalId_commandKey: { goalId: goal.id, commandKey } },
+      });
+      const registration = firstAt.toISOString();
+      const timerSource = goal.sources
+        .filter((source) => source.routineId === null && source.enabled)
+        .sort((left, right) => left.sourceId.localeCompare(right.sourceId))[0];
+      const timerId = timerSource?.sourceId;
+      if (receipt) {
+        if (receipt.subjectRef !== grantRef || receipt.reason !== registration) {
+          throw new ClientError("CONFLICT", "This command already has a different activation");
+        }
+        const timer = timerId
+          ? await tx.goalTimer.findUnique({
+              where: { goalId_timerId: { goalId: goal.id, timerId } },
+            })
+          : null;
+        const current = await tx.goal.findUniqueOrThrow({
+          where: { id: goal.id },
+          select: { grantEpoch: true },
+        });
+        const wake =
+          timer?.state === "armed" &&
+          timer.version === 1n &&
+          timer.snapshotVersion === timer.version &&
+          timer.bindingRef === timerSource?.bindingRef &&
+          timer.sourceEpoch === timerSource?.epoch &&
+          timer.grantEpoch === current.grantEpoch &&
+          timer.dueAt.getTime() === firstAt.getTime() &&
+          current.grantEpoch === 1n
+            ? { goalId: goal.id, timerId: timer.timerId, version: "1", scheduledFor: timer.dueAt }
+            : null;
+        return { goal, wake };
+      }
+      if (goal.revision !== 1n || goal.phase !== "idle" || timerId === undefined) {
+        throw new ClientError("CONFLICT", "The draft cannot be activated in its current state");
+      }
+      const creation = await tx.goalJournal.findUniqueOrThrow({
+        where: { goalId_commandKey: { goalId: goal.id, commandKey: intent.commandId } },
+        select: { inputHash: true },
+      });
+      await tx.goalJournal.create({
+        data: {
+          goalId: goal.id,
+          commandKey,
+          revision: goal.revision,
+          inputHash: creation.inputHash,
+          actorKind: "member",
+          disposition: "applied",
+          subjectRef: grantRef,
+          reason: registration,
+        },
+      });
+      const wake = await timers.armInitialGoalIn(
+        tx,
+        { goalId: goal.id, timerId, zone: intent.schedule.zone },
+        firstAt,
+      );
+      return { goal, wake };
+    });
+  };
 }
