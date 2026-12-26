@@ -64,8 +64,11 @@ export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
 export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
 export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
+export type { CheckpointBatch, StepReceipt } from "./goals/checkpoint.js";
+export { CheckpointLeaseLostError, checkpointIn } from "./goals/checkpoint.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
 export { advanceCursorIn } from "./goals/cursor.js";
+export { createGoalDb } from "./goals/index.js";
 export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
 export { lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
 export type {
