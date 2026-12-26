@@ -116,12 +116,31 @@ function freezeDeep(value: unknown, seen: WeakSet<object> = new WeakSet()): void
 const NOT_PLAIN = "An approval preview needs a frozen request of plain data";
 
 /**
+ * PostgreSQL JSONB stores no U+0000 and no unpaired surrogate, so text carrying either could be
+ * shown here yet never stored and read back by D14. A whole surrogate pair is one character.
+ */
+function storableText(value: string): string {
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit === 0) throw new TypeError(NOT_PLAIN);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const low = value.charCodeAt(index + 1);
+      if (!(low >= 0xdc00 && low <= 0xdfff)) throw new TypeError(NOT_PLAIN);
+      index += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) throw new TypeError(NOT_PLAIN);
+  }
+  return value;
+}
+
+/**
  * A fresh plain copy of `value`, each property read once. Only what JSON carries is accepted:
- * own enumerable data properties, plain objects, whole arrays and finite numbers. A getter, a
- * hidden property or a proxy could read or change otherwise than it digests, so each is refused.
+ * own enumerable data properties, plain objects, whole arrays, finite numbers and text JSONB
+ * stores. A getter, a hidden property or a proxy could read or change otherwise than it digests,
+ * so each is refused.
  */
 function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknown {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (value === null || typeof value === "boolean") return value;
+  if (typeof value === "string") return storableText(value);
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new TypeError(NOT_PLAIN);
     return value;
@@ -145,6 +164,7 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
       throw new TypeError(NOT_PLAIN);
     const copy: Record<string, unknown> = array ? [] : Object.create(null);
     for (const key of keys) {
+      storableText(key);
       const property = Object.getOwnPropertyDescriptor(value, key);
       if (property === undefined || !("value" in property)) throw new TypeError(NOT_PLAIN);
       copy[key] = plainCopyOf(property.value, ancestors);

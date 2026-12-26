@@ -335,6 +335,28 @@ describe("buildApprovalPreview", () => {
     expect(() => buildApprovalPreview(frozen({ args: cyclic }))).toThrow(TypeError);
   });
 
+  it("refuses text PostgreSQL JSONB could not store, and keeps text it can", () => {
+    const high = "\ud800";
+    const low = "\udc00";
+    const refused = [
+      frozen({ args: { body: "前\u0000后" } }),
+      frozen({ args: { body: high } }),
+      frozen({ args: { body: `配对${low}在前` } }),
+      frozen({ args: { body: `${high}${low}${high}` } }),
+      frozen({ args: { "键\u0000": "值" } }),
+      frozen({ args: { [`键${low}`]: "值" } }),
+      frozen({ destination: { id: "group1", label: "甲\u0000组" } }),
+    ];
+    const kept = [
+      frozen({ args: { body: "配对 \ud83d\ude00 与中文" } }),
+      frozen({ args: { body: String.raw`反斜杠 \u0000 照常` } }),
+      frozen({ args: { "键\ud83d\ude00": "值" } }),
+    ];
+
+    for (const request of refused) expect(() => buildApprovalPreview(request)).toThrow(TypeError);
+    for (const request of kept) expect(buildApprovalPreview(request).preview).toEqual(shown);
+  });
+
   it("refuses a request whose shown fields are read through accessors", () => {
     let reads = 0;
     const destination = {
