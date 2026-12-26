@@ -730,6 +730,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
 
   it("persists the frozen effect, real card and wait through the X0199 gate", async () => {
     const { scene, decision, bytes, run } = await prepareTargetPause("target-entry");
+    await system.goal.update({ where: { id: scene.goalId }, data: { phase: "running" } });
     const attempt = await system.attempt.findUniqueOrThrow({
       where: { id: scene.claim.attemptId },
     });

@@ -209,7 +209,10 @@ export function createDecisionWait(jobs: Pick<JobPublisher, "enqueueIn" | "cance
           `;
           if (!goal) throw new ClientError("NOT_FOUND", "Goal not found.", "not_found");
 
-          if (staged && (goal.grantEpoch !== grantEpoch || goal.phase !== "ready"))
+          if (
+            staged &&
+            (goal.grantEpoch !== grantEpoch || (goal.phase !== "ready" && goal.phase !== "running"))
+          )
             throw new WaitStaleError();
 
           const [batch] = await tx.$queryRaw<BatchRow[]>`
