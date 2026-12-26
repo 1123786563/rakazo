@@ -1,9 +1,10 @@
-import type { Bot, ChatAlert, ProductEvent } from "@rakazo/contracts";
+import type { AppBootstrap, Bot, ChatAlert, ProductEvent } from "@rakazo/contracts";
 import { botAvatarPhoto, chatAlertNeedsAttention } from "@rakazo/contracts";
+import type { GoalRefreshScope, GoalRefreshTrigger } from "@rakazo/core";
 import { chatSnoozed, followStream, retry, signalSpaceAvailabilityChange } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { memberMuted } from "../../lib/bots/member-mute";
 import { computerUpdates } from "../../lib/computers/computer-updates";
 import {
@@ -14,8 +15,11 @@ import {
 import type { RakazoDesktop } from "../../lib/platform/desktop";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { macAppsSignalled } from "../../lib/platform/desktop-mac-apps";
+import { queryClient, spaceSeedKey } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
+import { selectedSpaceId } from "../../lib/query/rpc";
 import {
+  applyGoalSignal,
   isReadChangeKind,
   refreshOnboardingChecklist,
   refreshSpaceMembers,
@@ -25,12 +29,27 @@ import {
   organizationsChanged,
   organizationUnreadMayHaveChanged,
 } from "../../lib/spaces/organizations";
+import { useEventListener } from "../../lib/use-event-listener";
 
 /** How many held alerts survive a long session without a permission answer. */
 const PENDING_ALERT_LIMIT = 10;
 // The main process hands out a launch click once. A remount must join the pending read.
 type DesktopPush = NonNullable<RakazoDesktop["push"]>;
 const opening = new WeakMap<DesktopPush, ReturnType<DesktopPush["takeOpened"]>>();
+
+/** Declares the goal change signal: the server sends `goals` frames only to a subscriber that asks. */
+const GOAL_SIGNAL_CAPABILITIES = { version: 1, goals: true } as const;
+
+/**
+ * The identity whose goal reads a signal refreshes: this page's server, the signed-in person and
+ * the Space the shell landed in, which the server names in the bootstrap when none was selected.
+ */
+function goalScope(meId: string | undefined, landingSpace: string | null): GoalRefreshScope | null {
+  const spaceId =
+    landingSpace ??
+    queryClient.getQueryData<AppBootstrap>(spaceSeedKey(meId ?? null, null))?.me.spaceId;
+  return meId && spaceId ? [window.location.origin, meId, spaceId] : null;
+}
 
 function takeOpened(push: DesktopPush) {
   const pending = opening.get(push);
@@ -136,6 +155,19 @@ export function useBrowserNotifications(
   meIdRef.current = meId;
   const soundEnabled = useRef(false);
   soundEnabled.current = notificationSounds === true;
+  // The Space the shell landed in; a Space switch remounts the shell, so it holds for this hook.
+  const [landingSpace] = useState(selectedSpaceId);
+  const refreshGoals = useCallback(
+    (event: GoalRefreshTrigger) => {
+      void applyGoalSignal(queryClient, goalScope(meIdRef.current, landingSpace), undefined, event);
+    },
+    [landingSpace],
+  );
+  useEventListener(window, "focus", () => refreshGoals("focus"));
+  useEventListener(window, "online", () => refreshGoals("reconnect"));
+  useEventListener(document, "visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshGoals("foreground");
+  });
   const icons = useRef<NotificationIcons | undefined>(undefined);
   useEffect(() => {
     if (icons.current) return icons.current.prepareNotificationIcons(bots);
@@ -242,12 +274,13 @@ export function useBrowserNotifications(
             !desktop.pointAsk &&
             typeof Notification !== "undefined" &&
             Notification.permission === "granted"
-            ? { desktopAlerts: true }
-            : undefined,
+            ? { desktopAlerts: true, capabilities: GOAL_SIGNAL_CAPABILITIES }
+            : { capabilities: GOAL_SIGNAL_CAPABILITIES },
           { signal },
         ),
       (frame) => {
-        if (frame.type === "roster") {
+        if (frame.type === "goals") refreshGoals("signal");
+        else if (frame.type === "roster") {
           rosterRef.current?.changed(frame.own === true);
           if (!frame.chatOnly) void refreshSpaceMembers();
           void spaceChanged("browserRouting");
@@ -275,7 +308,7 @@ export function useBrowserNotifications(
         notification.close();
       }
     };
-  }, [rpc]);
+  }, [rpc, refreshGoals]);
   // Notifications while the desktop app is closed: open the chat a click launched the app for,
   // then register its token. A server that cannot send them answers NOT_FOUND.
   useEffect(() => {
