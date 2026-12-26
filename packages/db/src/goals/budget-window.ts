@@ -74,11 +74,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isInstant(value: unknown): value is Date {
-  return value instanceof Date && Number.isFinite(value.getTime());
+const MIN_INSTANT_MS = Date.parse("0001-01-01T00:00:00.000Z");
+const MAX_INSTANT_MS = Date.parse("9999-12-31T23:59:59.999Z");
+
+/**
+ * The instant a Date names, read once through the built-in method and returned as a fresh Date:
+ * another object wearing Date's prototype or a subclass's overridden methods never speak for it,
+ * and a caller changing its Date afterwards cannot move what was checked. The driver and
+ * PostgreSQL read back four-digit years unchanged; instants outside 0001-01-01 through
+ * 9999-12-31 UTC would commit but fail to serialize, so they are refused before SQL.
+ */
+function instantOf(value: unknown): Date {
+  let ms: number;
+  try {
+    ms = Date.prototype.getTime.call(value);
+  } catch {
+    throw new InvalidBudgetWindowError();
+  }
+  if (!Number.isFinite(ms) || ms < MIN_INSTANT_MS || ms > MAX_INSTANT_MS) {
+    throw new InvalidBudgetWindowError();
+  }
+  return new Date(ms);
 }
 
-function assertInputs(goal: unknown, interval: unknown, currency: unknown): void {
+function assertInputs(
+  goal: unknown,
+  interval: unknown,
+  currency: unknown,
+): { startsAt: Date; endsAt: Date; capMicros: bigint } {
   if (typeof goal !== "string" || !GOAL_ID.test(goal)) throw new InvalidBudgetWindowError();
   if (
     !isRecord(interval) ||
@@ -87,16 +110,17 @@ function assertInputs(goal: unknown, interval: unknown, currency: unknown): void
   ) {
     throw new InvalidBudgetWindowError();
   }
-  const { startsAt, endsAt, capMicros } = interval;
-  if (!isInstant(startsAt) || !isInstant(endsAt) || endsAt.getTime() <= startsAt.getTime()) {
-    throw new InvalidBudgetWindowError();
-  }
+  const startsAt = instantOf(interval.startsAt);
+  const endsAt = instantOf(interval.endsAt);
+  if (endsAt.getTime() <= startsAt.getTime()) throw new InvalidBudgetWindowError();
+  const { capMicros } = interval;
   if (typeof capMicros !== "bigint" || capMicros < 0n || capMicros > MAX_MICROS) {
     throw new InvalidBudgetWindowError();
   }
   if (typeof currency !== "string" || !CURRENCY.test(currency)) {
     throw new InvalidBudgetWindowError();
   }
+  return { startsAt, endsAt, capMicros };
 }
 
 /**
@@ -139,8 +163,7 @@ export async function openBudgetWindowIn(
   interval: BudgetWindowInterval,
   currency: string,
 ): Promise<BudgetWindow> {
-  assertInputs(goal, interval, currency);
-  const { startsAt, endsAt, capMicros } = interval;
+  const { startsAt, endsAt, capMicros } = assertInputs(goal, interval, currency);
 
   const readPlacement = async (): Promise<Placement> => {
     const [placed] = await tx.$queryRaw<Placement[]>`

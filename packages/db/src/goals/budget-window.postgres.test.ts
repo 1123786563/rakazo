@@ -649,6 +649,64 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
       });
       expect(await stored(goalId)).toEqual([]);
     });
+
+    it("refuses an instant outside the four-digit years, writing nothing", async () => {
+      const goalId = await addGoal("out-of-range");
+      const first = new Date(Date.parse("0001-01-01T00:00:00.000Z"));
+      const last = new Date(Date.parse("9999-12-31T23:59:59.999Z"));
+      const year10000 = () => new Date("+010000-01-01T00:00:00.000Z");
+      const bad: Array<[string, BudgetWindowInterval]> = [
+        ["year 10000", interval(year10000(), new Date("+010000-01-02T00:00:00.000Z"))],
+        ["year 10000 as the end", interval(JAN_1, year10000())],
+        ["the smallest JavaScript date", interval(new Date(-8_640_000_000_000_000), JAN_9)],
+        ["the largest JavaScript date", interval(JAN_1, new Date(8_640_000_000_000_000))],
+        ["the instant before the first", interval(new Date(first.getTime() - 1), JAN_9)],
+        ["the instant after the last", interval(JAN_1, new Date(last.getTime() + 1))],
+      ];
+      for (const [label, window] of bad) {
+        await expect(open(goalId, window), label).rejects.toMatchObject({
+          kind: "BAD_REQUEST",
+          code: "invalid_budget_window",
+        });
+      }
+      expect(await stored(goalId)).toEqual([]);
+    });
+
+    it("reads back the first and the last instant it admits", async () => {
+      const cases = [
+        [await addGoal("first-instant"), "0001-01-01T00:00:00.000Z", "0001-01-02T00:00:00.000Z"],
+        [await addGoal("last-instant"), "9999-12-30T00:00:00.000Z", "9999-12-31T23:59:59.999Z"],
+      ] as const;
+      for (const [goalId, from, to] of cases) {
+        const window = interval(new Date(from), new Date(to));
+        const opened = await open(goalId, window);
+        expect(opened.startsAt.toISOString()).toBe(from);
+        expect(opened.endsAt.toISOString()).toBe(to);
+        expect(await stored(goalId)).toEqual([
+          storedWindow(goalId, window.startsAt, window.endsAt),
+        ]);
+      }
+    });
+
+    it("reads each instant once through the built-in method", async () => {
+      class Misreporting extends Date {
+        override getTime() {
+          return JAN_15.getTime();
+        }
+      }
+      const goalId = await addGoal("misreporting-date");
+      const window = interval(new Misreporting(JAN_1.getTime()), JAN_15);
+      const opened = await open(goalId, window);
+      expect(opened.startsAt.toISOString()).toBe(JAN_1.toISOString());
+      expect(await stored(goalId)).toEqual([storedWindow(goalId, JAN_1, JAN_15)]);
+
+      const other = await addGoal("date-prototype-only");
+      const bare = Object.assign(Object.create(Date.prototype), {}) as Date;
+      await expect(open(other, interval(bare, JAN_9))).rejects.toBeInstanceOf(
+        InvalidBudgetWindowError,
+      );
+      expect(await stored(other)).toEqual([]);
+    });
   });
 
   describe("Space work and deletion locks", () => {
