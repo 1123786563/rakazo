@@ -147,6 +147,12 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
 
   const open = (goalId: string, window: BudgetWindowInterval, currency = USD) =>
     system.$transaction((tx) => openBudgetWindowIn(tx, goalId, window, currency), LONG);
+  // The same call from a session whose own time zone is not UTC.
+  const openInZone = (zone: string, goalId: string, window: BudgetWindowInterval, currency = USD) =>
+    system.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('TimeZone', ${zone}, true)`;
+      return openBudgetWindowIn(tx, goalId, window, currency);
+    }, LONG);
 
   // The stored rows, read from the table owner's connection on a second pool. Instants come back
   // as text in UTC with their six fractional digits, never through a Date.
@@ -706,6 +712,59 @@ describePostgres("openBudgetWindowIn (PostgreSQL)", () => {
         InvalidBudgetWindowError,
       );
       expect(await stored(other)).toEqual([]);
+    });
+
+    it.each([
+      {
+        zone: "America/Los_Angeles",
+        from: "2027-01-09T23:59:59.999Z",
+        to: "2027-01-15T00:00:00.000Z",
+      },
+      {
+        zone: "Asia/Kolkata",
+        from: "2027-03-14T06:30:00.000Z",
+        to: "2027-03-14T07:30:00.000Z",
+      },
+      {
+        zone: "America/New_York",
+        from: "2027-11-07T05:30:00.000Z",
+        to: "2027-11-07T06:30:00.000Z",
+      },
+      {
+        zone: "Pacific/Auckland",
+        from: "9999-12-30T00:00:00.000Z",
+        to: "9999-12-31T23:59:59.999Z",
+      },
+    ])(
+      "stores the instants it was given in session time zone $zone",
+      async ({ zone, from, to }) => {
+        const goalId = await addGoal(`zone-${zone}`);
+        const opened = await openInZone(zone, goalId, interval(new Date(from), new Date(to)));
+        expect(opened.startsAt.toISOString()).toBe(from);
+        expect(opened.endsAt.toISOString()).toBe(to);
+        expect(await stored(goalId)).toEqual([storedWindow(goalId, new Date(from), new Date(to))]);
+      },
+    );
+
+    it("compares overlap at the same instants in another session time zone", async () => {
+      const goalId = await addGoal("zone-overlap");
+      await open(goalId, interval(JAN_1, JAN_10));
+      // One millisecond into the first window, seen from a session eight hours behind UTC.
+      await expect(
+        openInZone(
+          "America/Los_Angeles",
+          goalId,
+          interval(new Date("2027-01-09T23:59:59.999Z"), JAN_15),
+        ),
+      ).rejects.toBeInstanceOf(BudgetWindowOverlapError);
+      expect(await stored(goalId)).toEqual([storedWindow(goalId, JAN_1, JAN_10)]);
+      // The window that starts where the first ends opens at that same instant in that zone.
+      const next = await openInZone("America/Los_Angeles", goalId, interval(JAN_10, JAN_15));
+      expect(next.startsAt.toISOString()).toBe(JAN_10.toISOString());
+      expect(await stored(goalId)).toEqual([
+        storedWindow(goalId, JAN_1, JAN_10),
+        storedWindow(goalId, JAN_10, JAN_15),
+      ]);
     });
   });
 

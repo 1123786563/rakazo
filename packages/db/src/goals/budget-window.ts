@@ -164,6 +164,11 @@ export async function openBudgetWindowIn(
   currency: string,
 ): Promise<BudgetWindow> {
   const { startsAt, endsAt, capMicros } = assertInputs(goal, interval, currency);
+  // Instants travel as UTC ISO text with an explicit zone. A Date parameter reaches PostgreSQL as
+  // a bare timestamp and the session's own TimeZone would shift it; these strings mean the same
+  // instant in every session.
+  const startsIso = startsAt.toISOString();
+  const endsIso = endsAt.toISOString();
 
   const readPlacement = async (): Promise<Placement> => {
     const [placed] = await tx.$queryRaw<Placement[]>`
@@ -226,8 +231,8 @@ export async function openBudgetWindowIn(
         EXISTS (
           SELECT 1 FROM "goal_budget_windows"
           WHERE "goalId" = ${goal}
-            AND "startsAt" < ${endsAt}::timestamptz
-            AND "endsAt" > ${startsAt}::timestamptz
+            AND "startsAt" < ${endsIso}::timestamptz
+            AND "endsAt" > ${startsIso}::timestamptz
         ) AS "overlap",
         EXISTS (
           SELECT 1 FROM "goal_budget_windows"
@@ -237,18 +242,23 @@ export async function openBudgetWindowIn(
     if (taken!.overlap) throw new BudgetWindowOverlapError();
     if (taken!.otherCurrency) throw new BudgetWindowCurrencyError();
 
-    const window = await tx.goalBudgetWindow.create({
-      data: { goalId: goal, startsAt, endsAt, currency, capMicros },
-      select: {
-        goalId: true,
-        startsAt: true,
-        endsAt: true,
-        currency: true,
-        capMicros: true,
-        heldMicros: true,
-        spentMicros: true,
-      },
-    });
+    const [row] = await tx.$queryRaw<
+      Array<Omit<BudgetWindow, "startsAt" | "endsAt"> & { startsAt: string; endsAt: string }>
+    >`
+      INSERT INTO "goal_budget_windows" ("goalId", "startsAt", "endsAt", "currency", "capMicros")
+      VALUES (${goal}, ${startsIso}::timestamptz, ${endsIso}::timestamptz, ${currency}, ${capMicros})
+      RETURNING "goalId", "currency", "capMicros", "heldMicros", "spentMicros",
+        to_char("startsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "startsAt",
+        to_char("endsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "endsAt"
+    `;
+    if (!row) throw new TypeError("INSERT RETURNING produced no budget window");
+    // The instants come back as UTC text: through a session in another zone a timestamptz is
+    // sent as that zone's wall time and the driver would take it for UTC.
+    const window: BudgetWindow = {
+      ...row,
+      startsAt: new Date(row.startsAt),
+      endsAt: new Date(row.endsAt),
+    };
 
     // A new version of the goal row, so a waiter at REPEATABLE READ or SERIALIZABLE on an older
     // snapshot fails there on 40001 instead of inserting against the windows it cannot see.
