@@ -1,23 +1,54 @@
 import { isDeepStrictEqual } from "node:util";
-import { ClientError } from "@rakazo/core";
-import { IsolationError, lockGoalForWork, runAsSystemInTransaction, runAsTenant } from "@rakazo/db";
-import type { preparePrivateGoalDraftKeys } from "@rakazo/db/goal-private-draft";
-import { persistPrivateGoalDraftIn, readPrivateGoalDraft } from "@rakazo/db/goal-private-draft";
+import { ClientError, withAbort } from "@rakazo/core";
+import type { ClosedBatch } from "@rakazo/db";
+import {
+  CheckpointLeaseLostError,
+  IsolationError,
+  lockGoalForWork,
+  Prisma,
+  RunHistoryWriteError,
+  runAsSystem,
+  runAsSystemInTransaction,
+  runAsTenant,
+} from "@rakazo/db";
+import {
+  persistPrivateGoalDraftIn,
+  preparePrivateGoalDraftKeys,
+  readPrivateGoalDraft,
+} from "@rakazo/db/goal-private-draft";
 import {
   prepareQuoteSnapshotKeys,
   provePreviousQuoteIn,
   readQuoteSnapshotIn,
 } from "@rakazo/db/goal-quote-snapshot";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import { createGoalBackups } from "../../goals/backup.js";
+import { createHandoff } from "../../goals/handoff.js";
 import { validateReadOnlyOutcome } from "../../goals/read-only-outcome.js";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
-import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
-import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
+import type {
+  GoalReadRequest,
+  GoalTrialDeps,
+  RunExecutorServices,
+  RunHold,
+} from "../lifecycle/run-attempt.js";
+import {
+  bindRunShutdown,
+  goalBatchEventCount,
+  goalBatchScope,
+  goalInputEvents,
+} from "../lifecycle/run-attempt.js";
+import {
+  mayOpenModelStream,
+  requeueComputerRun,
+  requeueInterruptedRun,
+} from "../lifecycle/run-lifecycle.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
+import { wakeRun } from "../wakeups/wake-run.js";
 import type { AssemblyTiming } from "./assembly-timing.js";
 import { assemblyTiming } from "./assembly-timing.js";
 import type {
@@ -255,6 +286,10 @@ export async function assembleReadOnlyGoalQuote(
 
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
+  if (hold.run.trigger === "goal") {
+    await runGoalRead(services.executorDeps, hold);
+    return;
+  }
   const startedAt = Date.now();
   const timing = assemblyTiming();
   let outcome = "failed";
@@ -270,6 +305,214 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
       "run.assembly_start_unix_ms": startedAt,
       ...timing.finish(),
     });
+  }
+}
+
+type GoalReadRow = Omit<GoalReadRequest, "stepKey"> & {
+  batchId: string;
+  generation: bigint;
+  seq: bigint;
+  total: bigint;
+  memberId: string;
+  grantEpoch: bigint;
+  checkpointVersion: bigint;
+};
+
+class GoalReadAuthorizationLost extends Error {}
+
+/** The read-only step produced no draft; the run's bounded setup retries and fenced end apply. */
+class GoalReadRefusedError extends Error {
+  constructor(readonly refusal: string) {
+    super(`A read-only goal step produced no draft: ${refusal}`);
+    this.name = "GoalReadRefusedError";
+  }
+}
+
+/**
+ * Hands a claimed goal run back to the queue under its own fence. The wake that follows meets the
+ * claim gate again, so a run with nothing readable now takes no lease; a run whose fence moved is
+ * left to the attempt that holds it.
+ */
+async function handBackGoalRun(hold: RunHold) {
+  const { deps, runId, workerId, fence, lease } = hold;
+  if (!lease.valid) return;
+  lease.handedBack = await requeueInterruptedRun(deps, runId, workerId, fence);
+}
+
+/** The completion found the run or its batch moved on to another attempt. Nothing restarts it. */
+function lostToAnotherAttempt(error: unknown) {
+  return (
+    error instanceof CheckpointLeaseLostError ||
+    error instanceof RunHistoryWriteError ||
+    (error instanceof ClientError && error.code === "stale")
+  );
+}
+
+function readGoalInputs(
+  db: Pick<Prisma.TransactionClient, "$queryRaw">,
+  hold: RunHold,
+  closed?: ClosedBatch,
+) {
+  const { run, workerId, fence } = hold;
+  const batchState = closed ? "closed" : "open";
+  const inboxState = closed ? "applied" : "attached";
+  return db.$queryRaw<GoalReadRow[]>`
+    SELECT g."id" AS "goalId", b."batchId", b."generation",
+      s."sourceId", s."bindingRef", s."epoch", i."seq",
+      g."membershipId" AS "memberId", g."grantEpoch", g."checkpointVersion",
+      ${goalBatchEventCount(inboxState)} AS "total"
+    ${goalInputEvents(inboxState)}
+    ${goalBatchScope(run, batchState)}
+      ${
+        closed
+          ? Prisma.empty
+          : Prisma.sql`
+        AND g."phase" = 'running' AND r."status" = 'running'
+        AND r."leaseOwner" = ${workerId} AND r."leaseFence" = ${fence}
+        AND r."leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')`
+      }
+    ORDER BY i."seq"
+    ${closed ? Prisma.sql`FOR SHARE OF s, c` : Prisma.empty}
+  `;
+}
+
+function singleReadInput(rows: readonly GoalReadRow[]) {
+  const [first] = rows;
+  // One read covers a batch from one binding. Never apply events from an unread binding.
+  if (
+    !first ||
+    first.total !== BigInt(rows.length) ||
+    rows.some((row) => row.sourceId !== first.sourceId || row.epoch !== first.epoch)
+  )
+    return;
+  return first;
+}
+
+async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
+  const { deps, run, runId, workerId, fence, lease } = hold;
+  if (!lease.valid) return;
+  // The claim gate admitted this run for a trial of its Space. Anything else hands it back at
+  // once instead of holding its lease until the lease runs out.
+  if (goalTrial?.spaceId !== run.spaceId) return handBackGoalRun(hold);
+  const rows = await runAsSystem("read the claimed goal's authorized inputs", () =>
+    readGoalInputs(deps.prisma, hold),
+  );
+  const input = singleReadInput(rows);
+  // The batch lost its one readable binding, or its goal's authorization, after the claim.
+  if (!input) return handBackGoalRun(hold);
+  if (!lease.valid) return;
+  const { goalId, batchId, generation, sourceId, bindingRef, epoch, seq } = input;
+  const stepKey = `read:${seq}`;
+  const controller = new AbortController();
+  hold.abort.controller = controller;
+  bindRunShutdown(hold, deps.shutdownSignal);
+  const { signal } = controller;
+  if (signal.aborted) return;
+
+  try {
+    const { userId, spaceId, threadId, botId } = run;
+    const claim = { goalId, batchId, generation, runId };
+    const context: ReadOnlyQuoteSelection["context"] = {
+      account: { userId, spaceId },
+      goal: { ownerId: userId, spaceId, threadId, botId },
+      chat: { id: threadId, spaceId, memberUserId: userId, memberBotId: botId },
+      generation,
+      scope: {
+        goal: ["read"],
+        member: ["read"],
+        connection: ["read"],
+        tool: goalTrial.allowedTools,
+      },
+      capabilities: { model: false, writeTools: false },
+    };
+    let result: ReadOnlyGoalResult | undefined;
+    if (goalTrial.quoteKeys) {
+      const keys = await preparePrivateGoalDraftKeys(goalTrial.quoteKeys, spaceId);
+      if (!lease.valid || signal.aborted) return;
+      result = await assembleReadOnlyGoalQuote(
+        deps.prisma,
+        hold,
+        { claim, seq, context },
+        {
+          attemptId: hold.attempt.id,
+          memberId: input.memberId,
+          grantEpoch: input.grantEpoch,
+          checkpointVersion: input.checkpointVersion,
+          keys,
+        },
+      );
+    } else {
+      const { quoteMicros } = await withAbort(
+        goalTrial.read({ goalId, sourceId, bindingRef, epoch, stepKey }),
+        signal,
+      );
+      if (!lease.valid || signal.aborted) return;
+      result = executeReadOnlyGoal(claim, {
+        ...context,
+        source: { stepKey, quoteMicros },
+        previous: null,
+        receipts: [],
+      });
+    }
+    if (!result || !lease.valid || signal.aborted) return;
+    if (result.kind === "draft") {
+      const backups = createGoalBackups(deps.jobs);
+      const handoff = createHandoff(deps.jobs);
+      let nextRunId: string | undefined;
+      const finalized = await deps.events.finalizeRun({
+        spaceId,
+        threadId,
+        botId,
+        runId,
+        taskId: run.taskId,
+        attemptId: hold.attempt.id,
+        leaseOwner: workerId,
+        leaseFence: fence,
+        outcome: "completed",
+        blocks: [],
+        goalReceipt: { stepKey: result.stepKey, ...result.reference },
+        onGoalClosedIn: (tx: Prisma.TransactionClient, closed: ClosedBatch) =>
+          runAsSystemInTransaction(tx, "confirm the goal read and hand off", async () => {
+            nextRunId = undefined;
+            const latest = await readGoalInputs(tx, hold, closed);
+            const current = singleReadInput(latest);
+            if (
+              !current ||
+              closed.goalId !== goalId ||
+              closed.batchId !== batchId ||
+              closed.runId !== runId ||
+              current.generation !== generation ||
+              current.bindingRef !== bindingRef ||
+              current.epoch !== epoch ||
+              latest.length !== rows.length ||
+              latest.length !== closed.applied.length ||
+              latest.some(
+                (row, index) =>
+                  row.seq !== rows[index]?.seq ||
+                  row.seq !== closed.applied[index] ||
+                  row.sourceId !== sourceId,
+              )
+            )
+              throw new GoalReadAuthorizationLost();
+            await backups.releaseIn(tx, "attempt", runId, String(generation));
+            nextRunId = await handoff.closeAndHandoffIn(tx, closed);
+          }),
+      });
+      if (!finalized) return;
+      hold.stopHeartbeatAfterCompletion();
+      if (nextRunId) await wakeRun(deps.jobs, nextRunId);
+      return;
+    }
+    throw new GoalReadRefusedError(
+      result.kind === "wait" ? `${result.kind}: ${result.reason}` : result.kind,
+    );
+  } catch (error) {
+    if (lostToAnotherAttempt(error)) return;
+    // The authorization went away while the read ran. The whole completion rolled back; the run
+    // goes back to the queue and is claimed again only once its batch is readable.
+    if (error instanceof GoalReadAuthorizationLost) return handBackGoalRun(hold);
+    if (signal.aborted || !lease.valid) return;
+    throw error;
   }
 }
 
