@@ -15,6 +15,8 @@ import {
   saveRunTurnCheckpoint,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import type { GoalModelCallBudget } from "../../goals/model-budget.js";
+import { budgetedRunModel } from "../../goals/model-budget.js";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
@@ -264,6 +266,9 @@ function modelTurnRequest(
   const turnData = currentTurnDataInPrompt
     ? currentTurnDataPrompt(redactedMemoryContext, redactedScratchpadContext, redactedTicketContext)
     : undefined;
+  const goalModelBudget = (
+    services as RunExecutorServices & { goalModelBudget?: GoalModelCallBudget }
+  ).goalModelBudget;
   return {
     botId: bot.id,
     verbatimMcpServers,
@@ -386,7 +391,7 @@ function modelTurnRequest(
     unavailableToolReasons,
     // The live array: secrets learned later in the run redact too.
     secrets: runSecrets,
-    model: mainRunModel,
+    model: goalModelBudget ? budgetedRunModel(mainRunModel, goalModelBudget) : mainRunModel,
     computerModel,
     fallbackModels: fallbackModels.map((choice) => ({
       provider: choice.provider,
