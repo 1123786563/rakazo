@@ -26,6 +26,7 @@ import {
   claimIntendedEffect,
   completeExternalEffect,
   createApprovedEffectReplayQueue,
+  duplicateActionRecordOf,
   isApprovalPausedResult,
   isInternalTermination,
   isTerminatingReplyResult,
@@ -396,6 +397,7 @@ describe("resolveDuplicateEffectGate", () => {
 });
 
 describe("resolveDuplicateActionGate", () => {
+  const binding = { requestHash: "frozen-request", grantEpoch: 3n, connectionVersion: 7n };
   const review = (reason: DuplicateActionReviewReason): DuplicateActionGate => ({
     action: "review",
     actionId: "a1",
@@ -403,23 +405,26 @@ describe("resolveDuplicateActionGate", () => {
   });
   const confirmed = (receipt?: string | null): DuplicateActionRecord => ({
     actionId: "a1",
+    ...binding,
     state: "confirmed",
     receipt,
   });
 
   it("reuses the receipt a confirmed action recorded", () => {
-    expect(resolveDuplicateActionGate(confirmed("receipt1"), {})).toEqual({
+    expect(resolveDuplicateActionGate(confirmed("receipt1"), binding)).toEqual({
       action: "reuse",
       receipt: "receipt1",
     });
-    expect(resolveDuplicateActionGate(confirmed("receipt1"), { receipt: "receipt1" })).toEqual({
+    expect(
+      resolveDuplicateActionGate(confirmed("receipt1"), { ...binding, receipt: "receipt1" }),
+    ).toEqual({
       action: "reuse",
       receipt: "receipt1",
     });
   });
 
   it("reuses a receipt this attempt looked up when the action confirmed without one", () => {
-    const lookup: DuplicateActionEvidence = { receipt: "receipt1" };
+    const lookup: DuplicateActionEvidence = { ...binding, receipt: "receipt1" };
     expect(resolveDuplicateActionGate(confirmed(), lookup)).toEqual({
       action: "reuse",
       receipt: "receipt1",
@@ -427,62 +432,151 @@ describe("resolveDuplicateActionGate", () => {
   });
 
   it("never lets a blank or forged receipt prove success", () => {
-    expect(resolveDuplicateActionGate(confirmed("receipt1"), { receipt: "" })).toEqual(
-      review("missing_receipt"),
-    );
-    expect(resolveDuplicateActionGate(confirmed("receipt1"), { receipt: "   " })).toEqual(
-      review("missing_receipt"),
-    );
-    expect(resolveDuplicateActionGate(confirmed(), { receipt: "" })).toEqual(
-      review("missing_receipt"),
-    );
-    expect(resolveDuplicateActionGate(confirmed("  "), {})).toEqual(review("missing_receipt"));
+    expect(
+      resolveDuplicateActionGate(confirmed("receipt1"), {
+        ...binding,
+        receipt: "",
+        runFinished: true,
+      }),
+    ).toEqual(review("missing_receipt"));
+    expect(
+      resolveDuplicateActionGate(confirmed("receipt1"), {
+        ...binding,
+        receipt: "   ",
+        runFinished: true,
+      }),
+    ).toEqual(review("missing_receipt"));
+    expect(
+      resolveDuplicateActionGate(confirmed(), { ...binding, receipt: "", runFinished: true }),
+    ).toEqual(review("missing_receipt"));
+    expect(resolveDuplicateActionGate(confirmed("  "), binding)).toEqual(review("missing_receipt"));
   });
 
   it("refuses a receipt that contradicts the one the action recorded", () => {
-    expect(resolveDuplicateActionGate(confirmed("receipt1"), { receipt: "receipt2" })).toEqual(
-      review("receipt_mismatch"),
-    );
+    expect(
+      resolveDuplicateActionGate(confirmed("receipt1"), { ...binding, receipt: "receipt2" }),
+    ).toEqual(review("receipt_mismatch"));
   });
 
   it("retries a not_started action under the same key only with positive proof", () => {
     expect(
-      resolveDuplicateActionGate({ actionId: "a1", state: "not_started" }, { notStarted: true }),
+      resolveDuplicateActionGate(
+        { actionId: "a1", ...binding, state: "not_started" },
+        { ...binding, notStarted: true },
+      ),
     ).toEqual({ action: "retry", actionId: "a1" });
-    expect(resolveDuplicateActionGate({ actionId: "a1", state: "not_started" }, {})).toEqual(
-      review("not_started_unproven"),
-    );
     expect(
-      resolveDuplicateActionGate({ actionId: "a1", state: "not_started" }, { notStarted: false }),
+      resolveDuplicateActionGate({ actionId: "a1", ...binding, state: "not_started" }, binding),
+    ).toEqual(review("not_started_unproven"));
+    expect(
+      resolveDuplicateActionGate(
+        { actionId: "a1", ...binding, state: "not_started" },
+        { ...binding, notStarted: false },
+      ),
     ).toEqual(review("not_started_unproven"));
   });
 
   it("sends a timeout to review, receipt or not", () => {
-    expect(resolveDuplicateActionGate({ actionId: "a1", state: "timeout" }, {})).toEqual(
-      review("outcome_unknown"),
-    );
     expect(
-      resolveDuplicateActionGate({ actionId: "a1", state: "timeout" }, { receipt: "receipt1" }),
+      resolveDuplicateActionGate({ actionId: "a1", ...binding, state: "timeout" }, binding),
+    ).toEqual(review("outcome_unknown"));
+    expect(
+      resolveDuplicateActionGate(
+        { actionId: "a1", ...binding, state: "timeout" },
+        { ...binding, receipt: "receipt1" },
+      ),
     ).toEqual(review("outcome_unknown"));
   });
 
   it("sends an unknown state to review", () => {
-    expect(resolveDuplicateActionGate({ actionId: "a1", state: "sending" as never }, {})).toEqual(
-      review("outcome_unknown"),
-    );
+    expect(
+      resolveDuplicateActionGate(
+        { actionId: "a1", ...binding, state: "sending" as never },
+        binding,
+      ),
+    ).toEqual(review("outcome_unknown"));
   });
 
   it("never changes its answer because the earlier run finished", () => {
     const cases = [
-      [confirmed("receipt1"), {}],
-      [{ actionId: "a1", state: "not_started" }, { notStarted: true }],
-      [{ actionId: "a1", state: "timeout" }, {}],
-      [confirmed(), { receipt: "" }],
+      [confirmed("receipt1"), binding],
+      [
+        { actionId: "a1", ...binding, state: "not_started" },
+        { ...binding, notStarted: true },
+      ],
+      [{ actionId: "a1", ...binding, state: "timeout" }, binding],
+      [confirmed(), { ...binding, receipt: "" }],
     ] as const;
     for (const [action, evidence] of cases)
       expect(resolveDuplicateActionGate(action, { ...evidence, runFinished: true })).toEqual(
         resolveDuplicateActionGate(action, evidence),
       );
+  });
+  it("reviews a different frozen request before considering a receipt or proof of no dispatch", () => {
+    const evidence = { ...binding, requestHash: "another-request", notStarted: true };
+    expect(resolveDuplicateActionGate(confirmed("receipt1"), evidence)).toEqual(
+      review("request_mismatch"),
+    );
+    expect(resolveDuplicateActionGate({ ...confirmed(), state: "not_started" }, evidence)).toEqual(
+      review("request_mismatch"),
+    );
+  });
+
+  it.each(["", "   "])("reviews a blank request digest %j on either side", (requestHash) => {
+    expect(resolveDuplicateActionGate(confirmed("receipt1"), { ...binding, requestHash })).toEqual(
+      review("request_mismatch"),
+    );
+    const action = { ...confirmed("receipt1"), requestHash };
+    expect(resolveDuplicateActionGate(action, binding)).toEqual(review("request_mismatch"));
+    expect(resolveDuplicateActionGate(action, { ...binding, requestHash })).toEqual(
+      review("request_mismatch"),
+    );
+  });
+
+  it.each(["grantEpoch", "connectionVersion"] as const)(
+    "reviews a stale %s before considering reuse or retry",
+    (field) => {
+      const evidence = { ...binding, [field]: binding[field] + 1n, notStarted: true };
+      expect(resolveDuplicateActionGate(confirmed("receipt1"), evidence)).toEqual(
+        review("authorization_stale"),
+      );
+      expect(
+        resolveDuplicateActionGate({ ...confirmed(), state: "not_started" }, evidence),
+      ).toEqual(review("authorization_stale"));
+    },
+  );
+
+  it("returns the original receipt on each identical replay", () => {
+    const action = confirmed("receipt1");
+    const evidence = { ...binding, receipt: " receipt1 ", runFinished: true };
+    const first = resolveDuplicateActionGate(action, evidence);
+    expect(first).toEqual({ action: "reuse", receipt: "receipt1" });
+    expect(resolveDuplicateActionGate(action, evidence)).toEqual(first);
+  });
+
+  it.each([
+    ["pending", "not_started"],
+    ["approved", "not_started"],
+    ["denied", "not_started"],
+    ["expired", "not_started"],
+    ["invalidated", "not_started"],
+    ["sending", "timeout"],
+    ["confirmed", "confirmed"],
+    ["uncertain", "timeout"],
+    ["failed", "timeout"],
+  ] as const)("maps stored %s to %s", (state, expected) => {
+    const record = duplicateActionRecordOf({
+      actionId: "a1",
+      ...binding,
+      state,
+      receiptRef: state === "confirmed" ? "stored-receipt" : null,
+    });
+    expect(record).toEqual({
+      actionId: "a1",
+      ...binding,
+      state: expected,
+      ...(state === "confirmed" ? { receipt: "stored-receipt" } : {}),
+    });
   });
 });
 

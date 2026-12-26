@@ -2,6 +2,7 @@ import type { AgentToolExecutionResult } from "@rakazo/adapter-kit";
 import { ModelOutputError } from "@rakazo/adapter-kit";
 import { FLEET_WRITE_TOOL_NAMES } from "@rakazo/contracts";
 import { APPROVED_ACTION_NOT_RUN_ERROR } from "@rakazo/core";
+import type { Prisma } from "@rakazo/db";
 import { APPROVAL_EXPIRED_RESULT } from "@rakazo/db";
 import { argumentGiven } from "../bots/update-bot-patch.js";
 
@@ -485,11 +486,17 @@ export function resolveDuplicateEffectGate(
 }
 
 /** The earlier attempt of one goal action, as its stored record says it ended. */
-export type DuplicateActionRecord = {
+type DuplicateActionBinding = {
+  readonly requestHash: string;
+  readonly grantEpoch: bigint;
+  readonly connectionVersion: bigint;
+};
+
+export type DuplicateActionRecord = DuplicateActionBinding & {
   readonly actionId: string;
   /**
-   * confirmed: the effect is known to have happened; not_started: known never to have left;
-   * timeout: it was dispatched and no answer came back.
+   * confirmed: the effect is known to have happened; not_started: a pre-dispatch state;
+   * timeout: dispatch may have happened and there is no confirmed effect.
    */
   readonly state: "confirmed" | "not_started" | "timeout";
   /** The receipt the action recorded when it confirmed; blank proves nothing. */
@@ -497,7 +504,7 @@ export type DuplicateActionRecord = {
 };
 
 /** What this attempt brings to prove the earlier one: a receipt and what else is known. */
-export type DuplicateActionEvidence = {
+export type DuplicateActionEvidence = DuplicateActionBinding & {
   /** The receipt a sender or lookup returned; a blank or missing receipt proves nothing. */
   readonly receipt?: string | null;
   /** Positive proof the earlier attempt never left: only `true` is proof. */
@@ -507,6 +514,8 @@ export type DuplicateActionEvidence = {
 };
 
 export type DuplicateActionReviewReason =
+  | "request_mismatch"
+  | "authorization_stale"
   | "missing_receipt"
   | "receipt_mismatch"
   | "not_started_unproven"
@@ -522,6 +531,29 @@ export type DuplicateActionGate =
       readonly reason: DuplicateActionReviewReason;
     };
 
+export function duplicateActionRecordOf(
+  action: Pick<
+    Prisma.GoalActionGetPayload<object>,
+    "actionId" | "requestHash" | "grantEpoch" | "connectionVersion" | "state" | "receiptRef"
+  >,
+): DuplicateActionRecord {
+  const { actionId, requestHash, grantEpoch, connectionVersion, state, receiptRef } = action;
+  const binding = { actionId, requestHash, grantEpoch, connectionVersion };
+  switch (state) {
+    case "confirmed":
+      return { ...binding, state: "confirmed", receipt: receiptRef };
+    case "pending":
+    case "approved":
+    case "denied":
+    case "expired":
+    case "invalidated":
+      return { ...binding, state: "not_started" };
+    default:
+      // The goal action state machine allows failed after sending or uncertain.
+      return { ...binding, state: "timeout" };
+  }
+}
+
 /**
  * Decide a repeated goal action from what its record and this attempt's evidence prove: reuse a
  * confirmation only with a readable receipt that belongs to this action, retry under the same key
@@ -532,6 +564,15 @@ export function resolveDuplicateActionGate(
   action: DuplicateActionRecord,
   evidence: DuplicateActionEvidence,
 ): DuplicateActionGate {
+  if (action.requestHash !== evidence.requestHash || !action.requestHash.trim()) {
+    return { action: "review", actionId: action.actionId, reason: "request_mismatch" };
+  }
+  if (
+    action.grantEpoch !== evidence.grantEpoch ||
+    action.connectionVersion !== evidence.connectionVersion
+  ) {
+    return { action: "review", actionId: action.actionId, reason: "authorization_stale" };
+  }
   if (action.state === "confirmed") {
     const recorded = action.receipt?.trim() || undefined;
     const given = evidence.receipt?.trim();
@@ -539,7 +580,7 @@ export function resolveDuplicateActionGate(
       return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
     if (given && recorded && given !== recorded)
       return { action: "review", actionId: action.actionId, reason: "receipt_mismatch" };
-    const receipt = given ?? recorded;
+    const receipt = recorded ?? given;
     return receipt
       ? { action: "reuse", receipt }
       : { action: "review", actionId: action.actionId, reason: "missing_receipt" };
