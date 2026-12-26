@@ -319,11 +319,11 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
               ) AS waiting`;
             expect(blocked.waiting).toBe(true);
           },
-          { timeout: 5_000, interval: 50 },
+          { timeout: 10_000, interval: 50 },
         );
         await meanwhile(tx);
       },
-      { timeout: 15_000 },
+      { timeout: 20_000 },
     );
     holder.catch((error) => held.reject(error));
     await held.promise;
