@@ -4634,6 +4634,8 @@ model GoalBudgetWindow {
 
   goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+  reservations GoalReservation[] @relation
+
   @@id([goalId, startsAt])
   // CHECKs goal_budget_windows_endsAt_check (endsAt > startsAt), goal_budget_windows_capMicros_check,
   // goal_budget_windows_heldMicros_check and goal_budget_windows_spentMicros_check (>= 0) are
@@ -4641,4 +4643,35 @@ model GoalBudgetWindow {
   // overlapping another of its goal (23P01), a currency other than its goal's or a change of an
   // existing window's currency (23514), and any write from outside a system context (42501).
   @@map("goal_budget_windows")
+}
+
+/// One call's hold on the budget window of its goal: the provable upper bound of the call, the
+/// payer that actually pays for it and the price the bound was computed with. The state moves
+/// forward only: held to unknown, settled or released; unknown to settled or released. The
+/// actual amount is known only once a receipt settles the call.
+model GoalReservation {
+  goalId       String
+  startsAt     DateTime @db.Timestamptz(6)
+  callId       String
+  /// Who actually pays for the call; kept while its cost is unknown.
+  payerRef     String
+  /// The price the bound was computed with.
+  priceVersion String
+  /// The provable upper bound of the call, in micro units of the window's currency; above zero.
+  upperMicros  BigInt
+  /// held | unknown | settled | released
+  state        String
+  /// The actual amount in micro units of the window's currency; null until the state is settled.
+  actualMicros BigInt?
+
+  window GoalBudgetWindow @relation(fields: [goalId, startsAt], references: [goalId, startsAt], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([callId])
+  @@index([goalId, startsAt])
+  // CHECKs goal_reservations_upperMicros_check (> 0), goal_reservations_state_check,
+  // goal_reservations_actualMicros_check (>= 0) and goal_reservations_settled_check (settled
+  // exactly when actualMicros is set) are created in SQL, as is the trigger
+  // goal_reservations_move_forward, which keeps what a reservation was made with and lets its
+  // state move forward only, and the restrictive policy that refuses a DELETE.
+  @@map("goal_reservations")
 }
