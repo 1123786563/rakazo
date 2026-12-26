@@ -1,7 +1,13 @@
 import type { GoalView } from "@rakazo/contracts";
 import type { GoalCapability } from "@rakazo/core";
 import { ClientError, canStartGoal } from "@rakazo/core";
-import { createGoalDb } from "@rakazo/db";
+import {
+  createGoalDb,
+  publishGoalChangeIn,
+  runAsTenant,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
+import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler } from "../goals/create.js";
@@ -153,6 +159,25 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         if (input.op !== "stop") requireTrial(actor.spaceId);
         const receipt = await controls.command(actor, input);
         return { ...receipt, phase: phaseOf(receipt.phase) };
+      }),
+      markRead: authed.goals.markRead.handler(async ({ context: { actor }, input }) => {
+        const { userId, spaceId } = actor;
+        const { goalId, commandId, resultVersion } = input;
+        const session = { userId, spaceId };
+        return runAsTenant(session, () =>
+          deps.prisma.$transaction(async (tx) => {
+            const receipt = await markResultReadIn(
+              tx,
+              { ...session, goalId },
+              resultVersion,
+              commandId,
+            );
+            if (receipt.advanced && !receipt.replayed) {
+              await publishGoalChangeIn(tx, { spaceId, memberId: receipt.memberId });
+            }
+            return { resultVersion: receipt.resultVersion.toString() };
+          }, THREAD_LOCK_TRANSACTION_OPTIONS),
+        );
       }),
       revise: authed.goals.revise.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
