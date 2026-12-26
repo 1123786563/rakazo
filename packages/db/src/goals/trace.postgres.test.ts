@@ -6,17 +6,22 @@ import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
-import type { GoalTraceScope, GoalTraceStart } from "./trace.js";
-import { traceGoal } from "./trace.js";
+import type { GoalTraceScope, GoalTraceStart } from "../index.js";
+import { traceGoal } from "../index.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
 const dest = { deliveryKey: "report@2", recipientKey: "recipient", channel: "external" };
+const deliveryStart = (delivery = dest, callId?: string): GoalTraceStart => ({
+  kind: "delivery",
+  delivery,
+  callId,
+});
+const budgetStart = (attemptKey: string): GoalTraceStart => ({ kind: "budget_wait", attemptKey });
 const secret = "SECRET_trace_fixture";
 const broken = (at: string, key: string, reason: string) => ({ kind: "broken", at, key, reason });
 const missingDelivery = broken("delivery", "deliveryKey", "missing");
 const missingApproval = broken("approval", "waitMessageId", "missing");
-const unprovenInput = broken("input", "seq", "unproven");
 
 describePostgres("traceGoal (PostgreSQL)", () => {
   const organizationId = randomUUID();
@@ -121,10 +126,10 @@ describePostgres("traceGoal (PostgreSQL)", () => {
                 },
               })
             : tx;
-          const result = await traceGoal(traceTx, scope, ...start);
+          const result = await traceGoal(traceTx, scope, start);
           await options.afterRead?.(result);
           if (options.rollback) throw options.rollback;
-          return options.afterRead ? traceGoal(tx, scope, ...start) : result;
+          return options.afterRead ? traceGoal(tx, scope, start) : result;
         },
         { isolationLevel: "RepeatableRead", timeout: 20_000 },
       );
@@ -145,13 +150,20 @@ describePostgres("traceGoal (PostgreSQL)", () => {
       generation?: bigint;
       state?: string;
       reservation?: string;
+      omitReservation?: boolean;
       usage?: "none" | "wrong-user" | "wrong-space" | "speech" | "two";
       effect?: boolean;
+      input?: "length" | "seq" | "source" | "epoch" | "version" | "batch" | "generation" | "append";
+      producerMissing?: boolean;
+      latestOther?: boolean;
       approval?: "card-only" | "recorded" | "wrong-version" | "wrong-hash" | "wrong-digest";
     } = {},
   ) {
     const scope = await goal(options.owner ?? (await member()));
     const { goalId, botId, userId, threadId } = scope;
+    const callId = randomUUID();
+    const secondCall = randomUUID();
+    const commandKey = randomUUID();
     const anchor = { spaceId, botId, userId, threadId };
     const task = await system.task.create({
       data: { ...anchor, status: "queued", prompt: secret },
@@ -197,23 +209,6 @@ describePostgres("traceGoal (PostgreSQL)", () => {
           ],
         },
       }));
-    if (message) {
-      await system.goalCheckpoint.create({
-        data: {
-          goalId,
-          batchId: "b1",
-          version: 1n,
-          generation: 1n,
-          stepKey: "wait",
-          progress: {
-            artifactRef: message.id,
-            digest: options.approval === "wrong-digest" ? "other" : secret,
-            inputs: ["brief@2"],
-          },
-        },
-      });
-      await system.goal.update({ where: { id: goalId }, data: { checkpointVersion: 1n } });
-    }
     await system.goalAction.create({
       data: {
         goalId,
@@ -247,7 +242,7 @@ describePostgres("traceGoal (PostgreSQL)", () => {
       await system.goalJournal.create({
         data: {
           goalId,
-          commandKey: randomUUID(),
+          commandKey,
           revision: 2n,
           inputHash,
           actorKind: "member",
@@ -280,20 +275,120 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     await system.goalBudgetWindow.create({
       data: { goalId, startsAt, endsAt: new Date("2028-02-01"), currency: "USD", capMicros: 100n },
     });
-    const callId = randomUUID();
     const state = options.reservation ?? "settled";
-    await system.goalReservation.create({
-      data: {
-        goalId,
-        startsAt,
-        callId,
-        state,
-        upperMicros: 10n,
-        actualMicros: state === "settled" ? 1n : null,
-        payerRef: secret,
-        priceVersion: "1",
-      },
-    });
+    if (!options.omitReservation)
+      await system.goalReservation.create({
+        data: {
+          goalId,
+          startsAt,
+          callId,
+          state,
+          upperMicros: 10n,
+          actualMicros: state === "settled" ? 1n : null,
+          payerRef: secret,
+          priceVersion: "1",
+        },
+      });
+    if (options.usage === "two") {
+      await system.goalReservation.create({
+        data: {
+          goalId,
+          startsAt,
+          callId: secondCall,
+          state: "settled",
+          upperMicros: 10n,
+          actualMicros: 1n,
+          payerRef: secret,
+          priceVersion: "1",
+        },
+      });
+    }
+    if (message) {
+      // 「A30 与 D35 的证据设计」§2：C24 冻结 inputs、inputRefs 和 producerCallId。
+      const append = options.input === "append";
+      const connection = await system.connection.create({
+        data: {
+          spaceId,
+          userId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Feed",
+          status: "connected",
+        },
+      });
+      await system.goalSource.create({
+        data: {
+          goalId,
+          sourceId: "brief",
+          bindingRef: connection.id,
+          epoch: 1n,
+          mode: append ? "append" : "snapshot",
+          enabled: true,
+        },
+      });
+      if (options.input === "batch") {
+        await system.goalBatch.create({
+          data: { goalId, batchId: "b2", generation: 1n, state: "closed" },
+        });
+      }
+      await system.goalInbox.create({
+        data: {
+          goalId,
+          seq: 1n,
+          sourceId: "brief",
+          epoch: 1n,
+          generation: options.input === "generation" ? 2n : 1n,
+          eventKey: "event-1",
+          kind: "source",
+          payloadHash: secret,
+          sourceVersion: append ? null : 2n,
+          state: "attached",
+          batchId: options.input === "batch" ? "b2" : "b1",
+        },
+      });
+      await system.goalCheckpoint.create({
+        data: {
+          goalId,
+          batchId: "b1",
+          version: 1n,
+          generation: 1n,
+          stepKey: "wait:a1",
+          progress: {
+            artifactRef: message.id,
+            digest: options.approval === "wrong-digest" ? "other" : secret,
+            inputs: ["brief@2"],
+            inputRefs:
+              options.input === "length"
+                ? []
+                : [
+                    {
+                      seq: options.input === "seq" ? "2" : "1",
+                      sourceId: options.input === "source" ? "other" : "brief",
+                      epoch: options.input === "epoch" ? "2" : "1",
+                      sourceVersion: append ? null : options.input === "version" ? "3" : "2",
+                    },
+                  ],
+            ...(options.producerMissing ? {} : { producerCallId: callId }),
+          },
+        },
+      });
+      if (options.latestOther) {
+        await system.goalCheckpoint.create({
+          data: {
+            goalId,
+            batchId: "b1",
+            version: 2n,
+            generation: 1n,
+            stepKey: "later",
+            progress: { artifactRef: "other", digest: "other", inputs: ["other@1"] },
+          },
+        });
+      }
+      await system.goal.update({
+        where: { id: goalId },
+        data: { checkpointVersion: options.latestOther ? 2n : 1n },
+      });
+    }
     const usage = {
       callId,
       runId,
@@ -303,6 +398,7 @@ describePostgres("traceGoal (PostgreSQL)", () => {
       provider: "fixture",
       model: "test",
     };
+    let usageId: string | undefined;
     if (options.usage === "speech") {
       await system.speechCost.create({
         data: {
@@ -320,31 +416,81 @@ describePostgres("traceGoal (PostgreSQL)", () => {
         },
       });
     } else if (options.usage !== "none") {
-      await system.usageRecord.create({ data: usage });
+      usageId = (await system.usageRecord.create({ data: usage })).id;
       if (options.usage === "two")
-        await system.usageRecord.create({ data: { ...usage, callId: randomUUID() } });
+        await system.usageRecord.create({ data: { ...usage, callId: secondCall } });
     }
-    return { scope, callId, outbox, runId };
+    return { scope, callId, outbox, runId, secondCall, commandKey, usageId };
   }
+
+  async function denyBudget(goalId: string, runId: string, attemptKey: string) {
+    // Draft D25 contract: scoped budget-denied key; subjectRef identifies the original Run.
+    return system.goalJournal.create({
+      data: {
+        goalId,
+        commandKey: `budget-denied:${attemptKey}`,
+        inputHash: secret,
+        actorKind: "system",
+        disposition: "idle",
+        revision: 1n,
+        reason: "insufficient_budget",
+        subjectRef: runId,
+      },
+    });
+  }
+
+  it("reads a committed budget denial without a reservation", async () => {
+    const { scope, runId, callId } = await seed({ omitReservation: true, usage: "none" });
+    const row = await denyBudget(scope.goalId, runId, callId);
+    await expect(read(scope, budgetStart(callId))).resolves.toStrictEqual({
+      kind: "budget_wait",
+      attemptKey: callId,
+      refusal: { at: row.createdAt, reason: "insufficient_budget" },
+    });
+  });
+
+  it("does not borrow a sibling's budget denial with the same key", async () => {
+    const owner = await member();
+    const { scope, runId, callId } = await seed({ owner });
+    const sibling = await goal(owner);
+    await denyBudget(sibling.goalId, runId, callId);
+    await expect(read(scope, budgetStart(callId))).resolves.toStrictEqual(
+      broken("journal", "attemptKey", "missing"),
+    );
+    await expect(read(sibling, budgetStart(callId))).resolves.toStrictEqual(
+      broken("journal", "attemptKey", "mismatch"),
+    );
+  });
+
+  it("hides a budget denial pointing to another member's run", async () => {
+    const scope = await goal(await member());
+    const { runId, callId } = await seed();
+    await denyBudget(scope.goalId, runId, callId);
+    for (const system of [false, true]) {
+      const result = read(scope, budgetStart(callId), { system });
+      await expect(result).rejects.toBeInstanceOf(IsolationError);
+      await expect(result).rejects.toThrow(/^Resource not found$/);
+    }
+  });
 
   it("locates a missing delivery on a visible goal", async () => {
     const scope = await goal(await member());
-    await expect(read(scope, [dest])).resolves.toStrictEqual(missingDelivery);
+    await expect(read(scope, deliveryStart())).resolves.toStrictEqual(missingDelivery);
   });
 
   it("rejects blank or missing lookup keys", async () => {
     const scope = await goal(await member());
-    for (const keys of [[], [undefined, " "], [{ ...dest, channel: " " }]]) {
+    for (const keys of [[], [undefined, " "], deliveryStart({ ...dest, channel: " " })]) {
       const result = read(scope, keys as unknown as GoalTraceStart);
       await expect(result).rejects.toBeInstanceOf(ClientError);
       await expect(result).rejects.toMatchObject({ kind: "BAD_REQUEST" });
     }
   });
 
-  it("returns missing for an unknown call without inspecting unrelated reservations", async () => {
+  it("rejects an unknown call without inspecting unrelated reservations", async () => {
     const { scope } = await seed();
-    await expect(read(scope, [undefined, randomUUID()])).resolves.toStrictEqual(
-      broken("reservation", "callId", "missing"),
+    await expect(read(scope, deliveryStart(dest, randomUUID()))).resolves.toStrictEqual(
+      broken("reservation", "callId", "mismatch"),
     );
   });
 
@@ -353,7 +499,7 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     const stranger = await member();
     for (const system of [false, true]) {
       for (const goalId of [scope.goalId, randomUUID()]) {
-        const result = read({ ...stranger, goalId }, [dest], { system });
+        const result = read({ ...stranger, goalId }, deliveryStart(), { system });
         await expect(result).rejects.toBeInstanceOf(IsolationError);
         await expect(result).rejects.toThrow(/^Resource not found$/);
       }
@@ -362,7 +508,7 @@ describePostgres("traceGoal (PostgreSQL)", () => {
 
   it("stops at the receipt for a pending delivery and rejects an accepted row without receipt", async () => {
     const { scope, outbox } = await seed({ state: "pending" });
-    await expect(read(scope, [dest])).resolves.toStrictEqual(
+    await expect(read(scope, deliveryStart())).resolves.toStrictEqual(
       broken("receipt", "receiptRef", "missing"),
     );
     await expect(
@@ -372,12 +518,54 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     ).rejects.toThrow(/goal_outbox_receipt_check/);
   });
 
-  it("verifies the T5 decision and stops at opaque input versions without exposing secrets", async () => {
-    const { scope, callId } = await seed({ approval: "recorded" });
-    const result = await read(scope, [dest, callId]);
-    expect(result).toStrictEqual(unprovenInput);
-    expect(JSON.stringify(result)).not.toMatch(
-      /SECRET_|payloadHash|requestHash|payerRef|commandKey|intentRef|bodyRef|inputRef|stack/,
+  it.each([{}, { latestOther: true }, { input: "append" as const }])(
+    "traces the frozen chain with options %j",
+    async (options) => {
+      const { scope, callId, commandKey, usageId } = await seed({
+        approval: "recorded",
+        ...options,
+      });
+      const result = await read(scope, deliveryStart(dest, callId));
+      expect(result).toMatchObject({
+        kind: "chain",
+        delivery: { op: "accepted", at: null },
+        action: { op: "approved", policyVersion: "1" },
+        batch: { op: "open" },
+        approval: { actor: "member", approvalVersion: "1", op: "approve" },
+        inputs: [{ version: "brief@2", op: "attached" }],
+        journal: [
+          { commandKey, revision: "2", at: expect.any(Date), actor: "member", op: "approve" },
+        ],
+        reservation: { op: "settled" },
+        usage: { op: "measured", reference: usageId },
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /SECRET_|payloadHash|requestHash|payerRef|intentRef|bodyRef|inputRef|stack/,
+      );
+    },
+  );
+
+  it.each(["length", "seq", "source", "epoch", "version", "batch", "generation"] as const)(
+    "rejects inconsistent frozen input %s",
+    async (input) => {
+      const { scope, callId } = await seed({ approval: "recorded", input });
+      await expect(read(scope, deliveryStart(dest, callId))).resolves.toStrictEqual(
+        broken("input", "seq", input === "seq" ? "missing" : "mismatch"),
+      );
+    },
+  );
+
+  it("does not use a second measured and settled call from the same run", async () => {
+    const { scope, secondCall } = await seed({ approval: "recorded", usage: "two" });
+    await expect(read(scope, deliveryStart(dest, secondCall))).resolves.toStrictEqual(
+      broken("reservation", "callId", "mismatch"),
+    );
+  });
+
+  it("requires a frozen producer call", async () => {
+    const { scope, callId } = await seed({ approval: "recorded", producerMissing: true });
+    await expect(read(scope, deliveryStart(dest, callId))).resolves.toStrictEqual(
+      broken("reservation", "callId", "unproven"),
     );
   });
 
@@ -388,24 +576,28 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     ["wrong-digest", broken("input", "seq", "mismatch")],
   ] as const)("rejects approval evidence with %s", async (approval, expected) => {
     const { scope, callId } = await seed({ approval });
-    await expect(read(scope, [dest, callId])).resolves.toStrictEqual(expected);
+    await expect(read(scope, deliveryStart(dest, callId))).resolves.toStrictEqual(expected);
   });
 
   it("does not borrow a sibling goal's approval or call", async () => {
     const owner = await member();
     const first = await seed({ owner });
     const second = await seed({ owner, approval: "recorded" });
-    await expect(read(first.scope, [dest, first.callId])).resolves.toStrictEqual(missingApproval);
-    await expect(read(second.scope, [dest, second.callId])).resolves.toStrictEqual(unprovenInput);
-    await expect(read(first.scope, [dest, second.callId])).resolves.toStrictEqual(
+    await expect(read(first.scope, deliveryStart(dest, first.callId))).resolves.toStrictEqual(
+      missingApproval,
+    );
+    await expect(read(second.scope, deliveryStart(dest, second.callId))).resolves.toMatchObject({
+      kind: "chain",
+    });
+    await expect(read(first.scope, deliveryStart(dest, second.callId))).resolves.toStrictEqual(
       broken("reservation", "callId", "mismatch"),
     );
-    await expect(read(first.scope, [{ ...dest, recipientKey: "other" }])).resolves.toStrictEqual(
-      missingDelivery,
-    );
-    await expect(read(first.scope, [{ ...dest, channel: "other" }])).resolves.toStrictEqual(
-      missingDelivery,
-    );
+    await expect(
+      read(first.scope, deliveryStart({ ...dest, recipientKey: "other" })),
+    ).resolves.toStrictEqual(missingDelivery);
+    await expect(
+      read(first.scope, deliveryStart({ ...dest, channel: "other" })),
+    ).resolves.toStrictEqual(missingDelivery);
   });
 
   it.each([
@@ -414,28 +606,29 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     ["effect run", { effect: true }, broken("action", "effectId", "mismatch")],
   ] as const)("rejects inconsistent %s evidence", async (_name, options, result) => {
     const { scope } = await seed(options);
-    await expect(read(scope, [dest])).resolves.toStrictEqual(result);
+    await expect(read(scope, deliveryStart())).resolves.toStrictEqual(result);
   });
 
   it.each(["unknown", "held", "released", "settled"])(
-    "checks a %s call-only reservation",
+    "checks a %s reservation from its delivery",
     async (state) => {
-      const { scope, callId } = await seed({ reservation: state });
-      const expected =
-        state === "settled"
-          ? missingReverseDelivery
-          : broken("reservation", "callId", state === "released" ? "mismatch" : "unsettled");
-      await expect(read(scope, [undefined, callId])).resolves.toStrictEqual(expected);
+      const { scope, callId } = await seed({ reservation: state, approval: "recorded" });
+      const result = read(scope, deliveryStart(dest, callId));
+      if (state === "settled") {
+        await expect(result).resolves.toMatchObject({ kind: "chain" });
+      } else {
+        await expect(result).resolves.toStrictEqual(
+          broken("reservation", "callId", state === "released" ? "mismatch" : "unsettled"),
+        );
+      }
     },
   );
-
-  const missingReverseDelivery = broken("delivery", "deliveryKey", "unproven");
 
   it.each(["none", "speech", "wrong-user", "wrong-space"] as const)(
     "does not use %s as authorized usage",
     async (usage) => {
-      const { scope, callId } = await seed({ usage });
-      await expect(read(scope, [undefined, callId])).resolves.toStrictEqual(
+      const { scope, callId } = await seed({ usage, approval: "recorded" });
+      await expect(read(scope, deliveryStart(dest, callId))).resolves.toStrictEqual(
         broken("usage", "callId", "missing"),
       );
     },
@@ -445,11 +638,8 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     const owner = await member();
     const scope = await goal(owner);
     const sibling = await seed({ owner });
-    await expect(read(scope, [dest])).resolves.toStrictEqual(missingDelivery);
-    await expect(read(scope, [undefined, sibling.callId])).resolves.toStrictEqual(
-      broken("reservation", "callId", "missing"),
-    );
-    await expect(read(scope, [dest, sibling.callId])).resolves.toStrictEqual(
+    await expect(read(scope, deliveryStart())).resolves.toStrictEqual(missingDelivery);
+    await expect(read(scope, deliveryStart(dest, sibling.callId))).resolves.toStrictEqual(
       broken("reservation", "callId", "mismatch"),
     );
   });
@@ -457,7 +647,7 @@ describePostgres("traceGoal (PostgreSQL)", () => {
   it("rejects a tenant scope for another member before querying", async () => {
     const tenant = await member();
     const scope = await goal(await member());
-    const result = read(scope, [dest], { tenant, forbidQueries: true });
+    const result = read(scope, deliveryStart(), { tenant, forbidQueries: true });
     await expect(result).rejects.toBeInstanceOf(IsolationError);
     await expect(result).rejects.toThrow(/^Resource not found$/);
   });
@@ -466,10 +656,12 @@ describePostgres("traceGoal (PostgreSQL)", () => {
     "hides a Space with %s in system context",
     async (field) => {
       const scope = await goal(await member());
-      await expect(read(scope, [dest], { system: true })).resolves.toStrictEqual(missingDelivery);
+      await expect(read(scope, deliveryStart(), { system: true })).resolves.toStrictEqual(
+        missingDelivery,
+      );
       await system.space.update({ where: { id: spaceId }, data: { [field]: new Date() } });
       try {
-        const result = read(scope, [dest], { system: true });
+        const result = read(scope, deliveryStart(), { system: true });
         await expect(result).rejects.toBeInstanceOf(IsolationError);
         await expect(result).rejects.toThrow(/^Resource not found$/);
       } finally {
@@ -479,23 +671,28 @@ describePostgres("traceGoal (PostgreSQL)", () => {
   );
 
   it("matches only the requested call when the same run has another measured call", async () => {
-    const { scope, callId } = await seed({ usage: "two" });
-    await expect(read(scope, [undefined, callId])).resolves.toStrictEqual(missingReverseDelivery);
+    const { scope, usageId } = await seed({ usage: "two", approval: "recorded" });
+    await expect(read(scope, deliveryStart())).resolves.toMatchObject({
+      kind: "chain",
+      usage: { reference: usageId },
+    });
   });
 
   it("rejects a batch run that now belongs to another private thread", async () => {
     const { scope, callId, runId } = await seed();
     const stranger = await member();
     await system.run.update({ where: { id: runId }, data: { threadId: stranger.threadId } });
-    await expect(read(scope, [dest])).resolves.toStrictEqual(broken("batch", "runId", "mismatch"));
-    await expect(read(scope, [undefined, callId])).resolves.toStrictEqual(
-      broken("usage", "callId", "missing"),
+    await expect(read(scope, deliveryStart())).resolves.toStrictEqual(
+      broken("batch", "runId", "mismatch"),
+    );
+    await expect(read(scope, deliveryStart(dest, callId))).resolves.toStrictEqual(
+      broken("batch", "runId", "mismatch"),
     );
   });
 
   it("cannot select a call based on two usage records for the same run", async () => {
     const { scope } = await seed({ usage: "two" });
-    await expect(read(scope, [dest])).resolves.toStrictEqual(missingApproval);
+    await expect(read(scope, deliveryStart())).resolves.toStrictEqual(missingApproval);
   });
 
   it("keeps a read-only snapshot after a writer commits and leaves no uncommitted evidence", async () => {
@@ -508,16 +705,16 @@ describePostgres("traceGoal (PostgreSQL)", () => {
         throw rollback;
       }),
     ).rejects.toBe(rollback);
-    await expect(read(scope, [key])).resolves.toStrictEqual(missingDelivery);
+    await expect(read(scope, deliveryStart(key))).resolves.toStrictEqual(missingDelivery);
     await expect(
-      read(scope, [key], {
+      read(scope, deliveryStart(key), {
         afterRead: async (result) => {
           expect(result).toStrictEqual(missingDelivery);
           await system.goalOutbox.create({ data: { ...outbox, ...key } });
         },
       }),
     ).resolves.toStrictEqual(missingDelivery);
-    await expect(read(scope, [key], { rollback })).rejects.toBe(rollback);
-    await expect(read(scope, [key])).resolves.toStrictEqual(missingApproval);
+    await expect(read(scope, deliveryStart(key), { rollback })).rejects.toBe(rollback);
+    await expect(read(scope, deliveryStart(key))).resolves.toStrictEqual(missingApproval);
   });
 });

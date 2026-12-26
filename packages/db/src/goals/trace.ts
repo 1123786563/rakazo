@@ -17,8 +17,8 @@ export interface GoalTraceDelivery {
   readonly channel: string;
 }
 export type GoalTraceStart =
-  | readonly [delivery: GoalTraceDelivery, callId?: string]
-  | readonly [delivery: undefined, callId: string];
+  | { readonly kind: "delivery"; readonly delivery: GoalTraceDelivery; readonly callId?: string }
+  | { readonly kind: "budget_wait"; readonly attemptKey: string };
 export type GoalTraceStep =
   | "delivery"
   | "receipt"
@@ -44,9 +44,17 @@ export type GoalTrace =
       readonly batch: GoalTraceFact;
       readonly approval: GoalTraceFact & { readonly approvalVersion: string };
       readonly inputs: readonly (GoalTraceFact & { readonly version: string })[];
-      readonly journal: readonly (GoalTraceFact & { readonly revision: string })[];
+      readonly journal: readonly (GoalTraceFact & {
+        readonly revision: string;
+        readonly commandKey: string;
+      })[];
       readonly reservation: GoalTraceFact;
       readonly usage: GoalTraceFact;
+    }
+  | {
+      readonly kind: "budget_wait";
+      readonly attemptKey: string;
+      readonly refusal: { readonly at: Date; readonly reason: "insufficient_budget" };
     }
   | {
       readonly kind: "broken";
@@ -68,6 +76,7 @@ type TraceKey =
   | "ruleVersion"
   | "waitMessageId"
   | "seq"
+  | "attemptKey"
   | "commandKey"
   | "callId";
 
@@ -79,13 +88,30 @@ function nonblank(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-async function traceCall(
+function fact(
+  op: string,
+  at: Date | null = null,
+  actor: GoalTraceFact["actor"] = null,
+  reference: string | null = null,
+): GoalTraceFact {
+  return { op, at, actor, reference };
+}
+
+function decimal(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    /^(0|[1-9][0-9]{0,18})$/.test(value) &&
+    BigInt(value) <= 9_223_372_036_854_775_807n
+  );
+}
+
+async function readCallEvidence(
   tx: Prisma.TransactionClient,
   scope: GoalTraceScope,
   callId: string,
-  threadId: string,
   botId: string,
-): Promise<Broken> {
+  runId: string,
+): Promise<Broken | { usage: GoalTraceFact }> {
   const [reservation] = await tx.$queryRaw<
     Array<{
       state: string;
@@ -108,37 +134,35 @@ async function traceCall(
     return broken("reservation", "callId", "unsettled");
   }
 
-  const usage = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT u."id"
+  const usage = await tx.$queryRaw<Array<{ id: string; createdAt: Date }>>`
+    SELECT u."id", u."createdAt"
       FROM "usage_records" u
-      JOIN "runs" r ON r."id" = u."runId"
-      JOIN "goal_batches" b ON b."runId" = r."id" AND b."goalId" = ${scope.goalId}
      WHERE u."callId" = ${callId} AND u."spaceId" = ${scope.spaceId}
-       AND u."userId" = ${scope.userId} AND r."userId" = ${scope.userId}
-       AND r."spaceId" = ${scope.spaceId} AND r."threadId" = ${threadId}
-       AND r."botId" = ${botId}
+       AND u."userId" = ${scope.userId} AND u."runId" = ${runId}
+       AND u."botId" = ${botId}
      LIMIT 2
   `;
   if (usage.length === 0) return broken("usage", "callId", "missing");
   if (usage.length > 1) return broken("usage", "callId", "ambiguous");
-  // The settled call and measured usage do not identify a delivery.
-  return broken("delivery", "deliveryKey", "unproven");
+  return { usage: fact("measured", usage[0]!.createdAt, null, usage[0]!.id) };
 }
 
 export async function traceGoal(
   tx: Prisma.TransactionClient,
-  scope: GoalTraceScope,
-  ...start: GoalTraceStart
+  authorizedScope: GoalTraceScope,
+  start: GoalTraceStart,
 ): Promise<GoalTrace> {
-  const [delivery, callId] = start;
+  const scope = authorizedScope;
   if (
-    (callId !== undefined && !nonblank(callId)) ||
-    (delivery === undefined && callId === undefined) ||
-    (delivery !== undefined &&
-      (!delivery ||
-        !nonblank(delivery.deliveryKey) ||
-        !nonblank(delivery.recipientKey) ||
-        !nonblank(delivery.channel)))
+    !start ||
+    (start.kind !== "delivery" && start.kind !== "budget_wait") ||
+    (start.kind === "budget_wait" && !nonblank(start.attemptKey)) ||
+    (start.kind === "delivery" &&
+      (!start.delivery ||
+        !nonblank(start.delivery.deliveryKey) ||
+        !nonblank(start.delivery.recipientKey) ||
+        !nonblank(start.delivery.channel) ||
+        (start.callId !== undefined && !nonblank(start.callId))))
   ) {
     throw new ClientError("BAD_REQUEST", "Invalid goal trace lookup");
   }
@@ -152,10 +176,8 @@ export async function traceGoal(
     throw new IsolationError();
   }
   const { goalId, spaceId, userId } = scope;
-  const [goal] = await tx.$queryRaw<
-    Array<{ threadId: string; botId: string; checkpointVersion: bigint }>
-  >`
-    SELECT g."threadId", g."botId", g."checkpointVersion" FROM "goals" g
+  const [goal] = await tx.$queryRaw<Array<{ threadId: string; botId: string }>>`
+    SELECT g."threadId", g."botId" FROM "goals" g
       JOIN "spaces" s ON s."id" = g."spaceId"
       JOIN "space_members" m ON m."id" = g."membershipId"
         AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
@@ -165,7 +187,41 @@ export async function traceGoal(
        AND s."pausedAt" IS NULL AND s."deletingAt" IS NULL
   `;
   if (!goal) throw new IsolationError();
-  if (delivery === undefined) return traceCall(tx, scope, callId, goal.threadId, goal.botId);
+  if (start.kind === "budget_wait") {
+    // Provisional D25 reader contract. Align this namespace and reason code with its writer.
+    const refusal = await tx.goalJournal.findFirst({
+      where: {
+        goalId,
+        commandKey: `budget-denied:${start.attemptKey}`,
+        reason: "insufficient_budget",
+      },
+      select: { subjectRef: true, createdAt: true },
+    });
+    if (!refusal) return broken("journal", "attemptKey", "missing");
+    if (!refusal.subjectRef) return broken("journal", "attemptKey", "mismatch");
+    const run = await tx.run.findFirst({
+      where: {
+        id: refusal.subjectRef,
+        spaceId,
+        userId,
+        threadId: goal.threadId,
+        botId: goal.botId,
+      },
+      select: { id: true },
+    });
+    if (!run) throw new IsolationError();
+    const batch = await tx.goalBatch.findFirst({
+      where: { goalId, runId: run.id },
+      select: { batchId: true },
+    });
+    if (!batch) return broken("journal", "attemptKey", "mismatch");
+    return {
+      kind: "budget_wait",
+      attemptKey: start.attemptKey,
+      refusal: { at: refusal.createdAt, reason: "insufficient_budget" },
+    };
+  }
+  const { delivery, callId } = start;
 
   if (callId !== undefined) {
     const reservation = await tx.goalReservation.findFirst({
@@ -193,6 +249,7 @@ export async function traceGoal(
     where: { goalId, actionId: outbox.actionId },
     select: {
       grantEpoch: true,
+      state: true,
       batchId: true,
       effectId: true,
       waitMessageId: true,
@@ -204,7 +261,7 @@ export async function traceGoal(
 
   const batch = await tx.goalBatch.findFirst({
     where: { goalId, batchId: action.batchId },
-    select: { runId: true, generation: true },
+    select: { runId: true, generation: true, state: true },
   });
   if (!batch) return broken("batch", "batchId", "missing");
   if (action.effectId) {
@@ -232,7 +289,13 @@ export async function traceGoal(
       actorKind: "member",
       disposition: "ready",
     },
-    select: { ruleVersion: true, inputHash: true },
+    select: {
+      ruleVersion: true,
+      inputHash: true,
+      commandKey: true,
+      createdAt: true,
+      revision: true,
+    },
     take: 2,
   });
   if (decisions.length > 1) return broken("approval", "waitMessageId", "ambiguous");
@@ -283,7 +346,7 @@ export async function traceGoal(
   if (decision.inputHash !== inputHash) return broken("approval", "waitMessageId", "mismatch");
 
   const checkpoint = await tx.goalCheckpoint.findFirst({
-    where: { goalId, version: goal.checkpointVersion },
+    where: { goalId, stepKey: `wait:${outbox.actionId}` },
     select: { batchId: true, generation: true, progress: true },
   });
   if (!checkpoint) return broken("input", "seq", "missing");
@@ -306,6 +369,72 @@ export async function traceGoal(
   ) {
     return broken("input", "seq", "missing");
   }
-  // T5 accepts opaque input versions. No persisted contract maps them to inbox rows.
-  return broken("input", "seq", "unproven");
+  if (!Array.isArray(progress.inputRefs)) return broken("input", "seq", "missing");
+  if (progress.inputRefs.length !== progress.inputs.length)
+    return broken("input", "seq", "mismatch");
+
+  const inputs = [];
+  const seen = new Set<string>();
+  for (const [index, ref] of progress.inputRefs.entries()) {
+    if (
+      !ref ||
+      typeof ref !== "object" ||
+      Array.isArray(ref) ||
+      typeof ref.seq !== "string" ||
+      !decimal(ref.seq) ||
+      !nonblank(ref.sourceId) ||
+      !decimal(ref.epoch) ||
+      (ref.sourceVersion != null && !decimal(ref.sourceVersion)) ||
+      seen.has(ref.seq)
+    ) {
+      return broken("input", "seq", "mismatch");
+    }
+    seen.add(ref.seq);
+    const row = await tx.goalInbox.findFirst({
+      where: { goalId, seq: BigInt(ref.seq) },
+      select: {
+        sourceId: true,
+        epoch: true,
+        sourceVersion: true,
+        generation: true,
+        batchId: true,
+        state: true,
+        receivedAt: true,
+      },
+    });
+    if (!row) return broken("input", "seq", "missing");
+    if (
+      row.sourceId !== ref.sourceId ||
+      row.epoch.toString() !== ref.epoch ||
+      (row.sourceVersion?.toString() ?? null) !== (ref.sourceVersion ?? null) ||
+      row.batchId !== action.batchId ||
+      row.generation !== batch.generation ||
+      (row.state !== "attached" && row.state !== "applied")
+    ) {
+      return broken("input", "seq", "mismatch");
+    }
+    inputs.push({ ...fact(row.state, row.receivedAt), version: progress.inputs[index]! });
+  }
+
+  if (!nonblank(progress.producerCallId)) {
+    return broken("reservation", "callId", "unproven");
+  }
+  if (callId !== undefined && callId !== progress.producerCallId)
+    return broken("reservation", "callId", "mismatch");
+  const evidence = await readCallEvidence(tx, scope, progress.producerCallId, goal.botId, run.id);
+  if ("kind" in evidence) return evidence;
+  const approval = fact("approve", decision.createdAt, "member");
+  return {
+    kind: "chain",
+    delivery: fact(outbox.state),
+    action: { ...fact(action.state), policyVersion: approvalVersion },
+    batch: fact(batch.state),
+    approval: { ...approval, approvalVersion },
+    inputs,
+    journal: [
+      { ...approval, revision: decision.revision.toString(), commandKey: decision.commandKey },
+    ],
+    reservation: fact("settled"),
+    usage: evidence.usage,
+  };
 }

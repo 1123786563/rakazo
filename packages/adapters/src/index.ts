@@ -113,6 +113,7 @@ export * from "./email/email-emulator.js";
 export * from "./email/email-provider.js";
 export * from "./email/inbound-email.js";
 export * from "./email/lifecycle-email.js";
+export { createStartDelivery } from "./goals/send.js";
 export * from "./ingress/ingress-factory.js";
 export { isMcpPresetConnected, mcpPresetCatalogItems } from "./integrations/connect-app.js";
 export * from "./integrations/connection-cleanup.js";
@@ -327,6 +328,7 @@ export { notifyMemberMessage, notifyMemorySuggestion } from "./runs/lifecycle/ru
 export { loadRunOrigin } from "./runs/lifecycle/run-origin.js";
 export * from "./runs/lifecycle/thread-stop.js";
 export * from "./runs/lifecycle/work-activity.js";
+export { applyApprovedTool } from "./runs/tools/run-tools.js";
 export * from "./runs/wakeups/background-job-handlers.js";
 export * from "./runs/wakeups/job-reconciler.js";
 export * from "./runs/wakeups/run-wakeup.js";

@@ -79,6 +79,16 @@ export type {
 export { receiveIn } from "./goals/receive.js";
 export * from "./goals/scope.js";
 export { currentGoalMembership, goalChangesTopic } from "./goals/signal.js";
+export type {
+  GoalTrace,
+  GoalTraceDelivery,
+  GoalTraceFact,
+  GoalTraceReason,
+  GoalTraceScope,
+  GoalTraceStart,
+  GoalTraceStep,
+} from "./goals/trace.js";
+export { traceGoal } from "./goals/trace.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";
