@@ -4620,6 +4620,8 @@ model GoalInbox {
   source GoalSource  @relation(fields: [goalId, sourceId], references: [goalId, sourceId], onDelete: Cascade, onUpdate: Cascade)
   batch  GoalBatch?  @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: Cascade)
 
+  quoteSnapshot GoalInboxQuoteSnapshot? @ignore
+
   @@id([goalId, seq])
   @@unique([goalId, sourceId, epoch, eventKey])
   // CHECKs goal_inbox_generation_check (generation > 0), goal_inbox_eventKey_check (octet_length(eventKey)
@@ -4630,6 +4632,16 @@ model GoalInbox {
   // partial unique index goal_inbox_version_event_idx (goalId, sourceId, epoch, sourceVersion)
   // WHERE sourceVersion IS NOT NULL AND state NOT IN ('quarantined', 'obsolete').
   @@map("goal_inbox")
+}
+
+model GoalInboxQuoteSnapshot {
+  goalId     String
+  seq        BigInt
+  quoteSnapshotCiphertext String
+  event      GoalInbox @relation(fields: [goalId, seq], references: [goalId, seq], onDelete: Cascade, onUpdate: Cascade, map: "goal_inbox_quote_snapshots_event_fkey")
+
+  @@id([goalId, seq])
+  @@map("goal_inbox_quote_snapshots")
 }
 
 /// A budget window of a goal, [startsAt, endsAt): an instant at a shared endpoint belongs only to
