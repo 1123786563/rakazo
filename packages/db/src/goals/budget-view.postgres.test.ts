@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Prisma } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
+import { createGoalBudgetService } from "./budget-service.js";
 import { readBudgetView } from "./budget-view.js";
 import { openBudgetWindowIn } from "./budget-window.js";
 
@@ -299,7 +300,127 @@ describePostgres("goal budget view (PostgreSQL)", () => {
     ).rejects.toMatchObject({ kind: "NOT_FOUND", message: "Budget window not found." });
   });
 
-  it.todo("prevents another dispatch on replay once D08 v2 and the D25 service are wired");
-  it.todo("preserves the original payer and price on late receipts once the D25 service is wired");
-  it.todo("leaves no reservation or usage on a failed write once the D25 service is wired");
+  async function serviceFixture(capMicros = 10n) {
+    const { scope, window } = await funded();
+    const startsAt = new Date(new Date(window.startsAt).getTime() + 1000);
+    await asSystem(runtime.prisma).$executeRaw`
+      DELETE FROM "goal_budget_windows" WHERE "goalId" = ${scope.goalId}
+    `;
+    const input = {
+      ...scope,
+      callId: randomUUID(),
+      runId: randomUUID(),
+      payerRef: payer,
+      priceVersion: "price-1",
+      upperMicros: 4n,
+      provider: "test",
+      model: "model",
+      fundingSource: "operator" as const,
+      window: {
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 172800000),
+        capMicros,
+        currency: "USD",
+      },
+    };
+    return { input, service: createGoalBudgetService(runtime.prisma) };
+  }
+
+  it("binds once, verifies replays, and consumes only once", async () => {
+    const { input, service } = await serviceFixture();
+    await runAsTenant(input, async () => {
+      expect(await service.reserve(input)).toMatchObject({
+        replayed: false,
+        heldMicros: 4n,
+        committedReservation: {
+          committed: true,
+          callId: input.callId,
+          modelRef: input.model,
+          payer: input.fundingSource,
+          payerRef: input.payerRef,
+        },
+      });
+      const replay = await service.reserve(input);
+      expect(replay).toMatchObject({ replayed: true, heldMicros: 4n });
+      expect(replay).not.toHaveProperty("committedReservation");
+      await expect(service.reserve({ ...input, runId: randomUUID() })).rejects.toMatchObject({
+        code: "attribution_mismatch",
+      });
+      await expect(service.reserve({ ...input, priceVersion: "other" })).rejects.toMatchObject({
+        code: "idempotency_conflict",
+      });
+      for (const window of [
+        { ...input.window, capMicros: 11n },
+        { ...input.window, currency: "EUR" },
+        { ...input.window, endsAt: new Date(input.window.endsAt.getTime() + 1000) },
+      ]) {
+        await expect(service.reserve({ ...input, window })).rejects.toMatchObject({
+          code: "idempotency_conflict",
+        });
+      }
+      const { callId, goalId, payerRef, priceVersion, upperMicros } = input;
+      const binding = { callId, goalId, payerRef, priceVersion, upperMicros };
+      expect(
+        (await Promise.all([service.consume(binding), service.consume(binding)])).sort(),
+      ).toEqual([false, true]);
+      expect(await service.consume(binding)).toBe(false);
+    });
+    expect(
+      await asSystem(reader.prisma).usageRecord.findUnique({ where: { callId: input.callId } }),
+    ).toMatchObject({
+      runId: input.runId,
+      pricingVersion: input.priceVersion,
+      costUsd: null,
+    });
+  });
+
+  it("keeps the original binding and settles late measured usage once", async () => {
+    const { input, service } = await serviceFixture();
+    await runAsTenant(input, async () => {
+      await service.reserve(input);
+      await expect(service.settle(input, 12n)).rejects.toMatchObject({
+        code: "idempotency_conflict",
+      });
+      expect(await service.consume(input)).toBe(true);
+      expect(await service.markUnknown(input)).toMatchObject({ code: "unknown", heldMicros: 4n });
+      await expect(service.settle({ ...input, payerRef: "wrong" }, 12n)).rejects.toMatchObject({
+        code: "attribution_mismatch",
+      });
+      expect(await service.settle(input, 12n)).toMatchObject({
+        actualMicros: 12n,
+        spentMicros: 12n,
+        heldMicros: 0n,
+      });
+      expect(await service.settle(input, 12n)).toMatchObject({ spentMicros: 12n, heldMicros: 0n });
+    });
+    await runAsTenant({ spaceId, userId: otherUserId }, async () => {
+      await expect(service.settle(input, 12n)).rejects.toMatchObject({ code: "not_found" });
+    });
+  });
+
+  it("commits only one budget denial for concurrent replays", async () => {
+    const { input, service } = await serviceFixture(3n);
+    await runAsTenant(input, async () => {
+      const results = await Promise.all([service.reserve(input), service.reserve(input)]);
+      for (const result of results)
+        expect(result).toMatchObject({ code: "budget_wait", attemptKey: input.callId });
+      await expect(service.reserve({ ...input, runId: randomUUID() })).rejects.toMatchObject({
+        code: "idempotency_conflict",
+      });
+    });
+    const system = asSystem(reader.prisma);
+    const goal = await system.goal.findUniqueOrThrow({ where: { id: input.goalId } });
+    const receipts = await system.goalJournal.findMany({ where: { goalId: input.goalId } });
+    expect(receipts).toEqual([
+      expect.objectContaining({
+        commandKey: `budget-denied:${input.callId}`,
+        subjectRef: input.runId,
+        inputHash: expect.any(String),
+        revision: goal.revision,
+        disposition: goal.phase,
+        reason: "insufficient_budget",
+      }),
+    ]);
+    expect(await system.usageRecord.findUnique({ where: { callId: input.callId } })).toBeNull();
+  });
 });
