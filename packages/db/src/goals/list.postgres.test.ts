@@ -270,15 +270,15 @@ describePostgres("listGoals (PostgreSQL)", () => {
 
     const page1 = await listAs(prisma, sessionOf(ada), "all", null, 2);
     expect(itemsOf(page1)).toEqual([
-      { id: g2, revision: 1n, phase: "waiting_input", updatedAt: at(0) },
-      { id: g4, revision: 3n, phase: "review", updatedAt: at(0) },
+      { id: g2, revision: 1n, phase: "waiting_input", displayTitle: null, updatedAt: at(0) },
+      { id: g4, revision: 3n, phase: "review", displayTitle: null, updatedAt: at(0) },
     ]);
     expect(typeof page1.nextCursor).toBe("string");
 
     const page2 = await listAs(prisma, sessionOf(ada), "all", page1.nextCursor, 2);
     expect(itemsOf(page2)).toEqual([
-      { id: g1, revision: 1n, phase: "idle", updatedAt: at(0) },
-      { id: g3, revision: 1n, phase: "idle", updatedAt: at(0) },
+      { id: g1, revision: 1n, phase: "idle", displayTitle: null, updatedAt: at(0) },
+      { id: g3, revision: 1n, phase: "idle", displayTitle: null, updatedAt: at(0) },
     ]);
     expect(page2.nextCursor).toBeNull();
     expect(new Set([...idsOf(page1), ...idsOf(page2)]).size).toBe(4);
@@ -331,7 +331,7 @@ describePostgres("listGoals (PostgreSQL)", () => {
 
     const page2 = await listAs(prisma, sessionOf(cy), "all", page1.nextCursor, 2);
     expect(page2).toEqual({
-      items: [{ id: r4, revision: 1n, phase: "idle", updatedAt: at(20) }],
+      items: [{ id: r4, revision: 1n, phase: "idle", displayTitle: null, updatedAt: at(20) }],
       nextCursor: null,
     });
     // The query itself leaves the revoked row out, with or without row-level security.

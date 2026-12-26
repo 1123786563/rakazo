@@ -331,6 +331,7 @@ describePostgres("readGoal (PostgreSQL)", () => {
         id: goalId,
         revision: 3n,
         phase: "running",
+        displayTitle: null,
         sources: [
           { sourceId: "inbox", mode: "append", epoch: 1n, enabled: true },
           { sourceId: "quotes", mode: "delta", epoch: 2n, enabled: false },
@@ -363,6 +364,7 @@ describePostgres("readGoal (PostgreSQL)", () => {
       id: goalId,
       revision: 3n,
       phase: "ready",
+      displayTitle: null,
       sources: [{ sourceId: "inbox", mode: "append", epoch: 1n, enabled: true }],
     };
 
@@ -460,7 +462,13 @@ describePostgres("readGoal (PostgreSQL)", () => {
     });
 
     const snapshot = snapshotOf(await readAs(prisma, sessionOf(ada), goalId, 6n));
-    expect(Object.keys(snapshot).sort()).toEqual(["id", "phase", "revision", "sources"]);
+    expect(Object.keys(snapshot).sort()).toEqual([
+      "displayTitle",
+      "id",
+      "phase",
+      "revision",
+      "sources",
+    ]);
     for (const source of snapshot.sources) {
       expect(Object.keys(source).sort()).toEqual(["enabled", "epoch", "mode", "sourceId"]);
     }
@@ -700,6 +708,7 @@ describePostgres("readGoal (PostgreSQL)", () => {
         id: goalId,
         revision: 2n,
         phase: "paused",
+        displayTitle: null,
         sources: [{ sourceId: "inbox", mode: "append", epoch: 1n, enabled: true }],
       });
       expect(snapshotOf(await readAs(other.prisma, sessionOf(ada), goalId, 1n))).toEqual(snapshot);
