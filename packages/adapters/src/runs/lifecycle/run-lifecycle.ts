@@ -59,8 +59,12 @@ import {
   isWaitingForFirstChatTurn,
   startRunsWaitingOnChat,
 } from "./chat-wait.js";
+import type { GoalRunClaim } from "./goal-claim.js";
+import { claimGoalRunIn, goalClaimOf } from "./goal-claim.js";
 import { notifyRun } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
+
+export type { GoalRunClaim };
 
 /**
  * Avoid an expensive remote workspace export when a turn never touched the computer. A failed
@@ -513,7 +517,9 @@ export async function requeueComputerRun(
 
 /**
  * Claims a due run for this worker under a new fence and marks it running. Undefined when the
- * run is not due, another worker holds it, or its Space takes no new work.
+ * run is not due, another worker holds it, or its Space takes no new work. A goal run claims only
+ * through its goal's open batch, and its lease carries the key of the `goal.recover` backup
+ * guarding it.
  */
 export async function claimRun(
   deps: ExecutorDeps,
@@ -532,7 +538,16 @@ export async function claimRun(
     createdAt: Date;
   },
   workerId: string,
-) {
+  goal?: GoalRunClaim,
+): Promise<
+  | {
+      fence: number;
+      current: { startedAt: Date | null; lateSince: Date | null };
+      backupKey?: string;
+    }
+  | undefined
+> {
+  const goalClaim = goalClaimOf(goal);
   const fence = nextFence(run.leaseFence);
   // A Space being deleted starts nothing; its runs wait for the deletion to end or be called
   // off. Lock in Space, thread, run order.
@@ -543,15 +558,22 @@ export async function claimRun(
     run.checkpoint === null &&
     run.startedAt === null;
   const waitsForChat = isWaitingForFirstChatTurn(run);
+  // The goal work locks also include a thread lock.
+  const claimsGoal = goalClaim !== undefined || run.trigger === "goal";
   const leaseRun = () =>
     deps.prisma.$transaction(
-      async (tx) => {
+      async (tx): Promise<{ count: number; backupKey?: string }> => {
         if (!(await spaceTakesWork(tx, run.spaceId))) return { count: 0 };
         // A human follow-up is created under the thread lock. Take it before checking the queue
         // so the run sees the committed follow-up, or its own claim is seen by follow-up creation.
         if (waitsForChat) {
           await tx.$queryRaw`SELECT id FROM threads WHERE id = ${run.threadId} FOR NO KEY UPDATE`;
         }
+        // A goal run claims only through its goal's open batch. Lock order: Space (above), then
+        // the goal's work locks (member, chat), goal row, batch row and run row.
+        const goalRun = await claimGoalRunIn(tx, run, workerId, fence, goalClaim, deps.jobs);
+        if (goalRun.kind === "lost") return { count: 0 };
+        if (goalRun.kind === "claimed") return { count: 1, backupKey: goalRun.backupKey };
         const now = new Date();
         const claimed = await tx.run.updateMany({
           where: {
@@ -591,10 +613,11 @@ export async function claimRun(
         }
         return claimed;
       },
-      waitsForChat ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
+      waitsForChat || claimsGoal ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
     );
   const leased = await withTransactionRetry(leaseRun);
   if (leased.count !== 1) return undefined;
+  const backupKey = leased.backupKey;
 
   // A first user turn cannot start without advancing the lease fence checked above.
   // Re-read on retries and takeovers to preserve the original start and lateness.
@@ -606,7 +629,7 @@ export async function claimRun(
           select: { startedAt: true, lateSince: true },
         });
   assertTransition("leased", "running");
-  if (firstChat) return { fence, current };
+  if (firstChat && !backupKey) return { fence, current };
   const started = await deps.prisma.run.updateMany({
     where: {
       id: run.id,
@@ -617,7 +640,7 @@ export async function claimRun(
     data: { status: "running", computerUseStartedAt: null },
   });
   if (started.count !== 1) return undefined;
-  return { fence, current };
+  return { fence, current, ...(backupKey ? { backupKey } : {}) };
 }
 
 /**
