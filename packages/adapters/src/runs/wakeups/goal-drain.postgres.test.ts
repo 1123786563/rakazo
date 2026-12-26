@@ -1,11 +1,23 @@
 import { randomUUID } from "node:crypto";
-import type { RealtimeFanout } from "@rakazo/adapter-kit";
-import { asSystem, checkpointIn, createDb } from "@rakazo/db";
+import type { AgentRuntimeEvent, RealtimeFanout } from "@rakazo/adapter-kit";
+import { deferred } from "@rakazo/core/test-async";
+import {
+  asSystem,
+  checkpointIn,
+  createDb,
+  createThreadEvents,
+  loadRunTurnCheckpoint,
+} from "@rakazo/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGoalBackups } from "../../goals/backup.js";
-import type { RunComputerUseState, RunLeaseState } from "../assembly/run-context.js";
+import { InMemoryRealtimeFanout } from "../../notifications/realtime.js";
+import type { RunComputerUseState, RunContext, RunLeaseState } from "../assembly/run-context.js";
+import { settleRunningHelpers } from "../assembly/run-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { claimRun, finishRunAttempt, handBackRunBetweenSteps } from "../lifecycle/run-lifecycle.js";
+import { createReplyState } from "../lifecycle/run-progress.js";
+import { consumeRunEvents } from "../turn/run-turn.js";
+import { serializeTurnCheckpoint } from "../turn/turn-checkpoint.js";
 import type { GoalDrainCheckpoint, GoalDrainClaim } from "./run-wakeup.js";
 import { createGoalDrain, RunJobPublisher, RunStarter } from "./run-wakeup.js";
 import { GraphileJobPublisher } from "./wakeup.js";
@@ -171,6 +183,14 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
       generation: claim.generation.toString(),
     });
 
+  const activeLease = (): RunLeaseState => ({
+    valid: true,
+    completed: false,
+    retainComputer: false,
+    renewedAt: 0,
+    handedBack: false,
+  });
+
   /**
    * A stopping worker ends its run here, after its turn stopped and its shutdown signal fired.
    * Returns the run's lease fields as they stood when the cleanup settled the run's helpers.
@@ -179,16 +199,10 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
     run: { id: string; trigger: string },
     attempt: { id: string; workerId: string; fence: number },
     depsOfRun: { prisma?: unknown; jobs?: unknown } = {},
+    lease: RunLeaseState = activeLease(),
   ) {
     const shutdown = new AbortController();
     shutdown.abort();
-    const lease: RunLeaseState = {
-      valid: true,
-      completed: false,
-      retainComputer: false,
-      renewedAt: 0,
-      handedBack: false,
-    };
     const computerUse: RunComputerUseState = {
       reason: "none",
       tool: undefined,
@@ -623,6 +637,210 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
     ]);
   });
 
+  function countGoalReads() {
+    const reads = { goal: 0, goalBatch: 0 };
+    const prisma = new Proxy(system, {
+      get(target, property, receiver) {
+        if (property !== "goal" && property !== "goalBatch")
+          return Reflect.get(target, property, receiver);
+        const delegate = target[property];
+        return new Proxy(delegate, {
+          get(target, method, receiver) {
+            if (method !== "findUnique") return Reflect.get(target, method, receiver);
+            return (...args: unknown[]) => {
+              reads[property]++;
+              return Reflect.apply(target.findUnique, target, args);
+            };
+          },
+        });
+      },
+    });
+    return { prisma, reads };
+  }
+
+  const turnCheckpoint = serializeTurnCheckpoint({
+    version: 1,
+    provider: "openrouter",
+    model: "openai/gpt-4o",
+    systemPrompt: "",
+    pendingToolCallId: "",
+    messages: [
+      {
+        role: "toolResult",
+        toolCallId: "step-1",
+        toolName: "list_files",
+        content: [],
+        isError: false,
+        timestamp: 0,
+      },
+    ],
+  });
+
+  async function yieldGoalTurn(
+    scene: Awaited<ReturnType<typeof fixture>>,
+    publisher: Pick<GraphileJobPublisher, "enqueueIn" | "cancelIn"> = jobs,
+  ) {
+    const { claim, attemptId } = scene;
+    const run = await read.run.findUniqueOrThrow({ where: { id: claim.runId } });
+    const realtime = new InMemoryRealtimeFanout();
+    const deps = {
+      prisma: system,
+      jobs: publisher,
+      events: createThreadEvents(system, realtime),
+      realtime,
+      stoppingSignal: AbortSignal.abort(),
+    } as unknown as ExecutorDeps;
+    const lease = activeLease();
+    const runningHelpers = new Map();
+    const settledAt: Array<Awaited<ReturnType<typeof state>>> = [];
+    const checkpointsAtSettle: Array<string | undefined> = [];
+    const ctx = {
+      deps,
+      run,
+      runId: run.id,
+      workerId: claim.holder,
+      fence: claim.leaseFence,
+      bot: { id: run.botId },
+      thread: { id: run.threadId },
+      attempt: { id: attemptId },
+      state: {
+        reply: await createReplyState(deps, run, []),
+        approval: { pausePending: false },
+        effects: { occurrences: [] },
+        lease,
+        runningHelpers,
+      },
+      settleRunningHelpers: async () => {
+        settledAt.push(await state(scene));
+        checkpointsAtSettle.push(await loadRunTurnCheckpoint(read, run));
+        await settleRunningHelpers(deps, run, runningHelpers);
+      },
+      abortController: new AbortController(),
+      toolAbortController: new AbortController(),
+      computer: {
+        lazy: { ready: undefined },
+        stored: { id: "unused" },
+        checkpoint: {
+          hasLocalChanges: () => false,
+          pendingTarget: () => undefined,
+          flush: async () => false,
+        },
+      },
+      tools: {},
+      source: {},
+      secrets: [],
+    } as unknown as RunContext;
+    const answer = deferred<boolean>();
+    const received = vi.fn(answer.resolve);
+    async function* events(): AsyncIterable<AgentRuntimeEvent> {
+      yield { type: "yielded", checkpoint: turnCheckpoint, retryAt: undefined, answer: received };
+    }
+    const ended = await consumeRunEvents(ctx, events());
+    expect(received).toHaveBeenCalledTimes(1);
+    return { ended, answer: await answer.promise, lease, settledAt, checkpointsAtSettle };
+  }
+
+  it("saves the turn and hands off a goal run through the yielded event", async () => {
+    const scene = await fixture();
+    const { claim, key } = scene;
+    await save(claim, 0n, p1);
+
+    const result = await yieldGoalTurn(scene);
+
+    expect(result).toMatchObject({ ended: true, answer: true, lease: { handedBack: true } });
+    expect(result.settledAt).toHaveLength(1);
+    expect(result.settledAt[0]?.run).toMatchObject({ leaseOwner: "old", leaseFence: 4 });
+    const stopped = await state(scene);
+    expect(stopped.run).toMatchObject({
+      status: "queued",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      leaseFence: 5,
+      wakeAt: expect.any(Date),
+    });
+    // Resumable turns live in the runtime checkpoint effect, separate from the Run marker.
+    const saved = await loadRunTurnCheckpoint(read, stopped.run);
+    expect(saved).toEqual(expect.any(String));
+    expect(JSON.parse(saved!)).toMatchObject(JSON.parse(turnCheckpoint));
+    expect(result.checkpointsAtSettle).toEqual([saved]);
+    expect(stopped.backups.filter((row) => row.key.startsWith("goal.job:"))).toEqual([
+      { key, run_at: stopped.run.wakeAt, attempts: 0 },
+    ]);
+    expect(await wakes(claim.runId)).toHaveLength(1);
+    await expect(save(claim, 1n, p2)).rejects.toMatchObject({ name: "CheckpointLeaseLostError" });
+  });
+
+  it("continues after a protected yield and hands off at hard shutdown", async () => {
+    const scene = await fixture();
+    const { claim, attemptId } = scene;
+    await save(claim, 0n, p1);
+    const before = await state(scene);
+    const failing = {
+      cancelIn: jobs.cancelIn.bind(jobs),
+      async enqueueIn() {
+        throw new Error("Injected backup publish failure");
+      },
+    };
+
+    const result = await yieldGoalTurn(scene, failing);
+
+    expect(result).toMatchObject({ ended: false, answer: false, lease: { handedBack: false } });
+    expect(result.settledAt).toHaveLength(1);
+    const protectedState = await state(scene);
+    expect(protectedState).toEqual(result.settledAt[0]);
+    // Saving the turn takes the fenced Run lock and updates its timestamp before attempting drain.
+    expect(protectedState).toEqual({
+      ...before,
+      run: { ...before.run, updatedAt: protectedState.run.updatedAt },
+    });
+    expect(await wakes(claim.runId)).toEqual([]);
+
+    await stopWorker(
+      protectedState.run,
+      { id: attemptId, workerId: claim.holder, fence: claim.leaseFence },
+      {},
+      result.lease,
+    );
+
+    expect((await state(scene)).run).toMatchObject({
+      status: "queued",
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      leaseFence: 5,
+    });
+    expect(await wakes(claim.runId)).toHaveLength(1);
+  });
+
+  it("skips a second goal handoff at hard shutdown after a successful yield", async () => {
+    const scene = await fixture();
+    const { claim, attemptId } = scene;
+    await save(claim, 0n, p1);
+    const result = await yieldGoalTurn(scene);
+    expect(result).toMatchObject({ ended: true, answer: true, lease: { handedBack: true } });
+    const before = await state(scene);
+    const { prisma, reads } = countGoalReads();
+
+    await stopWorker(
+      before.run,
+      { id: attemptId, workerId: claim.holder, fence: claim.leaseFence },
+      { prisma },
+      result.lease,
+    );
+
+    expect(reads).toEqual({ goal: 0, goalBatch: 0 });
+    expect(await state(scene)).toEqual({
+      ...before,
+      attempts: [
+        {
+          ...before.attempts[0],
+          id: attemptId,
+          status: "interrupted",
+          finishedAt: expect.any(Date),
+        },
+      ],
+    });
+  });
+
   it("hands a goal run back through the drain between steps of its turn", async () => {
     const scene = await fixture();
     const { claim, key } = scene;
@@ -661,28 +879,46 @@ describePostgres("draining a goal run (PostgreSQL)", () => {
     const scene = await fixture();
     const { claim } = scene;
     const retryAt = new Date(Date.now() + 60_000);
+    const bot = await system.bot.findUniqueOrThrow({
+      where: { id: botId },
+      select: {
+        id: true,
+        spaceId: true,
+        modelProvider: true,
+        modelId: true,
+        modelCredentialId: true,
+      },
+    });
+    const { prisma, reads } = countGoalReads();
+    const events = createThreadEvents(system, new InMemoryRealtimeFanout());
     let settled = false;
     const handedBack = await handBackRunBetweenSteps(
-      { prisma: system, jobs } as unknown as ExecutorDeps,
+      { prisma, jobs, events } as unknown as ExecutorDeps,
       { id: claim.runId, trigger: "goal" },
       "old",
       4,
       retryAt,
-      undefined,
+      { threadId, bot },
       async () => {
         settled = true;
       },
     );
     expect(handedBack).toBe(true);
     expect(settled).toBe(false);
+    expect(reads).toEqual({ goal: 0, goalBatch: 0 });
     const queued = (await state(scene)).run;
     expect(queued).toMatchObject({
       status: "queued",
       leaseOwner: null,
       leaseExpiresAt: null,
       leaseFence: 4,
+      checkpoint: "quota",
     });
-    expect(queued.wakeAt!.getTime()).toBe(retryAt.getTime());
+    expect(queued.wakeAt).toEqual(retryAt);
+    const progress = await read.event.findMany({
+      where: { threadId, runId: claim.runId, type: "thread.progress" },
+    });
+    expect(progress).toMatchObject([{ payload: { quotaRetryAt: retryAt.getTime() } }]);
   });
 
   it("requeues an ordinary run between steps at once", async () => {
