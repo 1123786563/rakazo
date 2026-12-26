@@ -456,7 +456,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
           schedule: null,
         }),
       ),
-    ).toEqual({ revision: 2n, changedSources: [p1, p2] });
+    ).toEqual({ code: "applied", revision: 2n, changedSources: [p1, p2] });
 
     const after = await stored(goal);
     expect(after.goal).toEqual({ ...before.goal, revision: 2n, generation: 2n, grantEpoch: 2n });
@@ -541,7 +541,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const k1 = randomUUID();
     expect(
       await send(ada, revise(goal, k1, 1n, { display: { title: "Quarterly quotes" } })),
-    ).toEqual({ revision: 2n, changedSources: [] });
+    ).toEqual({ code: "applied", revision: 2n, changedSources: [] });
     const after = await stored(goal);
     expect(after.goal).toEqual({ ...before.goal, revision: 2n });
     expect(after.sources).toEqual(before.sources);
@@ -558,11 +558,13 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     // Clearing the title is explicit with null; a display preference naming no title changes none.
     const k2 = randomUUID();
     expect(await send(ada, revise(goal, k2, 2n, { display: { title: null } }))).toEqual({
+      code: "applied",
       revision: 3n,
       changedSources: [],
     });
     const k3 = randomUUID();
     expect(await send(ada, revise(goal, k3, 3n, { display: {} }))).toEqual({
+      code: "applied",
       revision: 4n,
       changedSources: [],
     });
@@ -601,7 +603,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const k1 = randomUUID();
     expect(
       await send(ada, revise(goal, k1, 1n, { display: { title: "Still scheduled" } })),
-    ).toEqual({ revision: 2n, changedSources: [] });
+    ).toEqual({ code: "applied", revision: 2n, changedSources: [] });
     const kept = await stored(goal);
     expect(kept.goal).toMatchObject({ revision: 2n, generation: 1n, grantEpoch: 1n });
     expect(kept.timers.map((timer) => [timer.timerId, timer.state])).toEqual([
@@ -613,6 +615,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     // An explicit null cancels every armed timer of the goal; fired and cancelled stay as they are.
     const k2 = randomUUID();
     expect(await send(ada, revise(goal, k2, 2n, { schedule: null }))).toEqual({
+      code: "applied",
       revision: 3n,
       changedSources: [],
     });
@@ -629,6 +632,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
 
     // Repeating the clear changes no plan once there are no armed timers.
     expect(await send(ada, revise(goal, randomUUID(), 3n, { schedule: null }))).toEqual({
+      code: "applied",
       revision: 4n,
       changedSources: [],
     });
@@ -645,6 +649,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     await addTimer(other, q3, "armed");
     const k3 = randomUUID();
     expect(await send(ada, revise(other, k3, 1n, { sourceSelections: [q3] }))).toEqual({
+      code: "applied",
       revision: 2n,
       changedSources: [q1],
     });
@@ -699,7 +704,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
           sourceSelections: [{ ref: p2, mode: "snapshot" }, p1],
         }),
       ),
-    ).toEqual({ revision: 2n, changedSources: [] });
+    ).toEqual({ code: "applied", revision: 2n, changedSources: [] });
     expect(await stored(goal)).toEqual({
       ...before,
       goal: { ...before.goal, revision: 2n },
@@ -755,7 +760,11 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       ],
       schedule: null,
     });
-    expect(await send(ada, command)).toEqual({ revision: 2n, changedSources: [p1, p3] });
+    expect(await send(ada, command)).toEqual({
+      code: "applied",
+      revision: 2n,
+      changedSources: [p1, p3],
+    });
     const after = await stored(goal);
     expect(after.goal).toMatchObject({ revision: 2n, generation: 2n, grantEpoch: 2n });
     expect(after.sources.map((source) => [source.sourceId, source.epoch, source.enabled])).toEqual([
@@ -768,12 +777,17 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       schedule: null,
       sourceSelections: [p3, { mode: "delta" as const, ref: p1 }],
     });
-    expect(await send(ada, rewritten)).toEqual({ revision: 2n, changedSources: [p1, p3] });
+    expect(await send(ada, rewritten)).toEqual({
+      code: "replayed",
+      revision: 2n,
+      changedSources: [p1, p3],
+    });
     expect(await stored(goal)).toEqual(after);
 
     // After the goal moves on, the replay still returns the first receipt at its recorded revision.
     const k2 = randomUUID();
     expect(await send(ada, revise(goal, k2, 2n, { display: { title: "Later" } }))).toEqual({
+      code: "applied",
       revision: 3n,
       changedSources: [],
     });
@@ -782,7 +796,11 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     expect(moved.sources).toEqual(after.sources);
     expect(moved.timers).toEqual(after.timers);
     expect(moved.actions).toEqual(after.actions);
-    expect(await send(ada, command)).toEqual({ revision: 2n, changedSources: [p1, p3] });
+    expect(await send(ada, command)).toEqual({
+      code: "replayed",
+      revision: 2n,
+      changedSources: [p1, p3],
+    });
     expect(await stored(goal)).toEqual(moved);
   });
 
@@ -791,6 +809,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const other = await addGoal("rev6-other", bea);
     const k1 = randomUUID();
     expect(await send(ada, revise(goal, k1, 1n, { display: { title: "One" } }))).toEqual({
+      code: "applied",
       revision: 2n,
       changedSources: [],
     });
@@ -808,6 +827,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     }
     // A command key belongs to its goal: the same number on another goal is another command.
     expect(await send(bea, revise(other, k1, 1n, { display: { title: "Other goal" } }))).toEqual({
+      code: "applied",
       revision: 2n,
       changedSources: [],
     });
@@ -997,6 +1017,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       schedule: null,
     });
     expect(await sendAsSystem(sessionOf(ada), command)).toEqual({
+      code: "applied",
       revision: 2n,
       changedSources: [p1, p2],
     });
@@ -1012,6 +1033,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     ).toBeInstanceOf(IsolationError);
     // The replay in a system context hands back the same first receipt.
     expect(await sendAsSystem(sessionOf(ada), command)).toEqual({
+      code: "replayed",
       revision: 2n,
       changedSources: [p1, p2],
     });
@@ -1053,8 +1075,16 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     await expect(pending).rejects.toThrow("the caller failed after the revise was written");
     expect(await stored(goal)).toEqual(before);
     // After the rollback the same command applies once and then replays.
-    expect(await send(ada, command)).toEqual({ revision: 2n, changedSources: [p1, p2] });
-    expect(await send(ada, command)).toEqual({ revision: 2n, changedSources: [p1, p2] });
+    expect(await send(ada, command)).toEqual({
+      code: "applied",
+      revision: 2n,
+      changedSources: [p1, p2],
+    });
+    expect(await send(ada, command)).toEqual({
+      code: "replayed",
+      revision: 2n,
+      changedSources: [p1, p2],
+    });
     const after = await stored(goal);
     expect(after.goal).toEqual({ ...before.goal, revision: 2n, generation: 2n, grantEpoch: 2n });
     expect(after.timers.map((timer) => [timer.timerId, timer.state])).toEqual([[p1, "cancelled"]]);
@@ -1111,7 +1141,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
       monitor.release();
     }
     release.resolve();
-    expect(await holding).toEqual({ revision: 2n, changedSources: [] });
+    expect(await holding).toEqual({ code: "applied", revision: 2n, changedSources: [] });
     const outcome = await second;
     expect(outcome).toBeInstanceOf(StaleRevisionError);
     expect((outcome as StaleRevisionError).code).toBe("stale");
@@ -1153,6 +1183,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
 
     const k1 = randomUUID();
     expect(await send(ada, revise(goal, k1, 1n, { sourceSelections: [] }))).toEqual({
+      code: "applied",
       revision: 2n,
       changedSources: [p1, p2],
     });
@@ -1182,7 +1213,7 @@ describePostgres("reviseGoalIn (PostgreSQL)", () => {
     const k2 = randomUUID();
     expect(
       await send(ada, revise(goal, k2, 2n, { sourceSelections: [{ ref: p1, mode: "snapshot" }] })),
-    ).toEqual({ revision: 3n, changedSources: [p1] });
+    ).toEqual({ code: "applied", revision: 3n, changedSources: [p1] });
     const again = await stored(goal);
     expect(again.goal).toMatchObject({ revision: 3n, generation: 3n, grantEpoch: 3n });
     expect(again.sources).toEqual([

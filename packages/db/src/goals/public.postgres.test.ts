@@ -9,10 +9,12 @@ import {
   openBatchIn,
   receiveIn,
 } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
-import { asSystem, runAsSystem } from "../database/row-security.js";
+import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
+
+import type { GoalControlContinuation } from "./index.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres =
@@ -130,6 +132,7 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
       foreign: { spaceId: foreignSpaceId, userId },
       foreignSource: foreignSource.id,
       intent,
+      addLocalSource: () => addSource(spaceId),
     };
   }
 
@@ -247,10 +250,11 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
     ).toEqual([0, 0, 0]);
   });
 
-  it("exposes exactly six goal methods and preserves the existing root helpers", () => {
+  it("exposes exactly seven goal methods and preserves the existing root helpers", () => {
     expect(Object.keys(goals).sort()).toEqual([
       "command",
       "create",
+      "createIn",
       "get",
       "history",
       "list",
@@ -302,7 +306,11 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
     });
     const malformed = { ...revise, patch: { ...revise.patch, instruction: "Rewrite the goal" } };
     await expectClientError(goals.revise(scope, malformed), { kind: "BAD_REQUEST" });
-    expect(await goals.revise(scope, revise)).toEqual({ revision: 3n, changedSources: [] });
+    expect(await goals.revise(scope, revise)).toEqual({
+      code: "applied",
+      revision: 3n,
+      changedSources: [],
+    });
 
     const first = await readGoals.history(scope, { goalId, limit: 1 });
     expect(first.rows).toEqual([expect.objectContaining({ revision: 1n, op: "idle" })]);
@@ -315,5 +323,230 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
       ],
       nextCursor: null,
     });
+  });
+
+  function armTimer(goalId: string, timerId: string, dueAt: Date, state = "armed") {
+    return setup.goalTimer.create({
+      data: { goalId, timerId, dueAt, state, version: 1n, zone: "UTC" },
+    });
+  }
+
+  it("continues a pause with armed timers in due order and refreshes only after commit", async () => {
+    const { scope, intent, addLocalSource } = await fixture();
+    const extra = await Promise.all(Array.from({ length: 3 }, addLocalSource));
+    const orderedIds = [intent.sourceSelections[0]!, ...extra.map(({ id }) => id)].sort();
+    const later = orderedIds[0]!;
+    const first = orderedIds[1]!;
+    const second = orderedIds[2]!;
+    const fired = orderedIds[3]!;
+    const { id: goalId } = await goals.create(scope, {
+      ...intent,
+      sourceSelections: orderedIds,
+    });
+    const soon = new Date("2030-01-01T00:00:00Z");
+    const late = new Date("2030-01-02T00:00:00Z");
+    await armTimer(goalId, second, soon);
+    await armTimer(goalId, later, late);
+    await armTimer(goalId, first, soon);
+    await armTimer(goalId, fired, soon, "fired");
+    const other = await goals.create(scope, { ...intent, commandId: randomUUID() });
+    await armTimer(other.id, intent.sourceSelections[0]!, soon);
+
+    const pause = { goalId, commandId: randomUUID(), expectedRevision: 1n, op: "pause" } as const;
+    const continued = { refreshed: goalId };
+    const afterControlIn = vi.fn<GoalControlContinuation<typeof continued>["afterControlIn"]>(
+      async () => continued,
+    );
+    const refreshAfterCommit = vi.fn<
+      NonNullable<GoalControlContinuation<typeof continued>["refreshAfterCommit"]>
+    >(async () => {
+      expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+        phase: "paused",
+        revision: 2n,
+      });
+    });
+    const port = createGoalDb(writer.prisma, { afterControlIn, refreshAfterCommit }).goals;
+    const receipt = { code: "applied", revision: 2n, phase: "paused" };
+    const result = await port.command(scope, pause);
+    expect(result).toEqual({ receipt, continued });
+    expect(result.continued).toBe(continued);
+    expect(afterControlIn).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { kind: "command", goalId, commandId: pause.commandId, op: "pause", receipt },
+      [
+        { goalId, timerId: first, zone: "UTC", version: "1", scheduledFor: soon },
+        { goalId, timerId: second, zone: "UTC", version: "1", scheduledFor: soon },
+        { goalId, timerId: later, zone: "UTC", version: "1", scheduledFor: late },
+      ],
+    );
+    expect(refreshAfterCommit).toHaveBeenCalledExactlyOnceWith(
+      { kind: "command", goalId, commandId: pause.commandId, op: "pause", receipt },
+      continued,
+    );
+    expect(refreshAfterCommit.mock.calls[0]?.[0]).toBe(afterControlIn.mock.calls[0]?.[1]);
+    expect(refreshAfterCommit.mock.calls[0]?.[1]).toBe(continued);
+
+    expect(await port.command(scope, pause)).toEqual({ receipt: { ...receipt, code: "replayed" } });
+    await expect(port.command(scope, { ...pause, commandId: randomUUID() })).rejects.toMatchObject({
+      code: "stale",
+    });
+    await expect(
+      port.command(scope, { ...pause, commandId: randomUUID(), expectedRevision: 2n }),
+    ).rejects.toBeInstanceOf(ClientError);
+    expect(afterControlIn).toHaveBeenCalledTimes(1);
+    expect(refreshAfterCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues display and source revisions once with the remaining armed timers", async () => {
+    const { scope, intent, addLocalSource } = await fixture();
+    const previous = intent.sourceSelections[0]!;
+    const { id: next } = await addLocalSource();
+    const { id: goalId } = await goals.create(scope, intent);
+    const scheduledFor = new Date("2030-01-01T00:00:00Z");
+    await armTimer(goalId, previous, scheduledFor);
+    const display = {
+      goalId,
+      commandId: randomUUID(),
+      expectedRevision: 1n,
+      patch: { display: { title: "New title" } },
+    };
+    const replace = {
+      goalId,
+      commandId: randomUUID(),
+      expectedRevision: 2n,
+      patch: { sourceSelections: [next], schedule: null },
+    } as const;
+    const afterControlIn = vi.fn(async () => undefined);
+    const refreshAfterCommit = vi.fn(async () => {});
+    const port = createGoalDb(writer.prisma, { afterControlIn, refreshAfterCommit }).goals;
+    expect(await port.revise(scope, display)).toStrictEqual({
+      code: "applied",
+      revision: 2n,
+      changedSources: [],
+      continued: undefined,
+    });
+    const changedSources = [previous, next].sort();
+    expect(await port.revise(scope, replace)).toStrictEqual({
+      code: "applied",
+      revision: 3n,
+      changedSources,
+      continued: undefined,
+    });
+    expect(await port.revise(scope, replace)).toStrictEqual({
+      code: "replayed",
+      revision: 3n,
+      changedSources,
+    });
+    expect(afterControlIn).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      { kind: "revise", goalId, commandId: display.commandId, revision: 2n, changedSources: [] },
+      [{ goalId, timerId: previous, zone: "UTC", version: "1", scheduledFor }],
+    );
+    expect(afterControlIn).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      { kind: "revise", goalId, commandId: replace.commandId, revision: 3n, changedSources },
+      [],
+    );
+    expect(afterControlIn).toHaveBeenCalledTimes(2);
+    expect(refreshAfterCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it("rolls a revision back with its journal, sources and timers when the continuation throws", async () => {
+    const { scope, intent, addLocalSource } = await fixture();
+    const { id: next } = await addLocalSource();
+    const { id: goalId } = await goals.create(scope, intent);
+    await armTimer(goalId, intent.sourceSelections[0]!, new Date("2030-01-01T00:00:00Z"));
+    const snapshot = () =>
+      Promise.all([
+        inspect.goal.findUniqueOrThrow({ where: { id: goalId } }),
+        inspect.goalJournal.findMany({ where: { goalId }, orderBy: { revision: "asc" } }),
+        inspect.goalSource.findMany({ where: { goalId }, orderBy: { sourceId: "asc" } }),
+        inspect.goalTimer.findMany({ where: { goalId }, orderBy: { timerId: "asc" } }),
+      ]);
+    const before = await snapshot();
+    const failure = new Error("continuation failed");
+    const refreshAfterCommit = vi.fn(async () => {});
+    const port = createGoalDb(writer.prisma, {
+      async afterControlIn(tx, change, activeTimers) {
+        expect(change.kind).toBe("revise");
+        expect(activeTimers).toEqual([]);
+        expect(await tx.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+          revision: 2n,
+        });
+        throw failure;
+      },
+      refreshAfterCommit,
+    }).goals;
+    await expect(
+      port.revise(scope, {
+        goalId,
+        commandId: randomUUID(),
+        expectedRevision: 1n,
+        patch: { sourceSelections: [next], schedule: null },
+      }),
+    ).rejects.toBe(failure);
+    expect(await snapshot()).toEqual(before);
+    expect(refreshAfterCommit).not.toHaveBeenCalled();
+  });
+
+  it("passes no armed timers after stop and preserves the commit if refresh throws", async () => {
+    const { scope, intent } = await fixture();
+    const { id: goalId } = await goals.create(scope, intent);
+    const timerId = intent.sourceSelections[0]!;
+    await armTimer(goalId, timerId, new Date("2030-01-01T00:00:00Z"));
+    const stop = { goalId, commandId: randomUUID(), expectedRevision: 1n, op: "stop" } as const;
+    const afterControlIn = vi.fn(async () => "stopped");
+    const failure = new TypeError("refresh failed after commit");
+    const refreshAfterCommit = vi.fn(async () => {
+      throw failure;
+    });
+    const port = createGoalDb(writer.prisma, { afterControlIn, refreshAfterCommit }).goals;
+
+    await expect(port.command(scope, stop)).rejects.toBe(failure);
+    expect(afterControlIn).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ op: "stop" }),
+      [],
+    );
+    expect(
+      await inspect.goalTimer.findUniqueOrThrow({
+        where: { goalId_timerId: { goalId, timerId } },
+      }),
+    ).toMatchObject({ state: "cancelled" });
+    expect(await port.command(scope, stop)).toStrictEqual({
+      receipt: { code: "replayed", revision: 2n, phase: "stopped" },
+    });
+    expect(refreshAfterCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates and replays in the caller's tenant transaction and rolls back with it", async () => {
+    const { scope, intent, foreignSource } = await fixture();
+    const failure = new Error("caller rolled back");
+    const createInTenant = (input = intent) =>
+      runAsTenant(scope, () =>
+        writer.prisma.$transaction((tx) => goals.createIn(tx, scope, input)),
+      );
+    await expectClientError(
+      createInTenant({ ...intent, sourceSelections: [foreignSource] }),
+      notFound,
+    );
+    await expect(
+      runAsTenant(scope, () =>
+        writer.prisma.$transaction(async (tx) => {
+          const created = await goals.createIn(tx, scope, intent);
+          expect(await tx.goalSource.count({ where: { goalId: created.id } })).toBe(1);
+          throw failure;
+        }),
+      ),
+    ).rejects.toBe(failure);
+    const goal = { spaceId: scope.spaceId };
+    expect(await inspect.goal.count({ where: goal })).toBe(0);
+    expect(await inspect.goalSource.count({ where: { goal } })).toBe(0);
+
+    const created = await createInTenant();
+    expect(await createInTenant()).toEqual(created);
+    expect(await inspect.goal.count({ where: goal })).toBe(1);
   });
 });

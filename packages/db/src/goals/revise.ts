@@ -36,6 +36,8 @@ export interface ReviseGoalCommand {
 
 /** The receipt a revise returns: the revision it landed on and the sources it removed, added or rebound. */
 export interface ReviseResult {
+  /** Whether this call wrote the revision or returned a receipt already recorded. */
+  readonly code: "applied" | "replayed";
   readonly revision: bigint;
   readonly changedSources: readonly string[];
 }
@@ -287,7 +289,7 @@ export async function reviseGoalIn(
       const changedSources: string[] = recorded.subjectRef
         ? JSON.parse(recorded.subjectRef).changedSources
         : [];
-      return { revision: recorded.revision, changedSources };
+      return { code: "replayed", revision: recorded.revision, changedSources };
     }
     if (checked.expectedRevision !== goal.revision) throw new StaleRevisionError();
 
@@ -331,6 +333,6 @@ export async function reviseGoalIn(
         subjectRef: JSON.stringify({ changedSources }),
       },
     });
-    return { revision, changedSources };
+    return { code: "applied", revision, changedSources };
   });
 }

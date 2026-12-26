@@ -11,6 +11,7 @@ import type { GoalView } from "./create.js";
 import { createGoalIn } from "./create.js";
 import type { GoalHistoryCursor, GoalHistoryPage } from "./history.js";
 import { readGoalHistory } from "./history.js";
+import type { RecordedDecision } from "./journal.js";
 import type { GoalListFilter, GoalListPage } from "./list.js";
 import { listGoals } from "./list.js";
 import type { GoalRead } from "./read.js";
@@ -134,16 +135,86 @@ function isRevisePatch(patch: unknown): boolean {
   );
 }
 
-export function createGoalDb(prisma: PrismaClient): {
+/** A timer still armed after a goal control change. */
+export interface GoalTimerWake {
+  readonly goalId: string;
+  readonly timerId: string;
+  /** The zone the timer's due time was written in. */
+  readonly zone: string;
+  /** The timer's armed version as a decimal string. */
+  readonly version: string;
+  readonly scheduledFor: Date;
+}
+
+export type AppliedGoalChange =
+  | {
+      readonly kind: "command";
+      readonly goalId: string;
+      readonly commandId: string;
+      readonly op: "pause" | "resume" | "stop";
+      readonly receipt: RecordedDecision;
+      readonly wake?: ControlResult["wake"];
+      readonly review?: ControlResult["review"];
+    }
+  | {
+      readonly kind: "revise";
+      readonly goalId: string;
+      readonly commandId: string;
+      readonly revision: bigint;
+      readonly changedSources: readonly string[];
+    };
+
+/** Server-bound continuation for first-applied goal changes. */
+export interface GoalControlContinuation<T> {
+  /** Runs before commit with the remaining armed timers, nearest due first. */
+  afterControlIn(
+    tx: Prisma.TransactionClient,
+    change: AppliedGoalChange,
+    activeTimers: readonly GoalTimerWake[],
+  ): Promise<T>;
+  /** Runs after a successful commit. An error reaches the caller after the change is durable. */
+  refreshAfterCommit?(change: AppliedGoalChange, continued: T): Promise<void>;
+}
+
+async function mapGoalErrors<T>(delegate: () => Promise<T>): Promise<T> {
+  try {
+    return await delegate();
+  } catch (error) {
+    if (error instanceof IsolationError) {
+      throw new ClientError("NOT_FOUND", "Goal not found.", "NOT_FOUND");
+    }
+    if (error instanceof TypeError) {
+      throw new ClientError("BAD_REQUEST", error.message);
+    }
+    throw error;
+  }
+}
+
+export function createGoalDb<C = never>(
+  prisma: PrismaClient,
+  continuation?: GoalControlContinuation<C>,
+): {
   readonly goals: {
     create(scope: GoalSession, input: CreateGoalIntent): Promise<GoalView>;
+    /** Creates a goal in the caller's member tenant transaction. */
+    createIn(
+      tx: Prisma.TransactionClient,
+      scope: GoalSession,
+      input: CreateGoalIntent,
+    ): Promise<GoalView>;
     get(scope: GoalSession, input: { goalId: string; knownRevision?: bigint }): Promise<GoalRead>;
     list(
       scope: GoalSession,
       input: { filter?: GoalListFilter; after?: string | null; limit: number },
     ): Promise<GoalListPage>;
-    command(scope: GoalSession, input: ControlGoalCommand): Promise<ControlResult>;
-    revise(scope: GoalSession, input: ReviseGoalCommand): Promise<ReviseResult>;
+    command(
+      scope: GoalSession,
+      input: ControlGoalCommand,
+    ): Promise<ControlResult & { readonly continued?: C }>;
+    revise(
+      scope: GoalSession,
+      input: ReviseGoalCommand,
+    ): Promise<ReviseResult & { readonly continued?: C }>;
     history(
       scope: GoalSession,
       input: { goalId: string; after?: GoalHistoryCursor | null; limit: number },
@@ -155,30 +226,59 @@ export function createGoalDb(prisma: PrismaClient): {
     delegate: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return runAsTenant({ spaceId, userId }, () =>
-      prisma.$transaction(async (tx) => {
-        try {
-          return await delegate(tx);
-        } catch (error) {
-          if (error instanceof IsolationError) {
-            throw new ClientError("NOT_FOUND", "Goal not found.", "NOT_FOUND");
-          }
-          if (error instanceof TypeError) {
-            throw new ClientError("BAD_REQUEST", error.message);
-          }
-          throw error;
-        }
-      }, THREAD_LOCK_TRANSACTION_OPTIONS),
+      prisma.$transaction(
+        (tx) => mapGoalErrors(() => delegate(tx)),
+        THREAD_LOCK_TRANSACTION_OPTIONS,
+      ),
     );
+  }
+
+  function creationContext(scope: GoalSession, input: CreateGoalIntent) {
+    const tenant = checkSession(scope);
+    checkCreate(input);
+    const encryption = contentEncryptionOf(prisma);
+    if (!encryption) throw new Error("Goal creation needs content encryption.");
+    return { ...tenant, encryption };
+  }
+
+  async function applyControl<T extends object>(
+    tenant: GoalSession,
+    apply: (tx: Prisma.TransactionClient) => Promise<T>,
+    appliedChange: (result: T) => AppliedGoalChange | undefined,
+  ): Promise<T & { readonly continued?: C }> {
+    const { result, applied } = await inTenant(tenant, async (tx) => {
+      const result = await apply(tx);
+      if (!continuation) return { result };
+      const change = appliedChange(result);
+      if (!change) return { result };
+
+      const timers = await tx.goalTimer.findMany({
+        where: { goalId: change.goalId, state: "armed" },
+        orderBy: [{ dueAt: "asc" }, { timerId: "asc" }],
+        select: { goalId: true, timerId: true, zone: true, version: true, dueAt: true },
+      });
+      const activeTimers = timers.map(({ dueAt, version, ...timer }) => ({
+        ...timer,
+        version: String(version),
+        scheduledFor: dueAt,
+      }));
+      const continued = await continuation.afterControlIn(tx, change, activeTimers);
+      return { result, applied: { change, continued } };
+    });
+    if (!applied) return result;
+    await continuation?.refreshAfterCommit?.(applied.change, applied.continued);
+    return { ...result, continued: applied.continued };
   }
 
   return {
     goals: {
       async create(scope, input) {
-        const tenant = checkSession(scope);
-        checkCreate(input);
-        const encryption = contentEncryptionOf(prisma);
-        if (!encryption) throw new Error("Goal creation needs content encryption.");
-        return inTenant(tenant, (tx) => createGoalIn(tx, { ...tenant, encryption }, input));
+        const context = creationContext(scope, input);
+        return inTenant(context, (tx) => createGoalIn(tx, context, input));
+      },
+      async createIn(tx, scope, input) {
+        const context = creationContext(scope, input);
+        return mapGoalErrors(() => createGoalIn(tx, context, input));
       },
       async get(scope, input) {
         const tenant = checkSession(scope);
@@ -218,8 +318,13 @@ export function createGoalDb(prisma: PrismaClient): {
           throw new ClientError("BAD_REQUEST", "Invalid goal command.");
         }
         const { goalId, commandId, expectedRevision, op } = input;
-        return inTenant(tenant, (tx) =>
-          controlGoalIn(tx, tenant, { goalId, commandId, expectedRevision, op }),
+        return applyControl(
+          tenant,
+          (tx) => controlGoalIn(tx, tenant, { goalId, commandId, expectedRevision, op }),
+          (result) =>
+            result.receipt.code === "applied"
+              ? { kind: "command", goalId, commandId, op, ...result }
+              : undefined,
         );
       },
       async revise(scope, input) {
@@ -231,7 +336,15 @@ export function createGoalDb(prisma: PrismaClient): {
         ) {
           throw new ClientError("BAD_REQUEST", "Invalid goal revision input.");
         }
-        return inTenant(tenant, (tx) => reviseGoalIn(tx, tenant, input));
+        const { goalId, commandId } = input;
+        return applyControl(
+          tenant,
+          (tx) => reviseGoalIn(tx, tenant, input),
+          ({ code, revision, changedSources }) =>
+            code === "applied"
+              ? { kind: "revise", goalId, commandId, revision, changedSources }
+              : undefined,
+        );
       },
       async history(scope, input) {
         const tenant = checkSession(scope);
