@@ -63,6 +63,13 @@ type LockedGoal = {
   readonly readVersion: bigint | null;
 };
 
+type ReadCommandReceipt = {
+  resultVersion: bigint;
+  advanced: boolean;
+  replayed: boolean;
+  memberId: string;
+};
+
 /**
  * Marks a result of a goal read by its owner, in the caller's transaction, and returns the read
  * position as it stands after the call. The position only rises: a request at or below it
@@ -78,11 +85,27 @@ type LockedGoal = {
  * approvals and its deliveries all stay as they were. An occupied padded receipt key is an
  * idempotency conflict.
  */
+export function markResultReadIn(
+  tx: Prisma.TransactionClient,
+  scope: ReadScope,
+  resultVersion: string,
+): Promise<bigint>;
+/**
+ * Returns the first read position and whether the command advanced it.
+ * Use replayed to distinguish a stored receipt from a write in this transaction.
+ */
+export function markResultReadIn(
+  tx: Prisma.TransactionClient,
+  scope: ReadScope,
+  resultVersion: string,
+  commandId: string,
+): Promise<ReadCommandReceipt>;
 export async function markResultReadIn(
   tx: Prisma.TransactionClient,
   scope: ReadScope,
   resultVersion: string,
-): Promise<bigint> {
+  commandId?: string,
+): Promise<bigint | ReadCommandReceipt> {
   const goalId = idOf(scope.goalId, "a goal");
   const userId = idOf(scope.userId, "a member");
   const spaceId = idOf(scope.spaceId, "a Space");
@@ -113,10 +136,52 @@ export async function markResultReadIn(
     ) {
       throw new IsolationError();
     }
+    const revision = goal.revision;
+    const current = goal.readVersion ?? 0n;
+    const inputHash = inputHashOf(goalId, requested);
+    const receiptKey =
+      commandId === undefined ? undefined : `read-command:${idOf(commandId, "a command")}`;
+    if (receiptKey !== undefined) {
+      const prior = await tx.goalJournal.findUnique({
+        where: { goalId_commandKey: { goalId, commandKey: receiptKey } },
+        select: { inputHash: true, disposition: true, subjectRef: true, reason: true },
+      });
+      if (prior) {
+        if (
+          prior.inputHash !== inputHash ||
+          prior.disposition !== "read-command" ||
+          !prior.subjectRef?.startsWith("result:") ||
+          (prior.reason !== "advanced" && prior.reason !== "unchanged")
+        ) {
+          throw new IdempotencyConflictError();
+        }
+        return {
+          resultVersion: versionOf(prior.subjectRef.slice("result:".length)),
+          advanced: prior.reason === "advanced",
+          replayed: true,
+          memberId: member.memberId,
+        };
+      }
+    }
     if (requested > goal.resultVersion) throw new FutureResultError();
 
-    const current = goal.readVersion ?? 0n;
-    if (requested <= current) return current;
+    async function receipt(resultVersion: bigint, advanced: boolean) {
+      if (receiptKey === undefined) return resultVersion;
+      await tx.goalJournal.create({
+        data: {
+          goalId,
+          commandKey: receiptKey,
+          revision,
+          inputHash,
+          actorKind: underTenant ? "member" : "system",
+          disposition: "read-command",
+          subjectRef: `result:${resultVersion}`,
+          reason: advanced ? "advanced" : "unchanged",
+        },
+      });
+      return { resultVersion, advanced, replayed: false, memberId: member.memberId };
+    }
+    if (requested <= current) return receipt(current, false);
 
     // Padding keeps (revision, commandKey) in version order across history cursors.
     // The read: prefix cannot occur in a contract command key.
@@ -138,13 +203,13 @@ export async function markResultReadIn(
       data: {
         goalId,
         commandKey,
-        revision: goal.revision,
-        inputHash: inputHashOf(goalId, requested),
+        revision,
+        inputHash,
         actorKind: underTenant ? "member" : "system",
         disposition: "read",
         subjectRef: `result:${requested.toString()}`,
       },
     });
-    return requested;
+    return receipt(requested, true);
   });
 }
