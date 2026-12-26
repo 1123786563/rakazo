@@ -14,7 +14,7 @@ import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 
-import type { GoalControlContinuation } from "./index.js";
+import type { AppliedGoalChange, GoalControlContinuation, GoalTimerWake } from "./index.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres =
@@ -469,7 +469,7 @@ describePostgres("@rakazo/db goal entry (PostgreSQL)", () => {
     const failure = new Error("continuation failed");
     const refreshAfterCommit = vi.fn(async () => {});
     const port = createGoalDb(writer.prisma, {
-      async afterControlIn(tx, change, activeTimers) {
+      async afterControlIn(tx, change: AppliedGoalChange, activeTimers: readonly GoalTimerWake[]) {
         expect(change.kind).toBe("revise");
         expect(activeTimers).toEqual([]);
         expect(await tx.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({

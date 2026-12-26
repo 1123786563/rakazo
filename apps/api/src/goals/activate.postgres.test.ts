@@ -1,8 +1,7 @@
-// The arm port is a fixture for createGoalActivation().armInitialGoalIn, covered by the
-// adapter suite. Wire the real arm port here after the @rakazo/adapters root export lands.
 import { randomBytes, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
-import { GraphileJobPublisher } from "@rakazo/adapters";
+import type { FollowUpTimer, FollowUpWake } from "@rakazo/adapters";
+import { createGoalActivation, GraphileJobPublisher } from "@rakazo/adapters";
 import { normalizeCreateGoal } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
@@ -11,7 +10,6 @@ import {
   asSystem,
   createDb,
   createGoalDb,
-  isUniqueViolation,
   LocalKeyProvider,
   runAsSystemInTransaction,
   runAsTenant,
@@ -175,11 +173,19 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     afterLookup?: (exists: boolean) => Promise<void>;
   } = {}) {
     const backupError = new Error("First backup failed after enqueue");
+    const now = () => new Date("2026-01-15T08:59:00.000Z");
+    const registered = vi.fn<(wake: FollowUpWake) => void>();
+    const wakes = { register: registered };
     const enqueueIn = vi.fn<GraphileJobPublisher["enqueueIn"]>(async (tx, input) => {
       if (input.replaceKey) backupKeys.add(input.replaceKey);
       await publisher.enqueueIn(tx, input);
       if (failBackup) throw backupError;
     });
+    const adapter = createGoalActivation(
+      { enqueueIn, cancelIn: publisher.cancelIn.bind(publisher) },
+      wakes,
+      now,
+    );
     const createIn = vi.fn<Parameters<typeof createActivateGoal>[0]["createIn"]>(
       async (tx, caller, intent) => {
         const old = await tx.goal.findUnique({
@@ -247,36 +253,10 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
       },
     );
     const armInitialGoalIn = vi.fn<Parameters<typeof createActivateGoal>[0]["armInitialGoalIn"]>(
-      (tx, timer, dueAt) =>
-        runAsSystemInTransaction(tx, "arm the validated activation timer", async () => {
-          try {
-            await tx.goalTimer.create({
-              data: { ...timer, version: 1n, dueAt, state: "armed" },
-            });
-          } catch (error) {
-            if (isUniqueViolation(error)) {
-              throw new ClientError("CONFLICT", "A follow-up timer already exists for this source");
-            }
-            throw error;
-          }
-          const { key, payload } = goalJobKey({
-            stage: "timer",
-            workId: `${timer.goalId}/${timer.timerId}`,
-            generation: "1",
-          });
-          await enqueueIn(tx, {
-            name: "goal.recover",
-            payload,
-            replaceKey: key,
-            availableAt: new Date(dueAt.getTime() + 30_000),
-          });
-          return {
-            goalId: timer.goalId,
-            timerId: timer.timerId,
-            version: "1",
-            scheduledFor: dueAt,
-          };
-        }),
+      (tx, timer: FollowUpTimer, dueAt) =>
+        runAsSystemInTransaction(tx, "arm the validated activation timer", () =>
+          adapter.armInitialGoalIn(tx, timer, dueAt),
+        ),
     );
     const activateGoalIn = createActivateGoal({ createIn, recordGrantIn, armInitialGoalIn });
 
@@ -287,15 +267,17 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
 
     return {
       activate,
+      adapter,
       armInitialGoalIn,
       backupError,
       createIn,
       enqueueIn,
       recordGrantIn,
+      registered,
     };
   }
 
-  it("commits the three bindings, first instant and same-generation backup without creating a run", async () => {
+  it("commits the three bindings, first instant and same-generation backup before scheduling", async () => {
     const input = draft();
     const harness = activation();
     const result = await harness.activate(input);
@@ -306,6 +288,7 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
       version: "1",
       scheduledFor: firstAt,
     });
+    expect(harness.registered).not.toHaveBeenCalled();
     const rows = await readActivation(input.intent.commandId);
     expect(rows).toHaveLength(1);
     const [goal] = rows;
@@ -343,6 +326,21 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     expect(await readBackup(key)).toEqual([
       { key, payload, runAt: backupAt, identifier: "goal.recover" },
     ]);
+    await harness.adapter.registerGoalActivation(result.wake!, async () => undefined);
+    expect(harness.registered).not.toHaveBeenCalled();
+    await harness.adapter.registerGoalActivation(result.wake!, async (wake) => {
+      const timer = await observed.goalTimer.findUnique({
+        where: { goalId_timerId: { goalId: wake.goalId, timerId: wake.timerId } },
+      });
+      if (timer?.state !== "armed") return undefined;
+      return {
+        goalId: timer.goalId,
+        timerId: timer.timerId,
+        version: String(timer.version),
+        scheduledFor: timer.dueAt,
+      };
+    });
+    expect(harness.registered).toHaveBeenCalledExactlyOnceWith(result.wake);
     expect((await counts()).runs).toBe(0);
   });
 
@@ -357,6 +355,7 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     const failedKeys = [...backupKeys].filter((key) => !previousKeys.has(key));
     expect(failedKeys).toHaveLength(1);
     expect(await readBackup(failedKeys[0]!)).toEqual([]);
+    expect(harness.registered).not.toHaveBeenCalled();
   });
 
   it("refuses activation before any write when the server withdraws read capability", async () => {
@@ -370,6 +369,7 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     expect(harness.createIn).not.toHaveBeenCalled();
     expect(harness.recordGrantIn).not.toHaveBeenCalled();
     expect(harness.armInitialGoalIn).not.toHaveBeenCalled();
+    expect(harness.registered).not.toHaveBeenCalled();
     expect(await counts()).toEqual(before);
     expect(await readActivation(input.intent.commandId)).toEqual([]);
     expect(backupKeys).toEqual(previousKeys);
