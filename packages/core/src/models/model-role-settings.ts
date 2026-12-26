@@ -4,11 +4,12 @@ import type {
   ModelRoleChoice,
   ModelRoleSettings,
   ModelRoleView,
+  RoutingModelRole,
   RpcOutput,
   SettingsScope,
   ThinkingLevel,
 } from "@rakazo/contracts";
-import { canAddModelRoleChoice, modelRoleChoiceKey } from "@rakazo/contracts";
+import { canAddModelRoleChoice, modelRoleChoiceKey, ROUTING_MODEL_ROLES } from "@rakazo/contracts";
 
 /** The same model on another connection is another row. */
 export function sameModelRoleChoice(left: ModelRoleChoice, right: ModelRoleChoice): boolean {
@@ -139,7 +140,7 @@ export function createModelRoleSettings(
   };
 }
 
-type MoreModelSectionRole = "computer" | "image" | "video";
+type MoreModelSectionRole = RoutingModelRole | "computer" | "image" | "video";
 
 /**
  * Decides whether Computer-use stays inside "More models" (when the main model can already
@@ -163,6 +164,7 @@ export function moreModelsSectionState({
   const mainSeesImages = !mainChoice || mainRole?.seesImages === true;
   const roles: MoreModelSectionRole[] = [
     ...(mainSeesImages ? (["computer"] as const) : []),
+    ...ROUTING_MODEL_ROLES,
     ...(hasImageModels ? (["image"] as const) : []),
     ...(hasVideoModels ? (["video"] as const) : []),
   ];

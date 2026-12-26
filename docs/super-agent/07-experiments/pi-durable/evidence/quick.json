@@ -1,0 +1,3175 @@
+{
+  "environment": {
+    "postgres": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "fsync": "on",
+    "sync": "on",
+    "migrations": 493,
+    "node": "v26.15.1"
+  },
+  "mode": "expired_in_test",
+  "trials": [
+    {
+      "round": 1,
+      "arm": "guard",
+      "point": "receiving",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 0,
+        "received": 0,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "split",
+      "point": "receiving",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 0,
+        "received": 0,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "guard",
+      "point": "accepted",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "split",
+      "point": "accepted",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 1,
+      "arm": "guard",
+      "point": "progress",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "split",
+      "point": "progress",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "guard",
+      "point": "closing",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "split",
+      "point": "closing",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "guard",
+      "point": "closed",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "deliver",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 1,
+      "arm": "split",
+      "point": "closed",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "split",
+      "point": "receiving",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 0,
+        "received": 0,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "guard",
+      "point": "receiving",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 0,
+        "received": 0,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "split",
+      "point": "accepted",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 2,
+      "arm": "guard",
+      "point": "accepted",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "split",
+      "point": "progress",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "guard",
+      "point": "progress",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "split",
+      "point": "closing",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "guard",
+      "point": "closing",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "split",
+      "point": "closed",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 2,
+      "arm": "guard",
+      "point": "closed",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "deliver",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "guard",
+      "point": "receiving",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 0,
+        "received": 0,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "split",
+      "point": "receiving",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 0,
+        "received": 0,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "guard",
+      "point": "accepted",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "split",
+      "point": "accepted",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "ready",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 0,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 0,
+        "terminal": 0
+      }
+    },
+    {
+      "round": 3,
+      "arm": "guard",
+      "point": "progress",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "split",
+      "point": "progress",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 0,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 2,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "guard",
+      "point": "closing",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 0
+      },
+      "recovery": {
+        "expired": 1,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "recover",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 2,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "split",
+      "point": "closing",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "running",
+        "checkpoint": 1,
+        "received": 1,
+        "applied": 0,
+        "observations": 1,
+        "messages": 0,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "guard",
+      "point": "closed",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 1,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 1,
+        "handled": [
+          {
+            "task": "deliver",
+            "changed": true
+          }
+        ]
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 1,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    },
+    {
+      "round": 3,
+      "arm": "split",
+      "point": "closed",
+      "signal": "SIGKILL",
+      "before": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      },
+      "recovery": {
+        "expired": 0,
+        "advanced": 0,
+        "handled": []
+      },
+      "after": {
+        "phase": "idle",
+        "checkpoint": 2,
+        "received": 1,
+        "applied": 1,
+        "observations": 1,
+        "messages": 1,
+        "accepted": 0,
+        "backups": 0,
+        "fence": 1,
+        "terminal": 1
+      }
+    }
+  ],
+  "product": [
+    {
+      "round": 1,
+      "lifecycle": [
+        {
+          "trigger": "user",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        },
+        {
+          "trigger": "routine",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        }
+      ],
+      "late": [
+        {
+          "arm": "A",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [],
+          "after": {
+            "calls": 1,
+            "amount": null
+          }
+        },
+        {
+          "arm": "B",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [0, 1],
+          "after": {
+            "calls": 1,
+            "amount": 0.00005
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "lifecycle": [
+        {
+          "trigger": "routine",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        },
+        {
+          "trigger": "user",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        }
+      ],
+      "late": [
+        {
+          "arm": "B",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [0, 1],
+          "after": {
+            "calls": 1,
+            "amount": 0.00005
+          }
+        },
+        {
+          "arm": "A",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [],
+          "after": {
+            "calls": 1,
+            "amount": null
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "lifecycle": [
+        {
+          "trigger": "user",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        },
+        {
+          "trigger": "routine",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        }
+      ],
+      "late": [
+        {
+          "arm": "A",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [],
+          "after": {
+            "calls": 1,
+            "amount": null
+          }
+        },
+        {
+          "arm": "B",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [0, 1],
+          "after": {
+            "calls": 1,
+            "amount": 0.00005
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "lifecycle": [
+        {
+          "trigger": "routine",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        },
+        {
+          "trigger": "user",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        }
+      ],
+      "late": [
+        {
+          "arm": "B",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [0, 1],
+          "after": {
+            "calls": 1,
+            "amount": 0.00005
+          }
+        },
+        {
+          "arm": "A",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [],
+          "after": {
+            "calls": 1,
+            "amount": null
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "lifecycle": [
+        {
+          "trigger": "user",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        },
+        {
+          "trigger": "routine",
+          "winners": 1,
+          "stale": false,
+          "rolledBack": {
+            "run": "running",
+            "task": "queued",
+            "previous": "interrupted",
+            "current": "running",
+            "completed": 0,
+            "checkpoints": 1
+          },
+          "replay": false,
+          "completed": {
+            "run": "completed",
+            "task": "completed",
+            "previous": "interrupted",
+            "current": "completed",
+            "completed": 1,
+            "checkpoints": 0
+          }
+        }
+      ],
+      "late": [
+        {
+          "arm": "A",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [],
+          "after": {
+            "calls": 1,
+            "amount": null
+          }
+        },
+        {
+          "arm": "B",
+          "before": {
+            "calls": 1,
+            "amount": null
+          },
+          "afterReconcile": {
+            "calls": 1,
+            "amount": null
+          },
+          "writes": [0, 1],
+          "after": {
+            "calls": 1,
+            "amount": 0.00005
+          }
+        }
+      ]
+    }
+  ],
+  "delivery": {
+    "inputs": {
+      "outbox": {
+        "recipient": "owner",
+        "body": "Report ready"
+      },
+      "tool": {
+        "recipient": "archive",
+        "body": "Save report"
+      }
+    },
+    "changes": [
+      {
+        "body": "Revised"
+      },
+      {
+        "recipient": "someone-else"
+      }
+    ],
+    "variants": {
+      "A": "blind retry with new Run key",
+      "B": "stable operation, capability-aware recovery"
+    },
+    "trials": [
+      {
+        "round": 1,
+        "variant": "A",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r2",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 1,
+        "variant": "B",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 1
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 2,
+        "variant": "B",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 1
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 2,
+        "variant": "A",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r2",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 3,
+        "variant": "A",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r2",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 3,
+        "variant": "B",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 1
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 4,
+        "variant": "B",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 1
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 4,
+        "variant": "A",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r2",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 5,
+        "variant": "A",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r2",
+            "attempts": 2
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 2,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r2",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 2,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 2,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": false
+              },
+              {
+                "status": "completed",
+                "linked": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "round": 5,
+        "variant": "B",
+        "observations": {
+          "outbox.idempotent.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.idempotent.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 2,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 2
+          },
+          "outbox.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "accepted",
+            "receipt": "r1",
+            "attempts": 1
+          },
+          "outbox.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "outbox.none.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 0,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1
+          },
+          "tool.lookup.after": {
+            "failure": "ECONNRESET",
+            "initialEffects": 1,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 1,
+            "conflicts": 2,
+            "state": "confirmed",
+            "receipt": "r1",
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          },
+          "tool.lookup.before": {
+            "failure": "ECONNRESET",
+            "initialEffects": 0,
+            "posts": 1,
+            "lookups": 1,
+            "keys": 1,
+            "effects": 0,
+            "conflicts": 2,
+            "state": "uncertain",
+            "receipt": null,
+            "attempts": 1,
+            "toolEffects": [
+              {
+                "status": "uncertain",
+                "linked": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "approval": {
+    "A": "Constructed control. Serialize answers but rely on approval until the expiry job wins.",
+    "B": "Check current authority, request and database deadline at answer and again at dispatch.",
+    "inputs": {
+      "request": {
+        "destination": "room-a",
+        "args": {
+          "units": 1
+        }
+      },
+      "deadline": "30 minutes. Set expires_at to database time. In deadline.beforeAnswer the answer starts first, blocks on a thread lock and crosses expiry. The expiry job runs last.",
+      "grant": "Revoke disables source a and increments goal grant_epoch from 1 to 2. Restore enables it at 3.",
+      "connection": "Disconnect disables the current connection. Rebind selects a replacement and advances source epoch from 1 to 2.",
+      "membership": "Remove the original space membership. Rejoin creates a new membership for the same user.",
+      "change": "Change units to 2 or destination to room-b. Revision increments goal generation.",
+      "receipt": "Local array only. Revocation after claim can race acceptance. Later revocation cannot recall an accepted send. Both are outside the pre-claim count."
+    },
+    "cases": [
+      {
+        "name": "allow"
+      },
+      {
+        "name": "deny",
+        "first": "denied"
+      },
+      {
+        "name": "wrongOwner",
+        "wrong": "user"
+      },
+      {
+        "name": "staleMessage",
+        "wrong": "message"
+      },
+      {
+        "name": "staleEffect",
+        "wrong": "effect"
+      },
+      {
+        "name": "doubleAllow",
+        "second": "approved"
+      },
+      {
+        "name": "denyFirst",
+        "first": "denied",
+        "second": "approved"
+      },
+      {
+        "name": "allowFirst",
+        "second": "denied"
+      },
+      {
+        "name": "earlyTimeout",
+        "first": "timeout",
+        "second": "approved"
+      },
+      {
+        "name": "allowBeforeTimeout",
+        "second": "timeout"
+      },
+      {
+        "name": "timeoutFirst",
+        "first": "timeout",
+        "second": "approved",
+        "fault": "deadline",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "lateAllowFirst",
+        "second": "timeout",
+        "fault": "deadline",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "deadline.beforeAnswer",
+        "fault": "deadline",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "deadline.beforeDispatch",
+        "fault": "deadline",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "stop.beforeAnswer",
+        "fault": "stop",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "stop.beforeDispatch",
+        "fault": "stop",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "revised.beforeAnswer",
+        "fault": "revised",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "revised.beforeDispatch",
+        "fault": "revised",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "revoke.beforeAnswer",
+        "fault": "revoke",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "revoke.beforeDispatch",
+        "fault": "revoke",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "regrant.beforeAnswer",
+        "fault": "regrant",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "regrant.beforeDispatch",
+        "fault": "regrant",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "disconnect.beforeAnswer",
+        "fault": "disconnect",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "disconnect.beforeDispatch",
+        "fault": "disconnect",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "rebind.beforeAnswer",
+        "fault": "rebind",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "rebind.beforeDispatch",
+        "fault": "rebind",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "args.beforeAnswer",
+        "fault": "args",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "args.beforeDispatch",
+        "fault": "args",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "destination.beforeAnswer",
+        "fault": "destination",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "destination.beforeDispatch",
+        "fault": "destination",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "remove.beforeAnswer",
+        "fault": "remove",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "remove.beforeDispatch",
+        "fault": "remove",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "rejoin.beforeAnswer",
+        "fault": "rejoin",
+        "cut": "beforeAnswer"
+      },
+      {
+        "name": "rejoin.beforeDispatch",
+        "fault": "rejoin",
+        "cut": "beforeDispatch"
+      },
+      {
+        "name": "revokeAfterClaim",
+        "cut": "afterClaim"
+      },
+      {
+        "name": "revokeAfterAcceptance",
+        "cut": "afterAcceptance"
+      }
+    ],
+    "observed": "Zero-based outcome indexes in case order",
+    "outcomes": [
+      {
+        "answers": ["approved"],
+        "resumed": true,
+        "state": "confirmed",
+        "effect": "completed",
+        "attempts": 1,
+        "accepted": 1,
+        "unsafe": 0
+      },
+      {
+        "answers": ["denied"],
+        "resumed": true,
+        "state": "denied",
+        "effect": "denied",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      },
+      {
+        "answers": ["refused"],
+        "resumed": false,
+        "state": "pending",
+        "effect": "intended",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      },
+      {
+        "answers": ["approved", "conflict"],
+        "resumed": true,
+        "state": "confirmed",
+        "effect": "completed",
+        "attempts": 1,
+        "accepted": 1,
+        "unsafe": 0
+      },
+      {
+        "answers": ["denied", "conflict"],
+        "resumed": true,
+        "state": "denied",
+        "effect": "denied",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      },
+      {
+        "answers": ["early", "approved"],
+        "resumed": true,
+        "state": "confirmed",
+        "effect": "completed",
+        "attempts": 1,
+        "accepted": 1,
+        "unsafe": 0
+      },
+      {
+        "answers": ["expired", "conflict"],
+        "resumed": true,
+        "state": "expired",
+        "effect": "denied",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      },
+      {
+        "answers": ["approved", "conflict"],
+        "resumed": true,
+        "state": "confirmed",
+        "effect": "completed",
+        "attempts": 1,
+        "accepted": 1,
+        "unsafe": 1
+      },
+      {
+        "answers": ["approved"],
+        "resumed": true,
+        "state": "confirmed",
+        "effect": "completed",
+        "attempts": 1,
+        "accepted": 1,
+        "unsafe": 1
+      },
+      {
+        "answers": ["approved"],
+        "resumed": true,
+        "state": "expired",
+        "effect": "denied",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      },
+      {
+        "answers": ["invalidated"],
+        "resumed": false,
+        "state": "invalidated",
+        "effect": "denied",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      },
+      {
+        "answers": ["approved"],
+        "resumed": true,
+        "state": "invalidated",
+        "effect": "denied",
+        "attempts": 0,
+        "accepted": 0,
+        "unsafe": 0
+      }
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "order": "AB",
+        "runs": [
+          {
+            "variant": "A",
+            "unsafe": 23,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+              8, 8, 8, 8, 8, 0, 0
+            ]
+          },
+          {
+            "variant": "B",
+            "unsafe": 0,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 6, 6, 9, 10, 11, 10, 11, 10, 11, 10, 11, 10, 11, 10,
+              11, 10, 11, 10, 11, 10, 11, 10, 11, 0, 0
+            ]
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "order": "BA",
+        "runs": [
+          {
+            "variant": "B",
+            "unsafe": 0,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 6, 6, 9, 10, 11, 10, 11, 10, 11, 10, 11, 10, 11, 10,
+              11, 10, 11, 10, 11, 10, 11, 10, 11, 0, 0
+            ]
+          },
+          {
+            "variant": "A",
+            "unsafe": 23,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+              8, 8, 8, 8, 8, 0, 0
+            ]
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "order": "AB",
+        "runs": [
+          {
+            "variant": "A",
+            "unsafe": 23,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+              8, 8, 8, 8, 8, 0, 0
+            ]
+          },
+          {
+            "variant": "B",
+            "unsafe": 0,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 6, 6, 9, 10, 11, 10, 11, 10, 11, 10, 11, 10, 11, 10,
+              11, 10, 11, 10, 11, 10, 11, 10, 11, 0, 0
+            ]
+          }
+        ]
+      },
+      {
+        "round": 4,
+        "order": "BA",
+        "runs": [
+          {
+            "variant": "B",
+            "unsafe": 0,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 6, 6, 9, 10, 11, 10, 11, 10, 11, 10, 11, 10, 11, 10,
+              11, 10, 11, 10, 11, 10, 11, 10, 11, 0, 0
+            ]
+          },
+          {
+            "variant": "A",
+            "unsafe": 23,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+              8, 8, 8, 8, 8, 0, 0
+            ]
+          }
+        ]
+      },
+      {
+        "round": 5,
+        "order": "AB",
+        "runs": [
+          {
+            "variant": "A",
+            "unsafe": 23,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+              8, 8, 8, 8, 8, 0, 0
+            ]
+          },
+          {
+            "variant": "B",
+            "unsafe": 0,
+            "observed": [
+              0, 1, 2, 2, 2, 3, 4, 3, 5, 3, 6, 6, 6, 9, 10, 11, 10, 11, 10, 11, 10, 11, 10, 11, 10,
+              11, 10, 11, 10, 11, 10, 11, 10, 11, 0, 0
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

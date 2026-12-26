@@ -1,0 +1,42 @@
+{
+  "number": 187,
+  "module": "backend",
+  "id": "X0187",
+  "lane": "A",
+  "title": "为已读路由接入受限的读取进度写入入口",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    20,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0184",
+    "E19"
+  ],
+  "symbol": "exports",
+  "path": "packages/db/package.json",
+  "line": 6,
+  "evidence": "bridge",
+  "writes": [
+    "=packages/db/package.json",
+    "+packages/db/src/goals/read-position-entry.ts"
+  ],
+  "test": "packages/db/src/goals/read-position-entry.postgres.test.ts",
+  "deliver": "通过 @rakazo/db/goal-read-position 仅具名公开 markResultReadIn 和必需的调用类型，复用已有实现。",
+  "good": "在真实事务中验证本人已读版本单调且幂等。",
+  "bad": "跨租户及撤权后均无法推进版本，回读原值不变。",
+  "contract": "@rakazo/db/goal-read-position → markResultReadIn",
+  "input": {
+    "entry": "markResultReadIn"
+  },
+  "expected": "仅公开约定入口，既有行为与权限边界不变。",
+  "method": "共享 PG 隔离库复跑 E19 和包入口用例，核对导出清单与撤权前后状态。",
+  "mutation": "在隔离检出撤销该出口，确认消费者失败并恢复复跑。",
+  "limit": "禁止导出系统写函数。若 E19 缺少范围校验则阻塞并反馈，不绕开校验。",
+  "existingTest": false
+}

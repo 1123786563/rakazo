@@ -1,0 +1,466 @@
+{
+  "production": "NOT_VERIFIED",
+  "research": {
+    "anonymousChecksPerRound": 16,
+    "assets": 29,
+    "edges": 99,
+    "features": 20,
+    "lines": 313,
+    "local": 469,
+    "manifests": 26,
+    "minutes": 20980,
+    "mira": "needs_correction",
+    "public": 19,
+    "recordedRaces": 2,
+    "recordedReportBytes": 210,
+    "recordedUnitPassesPerCleanRound": 339,
+    "routing": 15
+  },
+  "native": {
+    "manifests": 26,
+    "enterpriseSdkResolved": false,
+    "native": {
+      "mode": "recorded-model",
+      "runtime": "Pi",
+      "orchestration": "Rakazo prototype",
+      "sdkResolutions": 0,
+      "plan": ["A", "B", "C"],
+      "groups": [["A", "C"], ["B"]],
+      "peak": 2,
+      "retries": 1,
+      "toolReads": ["A", "B", "B", "C"],
+      "modelCalls": 9,
+      "completed": [1, 2, 3],
+      "sha256": "af390ecd0ee845af88139c35b9e08a08d2a83d0d7f28109d9634d5ba0c64f86a",
+      "bytes": 210,
+      "requests": 1,
+      "effects": 1,
+      "state": "complete",
+      "production": "NOT_VERIFIED"
+    },
+    "typedCards": ["1223", "1224", "1225", "1226", "1235", "1715"],
+    "portCases": 43,
+    "archivedApiRestarts": {
+      "allow": {
+        "effects": 1,
+        "overlapMs": 4567,
+        "bytes": 395
+      },
+      "deny": {
+        "effects": 0,
+        "overlapMs": 3196,
+        "bytes": 395
+      }
+    },
+    "archivedOptionalSdk": "1.91.0",
+    "production": "NOT_VERIFIED"
+  },
+  "a2ui": {
+    "wire": 7,
+    "guards": 46,
+    "interleaved": {
+      "defaultOwner": "other",
+      "guardedOwner": "owner1",
+      "missingOrAmbiguousHidden": true
+    },
+    "screens": 3,
+    "native": "component",
+    "modelMatches": 3,
+    "production": "NOT_VERIFIED",
+    "legacy": {
+      "oldAcceptedPlainChoice": true,
+      "oldStrippedExtraTarget": true,
+      "oldRejectedNested": true,
+      "candidateAcceptedNested": true,
+      "invalidRejected": [
+        "staleThread",
+        "wrongRun",
+        "wrongMessage",
+        "otherKey",
+        "hybrid",
+        "sensitive",
+        "freeform",
+        "badIdentifier"
+      ],
+      "production": "NOT_VERIFIED"
+    }
+  },
+  "evidence": {
+    "uiJourneys": 7,
+    "singleGroupProposals": 7,
+    "proposalComparison": {
+      "inputs": 36,
+      "inferences": 72,
+      "accepted": {
+        "cap": 8,
+        "exact": 6,
+        "sources": 9
+      },
+      "rejections": 12,
+      "additionalJourneys": 3
+    },
+    "artifact": {
+      "bytes": 395,
+      "sha256": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87",
+      "codes": [200, 304, 404, 401]
+    },
+    "joinInterruptions": 2,
+    "apiInterruptions": 4,
+    "apiMutations": 14,
+    "modelRuns": {
+      "A": 12,
+      "B": 12,
+      "C": 12
+    },
+    "layout": {
+      "rounds": 2,
+      "scenariosPerRound": 10,
+      "framesPerRound": 24,
+      "receipts": {
+        "wide-reject": 0,
+        "responsive": 0,
+        "stale": 1,
+        "uncertain": 1,
+        "revoked": 0,
+        "cascade": 0,
+        "electron-save": 1,
+        "electron-reject": 0,
+        "native-save": 1,
+        "native-reject": 0
+      },
+      "host": "shared typography changed",
+      "status": "PASS"
+    },
+    "transport": "PASS PoC-01 PoC-03 24 cases 4 runs 6661f17702f7e78969eafd9a45c8dceab83ca24f905907ca2c1e125c2192b54b",
+    "control": "loopback-fixture"
+  },
+  "contracts": {
+    "contracts": "PASS 14 operations × 5 cases + counterexamples",
+    "operationalDatabase": false,
+    "bridge": false,
+    "checks": 49152,
+    "edges": 13,
+    "migrationArchives": 2,
+    "types": true
+  },
+  "acceptance": {
+    "coverage": {
+      "PARTIAL": 9,
+      "OBSERVED": 5,
+      "ISSUES": 2
+    },
+    "milestones": 11,
+    "mutations": 64,
+    "strictExit": 3,
+    "productionExit": 2,
+    "devicePreflight": {
+      "sample": "SYNTHETIC",
+      "pairs": 1,
+      "rejected": 35,
+      "physicalDevicesVerified": 0,
+      "production": "NOT_VERIFIED"
+    },
+    "reviewRows": 17
+  },
+  "historicalAgents": {
+    "sources": 10,
+    "reviews": 11,
+    "revisions": 1,
+    "reviewBriefs": 462,
+    "foreignInitiatorsRejected": 4158,
+    "handoffSimulation": {
+      "upstream": 181,
+      "mappingRejections": [
+        "B10.dependencyCodes",
+        "A03.regression",
+        "X0177.stage",
+        "X0179.path",
+        "E09.cards",
+        "E09.allowed_files"
+      ],
+      "rejected": 16,
+      "pendingDenied": true,
+      "first": {
+        "A": [],
+        "B": ["TASK-3004"],
+        "C": [],
+        "D": ["TASK-3001"],
+        "E": ["TASK-3003"],
+        "F": [],
+        "G": [],
+        "H": [],
+        "I": [],
+        "J": []
+      },
+      "completed": 462
+    },
+    "pools": 2,
+    "concurrency": 20,
+    "blockedAccess": 40,
+    "crashRecovery": true,
+    "independentJobs": 19,
+    "product": "NOT_VERIFIED"
+  },
+  "unified": {
+    "production": "NOT_IMPORTED",
+    "archived": 916,
+    "mapped": 462,
+    "upstream": 182,
+    "merged": 557,
+    "actions": {
+      "MIGRATE": 419,
+      "REBASE": 41,
+      "SPLIT": 2
+    },
+    "groups": {
+      "首批候选": 10,
+      "试点后继": 18,
+      "试点凭据": 4,
+      "交接后": 365,
+      "负责人凭据": 67
+    },
+    "candidates": 464,
+    "minutes": 19625,
+    "reviewMinutes": 6960,
+    "upstreamEdges": 413,
+    "before": 1449,
+    "after": 1076,
+    "probes": 36,
+    "rootCount": 10,
+    "privateOnly": 7,
+    "types": {
+      "阶段": 43,
+      "实现": 689,
+      "集成验收": 215,
+      "文件写入": 263,
+      "接口契约": 89,
+      "数据库结构": 5,
+      "上游交付": 99,
+      "环境或外部凭据": 51,
+      "拆分交接": 2
+    },
+    "source": "b45424e5bfd8ac3b9a7481117df51da823b9d86fa23ecb72e14693bf641eb750",
+    "edges": "3f288f9c3479a3ba3c8539ef4d39a857f546539bf20615c8c00580e5ea20ae83",
+    "inventory": {
+      "pin": "1d0e1e05cf222567e1825ced1289dd323345a7c8",
+      "counts": {
+        "研究设计与验收": 147,
+        "研究输入快照": 4,
+        "实验源码与结果": 494,
+        "历史试验": 6,
+        "决策演进": 25,
+        "预算与校验": 22,
+        "增量预算视图": 494,
+        "独立派发入口": 4,
+        "增量定义": 1,
+        "统一迁移验证": 9,
+        "治理清单": 3,
+        "首轮任务书": 916,
+        "只读分片": 557,
+        "首轮验证存档": 38,
+        "首轮排期": 18,
+        "历史分线规格": 11,
+        "保护区快照": 356
+      },
+      "original": 3089,
+      "protected": 356,
+      "active": 1240,
+      "removed": 1506,
+      "relocated": 3,
+      "bytesAtOldPaths": 8370692,
+      "duplicates": 13,
+      "unconfirmed": 44,
+      "excluded": []
+    },
+    "scenarios": 12,
+    "sensitivity": 9,
+    "reviewGuard": true,
+    "archiveReadOnly": true
+  },
+  "plan": {
+    "verified": {
+      "review_policy": {
+        "spawned_by": "owner",
+        "mode": "async",
+        "context": "fresh",
+        "role": "review",
+        "access": "read-only",
+        "key": ["id", "revision", "head"],
+        "blocking": "dependents-and-shared-writes",
+        "reuse": false
+      },
+      "owner_reviewers": 1019,
+      "review_slots": 1019,
+      "pools": {
+        "always-on": ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"]
+      },
+      "postgres_routes": {
+        "always-on": 81
+      },
+      "tasks": 1019,
+      "increment": 462,
+      "conditional": 557,
+      "upstream": 182,
+      "active_edges": 1219,
+      "direct_consumers": 84,
+      "sources_used": 99,
+      "external_edges": 132,
+      "edges": 2220,
+      "file_edges": 169,
+      "files": 1129,
+      "owners": 10,
+      "modules": 20,
+      "mounts": 81,
+      "requirements": 46,
+      "mvp_requirements": 27,
+      "scenarios": 16,
+      "milestones": 11,
+      "appointments": 87,
+      "card_bookings": 1386,
+      "max_minutes": {
+        "increment-optimistic": 360,
+        "increment-normal": 390,
+        "increment-conservative": 375
+      },
+      "allocations": {
+        "increment": [81, 81]
+      },
+      "typed_additions": 102,
+      "rejected_mutations": [
+        "surface-policy",
+        "surface-policy",
+        "surface-policy",
+        "surface-phase",
+        "surface-chain",
+        "surface-evidence",
+        "surface-mount",
+        "native-runtime",
+        "native-runtime",
+        "native-task",
+        "native-runner",
+        "native-runner",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "review-policy",
+        "database-pools",
+        "database-pools",
+        "database-pools",
+        "task-pool",
+        "duplicate-id",
+        "owner-reviewer",
+        "owner-reviewer",
+        "review-slot",
+        "senior",
+        "unknown-dependency",
+        "cycle",
+        "duration",
+        "duration",
+        "empty-deliverables",
+        "empty-acceptance_criteria",
+        "empty-verification",
+        "read-first",
+        "command",
+        "reverse-edge",
+        "test-path",
+        "module",
+        "time-split",
+        "example-types",
+        "example-void",
+        "example-types",
+        "modules",
+        "coverage-types",
+        "coverage-types",
+        "scene-observation",
+        "scene-data",
+        "milestone",
+        "mount",
+        "pilot-gate",
+        "mvp-missing",
+        "input-version",
+        "actor-aliases",
+        "handoff-calendar",
+        "increment-only",
+        "upstream-isolation",
+        "external-inputs",
+        "source-version",
+        "handoff-dependencies",
+        "source-set",
+        "slot-conflict",
+        "slot-conflict",
+        "slot-conflict",
+        "precedence",
+        "signoff-minutes",
+        "signoff-time",
+        "calendar-date",
+        "leader-hours",
+        "daily-slots",
+        "budget"
+      ],
+      "fixtures": {
+        "executed": 1019,
+        "digest": "3410aab46ba67f4058798ee7366e9fe3ebcbc042e74d0e2a09c76be562c62d15",
+        "mode": "NOT_VERIFIED"
+      },
+      "derived": {
+        ".md": 491,
+        ".csv": 3
+      },
+      "csv_fields": 50,
+      "source": "1cb696ca620aca2fc7e1e2b686066aa5f39d160f65c9a7d44726924ede631169",
+      "xlsx": {
+        "formulas": 54,
+        "checked_cells": 59843,
+        "worksheets": 9,
+        "data_rows": 4954,
+        "filtered_tables": 8
+      }
+    },
+    "shift": {
+      "simulated": true,
+      "anchors": 4,
+      "calendars": 12
+    },
+    "dates": {
+      "increment-optimistic": {
+        "days": 21,
+        "mvp": "Day 19",
+        "finish": "Day 21"
+      },
+      "increment-normal": {
+        "days": 28,
+        "mvp": "Day 23",
+        "finish": "Day 28"
+      },
+      "increment-conservative": {
+        "days": 38,
+        "mvp": "Day 28",
+        "finish": "Day 38"
+      }
+    },
+    "workbookSha256": "e5daf5c4f58b637e305669882be0d0f801c20675f89a769e51e41ca0db472f51"
+  },
+  "documentation": {
+    "diagrams": {
+      "formal": 17,
+      "total": 49,
+      "manifestGraphs": 1
+    },
+    "links": {
+      "documents": 667,
+      "localLinks": 19288,
+      "anchors": 1047,
+      "externalReferences": 137,
+      "errors": 0
+    },
+    "records": 76,
+    "decisions": 22
+  },
+  "history": {
+    "tasks": 916,
+    "dispatch": false
+  }
+}

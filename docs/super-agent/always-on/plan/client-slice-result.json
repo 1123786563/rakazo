@@ -1,0 +1,45 @@
+{
+  "node": "26.15.1",
+  "sources": {
+    "E05": "e54424bf6ad3fe6ecf1aa72b83175ad7c312d6b2",
+    "E15": "0a9ed6279c851abc42eae68fdf02e66196246440",
+    "E16": "eb9d6f0864a2a4dcc0a9e4535a27007fb12b82ea",
+    "E25": "5b72104dad9a5a23a515c4fdbb145d6f00062553"
+  },
+  "runs": [
+    {
+      "upstream": "E15",
+      "tree": "58a74211b621ca60632777fa0cf19f94792078d2",
+      "absent": "apps/web/src/pages/space/GoalList.tsx",
+      "files": {
+        "client-command": "5533fd1791b720e786241f0412c5bf1ef6d376d706646ff1882b00b34d48c39e",
+        "revision": "f140646ae1e481713bfa419b8b05e45aa66027d82e5bbf953d8407c956cbc1fe"
+      },
+      "control": "send",
+      "changed": "refresh",
+      "repeat": "replay",
+      "stale": {
+        "pending": null,
+        "readBack": true,
+        "decision": null
+      }
+    },
+    {
+      "upstream": "E16",
+      "tree": "c949a8e396317ff60523758bb004afaa7b3c22bb",
+      "absent": "apps/mobile/lib/goals/GoalList.tsx",
+      "files": {
+        "client-command": "5533fd1791b720e786241f0412c5bf1ef6d376d706646ff1882b00b34d48c39e",
+        "revision": "f140646ae1e481713bfa419b8b05e45aa66027d82e5bbf953d8407c956cbc1fe"
+      },
+      "control": "send",
+      "changed": "refresh",
+      "repeat": "replay",
+      "stale": {
+        "pending": null,
+        "readBack": true,
+        "decision": null
+      }
+    }
+  ]
+}

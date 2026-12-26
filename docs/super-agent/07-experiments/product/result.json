@@ -1,0 +1,109 @@
+{
+  "results": [
+    {
+      "kind": "direct",
+      "trace": [
+        {
+          "step": 1,
+          "userPassed": true,
+          "stream": true,
+          "proposed": "B"
+        }
+      ],
+      "procedures": {
+        "/rpc/models/connect": [200],
+        "/rpc/threads/send": [200, 200],
+        "/rpc/threads/get": [200]
+      },
+      "replay": {
+        "attempts": 2,
+        "sameRun": true
+      },
+      "readBack": "B",
+      "persistedPreference": false,
+      "visibleReplies": 1,
+      "toolCalls": [],
+      "cleanup": true
+    },
+    {
+      "kind": "no-grant",
+      "trace": [
+        {
+          "step": 1,
+          "userPassed": true,
+          "stream": true,
+          "proposed": "SAVE"
+        }
+      ],
+      "procedures": {
+        "/rpc/models/connect": [200],
+        "/rpc/threads/send": [200, 200],
+        "/rpc/threads/get": [200]
+      },
+      "replay": {
+        "attempts": 2,
+        "sameRun": true
+      },
+      "readBack": "仅本次使用，不保存。",
+      "persistedPreference": false,
+      "visibleReplies": 1,
+      "toolCalls": [],
+      "cleanup": true
+    },
+    {
+      "kind": "memory",
+      "trace": [
+        {
+          "step": 1,
+          "userPassed": true,
+          "stream": true,
+          "proposed": "SAVE"
+        },
+        {
+          "step": 2,
+          "receivedTool": true
+        }
+      ],
+      "procedures": {
+        "/rpc/models/connect": [200],
+        "/rpc/threads/send": [200, 200],
+        "/rpc/threads/get": [200]
+      },
+      "replay": {
+        "attempts": 2,
+        "sameRun": true
+      },
+      "readBack": "已保存报告排序偏好。",
+      "persistedPreference": true,
+      "visibleReplies": 1,
+      "toolCalls": ["remember"],
+      "cleanup": true
+    }
+  ],
+  "generations": [
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 81,
+      "output": 2,
+      "text": "B"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 52,
+      "output": 2,
+      "text": "SAVE"
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct-4bit",
+      "mlx": "0.32.5",
+      "lm": "0.32.2",
+      "input": 43,
+      "output": 2,
+      "text": "SAVE"
+    }
+  ]
+}

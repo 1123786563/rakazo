@@ -1,0 +1,69 @@
+{
+  "baseline": "pass",
+  "outcomes": [
+    {
+      "name": "budget",
+      "path": "trials.0.rows.1.idle.requests.tick",
+      "original": 0,
+      "mutated": 1,
+      "rejected": true
+    },
+    {
+      "name": "recovery",
+      "path": "0.rows.1.after.accepted",
+      "original": 1,
+      "mutated": 0,
+      "rejected": true
+    },
+    {
+      "name": "approval",
+      "path": "rounds.0.runs.1.unsafe",
+      "original": 0,
+      "mutated": 1,
+      "rejected": true
+    },
+    {
+      "name": "delivery",
+      "path": "trials.1.observations.outbox/none/after.state",
+      "original": "uncertain",
+      "mutated": "accepted",
+      "rejected": true
+    },
+    {
+      "name": "wall-clock",
+      "path": "trials.1.invocations.0.fired",
+      "original": 331788,
+      "mutated": 0,
+      "rejected": true
+    },
+    {
+      "name": "journey",
+      "path": "trials.1.rows.1.network.effects",
+      "original": 0,
+      "mutated": 1,
+      "rejected": true
+    },
+    {
+      "name": "bridge",
+      "path": "policies.internal.peer.visible.0",
+      "original": 0,
+      "mutated": 1,
+      "rejected": true
+    },
+    {
+      "name": "retrieval",
+      "path": "trials.0.rows.1.summary.cross.top5",
+      "original": 0,
+      "mutated": 4,
+      "rejected": true
+    },
+    {
+      "name": "compare",
+      "path": "variants.1.failures.0.file",
+      "original": "packages/db/src/database/row-security.postgres.test.ts",
+      "mutated": "other.test.ts",
+      "rejected": true
+    }
+  ],
+  "restored": "pass"
+}

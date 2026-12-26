@@ -1,0 +1,90 @@
+[
+  [
+    {
+      "mode": "allow",
+      "requests": [200, 409],
+      "modelTurns": 2,
+      "available": true,
+      "waiting": "pending",
+      "before": 0,
+      "outsider": 404,
+      "stale": 409,
+      "decision": "allow",
+      "status": "answered",
+      "notes": 1,
+      "writes": 1
+    },
+    {
+      "mode": "deny",
+      "requests": [200, 409],
+      "modelTurns": 2,
+      "available": true,
+      "waiting": "pending",
+      "before": 0,
+      "outsider": 404,
+      "stale": 409,
+      "decision": "deny",
+      "status": "answered",
+      "notes": 0,
+      "writes": 0
+    },
+    {
+      "mode": "race",
+      "requests": [409, 200],
+      "modelTurns": 2,
+      "available": true,
+      "waiting": "pending",
+      "before": 0,
+      "outsider": 404,
+      "stale": 409,
+      "decision": "deny",
+      "status": "answered",
+      "notes": 0,
+      "writes": 0
+    }
+  ],
+  [
+    {
+      "mode": "allow",
+      "requests": [200, 409],
+      "modelTurns": 2,
+      "available": true,
+      "waiting": "pending",
+      "before": 0,
+      "outsider": 404,
+      "stale": 409,
+      "decision": "allow",
+      "status": "answered",
+      "notes": 1,
+      "writes": 1
+    },
+    {
+      "mode": "deny",
+      "requests": [200, 409],
+      "modelTurns": 2,
+      "available": true,
+      "waiting": "pending",
+      "before": 0,
+      "outsider": 404,
+      "stale": 409,
+      "decision": "deny",
+      "status": "answered",
+      "notes": 0,
+      "writes": 0
+    },
+    {
+      "mode": "race",
+      "requests": [200, 409],
+      "modelTurns": 2,
+      "available": true,
+      "waiting": "pending",
+      "before": 0,
+      "outsider": 404,
+      "stale": 409,
+      "decision": "allow",
+      "status": "answered",
+      "notes": 1,
+      "writes": 1
+    }
+  ]
+]

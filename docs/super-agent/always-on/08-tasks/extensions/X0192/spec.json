@@ -1,0 +1,38 @@
+{
+  "number": 192,
+  "module": "recovery",
+  "id": "X0192",
+  "lane": "B",
+  "title": "将每代跟进闹钟绑定到登记时的授权和连接",
+  "stage": "G3",
+  "mechanism": "M03",
+  "journey": "J02",
+  "costs": [10, 35, 35, 15, 10],
+  "deps": ["B14", "X0189"],
+  "symbol": "Routine",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 2117,
+  "evidence": "timers",
+  "writes": [
+    "=packages/db/prisma/schema.prisma",
+    "+packages/db/prisma/migrations/20270324000000_goal_timer_authority/migration.sql",
+    "=packages/adapters/src/goals/timer.ts"
+  ],
+  "test": "packages/adapters/src/goals/timer-authority.postgres.test.ts",
+  "deliver": "锁内登记每代跟进计时的来源代、授权代和连接实例。到期、提前重约和旧回调都走同一核对路径。旧写入仍能完成，没有绑定证据的旧计时不得取用当前权限。",
+  "good": "使用真实 armFollowUpIn 登记后，同代按时触发只生成一条收件。合法重排持久化新的授权快照并仅接受新代。",
+  "bad": "撤权再授权、同代换连接、来源重绑、旧代回调及缺少快照均不取正文或开批。计时器写入失败后不能留下新的授权或保护。",
+  "contract": "armFollowUpIn(tx, timer, expectedVersion, dueAt) → FollowUpWake，fireIn(tx, ref, version, scheduledFor) → early | stale | accepted",
+  "input": {
+    "version": "2",
+    "sourceEpoch": "4",
+    "grantEpoch": "3",
+    "bindingRef": "c1",
+    "replacement": "c2"
+  },
+  "expected": "登记时为 c1，换成同一用户的 c2 且计时代不变时，旧回调返回 stale，无新收件。重新登记并读取真实授权后只接受新代一次。",
+  "method": "以增量迁移和 Prisma 可空字段保存登记凭据，不用当前授权回填历史数据。锁顺序为目标、来源和计时器。保持 FollowUpWake 轻量，处理时按键重读。验证并发换绑、重授、正常回调和回滚，复跑 B14。",
+  "mutation": "临时取消连接实例比较，使用未加代的同所有者换绑反例确认误收，再恢复并重跑单次触发及旧代拒绝。",
+  "limit": "不修改历史迁移、既有作业格式和生产开关，不把授权代交给客户端。授权失效不等于自动重排，重新授权必须由受限控制入口处理。",
+  "existingTest": false
+}

@@ -1,0 +1,30 @@
+{
+  "node": "v26.13.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "inputs": "synthetic",
+  "checks": [
+    "dirty refused",
+    "restart before switch",
+    "wrong workspace refused",
+    "prior branch preserved",
+    "resume keeps edits",
+    "duplicate listener refused",
+    "standby cleared after claim",
+    "return to author",
+    "review event wake",
+    "reviewed SHA present",
+    "divergent inputs",
+    "conflict refused",
+    "missing object refused",
+    "main untouched",
+    "prepare does not release",
+    "only approved slice carried",
+    "cross-author integration",
+    "occupied branch skipped",
+    "edit while waiting preserved"
+  ],
+  "git": "git version 2.54.0 (Apple Git-157)",
+  "oneCard": ["idle", "idle", "idle", "idle", "idle", "idle", "idle", "A01", "idle", "idle"],
+  "moreCards": ["B01", "idle", "idle", "idle", "C01", "idle", "idle", "idle", "D01", "E01"]
+}
