@@ -8,7 +8,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import type { PageEvent, PageProtection, VerifiedPage } from "./fanout.js";
 import { PageConflictError, PageUnboundError } from "./fanout.js";
-import type { IngestResult, PageReceipt, Takeover, TargetReceipt } from "./ingest.js";
+import type {
+  IngestResult,
+  PageReceipt,
+  ReceiptEvent,
+  Takeover,
+  TargetOutcome,
+  TargetReceipt,
+} from "./ingest.js";
 import { createPageIngest } from "./ingest.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -438,10 +445,20 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
 
   const receiptOf = (result: IngestResult): PageReceipt => result.receipt;
 
-  const startedTarget = (goalId: string, takeover: Takeover): TargetReceipt => ({
+  const startedOutcome = (goalId: string, takeover: Takeover): TargetOutcome => ({
     goalId,
     disposition: "started",
     takeover,
+  });
+
+  const stored = (
+    goalId: string,
+    events: [eventKey: string, seq: bigint][],
+    epoch = "1",
+  ): TargetReceipt => ({
+    goalId,
+    epoch,
+    events: events.map(([eventKey, seq]): ReceiptEvent => ({ eventKey, seq })),
   });
 
   it("stores a received page, opens one batch and wakes its run once with no backup consumer", async () => {
@@ -455,9 +472,10 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(result).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [startedTarget(g.goalId, { kind: "run", runId: batch.runId, backupKey: runKey })],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [startedOutcome(g.goalId, { kind: "run", runId: batch.runId, backupKey: runKey })],
       wakeups: [batch.runId],
     });
 
@@ -546,18 +564,20 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(second).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          {
-            goalId: g.goalId,
-            disposition: "batch_open",
-            takeover: { kind: "open_batch", runId: batch.runId },
-          },
-        ],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "batch_open",
+          takeover: { kind: "open_batch", runId: batch.runId },
+        },
+      ],
       wakeups: [],
     });
-    expect(receiptOf(second).committed).toBe(receiptOf(started).committed);
+    expect(second.committed).toBe(started.committed);
+    expect(second.receipt).toEqual(started.receipt);
     expect(replay.enqueues).toEqual([]);
     expect(replay.enqueuedIn).toEqual([]);
     expect(await queueCounts()).toEqual(afterFirst);
@@ -591,15 +611,16 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(result).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          startedTarget(kept.goalId, {
-            kind: "run",
-            runId: batch.runId,
-            backupKey: runBackupKey(batch.runId, kept.generation),
-          }),
-        ],
+        targets: [stored(kept.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        startedOutcome(kept.goalId, {
+          kind: "run",
+          runId: batch.runId,
+          backupKey: runBackupKey(batch.runId, kept.generation),
+        }),
+      ],
       wakeups: [batch.runId],
     });
     expect(await inboxOf(passed.goalId)).toEqual([]);
@@ -622,28 +643,29 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(result).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          {
-            goalId: a.goalId,
-            disposition: "started",
-            takeover: {
-              kind: "run",
-              runId: batchA.runId,
-              backupKey: runBackupKey(batchA.runId, a.generation),
-            },
-          },
-          {
-            goalId: b.goalId,
-            disposition: "started",
-            takeover: {
-              kind: "run",
-              runId: batchB.runId,
-              backupKey: runBackupKey(batchB.runId, b.generation),
-            },
-          },
-        ],
+        targets: [stored(a.goalId, [["k8", 1n]]), stored(b.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: a.goalId,
+          disposition: "started",
+          takeover: {
+            kind: "run",
+            runId: batchA.runId,
+            backupKey: runBackupKey(batchA.runId, a.generation),
+          },
+        },
+        {
+          goalId: b.goalId,
+          disposition: "started",
+          takeover: {
+            kind: "run",
+            runId: batchB.runId,
+            backupKey: runBackupKey(batchB.runId, b.generation),
+          },
+        },
+      ],
       wakeups: [batchA.runId, batchB.runId],
     });
 
@@ -717,7 +739,7 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     const first = recordJobs();
     const opened = await ingestAt(first.jobs).ingest(pageOf("feed", eventOf("7")));
     const batch = await openBatchOf(g.goalId);
-    expect(opened.receipt.committed).toBe(7n);
+    expect(opened.committed).toBe(7n);
     expect(opened.wakeups).toEqual([batch.runId]);
     const afterFirst = await queueCounts();
 
@@ -727,15 +749,16 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(next).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          {
-            goalId: g.goalId,
-            disposition: "batch_open",
-            takeover: { kind: "open_batch", runId: batch.runId },
-          },
-        ],
+        targets: [stored(g.goalId, [["k8", 2n]])],
       },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "batch_open",
+          takeover: { kind: "open_batch", runId: batch.runId },
+        },
+      ],
       wakeups: [],
     });
     expect(second.enqueues).toEqual([]);
@@ -786,19 +809,20 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(first).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          {
-            goalId: g.goalId,
-            disposition: "started",
-            takeover: {
-              kind: "run",
-              runId: batch.runId,
-              backupKey: runBackupKey(batch.runId, g.generation),
-            },
-          },
-        ],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "started",
+          takeover: {
+            kind: "run",
+            runId: batch.runId,
+            backupKey: runBackupKey(batch.runId, g.generation),
+          },
+        },
+      ],
       wakeups: [batch.runId],
     });
     expect(lost.enqueues).toEqual([
@@ -815,18 +839,20 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     const redeliver = recordJobs({ probeGoals: [g.goalId] });
     const second = await ingestAt(redeliver.jobs).ingest(pageOf("feed", eventOf("8")));
 
+    expect(second.receipt).toEqual(first.receipt);
     expect(second).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          {
-            goalId: g.goalId,
-            disposition: "batch_open",
-            takeover: { kind: "open_batch", runId: batch.runId },
-          },
-        ],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "batch_open",
+          takeover: { kind: "open_batch", runId: batch.runId },
+        },
+      ],
       wakeups: [],
     });
     expect(redeliver.enqueues).toEqual([]);
@@ -885,12 +911,13 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(result).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          { goalId: paused.goalId, disposition: "not_idle", takeover: { kind: "none" } },
-          { goalId: stopped.goalId, disposition: "not_idle", takeover: { kind: "none" } },
-        ],
+        targets: [stored(paused.goalId, [["k8", 1n]]), stored(stopped.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        { goalId: paused.goalId, disposition: "not_idle", takeover: { kind: "none" } },
+        { goalId: stopped.goalId, disposition: "not_idle", takeover: { kind: "none" } },
+      ],
       wakeups: [],
     });
     expect(closed.enqueues).toEqual([]);
@@ -948,9 +975,10 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(spaceResult).toEqual({
       receipt: {
         sourceId: "paused-space",
-        committed: 8n,
-        targets: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
       wakeups: [],
     });
     expect(pausedSpace.enqueues).toEqual([]);
@@ -991,9 +1019,10 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(first).toEqual({
       receipt: {
         sourceId: "resume-source",
-        committed: 8n,
-        targets: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
       wakeups: [],
     });
     expect(paused.enqueuedIn).toEqual([{ name: "goal.recover", key: pageKey, workId: g.goalId }]);
@@ -1003,12 +1032,14 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     const replay = recordJobs();
     const second = await ingestAt(replay.jobs).ingest(pageOf("resume-source", eventOf("8")));
 
+    expect(second.receipt).toEqual(first.receipt);
     expect(second).toEqual({
       receipt: {
         sourceId: "resume-source",
-        committed: 8n,
-        targets: [{ goalId: g.goalId, disposition: "replayed", takeover: { kind: "none" } }],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [{ goalId: g.goalId, disposition: "replayed", takeover: { kind: "none" } }],
       wakeups: [],
     });
     expect(replay.enqueues).toEqual([]);
@@ -1032,20 +1063,28 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
 
     // A legal new change still opens the batch at once and wakes its run once.
     const fresh = recordJobs();
-    const third = await ingestAt(fresh.jobs).ingest(pageOf("resume-source", eventOf("9")));
+    const third = await ingestAt(fresh.jobs).ingest(
+      pageOf("resume-source", eventOf("8"), eventOf("9")),
+    );
     const batch = await openBatchOf(g.goalId);
     expect(third).toEqual({
       receipt: {
         sourceId: "resume-source",
-        committed: 9n,
         targets: [
-          startedTarget(g.goalId, {
-            kind: "run",
-            runId: batch.runId,
-            backupKey: runBackupKey(batch.runId, g.generation),
-          }),
+          stored(g.goalId, [
+            ["k8", 1n],
+            ["k9", 2n],
+          ]),
         ],
       },
+      committed: 9n,
+      outcomes: [
+        startedOutcome(g.goalId, {
+          kind: "run",
+          runId: batch.runId,
+          backupKey: runBackupKey(batch.runId, g.generation),
+        }),
+      ],
       wakeups: [batch.runId],
     });
     expect(await openBatchOf(g.goalId)).toMatchObject({ runId: batch.runId });
@@ -1067,9 +1106,10 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(first).toEqual({
       receipt: {
         sourceId: "mix-source",
-        committed: 8n,
-        targets: [{ goalId: old.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
+        targets: [stored(old.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [{ goalId: old.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
       wakeups: [],
     });
 
@@ -1082,16 +1122,17 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(second).toEqual({
       receipt: {
         sourceId: "mix-source",
-        committed: 8n,
-        targets: [
-          { goalId: old.goalId, disposition: "replayed", takeover: { kind: "none" } },
-          startedTarget(fresh.goalId, {
-            kind: "run",
-            runId: batch.runId,
-            backupKey: runBackupKey(batch.runId, fresh.generation),
-          }),
-        ],
+        targets: [stored(old.goalId, [["k8", 1n]]), stored(fresh.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        { goalId: old.goalId, disposition: "replayed", takeover: { kind: "none" } },
+        startedOutcome(fresh.goalId, {
+          kind: "run",
+          runId: batch.runId,
+          backupKey: runBackupKey(batch.runId, fresh.generation),
+        }),
+      ],
       wakeups: [batch.runId],
     });
     expect(await batchesOf(old.goalId)).toEqual([]);
@@ -1133,18 +1174,58 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     const replay = recordJobs();
     const second = await ingestAt(replay.jobs).ingest(pageOf("closed-source", eventOf("8")));
 
+    expect(second.receipt).toEqual(first.receipt);
     expect(second).toEqual({
       receipt: {
         sourceId: "closed-source",
-        committed: 8n,
-        targets: [{ goalId: g.goalId, disposition: "replayed", takeover: { kind: "none" } }],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [{ goalId: g.goalId, disposition: "replayed", takeover: { kind: "none" } }],
       wakeups: [],
     });
     expect(replay.enqueues).toEqual([]);
     expect(replay.enqueuedIn).toEqual([]);
     expect(await batchesOf(g.goalId)).toMatchObject([{ batchId: batch.runId, state: "closed" }]);
     expect(await runsOf(g.owner.threadId)).toHaveLength(1);
+  });
+
+  it("returns the same receipt for an old page after a later page moved the cursor", async () => {
+    const sourceId = "old-page-source";
+    const g = await target("old-page", { sourceId });
+    const oldPage = pageOf(sourceId, eventOf("8"));
+    const first = await ingestAt(recordJobs().jobs).ingest(oldPage);
+    expect(receiptOf(first)).toEqual({
+      sourceId,
+      targets: [stored(g.goalId, [["k8", 1n]])],
+    });
+    expect(first.committed).toBe(8n);
+
+    const next = await ingestAt(recordJobs().jobs).ingest(pageOf(sourceId, eventOf("9")));
+    expect(next.receipt).toEqual({
+      sourceId,
+      targets: [stored(g.goalId, [["k9", 2n]])],
+    });
+    expect(next.committed).toBe(9n);
+    const batch = await openBatchOf(g.goalId);
+    const batches = await batchesOf(g.goalId);
+    const runs = await runsOf(g.owner.threadId);
+
+    const replay = recordJobs();
+    const second = await ingestAt(replay.jobs).ingest(oldPage);
+    expect(second.receipt).toEqual(first.receipt);
+    expect(second.committed).toBe(9n);
+    expect(second.outcomes).toEqual([
+      {
+        goalId: g.goalId,
+        disposition: "batch_open",
+        takeover: { kind: "open_batch", runId: batch.runId },
+      },
+    ]);
+    expect(second.wakeups).toEqual([]);
+    expect(replay.enqueues).toEqual([]);
+    expect(await batchesOf(g.goalId)).toEqual(batches);
+    expect(await runsOf(g.owner.threadId)).toEqual(runs);
   });
 
   it("holds a page behind a cursor gap as a gap, with the page's backup as takeover", async () => {
@@ -1157,15 +1238,16 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(result).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 6n,
-        targets: [
-          {
-            goalId: g.goalId,
-            disposition: "nothing_ready",
-            takeover: { kind: "page_backup", key: pageKey },
-          },
-        ],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 6n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "nothing_ready",
+          takeover: { kind: "page_backup", key: pageKey },
+        },
+      ],
       wakeups: [],
     });
     expect(recorder.enqueues).toEqual([]);
@@ -1223,9 +1305,10 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
       expect(result).toEqual({
         receipt: {
           sourceId: "feed",
-          committed: 8n,
-          targets: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
+          targets: [stored(g.goalId, [["k8", 1n]])],
         },
+        committed: 8n,
+        outcomes: [{ goalId: g.goalId, disposition: "unauthorized", takeover: { kind: "none" } }],
         wakeups: [],
       });
       expect(recorder.enqueues).toEqual([]);
@@ -1291,19 +1374,20 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
       expect(result).toEqual({
         receipt: {
           sourceId: "feed",
-          committed: 8n,
-          targets: [
-            {
-              goalId: g.goalId,
-              disposition: "started",
-              takeover: {
-                kind: "run",
-                runId: batch.runId,
-                backupKey: runBackupKey(batch.runId, g.generation),
-              },
-            },
-          ],
+          targets: [stored(g.goalId, [["k8", 1n]])],
         },
+        committed: 8n,
+        outcomes: [
+          {
+            goalId: g.goalId,
+            disposition: "started",
+            takeover: {
+              kind: "run",
+              runId: batch.runId,
+              backupKey: runBackupKey(batch.runId, g.generation),
+            },
+          },
+        ],
         wakeups: [batch.runId],
       });
       expect(recorder.enqueues).toHaveLength(1);
@@ -1360,15 +1444,16 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
       expect(result).toEqual({
         receipt: {
           sourceId: "feed",
-          committed: 8n,
-          targets: [
-            startedTarget(kept.goalId, {
-              kind: "run",
-              runId: batch.runId,
-              backupKey: runBackupKey(batch.runId, kept.generation),
-            }),
-          ],
+          targets: [stored(kept.goalId, [["k8", 1n]])],
         },
+        committed: 8n,
+        outcomes: [
+          startedOutcome(kept.goalId, {
+            kind: "run",
+            runId: batch.runId,
+            backupKey: runBackupKey(batch.runId, kept.generation),
+          }),
+        ],
         wakeups: [batch.runId],
       });
       expect(await inboxOf(passed.goalId)).toEqual([]);
@@ -1474,7 +1559,7 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     const accepted = recordJobs();
     const first = await ingestAt(accepted.jobs).ingest(pageOf("conflict", eventOf("8")));
     const batch = await openBatchOf(conflict.goalId);
-    expect(first.receipt.committed).toBe(8n);
+    expect(first.committed).toBe(8n);
     const afterFirst = await queueCounts();
     expect(afterFirst).toEqual({ total: before.total + 3, runContinue: before.runContinue + 1 });
 
@@ -1515,19 +1600,20 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     expect(result).toEqual({
       receipt: {
         sourceId: "feed",
-        committed: 8n,
-        targets: [
-          {
-            goalId: g.goalId,
-            disposition: "started",
-            takeover: {
-              kind: "run",
-              runId: batch.runId,
-              backupKey: runBackupKey(batch.runId, g.generation),
-            },
-          },
-        ],
+        targets: [stored(g.goalId, [["k8", 1n]])],
       },
+      committed: 8n,
+      outcomes: [
+        {
+          goalId: g.goalId,
+          disposition: "started",
+          takeover: {
+            kind: "run",
+            runId: batch.runId,
+            backupKey: runBackupKey(batch.runId, g.generation),
+          },
+        },
+      ],
       wakeups: [batch.runId],
     });
 

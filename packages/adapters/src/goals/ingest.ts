@@ -23,8 +23,34 @@ export type Takeover =
   /** Nothing is to wake: the goal waits or is stopped, or its Space takes no work. */
   | { readonly kind: "none" };
 
-/** How one target of the page stands once the transaction has committed. */
+/** One event of the page as a target's inbox keeps it. */
+export interface ReceiptEvent {
+  readonly eventKey: string;
+  /** The target's arrival number of the event, fixed when the target stored it. */
+  readonly seq: bigint;
+}
+
+/** What one target stored of the page, read back from its inbox rows. */
 export interface TargetReceipt {
+  readonly goalId: string;
+  /** The binding the target stored the page under. */
+  readonly epoch: string;
+  /** The page's events, in page order. */
+  readonly events: readonly ReceiptEvent[];
+}
+
+/**
+ * The page's receipt: only what its targets stored. The same page sent again under the same
+ * bindings returns the same receipt, whatever this or an earlier call did with it.
+ */
+export interface PageReceipt {
+  readonly sourceId: string;
+  /** The targets that hold the page, in goal order. */
+  readonly targets: readonly TargetReceipt[];
+}
+
+/** What one call did for one target of the receipt. */
+export interface TargetOutcome {
   readonly goalId: string;
   /**
    * `started` when this call opened the target's batch; `replayed` when the page stored nothing
@@ -34,21 +60,14 @@ export interface TargetReceipt {
   readonly takeover: Takeover;
 }
 
-/**
- * The page's receipt. The same page sent again stores nothing new and opens no batch: a target
- * with an open batch reports it (`batch_open`), any other target reports `replayed`.
- */
-export interface PageReceipt {
-  readonly sourceId: string;
-  /** How far every target that holds the page has received its source without a gap. */
-  readonly committed: bigint;
-  /** The targets that hold the page, in goal order. */
-  readonly targets: readonly TargetReceipt[];
-}
-
-/** The page's receipt and the runs this process woke after the transaction committed. */
+/** The page's receipt, and what this call did with it. */
 export interface IngestResult {
   readonly receipt: PageReceipt;
+  /** How far every target that holds the page has now received its source without a gap. */
+  readonly committed: bigint;
+  /** What this call did for each target of the receipt, in goal order. */
+  readonly outcomes: readonly TargetOutcome[];
+  /** The runs this process woke after the transaction committed. */
   readonly wakeups: readonly string[];
 }
 
@@ -102,6 +121,33 @@ export function createPageIngest(
       };
     }
     return { kind: "none" };
+  };
+
+  /** The page's events as a target's inbox keeps them: the stored part of its receipt. */
+  const storedEventsOf = async (
+    tx: PageTransaction,
+    target: PageTarget,
+    sourceId: string,
+    events: VerifiedPage["events"],
+  ): Promise<ReceiptEvent[]> => {
+    const stored = await runAsSystemInTransaction(tx, "read a source page's receipt", () =>
+      tx.goalInbox.findMany({
+        where: {
+          goalId: target.goalId,
+          sourceId,
+          epoch: BigInt(target.epoch),
+          eventKey: { in: events.map((event) => event.eventKey) },
+        },
+        select: { eventKey: true, seq: true },
+      }),
+    );
+    const seqOf = new Map(stored.map((row) => [row.eventKey, row.seq]));
+    return events.map((event) => {
+      // A target that holds the page stored every event of it: a missing row is no receipt.
+      const seq = seqOf.get(event.eventKey);
+      if (seq === undefined) throw new IsolationError();
+      return { eventKey: event.eventKey, seq };
+    });
   };
 
   return {
@@ -167,6 +213,7 @@ export function createPageIngest(
           if (!lastEvent) throw new TypeError("A source page carries at least one event");
 
           const receipts: TargetReceipt[] = [];
+          const outcomes: TargetOutcome[] = [];
           const wakeups: string[] = [];
           for (const target of targets) {
             // The same binding acceptPageIn received the page under: on, the matched epoch and mode.
@@ -177,11 +224,17 @@ export function createPageIngest(
             const previous = before.get(target.goalId);
             if (!goal || !previous) throw new IsolationError();
             const generation = String(goal.generation);
+            // The receipt is what the target stored, read back here and never what this call did.
+            receipts.push({
+              goalId: target.goalId,
+              epoch: target.epoch,
+              events: await storedEventsOf(tx, target, verifiedPage.sourceId, verifiedPage.events),
+            });
             if (goal.nextSeq === previous) {
-              // A redelivery stored nothing for this target: its first receipt stands. No batch is
-              // opened and nothing is woken; an open batch is the takeover that can be verified.
+              // A redelivery stored nothing for this target. No batch is opened and nothing is
+              // woken; an open batch is the takeover that can be verified.
               const takeover = await openBatchOf(tx, target.goalId);
-              receipts.push({
+              outcomes.push({
                 goalId: target.goalId,
                 disposition: takeover.kind === "open_batch" ? "batch_open" : "replayed",
                 takeover,
@@ -195,31 +248,29 @@ export function createPageIngest(
               stage: "attempt",
             });
             if ("code" in started) {
-              receipts.push({
+              outcomes.push({
                 goalId: target.goalId,
                 disposition: started.reason,
                 takeover: await takeoverOf(tx, target.goalId, started.reason, generation),
               });
               continue;
             }
-            receipts.push({
+            outcomes.push({
               goalId: target.goalId,
               disposition: "started",
               takeover: { kind: "run", runId: started.runId, backupKey: started.backupKey },
             });
             wakeups.push(started.runId);
           }
-          return { committed, receipts, wakeups };
+          return { receipts, outcomes, committed, wakeups };
         }, PAGE_TRANSACTION),
       );
 
       for (const runId of opened.wakeups) await wakeRun(jobs, runId);
       return {
-        receipt: {
-          sourceId: verifiedPage.sourceId,
-          committed: opened.committed,
-          targets: opened.receipts,
-        },
+        receipt: { sourceId: verifiedPage.sourceId, targets: opened.receipts },
+        committed: opened.committed,
+        outcomes: opened.outcomes,
         wakeups: opened.wakeups,
       };
     },
