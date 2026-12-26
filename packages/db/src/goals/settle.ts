@@ -59,7 +59,7 @@ const TOKEN = /^[^\s\p{Cc}\p{Cs}]{1,256}$/u;
 
 type GoalPlacement = { spaceId: string; organizationId: string; ownerId: string };
 type WindowKey = { goalId: string; startsAt: string };
-type WindowRow = { capMicros: bigint; spentMicros: bigint; heldMicros: bigint };
+type WindowRow = { currency: string; capMicros: bigint; spentMicros: bigint; heldMicros: bigint };
 export interface ReservationBinding {
   readonly callId: string;
   readonly goalId: string;
@@ -114,7 +114,7 @@ async function readVisibleReservation(tx: Prisma.TransactionClient, callId: stri
   return visible;
 }
 
-async function withLockedReservation<T>(
+export async function withLockedReservation<T>(
   tx: Prisma.TransactionClient,
   callId: string,
   work: (reservation: ReservationRow & GoalPlacement, window: WindowRow) => Promise<T>,
@@ -158,7 +158,7 @@ async function withLockedReservation<T>(
     "write a goal reservation or its original window",
     async () => {
       const [window] = await tx.$queryRaw<WindowRow[]>`
-      SELECT "capMicros", "spentMicros", "heldMicros"
+      SELECT "currency", "capMicros", "spentMicros", "heldMicros"
       FROM "goal_budget_windows"
       WHERE "goalId" = ${goalId} AND "startsAt" = ${startsAt}::timestamptz
       FOR UPDATE
