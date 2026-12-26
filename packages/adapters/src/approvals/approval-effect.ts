@@ -574,16 +574,16 @@ export function resolveDuplicateActionGate(
     return { action: "review", actionId: action.actionId, reason: "authorization_stale" };
   }
   if (action.state === "confirmed") {
-    const recorded = action.receipt?.trim() || undefined;
-    const given = evidence.receipt?.trim();
-    if (evidence.receipt != null && !given)
+    const raw = action.receipt ?? "";
+    const recorded = raw.trim() ? raw : undefined;
+    const given = evidence.receipt;
+    if (given != null && !given.trim())
       return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
-    if (given && recorded && given !== recorded)
+    if (!recorded)
+      return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
+    if (given != null && given.trim() !== raw.trim())
       return { action: "review", actionId: action.actionId, reason: "receipt_mismatch" };
-    const receipt = recorded ?? given;
-    return receipt
-      ? { action: "reuse", receipt }
-      : { action: "review", actionId: action.actionId, reason: "missing_receipt" };
+    return { action: "reuse", receipt: recorded };
   }
   if (action.state === "not_started") {
     return evidence.notStarted === true

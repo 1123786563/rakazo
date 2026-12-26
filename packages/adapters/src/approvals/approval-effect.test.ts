@@ -423,12 +423,25 @@ describe("resolveDuplicateActionGate", () => {
     });
   });
 
-  it("reuses a receipt this attempt looked up when the action confirmed without one", () => {
-    const lookup: DuplicateActionEvidence = { ...binding, receipt: "receipt1" };
-    expect(resolveDuplicateActionGate(confirmed(), lookup)).toEqual({
+  it("reuses the recorded receipt verbatim, even with surrounding spaces", () => {
+    const action = confirmed(" original ");
+    expect(resolveDuplicateActionGate(action, binding)).toEqual({
       action: "reuse",
-      receipt: "receipt1",
+      receipt: " original ",
     });
+    expect(resolveDuplicateActionGate(action, { ...binding, receipt: " original " })).toEqual({
+      action: "reuse",
+      receipt: " original ",
+    });
+    expect(resolveDuplicateActionGate(action, { ...binding, receipt: "original" })).toEqual({
+      action: "reuse",
+      receipt: " original ",
+    });
+  });
+
+  it("never reuses a looked-up receipt when the confirmed action recorded none", () => {
+    const lookup: DuplicateActionEvidence = { ...binding, receipt: "unbound-other-receipt" };
+    expect(resolveDuplicateActionGate(confirmed(), lookup)).toEqual(review("missing_receipt"));
   });
 
   it("never lets a blank or forged receipt prove success", () => {
@@ -450,6 +463,9 @@ describe("resolveDuplicateActionGate", () => {
       resolveDuplicateActionGate(confirmed(), { ...binding, receipt: "", runFinished: true }),
     ).toEqual(review("missing_receipt"));
     expect(resolveDuplicateActionGate(confirmed("  "), binding)).toEqual(review("missing_receipt"));
+    expect(resolveDuplicateActionGate(confirmed("  "), { ...binding, receipt: "unbound" })).toEqual(
+      review("missing_receipt"),
+    );
   });
 
   it("refuses a receipt that contradicts the one the action recorded", () => {
