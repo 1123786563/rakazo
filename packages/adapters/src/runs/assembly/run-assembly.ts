@@ -75,7 +75,7 @@ async function handOffReadOnlyGoal(services: RunExecutorServices, hold: RunHold)
 
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
-  if (hold.run.trigger === "goal") {
+  if (hold.run.trigger === "goal" && services.executorDeps.readOnlyGoal !== undefined) {
     await handOffReadOnlyGoal(services, hold);
     return;
   }

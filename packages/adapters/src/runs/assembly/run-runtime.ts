@@ -681,8 +681,10 @@ export function createRunRuntime(
         }),
       })
     : undefined;
+  const goalExecutorOptions = { readOnlyGoal: deps.readOnlyGoal ?? false };
   const executor = createRunExecutor({
     ...executorDeps,
+    ...goalExecutorOptions,
     runtime,
     browserEgress: browserEgressRouteIssuer(
       deps.prisma,

@@ -118,7 +118,7 @@ describePostgres("read-only Goal assembly through the runtime executor", () => {
     });
     const deps = {
       prisma,
-      readOnlyGoal,
+      readOnlyGoal: readOnlyGoal ?? false,
       secrets: [],
       jobs: publisher,
       events: { finalizeRun: forbidden },

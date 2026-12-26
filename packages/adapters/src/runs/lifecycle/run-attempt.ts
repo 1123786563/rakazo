@@ -58,7 +58,7 @@ export type ReadOnlyGoalPort = {
   consume(hold: RunHold, result: ReadOnlyGoalResult): Promise<void>;
 };
 
-type RunExecutorInput = ExecutorDeps & { readOnlyGoal?: ReadOnlyGoalPort };
+type RunExecutorInput = ExecutorDeps & { readOnlyGoal?: ReadOnlyGoalPort | false };
 
 /** What createRunExecutor builds once; every run it continues shares these. */
 export interface RunExecutorServices extends Omit<RunProviders, "cloudAgent" | "media"> {
@@ -157,8 +157,9 @@ export async function claimRunAttempt(
   const takeover = takeoverContinuePlan(run);
   // The run was looked up a moment ago; a process that began stopping since then claims nothing.
   if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
-  const goalAdmission = run.trigger === "goal" ? await deps.readOnlyGoal?.admit(run) : undefined;
-  if (run.trigger === "goal" && !goalAdmission) return;
+  const port = deps.readOnlyGoal;
+  const goalAdmission = run.trigger === "goal" && port ? await port.admit(run) : undefined;
+  if (run.trigger === "goal" && port !== undefined && !goalAdmission) return;
   if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
   const claimed = await claimRun(deps, run, workerId, goalAdmission);
   if (!claimed) return;
