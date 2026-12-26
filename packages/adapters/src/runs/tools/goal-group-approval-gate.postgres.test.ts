@@ -2,7 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
-import { asSystem, createDb, createThreadEvents } from "@rakazo/db";
+import {
+  asSystem,
+  createDb,
+  createThreadEvents,
+  databaseNowIn,
+  validateApprovalIn,
+} from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalPausedToolResult } from "../../approvals/approval-effect.js";
 import type { GoalGroupApproval } from "../../goals/tool-proposal.js";
@@ -464,6 +470,8 @@ postgres("group approval at the goal tool gate", () => {
     fixture = await seed();
     try {
       const { goal, batch, run, attempt, user, group, bot, artifact } = fixture;
+      const artifactRevision = `${artifact.name}@${artifact.version}`;
+      const frozenInputs = [artifactRevision, "brief@2"];
       const source = await db.connection.create({
         data: {
           spaceId: run.spaceId,
@@ -484,20 +492,20 @@ postgres("group approval at the goal tool gate", () => {
           enabled: true,
         },
       });
-      await db.goalInbox.create({
-        data: {
+      await db.goalInbox.createMany({
+        data: frozenInputs.map((inputRef, index) => ({
           goalId: goal.id,
-          seq: 1n,
+          seq: BigInt(index + 1),
           sourceId: "source",
           epoch: 2n,
           generation: batch.generation,
-          eventKey: "e1",
+          eventKey: `e${index + 1}`,
           kind: "change",
           payloadHash: "synthetic",
-          inputRef: "sealed-input",
+          inputRef,
           state: "attached",
           batchId: batch.batchId,
-        },
+        })),
       });
       const backupKey = goalJobKey({
         stage: "attempt",
@@ -528,6 +536,7 @@ postgres("group approval at the goal tool gate", () => {
         configure?: (f: ReturnType<typeof scenario>) => void,
       ) => {
         const f = scenario({
+          inputs: frozenInputs,
           connectionBindings: [{ sourceId: "source", bindingRef: source.id }],
           ...overrides,
         });
@@ -642,6 +651,72 @@ postgres("group approval at the goal tool gate", () => {
         status: "waiting_input",
         leaseOwner: null,
       });
+      expect(effect!.request).toMatchObject({
+        artifact: artifactRevision,
+        attachment: artifactRevision,
+        inputs: frozenInputs,
+      });
+      const progress = checkpoint.progress as unknown as {
+        inputs: string[];
+        inputRefs: Array<{
+          seq: string;
+          sourceId: string;
+          epoch: string;
+          sourceVersion: string | null;
+        }>;
+        connectionBindings: Array<{ sourceId: string; bindingRef: string }>;
+      };
+      expect(progress.inputs).toEqual(frozenInputs);
+      expect(progress.inputRefs).toEqual([
+        { seq: "1", sourceId: "source", epoch: "2", sourceVersion: null },
+        { seq: "2", sourceId: "source", epoch: "2", sourceVersion: null },
+      ]);
+      const card = {
+        member: goal.membershipId,
+        messageId: action.waitMessageId!,
+        actionId: action.actionId,
+        previewDigest: action.intentRef!,
+      };
+      const claim = {
+        connectionBindings: progress.connectionBindings,
+        generation: batch.generation.toString(),
+        grantEpoch: action.grantEpoch.toString(),
+        connectionVersion: action.connectionVersion.toString(),
+      };
+      for (const zone of ["Asia/Shanghai", "America/Los_Angeles"]) {
+        await db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT set_config('TimeZone', ${zone}, true)`;
+          const session = { userId: user.id, spaceId: run.spaceId };
+          await expect(
+            validateApprovalIn(
+              tx,
+              session,
+              card,
+              {
+                ...claim,
+                inputs: progress.inputs,
+              },
+              databaseNowIn(tx),
+            ),
+          ).resolves.toMatchObject({
+            outcome: "permit",
+            runId: run.id,
+            inputs: frozenInputs,
+          });
+          await expect(
+            validateApprovalIn(
+              tx,
+              session,
+              card,
+              {
+                ...claim,
+                inputs: [`${artifact.name}@1`, "brief@2"],
+              },
+              databaseNowIn(tx),
+            ),
+          ).resolves.toMatchObject({ outcome: "invalidated", reason: "inputs_changed" });
+        });
+      }
       expect(await readback.message.count({ where: { threadId: group.thread!.id } })).toBe(0);
     } finally {
       const joined = fixture;
