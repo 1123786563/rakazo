@@ -165,7 +165,7 @@ type Checked = {
   readonly deliveries: readonly CheckedDelivery[];
 };
 
-function deliveryPayloadHash(artifactRef: string, version: string) {
+export function deliveryPayloadHash(artifactRef: string, version: string) {
   return createHash("sha256")
     .update(JSON.stringify(["goal-result", artifactRef, version]))
     .digest("hex");
@@ -180,7 +180,7 @@ export function matchesDeliveryResult(
   const { bodyRef, payloadHash, recipientKey } = delivery;
   if (!bodyRef || !isRecord(request) || request.recipientKey !== recipientKey) return false;
   const { attachment } = request;
-  if (typeof attachment !== "string" || !attachment.startsWith(bodyRef + "@")) return false;
+  if (typeof attachment !== "string" || !attachment.startsWith(`${bodyRef}@`)) return false;
   const version = attachment.slice(bodyRef.length + 1);
   return (
     VERSION.test(version) &&

@@ -2,9 +2,10 @@ import type { GoalView } from "@rakazo/contracts";
 import { deliveryKey } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
 import { readMessageBlocks } from "../threads/message-blocks.js";
+import { deliveryPayloadHash } from "./outbox.js";
 import type { GoalScope } from "./scope.js";
 
-export type GoalActivity = Partial<Pick<GoalView, "upcoming" | "waiting" | "delivery">>;
+export type GoalActivity = Partial<Pick<GoalView, "latestResult" | "waiting" | "delivery">>;
 
 /** Only called after readGoal has checked the member, bot and private thread. */
 export async function readGoalActivity(
@@ -20,12 +21,6 @@ export async function readGoalActivity(
 ): Promise<GoalActivity> {
   const { goalId, threadId } = scope;
   const activity: GoalActivity = {};
-  const next = await tx.goalTimer.findFirst({
-    where: { goalId, state: "armed", source: { enabled: true } },
-    orderBy: [{ dueAt: "asc" }, { timerId: "asc" }],
-    select: { dueAt: true, zone: true },
-  });
-  if (next) activity.upcoming = { at: next.dueAt.toISOString(), timezone: next.zone };
   if (goal.phase === "waiting_input") {
     const action = await tx.goalAction.findFirst({
       where: {
@@ -85,8 +80,38 @@ export async function readGoalActivity(
           ),
         },
       },
-      select: { state: true, channel: true, receiptRef: true },
+      select: {
+        state: true,
+        channel: true,
+        receiptRef: true,
+        bodyRef: true,
+        payloadHash: true,
+        deliveryKey: true,
+        generation: true,
+      },
     });
+    const inbox = rows.find(
+      (r) =>
+        r.channel === "inbox" &&
+        r.deliveryKey === deliveryKey(goalId, version, goal.ownerId, "inbox"),
+    );
+    if (inbox?.bodyRef && inbox.payloadHash === deliveryPayloadHash(inbox.bodyRef, version)) {
+      // A reference alone does not prove that a file still belongs to this result or this chat.
+      const [file] = await tx.$queryRaw<Array<{ id: string; name: string }>>`
+        SELECT f.id, f.name FROM goals g
+        JOIN goal_checkpoints c ON c."goalId" = g.id AND c."stepKey" = ${`result@${version}`}
+          AND c."schemaVersion" = 1 AND c.generation = ${inbox.generation}
+        JOIN goal_batches b ON b."goalId" = g.id AND b."batchId" = c."batchId"
+          AND b.generation = c.generation AND b.state = 'closed'
+        JOIN runs r ON r.id = b."runId" AND r."spaceId" = g."spaceId" AND r."threadId" = g."threadId"
+          AND r."userId" = g."ownerId" AND r."botId" = g."botId" AND r.trigger = 'goal' AND r.status = 'completed'
+        JOIN artifacts f ON f."runId" = r.id AND f."spaceId" = g."spaceId" AND f."botId" = g."botId"
+          AND f."userId" = g."ownerId" AND f."memberUserId" = g."ownerId" AND f."groupId" IS NULL
+          AND c.progress->'artifactRef' = to_jsonb(f.id) AND c.progress->'digest' = to_jsonb(f.hash)
+        WHERE g.id = ${goalId} AND g."resultVersion" = ${goal.resultVersion} AND f.id = ${inbox.bodyRef}
+      `;
+      if (file) activity.latestResult = { version, title: file.name, artifactRef: file.id };
+    }
     const row = rows.find((r) => r.channel === "external") ?? rows[0];
     switch (row?.state) {
       case "confirmed":

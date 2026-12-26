@@ -98,6 +98,50 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     schedule: { zone: "UTC", at: "09:00" },
   });
 
+  it("reads only the active budget on another client even for a matching control revision", async () => {
+    const owner = client(reader, trial);
+    const { id: goalId, revision } = await client(writer, trial).goals.create(createInput());
+    const db = asSystem(writer.prisma);
+    const startsAt = new Date(0);
+    await db.goalBudgetWindow.createMany({
+      data: [
+        { goalId, startsAt: new Date(-10000), endsAt: startsAt, currency: "USD", capMicros: 21n },
+        {
+          goalId,
+          startsAt,
+          endsAt: new Date("2099-01-01T00:00:00Z"),
+          currency: "USD",
+          capMicros: 87350000000000001n,
+          heldMicros: 19n,
+          spentMicros: 97n,
+        },
+      ],
+    });
+    await db.goalReservation.create({
+      data: {
+        goalId,
+        callId: randomUUID(),
+        startsAt,
+        payerRef: "private-payer",
+        priceVersion: "v1",
+        state: "unknown",
+        upperMicros: 19n,
+      },
+    });
+    const budget = {
+      unit: "USD",
+      cap: "87350000000000001",
+      held: "19",
+      spent: "97",
+      unknownCalls: 1,
+    };
+    const view = await owner.goals.get({ goalId, revision });
+    expect(view).toMatchObject({ budget });
+    const page = await owner.goals.list({ limit: 20 });
+    expect(page.items.find((item) => item.id === goalId)?.budget).toEqual(budget);
+    expect(JSON.stringify([view, page])).not.toContain("private-payer");
+  });
+
   it("mounts the trial operations and converges across two authenticated clients", async () => {
     const input = createInput();
     const web = client(writer, trial);

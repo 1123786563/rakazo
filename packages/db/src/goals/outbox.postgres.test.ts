@@ -610,6 +610,29 @@ describePostgres("stageDeliveryIn (PostgreSQL)", () => {
     return { goalId, runId, artifactId, hash, input, finish, storeResult, goalReceipt, batch };
   }
 
+  it("reads the sealed private file only while the stored result matches its checkpoint", async () => {
+    const { goalId, input, storeResult, finish, artifactId } = await prepareFinish("visible");
+    await storeResult();
+    expect(await finish()).toBeTruthy();
+    const { goals } = root.createGoalDb(prisma);
+    const read = (knownRevision?: bigint) =>
+      goals.get({ spaceId: space, userId: u1.userId }, { goalId, knownRevision });
+    const saved = await read();
+    if (saved.unchanged) throw new Error("Expected the current result");
+    expect(saved.snapshot.latestResult).toEqual({
+      version: "1",
+      title: input.blocks[0]!.name,
+      artifactRef: artifactId,
+    });
+    await system.artifact.update({
+      where: { id: artifactId },
+      data: { hash: sha256("different") },
+    });
+    const changed = await read(saved.snapshot.revision);
+    if (changed.unchanged) throw new Error("File validity is independent of the command revision");
+    expect(changed.snapshot.latestResult).toBeUndefined();
+  });
+
   it("seals only this run's final private artifact and rolls back both deliveries with the terminal transaction", async () => {
     const { goalId, runId, artifactId, hash, input, finish, storeResult, goalReceipt } =
       await prepareFinish("finalize");

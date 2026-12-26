@@ -4,13 +4,15 @@ import { IsolationError } from "../database/scope.js";
 import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption } from "../encryption/content-encryption.js";
 import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
+import type { GoalOverview, WithOverview } from "./overview.js";
+import { goalOverviewColumns, overviewOf } from "./overview.js";
 import type { GoalSession } from "./scope.js";
 
 /** The list's filters; "all" is the only one today. */
 export type GoalListFilter = "all";
 
 /** One goal row of a list page: the identity a client renders and echoes back as a revision. */
-export interface GoalListItem {
+export interface GoalListItem extends GoalOverview {
   id: string;
   revision: bigint;
   phase: string;
@@ -158,21 +160,21 @@ export async function listGoals(
   }
 
   const continuation = position
-    ? Prisma.sql`WHERE (ranked."priority" > ${position.priority}
-        OR (ranked."priority" = ${position.priority} AND ranked."instant" < ${position.instant})
-        OR (ranked."priority" = ${position.priority} AND ranked."instant" = ${position.instant} AND ranked."id" > ${position.id}))`
+    ? Prisma.sql`WHERE (g."priority" > ${position.priority}
+        OR (g."priority" = ${position.priority} AND g."instant" < ${position.instant})
+        OR (g."priority" = ${position.priority} AND g."instant" = ${position.instant} AND g."id" > ${position.id}))`
     : Prisma.empty;
 
   // The visibility clause mirrors app_goal_readable so a tenant request and a system context
   // return the same rows: the caller owns the goal, its member instance still exists and its
   // chat anchor still points back at the owner.
-  const rows = await tx.$queryRaw<RankedRow[]>(Prisma.sql`
-    SELECT ranked."id", ranked."revision", ranked."phase", ranked."updatedAt",
-           ranked."priority", ranked."instant", ranked."ownerId", ranked."spaceId",
-           ranked."displayTitleCiphertext"
+  const rows = await tx.$queryRaw<WithOverview<RankedRow>[]>(Prisma.sql`
+    SELECT g."id", g."revision", g."phase", g."updatedAt",
+           g."priority", g."instant", g."ownerId", g."spaceId",
+           g."displayTitleCiphertext", ${goalOverviewColumns}
       FROM (
         SELECT g."id", g."revision", g."phase", g."updatedAt", g."ownerId", g."spaceId",
-               g."displayTitleCiphertext",
+               g."displayTitleCiphertext", g."endsAt", g."grantEpoch",
                CASE g."phase"
                  WHEN 'waiting_input' THEN 0
                  WHEN 'review' THEN 1
@@ -194,9 +196,9 @@ export async function listGoals(
                 AND t."spaceId" = g."spaceId"
                 AND t."memberUserId" = g."ownerId"
                 AND t."memberBotId" = g."botId")
-      ) ranked
+      ) g
       ${continuation}
-     ORDER BY ranked."priority" ASC, ranked."instant" DESC, ranked."id" ASC
+     ORDER BY g."priority" ASC, g."instant" DESC, g."id" ASC
      LIMIT ${limit + 1}
   `);
 
@@ -205,23 +207,22 @@ export async function listGoals(
   const nextCursor = rows.length > limit && last ? encodeCursor(last, session, filter) : null;
   return {
     items: await Promise.all(
-      page.map(
-        async ({ id, revision, phase, updatedAt, spaceId, ownerId, displayTitleCiphertext }) => {
-          let displayTitle: string | null = null;
-          if (displayTitleCiphertext !== null) {
-            if (!encryption) {
-              throw new ContentDecryptionError(
-                "Goal display title cannot be opened without content encryption",
-              );
-            }
-            displayTitle = await openGoalDisplayTitle(
-              { goalId: id, spaceId, ownerId, encryption },
-              displayTitleCiphertext,
+      page.map(async (row) => {
+        const { id, revision, phase, updatedAt, spaceId, ownerId, displayTitleCiphertext } = row;
+        let displayTitle: string | null = null;
+        if (displayTitleCiphertext !== null) {
+          if (!encryption) {
+            throw new ContentDecryptionError(
+              "Goal display title cannot be opened without content encryption",
             );
           }
-          return { id, revision, phase, updatedAt, displayTitle };
-        },
-      ),
+          displayTitle = await openGoalDisplayTitle(
+            { goalId: id, spaceId, ownerId, encryption },
+            displayTitleCiphertext,
+          );
+        }
+        return { id, revision, phase, updatedAt, displayTitle, ...overviewOf(row) };
+      }),
     ),
     nextCursor,
   };

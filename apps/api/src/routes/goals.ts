@@ -34,7 +34,7 @@ function phaseOf(phase: string): GoalView["phase"] {
 
 function goalView(
   row: { id: string; revision: bigint; phase: string; displayTitle?: string | null } & Partial<
-    Pick<GoalView, "waiting" | "delivery" | "upcoming">
+    Pick<GoalView, "waiting" | "delivery" | "upcoming" | "budget" | "latestResult">
   >,
   writable: boolean,
 ): GoalView {
@@ -52,9 +52,9 @@ function goalView(
     lastProgress: null,
     upcoming: row.upcoming ?? null,
     waiting: row.waiting ?? [],
-    latestResult: null,
+    latestResult: row.latestResult ?? null,
     delivery: row.delivery ?? null,
-    budget: { unit: "micros", cap: "0", held: "0", spent: "0", unknownCalls: 0 },
+    budget: row.budget ?? { unit: "micros", cap: "0", held: "0", spent: "0", unknownCalls: 0 },
     allowedCommands,
   };
 }

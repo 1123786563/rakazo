@@ -1,4 +1,4 @@
-import type { Prisma } from "../database/client.js";
+import { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
 import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption, GoalDisplayTitleSpace } from "../encryption/content-encryption.js";
@@ -6,6 +6,8 @@ import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
 import type { GoalActivity } from "./activity.js";
 import { readGoalActivity } from "./activity.js";
 import type { SourceMode } from "./bind.js";
+import type { GoalOverview, WithOverview } from "./overview.js";
+import { goalOverviewColumns, overviewOf } from "./overview.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 
@@ -18,7 +20,7 @@ export interface GoalSourceView {
 }
 
 /** The whitelisted projection of one goal. */
-export interface GoalSnapshot extends GoalActivity {
+export interface GoalSnapshot extends GoalActivity, GoalOverview {
   readonly id: string;
   readonly revision: bigint;
   readonly phase: string;
@@ -44,30 +46,35 @@ export async function readGoal(
 ): Promise<GoalRead> {
   const scope = await requireGoalScope(tx, session, goalId);
 
-  const goal = await tx.goal.findFirst({
-    where: {
-      id: goalId,
-      spaceId: session.spaceId,
-      ownerId: session.userId,
-      membershipId: scope.memberId,
-      threadId: scope.threadId,
-      botId: scope.botId,
-    },
-    select: {
-      id: true,
-      revision: true,
-      phase: true,
-      generation: true,
-      grantEpoch: true,
-      resultVersion: true,
-      spaceId: true,
-      ownerId: true,
-      displayTitleCiphertext: true,
-    },
-  });
+  type GoalRow = WithOverview<{
+    id: string;
+    revision: bigint;
+    phase: string;
+    generation: bigint;
+    grantEpoch: bigint;
+    resultVersion: bigint;
+    spaceId: string;
+    ownerId: string;
+    displayTitleCiphertext: string | null;
+    dynamic: boolean;
+  }>;
+  // Control revisions do not advance on every timer, budget, delivery or batch transition.
+  // An inactive timer/window matters too: the reader may still have the old active one cached.
+  const [goal] = await tx.$queryRaw<GoalRow[]>(Prisma.sql`
+    SELECT g.id, g.revision, g.phase, g.generation, g."grantEpoch", g."resultVersion",
+           g."spaceId", g."ownerId", g."displayTitleCiphertext", ${goalOverviewColumns},
+           (g."resultVersion" > 0 OR g.phase = 'waiting_input'
+            OR EXISTS (SELECT 1 FROM goal_batches WHERE "goalId" = g.id)
+            OR EXISTS (SELECT 1 FROM goal_timers WHERE "goalId" = g.id)
+            OR EXISTS (SELECT 1 FROM goal_budget_windows WHERE "goalId" = g.id)) AS dynamic
+      FROM goals g
+     WHERE g.id = ${goalId} AND g."spaceId" = ${session.spaceId} AND g."ownerId" = ${session.userId}
+       AND g."membershipId" = ${scope.memberId} AND g."threadId" = ${scope.threadId}
+       AND g."botId" = ${scope.botId}
+  `);
   if (!goal) throw new IsolationError();
 
-  if (knownRevision !== undefined && knownRevision === goal.revision) {
+  if (knownRevision !== undefined && knownRevision === goal.revision && !goal.dynamic) {
     return { unchanged: true, revision: goal.revision };
   }
 
@@ -108,6 +115,7 @@ export async function readGoal(
       phase: goal.phase,
       displayTitle,
       sources,
+      ...overviewOf(goal),
       ...(await readGoalActivity(tx, scope, goal)),
     },
   };
