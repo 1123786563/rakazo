@@ -14,7 +14,10 @@
     "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
     "line": 518,
     "evidence": "races",
-    "writes": ["=packages/adapters/src/runs/lifecycle/run-lifecycle.ts"],
+    "writes": [
+      "=packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
+      "+packages/adapters/src/runs/lifecycle/goal-claim.ts"
+    ],
     "test": "packages/adapters/src/runs/lifecycle/goal-claim.postgres.test.ts",
     "deliver": "把 T2 的目标状态、批次代数和 Run 条件写放进现有认领事务，沿用 leaseFence。",
     "good": "八连接并发 claim 同一 Run，一胜、一个当前 fence、一项有效保护。",

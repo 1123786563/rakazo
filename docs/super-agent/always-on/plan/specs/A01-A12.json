@@ -380,7 +380,8 @@
     "writes": [
       "=packages/db/prisma/schema.prisma",
       "=packages/db/src/database/row-security.ts",
-      "+packages/db/prisma/migrations/20270319000000_goal_actions/migration.sql"
+      "+packages/db/prisma/migrations/20270319000000_goal_actions/migration.sql",
+      "=scripts/checks/no-hand-rolled-leases.test.mjs"
     ],
     "test": "packages/db/src/goals/schema-action.postgres.test.ts",
     "deliver": "增加 GoalAction，唯一动作号和效果映射。待答态必须关联真实卡、输入版本集合、授权代数及截止。冻结的输入和预览由受控引用承载。",
