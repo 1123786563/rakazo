@@ -9,10 +9,12 @@ CREATE TABLE "goal_private_drafts" (
 );
 
 ALTER TABLE "goal_private_drafts" ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "goal_private_drafts_system_read" ON "goal_private_drafts" FOR SELECT
+CREATE POLICY "goal_private_drafts_system" ON "goal_private_drafts"
     USING ((SELECT app_rls_bypass()));
-CREATE POLICY "goal_private_drafts_system_insert" ON "goal_private_drafts" FOR INSERT
-    WITH CHECK ((SELECT app_rls_bypass()));
+CREATE POLICY "goal_private_drafts_no_update" ON "goal_private_drafts" AS RESTRICTIVE FOR UPDATE
+    USING (false);
+CREATE POLICY "goal_private_drafts_no_delete" ON "goal_private_drafts" AS RESTRICTIVE FOR DELETE
+    USING (false);
 
 DO $$
 BEGIN

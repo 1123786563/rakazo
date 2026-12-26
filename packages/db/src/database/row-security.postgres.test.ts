@@ -1288,7 +1288,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
       const row = rows.find((r) => r.t === t);
       expect(row?.enabled, `${t} RLS`).toBe(true);
       if (t === "goal_private_drafts") {
-        expect(row?.policies).toEqual(["goal_private_drafts_system_read/SELECT/PERMISSIVE"]);
+        expect(row?.policies).toEqual(["goal_private_drafts_system/ALL/PERMISSIVE"]);
         continue;
       }
       const expected =
@@ -1445,6 +1445,15 @@ describePostgres("row-level security (PostgreSQL)", () => {
             state: "pending",
           },
         });
+        await tx.goalPrivateDraft.create({
+          data: {
+            goalId,
+            ref: `goal-draft:${goalId}`,
+            stepKey: "step",
+            grantEpoch: 1n,
+            contentCiphertext: "fixture-ciphertext",
+          },
+        });
         await tx.goalJournal.create({ data: journal });
         return (await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`)[0]!.pid;
       }),
@@ -1486,7 +1495,7 @@ describePostgres("row-level security (PostgreSQL)", () => {
               [goalId],
             );
             expect(result.rows, `${t} actor=${actor} role=${login.role}`).toEqual(
-              actor === "owner" ? [{ id: goalId }] : [],
+              actor === "owner" && t !== "goal_private_drafts" ? [{ id: goalId }] : [],
             );
           }
         } finally {

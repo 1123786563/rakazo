@@ -263,8 +263,9 @@ describePostgres("private draft schema (PostgreSQL)", () => {
       ORDER BY policyname
     `);
     expect(rows).toEqual([
-      { policyname: "goal_private_drafts_system_insert", cmd: "INSERT" },
-      { policyname: "goal_private_drafts_system_read", cmd: "SELECT" },
+      { policyname: "goal_private_drafts_no_delete", cmd: "DELETE" },
+      { policyname: "goal_private_drafts_no_update", cmd: "UPDATE" },
+      { policyname: "goal_private_drafts_system", cmd: "ALL" },
     ]);
   });
 });
