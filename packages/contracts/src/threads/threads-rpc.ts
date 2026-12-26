@@ -73,6 +73,15 @@ const ANSWERS_OR_DISMISSES = "Send either an answer or a dismissal";
 
 const externalConversationTarget = z.object({ externalConversationId: Id });
 const cartTarget = chatTarget.safeExtend({ expectedThreadId: Id });
+/** What a client asks for when it subscribes. Goals must be asked for in `capabilities`. */
+const subscribeInput = z
+  .object({
+    desktopAlerts: z.literal(true).optional(),
+    capabilities: z
+      .object({ version: z.number().int().nonnegative(), goals: z.boolean().optional() })
+      .optional(),
+  })
+  .optional();
 
 export const threadsRpc = {
   threads: {
@@ -318,9 +327,11 @@ export const threadsRpc = {
      * says `spaces.list` may have changed, `computerUpdates` that `computer.updates` may have,
      * `runs` that `runs.list` and `routines.history` may have, `routines` that `routines.list`
      * may have, and `organizations` that `organizations.list` and `organizations.members.list`
-     * may have; each is sent once when the stream opens.
+     * may have; each is sent once when the stream opens. `goals` says the signed-in member's own
+     * goals may have changed; only a client that asked for it in `capabilities` receives it, and
+     * it names no goal.
      */
-    subscribe: oc.input(z.object({ desktopAlerts: z.literal(true).optional() }).optional()).output(
+    subscribe: oc.input(subscribeInput).output(
       eventIterator(
         z.object({
           type: z.enum([
@@ -329,6 +340,7 @@ export const threadsRpc = {
             ...SpaceChangeKind.options,
             "organizations",
             "heartbeat",
+            "goals",
           ]),
           /** On a roster signal: the member's own state may have changed, not just shared data. */
           own: z.boolean().optional(),
