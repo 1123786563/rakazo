@@ -424,7 +424,6 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     const due: Array<[string, SceneOptions]> = [
       ["running", { run: WORKING }],
       ["leased", { run: { ...WORKING, status: "leased" } }],
-      ["leased-without-expiry", { run: { ...WORKING, status: "leased", leaseExpiresAt: null } }],
       ["queued", {}],
       ["lease-ends-now", { run: { ...WORKING, leaseExpiresAt: DUE } }],
       ["wake-due-now", { run: { wakeAt: DUE } }],
@@ -494,6 +493,23 @@ describePostgres("goal attempt recovery (PostgreSQL)", () => {
     expect(await recoverAt(runId, "2", new Date(leaseExpiresAt.getTime() - 60_000))).toBe("rearm");
     expect(await rowsByKey(current.key)).toEqual([rearmedRow(runId, "2", leaseExpiresAt)]);
     expect(await stored(goalId, runId)).toEqual(taken);
+  });
+
+  it("clears the key of a leased run without a lease expiry, which the claim flow never takes", async () => {
+    for (const status of ["leased", "running"]) {
+      const current = await prepared(`no-expiry-${status}`, {
+        run: { ...WORKING, status, leaseExpiresAt: null },
+      });
+      expect(await recoverAt(current.runId, "2", DUE), status).toBe("obsolete");
+      await expectCleared(current, status);
+
+      const run = await readback.run.findUniqueOrThrow({ where: { id: current.runId } });
+      const deps = { prisma: system, jobs: publisher } as unknown as ExecutorDeps;
+      vi.setSystemTime(DUE);
+      const lease = await claimRun(deps, run, "taker").finally(() => vi.useRealTimers());
+      expect(lease, status).toBeUndefined();
+      expect(await stored(current.goalId, current.runId), status).toEqual(current.before);
+    }
   });
 
   it("never claims waiting work: a future deadline or lease is protected, a person's wait clears the key", async () => {

@@ -97,9 +97,9 @@ async function decideAttempt(
   }
 
   if (run.status === "leased" || run.status === "running") {
-    if (leaseUntil !== null && leaseUntil > now) {
-      return { outcome: "rearm", until: new Date(leaseUntil) };
-    }
+    // The claim flow takes only a run whose lease expiry has passed, so a lease without one has no taker.
+    if (leaseUntil === null) return obsolete;
+    if (leaseUntil > now) return { outcome: "rearm", until: new Date(leaseUntil) };
     return mayAttempt(goal.phase) ? { outcome: "claim" } : obsolete;
   }
 
@@ -111,7 +111,8 @@ async function decideAttempt(
  * re-reads the attempt's goal, batch and run at `dbNow` in one transaction and decides what the
  * job leaves for that stage, work id and generation: `rearm` registers the next protection for
  * the same key, `claim` leaves the due work for the caller's takeover without touching the key,
- * and `obsolete` clears exactly this job's key. A waiting goal is never handed over to claim.
+ * and `obsolete` clears exactly this job's key. A waiting goal, and a lease without an expiry
+ * that the claim flow cannot take, are never handed over to claim.
  */
 export function createGoalRecovery(deps: GoalRecoveryDeps): {
   recover(
