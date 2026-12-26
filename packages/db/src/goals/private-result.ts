@@ -5,7 +5,7 @@ import type { CheckpointBatch, StepReceipt } from "./checkpoint.js";
 import { CheckpointLeaseLostError, checkpointIn } from "./checkpoint.js";
 import { lockGoalForWork } from "./open-batch.js";
 
-type ResultClaim = CheckpointBatch & {
+export type ResultClaim = CheckpointBatch & {
   runId: string;
   attemptId: string;
   fence: number;
@@ -19,26 +19,22 @@ type PrivateDraft = {
   contentHash: string;
 };
 
-/**
- * Binds a materialized private result in the caller's transaction. The trusted executor
- * resolves the read policy and passes the grant epoch it authorized.
- */
-export async function persistPrivateGoalResultIn(
+type ResultOwner = { spaceId: string; ownerId: string; botId: string; membershipId: string };
+
+export async function withPrivateResultAttempt<T>(
   tx: Prisma.TransactionClient,
   claim: ResultClaim,
-  expectedVersion: bigint,
-  draft: PrivateDraft,
-): Promise<{ receipt: StepReceipt; version: bigint }> {
+  write: (goal: ResultOwner) => Promise<T>,
+): Promise<T> {
   const { goalId, batchId, holder, fence, runId, attemptId, generation, grantEpoch } = claim;
-  const { artifactId, contentHash, stepKey, digest } = draft;
   const actor = currentDbContext();
   if (!actor) throw new IsolationError();
-  return runAsSystemInTransaction(tx, "persist a private goal result", async () => {
+  return runAsSystemInTransaction(tx, "lock a private goal result attempt", async () => {
     const threadId = await lockGoalForWork(tx, goalId);
     if (!threadId) throw new IsolationError();
 
-    const [goal] = await tx.$queryRaw<{ spaceId: string; ownerId: string; botId: string }[]>`
-      SELECT "spaceId", "ownerId", "botId" FROM goals
+    const [goal] = await tx.$queryRaw<ResultOwner[]>`
+      SELECT "spaceId", "ownerId", "botId", "membershipId" FROM goals
       WHERE id = ${goalId} AND "threadId" = ${threadId} AND generation = ${generation}
         AND "grantEpoch" = ${grantEpoch} AND phase = 'running'
       FOR UPDATE
@@ -73,6 +69,32 @@ export async function persistPrivateGoalResultIn(
     `;
     if (!attempt) throw new CheckpointLeaseLostError();
 
+    return write(goal);
+  });
+}
+
+export async function assertPrivateResultDeadline(tx: Prisma.TransactionClient, goalId: string) {
+  // The deadline can expire while any of the rows above is locked by another transaction.
+  const [timing] = await tx.$queryRaw<{ active: boolean }[]>`
+    SELECT "endsAt" IS NULL OR "endsAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS active
+    FROM goals WHERE id = ${goalId}
+  `;
+  if (!timing?.active) throw new IsolationError();
+}
+
+/**
+ * Binds a materialized private result in the caller's transaction. The trusted executor
+ * resolves the read policy and passes the grant epoch it authorized.
+ */
+export async function persistPrivateGoalResultIn(
+  tx: Prisma.TransactionClient,
+  claim: ResultClaim,
+  expectedVersion: bigint,
+  draft: PrivateDraft,
+): Promise<{ receipt: StepReceipt; version: bigint }> {
+  const { goalId, batchId, holder, fence, runId } = claim;
+  const { artifactId, contentHash, stepKey, digest } = draft;
+  return withPrivateResultAttempt(tx, claim, async (goal) => {
     const saved = await tx.goalCheckpoint.findUnique({
       where: { goalId_stepKey: { goalId, stepKey } },
       select: { batch: { select: { runId: true } } },
@@ -87,12 +109,7 @@ export async function persistPrivateGoalResultIn(
     `;
     if (!artifact) throw new IsolationError();
 
-    // The deadline can expire while any of the rows above is locked by another transaction.
-    const [timing] = await tx.$queryRaw<{ active: boolean }[]>`
-      SELECT "endsAt" IS NULL OR "endsAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS active
-      FROM goals WHERE id = ${goalId}
-    `;
-    if (!timing?.active) throw new IsolationError();
+    await assertPrivateResultDeadline(tx, goalId);
 
     const receipt = { stepKey, artifactRef: `artifact:${artifact.id}`, digest };
     const version = await checkpointIn(
