@@ -59,7 +59,7 @@ import {
 } from "../secrets/bot-secrets.js";
 import { recordVaultItemUse } from "../secrets/vault/vault-activity.js";
 import type { SafeWebFetchOptions } from "../web/web-ssrf.js";
-import { judgeRoutineWatch } from "./goal-watch.js";
+import { isGoalWatch, judgeRoutineWatch, withWatchBinding } from "./goal-watch.js";
 import { endWatchPastItsEnd } from "./routine-end.js";
 import { computerWatchProfile, observeHttpReading, readHttp } from "./routine-http-watch.js";
 import type { RoutineMcpEventBatch, RoutineMcpEvents } from "./routine-mcp-watch.js";
@@ -241,7 +241,8 @@ export async function checkRoutineWatch(
       await checkRestockPage(deps.http, watch, routine.id),
       now,
     );
-  const { outcome, reading } = await judgeRoutineWatch(routine.watchState, now, filter, () =>
+  const baseline = withWatchBinding(routine.watchState, watchBinding(routine));
+  const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
       ? readHttp(deps, watch, routine.id)
       : watch.kind === "tool"
@@ -891,7 +892,8 @@ export async function tickRoutineWatch(
     data: { nextRunAt, watchState: outcome.state },
   });
   if (claimed.count !== 1) return { run: false };
-  if (watch.loud) {
+  await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+  if (watch.loud && !(await isGoalWatch(deps.prisma, routine.id))) {
     await postRoutineWatchMessage(deps, {
       spaceId: routine.spaceId,
       ...target,
@@ -902,7 +904,6 @@ export async function tickRoutineWatch(
           : `${routine.name} routine: no changes`,
     });
   }
-  await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
   return { run: false };
 }
 
