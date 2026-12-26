@@ -31,6 +31,22 @@ const shown: ApprovalPreview = {
 const digestOf = (changes: Record<string, unknown> = {}) =>
   buildApprovalPreview(frozen(changes)).previewDigest;
 
+function deepRequest(depth: number, changes: Record<string, unknown> = {}) {
+  let deep: unknown = { ok: true };
+  for (let level = 0; level < depth; level += 1) deep = [deep];
+  return { ...frozen(changes), args: { deep } };
+}
+
+function* requestNodes(root: object) {
+  const pending = [root];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    yield node;
+    for (const nested of Object.values(node)) {
+      if (typeof nested === "object" && nested !== null) pending.push(nested);
+    }
+  }
+}
+
 describe("buildApprovalPreview", () => {
   it("shows the group it reaches, the artifact revision, the price with its unit, the deadline and whether it can be undone", () => {
     const { preview } = buildApprovalPreview(frozen());
@@ -577,23 +593,57 @@ describe("buildApprovalPreview", () => {
     expect(Object.isFrozen(leaf)).toBe(false);
   });
 
-  it("freezes verified deep data and preserves its digest on readback", () => {
-    let deep: unknown = { ok: true };
-    for (let depth = 0; depth < 1200; depth += 1) deep = [deep];
-    const input = frozen({ args: { deep } });
-    const { request, preview, previewDigest } = buildApprovalPreview(input);
-    const again = buildApprovalPreview(request as FrozenApprovalRequest);
-
-    expect(JSON.stringify(request)).toBe(JSON.stringify(input));
-    expect(preview).toEqual(shown);
-    expect(again.previewDigest).toBe(previewDigest);
-    expect(Object.isFrozen(request)).toBe(true);
-    let value = (request.args as { deep: unknown }).deep;
-    while (Array.isArray(value)) {
-      expect(Object.isFrozen(value)).toBe(true);
-      [value] = value;
+  it("rejects a request at the frozen JSON depth boundary without freezing its input", () => {
+    let boundary: number | undefined;
+    for (let depth = 1; depth <= 10000; depth += 1) {
+      const snapshot = JSON.parse(JSON.stringify(deepRequest(depth))) as object;
+      for (const node of requestNodes(snapshot)) Object.freeze(node);
+      try {
+        JSON.stringify(snapshot);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        boundary = depth;
+        break;
+      }
     }
-    expect(Object.isFrozen(value)).toBe(true);
+    if (boundary === undefined) throw new Error("No frozen JSON depth boundary found");
+
+    const input = deepRequest(boundary);
+    expect(() => buildApprovalPreview(input), `frozen JSON boundary: ${boundary}`).toThrow(
+      new TypeError("An approval preview needs a frozen request of plain data"),
+    );
+    for (const node of requestNodes(input)) expect(Object.isFrozen(node)).toBe(false);
+  });
+
+  it.each([
+    ["deep invalid currency", 1200, { currency: "usd" }, "a currency code"],
+    [
+      "deep invalid deadline",
+      1200,
+      { expiresAt: "2026-02-30T12:00:00Z" },
+      "a deadline that exists",
+    ],
+    ["shallow invalid currency", 0, { currency: "usd" }, "a currency code"],
+  ] as const)("leaves the input unfrozen after %s", (_name, depth, changes, reason) => {
+    const input = deepRequest(depth, changes);
+    expect(() => buildApprovalPreview(input)).toThrow(
+      new TypeError(`An approval preview needs ${reason}`),
+    );
+    for (const node of requestNodes(input)) expect(Object.isFrozen(node)).toBe(false);
+  });
+
+  it("freezes verified deep data and preserves its digest on readback", () => {
+    const input = deepRequest(1200);
+    const { request, preview, previewDigest } = buildApprovalPreview(input);
+    const stored = JSON.stringify(request);
+    const readback = JSON.parse(stored) as FrozenApprovalRequest;
+
+    expect(stored).toBe(JSON.stringify(input));
+    expect(preview).toEqual(shown);
+    expect(`ap1:${goalActionRequestDigest(request)}`).toBe(previewDigest);
+    expect(`ap1:${goalActionRequestDigest(readback)}`).toBe(previewDigest);
+    expect(buildApprovalPreview(readback).previewDigest).toBe(previewDigest);
+    for (const node of requestNodes(request)) expect(Object.isFrozen(node)).toBe(true);
   });
 
   it("returns a frozen plain-data request that reads back to the same preview and digest", () => {

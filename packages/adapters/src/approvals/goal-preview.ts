@@ -106,11 +106,17 @@ function impactOf(
 }
 
 /** Freezes `value` and everything nested in it, shared references included, once each. */
-function freezeDeep(value: unknown, seen: WeakSet<object> = new WeakSet()): void {
-  if (typeof value !== "object" || value === null || seen.has(value)) return;
-  seen.add(value);
-  for (const nested of Object.values(value)) freezeDeep(nested, seen);
-  Object.freeze(value);
+function freezeDeep(value: object): void {
+  const pending = [value];
+  const seen = new Set<object>();
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (seen.has(node)) continue;
+    seen.add(node);
+    for (const nested of Object.values(node)) {
+      if (typeof nested === "object" && nested !== null) pending.push(nested);
+    }
+  }
+  for (const node of seen) Object.freeze(node);
 }
 
 const NOT_PLAIN = "An approval preview needs a frozen request of plain data";
@@ -223,12 +229,10 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
 }
 
 /**
- * Projects the fields a person checks from a frozen request, all from one re-materialized
- * plain-data snapshot. The request is read once, rebuilt as JSON values in fresh objects and
- * frozen; the preview, its digest and the request this returns — the value D14 stores, checks
- * and sends — come from that snapshot alone, so they can never disagree and the caller's
- * object is never read again. State a built-in keeps out of its own plain properties stays out
- * of the snapshot: changing it after this returns changes neither the request nor its digest.
+ * Projects the fields a person checks from a fresh plain-data snapshot. The preview, digest
+ * and request D14 stores, checks and sends all come from that snapshot. The caller's input
+ * is frozen only after validation and proof that the frozen snapshot survives a JSON
+ * round trip with the same digest.
  *
  * The digest is the one D14 records for the whole frozen request, after the preview tag, so
  * an approval of this preview covers exactly that request: any change to it needs a new
@@ -250,9 +254,6 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
     if (error instanceof TypeError && error.message === NOT_PLAIN) throw error;
     throw new TypeError(NOT_PLAIN);
   }
-  freezeDeep(input);
-  freezeDeep(snapshot);
-  const requestDigest = goalActionRequestDigest(snapshot);
   const destination = object(snapshot.destination, "a destination");
   const { reversible } = snapshot;
   if (typeof reversible !== "boolean") {
@@ -273,6 +274,17 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
     expiresAt: deadlineOf(snapshot.expiresAt),
     reversible,
   });
+  let requestDigest: string;
+  try {
+    freezeDeep(snapshot);
+    const stored = JSON.stringify(snapshot);
+    const again = JSON.parse(stored) as Record<string, unknown>;
+    requestDigest = goalActionRequestDigest(snapshot);
+    if (requestDigest !== goalActionRequestDigest(again)) throw new TypeError(NOT_PLAIN);
+  } catch {
+    throw new TypeError(NOT_PLAIN);
+  }
   const previewDigest = `${PREVIEW_TAG}:${requestDigest}`;
+  freezeDeep(input);
   return Object.freeze({ request: snapshot, preview, previewDigest });
 }
