@@ -247,13 +247,13 @@ const storedDocuments: MemoryPromptDocument[] = revisions.map((row) => ({
 const decoys: GoalMemoryRevision[] = ["A3", "A2", "A1", "A0"].map((size, index) => ({
   doc: `paper-decoy-${index + 1}`,
   revision: 1,
-  writtenAt: day(100),
+  writtenAt: day(170),
   content: `打印纸张改用 ${size}，纸张规格 ${size}。`,
   member: "m1",
   goal: "g1",
   scope: "member",
   status: "expired",
-  expiresAt: day(120),
+  expiresAt: day(175),
 }));
 const noisyDocuments: MemoryPromptDocument[] = [...revisions, ...decoys].map((row) => ({
   scope: "member",
