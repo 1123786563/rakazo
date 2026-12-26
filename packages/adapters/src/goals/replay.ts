@@ -171,6 +171,8 @@ export function createReplay(
         throw new TypeError("A target of a source page is bound to the page's source");
       }
       if (verified.events.length > MAX_PAGE_RECEIPTS) throw new PageTooLargeError();
+      // Every event of the page shares one stream mode, checked above.
+      const pageMode = (verified.events[0] as PageEvent).stream.mode;
 
       return runAsSystemInTransaction<CatchUpResult>(tx, "catch up a goal source", async () => {
         // The goal row is the target lock; the source row comes after it, the order of receiveIn.
@@ -207,7 +209,10 @@ export function createReplay(
         if (
           !source.enabled ||
           source.mode === "append" ||
-          (source.replayUntil !== null && !source.replayable)
+          (source.replayUntil !== null && !source.replayable) ||
+          // A page of another stream mode than the source's is the stale-page case again: the
+          // source cannot take it in, so only the gap is reported and the page is never opened.
+          source.mode !== pageMode
         ) {
           return { code: "gap", from: confirmed + 1n, to: want };
         }

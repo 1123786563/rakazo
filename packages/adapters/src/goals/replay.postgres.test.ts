@@ -845,6 +845,33 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
       expect(await queueSize()).toBe(before);
     });
 
+    it("reports a gap for a page of another stream mode and never opens its body", async () => {
+      const goal = await target("mode-g1");
+      const key = keyOf(goal);
+      let referenceReads = 0;
+      const page = pageOf("p1", {
+        ...eventOf("9", "snapshot"),
+        get payloadRef() {
+          referenceReads++;
+          return "sha256:snapshot-only";
+        },
+      });
+      const before = await queueSize();
+
+      // The source is bound as delta and the page is a well-formed snapshot page: the source
+      // cannot prove that range from it, so the gap is reported and the page is not opened.
+      expect(await catchUp(replayAt(), goal.binding, "8", "9", page)).toEqual({
+        code: "gap",
+        from: 9n,
+        to: 9n,
+      });
+      expect(referenceReads).toBe(0);
+      expect(await inboxOf(goal.goalId)).toEqual([]);
+      expect(await cursorOf(goal.goalId)).toBe(8n);
+      expect(await jobsByKey(key)).toEqual([]);
+      expect(await queueSize()).toBe(before);
+    });
+
     it("keeps an expired UTC replay window closed in a non-UTC transaction", async () => {
       const goal = await target("window-zone");
       const key = keyOf(goal);
