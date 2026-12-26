@@ -82,3 +82,48 @@ test("E19 live claims include the read-position draft's modules while preserving
     );
   }
 });
+
+test("goal tool approval orders the gate, T4, and model assembly without rewriting either published card", () => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const gate = extensions.find(
+    ({ test }) =>
+      test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts",
+  );
+  assert(gate);
+  const published = extend(base, extensions);
+  const withoutGate = livePlan(
+    extend(
+      base,
+      extensions.filter((spec) => spec !== gate),
+    ),
+  );
+  const live = livePlan(published);
+  assert.deepEqual(live.map.get(gate.id).deps, ["D17", "D15"]);
+  for (const [id, dependency] of [
+    ["C24", gate.id],
+    ["D32", "C24"],
+  ]) {
+    const original = published.map.get(id);
+    const current = live.map.get(id);
+    assert.deepEqual(withoutGate.map.get(id).deps, original.deps);
+    assert.deepEqual(current.deps, [...original.deps, dependency]);
+    assert.equal(hash(current.text), hash(original.text));
+    assert.deepEqual(current.files, original.files);
+    assert.deepEqual(preparation(live, current), preparation(published, original));
+  }
+  assert(live.ancestors.get("D32").has(gate.id));
+  assert(live.ancestors.get("C24").has("D17"));
+  assert.throws(
+    () =>
+      livePlan(
+        extend(
+          base,
+          extensions.map((spec) =>
+            spec === gate ? { ...spec, deps: [...spec.deps, "D32"] } : spec,
+          ),
+        ),
+      ),
+    /循环依赖/,
+  );
+});

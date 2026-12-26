@@ -402,6 +402,7 @@ const consumers = new Map([
 // These dependencies connect full implementations. A reviewed module still
 // uses the original, narrower inputs until its integration pass.
 const integrationInputs = new Map([
+  ["packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts", ["C24"]],
   ["packages/adapters/src/runs/lifecycle/goal-claim-clock.postgres.test.ts", ["C17"]],
   ["packages/db/src/goals/signal.postgres.test.ts", ["C28"]],
   ["packages/db/src/goals/display-title-storage.postgres.test.ts", ["A25"]],
@@ -423,6 +424,11 @@ export function livePlan(plan) {
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
+    if (
+      extra.test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts"
+    ) {
+      integration.set("D32", ["C24"]);
+    }
     for (const key of integrationInputs.get(extra.test) ?? []) {
       const inputs = integration.get(key) ?? [];
       inputs.push(extra.id);
