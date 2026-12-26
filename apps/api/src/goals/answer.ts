@@ -1,30 +1,47 @@
+import type { GoalAnswerCommand, GoalAnswerDeps, GoalAnswerOutcome } from "@rakazo/adapters";
+import { submitGoalAnswer, wakeRun } from "@rakazo/adapters";
 import { ClientError } from "@rakazo/core";
-// Temporary C28 types. Once C28 lands, import submitGoalAnswer and the needed types by name
-// from @rakazo/adapters and bind its deps at the composition root.
-export type GoalAnswerSession = { userId: string; spaceId: string };
+import type { PrismaClient } from "@rakazo/db";
+import {
+  contentEncryptionOf,
+  runAsTenant,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  withTransactionRetry,
+} from "@rakazo/db";
+import { publishGoalChangeIn } from "@rakazo/db/goal-read-position";
 
-export type GoalAnswerCommand = {
-  goalId: string;
-  commandId: string;
-  runId: string;
-  messageId: string;
-  actionId: string;
-  approvalVersion: string;
-  previewDigest: string;
-  decision: "approve" | "deny";
-};
-
-export type GoalAnswerReceipt = Pick<
-  GoalAnswerCommand,
-  "goalId" | "commandId" | "runId" | "messageId" | "actionId" | "decision"
-> & { revision: string };
-
-export type GoalAnswerOutcome = { receipt: GoalAnswerReceipt };
+type GoalAnswerSession = Readonly<{ userId: string; spaceId: string }>;
 
 export type GoalAnswerSubmit = (
   session: GoalAnswerSession,
   command: GoalAnswerCommand,
 ) => Promise<GoalAnswerOutcome>;
+
+/** The composition root uses this service to bind deps.goalAnswer. */
+export function createGoalAnswerService({
+  prisma,
+  jobs,
+}: {
+  prisma: PrismaClient;
+  jobs: GoalAnswerDeps["jobs"] & Parameters<typeof wakeRun>[0];
+}): GoalAnswerSubmit {
+  const deps: GoalAnswerDeps = {
+    jobs,
+    async prepareContentKeys(spaceId) {
+      await contentEncryptionOf(prisma)?.ring.all(spaceId);
+    },
+    transaction: (session, work) =>
+      runAsTenant(session, () => prisma.$transaction(work, THREAD_LOCK_TRANSACTION_OPTIONS)),
+    publishPersonalChange: (session, membership) =>
+      runAsTenant(session, () =>
+        withTransactionRetry(() =>
+          prisma.$transaction((tx) => publishGoalChangeIn(tx, membership)),
+        ),
+      ),
+    startAttempt: ({ runId }) => wakeRun(jobs, runId),
+  };
+  return (session, command) => submitGoalAnswer(deps, session, command);
+}
 
 export function createGoalAnswer({ submit }: { submit: GoalAnswerSubmit }) {
   return async function answer(caller: GoalAnswerSession, input: GoalAnswerCommand) {
