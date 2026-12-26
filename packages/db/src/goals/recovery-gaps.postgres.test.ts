@@ -171,6 +171,156 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
     }
   });
 
+  const health = () => runAsSystem(reason, () => find(at, 1, 300));
+
+  const effect = async (
+    scene: Awaited<ReturnType<typeof fixture>>,
+    status: "intended" | "denied" | "uncertain",
+    updatedAt = at,
+    result?: Prisma.InputJsonValue,
+  ) => {
+    const id = randomUUID();
+    return system.externalEffect.create({
+      data: {
+        id,
+        runId: scene.runId,
+        spaceId: scene.spaceId,
+        kind: "send",
+        idempotencyKey: id,
+        status,
+        request: {},
+        createdAt: updatedAt,
+        updatedAt,
+        result,
+      },
+    });
+  };
+
+  it("distinguishes no observations from an entirely protected sample", async () => {
+    const empty = { missing: 0, unknown: 0, healthy: 0, waitingInput: 0, rejected: 0 };
+    expect(await health()).toEqual({ count: 0, refs: [], health: empty });
+    const ready = await fixture();
+    await backup(ready.runId);
+    await fixture({ run: { ...expired, leaseExpiresAt: later } });
+    await fixture({ run: { wakeAt: later } });
+    expect(await health()).toEqual({
+      count: 0,
+      refs: [],
+      health: { ...empty, healthy: 2 },
+    });
+  });
+
+  it("uses one anchored batch per bucket, without changing truncated repair results", async () => {
+    const missing = await fixture();
+    await fixture();
+    const uncertain = await fixture();
+    await effect(uncertain, "uncertain");
+    await effect(uncertain, "denied");
+    const denied = await fixture();
+    await effect(denied, "denied");
+    const covered = await fixture();
+    await backup(covered.runId);
+    await effect(covered, "denied", new Date(at.getTime() - 301_000));
+    const timedOut = await fixture();
+    await backup(timedOut.runId);
+    await effect(timedOut, "denied", at, { expired: true });
+
+    const waiting = await fixture({ goal: { phase: "running" }, run: { status: "waiting_input" } });
+    const pending = await effect(waiting, "intended");
+    const card = await system.message.create({
+      data: {
+        threadId: waiting.threadId,
+        runId: waiting.runId,
+        botId: waiting.botId,
+        seq: 1,
+        role: "bot",
+        blocks: [
+          { kind: "ask", text: "Approve?", status: "pending", approvalEffectId: pending.id },
+        ],
+      },
+    });
+    const requestHash = "a".repeat(64);
+    const intentRef = `ap1:${requestHash}`;
+    const actionId = "approve";
+    await system.goalAction.create({
+      data: {
+        goalId: waiting.id,
+        batchId: waiting.id,
+        actionId,
+        effectId: pending.id,
+        requestHash,
+        intentRef,
+        grantEpoch: 1n,
+        connectionVersion: 1n,
+        expiresAt: later,
+        waitMessageId: card.id,
+        state: "pending",
+      },
+    });
+    await system.goalCheckpoint.create({
+      data: {
+        goalId: waiting.id,
+        batchId: waiting.id,
+        generation: 4n,
+        version: 1n,
+        stepKey: `wait:${actionId}`,
+        progress: { artifactRef: card.id, digest: intentRef },
+      },
+    });
+    await system.goal.update({ where: { id: waiting.id }, data: { checkpointVersion: 1n } });
+    const key = await backup(waiting.runId);
+    await fixture({ goal: { phase: "waiting_input" }, run: { status: "waiting_input" } });
+
+    const before = await snapshot();
+    const result = await health();
+    expect(result).toEqual({
+      ...(await report(at, 1)),
+      health: { missing: 2, unknown: 1, healthy: 2, waitingInput: 1, rejected: 1 },
+    });
+    expect(result.count).toBe(4);
+    expect(result.refs).toHaveLength(1);
+    expect(await snapshot()).toEqual(before);
+    expect(await report(at, 100)).toMatchObject({
+      refs: expect.arrayContaining([expect.objectContaining({ goal: missing.id })]),
+    });
+
+    const payload = (generation: string) =>
+      JSON.stringify(
+        wrapJobPayload(goalJobKey({ stage: "attempt", workId: waiting.runId, generation }).payload),
+      );
+    const updatePayload = (generation: string) =>
+      admin.pool.query(
+        "UPDATE graphile_worker._private_jobs SET payload = $1::json WHERE key = $2",
+        [payload(generation), key],
+      );
+    await updatePayload("3");
+    expect((await health()).health).toMatchObject({ waitingInput: 0, missing: 2 });
+    await updatePayload("4");
+
+    await system.$queryRaw`SELECT id FROM graphile_worker.add_job('approval.expire',
+      ${payload("4")}::json,
+      run_at => ${later.toISOString()}::timestamptz, job_key => ${key})`;
+    expect((await health()).health).toMatchObject({ waitingInput: 0, missing: 2 });
+    await backup(waiting.runId);
+    expect((await health()).health).toMatchObject({ waitingInput: 1, missing: 2 });
+
+    await admin.pool.query("UPDATE graphile_worker._private_jobs SET run_at = $1 WHERE key = $2", [
+      earlier,
+      key,
+    ]);
+    expect((await health()).health).toMatchObject({ waitingInput: 0, missing: 2 });
+    await backup(waiting.runId);
+    await system.message.update({
+      where: { id: card.id },
+      data: {
+        blocks: [
+          { kind: "ask", text: "Approve?", status: "answered", approvalEffectId: pending.id },
+        ],
+      },
+    });
+    expect((await health()).health).toMatchObject({ waitingInput: 0, missing: 2 });
+  });
+
   it("reports only the uncovered runnable goal and observes only committed current-generation jobs", async () => {
     const leased = await fixture({
       goal: { phase: "running" },
@@ -210,6 +360,7 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
     ).rejects.toThrow("rollback");
     expect(await snapshot()).toEqual(before);
     await check(missing);
+    expect((await health()).health).toMatchObject({ missing: 1 });
     await backup(gap.runId);
     await check({ count: 0, refs: [] });
   });
@@ -327,6 +478,14 @@ describePostgres("findRecoveryGaps (PostgreSQL)", () => {
       await expect(report(at, limit)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     }
     await expect(report(new Date(NaN))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(runAsTenant(row, () => find(at, 1, 300))).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    for (const window of [0, 86_401, 1.5, NaN]) {
+      await expect(runAsSystem(reason, () => find(at, 1, window))).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+    }
     expect(await snapshot()).toEqual(before);
   });
 
