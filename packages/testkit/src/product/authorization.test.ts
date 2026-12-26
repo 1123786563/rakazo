@@ -449,6 +449,40 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ],
       ["devices/claim", { deviceToken: "missing-device" }],
       ["devices/result", { deviceToken: "missing-device", invocationId: "missing", result: {} }],
+      ["goals/get", { goalId: "00000000-0000-4000-8000-000000000001" }],
+      ["goals/list", { limit: 10 }],
+      ["goals/history", { goalId: "00000000-0000-4000-8000-000000000001", limit: 10 }],
+      [
+        "goals/create",
+        {
+          commandId: "00000000-0000-4000-8000-000000000004",
+          botId: "missing-bot",
+          threadId: "missing-thread",
+          instruction: "Track the missing quotes",
+          sourceSelections: [],
+          policySelection: { mode: "read" },
+          budgetSelection: { capMicros: "10", currency: "USD" },
+          schedule: { zone: "UTC", at: "09:00" },
+        },
+      ],
+      [
+        "goals/command",
+        {
+          goalId: "00000000-0000-4000-8000-000000000001",
+          commandId: "00000000-0000-4000-8000-000000000002",
+          expectedRevision: "1",
+          op: "stop",
+        },
+      ],
+      [
+        "goals/revise",
+        {
+          goalId: "00000000-0000-4000-8000-000000000001",
+          commandId: "00000000-0000-4000-8000-000000000003",
+          expectedRevision: "1",
+          op: "revise",
+        },
+      ],
       ["meetingCalendar/begin", { botId: "missing-bot", client: "web" }],
       [
         "meetingCalendar/connectAccount",
