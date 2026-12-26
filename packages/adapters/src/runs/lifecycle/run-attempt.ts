@@ -235,17 +235,20 @@ export function startAttempt(
       const current = await tx.attempt.findFirst({ where: { runId, fence } });
       if (current) return current.status === "running" ? current : undefined;
 
-      await tx.attempt.updateMany({
-        where: { runId, fence: { lt: fence }, status: "running" },
-        data: { status: "interrupted", finishedAt: clock.now },
-      });
-      await tx.run.update({
-        where: { id: runId },
+      // The row is held by this transaction, so the status just read still holds; naming the
+      // statuses it moves from keeps the write off a Run some other writer already moved.
+      const moved = await tx.run.updateMany({
+        where: { id: runId, status: run.status, leaseOwner: workerId, leaseFence: fence },
         data: {
           status: "running",
           ...(started ? { startedAt: run.startedAt ?? clock.now } : {}),
           ...(run.status === "leased" ? { computerUseStartedAt: null } : {}),
         },
+      });
+      if (moved.count !== 1) return undefined;
+      await tx.attempt.updateMany({
+        where: { runId, fence: { lt: fence }, status: "running" },
+        data: { status: "interrupted", finishedAt: clock.now },
       });
       return tx.attempt.create({ data: { runId, fence, status: "running", startedAt: clock.now } });
     }),

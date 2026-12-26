@@ -339,8 +339,9 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
     });
     expect(resumed.startedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1);
     expect(resumed.startedAt!.getTime()).toBeLessThanOrEqual(after.getTime() + 1);
-    expect(await attempts(run.id)).toEqual([
-      { ...recorded[0], status: "interrupted", finishedAt: resumed.startedAt },
+    const listed = await attempts(run.id);
+    expect(listed).toMatchObject([
+      { ...recorded[0], status: "interrupted", finishedAt: expect.any(Date) },
       {
         id: started?.attempt.id,
         runId: run.id,
@@ -351,6 +352,10 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
         finishedAt: null,
       },
     ]);
+    // The claim that fences an expired lease out retires the old attempt at its own database
+    // time, which is not later than the start the registration records for the Run.
+    expect(listed[0]!.finishedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1);
+    expect(listed[0]!.finishedAt!.getTime()).toBeLessThanOrEqual(resumed.startedAt!.getTime());
   });
 
   it("interrupts older attempts when registering a committed, current lease", async () => {
