@@ -129,6 +129,11 @@ const command = "node docs/super-agent/always-on/plan/board.mjs";
 const rootLink = (prefix, path, text) => "[" + text + "](" + prefix + path + ")";
 const bookRoot = join(dir, "../08-tasks");
 function fileChange(c, file) {
+  if (
+    c.test === "packages/db/src/goals/result-version.postgres.test.ts" &&
+    file.endsWith("schema.prisma")
+  )
+    return "只为 Goal 增加初值为 0 的 resultVersion BigInt，保留既有读位和检查点。";
   if (c.id === "B07" && file === c.path) return "在共享登记表加入 goal.recover 恢复项。";
   if (c.id === "B07" && file === "packages/adapter-kit/src/jobs/goal-job.ts")
     return "实现载荷校验、GoalJobHandlers 和 dispatchGoalJob。";
@@ -141,6 +146,12 @@ function fileChange(c, file) {
   if (file.endsWith("row-security.ts"))
     return "把新模型注册到现有访问控制清单，核对普通角色可用的操作。";
   if (file.endsWith("migration.sql")) return "在新迁移落实下方键、权限和约束，保留旧版读写能力。";
+  if (c.id === "A10" && file === "scripts/checks/no-hand-rolled-leases.test.mjs")
+    return "仅登记 GoalAction.attempt 的精确例外，说明该字段用于发送尝试计数。";
+  if (c.id === "C13" && file.endsWith("/goal-claim.ts"))
+    return "抽出认领时的目标、批次和代数检查，保持同一事务和锁顺序。普通执行仍走原入口。";
+  if (c.id === "C09" && file === "packages/db/src/index.ts")
+    return "导出 `openBatchIn`、其前置锁 `lockGoalForWork` 及本卡类型，保留原有导出。";
   if (file.endsWith("/index.ts")) return "只导出本卡约定的受控调用和类型，保留原有导出。";
   if (file.endsWith("/GoalList.tsx")) return "在现有目标列表接入本卡交互，复用已鉴权状态。";
   if (file.endsWith("/app-contract.ts"))
@@ -192,7 +203,9 @@ export function renderCard(plan, c) {
   const w = pos(c.id),
     wave = w === -1 ? "增补" : waveLabel(w);
   const adj = plan.waves[w]?.filter((id) => id && id !== c.id) ?? [];
-  const children = c.extension ? [] : plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
+  const children = c.extension
+    ? []
+    : plan.children.get(c.id).filter((id) => !plan.map.get(id).extension);
   const m = stagesByMechanism[Number(c.mechanism.slice(1)) - 1];
   const [scenario, criterion] = journey[Number(c.journey.slice(1)) - 1];
   const relocate = (s) => s.replaceAll(/\]\((?!https?:)/g, "](" + research);
@@ -385,6 +398,11 @@ export function renderCard(plan, c) {
     "",
     "- " + (migration ? "数据库约束" : "调用或测试边界") + "　" + code(c.contract),
     "- 成功与回读　" + c.expected,
+    ...(c.id === "C09"
+      ? [
+          "- 同事务组合　调用方从数据库包根调用 `lockGoalForWork` → `receiveIn` → `openBatchIn`。先取工作锁和成员、私聊共享锁，再接收并开批。用并发回归覆盖另一事务先锁私聊行再取目标行的交错。",
+        ]
+      : []),
     "- 事件与事务　" +
       (migration
         ? "新增结构沿用现有迁移路径。建表与回归不发布业务事件。"

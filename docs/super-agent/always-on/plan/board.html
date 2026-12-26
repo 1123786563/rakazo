@@ -79,7 +79,7 @@ function render() {
   el("stats").textContent = [
     totals.total + " 张任务", totals.claimed + " 人开发", totals.inReview + " 已送审",
     totals.ready + " 可完整领取", totals.preparable + " 可预做", flow.waiting + " 等前置", totals.blocked + " 已报阻塞",
-    totals.pendingCI + " 待 CI", totals.accepted + " 正式验收"
+    totals.drafts + " 份待复验草稿", totals.pendingCI + " 待 CI", totals.accepted + " 正式验收"
   ].join(" · ");
   const gates = flow.bottlenecks.map((gate) => {
     const button = taskButton(gate.id,gate.status);
@@ -111,6 +111,11 @@ function render() {
     if (flow.standby.includes(agent.id)) content.append(node("small","自动领卡中 · 等待可执行任务"));
     else if (!active.length && !agent.suggested) content.append(node("small","无在办任务 · 未在等领卡"));
     if (agent.suggested && !active.some((item) => item.id === agent.suggested)) content.append(taskButton(agent.suggested));
+    if (agent.drafts?.length) {
+      const handoff = node("details");
+      handoff.append(node("summary", agent.drafts.length+" 份草稿待复验"), ...agent.drafts.map((id) => taskButton(id)));
+      content.append(handoff);
+    }
     const parked = agent.items.filter((item) => item.action === "await-integration");
     if (parked.length) {
       const prepared = node("details");
@@ -131,6 +136,7 @@ function render() {
   el("detail").replaceChildren(title);
   if (!task) return;
   el("detail").append(node("p",[task.id,task.number,status(task),task.owner ? "Agent "+task.owner : "",task.rev ? "版本 "+task.rev : ""].filter(Boolean).join(" · ")));
+  if (task.draft) el("detail").append(node("p","已有补丁和说明 · 由 Agent "+task.draft+" 跟进复验"));
   if (task.occupiedBy) el("detail").append(node("h3","负责人当前在做"),taskButton(task.occupiedBy));
   if (task.preparation) el("detail").append(node("h3","预做范围"),node("p",task.preparation.scope),...task.preparation.needs.map((id) => taskButton(id)));
   el("detail").append(node("h3",task.preparation ? "完整集成前置" : "前置条件"));
@@ -152,12 +158,24 @@ render();
 if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && location.pathname === "/") {
   el("connection").textContent = "连接中";
   const stream = new EventSource("/events");
-  stream.onmessage = (event) => {
-    data = JSON.parse(event.data);
-    render();
-    el("connection").textContent = "实时 · " + new Date().toLocaleTimeString();
-  };
-  stream.onerror = () => { el("connection").textContent = "已断开 · 正在重连"; };
+  let revision = 0;
+  async function refresh() {
+    const current = ++revision;
+    try {
+      const response = await fetch("/snapshot", { cache: "no-store" });
+      if (!response.ok) throw Error("snapshot");
+      const next = await response.json();
+      if (current !== revision) return;
+      data = next;
+      render();
+      el("connection").textContent = "实时 · " + new Date().toLocaleTimeString();
+    } catch {
+      if (current === revision) el("connection").textContent = "更新失败 · 保留上次数据";
+    }
+  }
+  stream.onmessage = refresh;
+  window.addEventListener("focus", refresh);
+  stream.onerror = () => { revision++; el("connection").textContent = "已断开 · 正在重连"; };
 } else {
   el("connection").textContent = data ? "台账快照" : "请通过 live-board.mjs 打开";
 }

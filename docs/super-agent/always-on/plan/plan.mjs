@@ -177,16 +177,19 @@ export function compile(input, extension = false) {
   // B07 splits dispatch from the shared registry to stay within the file length limit.
   const splitGoalJob =
     id === "B07" && writes?.includes("+packages/adapter-kit/src/jobs/goal-job.ts");
+  const actionAttemptCheck = "=scripts/checks/no-hand-rolled-leases.test.mjs";
+  const allowsActionAttemptCheck = id === "A10" && writes?.includes(actionAttemptCheck);
   assert(
-    Array.isArray(writes) && writes.length <= (splitGoalJob ? 4 : 3),
+    Array.isArray(writes) && writes.length <= (splitGoalJob || allowsActionAttemptCheck ? 4 : 3),
     id + " 超过实现文件上限请拆卡",
   );
   const scope = writes.map((value) => {
     assert(
       typeof value === "string" &&
         /^[+=]/.test(value) &&
-        filePath.test(value.slice(1)) &&
-        !value.includes(".test."),
+        (filePath.test(value.slice(1)) ||
+          (allowsActionAttemptCheck && value === actionAttemptCheck)) &&
+        (!value.includes(".test.") || (allowsActionAttemptCheck && value === actionAttemptCheck)),
       id + " 限定实现文件路径",
     );
     return { file: value.slice(1), add: value[0] === "+" };
@@ -209,7 +212,29 @@ export function compile(input, extension = false) {
     extension,
   };
 }
-export function graph(cards) {
+export function preparationRules(source) {
+  const rules = new Map();
+  for (const rule of JSON.parse(source)) {
+    const { id, needs, scope, kind } = rule;
+    assert(/^[A-E]\d{2}$/.test(id) && !rules.has(id), "重复或无效的预做卡 " + id);
+    assert(
+      Array.isArray(needs) &&
+        needs.length &&
+        new Set(needs).size === needs.length &&
+        needs.every((k) => /^[A-E]\d{2}$/.test(k)),
+      id + " 预做前置不完整",
+    );
+    assert(typeof scope === "string" && scope.trim(), id + " 预做范围缺失");
+    assert(
+      [undefined, "module", "postgres-module", "migration", "receipt", "attempt"].includes(kind),
+      id + " 未知预做类型",
+    );
+    rules.set(id, rule);
+  }
+  return rules;
+}
+
+export function graph(cards, preparations = preparationRules(read("preparations.json"))) {
   const map = new Map(cards.map((card) => [card.id, card]));
   assert.equal(map.size, cards.length, "卡号重复");
   const ancestors = new Map(),
@@ -263,7 +288,7 @@ export function graph(cards) {
       .map((k) => map.get(k))
       .sort(order)[0];
   }
-  return { cards, map, ancestors, writes, children, ordered, critical };
+  return { cards, map, ancestors, writes, children, ordered, critical, preparations };
 }
 
 export function simulate(plan, strategy = "priority") {
@@ -297,7 +322,7 @@ export function loadPlan() {
     .flat()
     .filter(Boolean)
     .map((id) => plan.map.get(id));
-  const stamp = hash(JSON.stringify(cards.map((c) => c.text)));
+  const stamp = hash(JSON.stringify([cards.map((c) => c.text), [...plan.preparations.values()]]));
   return { ...plan, waves, order, stamp };
 }
 export function extend(base, specs) {
@@ -311,7 +336,7 @@ export function extend(base, specs) {
     ids.add(c.id);
     last = c.number;
   }
-  const plan = graph([...base.cards, ...extras]);
+  const plan = graph([...base.cards, ...extras], base.preparations);
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
 }
@@ -320,7 +345,10 @@ export function extend(base, specs) {
 const consumers = new Map([
   ["packages/db/src/goals/read-position-entry.postgres.test.ts", ["E20"]],
   ["packages/core/src/goals/recovery-entry.test.ts", ["D22"]],
-  ["packages/core/src/goals/runtime-entry.test.ts", ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"]],
+  [
+    "packages/core/src/goals/runtime-entry.test.ts",
+    ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"],
+  ],
   ["packages/core/src/node/action-entry.test.ts", ["D14"]],
   ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
   ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
@@ -328,20 +356,33 @@ const consumers = new Map([
   ["packages/core/src/node/goal-intent-entry.test.ts", ["A18"]],
   ["packages/core/src/goals/client-command-entry.test.ts", ["E26", "E27"]],
 ]);
+// These dependencies connect full implementations. A reviewed module still
+// uses the original, narrower inputs until its integration pass.
+const integrationInputs = new Map([
+  ["packages/db/src/goals/result-version.postgres.test.ts", ["C19", "E19"]],
+]);
 
 export function livePlan(plan) {
   const required = new Map();
-  if (plan.map.has("E12") && plan.map.has("A26")) required.set("E12", "A26");
+  const integration = new Map();
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
+    for (const key of integrationInputs.get(extra.test) ?? []) {
+      const inputs = integration.get(key) ?? [];
+      inputs.push(extra.id);
+      integration.set(key, inputs);
+    }
   }
-  if (!required.size) return plan;
+  if (!required.size && !integration.size) return plan;
   const cards = plan.cards.map((c) => {
     const entry = required.get(c.id);
-    return entry && !c.deps.includes(entry) ? { ...c, entry, deps: [...c.deps, entry] } : c;
+    const deps = [
+      ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
+    ];
+    return deps.length === c.deps.length ? c : { ...c, ...(entry ? { entry } : {}), deps };
   });
-  const live = graph(cards);
+  const live = graph(cards, plan.preparations);
   return { ...plan, ...live, order: plan.order.map((c) => live.map.get(c.id)) };
 }
 
@@ -416,7 +457,9 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const end = plan.waves.at(-1).filter(Boolean);
   assert(
     end.length === 1 &&
-      plan.cards.every((c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id)),
+      plan.cards.every(
+        (c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id),
+      ),
     "联合验收遗漏独立分支",
   );
   const shifted = targets
