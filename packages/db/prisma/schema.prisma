@@ -4594,31 +4594,33 @@ model GoalAction {
 /// Its goal key is direct as well as through the source, so a goal delete does not depend on the
 /// order its cascades run in.
 model GoalInbox {
-  goalId        String
+  goalId                  String
   /// The arrival order of the event inside the goal.
-  seq           BigInt
-  sourceId      String
+  seq                     BigInt
+  sourceId                String
   /// The number of the binding of the source the event arrived under.
-  epoch         BigInt
+  epoch                   BigInt
   /// The goal generation when the event arrived.
-  generation    BigInt
+  generation              BigInt
   /// The key the source gives the event.
-  eventKey      String
+  eventKey                String
   /// The kind of the event, as the runtime protocol names it.
-  kind          String
-  inputRef      String?
-  payloadHash   String
+  kind                    String
+  inputRef                String?
+  payloadHash             String
+  /// Sealed snapshot of the quote supplied with this event.
+  quoteSnapshotCiphertext String?
   /// How far the source had been read when the event arrived; an appended stream has none.
-  sourceVersion BigInt?
-  receivedAt    DateTime @default(now()) @db.Timestamptz(3)
+  sourceVersion           BigInt?
+  receivedAt              DateTime @default(now()) @db.Timestamptz(3)
   /// gap | ready | attached | applied | obsolete | held | quarantined
-  state         String
+  state                   String
   /// The batch the event is attached to; an attached event names a batch of its own goal.
-  batchId       String?
+  batchId                 String?
 
-  goal   Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
-  source GoalSource  @relation(fields: [goalId, sourceId], references: [goalId, sourceId], onDelete: Cascade, onUpdate: Cascade)
-  batch  GoalBatch?  @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: Cascade)
+  goal   Goal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  source GoalSource @relation(fields: [goalId, sourceId], references: [goalId, sourceId], onDelete: Cascade, onUpdate: Cascade)
+  batch  GoalBatch? @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: Cascade)
 
   @@id([goalId, seq])
   @@unique([goalId, sourceId, epoch, eventKey])
