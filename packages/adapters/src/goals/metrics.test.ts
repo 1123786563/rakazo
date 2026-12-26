@@ -348,6 +348,39 @@ describe("observeGoalRuntime", () => {
     expect(observeGoalRuntime("cover", 1, "covered")["takeover.granted"]).toBe(1);
   });
 
+  it("keeps a context key that is named with private data off its lines", async () => {
+    // The logger's redaction keeps a key whose name is built like a secret as "[Redacted]", name
+    // and all, so a value blanked to undefined would not keep the marker off the line.
+    await getLogger().withContext(
+      { [`token.${MARKER}`]: "x", [`authorization.${MARKER}`]: "y", email: MARKER },
+      async () => {
+        observeGoalRuntime("claim", 1, "granted");
+        observeGoalRuntime("claim", -1, "granted");
+      },
+    );
+
+    expect(Object.keys(loggedEvent(0)).sort()).toEqual([
+      "level",
+      "message",
+      "outcome",
+      "service.name",
+      "stage",
+      "timestamp",
+      "version",
+    ]);
+    expect(loggedEvent(0)).toMatchObject({ stage: "claim", version: 1, outcome: "granted" });
+    expect(Object.keys(loggedEvent(1)).sort()).toEqual([
+      "field",
+      "level",
+      "message",
+      "service.name",
+      "timestamp",
+    ]);
+    expect(loggedEvent(1)).toMatchObject({ message: "goal.runtime_refused", field: "version" });
+    expect(logged.join("\n")).not.toContain(MARKER);
+    expect(JSON.stringify(sink.events)).not.toContain(MARKER);
+  });
+
   it("does not let a failing logger block the work", () => {
     const broken: Logger = {
       level: "info",
@@ -372,5 +405,81 @@ describe("observeGoalRuntime", () => {
 
     expect(() => observeGoalRuntime("claim", 1, "granted")).not.toThrow();
     expect(observeGoalRuntime("claim", 1, "lost")["claim.lost"]).toBe(1);
+  });
+
+  // The two cases below load the module again, so they run after every case that uses the first
+  // instance: a reset module graph brings its own logger and counters, so they install their own.
+  it("takes no scope from a request context it is loaded in, and writes again once outside one", async () => {
+    vi.resetModules();
+    const fresh = await import("@rakazo/logging");
+    const events = fresh.createTestSink();
+    fresh.installLogger(
+      fresh.createLogger({ service: "test", sinks: [events, fresh.createConsoleSink()] }),
+    );
+    let loaded: typeof import("./metrics.js") | undefined;
+    await fresh.getLogger().withContext({ "run.id": "run-1", "goal.title": MARKER }, async () => {
+      loaded = await import("./metrics.js");
+      // No line here: the only scope at hand is this request's. The count is kept.
+      expect(loaded.observeGoalRuntime("claim", 1, "granted")["claim.granted"]).toBe(1);
+    });
+    expect(events.events).toHaveLength(0);
+
+    // The first call outside any context takes a clean scope, and the line carries labels only.
+    expect(loaded?.observeGoalRuntime("takeover", 1, "granted")).toEqual({
+      "claim.granted": 1,
+      "claim.lost": 0,
+      "takeover.granted": 1,
+      "takeover.lost": 0,
+      "write.applied": 0,
+      "write.stale": 0,
+      "cover.covered": 0,
+      "cover.missing": 0,
+    });
+    expect(events.events).toHaveLength(1);
+    expect(Object.keys(events.events[0] ?? {}).sort()).toEqual([
+      "level",
+      "message",
+      "outcome",
+      "service.name",
+      "stage",
+      "timestamp",
+      "version",
+    ]);
+    expect(events.events[0]).toMatchObject({ stage: "takeover", version: 1, outcome: "granted" });
+    expect(JSON.stringify(events.events)).not.toContain(MARKER);
+  });
+
+  it("takes no scope from a context that holds only a symbol key", async () => {
+    vi.resetModules();
+    const fresh = await import("@rakazo/logging");
+    const events = fresh.createTestSink();
+    const seenByTheSink: unknown[] = [];
+    fresh.installLogger(
+      fresh.createLogger({
+        service: "test",
+        sinks: [
+          {
+            write(event) {
+              const live = fresh.getLogContext();
+              seenByTheSink.push(
+                ...Object.getOwnPropertySymbols(live).map((key) => Reflect.get(live, key)),
+              );
+              events.write(event);
+            },
+          },
+        ],
+      }),
+    );
+    let loaded: typeof import("./metrics.js") | undefined;
+    await fresh.getLogger().withContext({ [Symbol("token")]: MARKER } as never, async () => {
+      loaded = await import("./metrics.js");
+      loaded.observeGoalRuntime("claim", 1, "granted");
+    });
+    expect(events.events).toHaveLength(0);
+
+    expect(loaded?.observeGoalRuntime("cover", 1, "missing")["cover.missing"]).toBe(1);
+    expect(events.events).toHaveLength(1);
+    expect(seenByTheSink.join(" ")).not.toContain(MARKER);
+    expect(JSON.stringify(events.events)).not.toContain(MARKER);
   });
 });

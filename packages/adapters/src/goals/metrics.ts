@@ -1,9 +1,15 @@
+import { AsyncResource } from "node:async_hooks";
 import type { LogBindings } from "@rakazo/logging";
-import { getLogContext, getLogger, runWithLogContext } from "@rakazo/logging";
+import { getLogContext, getLogger } from "@rakazo/logging";
 
 /**
  * Where in a delegated goal run an outcome became known: a fresh claim, a takeover of an expired
- * lease, a conditional write, or registering who carries the work on.
+ * lease, a conditional write, or registering who carries the work on. Against the real results of
+ * `claimRun` (`goal-claim.ts`): claiming a queued goal Run is `claim`, a leased or running Run
+ * whose lease expired is `takeover`; a returned lease is `granted`, none is `lost`; a claim
+ * that registered its `goal.recover` backup is `cover.covered`, a gap found without one is
+ * `cover.missing`; a conditional write that changed its row is `write.applied`, one fenced out
+ * is `write.stale`.
  */
 export type GoalRuntimeStage = "claim" | "takeover" | "write" | "cover";
 
@@ -52,23 +58,32 @@ function isVersion(value: unknown): value is number {
 }
 
 /**
- * Writes one line through the installed logger without the caller's log context. That context can
- * hold a goal title, an address, a token or an error body; this outlet reports bounded labels only.
- * Every own key of the context, symbols and own `__proto__` keys included, is blanked to undefined
- * (`fromEntries` makes data properties, so even those names cannot keep a value), which the
- * logger's redaction turns into its constant placeholder where a key demands one. A logger that
- * is broken or throws never reaches the caller's work; the count has already been kept.
+ * The scope a line is written in. The logger merges the context of the scope it runs in into
+ * every line, and blanking the caller's values to undefined is not enough: the logger's redaction
+ * keeps a key whose name is built like a secret (`token.*`, `authorization`) as "[Redacted]",
+ * name and all. A resource made where no request context runs holds no context at all, so a line
+ * written in its scope carries none of the caller's: no goal title, address, token, error body or
+ * key name. The installed logger's own bindings are the host's configuration and stay.
+ */
+function scopeWithoutContext(): AsyncResource | undefined {
+  return Reflect.ownKeys(getLogContext()).length === 0
+    ? new AsyncResource("goal.runtime")
+    : undefined;
+}
+
+let outlet = scopeWithoutContext();
+
+/**
+ * Writes one line through the installed logger without the caller's log context. A module loaded
+ * inside a request context has no such scope at first; it takes one at its first call outside a
+ * context and until then counts without writing a line. A logger that is broken or throws never
+ * reaches the caller's work; the count has already been kept.
  */
 function write(level: "info" | "warn", message: string, labels: LogBindings): void {
+  outlet ??= scopeWithoutContext();
+  if (!outlet) return;
   try {
-    const context = getLogContext();
-    const blanked: LogBindings = Object.fromEntries(
-      [...Object.keys(context), ...Object.getOwnPropertySymbols(context)].map((key) => [
-        key,
-        undefined,
-      ]),
-    );
-    runWithLogContext(blanked, () => getLogger()[level](message, labels));
+    outlet.runInAsyncScope(() => getLogger()[level](message, labels));
   } catch {
     // The observation is counted either way; a logging failure is not the caller's failure.
   }
