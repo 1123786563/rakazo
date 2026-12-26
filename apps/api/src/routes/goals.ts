@@ -21,6 +21,7 @@ export interface GoalTrial {
   readonly required: number;
   readonly producers: readonly GoalCapability[];
   readonly consumers: readonly GoalCapability[];
+  readonly answer?: GoalAnswerSubmit;
 }
 
 function phaseOf(phase: string): GoalView["phase"] {
@@ -90,7 +91,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
   const controls = createGoalControls(goals);
   // oRPC advertises every contract procedure, so an absent handler would answer with a server
   // error. Until the composition root binds C28, the procedure refuses with NOT_FOUND.
-  const goalAnswer = (deps as RouterContext["deps"] & { goalAnswer?: GoalAnswerSubmit }).goalAnswer;
+  const goalAnswer = deps.goalTrial?.answer;
   const answer = goalAnswer && createGoalAnswer({ submit: goalAnswer });
   function allowed(spaceId: string) {
     const trial = deps.goalTrial;

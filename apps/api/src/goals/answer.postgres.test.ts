@@ -35,11 +35,10 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
   const trial = { spaceId, required: 1, producers: [current], consumers: [current] };
   let ownGoal: Awaited<ReturnType<typeof seedGoal>>;
 
-  function router(goalTrial?: RouterDeps["goalTrial"], goalAnswer?: GoalAnswerSubmit) {
+  function router(goalTrial?: RouterDeps["goalTrial"]) {
     return createRouter({
       prisma: db.prisma,
       goalTrial,
-      goalAnswer,
       env: {
         defaultProvider: "fake",
         defaultModel: "example",
@@ -158,7 +157,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
 
   it("rejects invalid answer inputs before calling submit", async () => {
     const submit = rejectingSubmit();
-    const answer = createRouterClient(router(trial, submit), { context: { actor } }).goals.answer!;
+    const answer = createRouterClient(router({ ...trial, answer: submit }), { context: { actor } })
+      .goals.answer!;
     const input = request();
     const invalid = [
       ...Object.keys(input).map((field) =>
@@ -219,13 +219,23 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       body: JSON.stringify({ json: f.command }),
     });
     expect(response.status).toBe(404);
+    const listInput = { limit: 10 };
+    const wiredList = await f.client(trial).goals.list(listInput);
+    expect(wiredList.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: f.command.goalId })]),
+    );
+    await expect(
+      createRouterClient(unwired, { context: { actor } }).goals.list(listInput),
+    ).resolves.toEqual(wiredList);
     expect(await f.snapshot()).toEqual(before);
     expect(f.enqueue).not.toHaveBeenCalled();
   });
 
   it("requires an authenticated actor before calling submit", async () => {
     const submit = rejectingSubmit();
-    const client = createRouterClient(router(trial, submit), { context: { actor: null } });
+    const client = createRouterClient(router({ ...trial, answer: submit }), {
+      context: { actor: null },
+    });
     await expect(client.goals.answer!(request())).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect(submit).not.toHaveBeenCalled();
   });
@@ -245,7 +255,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     const submit = vi.fn<GoalAnswerSubmit>(async () => {
       throw new ClientError(kind, message, code);
     });
-    const client = createRouterClient(router(trial, submit), { context: { actor } });
+    const client = createRouterClient(router({ ...trial, answer: submit }), { context: { actor } });
     const input = {
       ...request(),
       decision: code === "already_resolved" ? "approve" : "deny",
@@ -436,22 +446,31 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       committed,
       enqueue,
       client: (goalTrial: RouterDeps["goalTrial"]) =>
-        createRouterClient(router(goalTrial, submit), { context: { actor } }),
+        createRouterClient(router(goalTrial && { ...goalTrial, answer: submit }), {
+          context: { actor },
+        }),
     };
   }
 
   it.each([
-    { label: "no trial configured", configuration: undefined },
+    {
+      label: "no trial configured",
+      configuration: undefined,
+      kind: "NOT_FOUND",
+      message: "Goal answers are not available.",
+    },
     {
       label: "trial assigned to another Space",
       configuration: { ...trial, spaceId: otherSpaceId },
+      kind: "FORBIDDEN",
+      message: "Goal changes are disabled for this Space.",
     },
-  ])("refuses a member's card when $label", async ({ configuration }) => {
+  ])("refuses a member's card when $label", async ({ configuration, kind, message }) => {
     const f = await fixture();
     const before = await f.snapshot();
     await expect(f.client(configuration).goals.answer(f.command)).rejects.toMatchObject({
-      kind: "FORBIDDEN",
-      message: "Goal changes are disabled for this Space.",
+      kind,
+      message,
     });
     expect(await f.snapshot()).toEqual(before);
     expect(f.enqueue).not.toHaveBeenCalled();

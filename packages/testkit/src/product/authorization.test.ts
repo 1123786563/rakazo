@@ -376,6 +376,28 @@ describeWithDatabase("API authorization and resource isolation", () => {
     ]);
   });
 
+  const goalAnswerInput = {
+    goalId: "00000000-0000-4000-8000-000000000001",
+    commandId: "00000000-0000-4000-8000-000000000005",
+    runId: "00000000-0000-4000-8000-000000000006",
+    messageId: "00000000-0000-4000-8000-000000000007",
+    actionId: "00000000-0000-4000-8000-000000000008",
+    approvalVersion: "1",
+    previewDigest: "frozen-preview",
+    decision: "approve",
+  } as const;
+
+  it("refuses goal answers from a signed-in member when the service is unavailable", async () => {
+    const cookie = await signup(app, `goal-answer-${stamp}@rakazo.test`, "Member");
+    const member = await rpc<Actor>(app, cookie, "me");
+    expect(member.isDeploymentOwner).toBe(false);
+    const response = await raw(app, cookie, "goals/answer", goalAnswerInput, member.spaceId);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      json: { code: "NOT_FOUND", message: "Goal answers are not available." },
+    });
+  });
+
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
       ["me"],
@@ -481,6 +503,15 @@ describeWithDatabase("API authorization and resource isolation", () => {
           commandId: "00000000-0000-4000-8000-000000000003",
           expectedRevision: "1",
           op: "revise",
+        },
+      ],
+      ["goals/answer", goalAnswerInput],
+      [
+        "goals/markRead",
+        {
+          goalId: "00000000-0000-4000-8000-000000000001",
+          commandId: "00000000-0000-4000-8000-000000000009",
+          resultVersion: "1",
         },
       ],
       ["meetingCalendar/begin", { botId: "missing-bot", client: "web" }],
