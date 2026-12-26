@@ -4,6 +4,7 @@ import { deferred } from "@rakazo/core/test-async";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   asSystem,
+  CheckpointLeaseLostError,
   createDb,
   createThreadEvents,
   finalizeRun,
@@ -11,8 +12,8 @@ import {
   runAsSystem,
 } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { GraphileJobPublisher } from "../wakeups/wakeup.js";
+import type { GoalTrialDeps } from "./run-attempt.js";
 import { claimRunAttempt, findContinuableRun, startAttempt } from "./run-attempt.js";
 
 const url = process.env.DATABASE_URL;
@@ -25,7 +26,8 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
   let system: PrismaClient;
   let readback: PrismaClient;
   let identity: { userId: string; spaceId: string; botId: string; threadId: string };
-  let deps: ExecutorDeps;
+  let deps: GoalTrialDeps;
+  const read = vi.fn(async () => ({ quoteMicros: "12345" }));
   let membershipId: string;
   const backupKeys = new Set<string>();
 
@@ -51,7 +53,8 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
       prisma: system,
       events: createThreadEvents(system),
       jobs: new GraphileJobPublisher(writer.pool),
-    } as unknown as ExecutorDeps;
+      goalTrial: { spaceId, producer: 1, api: 1, worker: 1, allowedTools: ["read"], read },
+    } as unknown as GoalTrialDeps;
   });
 
   afterAll(async () => {
@@ -114,7 +117,7 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
   const seedOldAttempt = (runId: string) =>
     system.attempt.create({ data: { runId, fence: previousLease.fence, status: "running" } });
 
-  async function bindGoal(runId: string) {
+  async function bindGoal(runId: string, policyRef = "read") {
     const { spaceId, userId, botId, threadId } = identity;
     const goal = await system.goal.create({
       data: {
@@ -127,7 +130,7 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
         creationKey: runId,
         creationHash: "fixture",
         instructionRef: "fixture",
-        policyRef: "fixture",
+        policyRef,
         phase: "running",
       },
     });
@@ -138,6 +141,35 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
         generation: goal.generation,
         state: "open",
         runId: runId,
+      },
+    });
+    // A real batch opens only over an event of one enabled source on a connected connection.
+    const connection = await system.connection.create({
+      data: {
+        spaceId,
+        userId,
+        connectorId: "mail",
+        provider: "imap",
+        displayName: "Inbox",
+        status: "connected",
+      },
+    });
+    const sourceId = randomUUID();
+    await system.goalSource.create({
+      data: { goalId: goal.id, sourceId, bindingRef: connection.id, mode: "append" },
+    });
+    await system.goalInbox.create({
+      data: {
+        goalId: goal.id,
+        seq: 1n,
+        sourceId,
+        epoch: 1n,
+        generation: goal.generation,
+        eventKey: "k1",
+        kind: "change",
+        payloadHash: "h1",
+        state: "attached",
+        batchId: "b1",
       },
     });
     backupKeys.add(
@@ -180,6 +212,8 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
     // Three late completions of the old attempt: under its old lease; under the new lease with
     // the old owner's name only; under the new lease with the old attempt, which fails after
     // the Run update and rolls it back.
+    // The Run still owns its open goal batch, so a completion carries its step's receipt: the
+    // finish inside the completion is what refuses a lease the Run no longer holds.
     const completion = {
       ...identity,
       runId: run.id,
@@ -189,8 +223,17 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
       leaseFence: currentLease.fence,
       outcome: "completed" as const,
       blocks: [],
+      goalReceipt: { stepKey: "read:1", artifactRef: "artifact:goal-attempt", digest: "digest-1" },
     };
     const taskBefore = await readback.task.findUniqueOrThrow({ where: { id: run.taskId } });
+    const expectUntouched = async () => {
+      // Read on the connection that wrote none of it.
+      expect(await runRow(run.id)).toEqual(recovered);
+      expect(await attempts(run.id)).toEqual(registered);
+      expect(await readback.task.findUniqueOrThrow({ where: { id: run.taskId } })).toEqual(
+        taskBefore,
+      );
+    };
     await expect(
       finalizeRun(system, {
         ...completion,
@@ -198,18 +241,16 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
         leaseOwner: previousLease.workerId,
         leaseFence: previousLease.fence,
       }),
-    ).resolves.toBe(false);
+    ).rejects.toBeInstanceOf(CheckpointLeaseLostError);
+    await expectUntouched();
     await expect(
       finalizeRun(system, { ...completion, leaseOwner: previousLease.workerId }),
-    ).resolves.toBe(false);
+    ).rejects.toBeInstanceOf(CheckpointLeaseLostError);
+    await expectUntouched();
     await expect(finalizeRun(system, { ...completion, attemptId: old.id })).rejects.toThrow(
       "Active run attempt was not available to finalize",
     );
-    expect(await runRow(run.id)).toEqual(recovered);
-    expect(await attempts(run.id)).toEqual(registered);
-    expect(await readback.task.findUniqueOrThrow({ where: { id: run.taskId } })).toEqual(
-      taskBefore,
-    );
+    await expectUntouched();
 
     expect(await finalizeRun(system, completion)).toBeTruthy();
     const ended = await runRow(run.id);
@@ -356,6 +397,34 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
     // time, which is not later than the start the registration records for the Run.
     expect(listed[0]!.finishedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1);
     expect(listed[0]!.finishedAt!.getTime()).toBeLessThanOrEqual(resumed.startedAt!.getTime());
+  });
+
+  it.each([
+    { reason: "missing trial" },
+    { reason: "different space", trialOverrides: { spaceId: randomUUID() } },
+    { reason: "old worker", trialOverrides: { worker: 0 } },
+    { reason: "extra tool", trialOverrides: { allowedTools: ["read", "write"] } },
+    { reason: "different policy", trialOverrides: {}, policyRef: "fixture" },
+  ])("does not claim an expired goal Run with $reason", async ({ trialOverrides, policyRef }) => {
+    const run = await runWithLease({
+      leaseOwner: previousLease.workerId,
+      leaseFence: previousLease.fence,
+      leaseExpiresAt: new Date(0),
+    });
+    await seedOldAttempt(run.id);
+    await bindGoal(run.id, policyRef);
+    const before = await runRow(run.id);
+    const attemptsBefore = await attempts(run.id);
+    const readCallsBefore = read.mock.calls.length;
+    const { goalTrial, ...withoutTrial } = deps;
+    const candidateDeps = trialOverrides
+      ? { ...withoutTrial, goalTrial: { ...goalTrial!, ...trialOverrides } }
+      : withoutTrial;
+
+    expect(await findContinuableRun(candidateDeps, () => {}, run.id)).toBeUndefined();
+    expect(await runRow(run.id)).toEqual(before);
+    expect(await attempts(run.id)).toEqual(attemptsBefore);
+    expect(read).toHaveBeenCalledTimes(readCallsBefore);
   });
 
   it("interrupts older attempts when registering a committed, current lease", async () => {
