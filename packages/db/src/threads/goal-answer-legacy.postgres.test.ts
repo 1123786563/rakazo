@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installSecurityEventStore } from "../account/security-events.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
+import { provisionRuntimeRole } from "../database/database-access.js";
 import { asSystem, runAsSystemInTransaction, runAsTenant } from "../database/row-security.js";
 import { spaceChangesTopic } from "../spaces/space-changes.js";
 import { threadTopic } from "./event-stream.js";
@@ -350,7 +351,7 @@ describePostgres("legacy answers to goal cards (PostgreSQL)", () => {
     await c.unchanged();
   });
 
-  it("refuses a visible card even after a new membership hides the goal", async () => {
+  async function claimHiddenGoal() {
     const c = await claim("goal");
     const { messageId, runId } = c.input;
     const count = () =>
@@ -366,8 +367,40 @@ describePostgres("legacy answers to goal cards (PostgreSQL)", () => {
       expect(await tx.run.count({ where: { id: runId, status: "waiting_input" } })).toBe(1);
       expect(await tx.message.count({ where: { id: messageId, runId } })).toBe(1);
     });
+    return c;
+  }
+
+  it("refuses a visible card even after a new membership hides the goal", async () => {
+    const c = await claimHiddenGoal();
     await expectGoalConflict(c.answer({ answer: "yes" }));
     await c.unchanged();
+  });
+
+  it("refuses all legacy answers until the system can check for goal cards again", async () => {
+    const visible = await claim("goal");
+    const hidden = await claimHiddenGoal();
+    const ordinary = await claim("question");
+    try {
+      await owner.prisma
+        .$executeRaw`UPDATE rakazo_private.rls_bypass_keys SET digest = sha256('stale')`;
+      for (const card of [visible, hidden, ordinary]) {
+        const result = card.answer({ answer: "yes" });
+        await expect(result).rejects.toBeInstanceOf(Error);
+        await expect(result).rejects.not.toBeInstanceOf(ClientError);
+        await expect(result).rejects.toMatchObject({
+          message: "A legacy answer cannot check for a goal card.",
+        });
+        await card.unchanged();
+      }
+    } finally {
+      await provisionRuntimeRole(migrationUrl!, runtimeUrl!);
+    }
+
+    await expect(ordinary.answer({ answer: "Berlin" })).resolves.toBe(true);
+    for (const goal of [visible, hidden]) {
+      await expectGoalConflict(goal.answer({ answer: "yes" }));
+      await goal.unchanged();
+    }
   });
 
   it("returns false for another space member without disclosing the goal conflict", async () => {
