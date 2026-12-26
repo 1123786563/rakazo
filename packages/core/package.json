@@ -345,6 +345,11 @@
       "development": "./src/node/approval-effect-key.ts",
       "default": "./src/node/approval-effect-key.ts"
     },
+    "./node/goal-intent": {
+      "types": "./src/node/goal-intent.ts",
+      "development": "./src/node/goal-intent.ts",
+      "default": "./src/node/goal-intent.ts"
+    },
     "./node/screen-proxy-response": {
       "types": "./src/node/screen-proxy-response.ts",
       "development": "./src/node/screen-proxy-response.ts",

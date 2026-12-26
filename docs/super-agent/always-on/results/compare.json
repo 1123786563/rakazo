@@ -4,12 +4,7 @@
     "plan-control.sql": "9c438f60218bd3b1e5d2bade35aa61d38557fd988ed07df7c6d146d73ff8e606",
     "plan-control.prisma": "8cc659a9209c1983575b5986db33dc259ddcc8e7b0ab8329e39180edaee9b75d"
   },
-  "added": [
-    "AgentPlan",
-    "AgentStep",
-    "AgentInbox",
-    "AgentDelivery"
-  ],
+  "added": ["AgentPlan", "AgentStep", "AgentInbox", "AgentDelivery"],
   "variants": [
     {
       "variant": "base",

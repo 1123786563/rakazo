@@ -1,0 +1,21 @@
+{
+  "runner": "pnpm test:integration",
+  "files": 13,
+  "passed": 150,
+  "total": 150,
+  "paths": [
+    "packages/adapters/src/routines/routine-coalescing.postgres.test.ts",
+    "packages/adapters/src/runs/lifecycle/run-drain.postgres.test.ts",
+    "packages/adapters/src/runs/lifecycle/run-effects.postgres.test.ts",
+    "packages/adapters/src/runs/wakeups/job-reconciler.postgres.test.ts",
+    "packages/adapters/src/runs/wakeups/run-wakeup.postgres.test.ts",
+    "packages/adapters/src/runs/wakeups/wakeup.postgres.test.ts",
+    "packages/db/src/database/leases.postgres.test.ts",
+    "packages/db/src/database/row-security.postgres.test.ts",
+    "packages/db/src/history/history-retention.postgres.test.ts",
+    "packages/db/src/runs/run-history-lease.postgres.test.ts",
+    "packages/memory/src/commit.postgres.test.ts",
+    "packages/testkit/src/evals/suites/eval-memory.postgres.test.ts",
+    "packages/testkit/src/evals/suites/memory-long/eval-memory-long.postgres.test.ts"
+  ]
+}

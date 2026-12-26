@@ -2,6 +2,8 @@
 
 原型运行在隔离数据库和本机回环接口上。不会启动产品服务、修改应用迁移目录、派发真实任务或联系真实收件人。需要先安装项目锁定的依赖。下列命令从仓库根开始。数据库实验使用 Docker。查看已保存的质量结果不需要 GPU、Python、数据库或模型密钥。
 
+实验以 testkit 的依赖解析工作区包。检索与真实认领探针另需 Node 条件 `rakazo-lab`，只向显式开启该条件的实验暴露两个内部函数。正常服务不设置该条件。
+
 ## 快速复核
 
 ```sh
@@ -9,9 +11,9 @@ node --version
 cd docs/super-agent/always-on
 node lab/verify.mjs
 node lab/verify-controls.mjs
-node lab/quality.mjs
-node lab/score.mjs
-env -i PATH="$PATH" TZ=UTC node --import tsx lab/retrieval.mjs
+node lab/evaluation/quality.mjs
+node lab/evaluation/score.mjs
+env -i PATH="$PATH" TZ=UTC node --conditions=rakazo-lab --import tsx lab/retrieval.mjs
 TZ=UTC node --import tsx lab/timers.mts
 ```
 
@@ -23,7 +25,7 @@ TZ=UTC node --import tsx lab/timers.mts
 
 ```sh
 (cd packages/db && node node_modules/prisma/build/index.js generate)
-node --import tsx docs/super-agent/always-on/lab/run.mjs --regression
+node --conditions=rakazo-lab --import tsx docs/super-agent/always-on/lab/run.mjs --regression
 ```
 
 [入口](run.mjs) 每次在仓库 `.tmp` 下新建目录，日志最后的 `Passed` 后面是该次输出路径。把该目录作为参数传给 `node docs/super-agent/always-on/lab/verify.mjs`，逐项比较 12 组试验、1 份仓库回归记录及环境指纹。镜像、平台或 Node 不同会使环境比较失败，沿用实际环境并单列差异，不能清掉断言后声称完全复现。省略 `--regression` 时仅跳过 13 个已有的 Postgres 测试文件，不能执行包含回归记录的完整对照。
@@ -89,9 +91,9 @@ a="$work/Qwen2.5-0.5B-Instruct-4bit"
 b="$work/Qwen3-0.6B-4bit"
 hf download mlx-community/Qwen2.5-0.5B-Instruct-4bit --revision a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3 --local-dir "$a"
 hf download mlx-community/Qwen3-0.6B-4bit --revision 73e3e38d981303bc594367cd910ea6eb48349da8 --local-dir "$b"
-python lab/models.py "$a" "$b" > "$work/models.jsonl"
-python lab/models.py --holdout "$a" "$b" > "$work/holdout.jsonl"
-node lab/score.mjs "$work"
+python lab/evaluation/models.py "$a" "$b" > "$work/models.jsonl"
+python lab/evaluation/models.py --holdout "$a" "$b" > "$work/holdout.jsonl"
+node lab/evaluation/score.mjs "$work"
 ```
 
-[模型驱动](models.py) 强制离线加载，温度为零，应用各自模板并关闭扩展思考，最多输出 10 个 token。主集每轮每模型 108 次，追加集 48 次。正反顺序交替五轮，两个模型共 `(108 + 48) × 5 × 2 = 1560` 次。每个 JSONL 每模型另有一行权重摘要和环境载头。各行包含原始回答、标准答案、输入输出 token 与停止原因。除去两端空白不改写模型回答。用 `node lab/quality.mjs --prompts` 或 `--holdout` 查看投影，`label` 只在本地计分。其他型号与分词器应保留独立的成绩，避免混入本次基线。
+[模型驱动](evaluation/models.py) 强制离线加载，温度为零，应用各自模板并关闭扩展思考，最多输出 10 个 token。主集每轮每模型 108 次，追加集 48 次。正反顺序交替五轮，两个模型共 `(108 + 48) × 5 × 2 = 1560` 次。每个 JSONL 每模型另有一行权重摘要和环境载头。各行包含原始回答、标准答案、输入输出 token 与停止原因。除去两端空白不改写模型回答。用 `node lab/evaluation/quality.mjs --prompts` 或 `--holdout` 查看投影，`label` 只在本地计分。其他型号与分词器应保留独立的成绩，避免混入本次基线。

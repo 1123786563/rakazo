@@ -49,9 +49,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -69,9 +67,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -97,9 +93,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -122,9 +116,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -142,9 +134,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -159,9 +149,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -172,10 +160,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -204,9 +189,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -224,9 +207,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -241,9 +222,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -254,10 +233,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 2,
             "private": 2,
             "events": {
@@ -281,9 +257,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -301,9 +275,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -329,10 +301,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -362,9 +331,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -382,9 +349,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -399,9 +364,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -412,10 +375,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -438,9 +398,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -458,9 +416,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -486,10 +442,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -518,9 +471,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -538,9 +489,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -555,9 +504,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -568,10 +515,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -594,9 +538,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -614,9 +556,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -642,9 +582,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -673,9 +611,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -693,9 +629,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -721,10 +655,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -748,9 +679,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -768,9 +697,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -785,9 +712,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -798,10 +723,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 2,
             "private": 2,
             "events": {
@@ -831,9 +753,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -851,9 +771,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -879,10 +797,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -905,9 +820,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -925,9 +838,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -942,9 +853,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -955,10 +864,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -987,9 +893,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1007,9 +911,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1035,9 +937,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1060,9 +960,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1080,9 +978,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1097,9 +993,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -1110,10 +1004,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -1142,9 +1033,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1162,9 +1051,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1179,9 +1066,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -1192,10 +1077,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 2,
             "private": 2,
             "events": {
@@ -1219,9 +1101,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1239,9 +1119,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1267,10 +1145,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1300,9 +1175,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1320,9 +1193,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1337,9 +1208,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -1350,10 +1219,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -1376,9 +1242,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1396,9 +1260,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1424,10 +1286,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1456,9 +1315,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1476,9 +1333,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1493,9 +1348,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -1506,10 +1359,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -1532,9 +1382,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1552,9 +1400,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1580,9 +1426,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1611,9 +1455,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1631,9 +1473,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1659,10 +1499,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1686,9 +1523,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1706,9 +1541,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1723,9 +1556,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -1736,10 +1567,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 2,
             "private": 2,
             "events": {
@@ -1769,9 +1597,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1789,9 +1615,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1817,10 +1641,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1843,9 +1664,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1863,9 +1682,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1880,9 +1697,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -1893,10 +1708,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -1925,9 +1737,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1945,9 +1755,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1973,9 +1781,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -1998,9 +1804,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2018,9 +1822,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2035,9 +1837,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -2048,10 +1848,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -2080,9 +1877,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2100,9 +1895,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2117,9 +1910,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -2130,10 +1921,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 2,
             "private": 2,
             "events": {
@@ -2157,9 +1945,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2177,9 +1963,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2205,10 +1989,7 @@
             "card": "answered",
             "version": 2,
             "grant": 1,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2238,9 +2019,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2258,9 +2037,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2275,9 +2052,7 @@
             "posts": 1,
             "lookups": 1,
             "effects": 1,
-            "values": [
-              100
-            ]
+            "values": [100]
           },
           "after": {
             "phase": "idle",
@@ -2288,10 +2063,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "completed"
-            ],
+            "attempts": ["waiting_input", "completed"],
             "reads": 1,
             "private": 1,
             "events": {
@@ -2314,9 +2086,7 @@
             "card": "pending",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2334,9 +2104,7 @@
             "card": "answered",
             "version": 1,
             "grant": 1,
-            "attempts": [
-              "waiting_input"
-            ],
+            "attempts": ["waiting_input"],
             "reads": 1,
             "private": 0,
             "events": {
@@ -2362,10 +2130,7 @@
             "card": "answered",
             "version": 1,
             "grant": 3,
-            "attempts": [
-              "waiting_input",
-              "interrupted"
-            ],
+            "attempts": ["waiting_input", "interrupted"],
             "reads": 1,
             "private": 0,
             "events": {

@@ -1,0 +1,10 @@
+
+ RUN  v5.1.2 <repo>
+
+ ✓ |processes| infra/sandboxes/supervisor/src/team-desktops.docker.test.ts > isolates live desktops, persists profiles, and revokes recycled capabilities (managed=false) 7714ms
+ ✓ |processes| infra/sandboxes/supervisor/src/team-desktops.docker.test.ts > isolates live desktops, persists profiles, and revokes recycled capabilities (managed=true) 10317ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  21:32:31
+   Duration  18.40s (tests 98%, import 1%, transform 1%)

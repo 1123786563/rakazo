@@ -1,0 +1,1058 @@
+[
+  {
+    "id": "F01",
+    "milestone": "M0",
+    "area": "conversation",
+    "title": "由服务端选择对话呈现能力",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/api/src/routes/account.ts",
+    "symbol": "accountRoutes",
+    "writes": [
+      "packages/contracts/src/experiments.ts",
+      "packages/contracts/src/account/me.ts",
+      "apps/api/src/routes/shared.ts"
+    ],
+    "test": "apps/api/src/routes/conversation-capability.test.ts",
+    "contract": "me.conversationPresentation → optional { liveEvents: true }",
+    "input": {
+      "experiment": "conversation-projection",
+      "variants": [
+        "control",
+        "projection"
+      ],
+      "space": "fixture-space"
+    },
+    "deliver": "新旧客户端从当前登录身份的响应判定是否开启试用。",
+    "steps": [
+      "在现有 EXPERIMENTS 登记 control 和 projection，交给现有部署配置和按账号的实验选择。",
+      "在 meDto 为命中试用的账号返回可选能力，旧响应缺字段按关闭处理。",
+      "让实时路由复用同一个选择函数，继续执行当前会话与线程鉴权。"
+    ],
+    "good": "me 和 bootstrap 读到一致的能力，未配置实验的部署缺省关闭。",
+    "bad": "更换 URL 或在请求体传 true 不能为对照组开启能力。",
+    "mutation": "移除实验控制分支，未配置实验的登录 RPC 用例失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F02",
+    "milestone": "M0",
+    "area": "conversation",
+    "title": "声明 AG-UI 只读事件适配端口",
+    "minutes": 40,
+    "deps": [
+      "H01"
+    ],
+    "ref": "packages/adapters/src/memory/memory-provider-factory.ts",
+    "symbol": "memoryProviderDescriptors",
+    "writes": [
+      "packages/adapters/package.json",
+      "packages/adapters/src/conversation/event-projection.ts",
+      "packages/adapters/src/providers/conversation/ag-ui/descriptor.ts",
+      "pnpm-lock.yaml"
+    ],
+    "test": "packages/adapters/src/conversation/event-projection.test.ts",
+    "contract": "conversationEventProjection(enabled) → Promise<ConversationEventProjection | null>",
+    "input": {
+      "enabled": [
+        false,
+        true
+      ],
+      "protocolVersion": "1.0.7"
+    },
+    "deliver": "让 API 在允许试用时才加载 AG-UI，产品代码只依赖会话事件适配端口。",
+    "steps": [
+      "固定 @ag-ui/core 1.0.7 并更新锁文件。",
+      "声明端口，输入是服务端筛选的事件，输出是投影帧。",
+      "关闭时返回 null，开启时用动态 import 返回只识别 run.started 的实现。"
+    ],
+    "good": "开启能力后 run.started 经过 EventSchema 校验得到 RUN_STARTED，关闭时不解析 SDK。",
+    "bad": "默认进程静态加载 SDK，或通过新的供应商环境变量决定开关。",
+    "mutation": "把动态 import 改成顶层 import，禁用 provider 的加载检查失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F03",
+    "milestone": "M0",
+    "area": "conversation",
+    "title": "把 assistant-ui 放进 Web 懒加载入口",
+    "minutes": 45,
+    "deps": [
+      "G03"
+    ],
+    "ref": "packages/chat-ui/src/markdown.web.tsx",
+    "symbol": "ChatMarkdown",
+    "writes": [
+      "packages/chat-ui/package.json",
+      "packages/chat-ui/src/conversation.web.tsx",
+      "packages/chat-ui/src/conversation/providers/assistant-ui/runtime.web.tsx",
+      "pnpm-lock.yaml"
+    ],
+    "test": "packages/chat-ui/src/conversation.web.test.tsx",
+    "contract": "loadConversationRuntime(enabled) → Promise<Renderer | null>",
+    "input": {
+      "assistantUi": "0.15.46",
+      "enabled": [
+        false,
+        true
+      ],
+      "message": "请总结"
+    },
+    "deliver": "给 Web 和 Electron 一个共用的可选入口，避免 Expo 加载 Web SDK。",
+    "steps": [
+      "固定 @assistant-ui/react 0.15.46，新增明确的 Web 子路径导出。",
+      "动态 import provider 实现，关闭时返回 null，用真实 React DOM 挂载一条文本。",
+      "检查 native 导出仍可加载，且不会拉入 Web 入口。"
+    ],
+    "good": "开启时真实 assistant-ui runtime 渲染“请总结”，关闭时 native 冒烟通过。",
+    "bad": "开启加载失败让普通聊天消失，或 native 入口加载了 Web SDK。",
+    "mutation": "把 provider 静态导入到 native 导出，native 加载检查失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F04",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "转换旧消息并保留稳定消息 ID",
+    "minutes": 45,
+    "deps": [
+      "F03"
+    ],
+    "ref": "packages/contracts/src/threads/thread-message.ts",
+    "symbol": "ThreadMessageSchema",
+    "writes": [
+      "packages/chat-ui/src/conversation/providers/assistant-ui/messages.web.ts"
+    ],
+    "test": "packages/chat-ui/src/conversation/providers/assistant-ui/messages.web.test.tsx",
+    "contract": "convertConversationMessage(message: ThreadMessage) → ThreadMessageLike",
+    "input": {
+      "ids": [
+        "old-u1",
+        "old-a1"
+      ],
+      "blocks": [
+        "text",
+        "image",
+        "ask"
+      ],
+      "missing": [
+        "replyPreview",
+        "runId"
+      ]
+    },
+    "deliver": "把授权历史交给 assistant-ui，保留旧消息、附件、引用和卡片入口。",
+    "steps": [
+      "按稳定 id、role、createdAt 生成 SDK 消息。",
+      "保留引用和附件原行，保留只有卡片没有文本的消息。",
+      "用缺少可选字段的旧 fixture 验证兼容读取。"
+    ],
+    "good": "两条旧消息的 id 和顺序保持，附件和待答卡仍可呈现。",
+    "bad": "插入更早一页后消息 id 改变，或待答卡消失。",
+    "mutation": "把 id 改成数组下标，向前翻页测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F05",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "从外部快照驱动只读 assistant-ui runtime",
+    "minutes": 45,
+    "deps": [
+      "F04"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/use-thread-state.ts",
+    "symbol": "useThreadState",
+    "writes": [
+      "packages/chat-ui/src/conversation/providers/assistant-ui/runtime.web.tsx"
+    ],
+    "test": "packages/chat-ui/src/conversation/providers/assistant-ui/runtime.web.test.tsx",
+    "contract": "ConversationRuntime({ messages, running, children }) → ReactNode",
+    "input": {
+      "snapshot": [
+        "m1",
+        "m2"
+      ],
+      "running": true,
+      "next": [
+        "m1",
+        "m2",
+        "m3"
+      ]
+    },
+    "deliver": "让 runtime 随当前聊天快照变化，保持只读并禁止生成本地消息。",
+    "steps": [
+      "用 useExternalStoreRuntime 使用 F04 的 convertMessage。",
+      "把现有线程运行状态传入，拒绝 onNew 写入。",
+      "渲染两个外部快照并检查第二次渲染出现 m3。"
+    ],
+    "good": "第二次渲染后 m3 出现，m1 和 m2 各一条，没有发送命令。",
+    "bad": "runtime 使用初始化静态副本，或触发控件后产生本地假消息。",
+    "mutation": "改为只保留初始化 messages，第二个快照测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F06",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "在普通会话用现有消息行呈现只读 runtime",
+    "minutes": 45,
+    "deps": [
+      "F01",
+      "F05"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/transcript.tsx",
+    "symbol": "Transcript",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-transcript.tsx",
+      "apps/web/src/pages/Shell.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-transcript.test.tsx",
+    "contract": "ConversationTranscript({ enabled, threadId, transcriptProps }) → ReactNode",
+    "input": {
+      "enabled": true,
+      "threadId": "thread-a",
+      "messages": [
+        "m1",
+        "m2"
+      ],
+      "target": "bot"
+    },
+    "deliver": "让普通 Bot 主线程使用 assistant-ui 读取消息，并沿用 Rakazo 的 MessageView 和滚动布局。",
+    "steps": [
+      "按服务端 capability 和 threadId 选择可选入口，群聊和侧聊沿用现有实现。",
+      "将稳定消息交给现有 MessageView，保留时间分隔、引用、锚点和滚动。",
+      "加载失败时只回退一次，并按 ui-design 检查暗色、亮色和键盘操作。"
+    ],
+    "good": "开启后 m1、m2 各显示一次，回信和选择文本仍可用。",
+    "bad": "旧服务器或 SDK 拒绝时消息区空白，或 fallback 与 provider 重复挂载。",
+    "mutation": "同时挂载 fallback 和 provider，m1 出现两次的断言失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F07",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "接通普通消息发送与同键重试",
+    "minutes": 45,
+    "deps": [
+      "F06"
+    ],
+    "ref": "apps/web/src/pages/shell/composer/use-composer-actions.ts",
+    "symbol": "useComposerActions",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-transcript.test-support.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-send.test.tsx",
+    "contract": "ChatComposerArea.onSend → threads.send(threadSendInput) → ThreadSnapshot",
+    "input": {
+      "text": "下午三点提醒我",
+      "botId": "bot-a",
+      "clientNonce": "conversation-send-1",
+      "expectedThreadId": "thread-a"
+    },
+    "deliver": "验证只读 runtime 不改变现有输入框，普通线程仍通过 threads.send 发送。",
+    "steps": [
+      "挂载真实输入框、会话和查询同步，注入可观察的 oRPC link。",
+      "模拟发送响应丢失后重试，未编辑草稿沿用 clientNonce。",
+      "回读线程，确认发送回执只对应一个 threadId。"
+    ],
+    "good": "用户消息只出现一次，丢回执后的同键重试不造第二条记录。",
+    "bad": "每次重试生成新 nonce，或切换聊天后旧回执污染新线程。",
+    "mutation": "让重试 clientNonce 每次重生，丢回执测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F08",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "停止用户正在查看的普通运行",
+    "minutes": 45,
+    "deps": [
+      "F07"
+    ],
+    "ref": "apps/web/src/pages/shell/composer/use-composer-actions.ts",
+    "symbol": "stopRun",
+    "writes": [
+      "packages/contracts/src/threads/threads-rpc.ts",
+      "apps/api/src/routes/threads.ts"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stop.test.tsx",
+    "contract": "stopRun() → threads.stop({ target, expectedThreadId })",
+    "input": {
+      "botId": "bot-a",
+      "shown": "thread-original",
+      "resolved": "thread-moved",
+      "run": "run-original"
+    },
+    "deliver": "让 Stop 通过现有命令停止当前普通聊天，并为迁移后的迟到点击保留冲突错误。",
+    "steps": [
+      "给 stop 输入增加可选 expectedThreadId，服务端调用 assertShownThread。",
+      "前端提交当前快照 threadId，保留 stoppingThreads 去重和刷新。",
+      "覆盖按钮到达时同一 Bot 已指向另一线程的情况。"
+    ],
+    "good": "同一 threadId 停止一次，迁移后旧请求返回 CHAT_MOVED。",
+    "bad": "仅按 botId 停止，旧页面取消新线程运行。",
+    "mutation": "移除 assertShownThread，旧线程停止新线程测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F09",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "以真实 RPC 验证普通对话",
+    "minutes": 50,
+    "deps": [
+      "F07",
+      "F08"
+    ],
+    "ref": "apps/api/src/router-test-support.ts",
+    "symbol": "appHandler",
+    "writes": [
+      "apps/api/src/threads/conversation-journey.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "contract": "thread get → send → saved reply → stop → get",
+    "input": {
+      "thread": "fixture-dm",
+      "reply": "下午三点",
+      "actor": "owner-a",
+      "goalTablesUsed": false
+    },
+    "deliver": "在 M1 用真实数据库验收普通聊天，确保不依赖 Goal 支持。",
+    "steps": [
+      "沿用 Postgres 线程夹具和 scripted runtime，通过 appHandler 读取同一线程。",
+      "调用 threads.get、threads.send、threads.get，再启动可控运行调用 threads.stop。",
+      "检查消息、run 终态和 send receipt，确认没有 Goal 表写入。"
+    ],
+    "good": "普通线程可发送、回读和停止，Goal 开关关闭不影响路径。",
+    "bad": "普通发送路由到 Goal 创建，或关闭 Goal capability 后聊天失败。",
+    "mutation": "在 send 处理器加入 Goal capability 检查，真实 RPC 测试失败。",
+    "cmd": "pnpm exec vitest run apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F10",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "让协议投影和原线程流共享授权过滤",
+    "minutes": 45,
+    "deps": [],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "threadsRoutes",
+    "writes": [
+      "apps/api/src/threads/authorized-thread-events.ts"
+    ],
+    "test": "apps/api/src/threads/authorized-thread-events.postgres.test.ts",
+    "contract": "followAuthorizedThreadEvents(context, chatTarget, cursor, signal) → AsyncIterable<ProductEvent | Heartbeat>",
+    "input": {
+      "actor": "member-a",
+      "thread": "fixture-chat",
+      "events": [
+        "ordinary",
+        "peer-private",
+        "background-private"
+      ]
+    },
+    "deliver": "新投影和现有线程读取共享租户权限与敏感消息过滤。",
+    "steps": [
+      "抽出现有 resolveThreadTarget、withHeartbeats、canReadThreadBlocks 和运行分类流程。",
+      "建立和继续输出前都使用 stillAuthorized，abort 时关闭底层迭代器。",
+      "用 Postgres fixture 覆盖权限撤销和私有同行事件。"
+    ],
+    "good": "有权用户看到普通事件和 heartbeat，撤权后终止且没有正文。",
+    "bad": "私有块进入协议流，或撤权后流继续输出。",
+    "mutation": "删除 canReadThreadBlocks 过滤，私有块 fixture 失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F11",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "将线程事件映射成有序 AG-UI 文本流",
+    "minutes": 45,
+    "deps": [
+      "F10"
+    ],
+    "ref": "packages/contracts/src/threads/events.ts",
+    "symbol": "ProductEventSchema",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/project-events.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/project-events.test.ts",
+    "contract": "projectProductEvent(event, state) → AGUIEvent[]",
+    "input": {
+      "events": [
+        [
+          "run.started",
+          "r1"
+        ],
+        [
+          "thread.progress",
+          "回答"
+        ],
+        [
+          "run.completed",
+          "r1"
+        ]
+      ],
+      "messageId": "progress:r1"
+    },
+    "deliver": "把允许的普通运行事件变成 AG-UI 事件，保留稳定 run 和消息标识。",
+    "steps": [
+      "只映射 run.started、thread.progress、agent.tool.called/completed 和 run.completed/failed/cancelled。",
+      "首个文本增量发 TEXT_MESSAGE_START，后续发 CONTENT，终态发 END。",
+      "未知事件和非 shown progress 返回空数组，每帧经过 EventSchema。"
+    ],
+    "good": "一轮事件得到 RUN_STARTED、文本开始和内容、TEXT_MESSAGE_END、RUN_FINISHED。",
+    "bad": "内部栈、凭证和未展示思考文本进入协议帧。",
+    "mutation": "把 agent.tool.called payload 直接序列化，secret fixture 测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F12",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "以授权线程订阅提供 AG-UI SSE",
+    "minutes": 50,
+    "deps": [
+      "F08",
+      "F10",
+      "F11"
+    ],
+    "ref": "apps/api/src/http/rpc-route.ts",
+    "symbol": "mountRpcRoute",
+    "writes": [
+      "apps/api/src/routes/conversation.ts",
+      "apps/api/src/router.ts",
+      "packages/contracts/src/threads/threads-rpc.ts"
+    ],
+    "test": "apps/api/src/routes/conversation.postgres.test.ts",
+    "contract": "conversation.stream({ target, cursor }) → AsyncIterable<SSE AGUIEvent>",
+    "input": {
+      "target": {
+        "botId": "bot-a"
+      },
+      "cursor": -1,
+      "events": [
+        "run.started",
+        "thread.progress",
+        "run.completed"
+      ],
+      "auth": "member-a"
+    },
+    "deliver": "把协议流挂到现有 RPC 会话认证，供 Web 和 Electron 读取同一授权事件。",
+    "steps": [
+      "在 threadsRpc 增加 capability 保护的 conversation.stream。",
+      "用 EventEncoder 写 SSE，heartbeat 只保活，断开时传播 AbortSignal。",
+      "复用 session actor、space header、stillAuthorized 和错误处理，不添加 bearer 或环境变量。"
+    ],
+    "good": "有权成员收到可解析 SSE 和 heartbeat，跨 Space target 被拒绝。",
+    "bad": "跨 Space 或撤权后仍有正文，或请求增加第二套鉴权。",
+    "mutation": "直接把 ProductEvent JSON 写进 SSE，EventSchema 解析测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F13",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "给 Web 会话接入临时增量",
+    "minutes": 45,
+    "deps": [
+      "F12"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/use-thread-sync.ts",
+    "symbol": "useThreadSync",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-stream.web.ts"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stream.web.test.tsx",
+    "contract": "useConversationStream({ rpc, target, snapshot, enabled }) → { live, reconnect }",
+    "input": {
+      "enabled": true,
+      "thread": "thread-a",
+      "events": [
+        "TEXT_MESSAGE_CONTENT",
+        "RUN_FINISHED"
+      ],
+      "snapshotVersion": 4
+    },
+    "deliver": "让 Web 在试用能力下显示临时文本，最终以现有快照覆盖。",
+    "steps": [
+      "用现有 rpc client 读取 SSE，为每个 run 维护事件 id、cursor 和消息版本。",
+      "收到缺口、迟到包或解析错误时丢弃 live 文本并调用 threads.get 一次。",
+      "收到 RUN_FINISHED 或 reconnect/focus 后回读当前快照，只更新 active thread。"
+    ],
+    "good": "增量显示一段助手文本，结束后稳定消息只出现一次。",
+    "bad": "交换增量拼成“完成更新”，或断线后沿用旧临时文本。",
+    "mutation": "删除缺口检测，乱序事件测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F14",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "在 Web 开启失败时保留现有 Transcript",
+    "minutes": 40,
+    "deps": [
+      "F13",
+      "F07"
+    ],
+    "ref": "apps/web/src/pages/Shell.tsx",
+    "symbol": "ShellPage",
+    "writes": [
+      "apps/web/src/pages/Shell.tsx",
+      "apps/web/src/pages/shell/chat/conversation-stream.web.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stream-fallback.test.tsx",
+    "contract": "renderChatPresentation({ capability, loader, transcriptProps }) → ReactNode",
+    "input": {
+      "capability": "projection",
+      "loader": "reject",
+      "threadId": "thread-a"
+    },
+    "deliver": "试用协议加载失败时普通用户仍能发送、停止和回信。",
+    "steps": [
+      "把 runtime 和 stream import 放在可捕获边界。",
+      "加载拒绝、旧服务缺字段或非 Bot 主线程时保持当前 Transcript 和 composer。",
+      "记录一次本地诊断事件，不在界面添加解释文本。"
+    ],
+    "good": "模拟拒绝后消息、发送、停止和回信仍可用，页面不空白。",
+    "bad": "异常向上冒泡导致聊天列消失。",
+    "mutation": "移除 fallback，模块拒绝测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F15",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "把工具调用映射成安全 AG-UI 工具卡",
+    "minutes": 45,
+    "deps": [
+      "F11",
+      "E05"
+    ],
+    "ref": "packages/core/src/messages/events.ts",
+    "symbol": "visibleTranscriptBlock",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/project-tool.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/project-tool.test.ts",
+    "contract": "projectToolBlock(block, viewer) → AGUIEvent[]",
+    "input": {
+      "block": {
+        "kind": "steps",
+        "name": "calendar.create",
+        "args": {
+          "title": "会议"
+        },
+        "result": {
+          "secret": "x"
+        },
+        "status": "succeeded"
+      },
+      "viewer": "member-a"
+    },
+    "deliver": "只投影现有可见工具步骤，避免协议流泄露参数、结果和审批细节。",
+    "steps": [
+      "复用 visibleTranscriptBlock 与工具历史可见性规则。",
+      "允许名称、脱敏参数摘要、结果状态和稳定 message/run id。",
+      "截断长字段，移除 token、cookie、堆栈和未确认结果。"
+    ],
+    "good": "可见步骤生成工具调用和结果卡，secret 不在任何字段中。",
+    "bad": "隐藏块、旧消息未确认回执和内部参数生成工具卡。",
+    "mutation": "把原始 result 放入 TOOL_CALL_RESULT，secret 搜索测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F16",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "为旧客户端定义审批降级",
+    "minutes": 40,
+    "deps": [
+      "F15",
+      "E05"
+    ],
+    "ref": "packages/contracts/src/threads/threads-rpc.ts",
+    "symbol": "threadsRpc",
+    "writes": [
+      "packages/contracts/src/threads/conversation.ts",
+      "packages/contracts/src/index.ts"
+    ],
+    "test": "packages/contracts/src/threads/conversation.test.ts",
+    "contract": "conversationCapabilityFor(client) → { stream, approval }",
+    "input": {
+      "client": "old-2026-12",
+      "capabilities": [],
+      "approvalState": "waiting_input"
+    },
+    "deliver": "旧客户端只收到可解释的普通线程状态，审批继续走现有命令。",
+    "steps": [
+      "定义可选 capability DTO，默认 stream 和 approval 关闭。",
+      "旧客户端缺能力时保留现有 ask 卡或稳定 waiting_input 状态。",
+      "所有批准继续调用 threads.answer 或 answerToolQuestion，客户端不能自报支持。"
+    ],
+    "good": "旧响应仍可解析，待答卡可见，不产生协议正文。",
+    "bad": "waiting_input 被映射成 RUN_FINISHED 或 approved。",
+    "mutation": "移除默认关闭，旧客户端 fixture 解析失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F17",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "让现有审批卡提交原子回答",
+    "minutes": 45,
+    "deps": [
+      "F16",
+      "E06"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/message-cards.tsx",
+    "symbol": "McpApprovalCard",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-approval.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-approval.test.tsx",
+    "contract": "ConversationApproval({ block, rpc, target }) → Promise<CardAnswerResult>",
+    "input": {
+      "block": {
+        "approvalId": "a1",
+        "version": 2,
+        "preview": "允许日历"
+      },
+      "target": {
+        "botId": "bot-a"
+      },
+      "decision": "deny"
+    },
+    "deliver": "把批准和拒绝按钮接到当前服务端命令，两个设备只提交一个决定。",
+    "steps": [
+      "读取 approvalId、messageId、version 和 preview digest，形成冻结输入。",
+      "调用现有 answer 或 answerToolQuestion，保留 pending、错误和已处理状态。",
+      "成功后失效 thread.get，等待稳定 ask 卡回读，不在前端声明工具成功。"
+    ],
+    "good": "一端批准、另一端拒绝只落一个决定，另一端收到已处理并回读。",
+    "bad": "替换 preview、版本或消息号仍能批准。",
+    "mutation": "移除版本校验，旧预览批准测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F18",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "验证审批界面遵循共享 UI 规则",
+    "minutes": 35,
+    "deps": [
+      "F17"
+    ],
+    "ref": "apps/web/src/App.tsx",
+    "symbol": "ConversationApproval",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-approval.tsx"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-approval.test.tsx",
+    "contract": "ConversationApproval({ state }) → ReactNode",
+    "input": {
+      "state": "waiting_input",
+      "actions": [
+        "approve",
+        "deny"
+      ],
+      "theme": [
+        "dark",
+        "light"
+      ]
+    },
+    "deliver": "让审批卡在 Web 和 Electron 保持单一主动作、可读状态和键盘可达。",
+    "steps": [
+      "沿用 Card、Button、Notice 和 useSave，只显示服务端标题、范围和动作标签。",
+      "保持待答、处理中、已处理和错误状态，不显示内部 id。",
+      "按 ui-design 检查两种主题，拒绝确认使用共享 destructive 语义。"
+    ],
+    "good": "两种主题都有清晰待答状态，键盘可以触发动作，成功后变为已处理。",
+    "bad": "重复点击发两次 RPC、裸 id 显示或多个主色按钮。",
+    "mutation": "删除 pending 禁用，重复点击测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F19",
+    "milestone": "M2",
+    "area": "conversation",
+    "title": "以真实数据库验收审批竞态",
+    "minutes": 50,
+    "deps": [
+      "F17",
+      "E06"
+    ],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "threadsRoutes",
+    "writes": [
+      "apps/api/src/threads/conversation-approval.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-approval.postgres.test.ts",
+    "contract": "threads.answer(input) × 2 → one committed decision",
+    "input": {
+      "run": "run-a",
+      "approvalVersion": 2,
+      "previewDigest": "sha256:fixture",
+      "decisions": [
+        "approve",
+        "deny"
+      ]
+    },
+    "deliver": "用真实线程审批夹具证明批准路径保持原子。",
+    "steps": [
+      "使用现有 ask 或 mcp approval 夹具，两个登录 actor 对同一消息提交相反决定。",
+      "在数据库屏障并行调用 answer，检查只有一个 answer 和一个 continuation。",
+      "检查另一请求得到已处理错误，撤权和错误输入不能改变审批记录。"
+    ],
+    "good": "数据库只有一个决定，原 run 只继续一次。",
+    "bad": "无关消息号、旧 preview 或他人账号可以批准。",
+    "mutation": "去掉唯一键或版本条件，双提交夹具出现两个决定。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F20",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "阻止重复和乱序事件污染临时文本",
+    "minutes": 45,
+    "deps": [
+      "F11",
+      "F13"
+    ],
+    "ref": "packages/core/src/threads/thread-snapshot-events.ts",
+    "symbol": "reduceThreadSnapshot",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/event-order.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/event-order.test.ts",
+    "contract": "acceptConversationEvent(state, event) → accepted | duplicate | gap | refresh",
+    "input": {
+      "cursor": 7,
+      "events": [
+        {
+          "id": "e9",
+          "seq": 9
+        },
+        {
+          "id": "e8",
+          "seq": 8
+        },
+        {
+          "id": "e8",
+          "seq": 8
+        }
+      ]
+    },
+    "deliver": "把 AG-UI 临时事件按 Rakazo 游标和稳定消息 id 接入现有快照顺序规则。",
+    "steps": [
+      "复用 reduceThreadSnapshot 的连续游标判断，不用到达时间判断新旧。",
+      "重复 id 返回 duplicate，跳过重复文本。高于下一游标的事件返回 gap 并要求回读。",
+      "覆盖大于安全整数的序号比较。"
+    ],
+    "good": "7 后到 9 先要求回读，8 到达后只接受一次，文本顺序稳定。",
+    "bad": "交换两个增量得到“完成更新”或重复正文。",
+    "mutation": "临时改成 Number 比较，9007199254740992 连续性测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F21",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "验证 13 字节切片仍能恢复 AG-UI SSE",
+    "minutes": 40,
+    "deps": [
+      "F12",
+      "F20"
+    ],
+    "ref": "docs/super-agent/07-experiments/bridge/ag-ui.mjs",
+    "symbol": "EventEncoder",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/sse-decoder.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/sse-decoder.test.ts",
+    "contract": "decodeConversationSse(chunks: Uint8Array[]) → AGUIEvent[]",
+    "input": {
+      "splitBytes": 13,
+      "text": "更新",
+      "events": [
+        "RUN_STARTED",
+        "TEXT_MESSAGE_CONTENT",
+        "RUN_FINISHED"
+      ]
+    },
+    "deliver": "按 UTF-8 字节流解析完整事件，避免代理分块截断中文或 JSON。",
+    "steps": [
+      "用 TextDecoder streaming 累积跨块字符，按 SSE 空行解析 data。",
+      "每条事件运行 @ag-ui/core EventSchema，畸形帧停止当前流。",
+      "用 13 字节切片、中文文本、连续事件和尾部无空行 fixture 验证。"
+    ],
+    "good": "三条事件恢复正确，中文不乱码。",
+    "bad": "按 chunk 直接 JSON.parse 导致切片中间抛错。",
+    "mutation": "移除 TextDecoder stream:true，中文切片测试失败。",
+    "cmd": "pnpm exec vitest run packages/adapters/src/providers/conversation/ag-ui/sse-decoder.test.ts",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F22",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "撤权后清除会话投影缓存",
+    "minutes": 40,
+    "deps": [
+      "F13",
+      "F10",
+      "E04"
+    ],
+    "ref": "apps/web/src/pages/shell/chat/use-thread-sync.ts",
+    "symbol": "useThreadSync",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-stream.web.ts"
+    ],
+    "test": "apps/web/src/pages/shell/chat/conversation-stream-auth.test.tsx",
+    "contract": "handleConversationStreamError(error, queryClient, target) → cleared | retried",
+    "input": {
+      "status": 403,
+      "target": {
+        "botId": "bot-a"
+      },
+      "cached": [
+        "m1",
+        "m2"
+      ]
+    },
+    "deliver": "流或回读收到 403 时移除当前授权范围的临时内容，并沿用登录恢复路径。",
+    "steps": [
+      "把 403、session revocation 和跨 Space 错误归入清理分支。",
+      "清理 active target 的 thread.get、messages 和 live runtime 查询，不触碰其他 Space。",
+      "回到前台或重连时由现有 session 逻辑重新读取。"
+    ],
+    "good": "撤权后当前聊天不再显示受保护内容，另一 Space 缓存保持。",
+    "bad": "旧消息仍可读，或清理全局缓存造成其他 Space 闪烁。",
+    "mutation": "删除 thread.get 缓存清理，403 fixture 仍看到 m1。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F23",
+    "milestone": "M5",
+    "area": "conversation",
+    "title": "冻结所见线程后再停止运行",
+    "minutes": 45,
+    "deps": [
+      "F08",
+      "F20"
+    ],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "threadsRoutes",
+    "writes": [
+      "packages/contracts/src/threads/threads-rpc.ts",
+      "apps/web/src/pages/shell/composer/use-composer-actions.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-stop-race.postgres.test.ts",
+    "contract": "threads.stop({ target, expectedThreadId }) → { ok: true } | CHAT_MOVED",
+    "input": {
+      "botId": "bot-a",
+      "expectedThreadId": "thread-a",
+      "resolvedThreadId": "thread-b",
+      "activeRuns": [
+        "run-b"
+      ]
+    },
+    "deliver": "停止操作只影响用户当前看到的线程，迁移后的迟到点击返回冲突错误。",
+    "steps": [
+      "在 stop 输入增加 expectedThreadId，服务端调用 assertShownThread。",
+      "前端提交当前快照 threadId，保留 stoppingThreads 去重。",
+      "在 Postgres 屏障下先迁移 Bot 再停止，检查 thread-b 不会被取消。"
+    ],
+    "good": "匹配 thread-a 时停止一次，迁移到 thread-b 后旧请求得到 CHAT_MOVED。",
+    "bad": "仅按 botId 停止，旧页面取消新线程运行。",
+    "mutation": "移除 assertShownThread，迁移竞态测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F24",
+    "milestone": "M5",
+    "area": "conversation",
+    "title": "撤权和过期批准卡不产生副作用",
+    "minutes": 45,
+    "deps": [
+      "E06",
+      "F17",
+      "F18",
+      "F19"
+    ],
+    "ref": "apps/api/src/routes/threads.ts",
+    "symbol": "answerCard",
+    "writes": [
+      "apps/web/src/pages/shell/chat/conversation-approval.tsx"
+    ],
+    "test": "apps/api/src/threads/conversation-approval-revocation.postgres.test.ts",
+    "contract": "answerCard(actor, target, frozenDecision) → receipt | refused",
+    "input": {
+      "actor": "member-a",
+      "messageId": "m1",
+      "approvalVersion": 2,
+      "previewDigest": "sha256:old",
+      "revoked": true
+    },
+    "deliver": "审批提交重新验证会话、线程、消息和版本，撤权后保持待答状态。",
+    "steps": [
+      "复用 answerCard 的目标解析和 answerRunInput，要求 decision 含版本与摘要。",
+      "写事务前重新检查 actor 可读 thread 和 approval block，撤权或版本变化返回 ClientError。",
+      "前端保留错误和回读入口，不显示临时成功。"
+    ],
+    "good": "撤权提交被拒绝，数据库没有 answer、continuation 或通知副作用。",
+    "bad": "客户端声明 approved 后服务端只看按钮值，旧卡批准新版本。",
+    "mutation": "跳过 previewDigest 比较，替换预览 fixture 仍批准成功。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F25",
+    "milestone": "M4",
+    "area": "conversation",
+    "title": "把会话提供者接到中立描述符",
+    "minutes": 45,
+    "deps": [
+      "F02",
+      "F12"
+    ],
+    "ref": "packages/adapters/src/memory/memory-provider-descriptor.ts",
+    "symbol": "MemoryProviderDefinition",
+    "writes": [
+      "packages/adapters/src/providers/conversation/ag-ui/descriptor.ts",
+      "packages/adapters/src/conversation/event-projection.ts"
+    ],
+    "test": "packages/adapters/src/providers/conversation/ag-ui/descriptor.test.ts",
+    "contract": "conversationProviderDescriptor() → ProviderDescriptor",
+    "input": {
+      "id": "ag-ui",
+      "capabilities": [
+        "read_stream",
+        "tool_projection"
+      ],
+      "configured": false,
+      "settings": []
+    },
+    "deliver": "用 provider-neutral descriptor 暴露会话能力，关闭时不加载实现。",
+    "steps": [
+      "定义只含 id、协议版本、能力和共享 settings 字段的描述符。",
+      "registry 返回 descriptor，运行时按 capability 动态 import provider。",
+      "未配置时保持 read-only disabled，不能创建发送、批准或工具权限。"
+    ],
+    "good": "catalog 返回 ag-ui 描述和关闭状态，启用后动态加载同一接口。",
+    "bad": "descriptor 读取 AG_UI_API_KEY 或默认启动要求供应商配置。",
+    "mutation": "把动态 import 改成顶层 import，禁用 provider 加载测试失败。",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F26",
+    "milestone": "M1",
+    "area": "conversation",
+    "title": "在能力关闭时验收普通聊天完整路径",
+    "minutes": 50,
+    "deps": [
+      "F07",
+      "F08",
+      "F09"
+    ],
+    "ref": "apps/api/src/router-test-support.ts",
+    "symbol": "appHandler",
+    "writes": [
+      "apps/api/src/threads/conversation-journey.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "contract": "ordinaryConversationJourney(actor, target) → { sent, snapshot, stopped }",
+    "input": {
+      "capability": "off",
+      "thread": "fixture-dm",
+      "text": "只测试普通聊天",
+      "goalTablesUsed": false
+    },
+    "deliver": "证明 M1 普通线程使用既有 contracts 和 RPC，关闭试用不会改变发送、回读和停止。",
+    "steps": [
+      "沿用 Postgres 线程夹具和 scripted runtime，通过 appHandler 读取同一 thread。",
+      "调用 threads.get、threads.send、threads.get，再启动可控运行调用 threads.stop。",
+      "检查消息、run 终态和 send receipt，确认没有 Goal 表写入。"
+    ],
+    "good": "能力关闭时普通消息只写 thread、message、run，发送幂等，停止后 run 为 cancelled。",
+    "bad": "普通发送依赖 Goal capability，关闭能力后已有聊天失败。",
+    "mutation": "在 send 处理器加入 Goal capability 检查，真实 RPC 测试失败。",
+    "cmd": "pnpm exec vitest run apps/api/src/threads/conversation-journey.postgres.test.ts",
+    "line": "F",
+    "owner": "Dev F"
+  },
+  {
+    "id": "F27",
+    "milestone": "M7",
+    "area": "conversation",
+    "title": "跑 Web 会话桥接的真实集成验收",
+    "minutes": 50,
+    "deps": [
+      "F09",
+      "F12",
+      "F13",
+      "F19",
+      "E02",
+      "E04"
+    ],
+    "ref": "apps/api/src/http/rpc-route.ts",
+    "symbol": "mountRpcRoute",
+    "writes": [
+      "apps/api/src/threads/conversation-integration.postgres.test.ts"
+    ],
+    "test": "apps/api/src/threads/conversation-integration.postgres.test.ts",
+    "contract": "conversationIntegration() → { ordinary, stream, approval, recovery }",
+    "input": {
+      "clients": [
+        "web",
+        "electron"
+      ],
+      "thread": "fixture-chat",
+      "events": [
+        "send",
+        "stream",
+        "approve",
+        "reconnect"
+      ],
+      "externalNetwork": false
+    },
+    "deliver": "用真实 API、数据库和前端协议夹具串起普通发送、流式回读、审批和断线恢复。",
+    "steps": [
+      "启动现有测试 app 和 Postgres fixture，不调用外部服务。",
+      "客户端 A 发送普通消息，客户端 B 读取 SSE，验证稳定消息与临时事件关联。",
+      "让审批卡待答，客户端 B 断线重连，执行一次合法回答并回读最终状态。"
+    ],
+    "good": "真实 RPC 返回普通消息和协议流，重连后只有一张稳定卡，审批只提交一次。",
+    "bad": "集成测试依赖 Goal 支持、轮询或新的 provider 环境变量。",
+    "mutation": "把断线恢复改成不回读，集成中的重复或旧文本断言失败。",
+    "cmd": "pnpm exec vitest run apps/api/src/threads/conversation-integration.postgres.test.ts",
+    "line": "F",
+    "owner": "Dev F"
+  }
+]

@@ -1,0 +1,82 @@
+{
+  "rows": [
+    {
+      "channel": "rn-component",
+      "outcome": "allow",
+      "firstResponse": 3986,
+      "overlap": 6661,
+      "elapsed": 24088,
+      "approvalWait": 7830,
+      "logicalRequests": 13,
+      "tokenInput": 684,
+      "tokenOutput": 141,
+      "reads": 4,
+      "failures": 1,
+      "effects": 1,
+      "bytes": 395
+    },
+    {
+      "channel": "rn-component",
+      "outcome": "deny",
+      "firstResponse": 8706,
+      "overlap": 15854,
+      "elapsed": 64108,
+      "approvalWait": 21243,
+      "logicalRequests": 12,
+      "tokenInput": 606,
+      "tokenOutput": 129,
+      "reads": 3,
+      "failures": 0,
+      "effects": 0,
+      "bytes": 395
+    },
+    {
+      "channel": "ios-web",
+      "outcome": "allow",
+      "firstResponse": 9295,
+      "overlap": 11748,
+      "elapsed": 160343,
+      "approvalWait": 112506,
+      "logicalRequests": 13,
+      "tokenInput": 684,
+      "tokenOutput": 141,
+      "reads": 4,
+      "failures": 1,
+      "effects": 1,
+      "bytes": 395
+    },
+    {
+      "channel": "rn-component",
+      "outcome": "allow",
+      "firstResponse": 11970,
+      "overlap": 15078,
+      "elapsed": 73472,
+      "approvalWait": 28835,
+      "logicalRequests": 13,
+      "tokenInput": 684,
+      "tokenOutput": 141,
+      "reads": 4,
+      "failures": 1,
+      "effects": 1,
+      "bytes": 395
+    },
+    {
+      "channel": "rn-component",
+      "outcome": "deny",
+      "firstResponse": 10801,
+      "overlap": 7920,
+      "elapsed": 78884,
+      "approvalWait": 37273,
+      "logicalRequests": 13,
+      "tokenInput": 684,
+      "tokenOutput": 141,
+      "reads": 4,
+      "failures": 1,
+      "effects": 0,
+      "bytes": 395
+    }
+  ],
+  "rejected": 8,
+  "gaps": [7, 8],
+  "digest": "03241beca3a4d4165036113eab85fba6de461cf9ed6bd2a425ba6d54de1bcc87"
+}

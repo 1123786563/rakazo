@@ -1,0 +1,107 @@
+{
+  "extract-A": {
+    "key": "718d1728d9d22c548a25e6c13554161d7a39aede8480faca1e3b7240a4fd9e7e",
+    "text": "{\"date\":\"2026-12-01\",\"update\":\"新增离线阅读\"}",
+    "input": 59,
+    "output": 22,
+    "finish": "stop"
+  },
+  "extract-B": {
+    "key": "b9d62ec140f7bffb2b5956602765334ec498626afa0d32ac2a7762d6acf60953",
+    "text": "{\"date\":\"2026-12-08\",\"update\":\"支持批量导出\"}",
+    "input": 59,
+    "output": 22,
+    "finish": "stop"
+  },
+  "extract-C": {
+    "key": "ebc0a40ba24255c4a3fb853bf4d18e4585258e6b22bd4da24cd7ad72fef9d75a",
+    "text": "{\"date\":\"2026-12-16\",\"update\":\"增加共享审批\"}",
+    "input": 58,
+    "output": 21,
+    "finish": "stop"
+  },
+  "missing": {
+    "key": "48a863bd9a3da4c9a85162abc7104f9207cee8979aaec9900c51da72c3aeb57d",
+    "text": "{\"sources\":[\"A\",\"B\"],\"report\":true,\"notify\":true}",
+    "input": 110,
+    "output": 16,
+    "finish": "stop"
+  },
+  "next-ABC": {
+    "key": "d8156b23a4f84263a7f3f7c7bf7169458eab887dfb8d74c71737d76d96a07933",
+    "text": "A",
+    "input": 64,
+    "output": 2,
+    "finish": "stop"
+  },
+  "next-BC": {
+    "key": "f7fdeb6fab2da61fababde35fd4f4f0ea039814ff2055ba30e062788afa08eb1",
+    "text": "B",
+    "input": 62,
+    "output": 2,
+    "finish": "stop"
+  },
+  "next-BCB": {
+    "key": "695f6d866b490f6f70301e1e2a1750cc7196c6d50496242feb0709eee290c57c",
+    "text": "B",
+    "input": 62,
+    "output": 2,
+    "finish": "stop"
+  },
+  "next-C": {
+    "key": "9216d0d30c0d64df7ef6b0a4878aa164bf6635ae6a47e4b32e6223ea3d7d314c",
+    "text": "C",
+    "input": 60,
+    "output": 2,
+    "finish": "stop"
+  },
+  "next-end": {
+    "key": "08eca33a1eb7c0e321d26f7a71ce5d8069b0eb803f1276662d7d40d0248b4da5",
+    "text": "DONE",
+    "input": 59,
+    "output": 2,
+    "finish": "stop"
+  },
+  "read-A": {
+    "key": "121ad230b661d001192c58c096b9cf14aad91c1708fce6a699658b63fefe55db",
+    "text": "{\"name\": \"read_source\", \"source\": \"A\"}",
+    "input": 56,
+    "output": 14,
+    "finish": "stop"
+  },
+  "read-B": {
+    "key": "57109471383f5a3dd4ac2083a25adac327784e7ba7544087d8847d80d9696113",
+    "text": "{\"name\": \"read_source\", \"source\": \"B\"}",
+    "input": 56,
+    "output": 14,
+    "finish": "stop"
+  },
+  "read-C": {
+    "key": "4e18daaf52dada3cb57e85eea0df596a8895bf7749ba82cc8b0bcbe25d6ebf6e",
+    "text": "{\"name\": \"read_source\", \"source\": \"C\"}",
+    "input": 56,
+    "output": 14,
+    "finish": "stop"
+  },
+  "revised": {
+    "key": "1e54eb83882311510b94b03396728ebfb9d4a6e7f51b0f2e50833b708db649c6",
+    "text": "{\"sources\":[\"B\",\"C\"],\"report\":true,\"notify\":true}",
+    "input": 111,
+    "output": 16,
+    "finish": "stop"
+  },
+  "three": {
+    "key": "9ab84da235ab5278d7a463db15ace34477e93f1d249cd282e1cc003e8ddbc49a",
+    "text": "{\"sources\":[\"A\",\"B\",\"C\"],\"report\":true,\"notify\":true}",
+    "input": 117,
+    "output": 18,
+    "finish": "stop"
+  },
+  "unavailable": {
+    "key": "20b892a2f645c9ffc8b12f8c4efedaaacb76507ee1740667ef629ca4a6759d80",
+    "text": "{\"sources\":[\"A\",\"D\"],\"report\":true,\"notify\":true}",
+    "input": 109,
+    "output": 16,
+    "finish": "stop"
+  }
+}
