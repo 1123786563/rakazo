@@ -10,6 +10,7 @@ import {
   beforeModelCall,
   budgetedCallObserver,
   ModelBudgetWaitError,
+  reservationBindingOf,
   sendPermittedModelCall,
 } from "./model-budget.js";
 
@@ -24,6 +25,8 @@ const request = {
 
 const reservation = {
   callId: "call1",
+  goalId: "goal1",
+  priceVersion: "price1",
   modelRef: "m1",
   payer: "customer",
   upperMicros: 9n,
@@ -70,13 +73,28 @@ describe("model call budget", () => {
   ] as const)(
     "records and sends one change with a $payer reservation ($heldMicros/$limitMicros)",
     async ({ limitMicros, heldMicros, upperMicros, payer }) => {
-      const entry = { callId: "call1", modelRef: "m1", payer, upperMicros };
+      const entry = {
+        callId: "call1",
+        goalId: reservation.goalId,
+        priceVersion: reservation.priceVersion,
+        modelRef: "m1",
+        payer,
+        upperMicros,
+      };
       const decision = beforeModelCall(
         { ...request, limitMicros, heldMicros },
         { ...reservation, payer, upperMicros },
       );
       expect(decision).toEqual({ kind: "permit", ...entry });
       expect(Object.isFrozen(decision)).toBe(true);
+      if (decision.kind !== "permit") throw new Error("Expected model call permit");
+      expect(reservationBindingOf(decision)).toEqual({
+        callId: entry.callId,
+        goalId: entry.goalId,
+        payerRef: payer,
+        priceVersion: entry.priceVersion,
+        upperMicros,
+      });
 
       const attempt = modelAttempt();
       attempt.record.mockImplementationOnce(() => {
@@ -121,6 +139,19 @@ describe("model call budget", () => {
     { label: "undefined", value: undefined },
   ])("waits when the reservation is $label", async ({ value }) => {
     await expectWait(request, value, "uncommitted_reservation");
+  });
+
+  it.each([
+    { goalId: undefined },
+    { goalId: "" },
+    { priceVersion: undefined },
+    { priceVersion: "" },
+  ])("rejects invalid reservation binding fields %o", async (fields) => {
+    await expectWait(
+      request,
+      { ...reservation, ...fields } as CommittedModelReservation,
+      "uncommitted_reservation",
+    );
   });
 
   it("waits when the reservation belongs to another call", async () => {
@@ -292,6 +323,23 @@ describe("budgeted model call observer", () => {
     expect(attempt.consume).toHaveBeenCalledExactlyOnceWith(decision);
     expect(attempt.record).not.toHaveBeenCalled();
     expect(attempt.send).not.toHaveBeenCalled();
+  });
+
+  it("propagates a consume error without recording or sending", async () => {
+    const error = new Error("Space paused");
+    const { consume, record } = modelAttempt();
+    consume.mockReset().mockRejectedValueOnce(error);
+    const gate = vi.fn(async () => ({ request, committedReservation: reservation }));
+    const beforeCall = vi.fn(async () => "sent");
+    const observer = budgetedCallObserver(
+      { beforeCall, afterCall: () => {} },
+      { gate, consume, record, payers: ["customer"] },
+    );
+
+    await expect(observer.beforeCall(call)).rejects.toBe(error);
+    expect(consume).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+    expect(beforeCall).not.toHaveBeenCalled();
   });
 
   it("rejects reuse after the observer is rebuilt", async () => {
