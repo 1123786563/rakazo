@@ -62,6 +62,34 @@ export * from "./encryption/content-encryption.js";
 export * from "./encryption/content-keys.js";
 export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
+export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
+export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
+export type { CheckpointBatch, StepReceipt } from "./goals/checkpoint.js";
+export { CheckpointLeaseLostError, checkpointIn } from "./goals/checkpoint.js";
+export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
+export { advanceCursorIn } from "./goals/cursor.js";
+export { createGoalDb } from "./goals/index.js";
+export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
+export { lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
+export type {
+  ActionRef,
+  DeliveryAudience,
+  DeliveryRow,
+  DeliveryState,
+  ResultRef,
+} from "./goals/outbox.js";
+export { deliveryWorkId, stageDeliveryIn } from "./goals/outbox.js";
+export type {
+  Conflict,
+  EventBinding,
+  Held,
+  Receipt,
+  ReceiveResult,
+  SourceEnvelope,
+} from "./goals/receive.js";
+export { receiveIn } from "./goals/receive.js";
+export * from "./goals/scope.js";
+export { currentGoalMembership, goalChangesTopic, publishGoalChangeIn } from "./goals/signal.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";

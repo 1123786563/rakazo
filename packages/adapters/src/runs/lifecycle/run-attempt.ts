@@ -1,6 +1,7 @@
 import type { AgentContextStrategy, ComputerRef } from "@rakazo/adapter-kit";
 import type { RunStatus } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER, isTerminal } from "@rakazo/core";
+import type { PrismaClient } from "@rakazo/db";
 import {
   accountDeactivated,
   appendEventInTransaction,
@@ -15,6 +16,7 @@ import {
   settleReleasedTakeoverCards,
   spacePaused,
   THREAD_LOCK_TRANSACTION_OPTIONS,
+  withTransactionRetry,
 } from "@rakazo/db";
 import { bestEffort, enrichLogContext, getLogger } from "@rakazo/logging";
 import type { ComputerExecutionLease } from "../../computers/computer-lifecycle.js";
@@ -148,22 +150,26 @@ export async function claimRunAttempt(deps: ExecutorDeps, run: ContinuableRun, w
     started = await startClaimedAttempt(deps, claim);
     if (!started) return;
   } catch (error) {
-    // Nothing renews or releases the claim yet; an attempt lets the caller retry a failed setup.
+    // The failed write may have committed with its reply lost.
+    const attempt = await retryWhileDatabaseUnavailable(
+      async () =>
+        run.trigger === "goal"
+          ? startAttempt(deps.prisma, run.id, { workerId, fence: claimed.fence, started: false })
+          : ((await deps.prisma.attempt.findFirst({
+              where: { runId: run.id, fence: claimed.fence },
+            })) ??
+            (await deps.prisma.attempt.create({
+              data: { runId: run.id, fence: claimed.fence, status: "running" },
+            }))),
+      { source: "run setup", signal: deps.shutdownSignal },
+    );
+    if (!attempt) return;
     setupFailure = { error };
     started = {
       computerLease: null,
-      // The failed write may have committed with its reply lost; a second row would stay running.
-      attempt: await retryWhileDatabaseUnavailable(
-        async () =>
-          (await deps.prisma.attempt.findFirst({
-            where: { runId: run.id, fence: claimed.fence },
-          })) ??
-          (await deps.prisma.attempt.create({
-            data: { runId: run.id, fence: claimed.fence, status: "running" },
-          })),
-        { source: "run setup", signal: deps.shutdownSignal },
-      ),
-      executionStartedAt: claimed.current.startedAt ?? new Date(),
+      attempt,
+      executionStartedAt:
+        claimed.current.startedAt ?? (run.trigger === "goal" ? attempt.startedAt : new Date()),
       firstLateSince: undefined,
     };
   }
@@ -188,6 +194,66 @@ type ClaimedRun = NonNullable<Awaited<ReturnType<typeof claimRun>>> & {
   workerId: string;
   takeover: TakeoverContinuePlan;
 };
+
+/**
+ * Registers the attempt for a goal Run's current, server-owned lease. Undefined when that lease
+ * no longer holds the Run. `started` is false for the record of a setup that failed before the Run
+ * began: the attempt is opened, but the Run keeps its first start for a start that really began.
+ */
+export function startAttempt(
+  prisma: PrismaClient,
+  runId: string,
+  { workerId, fence, started = true }: { workerId: string; fence: number; started?: boolean },
+) {
+  return withTransactionRetry(() =>
+    prisma.$transaction(async (tx) => {
+      const [run] = await tx.$queryRaw<
+        { status: string; leaseOwner: string | null; leaseFence: number; startedAt: Date | null }[]
+      >`
+        SELECT status, "leaseOwner", "leaseFence", "startedAt" FROM runs
+        WHERE id = ${runId} AND trigger = 'goal' FOR NO KEY UPDATE
+      `;
+      if (
+        (run?.status !== "leased" && run?.status !== "running") ||
+        run.leaseOwner !== workerId ||
+        run.leaseFence !== fence
+      ) {
+        return;
+      }
+
+      // This separate statement samples the database clock after any wait on the Run row. The
+      // sample is a UTC wall time: the driver would read a timestamptz in the session's zone as
+      // UTC, and these times are written back to columns that hold UTC.
+      const [clock] = await tx.$queryRaw<{ now: Date; leaseLive: boolean | null }[]>`
+        SELECT clock.now, "leaseExpiresAt" > clock.now AS "leaseLive"
+        FROM runs CROSS JOIN (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS now) clock
+        WHERE id = ${runId}
+      `;
+      if (!clock?.leaseLive) return;
+
+      // The Run lock serializes repeated calls under the same fence, including a lost commit reply.
+      const current = await tx.attempt.findFirst({ where: { runId, fence } });
+      if (current) return current.status === "running" ? current : undefined;
+
+      // The row is held by this transaction, so the status just read still holds; naming the
+      // statuses it moves from keeps the write off a Run some other writer already moved.
+      const moved = await tx.run.updateMany({
+        where: { id: runId, status: run.status, leaseOwner: workerId, leaseFence: fence },
+        data: {
+          status: "running",
+          ...(started ? { startedAt: run.startedAt ?? clock.now } : {}),
+          ...(run.status === "leased" ? { computerUseStartedAt: null } : {}),
+        },
+      });
+      if (moved.count !== 1) return undefined;
+      await tx.attempt.updateMany({
+        where: { runId, fence: { lt: fence }, status: "running" },
+        data: { status: "interrupted", finishedAt: clock.now },
+      });
+      return tx.attempt.create({ data: { runId, fence, status: "running", startedAt: clock.now } });
+    }),
+  );
+}
 
 /** Undefined when the run went back to waiting for its computer, or a newer claim owns it. */
 async function startClaimedAttempt(
@@ -283,7 +349,7 @@ async function startClaimedAttempt(
   }
   let attempt: { id: string };
   // Resumed attempts keep the first start, so lateness reflects when the run began.
-  const executionStartedAt = current.startedAt ?? new Date();
+  let executionStartedAt = current.startedAt ?? new Date();
   // Classified with the first start, so a retry, resume or later schedule edit keeps it.
   let firstLateSince: Date | undefined;
   if (!current.startedAt && run.trigger === "routine" && run.routineId && run.clientNonce) {
@@ -298,24 +364,35 @@ async function startClaimedAttempt(
     }
   }
   try {
+    const goalRun = run.trigger === "goal";
+    const goalAttempt = goalRun
+      ? await startAttempt(deps.prisma, runId, { workerId, fence })
+      : undefined;
     // Ordinary turns start now and claim their computer when a tool first needs it.
-    const executionStarted = await deps.prisma.run.updateMany({
-      where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
-      data: { startedAt: executionStartedAt, lateSince: firstLateSince },
-    });
-    if (executionStarted.count !== 1) {
+    const executionStarted = goalRun
+      ? Boolean(goalAttempt)
+      : (
+          await deps.prisma.run.updateMany({
+            where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
+            data: { startedAt: executionStartedAt, lateSince: firstLateSince },
+          })
+        ).count === 1;
+    if (!executionStarted) {
       await bestEffort(
         "release computer execution lease",
         releaseComputerExecutionLease(deps.prisma, computerLease),
       );
       return;
     }
+    if (goalAttempt) executionStartedAt = current.startedAt ?? goalAttempt.startedAt;
     getLogger().info("run.execution_started", {
       ...(run.createdAt ? runTimingFields({ ...run, startedAt: executionStartedAt }) : {}),
     });
-    attempt = await deps.prisma.attempt.create({
-      data: { runId, fence, status: "running" },
-    });
+    attempt =
+      goalAttempt ??
+      (await deps.prisma.attempt.create({
+        data: { runId, fence, status: "running" },
+      }));
   } catch (error) {
     await bestEffort(
       "release computer execution lease",
