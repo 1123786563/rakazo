@@ -31,6 +31,8 @@ import {
 import { runComputerTarget } from "../../computers/member-computers.js";
 import { sandboxAllowanceUsedUp } from "../../computers/sandbox/sandbox-allowance.js";
 import { lateRoutineRunDueAt } from "../../routines/routine-lateness.js";
+import type { ReadOnlyGoalResult } from "../assembly/goal-read.js";
+import type { ReadOnlyAssemblyInput } from "../assembly/run-assembly.js";
 import type {
   RunComputerUseState,
   RunLeaseState,
@@ -44,14 +46,24 @@ import type { resolveConnectedRunModel } from "../turn/run-model.js";
 import type { TakeoverContinuePlan } from "../turn/takeover-resume.js";
 import { takeoverContinuePlan } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
+import type { GoalRunClaim } from "./goal-claim.js";
 import { claimRun, finishRunAttempt, renewRunLease, requeueComputerRun } from "./run-lifecycle.js";
 
 const RUN_HEARTBEAT_MS = 60_000;
 
+/** Server-provided admission and handoff for the read-only Goal trial. */
+export type ReadOnlyGoalPort = {
+  admit(run: ContinuableRun): Promise<GoalRunClaim | undefined>;
+  prepare(hold: RunHold): Promise<ReadOnlyAssemblyInput | null>;
+  consume(hold: RunHold, result: ReadOnlyGoalResult): Promise<void>;
+};
+
+type RunExecutorInput = ExecutorDeps & { readOnlyGoal?: ReadOnlyGoalPort };
+
 /** What createRunExecutor builds once; every run it continues shares these. */
 export interface RunExecutorServices extends Omit<RunProviders, "cloudAgent" | "media"> {
   /** The dependencies as they were passed in, before createRunExecutor wraps run finalization. */
-  executorDeps: ExecutorDeps;
+  executorDeps: RunExecutorInput;
   contextStrategy: AgentContextStrategy;
   resolveConnectedModel: (
     ...args: Parameters<typeof resolveConnectedRunModel> extends [ExecutorDeps, ...infer Rest]
@@ -137,13 +149,20 @@ export async function findContinuableRun(
 
 type ContinuableRun = NonNullable<Awaited<ReturnType<typeof findContinuableRun>>>;
 
-export async function claimRunAttempt(deps: ExecutorDeps, run: ContinuableRun, workerId: string) {
+export async function claimRunAttempt(
+  deps: RunExecutorInput,
+  run: ContinuableRun,
+  workerId: string,
+) {
   const takeover = takeoverContinuePlan(run);
   // The run was looked up a moment ago; a process that began stopping since then claims nothing.
   if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
-  const claimed = await claimRun(deps, run, workerId);
+  const goalAdmission = run.trigger === "goal" ? await deps.readOnlyGoal?.admit(run) : undefined;
+  if (run.trigger === "goal" && !goalAdmission) return;
+  if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
+  const claimed = await claimRun(deps, run, workerId, goalAdmission);
   if (!claimed) return;
-  const claim = { run, runId: run.id, workerId, ...claimed, takeover };
+  const claim: ClaimedRun = { run, runId: run.id, workerId, ...claimed, takeover, goalAdmission };
   let started: Awaited<ReturnType<typeof startClaimedAttempt>>;
   let setupFailure: { error: unknown } | undefined;
   try {
@@ -193,6 +212,7 @@ type ClaimedRun = NonNullable<Awaited<ReturnType<typeof claimRun>>> & {
   runId: string;
   workerId: string;
   takeover: TakeoverContinuePlan;
+  goalAdmission?: GoalRunClaim;
 };
 
 /**

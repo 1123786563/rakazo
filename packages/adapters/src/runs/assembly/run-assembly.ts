@@ -54,8 +54,31 @@ export function assembleReadOnlyGoal(
   return executeReadOnlyGoal(claim, context);
 }
 
+async function handOffReadOnlyGoal(services: RunExecutorServices, hold: RunHold) {
+  const port = services.executorDeps.readOnlyGoal;
+  const expected = hold.goalAdmission;
+  if (!port || !expected) return;
+  try {
+    const input = await port.prepare(hold);
+    const matched =
+      !input ||
+      (input.claim.batchId === expected.batchId &&
+        input.claim.generation.toString() === expected.generation);
+    const result = assembleReadOnlyGoal(hold, matched ? input : null);
+    if (result && hold.lease.valid) await port.consume(hold, result);
+  } catch {
+    // Claim committed its recovery job. Keep it when a Goal-specific handoff fails.
+    // The ordinary setup failure path may finalize the Run without its Goal transaction.
+    getLogger().warn("goal.read_only_handoff_failed", { "run.id": hold.runId });
+  }
+}
+
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
+  if (hold.run.trigger === "goal") {
+    await handOffReadOnlyGoal(services, hold);
+    return;
+  }
   const startedAt = Date.now();
   const timing = assemblyTiming();
   let outcome = "failed";
