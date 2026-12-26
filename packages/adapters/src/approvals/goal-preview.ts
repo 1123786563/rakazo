@@ -159,7 +159,8 @@ function plainCopyOf(value: unknown, ancestors: Set<object> = new Set()): unknow
  * Projects the fields a person checks from a frozen request. The preview and its digest come
  * from one read of the request, so they can never disagree. Only plain data is accepted, so
  * freezing the request next cannot run anything that changes it: once this returns, the
- * request reads and digests as the preview and its digest did.
+ * request reads and digests as the preview and its digest did, and it still does after JSON
+ * stores and restores it, which is the form D14 checks.
  *
  * The digest is the one D14 records for the whole frozen request, after the preview tag, so
  * an approval of this preview covers exactly that request: any change to it needs a new
@@ -171,6 +172,12 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
 } {
   const request = object(frozenRequest, "a frozen request");
   const read = plainCopyOf(request) as Record<string, unknown>;
+  const requestDigest = goalActionRequestDigest(read);
+  // D14 stores the request as JSON and digests that. What JSON writes has to be what was read
+  // here, so a value that stores otherwise than its properties show, such as a boxed primitive
+  // carrying plain properties, is refused before the request is frozen.
+  const stored = JSON.parse(JSON.stringify(request)) as Record<string, unknown>;
+  if (goalActionRequestDigest(stored) !== requestDigest) throw new TypeError(NOT_PLAIN);
   freezeDeep(request);
   const destination = object(read.destination, "a destination");
   const { reversible } = read;
@@ -192,6 +199,6 @@ export function buildApprovalPreview(frozenRequest: FrozenApprovalRequest): {
     expiresAt: deadlineOf(read.expiresAt),
     reversible,
   });
-  const previewDigest = `${PREVIEW_TAG}:${goalActionRequestDigest(read)}`;
+  const previewDigest = `${PREVIEW_TAG}:${requestDigest}`;
   return Object.freeze({ preview, previewDigest });
 }

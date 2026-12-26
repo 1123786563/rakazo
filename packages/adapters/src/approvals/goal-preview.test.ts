@@ -398,6 +398,21 @@ describe("buildApprovalPreview", () => {
     expect(Object.isFrozen(target)).toBe(false);
   });
 
+  it("refuses a boxed primitive that carries plain properties", () => {
+    const boxedBoolean = Object.assign(Object.setPrototypeOf(Object(false), Object.prototype), {
+      id: "group1",
+      label: "甲组",
+    });
+    const boxedNumber = Object.setPrototypeOf(Object(1), Object.prototype);
+    const boxedText = Object.setPrototypeOf(Object("甲"), Object.prototype);
+
+    // JSON stores a boxed primitive as the value it wraps, not as its properties.
+    expect(() => buildApprovalPreview(frozen({ destination: boxedBoolean }))).toThrow(TypeError);
+    expect(Object.isFrozen(boxedBoolean)).toBe(false);
+    expect(() => buildApprovalPreview(frozen({ args: { count: boxedNumber } }))).toThrow(TypeError);
+    expect(() => buildApprovalPreview(frozen({ args: { name: boxedText } }))).toThrow(TypeError);
+  });
+
   it("leaves the frozen request digesting as the preview and its digest say", () => {
     const request = frozen();
     const { previewDigest } = buildApprovalPreview(request);
