@@ -1,0 +1,33 @@
+{
+  "number": 201,
+  "module": "runtime",
+  "id": "X0201",
+  "lane": "C",
+  "title": "校验只读目标结果的持久交接",
+  "stage": "G3",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [10, 25, 25, 10, 10],
+  "deps": ["C10", "C17"],
+  "symbol": "createRunExecutor",
+  "path": "packages/adapters/src/runs/executor/executor.ts",
+  "line": 30,
+  "evidence": "continuity",
+  "writes": ["+packages/adapters/src/goals/read-only-outcome.ts"],
+  "test": "packages/adapters/src/goals/read-only-outcome.test.ts",
+  "deliver": "提供私有的服务端交接验证，从已核实的当前尝试和步骤凭据确定无变化、草稿或等待应交给哪一种持久事务。",
+  "good": "同一目标、批次、运行、代次、原成员和当前 fence 精确匹配时，逐类保留经过校验的交接材料。",
+  "bad": "旧 fence、代次或身份不符、缺步骤证据的草稿、伪造持久成功以及将等待伪装成完成均被拒绝。",
+  "contract": "已核实的当前尝试与候选 → unchanged | draft | wait 或拒绝",
+  "input": {
+    "batch": "synthetic-batch",
+    "generation": "3",
+    "fence": 4,
+    "outcome": "wait"
+  },
+  "expected": "等待只携带持久交还所需的经核实身份和原因。无变化不捏造草稿凭据，草稿引用需要真实验证；事务由调用方负责。",
+  "method": "复用已认领尝试与检查点提供的身份、代次和凭据契约。验证器不拥有授予权，只比较可信当前状态与收到的候选。直接运行验证器的正反例，验证三类结果都不能被误拿作已持久化凭据。",
+  "mutation": "隔离移除 fence 或批次校验，旧执行者和替换批次必须使拒绝测试失败，恢复后复跑。",
+  "limit": "只增加私有验证模块和定向测试。不开启生产分流，不写结果、检查点或保护，不执行模型、工具或外发。不替代 C18 真实持久写入以及 C19、C20、C32 的正式验收。",
+  "existingTest": false
+}

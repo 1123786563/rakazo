@@ -1,0 +1,45 @@
+{
+  "number": 212,
+  "module": "database",
+  "id": "X0212",
+  "lane": "A",
+  "title": "在当前认领下证明连续未变的历史报价",
+  "stage": "G4",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    15,
+    25,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "X0204"
+  ],
+  "symbol": "Artifact",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 2843,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/db/src/goals/quote-snapshot-entry.ts"
+  ],
+  "test": "packages/db/src/goals/quote-history-proof.postgres.test.ts",
+  "deliver": "沿既有受控报价子路径，在当前已认领的 attached 事件所锚定的来源上返回有界历史等值证明与最近真实 C10 收据。无通用旧批或收件读取入口。",
+  "good": "同一来源、原绑定和同代已完成批中，多个无中间收据但数值与币种未变的连续事件可和已确认锚点联系。仍正确识别已证明的来源首次。",
+  "bad": "曾变化但未确认、缺行、缺密文、跨代、异币种、错连接、越界、旧 fence 或撤权，一律 wait。",
+  "contract": "当前活动尝试证明同一来源的连续历史等值，并返回原检查点，不创建收据",
+  "input": {
+    "event": "synthetic-current-event",
+    "history": [
+      "synthetic-anchor",
+      "synthetic-unchanged-1",
+      "synthetic-unchanged-2"
+    ]
+  },
+  "expected": "返回确切前值凭据及原锚点，缺证不得当作首次，也不增加检查点或结果版本。",
+  "method": "复用 X0204 当前成员、Goal、批次、尝试、行级绑定和预载密钥。验证有界的全局序号连续、同来源和原代、历史真实 applied/closed 与原密文绑定。用既有 C10 检查点定位真实锚点。源首次只有可信前缀足以证明无前驱时成立。C18 另用实际产品回读重验锚点密封字节和摘要。",
+  "mutation": "隔离副本忽略中间变化、允许缺行、或跳过当前尝试权限，应使对应 PostgreSQL 反例失败，恢复后复跑。",
+  "limit": "保持包清单和 X0204 首写行为。无通用历史读、数据库写入、新表或 X0209/C19 依赖。不给 X0207、D19 或 X0205 增加前置。",
+  "existingTest": false
+}

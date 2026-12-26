@@ -645,10 +645,12 @@ test("goal routes share the mandatory PostgreSQL authorization companion in orde
 });
 
 function assertSubagentTarget(target) {
-  assert.equal(target.providerInstanceId, "codex");
-  assert.equal(target.driverKind, "codex");
-  assert.equal(target.model, "gpt-6.2-sol");
-  assert.deepEqual(target.options, { reasoningEffort: "low", serviceTier: "priority" });
+  assert.deepEqual(target, {
+    providerInstanceId: "claudeAgent",
+    driverKind: "claudeAgent",
+    model: "claude-opus-5-5",
+    options: { fastMode: false, ultracode: false, effort: "medium" },
+  });
 }
 
 test("handoff reflects shared claims and preserves rejection details after local review", (t) => {

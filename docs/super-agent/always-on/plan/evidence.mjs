@@ -103,7 +103,8 @@ export function validateScope(card, files) {
   if (card.regression)
     assert(files.includes(card.regression), "缺少配套回归变更 " + card.regression);
   for (const entry of card.companionSuites ?? [])
-    assert(files.includes(entry.test), "缺少配套回归变更 " + entry.test);
+    if (entry.readOnly) assert(!files.includes(entry.test), "配套回归必须保持原样 " + entry.test);
+    else assert(files.includes(entry.test), "缺少配套回归变更 " + entry.test);
   if (card.scope.length)
     assert(
       card.scope.some((s) => files.includes(s.file)),
@@ -111,7 +112,27 @@ export function validateScope(card, files) {
     );
   const extra = files.filter((f) => !card.files.includes(f));
   assert.equal(extra.length, 0, "超出卡片写入范围 " + extra.join(" "));
+  if (card.neverRemoteAddition)
+    assert(files.includes(card.neverRemoteAddition.file), "缺少密封列登记");
   for (const file of card.required ?? []) assert(files.includes(file), "完整集成缺少变更 " + file);
+}
+
+export function validateNeverRemoteAddition(card, before, after) {
+  if (!card.neverRemoteAddition) return;
+  const { column } = card.neverRemoteAddition;
+  const prior = JSON.parse(before);
+  const next = JSON.parse(after);
+  assert(!prior.neverRemote.includes(column), "密封列已登记，请核对领取基线");
+  assert.equal(
+    next.neverRemote.filter((entry) => entry === column).length,
+    1,
+    "密封列须仅登记一次",
+  );
+  assert.deepEqual(
+    { ...next, neverRemote: next.neverRemote.filter((entry) => entry !== column) },
+    prior,
+    "范围补遗只允许在 neverRemote 新增本卡密封列",
+  );
 }
 
 export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root) {
@@ -120,6 +141,14 @@ export function verifyChanges(card, { base, preparing, preparedHead }, cwd = roo
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
   const files = (changed + added).split("\0").filter(Boolean);
   validateScope(card, files);
+  if (card.neverRemoteAddition) {
+    const { file } = card.neverRemoteAddition;
+    validateNeverRemoteAddition(
+      card,
+      git(cwd, "show", base + ":" + file),
+      readFileSync(join(cwd, file)),
+    );
+  }
   const sizes = scan([sizeRule], files, cwd).get(sizeRule.name);
   const oversized = violations(readBaseline(sizeRule), sizes);
   if (oversized.length) throw Error(report(sizeRule, oversized));
@@ -165,6 +194,14 @@ export function verifyRevision(card, proof, cwd = root) {
     .split("\0")
     .filter(Boolean);
   validateScope(card, changed);
+  if (card.neverRemoteAddition) {
+    const { file } = card.neverRemoteAddition;
+    validateNeverRemoteAddition(
+      card,
+      git(cwd, "show", base + ":" + file),
+      git(cwd, "show", head + ":" + file),
+    );
+  }
   const committed = snapshot(card, (file) =>
     execFileSync("git", ["show", head + ":" + file], { cwd, maxBuffer: 16 * 1024 * 1024 }),
   );

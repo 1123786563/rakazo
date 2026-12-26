@@ -1,0 +1,46 @@
+{
+  "number": 204,
+  "module": "database",
+  "id": "X0204",
+  "lane": "A",
+  "title": "按原授权封存与回读报价输入版本",
+  "stage": "G4",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    10,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "X0202",
+    "X0203",
+    "C16"
+  ],
+  "symbol": "Artifact",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 2843,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/db/package.json",
+    "+packages/db/src/goals/quote-snapshot-entry.ts"
+  ],
+  "test": "packages/db/src/goals/quote-snapshot-entry.postgres.test.ts",
+  "deliver": "专用 DB 子路径使用现有密钥服务和锁内收件身份，封存新收件的固定版本。已认领尝试读取精确 attached 行，复核原成员、目标、批次、Run、来源和连接授权后解封。",
+  "good": "真实接收和认领后，独立连接按当前 fence 回读同一版本。领域绑定含 Space、owner、目标、序号、来源代及原事件摘要。",
+  "bad": "异成员、旧 fence、错来源、撤权、原摘要不符和仅有历史 hash 时不得返回快照。同键重放不替换密文，封包失败整笔回滚。",
+  "contract": "目标报价仅从本批受权收件的不可变私有版本读取",
+  "input": {
+    "eventKey": "synthetic-event",
+    "sourceVersion": "2",
+    "amountMinor": "2450",
+    "currency": "USD"
+  },
+  "expected": "一次持久写入并按同一收件键读取，同键异载荷不能覆盖，旧哈希不会被补写。",
+  "method": "复用真实收件、认领、私有密钥装载和来源围栏。写者只在现有收件事务中处理新行。读者使用当前 attempt、真实版本和领域绑定，历史前值另经持久凭据验证。用合成事件驱动真实入口。",
+  "mutation": "隔离副本绕过来源绑定或允许重放替换，授权与恒定版本用例必须失败，恢复后复跑。",
+  "limit": "不改收件正常路径、根导出和输入摘要语义。非订阅授权正文不可建快照。验签生产接线后续提供。",
+  "existingTest": false
+}

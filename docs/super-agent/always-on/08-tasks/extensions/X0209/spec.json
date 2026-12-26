@@ -1,0 +1,46 @@
+{
+  "number": 209,
+  "module": "database",
+  "id": "X0209",
+  "lane": "A",
+  "title": "提交并授权回读目标的密封步骤结果",
+  "stage": "G4",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "X0206",
+    "X0207",
+    "X0208"
+  ],
+  "symbol": "saveRunTurnCheckpoint",
+  "path": "packages/db/src/runs/run-turn-checkpoint.ts",
+  "line": 87,
+  "evidence": "races",
+  "writes": [
+    "=packages/db/src/goals/private-result.ts",
+    "+packages/db/src/goals/private-draft.ts",
+    "=packages/db/package.json"
+  ],
+  "test": "packages/db/src/goals/private-draft.postgres.test.ts",
+  "deliver": "保留 X0206 原 Artifact 行校验入口，复用其持有目标、批次与尝试的锁。专用子路径把服务器生成且有界的固定字节密封，和真实 C10 收据同事务写入。另提供依当前目标权限回读专用引用的服务端入口。",
+  "good": "真实认领首次写入只追加一份密文与一份 C10 收据；跨租约合法重入按原步骤、摘要与字节返回首份引用。授权的所有者在批次结束后仍可从目标入口回读相同字节。",
+  "bad": "同键不同内容或摘要、错误引用、旧 fence、撤权、跨租户、普通附件 URL 和事务失败均不得暴露内容或产生新引用。",
+  "contract": "目标密封结果采用不透明 goal-draft 引用，经 C10 和当前目标授权绑定，不与 Artifact 标识互换",
+  "input": {
+    "stepKey": "synthetic-step",
+    "draftDigest": "synthetic-step-proof",
+    "content": "synthetic bounded content"
+  },
+  "expected": "写者返回原三字段 C10 收据。另一连接按原成员与当前授权读回内容，撤权后原引用无访问。",
+  "method": "提取 X0206 的共同尝试锁与归属检查，原 Artifact 语义和原回归保持。密钥准备在事务外。同一事务锁后复验目标代次、授权、水位和租约，检查实际绑定的原收据与固定字节。密封绑定 Space、原成员、目标、授权代、步键、私表列和引用。授权读方按 Goal scope 和原收据再次收口后开封。轮换前的有效密钥可读须实测。",
+  "mutation": "隔离副本绕过授权代核验、拆开密文与检查点事务或允许错摘要重放，生产入口的反例必须失败，恢复后复跑。",
+  "limit": "仅有界确定性结果。保留 X0206 的 Artifact 专属契约，不改 C10 收据或通用 Artifact 路由。只写早期步骤，不推进 resultVersion、闭批、终结尝试或清理保护。C19 消费原收据，C31 与 C32 走授权入口。",
+  "existingTest": false
+}

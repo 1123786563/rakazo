@@ -202,14 +202,25 @@ export function compile(input, extension = false) {
   });
   // The companion suite participates in both the write lock and the submission snapshot.
   const regression = regressionFiles[id];
-  const companionSuites =
-    extension && id === "X0194"
-      ? [
-          "packages/db/src/goals/read.postgres.test.ts",
-          "packages/db/src/goals/list.postgres.test.ts",
-          "apps/api/src/goals/read.postgres.test.ts",
-        ].map((file) => suite(file))
+  const privateDraftStorage =
+    extension && test === "packages/db/src/goals/private-draft-schema.postgres.test.ts";
+  let companionSuites;
+  if (extension && id === "X0194")
+    companionSuites = [
+      "packages/db/src/goals/read.postgres.test.ts",
+      "packages/db/src/goals/list.postgres.test.ts",
+      "apps/api/src/goals/read.postgres.test.ts",
+    ].map((file) => suite(file));
+  if (privateDraftStorage)
+    companionSuites = [suite("packages/db/src/database/row-security.postgres.test.ts")];
+  const neverRemoteAddition =
+    privateDraftStorage
+      ? {
+          file: "packages/adapters/src/secrets/secret-holder-columns.json",
+          column: "goal_private_drafts.contentCiphertext",
+        }
       : undefined;
+  if (neverRemoteAddition) scope.push({ file: neverRemoteAddition.file, add: false });
   const files = [
     ...scope.map((s) => s.file),
     test,
@@ -219,8 +230,13 @@ export function compile(input, extension = false) {
   assert(new Set(files).size === files.length, id + " 重复的文件路径");
   return {
     ...spec,
+    ...(privateDraftStorage ? { deps: [...new Set([...deps, "A14"])] } : {}),
     spec,
-    text: JSON.stringify(companionSuites ? { ...spec, companionSuites } : spec),
+    text: JSON.stringify({
+      ...spec,
+      ...(companionSuites ? { companionSuites } : {}),
+      ...(neverRemoteAddition ? { neverRemoteAddition } : {}),
+    }),
     minutes: sum(costs),
     scope,
     files,
@@ -229,6 +245,7 @@ export function compile(input, extension = false) {
     regression,
     regressionSuite: regression && suite(regression, regression === authorizationRegression),
     ...(companionSuites ? { companionSuites } : {}),
+    ...(neverRemoteAddition ? { neverRemoteAddition } : {}),
     extension,
   };
 }
@@ -402,9 +419,19 @@ const consumers = new Map([
 // These dependencies connect full implementations. A reviewed module still
 // uses the original, narrower inputs until its integration pass.
 const integrationInputs = new Map([
+  ["packages/adapters/src/goals/read-only-outcome.test.ts", ["C18"]],
   ["packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts", ["C24"]],
   ["packages/adapters/src/runs/lifecycle/goal-claim-clock.postgres.test.ts", ["C17"]],
   ["packages/db/src/goals/signal.postgres.test.ts", ["C28"]],
+  ["packages/db/src/goals/recovery-gaps-entry.postgres.test.ts", ["C22"]],
+  ["packages/db/src/goals/approved-goal-binding.postgres.test.ts", ["D19"]],
+  ["packages/db/src/goals/claimed-goal-binding.postgres.test.ts", ["D29"]],
+  ["packages/db/src/billing/spending.postgres.test.ts", ["D19"]],
+  ["packages/adapters/src/goals/quote-webhook.postgres.test.ts", ["C18"]],
+  ["packages/db/src/goals/private-result.postgres.test.ts", ["C18"]],
+  ["packages/db/src/goals/private-draft.postgres.test.ts", ["C18"]],
+  ["packages/db/src/goals/quote-history-proof.postgres.test.ts", ["C18"]],
+  ["packages/db/src/goals/recovery-gaps.postgres.test.ts", ["D30"]],
   ["packages/db/src/goals/display-title-storage.postgres.test.ts", ["A25"]],
   ["apps/api/src/goals/display-title-read.postgres.test.ts", ["A25"]],
   ["packages/adapters/src/goals/timer-authority.postgres.test.ts", ["B32", "C32"]],
@@ -413,11 +440,24 @@ const integrationInputs = new Map([
   ["packages/db/src/goals/result-version.postgres.test.ts", ["C19", "E19"]],
 ]);
 
-export function livePlan(plan) {
+const displayTitleRegistry = {
+  file: "packages/adapters/src/secrets/secret-holder-columns.json",
+  column: "goals.displayTitleCiphertext",
+};
+
+// B20 already supplies the implementation promised by this exact published card.
+export const readSignalEntry = {
+  id: "X0195",
+  cardHash: "d1fbc9a129ce6bb22b820dc73dff3c30c5bd3756b258f0ad6751005333912684",
+  producer: "B20",
+};
+
+export function livePlan(plan, readSignalRow) {
   const required = new Map();
   // A29 uses the backup key defined by B06 and exported from the package root by B07.
   const integration = new Map([
     ["A29", ["B06", "B07"]],
+    ["D29", ["D22"]],
     // E19 imports scope and journal, and verifies the history and list projections.
     ["E19", ["A15", "A16", "A20", "A21"]],
   ]);
@@ -435,8 +475,83 @@ export function livePlan(plan) {
       integration.set(key, inputs);
     }
   }
-  if (!required.size && !integration.size) return plan;
+  const signal = plan.map.get(readSignalEntry.id);
+  const testOnly =
+    signal &&
+    hash(signal.text) === readSignalEntry.cardHash &&
+    (readSignalRow === null ||
+      Object.hasOwn(readSignalRow?.inputs ?? {}, readSignalEntry.producer));
+  if (!required.size && !integration.size && !plan.map.has("X0193") && !testOnly) return plan;
   const cards = plan.cards.map((c) => {
+    if (testOnly && c === signal) {
+      return {
+        ...c,
+        deps: [...c.deps, readSignalEntry.producer],
+        files: [c.test],
+        scope: [],
+        suppliedBy: readSignalEntry.producer,
+        deliver: "B20 已提供包根具名导出。仅从包根导入并复验既有信号套件。",
+        method:
+          "仅调整既有信号套件的导入，核对包根与源模块函数对象恒等。保留原有回滚、跨成员、成员移除及其他断言。",
+        mutation: "在隔离检出暂时移除 B20 提供的具名导出，确认套件无法从包根导入；恢复后复跑。",
+      };
+    }
+    if (c.extension && c.id === "X0202") {
+      const neverRemoteAddition = {
+        file: displayTitleRegistry.file,
+        column: "goal_inbox_quote_snapshots.quoteSnapshotCiphertext",
+      };
+      const rlsRegistry = "packages/db/src/database/row-security.ts";
+      const companionSuites = [
+        { ...suite("packages/db/src/goals/schema-inbox.postgres.test.ts"), readOnly: true },
+        suite("packages/db/src/database/row-security.postgres.test.ts"),
+      ];
+      const deliver =
+        "为 GoalInbox 新增按 goalId、seq 一对一关联的系统专用密文表，保持现有收件表和摘要原样。";
+      const good =
+        "旧 Prisma 和 SQL 收件调用维持原投影。系统事务可保存和回读关联密文，同一事件仅有一条快照。";
+      const bad = "普通所有者和跨租户角色均不能读写密文表。孤立快照、重复键及回滚后残留均被拒绝。";
+      const contract = "系统私表保留最多一份已收事件的固定密文版本，与原收件同生命周期";
+      const expected =
+        "生产系统身份可回读同一事件的已提交密文。普通所有者只能看到原收件行和原有列。";
+      const method =
+        "用现有系统 RLS 和复合外键关联原目标事件，设置同生命周期删除。在真实迁移上验证系统读写、普通角色和跨租户拒绝、重复键、回滚及原 B09 精确列回归。在 A14 只追加该模型、表、唯一系统策略及真实 owner 零行和系统持有原行的矩阵断言。封包、授权开封和生产接线由后继实现。";
+      const mutation =
+        "隔离副本放开所有者读权限或移除与原收件的关联约束；相应反例必须失败，恢复后重跑两套件。";
+      const limit =
+        "保持现有 GoalInbox 表、SQL 与 Prisma 投影不变。登记私表真实密文列与 GoalInboxQuoteSnapshot 的 ORM 行级安全模型。禁止回填、解摘要、变更普通 webhook 或放宽权限。";
+      const supplement = {
+        deliver,
+        good,
+        bad,
+        contract,
+        expected,
+        method,
+        mutation,
+        limit,
+        companionSuites,
+        neverRemoteAddition,
+        required: [rlsRegistry],
+      };
+      return {
+        ...c,
+        ...supplement,
+        deps: [...c.deps, "A14"],
+        scope: [...c.scope, { file: rlsRegistry, add: false }],
+        files: [...c.files, rlsRegistry, ...companionSuites.map(({ test }) => test)],
+        text: JSON.stringify({ ...c.spec, ...supplement }),
+      };
+    }
+    if (c.extension && c.id === "X0193") {
+      const scope = { file: displayTitleRegistry.file, add: false };
+      return {
+        ...c,
+        scope: [...c.scope, scope],
+        files: [...c.files, scope.file],
+        neverRemoteAddition: displayTitleRegistry,
+        text: JSON.stringify({ ...c.spec, neverRemoteAddition: displayTitleRegistry }),
+      };
+    }
     const entry = required.get(c.id);
     const deps = [
       ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),

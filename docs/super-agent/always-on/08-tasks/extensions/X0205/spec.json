@@ -1,0 +1,45 @@
+{
+  "number": 205,
+  "module": "runtime",
+  "id": "X0205",
+  "lane": "C",
+  "title": "从验签订阅事务写入不可变报价",
+  "stage": "G4",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    10,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "X0204",
+    "X0191"
+  ],
+  "symbol": "inboundDeliveryClientNonce",
+  "path": "packages/adapters/src/webhooks/inbound-delivery.ts",
+  "line": 10,
+  "evidence": "events",
+  "writes": [
+    "=packages/adapters/src/goals/webhook-entry.ts",
+    "=packages/adapters/src/goals/ingest.ts"
+  ],
+  "test": "packages/adapters/src/goals/quote-webhook.postgres.test.ts",
+  "deliver": "已验签且服务端明确启用报价协议的单订阅使用真实 X0191 receiver。校验结构与单位，原子封包 B09 本次首收且尚未开批的行，保持普通 webhook 与 fanout。",
+  "good": "合成发送方走真实验签接收、实际收件与已认领批次。独立连接按原授权重读版本。原样重发仅复用首写，原收件摘要仍供既有消费方。",
+  "bad": "同键异正文、伪造主体、换绑、已撤权、无授权订阅、未知协议、改单位和无可回读旧哈希均不产生新快照。封包失败回滚收件和备份。",
+  "contract": "经授权的验签单订阅是固定报价快照的生产者",
+  "input": {
+    "protocol": "synthetic-quote-v1",
+    "version": "2",
+    "amountMinor": "2450",
+    "currency": "USD"
+  },
+  "expected": "当期报价从受信订阅到真实 attached 事件，原事件键仅有首写密文，既有普通 webhook 保持。",
+  "method": "在 verifyIn 后、使用已锁 nextSeq 和原收件摘要判定本次新收事件。封包在 startBatchIn 前并共享事务。版本和单位以明确的服务端 source 绑定约束。PG 用实际验签入口验证，不走生产网络。",
+  "mutation": "隔离副本移除首次写入围栏，重放覆盖或错误绑定断言必须失败，恢复后复跑。",
+  "limit": "不扩 fanout，不更改事件键、摘要、B12 公共宿主。无生产行情供应方演示，正文不可指定权限或归属。",
+  "existingTest": false
+}

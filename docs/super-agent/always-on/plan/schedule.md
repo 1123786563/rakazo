@@ -79,7 +79,7 @@
 - `packages/adapters/src/runs/assembly/goal-context.test.ts`　[C16](../08-tasks/runtime/TASK-0079.md)、[D04](../08-tasks/runtime/TASK-0109.md)
 - `packages/adapters/src/runs/assembly/goal-context.ts`　[C16](../08-tasks/runtime/TASK-0079.md)、[D04](../08-tasks/runtime/TASK-0109.md)
 - `packages/adapters/src/runs/assembly/run-assembly.ts`　[C18](../08-tasks/runtime/TASK-0088.md)、[C32](../08-tasks/runtime/TASK-0138.md)、[D32](../08-tasks/runtime/TASK-0144.md)
-- `packages/adapters/src/runs/assembly/run-runtime.ts`　[B18](../08-tasks/recovery/TASK-0117.md)、[C32](../08-tasks/runtime/TASK-0138.md)
+- `packages/adapters/src/runs/assembly/run-runtime.ts`　[B18](../08-tasks/recovery/TASK-0117.md)、[C32](../08-tasks/runtime/TASK-0138.md)、[D29](../08-tasks/runtime/TASK-0148.md)
 - `packages/adapters/src/runs/lifecycle/goal-attempt.postgres.test.ts`　[C14](../08-tasks/recovery/TASK-0071.md)、[C32](../08-tasks/runtime/TASK-0138.md)
 - `packages/adapters/src/runs/lifecycle/goal-claim.ts`　[C13](../08-tasks/recovery/TASK-0067.md)、[C15](../08-tasks/recovery/TASK-0075.md)
 - `packages/adapters/src/runs/lifecycle/run-attempt.ts`　[C14](../08-tasks/recovery/TASK-0071.md)、[C32](../08-tasks/runtime/TASK-0138.md)

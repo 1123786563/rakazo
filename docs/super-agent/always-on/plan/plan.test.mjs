@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { hasOriginalReadSignal } from "./claim.mjs";
+import { validateScope } from "./evidence.mjs";
 import { onDisk } from "./extensions.mjs";
 import { preparation } from "./parallel.mjs";
 import { extend, hash, livePlan, loadPlan } from "./plan.mjs";
@@ -33,13 +35,15 @@ test("A25 claims require the title storage and read handoffs without changing ex
   );
   assert(storage);
   assert(read);
+  const live = livePlan(extend(base, extensions));
   const published = livePlan(
     extend(
       base,
-      extensions.filter((spec) => spec !== storage && spec !== read),
+      extensions.filter(
+        ({ id }) => id !== storage.id && id !== read.id && !live.ancestors.get(id).has(storage.id),
+      ),
     ),
   );
-  const live = livePlan(extend(base, extensions));
   const original = published.map.get("A25");
   const card = live.map.get("A25");
 
@@ -72,7 +76,10 @@ test("E19 live claims include the read-position draft's modules while preserving
   assert.deepEqual(card.deps, ["A13", "E04", "A15", "A16", "A20", "A21", resultVersion.id]);
   assert.equal(card.text, original.text);
   assert.equal(live.stamp, published.stamp);
-  assert.equal(live.order.find(({ id }) => id === card.id), card);
+  assert.equal(
+    live.order.find(({ id }) => id === card.id),
+    card,
+  );
   assert(!live.ancestors.get(card.id).has(card.id));
   for (const previous of published.cards) {
     assert.deepEqual(
@@ -126,4 +133,144 @@ test("goal tool approval orders the gate, T4, and model assembly without rewriti
       ),
     /循环依赖/,
   );
+});
+
+test("X0195 uses the test-only scope for new claims and preserves already-started scopes", () => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const published = extend(base, extensions);
+  const originalPlan = livePlan(published);
+  const original = originalPlan.map.get("X0195");
+  const live = livePlan(published, null);
+  const active = live.map.get("X0195");
+  assert.deepEqual(active.deps, ["E08", "A30", "B20"]);
+  assert.deepEqual(active.files, [original.test]);
+  assert.equal(active.text, original.text);
+  assert(live.map.get("C28").deps.includes("X0195"));
+  assert(live.ancestors.get("X0195").has("B20"));
+  for (const card of originalPlan.cards) {
+    if (card.id !== "X0195") assert.deepEqual(live.map.get(card.id), card);
+  }
+  assert.deepEqual(livePlan(published, { rev: 1, inputs: {} }).map.get(original.id), original);
+  const resumed = livePlan(published, { rev: 1, inputs: { B20: "synthetic-review-head" } });
+  assert.deepEqual(resumed.map.get(original.id), active);
+  const changed = extend(
+    base,
+    extensions.map((spec) =>
+      spec.id === original.id ? { ...spec, good: spec.good + " 加入新条件。" } : spec,
+    ),
+  );
+  assert.deepEqual(livePlan(changed, null).map.get(original.id), changed.map.get(original.id));
+});
+
+test("the completed goal signal export must be the original function binding", () => {
+  assert(hasOriginalReadSignal("export { publishGoalChangeIn } from './goals/signal.js'"));
+  assert(
+    hasOriginalReadSignal(`
+    export * from "./other.js";
+    import { /* formatting */ publishGoalChangeIn as changed } from './goals/signal.js'
+    export { changed as publishGoalChangeIn }
+  `),
+  );
+  for (const source of [
+    'export { different as publishGoalChangeIn } from "./goals/signal.js";',
+    'export { publishGoalChangeIn } from "./other.js";',
+    'export type { publishGoalChangeIn } from "./goals/signal.js";',
+    '/* export { publishGoalChangeIn } from "./goals/signal.js"; */',
+    'export const unrelated = `export { publishGoalChangeIn } from "./goals/signal.js";`;',
+    'import { publishGoalChangeIn as source } from "./goals/signal.js"; export const publishGoalChangeIn = (...args) => source(...args);',
+  ])
+    assert.equal(hasOriginalReadSignal(source), false, source);
+});
+
+test("quote storage preserves the original B09 suite and orders the private result and dispatch inputs", () => {
+  const base = loadPlan();
+  const original = extend(base, onDisk(base));
+  const live = livePlan(original);
+  const storage = live.map.get("X0202");
+  const existing = "packages/db/src/goals/schema-inbox.postgres.test.ts";
+  const security = "packages/db/src/database/row-security.postgres.test.ts";
+  const registry = "packages/db/src/database/row-security.ts";
+
+  assert.notEqual(hash(storage.text), hash(original.map.get(storage.id).text));
+  assert.equal(
+    storage.neverRemoteAddition.column,
+    "goal_inbox_quote_snapshots.quoteSnapshotCiphertext",
+  );
+  assert.deepEqual(
+    storage.companionSuites.map(({ test, readOnly }) => [test, readOnly]),
+    [
+      [existing, true],
+      [security, undefined],
+    ],
+  );
+  const originalFiles = original.map.get(storage.id).files;
+  assert.throws(() => validateScope(storage, [...originalFiles, registry]), /缺少配套回归变更/);
+  assert.throws(() => validateScope(storage, [...originalFiles, security]), /完整集成缺少变更/);
+  validateScope(storage, [...originalFiles, registry, security]);
+  assert.throws(() => validateScope(storage, storage.files), /配套回归必须保持原样/);
+  assert(live.ancestors.get(storage.id).has("A14"));
+  const draftStorage = live.map.get("X0208");
+  assert.deepEqual(draftStorage.companionSuites.map(({ test }) => test), [security]);
+  assert.equal(draftStorage.neverRemoteAddition.column, "goal_private_drafts.contentCiphertext");
+  assert(live.ancestors.get(draftStorage.id).has(storage.id));
+  assert(live.ancestors.get(draftStorage.id).has("A14"));
+
+  for (const [card, dependencies] of [
+    ["C18", ["X0201", "X0202", "X0204", "X0205", "X0206", "X0208", "X0209"]],
+    ["D19", ["X0203", "X0207"]],
+    ["D30", ["C24", "X0210"]],
+  ]) {
+    assert.equal(hash(live.map.get(card).text), hash(original.map.get(card).text));
+    for (const dependency of dependencies) assert(live.ancestors.get(card).has(dependency));
+  }
+});
+
+test("the API host owns the signed-byte integration independently of the quote receiver", () => {
+  const published = loadPlan();
+  const live = livePlan(extend(published, onDisk(published)));
+  const host = live.map.get("B12");
+  const receiver = live.map.get("X0205");
+
+  assert(host.files.includes("apps/api/src/webhooks/webhook.ts"));
+  assert.equal(host.test, "apps/api/src/webhooks/goal-inbound.postgres.test.ts");
+  assert.equal(hash(host.text), hash(published.map.get("B12").text));
+  assert(live.ancestors.get(host.id).has("X0191"));
+  assert(receiver.files.every((file) => file.startsWith("packages/adapters/")));
+  assert(!live.ancestors.get(receiver.id).has(host.id));
+  assert(!live.ancestors.get(host.id).has(receiver.id));
+  assert(!live.ancestors.get("C18").has(host.id));
+});
+
+
+test("committed tool claims are recovered by the existing attempt host after its original writers", () => {
+  const base = loadPlan();
+  const published = extend(base, onDisk(base));
+  const live = livePlan(published);
+  const runtime = "packages/adapters/src/runs/assembly/run-runtime.ts";
+
+  assert(live.map.get("D29").files.includes(runtime));
+  assert(!live.map.get("D20").files.includes(runtime));
+  for (const input of ["B18", "C32", "D20", "D21", "D22", "X0211"]) {
+    assert(live.ancestors.get("D29").has(input), input);
+  }
+  for (const id of ["C18", "D19", "D20"]) assert(!live.ancestors.get(id).has("X0211"), id);
+  assert.equal(hash(live.map.get("D19").text), hash(published.map.get("D19").text));
+  assert.equal(hash(live.map.get("D21").text), hash(published.map.get("D21").text));
+});
+
+
+test("bounded quote history can be implemented alongside ingestion and billing", () => {
+  const base = loadPlan();
+  const live = livePlan(extend(base, onDisk(base)));
+  const history = live.map.get("X0212");
+
+  assert.deepEqual(history.deps, ["X0204"]);
+  assert(live.ancestors.get("C18").has(history.id));
+  for (const card of ["D19", "X0205", "X0207", "X0209", "C19"]) {
+    assert(!live.ancestors.get(history.id).has(card), card);
+  }
+  for (const card of ["D19", "X0205", "X0207"]) {
+    assert(!live.ancestors.get(card).has(history.id), card);
+  }
 });

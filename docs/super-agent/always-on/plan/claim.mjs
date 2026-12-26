@@ -1,8 +1,41 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { git } from "./evidence.mjs";
 import { current, developmentHead } from "./ledger.mjs";
 import { preparationInputs, workCard } from "./parallel.mjs";
 import { hash } from "./plan.mjs";
+
+// Compile away TypeScript syntax and comments, then accept only a static barrel.
+export function hasOriginalReadSignal(source) {
+  const { transformSync } = createRequire(import.meta.url)("esbuild");
+  const code = transformSync(source, {
+    loader: "ts",
+    format: "esm",
+    minifyWhitespace: true,
+    legalComments: "none",
+  }).code.trim();
+  const statement =
+    /(?:import\{([^{}]*)\}from"([^"\\]*)"|export\{([^{}]*)\}|export\*from"[^"\\]*");/gy;
+  const bindings = new Set();
+  const namedExports = new Set();
+  let offset = 0;
+  for (const [text, imports, path, exports] of code.matchAll(statement)) {
+    offset += text.length;
+    if (path === "./goals/signal.js") {
+      for (const name of imports.split(",")) {
+        const [original, local = original] = name.split(" as ");
+        if (original === "publishGoalChangeIn") bindings.add(local);
+      }
+    }
+    if (exports) {
+      for (const name of exports.split(",")) {
+        const [local, exported = local] = name.split(" as ");
+        if (exported === "publishGoalChangeIn") namedExports.add(local);
+      }
+    }
+  }
+  return offset === code.length && [...namedExports].some((local) => bindings.has(local));
+}
 
 export function checkBaseline({ plan, state }, c, op, base, cwd) {
   const before = current(state, c.id);
@@ -41,6 +74,23 @@ export function checkBaseline({ plan, state }, c, op, base, cwd) {
     inputs[d] = head;
     assert.equal(accepted.cardHash, hash(plan.map.get(d).text), "前置规格已变 " + d);
     assert.equal(git(cwd, "merge-base", head, base), head, "请先集成前置验收提交 " + d);
+  }
+  if (c.suppliedBy) {
+    const producer = inputs[c.suppliedBy];
+    const integrated = git(cwd, "rev-parse", "--verify", "refs/heads/always-on/integration");
+    assert.equal(git(cwd, "merge-base", producer, integrated), producer, "已兑现前置尚未归集");
+    for (const ref of new Set([producer, integrated, base])) {
+      const rootExport = JSON.parse(git(cwd, "show", ref + ":packages/db/package.json")).exports[
+        "."
+      ];
+      const conditionTargets =
+        typeof rootExport === "string" ? [rootExport] : Object.values(rootExport);
+      assert(
+        conditionTargets.length && conditionTargets.every((target) => target === "./src/index.ts"),
+        "数据库包根入口已变化",
+      );
+      assert(hasOriginalReadSignal(git(cwd, "show", ref + ":" + c.path)), "缺少原函数具名转出");
+    }
   }
   return inputs;
 }

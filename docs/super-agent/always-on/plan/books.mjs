@@ -138,6 +138,16 @@ const command = "node docs/super-agent/always-on/plan/board.mjs";
 const rootLink = (prefix, path, text) => "[" + text + "](" + prefix + path + ")";
 const bookRoot = join(dir, "../08-tasks");
 function fileChange(c, file) {
+  if (c.id === "B12" && file === "apps/api/src/webhooks/webhook.ts")
+    return "把已验签的原始正文和可信投递身份交给既有 inbound 入口，保留原认证和其他路由行为。";
+  if (c.id === "X0202" && file === "packages/db/src/database/row-security.ts")
+    return "仅将 GoalInboxQuoteSnapshot 登记到既有 ORM 行级安全模型集合。";
+  if (c.neverRemoteAddition?.file === file)
+    return (
+      "范围补遗：仅在 `neverRemote` 新增 " +
+      code(c.neverRemoteAddition.column) +
+      "，保留其他登记与原检查。"
+    );
   if (
     c.test === "packages/db/src/goals/result-version.postgres.test.ts" &&
     file.endsWith("schema.prisma")
@@ -272,12 +282,14 @@ export function renderCard(plan, c) {
     project("database.md", "事务与锁序") +
     " · " +
     project("state-machines.md", "状态机");
-  const limit = c.companionSuites
-    ? c.limit.replace(
-        "只改三处读实现与独立套件。",
-        "只改三处读实现、独立套件和第 4 节指定的三处旧测试。",
-      )
-    : c.limit;
+  const limit = c.neverRemoteAddition
+    ? c.limit.replace("及独立套件。", "、独立套件及第 4 节的密封列登记。")
+    : c.companionSuites
+      ? c.limit.replace(
+          "只改三处读实现与独立套件。",
+          "只改三处读实现、独立套件和第 4 节指定的三处旧测试。",
+        )
+      : c.limit;
   const todo = c.method.split("。").filter(Boolean);
   const out = [
     "# " + taskName(c) + " " + c.title,
@@ -384,12 +396,13 @@ export function renderCard(plan, c) {
             " |",
         ]
       : []),
-    ...(c.companionSuites?.map(
-      ({ test }) =>
-        "| " +
-        code(test) +
-        " | 扩展 | 仅在精确对象与键集合断言补入 `displayTitle: null` 和 `displayTitle` 键，保留原有断言。 |",
-    ) ?? []),
+    ...(c.companionSuites?.map(({ test, readOnly }) => {
+      const file = code(test);
+      if (readOnly) return `| ${file} | 复验 | 保持既有精确断言原样并全量复验。 |`;
+      if (test === "packages/db/src/database/row-security.postgres.test.ts")
+        return `| ${file} | 扩展 | 只新增本卡私表的精确模型、唯系统策略及真实回读矩阵。原有断言保持。 |`;
+      return `| ${file} | 扩展 | 仅在精确对象与键集合断言补入 \`displayTitle: null\` 和 \`displayTitle\` 键，保留原有断言。 |`;
+    }) ?? []),
     "",
     "只改表内文件。禁止修改 " +
       joinList(forbidden.filter((file) => !c.files.includes(file)).slice(0, 2), code) +

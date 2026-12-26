@@ -1,0 +1,45 @@
+{
+  "number": 208,
+  "module": "database",
+  "id": "X0208",
+  "lane": "A",
+  "title": "为目标步骤保留系统专用的密封结果",
+  "stage": "G4",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    10,
+    20,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "X0202",
+    "C10"
+  ],
+  "symbol": "ROW_SECURITY_MODELS",
+  "path": "packages/db/src/database/row-security.ts",
+  "line": 114,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/db/prisma/schema.prisma",
+    "+packages/db/prisma/migrations/20270327000000_goal_private_drafts/migration.sql",
+    "=packages/db/src/database/row-security.ts"
+  ],
+  "test": "packages/db/src/goals/private-draft-schema.postgres.test.ts",
+  "deliver": "新增仅系统可达的 GoalPrivateDraft 私表，以 Goal 和业务 stepKey 唯一关联、有独立不透明引用、随目标删除。登记 ORM 安全模型及 goal_private_drafts.contentCiphertext 到 neverRemote。",
+  "good": "真实系统事务提交后读取单份密文，复合键不能重复，普通所有者和其他成员无法读取，删除目标后关联密文清除。原检查点和普通附件字段与读写保持。",
+  "bad": "缺有效父目标、同一步多份引用、普通角色读写、跨租户和回滚后残留均拒绝。",
+  "contract": "每个目标业务步骤最多一个系统专用密封结果，具有不可变引用",
+  "input": {
+    "goalId": "synthetic-goal",
+    "stepKey": "synthetic-step",
+    "contentCiphertext": "synthetic-test-ciphertext"
+  },
+  "expected": "独立系统连接凭合成引用读取已提交密文；普通附件查询与搜索没有该对象。",
+  "method": "只交付追加迁移、ORM RLS、neverRemote 和真实 PG。采用现行 RLS 系统角色策略及目标外键，不增加普通成员策略。后继在同一事务调用 C10 和此表，并以受控路径应用内容密钥。",
+  "mutation": "隔离副本放宽普通所有者访问或取消唯一键，对应 PG 反例必须失败，恢复后复跑。",
+  "limit": "不创建通用 Artifact，不修改 X0206 原有 Artifact 绑定，不改变检查点收据字段或 C19 终态。正文写者与授权开封由后继实施。",
+  "existingTest": false
+}

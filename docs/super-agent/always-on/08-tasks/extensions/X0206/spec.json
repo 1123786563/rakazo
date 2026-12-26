@@ -1,0 +1,53 @@
+{
+  "number": 206,
+  "module": "recovery",
+  "id": "X0206",
+  "lane": "C",
+  "title": "为当前委托尝试保存私有结果引用",
+  "stage": "G3",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [
+    10,
+    20,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "C10",
+    "C13"
+  ],
+  "symbol": "saveRunTurnCheckpoint",
+  "path": "packages/db/src/runs/run-turn-checkpoint.ts",
+  "line": 87,
+  "evidence": "races",
+  "writes": [
+    "+packages/db/src/goals/private-result.ts"
+  ],
+  "test": "packages/db/src/goals/private-result.postgres.test.ts",
+  "deliver": "在数据库包内部用既有 C10 写者绑定服务端已确认的私有 Artifact 固定版本行。锁内重验原授权、精确 Run、Attempt、批次、代数及 fence。重复同一步凭据返回原引用与原版本。",
+  "good": "独立连接读到唯一的私有 Artifact 引用和步骤凭据。两个连接并发提交同一步只写一次，并取得同一凭据。原批和尝试保持活动。",
+  "bad": "旧 fence 或 attempt、撤权、跨租户或不匹配的私有物件均拒绝。原步骤的不同凭据冲突。外层回滚后本次引用和版本推进均不存在。",
+  "contract": "persistPrivateGoalResultIn(tx, claim, expectedVersion, draft) → {receipt, version}",
+  "input": {
+    "goalId": "g1",
+    "batchId": "b1",
+    "runId": "r1",
+    "attemptId": "a1",
+    "fence": 4,
+    "generation": "1",
+    "grantEpoch": "1",
+    "expectedVersion": "0",
+    "stepKey": "quote@1",
+    "artifactId": "f1",
+    "holder": "worker-1",
+    "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "digest": "step-proof-1"
+  },
+  "expected": "用已存在且属于当前私有尝试的 Artifact 版本行生成引用。核对对象内容摘要与版本行一致，保存受信步骤摘要并在重放时核对。首次 checkpointVersion 为 1，重放仍为 1，resultVersion 维持原值。",
+  "method": "在 packages/db 的 PostgreSQL 套件直接相对导入真实事务函数。用真实表和不同连接验证首次写入、并发复用、旧 fence/attempt、授权撤回、跨租户、物件归属、改摘要与整笔回滚。核对批次和尝试仍活跃。",
+  "mutation": "隔离副本移除授权纪元、私有物件绑定或租户匹配中的一处，对应拒绝断言须失败；恢复后运行定向套件。",
+  "limit": "仅写私有固定引用及 C10 步骤检查点。保持包内入口，不改包清单或根导出。不创建或外发物件，不改审批、结果版本、终态、批次、收件或备份。后续由具名子路径接真实消费者。",
+  "existingTest": false
+}

@@ -413,7 +413,7 @@
     "path": "apps/api/src/webhooks/webhook-inbound.ts",
     "line": 359,
     "evidence": "events",
-    "writes": ["=apps/api/src/webhooks/webhook-inbound.ts"],
+    "writes": ["=apps/api/src/webhooks/webhook-inbound.ts", "=apps/api/src/webhooks/webhook.ts"],
     "test": "apps/api/src/webhooks/goal-inbound.postgres.test.ts",
     "deliver": "在查得目标绑定时走唯一的新收件分支，提交后才确认并启动。继续支持无目标的旧 Routine。",
     "good": "启用测试绑定投两次相同事件，返回原收据，目标只启动一次，旧路径零次。",
@@ -434,9 +434,9 @@
       "legacyRoutine": "r2"
     },
     "expected": "已绑定请求获得相同收据，目标路径启动一次，旧分支零次。未绑定 r2 仍走既有路径。",
-    "method": "保留原认证和限流，按已验证订阅选择唯一入口。T1 提交后先触发本进程执行再向协议层回报已受理，异常交由既有错误映射。",
-    "mutation": "分别破坏签名和让接收事务回滚，核对响应与两条启动路径的计数。关闭新来源后复测独立的旧 Routine。",
-    "limit": "不得接受请求自选目标或覆盖签名身份。提交结果未知时用原业务键重投。",
+    "method": "保留原认证和限流，按已验证订阅选择唯一入口。真实 API 路由将已认证的原始正文与签名绑定的事件 ID 交给 X0191，保留旧 Routine 的格式化提示。原始签名正文两次投递获得同一收据；复用签名而改动数值或空白时返回 401，目标与旧 Routine 均无写入。T1 提交后先触发本进程执行再向协议层回报已受理，异常交由既有错误映射。",
+    "mutation": "分别篡改签名覆盖的字节、把原始正文替换为格式化提示并令接收事务回滚，核对失败响应和两条启动路径的计数。恢复后通过真实宿主发原始字节并用另一连接回读收件。关闭新来源后复测独立的旧 Routine。",
+    "limit": "不得接受请求自选目标或覆盖签名身份。提交结果未知时用原业务键重投。API 主路由只补已认证的原始正文与投递身份，保留认证、限流和旧 Routine，不增加报价协议配置或跨包私有导入。",
     "existingTest": false
   }
 ]

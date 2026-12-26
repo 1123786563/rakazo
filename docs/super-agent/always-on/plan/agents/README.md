@@ -26,13 +26,13 @@
 3. 在自己的工作树根执行角色文件的启动命令。`RAKAZO_BOARD_WORKTREE=1` 让主工作区的新版 CLI 在当前工作树检查代码。每次打开新 shell 重新定义 `me`、`plan`、`run_board`。不要复制旧排期或另建台账。凭据存本人忽略的 `.tmp/`，仅用合成数据。
 4. 首次进入 F 至 J 时执行一次 `run_board join "$me"`。相同组别重复加入无副作用。已有同名不同组别时保留原登记并报告。角色提示词的示例任务不构成领取。未登记或离线的协作者均不持有推荐卡。
 
-## 子任务只用 Codex
+## 子任务只用 Claude
 
-A 至 J 的所有子任务只用 Codex `gpt-6.2-sol` Fast（`serviceTier: "priority"`），思考强度固定为 `low`。实现、测试、只读检查、草稿、独立审核、复审和续派都使用这组配置。
+A 至 J 的实现、测试、草稿、只读检查、审核、复审、续派和经过授权的下级委派统一使用 Claude Opus 5.5 标准模式，思考强度为 medium。主会话沿用自己的配置。
 
-每个主会话首次委派前调用 T3 `orchestrator_capabilities` 核实可用性。调用 `delegate_task` 时原样使用主工作区 `handoff` 或 `take` 返回的 `delegate.target`，包括 `model`、`options.reasoningEffort` 和 `options.serviceTier`。手动委派也使用同一配置。指定组合不可用时报告阻塞，继续其他可做的工作，禁止自行降级或切换配置。
+首次委派前调用 T3 `orchestrator_capabilities` 核实可用性。自动和手动委派都显式使用 `handoff` 或 `take` 返回的完整 `delegate.target`，其值为 `{driverKind:"claudeAgent",providerInstanceId:"claudeAgent",model:"claude-opus-5-5",options:{fastMode:false,ultracode:false,effort:"medium"}}`。指定组合不可用时报告阻塞。禁止 Fast、继承主模型和回退 Codex。
 
-恢复时核对未完成子任务的提供方、模型和思考强度。发现不符，由原派出者用 `task_cancel` 停止，确认停写并保留已有改动，再按指定配置续派剩余工作。本次 Fast 配置适用于新派及续派，已运行的子任务可继续完成。已入账的审核无需重做。仍待审核的版本按下文重新派出，不带入旧审核结论。
+续派前核对提供方、模型和全部选项。发现不符，由原派出者用 `task_cancel` 停止原任务，确认停写并保留已有证据，再按上述配置接续。已入账审核仍以原结论为准。
 
 ## 送验即异步派审
 
@@ -50,7 +50,7 @@ run_board submit "$me" "$id" "$rev" ".tmp/$me-$id-submit.json"
 run_board review-brief "$me" "$id"
 ```
 
-1. `handoff` 的 `dispatch-review` 表示本人负责派审。按卡号、rev 和 head 核对已有派审记录。按[子任务只用 Codex](#子任务只用-codex)使用 `role=review`、`mode=async`，每版独立 clientRequestId，保存 taskId。只传简报、项目规则、审核命令及送验提交的隔离目录。禁止继承开发讨论、作者自评和上次审查。审核使用独立干净工作树，先核实 HEAD。不能在开发者活动目录切换提交。审核遇到环境失败时先读 history 和原任务状态。只有确认原任务已结束且尚未写入结论，才为同一版创建新的尝试编号。
+1. `handoff` 的 `dispatch-review` 表示本人负责派审。按卡号、rev 和 head 核对已有派审记录。按[子任务只用 Claude](#子任务只用-claude)使用 `role=review`、`mode=async`，每版独立 clientRequestId，保存 taskId。只传简报、项目规则、审核命令及送验提交的隔离目录。禁止继承开发讨论、作者自评和上次审查。审核使用独立干净工作树，先核实 HEAD。不能在开发者活动目录切换提交。审核遇到环境失败时先读 history 和原任务状态。只有确认原任务已结束且尚未写入结论，才为同一版创建新的尝试编号。
 2. 派出后立即运行 `run_board take "$me" --wait`，自动领下一张。不得等待审核才继续其他开发，不占用其他开发者。若任务已派出，等待宿主回传，禁止重复派发。独立审核失败或被退回重做后使用新上下文。没有其他就绪卡才被动等待。
 3. 审核 Agent 按简报重跑正反例，使用简报中的 reviewer 独立身份执行 run_board review-local 或 reject。证据必须含 context 为 fresh、base、head、observed 和适用的 surface。缺环境时报告阻塞。开发者禁止冒用审核身份。正式 CI 另补。旧版本已派审核沿用原责任人收尾。
 
@@ -75,7 +75,7 @@ run_board take "$me" --wait
 
 领取后再读共享台账的 `handoff`。`implement` 项的 `swarm.parallelism=max` 表示按可用线程上限并行派发独立工作，有空位即补下一项。这个字段指导拆分，不传给 T3。待领、等待审核或等待集成时不派开发子任务。卡间预做由 `take` 执行受限的 `prepare`，`swarm.scope` 限定预做内容，`files` 只给出文件上限。
 
-1. 固定卡号、rev、base、inputs 和完成条件。接口未定时可同时查调用点、权限边界和故障样例。接口已定时将实现、边界测试、独立反例和跨端检查分给不同的 Codex 子任务。同一文件的改动或必须消费上一步产物的工作串行完成，不为占用线程重复派工。
+1. 固定卡号、rev、base、inputs 和完成条件。接口未定时可同时查调用点、权限边界和故障样例。接口已定时将实现、边界测试、独立反例和跨端检查分给不同的 Claude 子任务。同一文件的改动或必须消费上一步产物的工作串行完成，不为占用线程重复派工。
 2. 同批启动独立子任务，每路写明目标、允许文件、独占输出路径、验证命令。验证提交须指定完整 SHA，测量须附样本单位、数量和顺序。子任务不再派人、不领卡、不写台账、不触发审核。共享工作树内每个文件仅一人写，独立试验用各自的临时路径。实现和只读分析继续并行。同一负责人及其子任务错开迁移、类型检查和全仓扫描。多个相关测试可在一次集成命令中分别传入 `--spec`，共享一次迁移。卡面规定的独立验证和审核仍各自运行。
 3. 负责人收齐各路结果，用表格记录 PASS、ISSUES、BLOCKED 和证据。漏报指定 SHA 或测量方法的结果丢弃并重派一次。缺失仍记缺口，由负责人补做并实测后再送验。集成前复查归属与版本，过时结果重新验证。只有负责人集成、执行本卡检查并送验。
 4. 送验后另开空白上下文独立审核。不得复用开发子任务或把开发结论当作复核凭据。按下文继续领卡。
