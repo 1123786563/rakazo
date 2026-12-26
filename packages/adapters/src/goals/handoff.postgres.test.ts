@@ -1,13 +1,29 @@
 import { randomUUID } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
+import { deliveryKey } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
-import { asSystem, createDb, finalizeGoalRun, lockGoalForWork } from "@rakazo/db";
+import type { DeliveryRow } from "@rakazo/db";
+import {
+  asSystem,
+  createDb,
+  deliveryWorkId,
+  finalizeGoalRun,
+  goalChangesTopic,
+  lockGoalForWork,
+  runAsSystem,
+} from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import type { PageEvent, PageProtection, VerifiedPage } from "./fanout.js";
+import type {
+  DeliveryIntent,
+  DeliveryRequest,
+  FinishAfterCommit,
+  FinishResult,
+} from "./handoff.js";
 import { createHandoff } from "./handoff.js";
 import { createPageIngest } from "./ingest.js";
 
@@ -228,7 +244,15 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
         leaseExpiresAt: new Date(Date.now() + 300000),
       },
     });
-    return { goalId, threadId: owner.threadId, batchId, runId, holder: "worker", leaseFence: 4 };
+    return {
+      goalId,
+      owner,
+      threadId: owner.threadId,
+      batchId,
+      runId,
+      holder: "worker",
+      leaseFence: 4,
+    };
   };
   type First = Awaited<ReturnType<typeof begin>>;
   const finish = (
@@ -270,7 +294,7 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
     }),
     checkpoints: await readSystem.goalCheckpoint.findMany({
       where: { goalId },
-      select: { batchId: true, version: true, progress: true },
+      select: { batchId: true, stepKey: true, version: true, progress: true },
     }),
     runs: await readSystem.run.count({ where: { threadId } }),
     tasks: await readSystem.task.count({ where: { threadId } }),
@@ -449,4 +473,486 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       expect(await state(first)).toEqual(before);
     });
   }
+
+  const receipt = { stepKey: "finish", artifactRef: "result", digest: "digest" };
+  const inboxRequest = ({ owner }: First): DeliveryRequest => ({
+    audience: { recipientKey: owner.userId, channels: ["inbox"] },
+  });
+  const finishDelivery = (
+    first: First,
+    request?: DeliveryRequest,
+    options: {
+      deliver?: Parameters<typeof createHandoff>[2];
+      publisher?: Jobs;
+      receipt?: typeof receipt;
+      beforeCommit?: () => void | Promise<void>;
+    } = {},
+  ): Promise<FinishAfterCommit> =>
+    system.$transaction(async (tx) => {
+      if (!(await lockGoalForWork(tx, first.goalId))) throw new Error("Goal not workable");
+      const handoff = createHandoff(options.publisher ?? jobs, now, options.deliver);
+      const result: FinishResult = { fence: first, receipt: options.receipt ?? receipt };
+      const intents = await handoff.finishWithDeliveryIn(tx, result, request);
+      await options.beforeCommit?.();
+      return intents;
+    });
+
+  const outboxOf = ({ goalId }: First) =>
+    runAsSystem(
+      "read committed delivery rows",
+      () =>
+        reader.prisma.$queryRaw<Array<Omit<DeliveryRow, "code" | "workId">>>`
+        SELECT * FROM goal_outbox WHERE "goalId" = ${goalId} ORDER BY "deliveryKey"
+      `,
+    );
+
+  const snapshot = async (first: First) => ({
+    ...(await state(first)),
+    revision: (
+      await readSystem.goal.findUniqueOrThrow({
+        where: { id: first.goalId },
+        select: { revision: true },
+      })
+    ).revision,
+    outbox: await outboxOf(first),
+  });
+
+  const savedJobs = async ({ goalId }: First) => {
+    const batches = await readSystem.goalBatch.findMany({
+      where: { goalId },
+      select: { runId: true, generation: true },
+    });
+    const attemptKeys = [
+      goalJobKey({ stage: "attempt", workId: goalId, generation: "7" }).key,
+      ...batches.flatMap(({ runId, generation }) =>
+        runId
+          ? [goalJobKey({ stage: "attempt", workId: runId, generation: String(generation) }).key]
+          : [],
+      ),
+    ];
+    const { rows } = await readerPool.query<{ key: string }>(
+      "SELECT key FROM graphile_worker._private_jobs WHERE key = ANY($1) OR starts_with(key, $2) ORDER BY key",
+      [attemptKeys, `goal.job:["delivery","${goalId}/`],
+    );
+    return Promise.all(rows.map(async ({ key }) => ({ key, jobs: await jobsByKey(key) })));
+  };
+
+  const inboxIntent = ({ goalId, owner }: First, version = "1"): DeliveryIntent => {
+    const key = deliveryKey(goalId, version, owner.userId, "inbox");
+    return {
+      code: "staged",
+      channel: "inbox",
+      state: "pending",
+      deliveryKey: key,
+      workId: deliveryWorkId(goalId, key),
+    };
+  };
+  const deliveryProtection = (workId: string) => {
+    const { key, payload } = goalJobKey({ stage: "delivery", workId, generation: "7" });
+    return { key, jobs: [{ identifier: "goal.recover", payload, runAt: DUE_AT }] };
+  };
+
+  const withSignals = async <T>(
+    first: First,
+    check: (signals: unknown[], flushed: () => Promise<void>) => Promise<T>,
+  ) => {
+    const listener = await writerPool.connect();
+    const topic = goalChangesTopic({ spaceId: space, memberId: first.owner.membershipId });
+    const marker = `test-barrier:${topic}`;
+    let reached = deferred<void>();
+    const signals: unknown[] = [];
+    const onNotification = ({ payload }: { payload?: string }) => {
+      if (!payload) return;
+      const envelope = JSON.parse(payload);
+      if (envelope.topic === topic) signals.push(JSON.parse(envelope.payload));
+      if (envelope.topic === marker) reached.resolve();
+    };
+    listener.on("notification", onNotification);
+    try {
+      await listener.query("LISTEN rakazo_events");
+      return await check(signals, async () => {
+        reached = deferred<void>();
+        await readerPool.query("SELECT pg_notify('rakazo_events', $1)", [
+          JSON.stringify({ topic: marker }),
+        ]);
+        await reached.promise;
+      });
+    } finally {
+      listener.off("notification", onNotification);
+      await listener.query("UNLISTEN rakazo_events");
+      listener.release();
+    }
+  };
+
+  it("commits the private result, delivery and backup before signalling or sending", async () => {
+    const first = await begin("delivery");
+    const deliver = vi.fn();
+    const expected = inboxIntent(first);
+    const before = await savedJobs(first);
+    await withSignals(first, async (signals, flushed) => {
+      const intents = await finishDelivery(first, inboxRequest(first), {
+        deliver,
+        beforeCommit: async () => {
+          await flushed();
+          expect(deliver).not.toHaveBeenCalled();
+          expect(signals).toEqual([]);
+        },
+      });
+      await flushed();
+      expect(signals).toEqual([{ type: "goals" }]);
+      expect(intents.closed.checkpointVersion).toBe(1n);
+      expect(intents.wakeRun).toBeUndefined();
+      expect(intents.deliveries).toEqual([expected]);
+      expect(await snapshot(first)).toMatchObject({
+        goal: { phase: "idle", checkpointVersion: 1n },
+        revision: 2n,
+        batches: [{ state: "closed" }],
+        checkpoints: [
+          { stepKey: "finish", version: 1n, progress: { artifactRef: "result", digest: "digest" } },
+        ],
+        outbox: [
+          {
+            deliveryKey: expected.deliveryKey,
+            generation: 7n,
+            grantEpoch: 1n,
+            actionId: null,
+            bodyRef: "result",
+            state: "pending",
+            attempt: 0n,
+          },
+        ],
+      });
+      expect(await savedJobs(first)).toEqual([...before, deliveryProtection(expected.workId)]);
+      expect(deliver).not.toHaveBeenCalled();
+      await intents.send();
+      expect(deliver).toHaveBeenCalledExactlyOnceWith([expected]);
+    });
+  });
+
+  it("recovers the same delivery after disconnect without rearming its job", async () => {
+    const first = await begin("delivery-replay");
+    const original = await withSignals(first, async (signals, flushed) => {
+      const intents = await finishDelivery(first, inboxRequest(first));
+      await flushed();
+      expect(signals).toEqual([{ type: "goals" }]);
+      return intents;
+    });
+    const saved = await snapshot(first);
+    const backups = await savedJobs(first);
+    expect(saved.outbox).toMatchObject([{ state: "pending" }]);
+    expect(saved.checkpoints).toHaveLength(1);
+    expect(backups).toContainEqual(deliveryProtection(inboxIntent(first).workId));
+    const deliver = vi.fn();
+    const enqueueIn = vi.fn(jobs.enqueueIn);
+    const replay = await withSignals(first, async (signals, flushed) => {
+      const intents = await finishDelivery(first, inboxRequest(first), {
+        deliver,
+        publisher: { ...jobs, enqueueIn },
+      });
+      await flushed();
+      expect(signals).toEqual([]);
+      return intents;
+    });
+    expect(replay.wakeRun).toBeUndefined();
+    expect(enqueueIn).not.toHaveBeenCalled();
+    const expected = { ...inboxIntent(first), code: "replayed" };
+    expect(original.closed.checkpointVersion).toBe(1n);
+    expect(replay.closed.checkpointVersion).toBe(1n);
+    expect(replay.deliveries).toEqual([expected]);
+    expect(await snapshot(first)).toEqual(saved);
+    expect(await savedJobs(first)).toEqual(backups);
+    await replay.send();
+    expect(deliver).toHaveBeenCalledExactlyOnceWith([expected]);
+  });
+
+  for (const failure of ["approval", "backup", "stale"] as const) {
+    it(`leaves no finish residue or signal on ${failure} failure`, async () => {
+      const first = await begin(`delivery-${failure}`);
+      const request = inboxRequest(first);
+      if (failure === "stale") await finishDelivery(first, request);
+      const before = await snapshot(first);
+      const backups = await savedJobs(first);
+      const deliver = vi.fn();
+      const enqueueIn = vi.fn<Jobs["enqueueIn"]>(async (tx, job) => {
+        await jobs.enqueueIn(tx, job);
+        throw new Error("delivery backup failed");
+      });
+      await withSignals(first, async (signals, flushed) => {
+        const operation = finishDelivery(
+          first,
+          failure === "approval"
+            ? { audience: { ...request.audience, channels: ["external"] } }
+            : request,
+          {
+            deliver,
+            publisher: failure === "backup" ? { ...jobs, enqueueIn } : jobs,
+            receipt: failure === "stale" ? { ...receipt, digest: "different" } : receipt,
+          },
+        );
+        if (failure === "backup") {
+          await expect(operation).rejects.toThrow("delivery backup failed");
+          expect(enqueueIn).toHaveBeenCalledTimes(1);
+          expect(await jobsByKey(deliveryProtection(inboxIntent(first).workId).key)).toEqual([]);
+        } else {
+          await expect(operation).rejects.toMatchObject(
+            failure === "approval"
+              ? { name: "DeliveryNotApprovedError" }
+              : { kind: "CONFLICT", code: "stale" },
+          );
+        }
+        expect(await snapshot(first)).toEqual(before);
+        expect(await savedJobs(first)).toEqual(backups);
+        await flushed();
+        expect(signals).toEqual([]);
+        expect(deliver).not.toHaveBeenCalled();
+      });
+    });
+  }
+
+  it("publishes a private result without delivery eligibility", async () => {
+    const first = await begin("private-only");
+    const deliver = vi.fn();
+    const backups = await savedJobs(first);
+    await withSignals(first, async (signals, flushed) => {
+      const intents = await finishDelivery(first, undefined, { deliver });
+      expect(intents.closed.checkpointVersion).toBe(1n);
+      expect(intents.deliveries).toEqual([]);
+      await intents.send();
+      expect(deliver).not.toHaveBeenCalled();
+      expect(await snapshot(first)).toMatchObject({
+        goal: { phase: "idle", checkpointVersion: 1n },
+        revision: 2n,
+        checkpoints: [{ version: 1n }],
+        outbox: [],
+      });
+      expect(await savedJobs(first)).toEqual(backups);
+      await flushed();
+      expect(signals).toEqual([{ type: "goals" }]);
+    });
+  });
+
+  const approveDelivery = async ({ goalId, batchId }: First, actionId: string) => {
+    await system.goalAction.create({
+      data: {
+        goalId,
+        batchId,
+        actionId,
+        requestHash: "approved-send-hash",
+        grantEpoch: 1n,
+        connectionVersion: 1n,
+        expiresAt: new Date(Date.now() + 300000),
+        state: "approved",
+      },
+    });
+  };
+
+  it("names the approved action only on the external delivery and replays both channels", async () => {
+    const first = await begin("approved-delivery");
+    const { goalId } = first;
+    const actionId = "approved-send";
+    await approveDelivery(first, actionId);
+    const request = {
+      audience: { recipientKey: first.owner.userId, channels: ["inbox", "external"] },
+      action: { actionId },
+    };
+    const intents = await finishDelivery(first, request);
+    const externalKey = deliveryKey(goalId, "1", first.owner.userId, "external");
+    const external = {
+      ...inboxIntent(first),
+      channel: "external",
+      deliveryKey: externalKey,
+      workId: deliveryWorkId(goalId, externalKey),
+    };
+    expect(intents.deliveries).toEqual([inboxIntent(first), external]);
+    expect(await outboxOf(first)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ channel: "inbox", actionId: null, bodyRef: "result" }),
+        expect.objectContaining({ channel: "external", actionId, bodyRef: "result" }),
+      ]),
+    );
+    expect(await savedJobs(first)).toEqual(
+      expect.arrayContaining(intents.deliveries.map(({ workId }) => deliveryProtection(workId))),
+    );
+    const replay = await finishDelivery(first, request);
+    expect(replay.deliveries).toEqual(
+      intents.deliveries.map((row) => ({ ...row, code: "replayed" })),
+    );
+  });
+
+  const successorReceipt = {
+    stepKey: "finish-next",
+    artifactRef: "result-next",
+    digest: "digest-next",
+  };
+  const finishSuccessor = async (first: First, batchId: string, runId: string) => {
+    await system.run.update({
+      where: { id: runId },
+      data: {
+        status: "running",
+        leaseOwner: first.holder,
+        leaseFence: first.leaseFence,
+        leaseExpiresAt: new Date(Date.now() + 300000),
+      },
+    });
+    return finishDelivery({ ...first, batchId, runId }, inboxRequest(first), {
+      receipt: successorReceipt,
+    });
+  };
+
+  it("hands off late input alongside delivery and stages the successor's second result", async () => {
+    const first = await begin("delivery-successor");
+    await late();
+    const next = await withSignals(first, async (signals, flushed) => {
+      const intents = await finishDelivery(first, inboxRequest(first));
+      expect(intents.deliveries).toEqual([inboxIntent(first)]);
+      expect(intents.wakeRun).toBeDefined();
+      await flushed();
+      expect(signals).toEqual([{ type: "goals" }]);
+      return intents.wakeRun;
+    });
+    const successor = await readSystem.goalBatch.findFirstOrThrow({
+      where: { goalId: first.goalId, state: "open" },
+    });
+    const runId = successor.runId;
+    if (!runId) throw new Error("Missing successor");
+    expect(next).toBe(runId);
+    expect(await outboxOf(first)).toMatchObject([{ state: "pending" }]);
+    expect(await savedJobs(first)).toEqual(
+      expect.arrayContaining([
+        deliveryProtection(inboxIntent(first).workId),
+        {
+          key: goalJobKey({ stage: "attempt", workId: runId, generation: "7" }).key,
+          jobs: [protectionOf(runId, "7")],
+        },
+      ]),
+    );
+    const second = await finishSuccessor(first, successor.batchId, runId);
+    expect(second.closed.checkpointVersion).toBe(2n);
+    expect(second.deliveries).toEqual([inboxIntent(first, "2")]);
+    expect(await snapshot(first)).toMatchObject({
+      goal: { phase: "idle", checkpointVersion: 2n },
+      revision: 3n,
+    });
+    expect(await outboxOf(first)).toHaveLength(2);
+    expect(await savedJobs(first)).toContainEqual(
+      deliveryProtection(inboxIntent(first, "2").workId),
+    );
+  });
+
+  it("refuses a replay that would stage a new delivery", async () => {
+    const first = await begin("replay-new-channel");
+    await finishDelivery(first, inboxRequest(first));
+    const actionId = "replay-approved-send";
+    await approveDelivery(first, actionId);
+    const before = await snapshot(first);
+    const backups = await savedJobs(first);
+    expect(before.outbox).toHaveLength(1);
+    expect(
+      backups.filter(({ key }) => key === deliveryProtection(inboxIntent(first).workId).key),
+    ).toHaveLength(1);
+    await expect(
+      finishDelivery(first, {
+        audience: { recipientKey: first.owner.userId, channels: ["inbox", "external"] },
+        action: { actionId },
+      }),
+    ).rejects.toMatchObject({ kind: "CONFLICT", code: "stale" });
+    expect(await snapshot(first)).toEqual(before);
+    expect(await savedJobs(first)).toEqual(backups);
+
+    const privateOnly = await begin("replay-private-only");
+    await finishDelivery(privateOnly);
+    const privateBefore = await snapshot(privateOnly);
+    const privateBackups = await savedJobs(privateOnly);
+    await expect(finishDelivery(privateOnly, inboxRequest(privateOnly))).rejects.toMatchObject({
+      kind: "CONFLICT",
+      code: "stale",
+    });
+    expect(await outboxOf(privateOnly)).toEqual([]);
+    expect(await snapshot(privateOnly)).toEqual(privateBefore);
+    expect(await savedJobs(privateOnly)).toEqual(privateBackups);
+  });
+
+  it("refuses a closed-batch replay with another batch's receipt", async () => {
+    const first = await begin("replay-other-batch");
+    await finishDelivery(first, inboxRequest(first));
+    await late();
+    const successor = await readSystem.goalBatch.findFirstOrThrow({
+      where: { goalId: first.goalId, state: "open" },
+    });
+    if (!successor.runId) throw new Error("Missing successor");
+    await finishSuccessor(first, successor.batchId, successor.runId);
+    const before = await snapshot(first);
+    const backups = await savedJobs(first);
+    expect(before.outbox).toHaveLength(2);
+    await expect(
+      finishDelivery(first, inboxRequest(first), { receipt: successorReceipt }),
+    ).rejects.toMatchObject({ kind: "CONFLICT", code: "stale" });
+    expect(await snapshot(first)).toEqual(before);
+    expect(await savedJobs(first)).toEqual(backups);
+    // The closed batch with another run's id in the fence is not a replay either.
+    await expect(
+      finishDelivery({ ...first, runId: successor.runId }, inboxRequest(first)),
+    ).rejects.toMatchObject({ kind: "CONFLICT", code: "stale" });
+    expect(await snapshot(first)).toEqual(before);
+    expect(await savedJobs(first)).toEqual(backups);
+  });
+
+  it("stages a finish after intermediate checkpoints advanced the version beyond revision", async () => {
+    const first = await begin("delivery-ahead-of-revision");
+    const { goalId, batchId } = first;
+    await system.goalCheckpoint.createMany({
+      data: [1n, 2n].map((version) => ({
+        goalId,
+        batchId,
+        version,
+        generation: 7n,
+        stepKey: `step-${version}`,
+        progress: { artifactRef: `intermediate-${version}` },
+      })),
+    });
+    await system.goal.update({ where: { id: goalId }, data: { checkpointVersion: 2n } });
+    const expected = inboxIntent(first, "3");
+    await withSignals(first, async (signals, flushed) => {
+      const intents = await finishDelivery(first, inboxRequest(first));
+      expect(intents.closed.checkpointVersion).toBe(3n);
+      expect(intents.deliveries).toEqual([expected]);
+      expect(await snapshot(first)).toMatchObject({
+        revision: 3n,
+        outbox: [{ deliveryKey: expected.deliveryKey, state: "pending" }],
+      });
+      expect(await savedJobs(first)).toContainEqual(deliveryProtection(expected.workId));
+      await flushed();
+      expect(signals).toEqual([{ type: "goals" }]);
+    });
+  });
+
+  it("rolls back delivery and handoff when the successor's attempt backup fails", async () => {
+    const first = await begin("delivery-successor-rollback");
+    await late();
+    const before = await snapshot(first);
+    const backups = await savedJobs(first);
+    const deliver = vi.fn();
+    const enqueueIn = vi.fn<Jobs["enqueueIn"]>(async (tx, job) => {
+      if (enqueueIn.mock.calls.length === 2) throw new Error("successor attempt backup failed");
+      await jobs.enqueueIn(tx, job);
+    });
+    await withSignals(first, async (signals, flushed) => {
+      await expect(
+        finishDelivery(first, inboxRequest(first), { deliver, publisher: { ...jobs, enqueueIn } }),
+      ).rejects.toThrow("successor attempt backup failed");
+      expect(enqueueIn).toHaveBeenCalledTimes(2);
+      const after = await snapshot(first);
+      expect(after).toEqual(before);
+      expect(after).toMatchObject({
+        revision: 1n,
+        batches: [{ state: "open" }],
+        checkpoints: [],
+        outbox: [],
+      });
+      expect(await savedJobs(first)).toEqual(backups);
+      await flushed();
+      expect(signals).toEqual([]);
+      expect(deliver).not.toHaveBeenCalled();
+    });
+  });
 });
