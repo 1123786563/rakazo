@@ -76,3 +76,29 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE ON "goal_outbox" TO rakazo_app;
   END IF;
 END $$;
+
+-- The destination and the content of a delivery stay as they were staged: a receipt names the
+-- recipient, the channel, the action, the generation and the digest the row was written with,
+-- so an approved send cannot be moved to another recipient, channel or action, and what it said
+-- cannot be rewritten. A send to another destination is another delivery under its own key,
+-- with an approval of its own. What changes on a row is how the delivery ends: its state, its
+-- attempts, its lease, its receipt and the time it is due.
+CREATE FUNCTION goal_outbox_binding_is_frozen() RETURNS trigger AS $$
+BEGIN
+  IF (NEW."goalId", NEW."deliveryKey", NEW."recipientKey", NEW."channel", NEW."generation",
+      NEW."grantEpoch", NEW."actionId", NEW."bodyRef", NEW."payloadHash")
+     IS DISTINCT FROM
+     (OLD."goalId", OLD."deliveryKey", OLD."recipientKey", OLD."channel", OLD."generation",
+      OLD."grantEpoch", OLD."actionId", OLD."bodyRef", OLD."payloadHash") THEN
+    RAISE EXCEPTION 'A goal outbox delivery keeps the destination, action and content it was staged with';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER goal_outbox_binding_is_frozen
+  BEFORE UPDATE ON "goal_outbox"
+  FOR EACH ROW EXECUTE FUNCTION goal_outbox_binding_is_frozen();
+
+-- Trigger functions only run from their triggers, which do not check EXECUTE.
+REVOKE EXECUTE ON FUNCTION goal_outbox_binding_is_frozen() FROM PUBLIC;
