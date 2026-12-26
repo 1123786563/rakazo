@@ -9,6 +9,11 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./approved-goal-binding": {
+      "types": "./src/goals/approval-check.ts",
+      "development": "./src/goals/approval-check.ts",
+      "default": "./src/goals/approval-check.ts"
+    },
     "./goal-queries": {
       "types": "./src/goals/query-entry.ts",
       "development": "./src/goals/query-entry.ts",
