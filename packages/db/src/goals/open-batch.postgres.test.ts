@@ -935,6 +935,40 @@ describePostgres("openBatchIn (PostgreSQL)", () => {
     }
   });
 
+  it("takes the goal's member before its chat, so a call that waits for the chat already holds the member", async () => {
+    const ada = await member("member-first");
+    const { id: goalId } = await addGoal(ada, "member-first");
+    const chat = await barrierClient("the goal's chat");
+    const other = await barrierClient("the goal's member");
+    const takeMember = () =>
+      other.query('SELECT "id" FROM "space_members" WHERE "id" = $1 FOR UPDATE NOWAIT', [
+        ada.membershipId,
+      ]);
+    try {
+      // The probe passes while nobody holds the member.
+      await other.query("BEGIN");
+      await takeMember();
+      await other.query("ROLLBACK");
+
+      await chat.query("BEGIN");
+      await chat.query('SELECT "id" FROM "threads" WHERE "id" = $1 FOR UPDATE', [ada.threadId]);
+      const { rows: own } = await chat.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const locking = track(lock(goalId));
+      await waitForBlockedOn(own[0]!.pid, "the lock");
+      // The call waits for the chat and already holds the member shared.
+      await other.query("BEGIN");
+      await expect(takeMember()).rejects.toMatchObject({ code: "55P03" });
+      await other.query("ROLLBACK");
+      await chat.query("COMMIT");
+      expect(await locking).toBe(ada.threadId);
+    } finally {
+      await other.query("ROLLBACK").catch(() => undefined);
+      other.release();
+      await chat.query("ROLLBACK").catch(() => undefined);
+      chat.release();
+    }
+  });
+
   it("waits for a pause of the Space that is in flight, and then opens nothing", async () => {
     const ada = await member("pausing");
     const { id: goalId } = await addGoal(ada, "pausing");

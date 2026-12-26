@@ -62,37 +62,53 @@ interface Anchor {
   readonly botId: string;
 }
 
+/** The member a goal was created under: the row its `membershipId` names, in its Space and owner. */
+const MEMBER_OF_GOAL = Prisma.sql`
+  ON m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
+`;
+
 /**
  * The member's private chat with the goal's bot, which the goal's runs are placed in. Null once
  * the member the goal was created under is gone from the Space, or the chat or the bot is gone.
- * With `hold`, the member and the chat are locked shared until the transaction ends.
+ * With `hold`, the member, then the chat are locked shared until the transaction ends: the
+ * lock order of the database, one statement for each.
  */
 async function anchorOf(
   tx: Prisma.TransactionClient,
   goalId: string,
   hold: boolean,
 ): Promise<Anchor | null> {
+  if (hold) {
+    await tx.$queryRaw`
+      SELECT m."id"
+      FROM "goals" g
+      JOIN "space_members" m
+        ${MEMBER_OF_GOAL}
+      WHERE g."id" = ${goalId}
+      FOR SHARE OF m
+    `;
+  }
   const [anchor] = await tx.$queryRaw<Array<Anchor>>`
     SELECT t."id", t."memberBotId" AS "botId"
     FROM "goals" g
     JOIN "space_members" m
-      ON m."id" = g."membershipId" AND m."spaceId" = g."spaceId" AND m."userId" = g."ownerId"
+      ${MEMBER_OF_GOAL}
     JOIN "threads" t
       ON t."id" = g."threadId" AND t."spaceId" = g."spaceId"
       AND t."memberUserId" = g."ownerId" AND t."memberBotId" = g."botId"
     WHERE g."id" = ${goalId}
-    ${hold ? Prisma.sql`FOR SHARE OF m, t` : Prisma.empty}
+    ${hold ? Prisma.sql`FOR SHARE OF t` : Prisma.empty}
   `;
   return anchor ?? null;
 }
 
 /**
  * Takes, before any row of the goal is locked, what work on the goal needs: the Space's work
- * lock, and shared the member the goal was created under and their private chat with its bot.
- * A transaction that receives, advances and opens for one goal calls it first: every one of
- * them locks the goal row, and a chat the transaction then waits for while holding it could be
- * the chat a command of the goal waits for the row with. `openBatchIn` takes the same locks
- * again, which a transaction holding them does not wait for.
+ * lock, then shared the member the goal was created under, then shared their private chat with
+ * its bot. A transaction that receives, advances and opens for one goal calls it first: every
+ * one of them locks the goal row, and a chat the transaction then waits for while holding it
+ * could be the chat a command of the goal waits for the row with. `openBatchIn` takes the same
+ * locks again, which a transaction holding them does not wait for.
  *
  * The package root exports it for a caller outside this package that receives, advances and
  * opens in one transaction: one that skipped it here would wait for the chat while holding
