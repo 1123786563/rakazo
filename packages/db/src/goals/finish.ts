@@ -103,9 +103,10 @@ function sameProgress(progress: Prisma.JsonValue, receipt: StepReceipt): boolean
  * Closes one batch and records its result by reference, inside the caller's transaction: the
  * receipt is saved as the goal's next checkpoint, or the saved one is reused when the same step
  * came again with the same content; exactly the events the batch attached are confirmed, and the
- * batch is closed with the goal back to idle. The run, its task and the completion event stay
- * the caller's to end, and a rollback leaves none of this behind. Like `checkpointIn`, the
- * caller runs in the system context.
+ * batch is closed with the goal back to idle. A goal that a decision moved out of the batch's
+ * `ready` phase since, by pausing it, is stale: nothing is written and the batch stays open. The
+ * run, its task and the completion event stay the caller's to end, and a rollback leaves none of
+ * this behind. Like `checkpointIn`, the caller runs in the system context.
  */
 export async function finalizeRun(
   tx: Prisma.TransactionClient,
@@ -164,6 +165,7 @@ export async function finalizeRun(
       id: goalId,
       checkpointVersion: goal.checkpointVersion,
       generation: batchRow.generation,
+      phase: "ready",
     },
     data: saved ? { phase: "idle" } : { checkpointVersion: version, phase: "idle" },
   });

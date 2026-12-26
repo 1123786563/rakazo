@@ -17,6 +17,7 @@ import {
 } from "./checkpoint.js";
 import type { ClosedBatch, FinishFence } from "./finish.js";
 import { finalizeRun } from "./finish.js";
+import { recordDecisionIn } from "./journal.js";
 import type { OpenBatch } from "./open-batch.js";
 import { openBatchIn } from "./open-batch.js";
 import { receiveIn } from "./receive.js";
@@ -266,11 +267,11 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
   // events still attached, the later arrival still ready, the task queued and no finish event.
   const expectUntouched = async (
     staged: Staged,
-    expected: { batchState?: string; runStatus?: string; generation?: bigint } = {},
+    expected: { batchState?: string; runStatus?: string; generation?: bigint; phase?: string } = {},
   ) => {
     expect(await storedCheckpoints(staged.goalId)).toEqual([]);
     expect(await goalState(staged.goalId)).toEqual({
-      phase: "ready",
+      phase: expected.phase ?? "ready",
       checkpointVersion: 0n,
       generation: expected.generation ?? 1n,
     });
@@ -1068,6 +1069,36 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         "a batch of another generation with an expired lease",
       );
       await expectUntouched(moved);
+    });
+
+    it("keeps a pause recorded while the batch was open, and closes once the goal is ready again", async () => {
+      const staged = await stage("paused-before-finish");
+      const decide = (commandId: string, phase: string, revision: bigint) =>
+        system.$transaction((tx) =>
+          recordDecisionIn(tx, staged.goalId, commandId, `hash-${commandId}`, { phase, revision }),
+        );
+      await expect(decide("pause", "paused", 2n)).resolves.toEqual({
+        code: "applied",
+        phase: "paused",
+        revision: 2n,
+      });
+      await expectRefusal(
+        finalize(fenceOf(staged.goalId, staged.batch), resultReceipt),
+        StaleCheckpointError,
+        "CONFLICT",
+        "stale",
+        "a goal paused while its batch was open",
+      );
+      await expectUntouched(staged, { phase: "paused" });
+
+      await expect(decide("resume", "ready", 3n)).resolves.toMatchObject({
+        code: "applied",
+        phase: "ready",
+      });
+      await expectClosed(
+        staged,
+        await finalize(fenceOf(staged.goalId, staged.batch), resultReceipt),
+      );
     });
 
     it("refuses runs that are not running or have no lease owner", async () => {
