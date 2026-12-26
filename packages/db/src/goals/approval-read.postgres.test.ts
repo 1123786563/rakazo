@@ -369,6 +369,22 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     await expectNoApproval(card.goalId, revision);
   });
 
+  it("omits the approval after its source connection is revoked at the same revision", async () => {
+    const card = await seedApproval();
+    expect(await read(card.goalId, revision)).toHaveProperty(
+      "snapshot.pendingApproval.actionId",
+      actionId,
+    );
+    const source = await system.goalSource.findFirstOrThrow({
+      where: { goalId: card.goalId },
+    });
+    await system.connection.update({
+      where: { id: source.bindingRef },
+      data: { status: "revoked" },
+    });
+    await expectNoApproval(card.goalId, revision);
+  });
+
   it("omits the approval when its grant epoch is revoked", async () => {
     const card = await seedApproval();
     await system.goal.update({

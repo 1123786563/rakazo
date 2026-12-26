@@ -177,6 +177,26 @@ async function readPendingApproval(
       AND c.progress->>'artifactRef' = m.id
       AND c.progress->>'digest' = 'ap1:' || a."requestHash"
       AND a."intentRef" = c.progress->>'digest'
+      AND EXISTS (
+        SELECT 1
+        FROM goal_sources s
+        WHERE s."goalId" = g.id AND s.enabled
+        HAVING jsonb_agg(jsonb_build_object('sourceId', s."sourceId", 'bindingRef', s."bindingRef")
+                         ORDER BY s."sourceId") @> (c.progress->'connectionBindings')
+           AND jsonb_agg(jsonb_build_object('sourceId', s."sourceId", 'bindingRef', s."bindingRef")
+                         ORDER BY s."sourceId") <@ (c.progress->'connectionBindings')
+           AND count(*) = CASE WHEN jsonb_typeof(c.progress->'connectionBindings') = 'array'
+                               THEN jsonb_array_length(c.progress->'connectionBindings') END
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM goal_sources s
+        LEFT JOIN connections conn ON conn.id = s."bindingRef"
+          AND conn.status = 'connected' AND conn."userId" = g."ownerId"
+        WHERE s."goalId" = g.id AND s.enabled
+          AND (conn.id IS NULL OR s.epoch <> a."connectionVersion")
+      )
+      AND e.request->'connectionBindings' = c.progress->'connectionBindings'
     LIMIT 2
   `;
   const [wait] = rows;
