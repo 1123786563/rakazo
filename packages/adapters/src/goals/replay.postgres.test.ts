@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { GoalJobPayload, JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import type { EventBinding, ReadyEvent } from "@rakazo/db";
-import { asSystem, createDb, IsolationError } from "@rakazo/db";
+import { asSystem, bindSourceIn, createDb, IsolationError } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -638,6 +638,58 @@ describePostgres("catchUpIn (PostgreSQL)", () => {
       expect(await sourceOf(g1.goalId)).toMatchObject({ epoch: 3n, cursorVersion: 0n });
       expect(await jobsByKey(key)).toEqual([]);
       expect(await queueSize()).toBe(before);
+    });
+
+    it("does not open the delayed page after the production binding writer advances its epoch", async () => {
+      const goal = await target("production-rebind", { sourceId: connectionId });
+      const key = keyOf(goal);
+      const bodyReads = vi.fn(() => "sha256:original-binding-only");
+      const latePage = pageOf(connectionId, {
+        ...eventOf("9"),
+        get payloadRef() {
+          return bodyReads();
+        },
+      });
+
+      const [fresh] = await system.$transaction((tx) =>
+        bindSourceIn(tx, { goalId: goal.goalId, memberId: membershipId, threadId, botId }, [
+          { ref: connectionId, mode: "delta" },
+        ]),
+      );
+      expect(fresh).toMatchObject({ epoch: 3n, cursorVersion: 0n, cursorRef: null });
+      expect(await sourceOf(goal.goalId, goal.sourceId)).toMatchObject({
+        epoch: 3n,
+        cursorVersion: 0n,
+      });
+
+      // Even a supplied position matching the new cursor cannot authorize the old body.
+      const before = await queueSize();
+      expect(await catchUp(replayAt(), goal.binding, "0", "9", latePage)).toEqual({
+        code: "baseline",
+        epoch: 3n,
+      });
+      expect(bodyReads).not.toHaveBeenCalled();
+      expect(await inboxOf(goal.goalId)).toEqual([]);
+      expect(await cursorOf(goal.goalId, goal.sourceId)).toBe(0n);
+      expect(await jobsByKey(key)).toEqual([]);
+      expect(await queueSize()).toBe(before);
+
+      const currentPage = pageOf(connectionId, eventOf("1"));
+      const current = bindingFor(goal, "3");
+      expect(await catchUp(replayAt(), current, "0", "1", currentPage)).toMatchObject({
+        code: "page",
+        cursor: 1n,
+      });
+      const accepted = await inboxOf(goal.goalId);
+      expect(accepted).toHaveLength(1);
+      expect(accepted[0]).toMatchObject({ epoch: 3n, inputRef: "sha256:h1" });
+      expect(await catchUp(replayAt(), current, "0", "1", currentPage)).toEqual({
+        code: "page",
+        cursor: 1n,
+        ready: [],
+      });
+      expect(await inboxOf(goal.goalId)).toEqual(accepted);
+      expect(await jobsByKey(key)).toEqual([protectionOf(goal)]);
     });
 
     it("lets the rebound source catch up only from its own baseline position", async () => {
