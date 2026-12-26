@@ -293,6 +293,27 @@ describePostgres("routine delivery to goal inboxes (PostgreSQL)", () => {
     await expectRollback(test, IsolationError);
   });
 
+  it("rejects an enabled binding after the routine moves to another owner without advancing or firing", async () => {
+    const test = await fixture();
+    const otherUserId = randomUUID();
+    users.push(otherUserId);
+    await system.user.create({
+      data: {
+        id: otherUserId,
+        name: "Other member",
+        email: `${otherUserId}@example.test`,
+        emailVerified: false,
+      },
+    });
+    // The routine now belongs to another member while its binding still names the former
+    // owner's private goal.
+    await system.routine.update({
+      where: { id: test.routineId },
+      data: { userId: otherUserId },
+    });
+    await expectRollback(test, IsolationError);
+  });
+
   it("rolls back a bound occurrence when its source is not an append stream", async () => {
     const test = await fixture();
     await system.goalSource.update({
