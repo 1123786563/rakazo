@@ -13,7 +13,10 @@ export interface GoalRunClaim {
   readonly generation: string;
 }
 
-const LEASE_SECONDS = 300;
+/** How long a goal run's lease lasts, counted from the database clock. */
+export const GOAL_RUN_LEASE_SECONDS = 300;
+/** How long after a goal run's lease ends its `goal.recover` backup takes the run over. */
+export const GOAL_RUN_TAKEOVER_MARGIN_SECONDS = 30;
 const MAX_GENERATION = 9223372036854775807n;
 const GENERATION = /^[1-9][0-9]{0,18}$/;
 
@@ -150,7 +153,7 @@ export async function claimGoalRunIn(
         status: "leased",
         leaseOwner: owner,
         leaseFence: fence,
-        leaseExpiresAt: new Date(base.getTime() + LEASE_SECONDS * 1000),
+        leaseExpiresAt: new Date(base.getTime() + GOAL_RUN_LEASE_SECONDS * 1000),
         error: null,
         checkpoint: null,
         wakeAt: null,
@@ -169,8 +172,8 @@ export async function claimGoalRunIn(
       "attempt",
       run.id,
       batchRow.generation.toString(),
-      LEASE_SECONDS,
-      30,
+      GOAL_RUN_LEASE_SECONDS,
+      GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
     );
     return { kind: "claimed", backupKey };
   });
