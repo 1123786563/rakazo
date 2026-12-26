@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AgentRunRequest } from "@rakazo/adapter-kit";
+import type { AgentRunModel, AgentRunRequest } from "@rakazo/adapter-kit";
 import { isModelImageBlock, modelRoleConnectionId } from "@rakazo/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
@@ -15,6 +15,8 @@ import {
   saveRunTurnCheckpoint,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import type { GoalModelCallBudget } from "../../goals/model-budget.js";
+import { budgetedRunModel } from "../../goals/model-budget.js";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
@@ -264,6 +266,11 @@ function modelTurnRequest(
   const turnData = currentTurnDataInPrompt
     ? currentTurnDataPrompt(redactedMemoryContext, redactedScratchpadContext, redactedTicketContext)
     : undefined;
+  const goalModelBudget = (
+    services as RunExecutorServices & { goalModelBudget?: GoalModelCallBudget }
+  ).goalModelBudget;
+  const withGoalBudget = (model: AgentRunModel) =>
+    goalModelBudget ? budgetedRunModel(model, goalModelBudget) : model;
   return {
     botId: bot.id,
     verbatimMcpServers,
@@ -386,8 +393,8 @@ function modelTurnRequest(
     unavailableToolReasons,
     // The live array: secrets learned later in the run redact too.
     secrets: runSecrets,
-    model: mainRunModel,
-    computerModel,
+    model: withGoalBudget(mainRunModel),
+    computerModel: computerModel && withGoalBudget(computerModel),
     fallbackModels: fallbackModels.map((choice) => ({
       provider: choice.provider,
       id: choice.modelId,
@@ -398,10 +405,10 @@ function modelTurnRequest(
       checkpointModelResolver || fallbackModelKeys.size
         ? async (provider, modelId, connectionId) => {
             if (checkpointModelResolver?.has(provider, modelId, connectionId))
-              return checkpointModelResolver(provider, modelId, connectionId);
+              return withGoalBudget(await checkpointModelResolver(provider, modelId, connectionId));
             const key = fallbackKey(provider, modelId, connectionId);
             if (!fallbackModelKeys.has(key)) throw new Error("Backup model is not selected");
-            return resolveConnectedModel(
+            const model = await resolveConnectedModel(
               { userId: run.userId, spaceId: run.spaceId },
               provider,
               modelId,
@@ -417,6 +424,7 @@ function modelTurnRequest(
               )?.thinkingLevel ?? null,
               connectionId,
             );
+            return withGoalBudget(model);
           }
         : undefined,
     onModelChange: async (provider, modelId, computerMode) => {
@@ -472,8 +480,12 @@ function modelTurnRequest(
     searchTools: scripted ? undefined : (request) => searchRunTools(ctx, request),
     resolveModel: scripted
       ? undefined
-      : (provider, modelId) =>
-          resolveConnectedModel(run, provider, modelId, (values) => runSecrets.push(...values)),
+      : async (provider, modelId) => {
+          const model = await resolveConnectedModel(run, provider, modelId, (values) =>
+            runSecrets.push(...values),
+          );
+          return withGoalBudget(model);
+        },
     onTranscript: (transcript) => {
       state.reply.transcript = transcript;
     },
