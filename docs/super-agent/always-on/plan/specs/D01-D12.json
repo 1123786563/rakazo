@@ -272,18 +272,19 @@
     "test": "packages/db/src/goals/reserve.postgres.test.ts",
     "deliver": "在 T3 用全局调用号核对付款主体和窗口余额。返回可调用凭据或预算等待。",
     "good": "上限 10 并发两次申请 7，只有一个调用获准，held 为 7。",
-    "bad": "同号重放不得再占 7。同号换账户或同一目标再申请 4 都被拒绝。",
-    "contract": "reserveIn(tx, goalId, callId, payer, upperMicros) → held | blocked",
+    "bad": "同号重放不发新许可。换目标、付款主体、上界或价版的同号重放零写。同一目标再申请 4 被拒绝。",
+    "contract": "reserveIn(tx, goalId, callId, payer, upperMicros, priceVersion) → held | blocked",
     "input": {
       "goal": "g1",
       "capMicros": "10",
       "spentMicros": "0",
       "heldMicros": "0",
+      "priceVersion": "fixture-price-v1",
       "requests": [["call1", "7"], ["call2", "7"]]
     },
     "expected": "只有一个许可，held=7，可用为 3。胜者同号重放后可用仍为 3。",
-    "method": "按钱包、目标、窗口固定次序取锁。核对全局调用号归属与金额，按 spent+held+upper ≤ cap 条件写原子预留，提交后返回许可。",
-    "mutation": "用两个独立连接竞争最后额度。胜者换付款账户重放，再申请 4，检查两次拒绝且调用号与占用不变。",
+    "method": "沿用 D07 授权和锁序，暂停或删除中拒绝新预留。以可信计价结果提供必填的非空 priceVersion，原子写入 A12 预留。重放核对原目标、付款主体、上界及价版，匹配时仅返回已有结果。只有首次预留提交后可进入许可判定。",
+    "mutation": "用两个独立连接竞争最后额度。分别换目标、付款主体、上界和价版重放胜者，再申请 4。核实零新增，匹配重放也无新许可。",
     "limit": "未成功提交预留之前不能进入模型或计费工具。调用号不得由多个真实请求复用。",
     "existingTest": false
   },
@@ -304,10 +305,10 @@
     "evidence": "budget",
     "writes": ["+packages/db/src/goals/settle.ts"],
     "test": "packages/db/src/goals/settle.postgres.test.ts",
-    "deliver": "对超时调用保留原始预留。带有效费用凭据才把 held 转为实际 spent。",
+    "deliver": "在 settle.ts 保留未知费用原占用、核销可信实付，并提供持久的一次性派发许可消费。",
     "good": "预算 10 预留 7，超时后剩余仍为 3。迟到实际 5 后 held 归零、spent 为 5。",
     "bad": "同一回执重放不二扣。跨日不能释放昨天的未知金额。",
-    "contract": "settleIn(tx, callId, verifiedUsage?) → unknown | settled",
+    "contract": "settleIn(tx, callId, verifiedUsage?) → unknown | settled；consumeReservationIn(tx, binding) → boolean",
     "input": {
       "callId": "call1",
       "capMicros": "10",
@@ -317,9 +318,9 @@
       "lateDays": 1
     },
     "expected": "超时仍保留 7，迟到实际 5 归原窗口，held=0、spent=5，重复回执不改变余额。",
-    "method": "从 callId 锁定原窗口和预留。无回执时保留占用并记录 unknown，有可信费用才按条件状态转移扣减占用、增加实际费用。",
-    "mutation": "推进至下一窗口再投递两次实际费用，核对旧窗口只结一次、新窗口没有新增。缺证明时始终不得释放。",
-    "limit": "只有确认未执行才能释放预留。超时、跨日和用户离线都不是免单证据。",
+    "method": "沿用原事务身份授权及锁序。消费核对可信 binding 的 callId、goalId、payerRef、priceVersion、upperMicros，暂停或删除中拒绝，原子将 held 转为 unknown 一次，重复消费返回 false；只有消费成功提交后才可派发。结算锁定原预留和原窗口，超时或中断保留 unknown；暂停或删除中仍允许以可信服务端回执核销已有在途费用，按原占用扣减、完整计入实付，不复活正文。",
+    "mutation": "用独立连接竞争消费，同一绑定仅一次成功，回滚无消费；变更绑定、暂停或删除中均不能取得派发资格。跨窗口重复投递可信迟到回执，包括暂停或删除中，核对原账只核销一次且不复活正文。",
+    "limit": "释放由既有释放路径在有可信证据证明未执行时执行一次。本卡不新增释放入口。超时、中断、跨日和离线均保留未知占用。",
     "existingTest": false
   },
   {
@@ -342,18 +343,26 @@
     "deliver": "在用量事务中按 callId 和归属有条件地补全空费用，同时完成目标核销。保留通用入账语义。",
     "good": "先写空费用，再并发两条相同实付，只有一次更新、一条用量和一次核销。",
     "bad": "错用户、模型或付款主体补记影响零行。实际超上界仍入账并阻止下次申请。",
-    "contract": "recordUsage(tx, callId, attribution, actualMicros) → inserted | filled | duplicate",
+    "contract": "recordUsageIn(tx, callId, attribution, actualMicros) → inserted | filled | duplicate；settleUsageIn(tx, callId, attribution, actualMicros) → settled",
     "input": {
       "callId": "call1",
-      "payer": "p1",
-      "modelRef": "model1",
+      "attribution": {
+        "goalId": "g1",
+        "payerRef": "p1",
+        "priceVersion": "fixture-price-v1",
+        "upperMicros": "7",
+        "spaceId": "s1",
+        "userId": "u1",
+        "provider": "offline",
+        "model": "model1",
+        "fundingSource": "fixture-funding"
+      },
       "initial": null,
-      "updates": ["11", "11"],
-      "upperMicros": "7"
+      "updates": ["11", "11"]
     },
     "expected": "已有空费用被补齐一次，只有一条用量和一次实际 11 入账，超估后阻止后续许可。",
-    "method": "在既有用量事务内按调用号、付款人、使用者和模型匹配，仅更新实际金额为空的行。把更新结局交给同事务目标核销。",
-    "mutation": "用错误主体先尝试补记，再同时提交两条正确费用。独立统计写入行数和预算变动，核实错误主体更新零行。",
+    "method": "在任何用量写入前，按原事务身份锁定并校验可信预留。attribution 包含 goalId、payerRef、priceVersion、upperMicros 及可信运行归属 spaceId、userId、provider、model、fundingSource，后者须与原付款主体匹配。用量的可信 pricingVersion 与原 priceVersion 一致。首投与重放均校验绑定；用量只首插或补全空实付，同归属同额重放零更新。联合入口在同一事务完成用量与 D09 原账核销，暂停或删除中仍可处理已有在途调用的可信服务端回执，不复活正文。",
+    "mutation": "分别用错绑定首投及重放，核实用量、审计和预算零写。并发提交两条正确费用，核实仅登记和核销一次；实际超上界仍完整入账。",
     "limit": "保留其他用量记录已有行为。真实超额必须可见，不能按预估值截断。",
     "existingTest": false
   },
@@ -390,8 +399,8 @@
       "idleHours": 168
     },
     "expected": "有效变化穿过离线记录器一次。无事件的 168 小时零次，重试没有新许可时零次。",
-    "method": "把预算检查接在首调及每次自动重试之前。匹配调用号、模型、付款范围与预留提交状态，成功后才把本次请求交给现有适配器。",
-    "mutation": "让首次返回可重试错误，第二次改用另一个模型或未提交的预留，核实记录器不会收到第二次调用。",
+    "method": "首调及每次自动重试前，匹配可信服务端提供的已提交预留与真实调用号、目标、模型、付款范围、价版及上界。派发前由受控预算服务持久消费，只有消费成功提交才可发给现有适配器。暂停、删除中、消费失败或重放均不派发。",
+    "mutation": "让两个独立或重建的观察者竞争同一已提交预留，核实最多一次发送。消费提交后中断保留 unknown；换模型或使用未提交的预留均不发送。",
     "limit": "禁止替用户切换付款人、扩大余额或调用真实付费连接。",
     "existingTest": false
   },

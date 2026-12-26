@@ -49,9 +49,9 @@ def check_agents(book):
     folder = "07-experiments/agents/"
     signed = js(folder+"isolation.mjs", "--offline")
     require(signed == {"sources":10,"reviews":11,"revisions":1}, "review receipts")
-    proof = same(py("08-planning/agents/dispatch.py"), "08-planning/agents/dispatch.json")
+    proof = load(folder+"dispatch.json")
     active=len(book["allocation"]["increment"]["slots"])
-    require(proof["requests"]==proof["completed"]==active and proof["pendingDenied"] and proof["upstream"]==len(book["imports"]) and proof["simulated"] and
+    require(proof["requests"]==proof["completed"]==active and proof["pendingDenied"] and proof["upstream"]==sum(bool(r["cards"]) for r in book["imports"].values()) and proof["simulated"] and
             set(proof["concurrent"])==set(book["team"]), "dispatch")
     require(set(proof["mappingRejections"]) == {"B10.dependencyCodes", "A03.regression", "X0177.stage",
             "X0179.path", "E09.cards", "E09.allowed_files"}, "handoff mapping drift")
@@ -83,6 +83,43 @@ def check_agents(book):
                 crashRecovery=True,independentJobs=19,product="NOT_VERIFIED")
 
 
+def check_unified(book):
+    folder = "08-planning/unified/"
+    plan = js(folder+"catalog.mjs", "--check")
+    proof = load(folder+"evidence.json")
+    require(plan == proof["catalog"] and proof["isolated"] and proof["production"]=="NOT_IMPORTED", "catalog drift")
+    require(plan["mapped"] == len(book["allocation"]["increment"]["slots"]), "source coverage")
+    audit = py(folder+"inventory.py")
+    require(audit["removed"]==1506 and audit["relocated"]==3, "inventory drift")
+    model = proof["graph"]
+    require(model["graph"]==plan["upstream"]+plan["candidates"] and model["maxMinutes"]<=60, "unified graph")
+    require(model["rawEdges"]==plan["before"] and model["reducedEdges"]==plan["after"], "edge counts")
+    require(sum(proof["probe"].values())==plan["probes"] and len(model["roots"])==10, "preparation")
+    x=proof["experiment"]
+    require(x["added"]==x["books"]==sum(x["waves"])==plan["candidates"] and not x["reimport"], "round trip")
+    require(x["flow"]["crash"]=="SIGKILL" and x["flow"]["restart"] and
+            x["flow"]["ops"]==["claim","submit","reject","claim","submit","review-local"], "recovery")
+    require(len(x["flow"]["rejected"])==6 and x["rollback"] and x["mismatch"], "fault injection")
+    require(len(proof["pool"]["checks"])>=19 and
+            [sum(c!="idle" for c in proof["pool"][k]) for k in ["oneCard","moreCards"]]==[1,4], "contention")
+    require(not proof["preview"]["firstDisplaced"] and not proof["snapshot"]["sourceChanges"], "original team")
+    by_name={s["scenario"]:s for s in proof["scenarios"]}
+    require(len(by_name)==12 and all(s["busy"]+s["idle"]==10*s["minutes"] and s["completed"]==plan["candidates"]
+            and s["peak"]<=10 and round(10*s["busy"]/s["minutes"],2)==s["utilization"] for s in by_name.values()),"replay")
+    trials={(x["variation"],x["name"]):x for x in proof["sensitivity"]}
+    require(len(trials)==9 and by_name["afterG6"]["aoEnd"]==by_name["serial"]["aoEnd"] and
+            all(trials[i,"afterG6"]["aoEnd"]==trials[i,"serial"]["aoEnd"] for i in (1,2,3)), "sensitivity")
+    # Review identity is versioned, database ownership comes from the claim.
+    target="08-planning/card.mjs"
+    sample=js(target,"TASK-3018","--fixture","--actor=F")
+    require(sample["cmd"][2]==sample["reviewCmd"][2]=="F","pgOwner")
+    run("node",BASE/target,"TASK-3018","--fixture","--actor=review-X0183-r2",code=1,parse=False)
+    # Old budget rows cannot execute product tests or acquire a test database.
+    run("node",BASE/"09-tasks/run-card.mjs","TASK-1115",code=1,parse=False)
+    require(js("09-tasks/run-card.mjs","TASK-1115","--describe")["task"]=="TASK-1115","historical description")
+    return dict(**plan,inventory=audit,scenarios=len(by_name),sensitivity=len(trials),reviewGuard=True,archiveReadOnly=True)
+
+
 def check_planning(book, options):
     args = ["--mutations"]
     if options.fixtures:
@@ -94,8 +131,8 @@ def check_planning(book, options):
     if not options.fixtures:
         archive.pop("fixtures")
     require(actual == archive, "planned outputs")
-    require(len(actual["rejected_mutations"]) == 60, "mutation count")
-    require(actual["typed_additions"] == 56, "sample compilation")
+    require(len(actual["rejected_mutations"]) == 72, "mutation count")
+    require(actual["typed_additions"] == 102, "sample compilation")
     trials = js("08-planning/trials/try.mjs")
     recorded = load("08-planning/trials/measured.json")
     require([i["id"] for i in trials["trials"]] == [i["id"] for i in recorded["trials"]], "trials")
@@ -221,15 +258,15 @@ def acceptance(book):
     require(cases("all","--strict",code=3) == raw,"strict acceptance")
     require(cases("all","--production",code=2)["production"]=="NOT_VERIFIED","release refusal")
     states = Counter(r["status"] for r in rows.values())
-    require(states == {"PARTIAL":8,"ISSUES":2,"OBSERVED":5}, "scope changed")
+    require(states == {"PARTIAL":9,"ISSUES":2,"OBSERVED":5}, "scope changed")
     require([k for k,r in rows.items() if r["status"]=="ISSUES"]==["E04","E05"],"known risks")
     mutations = sum(r["counterexamples"] for r in rows.values())
-    require(mutations==60,"scenario mutations")
+    require(mutations==64,"scenario mutations")
     pilot = same(js("10-acceptance/pilot.mjs","--self-test"),"10-acceptance/pilot-result.json")
     require(js("10-acceptance/pilot.mjs",code=2)["bundle"]=="MISSING","missing pilot receipts")
     require(js("10-acceptance/pilot.mjs",HERE,HERE/"pilot-result.json","unknown",code=3)["bundle"]
             =="INVALID","bad pilot receipts")
-    require(pilot["rejected"]==29 and pilot["physicalDevicesVerified"]==0,"no real devices")
+    require(pilot["rejected"]==35 and pilot["physicalDevicesVerified"]==0,"no real devices")
     review = (HERE/"design-review.md").read_text()
     require(re.findall(r"^\|\s*(\d\d)\s*\|",review,re.M)==[f"{i:02}" for i in range(1,18)],"review rows")
     return dict(coverage=states,milestones=len(book["milestones"]),mutations=mutations,
@@ -244,13 +281,21 @@ def main():
     args=p.parse_args()
     book=load("08-planning/backlog.json")
     report = {"production":"NOT_VERIFIED","research":py("01-research/evidence/verify.py")}
+    report["native"] = js("07-experiments/pi-first/check.mjs")
+    require(report["native"]["native"]["sdkResolutions"]==0 and report["native"]["portCases"]>=43,"native and enterprise")
+    report["a2ui"]=run("node","--import","tsx",LAB/"a2ui/check.mjs")
+    require(report["a2ui"]["guards"]==46 and report["a2ui"]["production"]=="NOT_VERIFIED","surface evidence")
+    compat=run("node","--import","tsx",LAB/"a2ui/compat.mjs")
+    require(compat==load("07-experiments/a2ui/evidence/compat.json") and compat["oldRejectedNested"],"surface compatibility")
+    report["a2ui"]["legacy"]=compat
     report["evidence"] = check_prototypes()
     report["contracts"] = check_contracts(args)
     report["acceptance"] = acceptance(book)
-    report["agents"] = check_agents(book)
+    report["historicalAgents"] = check_agents(book)
+    report["unified"] = check_unified(book)
     report["plan"] = check_planning(book,args)
     previous=py("11-acceptance/verify.py")
-    require(previous["decisions"]==20 and previous["links"]["errors"]==0, "archive")
+    require(previous["decisions"]==22 and previous["links"]["errors"]==0, "archive")
     require(previous["diagrams"]["manifestGraphs"]==1,"package graph")
     report["documentation"]={k:previous[k] for k in ["diagrams","links","records","decisions"]}
     report["history"]={"tasks":previous["plan"]["tasks"],"dispatch":False}

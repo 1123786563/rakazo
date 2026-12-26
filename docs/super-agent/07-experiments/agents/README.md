@@ -1,4 +1,4 @@
-# 十线并发演练与独立审核
+# 历史实验 · 十线并发与独立审核
 
 **测试已执行，范围为隔离原型。** 十个 Code Agent 在各自工作树写了十份 SQL 行为验证，各自启动独立、无父对话历史的只读审核任务。审核员直接读取该版源码，在对应组的另一座临时库运行。回执按源码 SHA-256 关联。[分工与操作](../../08-planning/agents/README.md)列出正式卡如何接入。
 
@@ -25,7 +25,7 @@
 
 两个 PostgreSQL 容器的 `docker stats --no-stream` 同时采样，第一次为 290.2 MiB 和 68.82 MiB，再次为 287.6 MiB 和 68.88 MiB。PG1 也支持既有工作。新建的 PG2 容器上限 512 MiB。采样值包含已有负载，未测十容器对照或十套完整迁移同时执行的峰值。不能用上述数据估算整机节省比例。
 
-[派发模拟](../../08-planning/agents/dispatch.json) 按交接后的 422 张增量卡回放，演示把 TASK-1033 留在审核时，D01 可继续 TASK-1001，另九线各有一张独立、无同文件写入冲突的卡。过期提交、错审核人、旧上下文和缺少证据均被拒绝。它只验证依赖判断，没有把正式卡登记为已完成。
+[派发模拟](dispatch.json) 按交接后的 422 张增量卡回放，演示把 TASK-1033 留在审核时，D01 可继续 TASK-1001，另九线各有一张独立、无同文件写入冲突的卡。过期提交、错审核人、旧上下文和缺少证据均被拒绝。它只验证依赖判断，没有把正式卡登记为已完成。
 
 ## 保留的失败和处理
 
@@ -36,24 +36,12 @@
 | [故障退出](crash.json)                                           | 存活审核未被清理。实际向本次专用子进程发送 SIGKILL 后，首次回收 1 份，重复回收 0 份。未杀数据库或其他开发进程                                                                      |
 | [真实套件](suites.json)                                          | 4 连接角色能通过 14 项租约测试。两组行级权限套件首次均为 23/25，错误为 `too many connections for role`。仅将集成运行账号调到 8 连接，两组各 25/25。普通验证与迁移账号各保持 4 连接 |
 
-## 本地重跑
+## 离线复查
 
-依赖仓库的 Node、pnpm、已生成 Prisma Client、本机 Docker 以及已准备的两组服务。无需生产凭据。只校核离线记录可运行前三条验证命令。专用并发试验和崩溃演练在本组没有其他演练数据库时依次运行，统计不包含其他开发项目。
+下面的回执属于双容器对照试验。当前派工和数据库规则见[接续说明](../../08-planning/agents/README.md)。不在运行中的团队环境复用本实验的池管理器。保留 [pg.mjs](pg.mjs)、[integration.mjs](integration.mjs) 和 [故障测试](crash.mjs) 用于在独立实验机复现原始条件。[派审记录](dispatch.json)封存于迁移前，包含当时的 181 张上游原卡。
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
-a=docs/super-agent/08-planning/agents
-e=docs/super-agent/07-experiments/agents
-node "$e/isolation.mjs" --offline
-python3 -B "$a/dispatch.py"
-python3 -B docs/super-agent/08-planning/verify.py --mutations
-node "$a/pg.mjs" status
-node "$e/crash.mjs"
-node "$e/isolation.mjs"
-node "$a/integration.mjs" D06 code packages/db/src/database/leases.postgres.test.ts
-node "$a/integration.mjs" D02 review packages/db/src/database/row-security.postgres.test.ts
-node "$a/integration.mjs" D10 review packages/db/src/database/row-security.postgres.test.ts
-node "$a/pg.mjs" status
+node docs/super-agent/07-experiments/agents/isolation.mjs --offline
+node docs/super-agent/08-planning/unified/catalog.mjs --check
 ```
-
-这里验证的是并行工作方式、数据库权限及部分真实套件。独立 SQL 表没有接到产品运行链，不能代替真实两台设备、生产 OAuth、KVM 或本地文件授权的验收。

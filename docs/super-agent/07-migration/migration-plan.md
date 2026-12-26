@@ -41,3 +41,11 @@ node "$p/07-experiments/postgres/shared.mjs" A node "$p/07-migration/rehearse.mj
 - 先删已结算的引用和关联步骤，再删父行。首次为 removed，重复为 absent，原动作和投递回执仍可读。
 
 本实验模拟一个闭合目标，使用硬编码的合成记录，未调用生产 Bot 销毁、成员离组或跨目标批量删除。实际部署需要验证完整父表和版本共存、收件保留义务、钱包锁顺序及关联引用。不能复制样本 SQL 作为生产清理器。
+
+## 运行时装配
+
+[ADR-021](../08-decisions/ADR-021.md)已取消引入第二个提案 SDK 的步骤。先用当前工作区依赖跑[首版验证](../07-experiments/pi-first/README.md)，再接入 Pi 受限提案与 Rakazo 图执行。旧 SDK 快照仅供研究，不迁入产品。企业工作流的实例表与外部服务账号不在首版迁移中。
+
+## 第一阶段 A2UI
+
+先发布识别 answer.surface 的服务端与严格验证，模板保持关闭。再发客户端读取器和降级路径。完成 E16 后才对双方声明支持的连接发帧。混合版本遇到旧实例拒绝时只回读，不自动改发已去掉目标约束的普通请求。[兼容反例](../07-experiments/a2ui/evidence/compat.json)。

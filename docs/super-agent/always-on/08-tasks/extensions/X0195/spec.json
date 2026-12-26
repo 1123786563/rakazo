@@ -1,0 +1,32 @@
+{
+  "number": 195,
+  "module": "sync",
+  "id": "X0195",
+  "lane": "E",
+  "title": "为服务端答复编排公开目标变更发布入口",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [10, 10, 25, 10, 5],
+  "deps": ["E08", "A30"],
+  "symbol": "client.js",
+  "path": "packages/db/src/index.ts",
+  "line": 44,
+  "evidence": "isolation",
+  "writes": ["=packages/db/src/index.ts"],
+  "test": "packages/db/src/goals/signal.postgres.test.ts",
+  "deliver": "从服务端 @rakazo/db 包根具名重导出 E08 已有的 publishGoalChangeIn，供 C28 宿主与独立验收调用，保留既有导出。",
+  "good": "通过包根调用既有函数，使用事务内核验的成员实例，提交后仅该成员收到一次无正文信号。",
+  "bad": "回滚不产生业务信号，另一同空间成员和已经移除的成员实例均收不到该变化。",
+  "contract": "@rakazo/db → publishGoalChangeIn(tx, membership)",
+  "input": {
+    "spaceId": "s1",
+    "memberId": "m1",
+    "otherMemberId": "m2"
+  },
+  "expected": "服务端具名导入可解析，原信号的主题、负载、成员检查和提交语义保持一致。",
+  "method": "A30 交接数据库包根后，具名重导出 E08 的 publishGoalChangeIn。在既有 E08 信号套件中仅将该函数改为从包根导入，保留原夹具与断言，复跑原套件。",
+  "mutation": "在隔离检出临时移除新增导出，确认既有套件通过包根导入时失败，恢复导出后复跑。",
+  "limit": "不修改 E08 实现、事务边界、事件负载或成员权限。不增加客户端接口、公开路由、包子路径或敏感内容。成员实例只能来自已授权服务端范围。",
+  "existingTest": true
+}

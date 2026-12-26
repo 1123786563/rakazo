@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { CreateGoalInput, CreateGoalIntent } from "@rakazo/contracts";
-import { normalizeCreateGoal } from "@rakazo/contracts";
+import { normalizeCreateGoal, toGoalCommand } from "@rakazo/contracts";
 import type { Deferred } from "@rakazo/core/test-async";
 import { deferred } from "@rakazo/core/test-async";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
+import { createRowId } from "../database/row-id.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import type { ContentEncryption } from "../encryption/content-encryption.js";
@@ -511,6 +513,65 @@ describePostgres("createGoalIn (PostgreSQL)", () => {
     expect(await send(ada, intent)).toEqual(first);
 
     expect(await storedFor(intent.commandId)).toEqual(written);
+  });
+
+  it("returns a UUID accepted by pause commands and reads, with the same ID on disk and on replay", async () => {
+    const intent = intentOf();
+    const view = await send(ada, intent);
+
+    const command = toGoalCommand({
+      goalId: view.id,
+      commandId: randomUUID(),
+      op: "pause",
+      expectedRevision: "1",
+    });
+
+    expect(command.goalId).toBe(view.id);
+    expect(z.uuid().safeParse(view.id).success).toBe(true);
+    expect((await storedFor(intent.commandId)).goals.map((goal) => goal.id)).toEqual([view.id]);
+    expect((await send(ada, intent)).id).toBe(view.id);
+  });
+
+  it("replays the same creation key on a separate connection and keeps one goal", async () => {
+    const intent = intentOf();
+    const view = await send(ada, intent);
+
+    const replay = await readElsewhere((client, opener) =>
+      runAsTenant(sessionOf(ada), () =>
+        client.$transaction(
+          (tx) => createGoalIn(tx, { ...scopeOf(ada), encryption: opener }, intent),
+          { timeout: 20_000 },
+        ),
+      ),
+    );
+
+    expect(replay.id).toBe(view.id);
+    expect((await storedFor(intent.commandId)).goals.map((goal) => goal.id)).toEqual([view.id]);
+  });
+
+  it("preserves a stored legacy ID on replay without accepting it in pause commands", async () => {
+    const intent = intentOf();
+    const view = await send(ada, intent);
+    const [goal] = (await storedFor(intent.commandId)).goals;
+    if (!goal) throw new Error("the creation wrote no goal");
+
+    const legacyId = createRowId();
+    await system.goal.delete({ where: { id: view.id } });
+    await system.goal.create({ data: { ...goal, id: legacyId } });
+    const before = await storedFor(intent.commandId);
+    const countsBefore = await tableCounts();
+
+    expect((await send(ada, intent)).id).toBe(legacyId);
+    expect(await storedFor(intent.commandId)).toEqual(before);
+    expect(await tableCounts()).toEqual(countsBefore);
+    expect(() =>
+      toGoalCommand({
+        goalId: legacyId,
+        commandId: randomUUID(),
+        op: "pause",
+        expectedRevision: "1",
+      }),
+    ).toThrow(/Invalid UUID/);
   });
 
   it("refuses a creation key sent again with another budget or instruction, and replays the same sources in another order", async () => {

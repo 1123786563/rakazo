@@ -22,7 +22,14 @@ const branch = z.strictObject({
   sources: z.array(z.enum(["A", "B", "C"])).min(1),
 });
 const receipt = z.strictObject({
-  schema: z.literal(1),
+  schema: z.literal(2),
+  runtime: z.strictObject({
+    planner: z.literal("pi"),
+    executor: z.literal("pi"),
+    orchestrator: z.literal("rakazo"),
+    enterpriseSdkInstalled: z.literal(false),
+    enterpriseSdkLoads: z.literal(0),
+  }),
   candidate: digest,
   trial: digest,
   decision: z.enum(["allow", "deny"]),
@@ -146,7 +153,14 @@ function selfTest() {
       new URL("../07-experiments/handoff/evidence/report.md.txt", import.meta.url),
     );
     return {
-      schema: 1,
+      schema: 2,
+      runtime: {
+        planner: "pi",
+        executor: "pi",
+        orchestrator: "rakazo",
+        enterpriseSdkInstalled: false,
+        enterpriseSdkLoads: 0,
+      },
       candidate,
       trial: id("trial"),
       decision: v,
@@ -212,6 +226,12 @@ function selfTest() {
   assert.equal(review(sample()).production, "NOT_VERIFIED");
   let rejected = 0;
   for (const change of [
+    (a) => (a.schema = 1),
+    (a) => (a.runtime.planner = "external"),
+    (_a, b) => (b.runtime.executor = "external"),
+    (a) => (a.runtime.orchestrator = "external"),
+    (a) => (a.runtime.enterpriseSdkInstalled = true),
+    (_a, b) => (b.runtime.enterpriseSdkLoads = 1),
     (a) => (a.peer.physical = false),
     (a) => (a.peer.station = a.desktop.station),
     (a) => (a.peer.session = a.desktop.session),

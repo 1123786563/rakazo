@@ -4,7 +4,7 @@
 
 **建议在现有 Rakazo 私聊里完成一次委托。** 主助手负责理解、澄清、委派和验收。用户换设备后看到同一个目标、同一份审批和同一版成果。普通问答直接沿用现有 Run。需要等待、跨设备、重试或独立完成条件时，再建立长期目标。
 
-**截至 2026 年 12 月 25 日，设计、隔离原型和十人计划可以评审，整阶段尚未全部签收。** [逐项验收](11-acceptance/design-review.md)列出实际执行、替身与外部缺口。这里没有上线新功能，也没有向在研团队派发任务。源码基线为 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`，在研目标规格另按[冻结快照](09-tasks/upstream.md)核对。
+**截至 2026 年 12 月 25 日，设计、隔离原型和十人计划可以评审，整阶段尚未全部签收。** [逐项验收](11-acceptance/design-review.md)列出实际执行、替身与外部缺口。这里没有上线新功能，也没有向在研团队派发任务。源码基线为 `16b0fdafb452cc99d1d1a88a6212f21c837873c0`，在研目标规格另按[冻结快照](08-planning/tasks.md)核对。
 
 ## 先看一次委托
 
@@ -37,15 +37,15 @@
 | 哪些可以跨端复用           | [三端矩阵](05-platforms/shared-ui.md) · [Web](05-platforms/web.md) · [Electron](05-platforms/electron.md) · [Mobile](05-platforms/mobile.md)                                                                                              |
 | 十条线依赖什么             | [类型](06-contracts/types.ts) · [样本](06-contracts/fixtures.ts) · [数据库](06-contracts/database.md) · [API](06-contracts/api.md) · [事件](06-contracts/events.md) · [错误](06-contracts/errors.md)                                      |
 | 有什么实验证据             | [12 组实验](07-experiments/index.md) · [16 项 ADR](08-decisions/index.md) · [验证记录](08-decisions/verification.tsv)                                                                                                                     |
-| 可以给谁派哪张卡           | [十人职责](10-plan/ownership.md) · [任务目录](09-tasks/index.md) · [唯一数据源](09-tasks/tasks.json) · [入口与验收](10-plan/wiring.md) · [试做估时](09-tasks/calibration.md)                                                              |
-| 什么时候能看到结果         | [四套日历和总工时](10-plan/schedule.md) · [依赖图](10-plan/dependencies.md) · [关键路径](10-plan/critical-path.md) · [里程碑](10-plan/milestones.md) · [合并与替补](10-plan/integration.md)                                               |
-| 哪些条件会挡住发布         | [演练和生产差距](11-acceptance/overview.md) · [测试](11-acceptance/test-strategy.md) · [风险](10-plan/risks.md) · [回退](11-acceptance/release-criteria.md) · [18 项产品选择](12-open-decisions/product-decisions.md)                     |
+| 可以给谁派哪张卡           | [十人职责](08-planning/team-ownership.md) · [任务目录](08-planning/tasks.md) · [唯一数据源](09-tasks/tasks.json) · [入口与验收](08-planning/file-ownership.md) · [试做估时](09-tasks/calibration.md)                                      |
+| 什么时候能看到结果         | [四套日历和总工时](08-planning/daily-schedule.md) · [依赖图](08-planning/dependency-graph.md) · [关键路径](08-planning/critical-path.md) · [里程碑](08-planning/milestones.md) · [合并与替补](08-planning/handoff.md)                     |
+| 哪些条件会挡住发布         | [演练和生产差距](11-acceptance/overview.md) · [测试](11-acceptance/test-strategy.md) · [风险](08-planning/risks.md) · [回退](11-acceptance/release-criteria.md) · [18 项产品选择](12-open-decisions/product-decisions.md)                 |
 
 ## 十人计划怎样使用
 
-**可以先做哪些卡**见[未交接时的开工表](10-plan/ready.md)。即使暂时没有一项上游可以抵扣，仍有 97 张增量卡可按内部依赖推进，首个时段 A 至 J 各有一张。交接后运行[只读计算器](09-tasks/ready.py)重算。
+**可以先做哪些卡**见[未交接时的开工表](08-planning/handoff.md)。即使暂时没有一项上游可以抵扣，仍有 97 张增量卡可按内部依赖推进，首个时段 A 至 J 各有一张。交接后运行[只读计算器](09-tasks/ready.py)重算。
 
-先看[在研交付对照](09-tasks/upstream.md)。175 份原卡和 3 项增补的所有权仍在原团队。仅在交接确认前置尚未提供时，才考虑相应的 550 张条件拆分卡。已有交付以提交和验收结果抵扣，禁止重复派工。增量 366 张，两者合计 916 张。原有 158 项草案的[逐一去向](09-tasks/legacy.md)保留供追溯。
+先看[在研交付对照](08-planning/tasks.md)。175 份原卡和 3 项增补的所有权仍在原团队。仅在交接确认前置尚未提供时，才考虑相应的 550 张条件拆分卡。已有交付以提交和验收结果抵扣，禁止重复派工。增量 366 张，两者合计 916 张。原有 158 项草案的[逐一去向](08-planning/tasks.md)保留供追溯。
 
 | 容量情形                     | 卡数 | 含子 Agent 复核的工时 | 最早交付   | 风险调整   |
 | ---------------------------- | ---: | --------------------: | ---------- | ---------- |

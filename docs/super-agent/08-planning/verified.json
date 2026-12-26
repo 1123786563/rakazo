@@ -9,46 +9,56 @@
     "blocking": "dependents-and-shared-writes",
     "reuse": false
   },
-  "owner_reviewers": 975,
-  "review_slots": 975,
+  "owner_reviewers": 1019,
+  "review_slots": 1019,
   "pools": {
-    "PG1": ["D01", "D02", "D03", "D04", "D05"],
-    "PG2": ["D06", "D07", "D08", "D09", "D10"]
+    "always-on": ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"]
   },
   "postgres_routes": {
-    "PG1": 63,
-    "PG2": 14
+    "always-on": 81
   },
-  "tasks": 975,
-  "increment": 422,
-  "conditional": 553,
-  "upstream": 179,
-  "active_edges": 1117,
-  "direct_consumers": 82,
-  "sources_used": 98,
-  "external_edges": 130,
-  "edges": 2109,
-  "file_edges": 154,
-  "files": 1063,
+  "tasks": 1019,
+  "increment": 462,
+  "conditional": 557,
+  "upstream": 182,
+  "active_edges": 1219,
+  "direct_consumers": 84,
+  "sources_used": 99,
+  "external_edges": 132,
+  "edges": 2220,
+  "file_edges": 169,
+  "files": 1129,
   "owners": 10,
   "modules": 20,
-  "mounts": 61,
-  "requirements": 43,
-  "mvp_requirements": 24,
-  "scenarios": 15,
+  "mounts": 81,
+  "requirements": 46,
+  "mvp_requirements": 27,
+  "scenarios": 16,
   "milestones": 11,
-  "appointments": 81,
-  "card_bookings": 1266,
+  "appointments": 87,
+  "card_bookings": 1386,
   "max_minutes": {
     "increment-optimistic": 360,
     "increment-normal": 390,
     "increment-conservative": 375
   },
   "allocations": {
-    "increment": [76, 76]
+    "increment": [81, 81]
   },
-  "typed_additions": 56,
+  "typed_additions": 102,
   "rejected_mutations": [
+    "surface-policy",
+    "surface-policy",
+    "surface-policy",
+    "surface-phase",
+    "surface-chain",
+    "surface-evidence",
+    "surface-mount",
+    "native-runtime",
+    "native-runtime",
+    "native-task",
+    "native-runner",
+    "native-runner",
     "review-policy",
     "review-policy",
     "review-policy",
@@ -111,21 +121,21 @@
     "budget"
   ],
   "fixtures": {
-    "executed": 975,
-    "digest": "33f76952bffd7d03505f1d41b1a779bfa5270f4d9f878d90ca804377ea06874f",
+    "executed": 1019,
+    "digest": "3410aab46ba67f4058798ee7366e9fe3ebcbc042e74d0e2a09c76be562c62d15",
     "mode": "NOT_VERIFIED"
   },
   "derived": {
-    ".md": 1003,
+    ".md": 491,
     ".csv": 3
   },
   "csv_fields": 50,
-  "source": "e7b69937491f83d65602c2aff16d758e6b45d1421879af4fb73a98ead15c2bed",
+  "source": "1cb696ca620aca2fc7e1e2b686066aa5f39d160f65c9a7d44726924ede631169",
   "xlsx": {
     "formulas": 54,
-    "checked_cells": 56281,
+    "checked_cells": 59843,
     "worksheets": 9,
-    "data_rows": 4669,
+    "data_rows": 4954,
     "filtered_tables": 8
   }
 }

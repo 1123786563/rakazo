@@ -1,0 +1,41 @@
+{
+  "number": 188,
+  "module": "sync",
+  "id": "X0188",
+  "lane": "E",
+  "title": "向工具回执处理公开恢复判定函数",
+  "stage": "G5",
+  "mechanism": "M08",
+  "journey": "J09",
+  "costs": [
+    10,
+    15,
+    20,
+    10,
+    10
+  ],
+  "deps": [
+    "X0185",
+    "D21"
+  ],
+  "symbol": "containsMeetingTranscript",
+  "path": "packages/core/src/index.ts",
+  "line": 2,
+  "evidence": "commands",
+  "writes": [
+    "=packages/core/src/index.ts"
+  ],
+  "test": "packages/core/src/goals/recovery-entry.test.ts",
+  "deliver": "通过 @rakazo/core 仅具名公开 chooseEffectRecovery 和必需的调用类型，复用已有实现。",
+  "good": "通过根入口和原模块分别调用同一实现，复用 D21 的恢复判定。",
+  "bad": "移除出口时包消费者必须失败。",
+  "contract": "@rakazo/core → chooseEffectRecovery",
+  "input": {
+    "entry": "chooseEffectRecovery"
+  },
+  "expected": "仅公开约定入口，既有行为与权限边界不变。",
+  "method": "核对导入引用并复跑 D21 套件及 core 类型检查。",
+  "mutation": "在隔离检出撤销该出口，确认消费者失败并恢复复跑。",
+  "limit": "不引入 Node 依赖，不复制策略。",
+  "existingTest": false
+}

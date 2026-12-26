@@ -68,12 +68,19 @@ const plain = (value) =>
   !/[\r\n`<>]|\]\(|\b(?:TODO|TBD|FIXME)\b/.test(
     value.replaceAll("→", "").replaceAll(" > ", "").replaceAll(" < ", ""),
   );
+export const authorizationRegression = "packages/testkit/src/product/authorization.test.ts";
 const regressionFiles = {
+  E13: authorizationRegression,
+  E20: authorizationRegression,
+  E17: authorizationRegression,
+  E18: authorizationRegression,
+  C32: "packages/adapters/src/runs/lifecycle/goal-attempt.postgres.test.ts",
+  E15: "apps/web/src/pages/shell/use-browser-notifications.test.tsx",
   A03: "packages/db/src/goals/schema-goal.postgres.test.ts",
   C01: "packages/adapters/src/runs/turn/tool-step-outcomes.test.ts",
 };
-function suite(test) {
-  const pg = test.endsWith(".postgres.test.ts");
+function suite(test, integration = false) {
+  const pg = integration || test.endsWith(".postgres.test.ts");
   const command = (pg ? "pnpm test:integration --spec=" : "pnpm exec vitest run ") + test;
   return { test, pg, command };
 }
@@ -176,39 +183,82 @@ export function compile(input, extension = false) {
   // B07 splits dispatch from the shared registry to stay within the file length limit.
   const splitGoalJob =
     id === "B07" && writes?.includes("+packages/adapter-kit/src/jobs/goal-job.ts");
+  const actionAttemptCheck = "=scripts/checks/no-hand-rolled-leases.test.mjs";
+  const allowsActionAttemptCheck = id === "A10" && writes?.includes(actionAttemptCheck);
   assert(
-    Array.isArray(writes) && writes.length <= (splitGoalJob ? 4 : 3),
+    Array.isArray(writes) && writes.length <= (splitGoalJob || allowsActionAttemptCheck ? 4 : 3),
     id + " 超过实现文件上限请拆卡",
   );
   const scope = writes.map((value) => {
     assert(
       typeof value === "string" &&
         /^[+=]/.test(value) &&
-        filePath.test(value.slice(1)) &&
-        !value.includes(".test."),
+        (filePath.test(value.slice(1)) ||
+          (allowsActionAttemptCheck && value === actionAttemptCheck)) &&
+        (!value.includes(".test.") || (allowsActionAttemptCheck && value === actionAttemptCheck)),
       id + " 限定实现文件路径",
     );
     return { file: value.slice(1), add: value[0] === "+" };
   });
   // The companion suite participates in both the write lock and the submission snapshot.
   const regression = regressionFiles[id];
-  const files = [...scope.map((s) => s.file), test, ...(regression ? [regression] : [])];
+  const companionSuites =
+    extension && id === "X0194"
+      ? [
+          "packages/db/src/goals/read.postgres.test.ts",
+          "packages/db/src/goals/list.postgres.test.ts",
+          "apps/api/src/goals/read.postgres.test.ts",
+        ].map((file) => suite(file))
+      : undefined;
+  const files = [
+    ...scope.map((s) => s.file),
+    test,
+    ...(regression ? [regression] : []),
+    ...(companionSuites?.map((entry) => entry.test) ?? []),
+  ];
   assert(new Set(files).size === files.length, id + " 重复的文件路径");
   return {
     ...spec,
     spec,
-    text: JSON.stringify(spec),
+    text: JSON.stringify(companionSuites ? { ...spec, companionSuites } : spec),
     minutes: sum(costs),
     scope,
     files,
     pg,
     command,
     regression,
-    regressionSuite: regression && suite(regression),
+    regressionSuite: regression && suite(regression, regression === authorizationRegression),
+    ...(companionSuites ? { companionSuites } : {}),
     extension,
   };
 }
-export function graph(cards) {
+export function preparationRules(source) {
+  const rules = new Map();
+  for (const rule of JSON.parse(source)) {
+    const { id, needs, scope, kind } = rule;
+    assert(/^[A-E]\d{2}$/.test(id) && !rules.has(id), "重复或无效的预做卡 " + id);
+    assert(
+      Array.isArray(needs) &&
+        needs.length &&
+        new Set(needs).size === needs.length &&
+        needs.every((k) => /^[A-E]\d{2}$/.test(k)),
+      id + " 预做前置不完整",
+    );
+    assert(typeof scope === "string" && scope.trim(), id + " 预做范围缺失");
+    assert(
+      [undefined, "module", "postgres-module", "migration", "receipt", "attempt"].includes(kind),
+      id + " 未知预做类型",
+    );
+    rules.set(id, rule);
+  }
+  return rules;
+}
+
+export function graph(
+  cards,
+  preparations = preparationRules(read("preparations.json")),
+  priorityHandoffs = new Map(),
+) {
   const map = new Map(cards.map((card) => [card.id, card]));
   assert.equal(map.size, cards.length, "卡号重复");
   const ancestors = new Map(),
@@ -247,7 +297,18 @@ export function graph(cards) {
   }
   const depth = new Map();
   function distance(id) {
-    if (!depth.has(id)) depth.set(id, 1 + Math.max(0, ...children.get(id).map(distance)));
+    if (!depth.has(id))
+      depth.set(
+        id,
+        1 +
+          Math.max(
+            0,
+            ...children
+              .get(id)
+              .filter((child) => priorityHandoffs.get(child) !== id)
+              .map(distance),
+          ),
+      );
     return depth.get(id);
   }
   for (const c of cards) distance(c.id);
@@ -262,7 +323,7 @@ export function graph(cards) {
       .map((k) => map.get(k))
       .sort(order)[0];
   }
-  return { cards, map, ancestors, writes, children, ordered, critical };
+  return { cards, map, ancestors, writes, children, ordered, critical, preparations };
 }
 
 export function simulate(plan, strategy = "priority") {
@@ -290,14 +351,22 @@ export function loadPlan() {
     .flatMap((name) => JSON.parse(read("specs/" + name)))
     .map((spec) => compile(spec));
   assert.equal(new Set(cards.map((c) => c.number)).size, cards.length, "任务书编号重复");
-  const plan = graph(cards),
-    waves = simulate(plan);
+  const plan = graph(cards);
+  // These package-entry handoffs fall between existing waves. Keep their
+  // scheduling priority stable so unrelated published task books stay intact.
+  const entryHandoffs = new Map([
+    ["C28", "A32"],
+    ["B32", "C28"],
+  ]);
+  const priority = graph(cards, plan.preparations, entryHandoffs);
+  const ordered = priority.ordered;
+  const waves = simulate({ ...plan, ordered });
   const order = waves
     .flat()
     .filter(Boolean)
     .map((id) => plan.map.get(id));
-  const stamp = hash(JSON.stringify(cards.map((c) => c.text)));
-  return { ...plan, waves, order, stamp };
+  const stamp = hash(JSON.stringify([cards.map((c) => c.text), [...plan.preparations.values()]]));
+  return { ...plan, ordered, waves, order, stamp };
 }
 export function extend(base, specs) {
   if (!specs.length) return base;
@@ -310,10 +379,74 @@ export function extend(base, specs) {
     ids.add(c.id);
     last = c.number;
   }
-  const plan = graph([...base.cards, ...extras]);
+  const plan = graph([...base.cards, ...extras], base.preparations);
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
 }
+// Apply later public entry points only in the live graph. The published task
+// text and the proof of a claim made before the entry point stay immutable.
+const consumers = new Map([
+  ["packages/db/src/goals/read-position-entry.postgres.test.ts", ["E20"]],
+  ["packages/core/src/goals/recovery-entry.test.ts", ["D22"]],
+  [
+    "packages/core/src/goals/runtime-entry.test.ts",
+    ["C09", "C12", "E13", "D08", "D16", "D17", "B20", "B22", "B27"],
+  ],
+  ["packages/core/src/node/action-entry.test.ts", ["D14"]],
+  ["packages/db/src/goals/query-entry.postgres.test.ts", ["E11", "A26"]],
+  ["packages/core/src/node/goal-event-entry.test.ts", ["B09"]],
+  ["packages/core/src/goals/refresh-entry.test.ts", ["E15", "E16"]],
+  ["packages/core/src/node/goal-intent-entry.test.ts", ["A18"]],
+  ["packages/core/src/goals/client-command-entry.test.ts", ["E26", "E27"]],
+]);
+// These dependencies connect full implementations. A reviewed module still
+// uses the original, narrower inputs until its integration pass.
+const integrationInputs = new Map([
+  ["packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts", ["C24"]],
+  ["packages/adapters/src/runs/lifecycle/goal-claim-clock.postgres.test.ts", ["C17"]],
+  ["packages/db/src/goals/signal.postgres.test.ts", ["C28"]],
+  ["packages/db/src/goals/display-title-storage.postgres.test.ts", ["A25"]],
+  ["apps/api/src/goals/display-title-read.postgres.test.ts", ["A25"]],
+  ["packages/adapters/src/goals/timer-authority.postgres.test.ts", ["B32", "C32"]],
+  ["packages/adapters/src/goals/webhook-entry.postgres.test.ts", ["B12"]],
+  ["packages/db/src/goals/create.postgres.test.ts", ["E12"]],
+  ["packages/db/src/goals/result-version.postgres.test.ts", ["C19", "E19"]],
+]);
+
+export function livePlan(plan) {
+  const required = new Map();
+  // A29 uses the backup key defined by B06 and exported from the package root by B07.
+  const integration = new Map([
+    ["A29", ["B06", "B07"]],
+    // E19 imports scope and journal, and verifies the history and list projections.
+    ["E19", ["A15", "A16", "A20", "A21"]],
+  ]);
+  for (const extra of plan.cards) {
+    if (!extra.extension) continue;
+    for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
+    if (
+      extra.test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts"
+    ) {
+      integration.set("D32", ["C24"]);
+    }
+    for (const key of integrationInputs.get(extra.test) ?? []) {
+      const inputs = integration.get(key) ?? [];
+      inputs.push(extra.id);
+      integration.set(key, inputs);
+    }
+  }
+  if (!required.size && !integration.size) return plan;
+  const cards = plan.cards.map((c) => {
+    const entry = required.get(c.id);
+    const deps = [
+      ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
+    ];
+    return deps.length === c.deps.length ? c : { ...c, ...(entry ? { entry } : {}), deps };
+  });
+  const live = graph(cards, plan.preparations);
+  return { ...plan, ...live, order: plan.order.map((c) => live.map.get(c.id)) };
+}
+
 export function lookup(plan, code) {
   const c = plan.map.get(code) ?? plan.cards.find((x) => taskName(x) === code);
   assert(c, "没有这张卡 " + code);
@@ -346,11 +479,14 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
       assert(Object.keys(record).length, c.id + " 缺少对照结果");
       evidence.add(c.evidence);
     }
-    if (c.regression)
+    for (const file of [
+      c.regression,
+      ...(c.companionSuites?.map((entry) => entry.test) ?? []),
+    ].filter(Boolean))
       assert(
-        existsSync(join(root, c.regression)) ||
-          [...plan.ancestors.get(c.id)].some((id) => plan.map.get(id).test === c.regression),
-        c.id + " 缺少配套回归文件或前置 " + c.regression,
+        existsSync(join(root, file)) ||
+          [...plan.ancestors.get(c.id)].some((id) => plan.map.get(id).test === file),
+        c.id + " 缺少配套回归文件或前置 " + file,
       );
     for (const { file, add } of c.scope) {
       const upstream = [...plan.ancestors.get(c.id)].some((d) =>
@@ -385,7 +521,9 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
   const end = plan.waves.at(-1).filter(Boolean);
   assert(
     end.length === 1 &&
-      plan.ancestors.get(end[0]).size === plan.cards.filter((c) => !c.extension).length - 1,
+      plan.cards.every(
+        (c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id),
+      ),
     "联合验收遗漏独立分支",
   );
   const shifted = targets

@@ -10,9 +10,9 @@
 | 结果返回 | 限长、脱敏、记录来源和外部效果、释放开销、更新检查点                                                                                | 汇总、判断矛盾、提出替代来源     |
 | 结算     | 原子检查代数与 fence，持久化证据和待办，只有验证通过才发布                                                                          | 解释完成项和未完成项             |
 
-## 两条合法执行路线
+## 第一阶段与企业扩展
 
-1. 纯 Rakazo。原生工具回调在 [modelTurnRequest](../../../packages/adapters/src/runs/turn/run-model-turn.ts#L452) 连接 gate，完成后回填原 Run。
-2. 受限混合。已配置的 [Mastra](../04-integrations/mastra.md) 仅接收脱敏输入和候选工具描述，返回 PlanDraft 或动作建议。调用发生在一次现有 Attempt 内，使用同一 AbortSignal、费用计量、模型连接与时间上限。SDK 自身的历史、自动写工具和持久调度关闭。遇到不可翻译的权限或模型能力时，回到原生只读流程或提示能力缺失。
+1. 首版的 Pi 负责受限提案、普通对话和子运行。Rakazo 校验候选，提交依赖图并派发。原生工具回调在 [modelTurnRequest](../../../packages/adapters/src/runs/turn/run-model-turn.ts#L452) 连接 gate，完成后回填原 Run。
+2. 企业扩展只保留[中性接口](../05-contracts/enterprise.md)。组织显式启用后才允许委派单次专业分析或外部工作流步骤。[Mastra](../04-integrations/mastra.md) 是已做兼容实验的候选。只有 Rakazo 有权提交计划、创建子运行、发起写操作与最终交付。需要指定企业能力时，未配置就提示不可用。
 
 禁止同一动作先由 SDK execute 真实写，再由 Rakazo 重放。只在当前效果状态明确且调用未发出时允许替代路线。[对照](../07-experiments/authority/README.md)显示业务键能限制生效次数，仍须派发时实时鉴权。

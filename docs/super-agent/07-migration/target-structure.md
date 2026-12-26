@@ -1,6 +1,6 @@
 # 增量文件与依赖方向
 
-本轮只写设计、隔离原型、契约候选与开发计划。下列路径为开发目标。已有与拟建的精确区分见 [61 个装配关系](../08-planning/coverage.md) 的源数据 [mounts.atBaseline](../08-planning/backlog.json) 和 [文件写入顺序](../08-planning/file-ownership.md)。装配关系允许同一路径对应不同工作，不能把关系数当作文件数。
+本轮只写设计、隔离原型、契约候选与开发计划。下列路径为开发目标。已有与拟建的精确区分见 [81 个装配关系](../08-planning/coverage.md) 的源数据 [mounts.atBaseline](../08-planning/backlog.json) 和 [文件写入顺序](../08-planning/file-ownership.md)。装配关系允许同一路径对应不同工作，不能把关系数当作文件数。
 
 ## 目标目录
 
@@ -52,3 +52,11 @@ apps/
 - contracts 不得依赖 ORM、Mastra、AG-UI、React。core 只操作领域值。db 不依赖 UI 和模型适配。业务用例只通过端口访问外部。
 - 供应商实现不能导入受信入口替自己签署批准，不能维护第二份 Goal 或后台队列。共享视图不可引入 DOM 或 Electron 至原生 bundle。
 - 包清单、入口、共享 schema 和锁文件纳入同一文件串行写入图。未写入正式基线的候选实验依赖只存在各实验目录。
+
+## 首版与企业版目录边界
+
+D03 把提案范围、回传校验和只读候选放在 `packages/adapters/src/super-agent/`，复用 Pi 和原有工具入口。D04 在原生任务域建设编排。D07 向同一入口注册连接器能力。首版不创建厂商 Agent 或流程目录，不为它们修改 manifest 与锁文件。企业版的适配位置、可选加载与权限检查详见[端口设计](../05-contracts/enterprise.md)。
+
+## A2UI 装配
+
+不新增工作区包。contracts 公开纯数据校验，core 从证据计算进度，adapters 的原 Pi 回合给出候选，API visible 与 stream 按授权装配，db 的原答复事务核对冲突。chat-ui 的 Web 子路径才可导入 A2UI SDK，原生只依赖共享动作和数据类型。apps/mobile/lib/assistant 放原生视图。[按卡逐项列出路径](../08-planning/a2ui.md)。

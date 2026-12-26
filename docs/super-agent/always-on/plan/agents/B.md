@@ -15,14 +15,14 @@ git rev-parse --show-toplevel
 git status --short
 run_board check
 run_board handoff "$me"
-run_board next "$me"
+run_board take "$me" --wait
 ```
 
-查看[十人建议分工](../ten.md#b)。实时以本人 `handoff` 为准。
+查看[十人建议分工](../ten.md#b)。实时以本人 `handoff` 和 [自动领卡](../README.md#自动领卡)返回的版本为准。仅在本人没有同名等待命令时运行一次 `take`。收到 `implement` 直接核实分支、任务书和文件范围并执行，不再手工领取。每次送验并异步派审后，空闲即再次执行 `run_board take "$me" --wait`。
 
-优先处理 `check` 中待复核的卡，再续做已领取的卡。仅在首次启动、没有在办卡且 `ready` 包含 `B01` 时，领取 [TASK-0002 · 给来源事件分配可重放的键](../../08-tasks/sync/TASK-0002.md)。先看 `history` 与 `show`，领取携带当前 `rev`。重启、被退回或有增补任务时都以实时结果为准。
+先恢复已领取的卡和旧版指定复核。下文仅用 [TASK-0002 · 给来源事件分配可重放的键](../../08-tasks/sync/TASK-0002.md) 示范验收思路。其他合法分组也可领取，以实际返回卡号为准。
 
-## 首卡交付
+## 首卡交付示例
 
 实现 `eventIdentity(goalId, sourceId, epoch, eventKey)`。四个字段无歧义编码，正文摘要独立判断。保持不同来源和绑定代隔离。
 

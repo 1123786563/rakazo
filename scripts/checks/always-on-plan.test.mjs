@@ -1,14 +1,32 @@
 import assert from "node:assert/strict";
-import { globSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
+import { linkDependencies } from "../../docs/super-agent/always-on/plan/agents/deps.mjs";
 import {
+  migrationPrefix,
   temporaryDatabase,
   validateDatabase,
 } from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
 import { books, comparable, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
-import { countPassed, validateScope } from "../../docs/super-agent/always-on/plan/evidence.mjs";
+import {
+  countPassed,
+  validateScope,
+  workspaceFiles,
+} from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
 import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
 import {
@@ -127,6 +145,81 @@ test("any two writers of a file need a dependency even in different waves", () =
   assert.throws(() => graph([first, first]), /卡号重复/);
 });
 
+test("board submit rejects invalid proof before running the verification command", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "rakazo-submit-proof-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const fixturePlan = join(cwd, "docs/super-agent/always-on/plan");
+  cpSync(dir, fixturePlan, { recursive: true, dereference: true });
+  cpSync(join(dir, "../mechanisms.md"), join(fixturePlan, "../mechanisms.md"));
+  cpSync(join(dir, "../rollout.md"), join(fixturePlan, "../rollout.md"));
+  symlinkSync(resolve(dir, "../../../../scripts"), join(cwd, "scripts"), "dir");
+  execFileSync("git", ["init", "--quiet", "--template="], { cwd });
+  const bin = join(cwd, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "pnpm"),
+    '#!/bin/sh\n: > verify-called\nprintf "Test Files  1 passed (1)\\nTests  2 passed (2)\\n"\n',
+    { mode: 0o700 },
+  );
+  // Use a real Git baseline and scoped files, with a sentinel in place of Vitest.
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "-m",
+      "Fixture",
+    ],
+    { cwd },
+  );
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
+  const ledger = openLedger(plan, join(cwd, ".git/always-on-plan.sqlite"));
+  try {
+    ledger.apply(request("claim", 0, { base }));
+  } finally {
+    ledger.close();
+  }
+  for (const file of first.files) {
+    const path = join(cwd, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "export {};\n");
+  }
+  const submitProof = (proof) => {
+    writeFileSync(join(cwd, "proof.json"), JSON.stringify(proof));
+    return spawnSync(
+      process.execPath,
+      [join(fixturePlan, "board.mjs"), "submit", "A", first.id, "1", "proof.json"],
+      {
+        cwd,
+        encoding: "utf8",
+        env: { ...process.env, PATH: bin + ":" + process.env.PATH, RAKAZO_BOARD_WORKTREE: "0" },
+      },
+    );
+  };
+  for (const [proof, message] of [
+    [{ ...submission, normal: "正".repeat(501) }, /填写正例.*500/],
+    [{ ...submission, fault: submission.normal }, /填写正例/],
+    [{ ...submission, control: "短" }, /填写正例/],
+    [{ ...submission, minutes: [1, 1, 0, 1, 1] }, /五段分钟数/],
+  ]) {
+    const attempt = submitProof(proof);
+    assert.equal(attempt.status, 1, attempt.stderr);
+    assert.match(attempt.stderr, message);
+    assert(!existsSync(join(cwd, "verify-called")));
+  }
+  const valid = submitProof({ ...submission, normal: "正".repeat(500) });
+  assert.equal(valid.status, 0, valid.stderr);
+  assert(existsSync(join(cwd, "verify-called")));
+  assert.equal(JSON.parse(valid.stdout).current.status, "review");
+});
+
 test("a claim survives reading from SQLite, a rejected change does not unlock dependants", (t) => {
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
@@ -220,8 +313,16 @@ test("independent simulated reviews can unlock the whole graph without early com
   for (const wave of plan.waves) {
     for (const lane of lanes) {
       const id = wave[lanes.indexOf(lane)];
-      assert.equal(next(plan, state, lane).card?.id ?? null, id);
+      const offer = next(plan, state, lane);
+      if (offer.continuation) assert(plan.map.get(offer.card.id).deps.includes(offer.continuation));
+      if (offer.suggested) {
+        assert.equal(offer.ready[0], offer.suggested);
+        assert(
+          plan.map.get(offer.suggested).deps.every((d) => state.get(d)?.status === "accepted"),
+        );
+      }
       if (!id) continue;
+      assert(offer.ready.includes(id));
       const card = plan.map.get(id);
       for (const d of card.deps) assert.equal(state.get(d)?.status, "accepted");
       apply({ op: "claim", actor: lane, id, rev: 0 });
@@ -495,15 +596,80 @@ test("owner read policy must update and rerun the preceding schema suite on Post
   );
 });
 
-test("handoff ignores unrelated claims and preserves rejection details after local review", (t) => {
+test("goal routes share the mandatory PostgreSQL authorization companion in order", (t) => {
+  const authorization = "packages/testkit/src/product/authorization.test.ts";
+  const ids = ["E13", "E20", "E17", "E18"];
+  assert.deepEqual(new Set(plan.writes.get(authorization)), new Set(ids));
+  const cwd = mkdtempSync(join(tmpdir(), "rakazo-goal-authorization-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const [index, id] of ids.entries()) {
+    const card = plan.map.get(id);
+    if (index) assert(plan.ancestors.get(id).has(ids[index - 1]));
+    assert.deepEqual(card.regressionSuite, {
+      test: authorization,
+      pg: true,
+      command: "pnpm test:integration --spec=" + authorization,
+    });
+    assert.throws(() => compile({ ...card.spec, test: authorization }), /离线单测/);
+    assert.throws(
+      () =>
+        validateScope(
+          card,
+          card.files.filter((file) => file !== authorization),
+        ),
+      /配套回归/,
+    );
+    validateScope(card, card.files);
+
+    const run = result(card);
+    validateRun(card, run);
+    assert.throws(() => validateRun(card, { ...run, regression: undefined }));
+    for (const patch of [{ command: "pnpm exec vitest run " + authorization }, { skipped: 1 }])
+      assert.throws(() =>
+        validateRun(card, { ...run, regression: { ...run.regression, ...patch } }),
+      );
+
+    for (const file of card.files) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      writeFileSync(join(cwd, file), "before");
+    }
+    const before = workspaceFiles(card, cwd);
+    writeFileSync(join(cwd, authorization), "after");
+    assert.notEqual(workspaceFiles(card, cwd), before);
+  }
+  assert.throws(() => compile({ ...first.spec, test: authorization }), /离线单测/);
+  assert.throws(
+    () => graph(ids.map((id) => ({ ...plan.map.get(id), deps: [], files: [authorization] }))),
+    /未交接/,
+  );
+});
+
+function assertSubagentTarget(target) {
+  assert.equal(target.providerInstanceId, "codex");
+  assert.equal(target.driverKind, "codex");
+  assert.equal(target.model, "gpt-6.2-sol");
+  assert.deepEqual(target.options, { reasoningEffort: "low", serviceTier: "priority" });
+}
+
+test("handoff reflects shared claims and preserves rejection details after local review", (t) => {
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
   const mine = () => handoff(db.snapshot(), "A");
   const before = mine();
   db.apply(request("claim", 0, { id: "B01", actor: "B", base: review.base }));
-  assert.equal(mine().token, before.token);
+  assert(before.ready.some((c) => c.id === "B01"));
+  assert(!mine().ready.some((c) => c.id === "B01"));
+  assert.notEqual(mine().token, before.token);
+  assert.equal(mine().suggested, before.suggested);
   db.apply(request("claim", 0, { base: review.base }));
+  const implementation = mine().items[0];
+  assert.deepEqual(implementation.swarm.files, first.files);
+  assert.equal(implementation.swarm.parallelism, "max");
+  assertSubagentTarget(implementation.delegate.target);
   db.apply(submit(1));
+  assert.equal(mine().items[0].swarm, undefined);
+  assert.equal(mine().items[0].delegate, undefined);
+  assert.equal(handoff(db.snapshot(), reviewer.A).items[0].swarm, undefined);
   db.apply(
     request("review-local", 2, {
       actor: reviewer.A,
@@ -555,11 +721,22 @@ test("a submitted revision uses its own reviewer without occupying a developer",
   });
   assert.equal(record.reviewer, "review-A01-r2");
   assert.deepEqual(handoff(db.snapshot(), reviewer.A).check, []);
-  assert.equal(handoff(db.snapshot(), "A").items[0].action, "dispatch-review");
-  assert.deepEqual(next(db.plan(), db.state(), "A").ready, [independent]);
+  const dispatch = handoff(db.snapshot(), "A").items[0];
+  assert.equal(dispatch.action, "dispatch-review");
+  assert.equal(dispatch.delegate.role, "review");
+  assert.equal(dispatch.delegate.mode, "async");
+  assertSubagentTarget(dispatch.delegate.target);
+  assert.equal(dispatch.swarm, undefined);
+  const idle = next(db.plan(), db.state(), "A");
+  assert.equal(idle.ready[0], independent);
+  assert(!idle.ready.includes(first.id));
   db.apply(request("claim", 0, { id: independent, base: review.base }));
   for (const actor of ["A", reviewer.A, "review-A01-r1"])
     assert.throws(() => db.apply(request("reject", 2, { actor, note })), /非本卡指定人员/);
+  assert.throws(
+    () => db.apply(request("reject", 2, { actor: record.reviewer, note: ".tmp/review.json" })),
+    /不能仅传凭据文件路径/,
+  );
   db.apply(request("reject", 2, { actor: record.reviewer, note }));
   assert.equal(next(db.plan(), db.state(), "A").card.id, independent);
 });
@@ -568,32 +745,39 @@ test("ten seats finish the dependency graph without an early claim, double assig
   const db = openLedger(plan, ":memory:");
   t.after(() => db.close());
   const members = new Map([...initialMembers(), ...expansion]);
-  const schedule = simulateTeam(plan, members);
-  assert.equal(schedule.actors.length, 10);
+  const published = simulateTeam(plan, members);
+  assert.equal(published.actors.length, 10);
   assert.deepEqual(simulateTeam(plan, initialMembers()).waves, plan.waves);
   assert.equal(
     comparable(tenPersonSchedule(plan)),
     comparable(read("ten.md")),
     "Run board.mjs schedule",
   );
-  assert.equal(schedule.waves.length, plan.critical.length);
-  assert.equal(schedule.peak, 10);
-  assert.equal(new Set(schedule.waves.flat().filter(Boolean)).size, plan.cards.length);
+  assert.equal(published.waves.length, plan.critical.length);
+  assert.equal(published.peak, 10);
+  assert.equal(new Set(published.waves.flat().filter(Boolean)).size, plan.cards.length);
+  const livePlan = db.plan();
+  const schedule = simulateTeam(livePlan, members);
   const done = new Set();
   for (const [i, wave] of schedule.waves.entries()) {
     const snapshot = db.snapshot();
     const preview = teamPreview(snapshot);
-    assert.deepEqual(
-      schedule.actors.map((a) => preview.suggested[a]?.id ?? null),
-      wave,
-    );
+    const live = Object.values(preview.suggested).map((item) => item.id);
+    assert.equal(live.length, new Set(live).size);
+    assert(wave.filter(Boolean).every((id) => live.includes(id)));
+    assert(live.every((id) => preview.ready.includes(id)));
+    for (const [actor, { id }] of Object.entries(preview.suggested)) {
+      assert.equal(handoff(snapshot, actor).suggested, id);
+      assert(handoff(snapshot, actor).ready.some((item) => item.id === id));
+      assert(!(actor in preview.parallel.suggested));
+    }
     const files = new Set();
     for (const [j, id] of wave.entries()) {
       if (!id) continue;
       const actor = schedule.actors[j],
-        card = plan.map.get(id);
+        card = livePlan.map.get(id);
       assert(members.get(actor).includes(card.lane));
-      assert.equal(handoff(snapshot, actor).suggested, id);
+      assert(handoff(snapshot, actor).ready.some((entry) => entry.id === id));
       assert(!done.has(id));
       assert(card.deps.every((dep) => done.has(dep)));
       for (const file of card.files) {
@@ -612,7 +796,7 @@ test("ten seats finish the dependency graph without an early claim, double assig
     for (const [j, id] of wave.entries()) {
       if (!id) continue;
       const actor = schedule.actors[j],
-        card = plan.map.get(id),
+        card = livePlan.map.get(id),
         run = result(card);
       const sent = db.apply({
         op: "submit",
@@ -725,7 +909,7 @@ test("return and resume keep the implementation with its author until an explici
   assert.equal(next.owner, "G");
 });
 
-test("when a whole group is occupied only the previous writer can continue on the same files", () => {
+test("the previous writer gets priority while every free developer can pick up unreserved work", () => {
   const members = initialMembers();
   const state = new Map(
     plan.cards.map((card) => [
@@ -742,11 +926,11 @@ test("when a whole group is occupied only the previous writer can continue on th
   state.delete("E32");
   const pick = (actor) => next(plan, state, actor, members);
   assert.equal(pick("E").suggested, "E32");
-  assert.deepEqual(pick("C").ready, []);
+  assert.deepEqual(pick("C").ready, ["E32"]);
   state.set("E06", { id: "E06", owner: "E", status: "claimed", rev: 1 });
   assert.equal(pick("C").suggested, "E32");
   assert.equal(pick("C").continuation, "C07");
-  assert.deepEqual(pick("D").ready, []);
+  assert.deepEqual(pick("D").ready, ["E32"]);
   const prior = state.get("C07");
   state.set("C07", { ...prior, status: "review" });
   assert.deepEqual(pick("C").ready, []);
@@ -761,7 +945,7 @@ test("when a whole group is occupied only the previous writer can continue on th
     state.set(row.id, row);
     return row;
   };
-  assert.throws(() => save("claim", 0, "D"));
+  assert.throws(() => save("claim", 0, "B"), /就绪卡/);
   assert.equal(save("claim", 0, "C").continuation, "C07");
   save("block", 1, "C");
   save("resume", 2, "C");
@@ -769,7 +953,7 @@ test("when a whole group is occupied only the previous writer can continue on th
   assert(!pick("E").ready.includes("E32"));
   assert.equal(pick("C").suggested, "E32");
   save("release", 3, "B");
-  assert(!pick("C").ready.includes("E32"));
+  assert(pick("C").ready.includes("E32"));
   assert(pick("E").ready.includes("E32"));
 });
 
@@ -789,6 +973,65 @@ test("a multi-role member leaves the only eligible task for a specialist", () =>
   );
   assert.equal(picks.get("C").id, "C01");
   assert.equal(picks.get("F").id, "E01");
+});
+
+test("a new checkout shares external packages but resolves workspace code and caches locally", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rakazo-deps-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, "from");
+  const target = join(dir, "to");
+  for (const root of [source, target]) {
+    mkdirSync(join(root, "packages/db"), { recursive: true });
+    for (const file of ["pnpm-lock.yaml", "pnpm-workspace.yaml", ".pnpmfile.cjs"])
+      writeFileSync(join(root, file), "pinned");
+    for (const file of ["package.json", "packages/db/package.json"])
+      writeFileSync(join(root, file), "{}");
+  }
+  const path = "node_modules/.pnpm";
+  const modules = join(source, path);
+  mkdirSync(join(modules, "external@1"), { recursive: true });
+  mkdirSync(join(modules, "node_modules/@rakazo"), { recursive: true });
+  mkdirSync(join(source, "node_modules/.vite"));
+  symlinkSync("../../../../packages/db", join(modules, "node_modules/@rakazo/db"), "dir");
+  writeFileSync(join(modules, "lock.yaml"), "stale");
+  assert.throws(() => linkDependencies(target, source), /锁文件不符/);
+  assert.equal(existsSync(join(target, "node_modules")), false);
+  writeFileSync(join(modules, "lock.yaml"), "pinned");
+  linkDependencies(target, source);
+  const local = join(target, path);
+  assert.equal(
+    realpathSync(join(local, "node_modules/@rakazo/db")),
+    realpathSync(join(target, "packages/db")),
+  );
+  assert.equal(realpathSync(join(local, "external@1")), realpathSync(join(modules, "external@1")));
+  assert.equal(existsSync(join(target, "node_modules/.vite")), false);
+  assert.throws(() => linkDependencies(target, source), /已存在/);
+});
+
+test("a shared Postgres template only covers an unchanged migration prefix", (t) => {
+  const migrations = mkdtempSync(join(tmpdir(), "rakazo-prefix-"));
+  t.after(() => rmSync(migrations, { recursive: true, force: true }));
+  const add = (name, sql) => {
+    mkdirSync(join(migrations, name), { recursive: true });
+    writeFileSync(join(migrations, name, "migration.sql"), sql);
+  };
+  writeFileSync(join(migrations, "migration_lock.toml"), 'provider = "postgresql"');
+  add("01", "SELECT 1");
+  add("03", "SELECT 3");
+  const original = migrationPrefix(migrations);
+  add("04", "SELECT 4");
+  const current = () => migrationPrefix(migrations, original.last);
+  assert.deepEqual(current(), original);
+  add("04", "-- deferred\nSELECT 4");
+  assert.equal(current(), undefined);
+  add("04", "SELECT 4");
+  add("01", "SELECT 0");
+  assert.notEqual(current().fingerprint, original.fingerprint);
+  add("01", "SELECT 1");
+  add("02", "SELECT 2");
+  assert.notDeepEqual(current(), original);
+  rmSync(join(migrations, "03"), { recursive: true });
+  assert.equal(current(), undefined);
 });
 
 test("shared Postgres accepts the developer's temporary database and rejects fallback or cross-use", () => {
@@ -885,4 +1128,59 @@ test("a stale in-flight branch is never forecast as successful after its input c
   const forecast = remainingWork(db.snapshot());
   assert.equal(forecast.stops.length, 0);
   assert(forecast.people.some((p) => p.ids.includes("A02")));
+});
+
+test("X0194 requires exactly its three companion suites", () => {
+  const files = [
+    "packages/db/src/goals/read.postgres.test.ts",
+    "packages/db/src/goals/list.postgres.test.ts",
+    "apps/api/src/goals/read.postgres.test.ts",
+  ];
+  const spec = JSON.parse(read("../08-tasks/extensions/X0194/spec.json"));
+  const card = compile(spec, true);
+  assert.deepEqual(card.files, [...spec.writes.map((file) => file.slice(1)), spec.test, ...files]);
+  validateScope(card, card.files);
+  for (const missing of files) {
+    assert.throws(
+      () =>
+        validateScope(
+          card,
+          card.files.filter((file) => file !== missing),
+        ),
+      /缺少配套/,
+    );
+  }
+  assert.throws(() => validateScope(card, [...card.files, "apps/api/src/goals/other.ts"]), /超出/);
+  assert.throws(
+    () => compile({ ...spec, writes: [...spec.writes, "=apps/api/src/goals/other.ts"] }, true),
+    /实现文件上限/,
+  );
+  const other = compile({ ...spec, id: "X9999", number: 9999 }, true);
+  assert.equal(other.companionSuites, undefined);
+  assert.throws(() => validateScope(other, card.files), /超出/);
+
+  const result = (suite) => ({
+    command: suite.command,
+    exit: 0,
+    skipped: 0,
+    passed: 2,
+    files: hash("files"),
+    output: hash("output"),
+  });
+  const companions = card.companionSuites.map(result);
+  const primary = result(card);
+  validateRun(card, { ...primary, companions });
+  assert.throws(() => validateRun(card, primary), /缺少配套/);
+  assert.throws(
+    () => validateRun(card, { ...primary, companions: companions.slice(1) }),
+    /数量不符/,
+  );
+  assert.throws(
+    () => validateRun(card, { ...primary, companions: companions.toReversed() }),
+    /必须通过/,
+  );
+  for (const entry of companions) {
+    const skipped = companions.map((run) => (run === entry ? { ...run, skipped: 1 } : run));
+    assert.throws(() => validateRun(card, { ...primary, companions: skipped }), /必须通过/);
+  }
 });

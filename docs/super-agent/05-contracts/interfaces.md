@@ -1,5 +1,7 @@
 # 十四个服务怎样并行开发
 
+首版 `taskPlanner.propose` 由 Pi 提供候选，Rakazo 提交和执行。参见[提案版本与只读动作](proposal.ts)。[企业平台的两个类型](enterprise.ts)和[授权协议](enterprise.md)保留在后端，不进入这十四个基础服务的 HTTP 注册表。
+
 **先选表里的一行。** 生产者实现该行的 `Services[K]`，消费者从同一行取 `Input<K>`、`Output<K>` 和实际样本。先用[本地调用步骤](api.md)与替身联调。做数据库的看[四张表](database.md)，做订阅或显示的看[事件顺序](events.md)。
 
 本目录是设计期可执行契约。每项只选一个最容易跨团队误解的交接点。十四个名称代表职责，可以在同一进程内调用。没有新增产品接口、常驻服务或第二套 Goal 状态。合成的 `g1`、`t1`、`r1`、`r2` 分别表示目标、根 Task、根 Run 和子 Run。
@@ -52,13 +54,13 @@ export async function inspect(read: ReadWorkspace, raw: unknown, signal: AbortSi
 
 ### 哪些版本必须一起检查
 
-| 输入                                  | 比较对象                            | 不匹配如何处理                                                                                                                     |
-| ------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `generation` 与 `grantEpoch`          | 当前 Goal 执行代与授权代            | 拒绝旧执行或旧权限，已发生效果另行记账                                                                                             |
-| `planRevision` 与 `fence`             | 当前 Task 的整数图版与 Run 的认领号 | 拒绝迟到结果，不能因重新派发而接收旧回传                                                                                           |
-| `expectedVersion`                     | PlanView.version                    | 新命令用当前可见修改版本做条件更新。计划卡片中的 `expected` 是[样本简写](../09-tasks/A/TASK-1022.md)，传输只接受 `expectedVersion` |
-| `approvalVersion`、`previewDigest`    | 待答动作和冻结预览                  | 旧卡要求重读。改变目标、材料、内容或费用后重新批准                                                                                 |
-| `connectionVersion` 与 `controlEpoch` | 当前连接实例与电脑控制权            | 连接失效重新授权，接管后撤销原输入权                                                                                               |
+| 输入                                  | 比较对象                            | 不匹配如何处理                                                                                                                       |
+| ------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `generation` 与 `grantEpoch`          | 当前 Goal 执行代与授权代            | 拒绝旧执行或旧权限，已发生效果另行记账                                                                                               |
+| `planRevision` 与 `fence`             | 当前 Task 的整数图版与 Run 的认领号 | 拒绝迟到结果，不能因重新派发而接收旧回传                                                                                             |
+| `expectedVersion`                     | PlanView.version                    | 新命令用当前可见修改版本做条件更新。计划卡片中的 `expected` 是[样本简写](../09-tasks/D01/TASK-1022.md)，传输只接受 `expectedVersion` |
+| `approvalVersion`、`previewDigest`    | 待答动作和冻结预览                  | 旧卡要求重读。改变目标、材料、内容或费用后重新批准                                                                                   |
+| `connectionVersion` 与 `controlEpoch` | 当前连接实例与电脑控制权            | 连接失效重新授权，接管后撤销原输入权                                                                                                 |
 
 `revision` 类字符串是 1 到 9223372036854775807 的十进制正数。使用 BigInt 比较。图版与 attemptNo 是正的 32 位整数，数据库中未尝试的 attempt_no 可为零。图含 1 至 32 步，每个 key 最多 96 个字符。重复节点、缺前置、重复边和环均拒绝。摘要是 64 位小写十六进制文本。时间带时区。联调句柄限制为 192 个 ASCII 字符，真实 RPC 沿用原字段格式。
 
@@ -75,3 +77,7 @@ git rev-parse HEAD
 git diff --name-only -- docs/super-agent/README.md docs/super-agent/06-contracts
 shasum -a 256 docs/super-agent/06-contracts/{types.ts,plan.sql,types.md,events.md}
 ```
+
+## A2UI 扩展
+
+[SurfacePort、SurfaceRequest 与 LayoutProposal](surface.ts)仅依赖现有 Zod 入口，任务事实和普通问题仍由原服务拥有。参考[线协议示例](api.md)、[事件约束](events.md)及[兼容测试](../07-experiments/a2ui/compat.mjs)。
