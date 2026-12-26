@@ -13,11 +13,13 @@ import { requireGoalScope } from "./scope.js";
  * compared with what the database holds once the locks are taken. The frozen content is what the
  * database holds for it: the effect's request once the action names an effect, otherwise
  * `{ inputs, connectionBindings }` from the server's frozen action, in its original order.
- * The SHA-256 digest over stable JSON must equal `requestHash`. A bound request must also
- * name exactly the claimed input revisions in its input fields. For either request, the
- * frozen bindings must match the locked enabled sources one-to-one by source and connection,
- * regardless of order. A rebind invalidates approval even at the same epoch. Each enabled source
- * must also hold the recorded epoch and bind a connected connection of the goal's owner.
+ * The SHA-256 digest over stable JSON covers both inputs and bindings and must equal
+ * `requestHash`. A bound request must name exactly the claimed input revisions and carry valid
+ * top-level `connectionBindings`. Those bindings, the server's frozen action bindings, and the
+ * locked enabled sources must map the same sources to the same connections, regardless of order.
+ * Missing bindings invalidate approval. A same-epoch rebind invalidates approval even if the
+ * live sources and the action's bindings were replaced together. Each enabled source must also
+ * hold the recorded epoch and bind a connected connection of the goal's owner.
  * The deadline is judged on `clock_timestamp()` read after the locks (through
  * `dbNow`, at the last step), and a reading at or past `expiresAt` is expired. Nothing is written
  * and nothing is dispatched here: a permit holds for this transaction only, and a card from before
@@ -377,6 +379,14 @@ export async function validateApprovalIn(
   if (member !== scope.memberId) return invalidated("member_changed");
   if (row.intentRef !== previewDigest) return invalidated("preview_changed");
   if (!connectionBindings) return invalidated("connection_changed");
+  let requestBindings: ApprovalAction["connectionBindings"] | undefined;
+  if (bound) {
+    requestBindings =
+      typeof frozen === "object" && frozen !== null && "connectionBindings" in frozen
+        ? readConnectionBindings(frozen.connectionBindings)
+        : undefined;
+    if (!requestBindings) return invalidated("connection_changed");
+  }
   if (!frozenContentHolds(row.requestHash, frozen, inputs, bound)) {
     return invalidated("inputs_changed");
   }
@@ -389,6 +399,15 @@ export async function validateApprovalIn(
   const frozenBindings = new Map(
     connectionBindings.map(({ sourceId, bindingRef }) => [sourceId, bindingRef]),
   );
+  if (
+    requestBindings &&
+    (requestBindings.length !== frozenBindings.size ||
+      requestBindings.some(
+        ({ sourceId, bindingRef }) => frozenBindings.get(sourceId) !== bindingRef,
+      ))
+  ) {
+    return invalidated("connection_changed");
+  }
   if (
     connectionVersion !== row.connectionVersion ||
     enabledSources.length === 0 ||

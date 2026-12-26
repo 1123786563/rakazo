@@ -132,7 +132,7 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     /** Frozen inputs of the stored action; the default is the one the claim carries. */
     storedInputs?: readonly string[];
     /** Request of the effect the action names; the recorded digest is then its own digest. */
-    effectRequest?: Prisma.InputJsonObject;
+    effectRequest?: Prisma.InputJsonObject | ((bindings: Bindings) => Prisma.InputJsonObject);
     expiresAt?: Date;
     runId?: string;
     withSource?: boolean;
@@ -172,26 +172,6 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     const waitMessageId = options.messageId ?? `msg-${id}-${suffix}`;
     const expiresAt = options.expiresAt ?? EXPIRES;
     const inputs = options.storedInputs ?? INPUTS;
-    const request = options.effectRequest;
-    let runId = options.runId ?? null;
-    let effectId: string | null = null;
-    if (request) {
-      // The effect is a record of the batch's own run, as the action's trigger requires.
-      runId ??= await addRun(member);
-      effectId = (
-        await system.externalEffect.create({
-          data: {
-            spaceId: space,
-            runId,
-            kind: "send",
-            idempotencyKey: randomUUID(),
-            status: "pending",
-            request,
-          },
-          select: { id: true },
-        })
-      ).id;
-    }
     const createConnection = (label: string) =>
       system.connection.create({
         data: {
@@ -210,6 +190,29 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       const second = await createConnection(`Second inbox ${id}`);
       // Put the second source first in the frozen array, opposite the SQL source order.
       connectionBindings.unshift({ sourceId: `${sourceId}-second`, bindingRef: second.id });
+    }
+    const request =
+      typeof options.effectRequest === "function"
+        ? options.effectRequest(connectionBindings)
+        : options.effectRequest && { ...options.effectRequest, connectionBindings };
+    let runId = options.runId ?? null;
+    let effectId: string | null = null;
+    if (request) {
+      // The effect is a record of the batch's own run, as the action's trigger requires.
+      runId ??= await addRun(member);
+      effectId = (
+        await system.externalEffect.create({
+          data: {
+            spaceId: space,
+            runId,
+            kind: "send",
+            idempotencyKey: randomUUID(),
+            status: "pending",
+            request,
+          },
+          select: { id: true },
+        })
+      ).id;
     }
     const requestHash = request
       ? sha256(stableJsonValue(request))
@@ -712,16 +715,71 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       ).toBe(1);
     });
     expectInvalid(await s.verify(), "connection_changed");
-    if (!bound) {
-      const connectionBindings = s.action.connectionBindings.map((binding) =>
-        binding.sourceId === s.sourceId ? { ...binding, bindingRef: replacement } : binding,
-      );
-      expectInvalid(
-        await s.verify({ action: { connectionBindings } }),
-        "inputs_changed",
-        "the updated bindings match current sources but not the stored digest",
-      );
-    }
+    const connectionBindings = s.action.connectionBindings.map((binding) =>
+      binding.sourceId === s.sourceId ? { ...binding, bindingRef: replacement } : binding,
+    );
+    expectInvalid(
+      await s.verify({ action: { connectionBindings } }),
+      bound ? "connection_changed" : "inputs_changed",
+      "the updated bindings match current sources but differ from the frozen request",
+    );
+  });
+
+  it("rejects a same-epoch source replacement even when the action names the new source", async () => {
+    const s = await scenario({ effectRequest: BOUND_REQUEST });
+    expectPermit(await s.verify());
+    const sourceId = "replacement-source";
+    const connectionBindings = [{ sourceId, bindingRef: s.connectionId }];
+    expectInvalid(await s.verify({ action: { connectionBindings } }), "connection_changed");
+    await system.$transaction(async (tx) => {
+      await lockSpaceForContentCreation(tx, s.session);
+      expect(
+        await tx.$executeRaw`
+        UPDATE "goal_sources" SET "sourceId" = ${sourceId}
+        WHERE "goalId" = ${s.goalId} AND "sourceId" = ${s.sourceId} AND "epoch" = 5
+      `,
+      ).toBe(1);
+    });
+    expectInvalid(await s.verify(), "connection_changed");
+    expectInvalid(await s.verify({ action: { connectionBindings } }), "connection_changed");
+  });
+
+  it.each([
+    ["missing", () => ({ attachments: ["p1@2"] })],
+    [
+      "nested only",
+      (bindings: Bindings) => ({ ...BOUND_REQUEST, args: { connectionBindings: bindings } }),
+    ],
+    ["empty", () => ({ ...BOUND_REQUEST, connectionBindings: [] })],
+    ["non-array", () => ({ ...BOUND_REQUEST, connectionBindings: {} })],
+    [
+      "too few",
+      (bindings: Bindings) => ({ ...BOUND_REQUEST, connectionBindings: bindings.slice(0, 1) }),
+    ],
+    [
+      "extra",
+      (bindings: Bindings) => ({
+        ...BOUND_REQUEST,
+        connectionBindings: [...bindings, { sourceId: "extra", bindingRef: "another" }],
+      }),
+    ],
+    [
+      "duplicate",
+      (bindings: Bindings) => ({
+        ...BOUND_REQUEST,
+        connectionBindings: [bindings[0]!, bindings[0]!],
+      }),
+    ],
+    [
+      "malformed",
+      (bindings: Bindings) => ({
+        ...BOUND_REQUEST,
+        connectionBindings: [bindings[0]!, { ...bindings[1], bindingRef: 42 }],
+      }),
+    ],
+  ] as const)("rejects %s bindings in the stored effect request", async (_label, effectRequest) => {
+    const s = await scenario({ effectRequest, withSecondSource: true });
+    expectInvalid(await s.verify(), "connection_changed");
   });
 
   it("returns invalidated inputs_changed when the request the bound effect sends is replaced", async () => {
@@ -734,12 +792,15 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
       ["a field nobody approved", { ...BOUND_REQUEST, note: "added" }],
     ];
     for (const [label, request] of replaced) {
-      await system.externalEffect.update({ where: { id: effectId }, data: { request } });
+      await system.externalEffect.update({
+        where: { id: effectId },
+        data: { request: { ...request, connectionBindings: s.action.connectionBindings } },
+      });
       expectInvalid(await s.verify(), "inputs_changed", label);
     }
     await system.externalEffect.update({
       where: { id: effectId },
-      data: { request: BOUND_REQUEST },
+      data: { request: { ...BOUND_REQUEST, connectionBindings: s.action.connectionBindings } },
     });
     expectPermit(await s.verify(), "the request put back");
   });
@@ -1010,7 +1071,6 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     });
     expectInvalid(await offline.verify(), "connection_changed", "disconnected connection");
 
-    const foreign = await scenario({ effectRequest: BOUND_REQUEST });
     const otherMembers = await system.connection.create({
       data: {
         spaceId: space,
@@ -1021,6 +1081,12 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
         status: "connected",
       },
       select: { id: true },
+    });
+    const foreign = await scenario({
+      effectRequest: ([binding]) => ({
+        ...BOUND_REQUEST,
+        connectionBindings: [{ ...binding, bindingRef: otherMembers.id }],
+      }),
     });
     await system.goalSource.update({
       where: { goalId_sourceId: { goalId: foreign.goalId, sourceId: foreign.sourceId } },
@@ -1039,27 +1105,39 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
 
   it("checks every enabled source of the goal", async () => {
     const s = await scenario({ effectRequest: BOUND_REQUEST, withSecondSource: true });
-    const [second, first] = s.action.connectionBindings;
+    const [second] = s.action.connectionBindings;
     const key = { goalId_sourceId: { goalId: s.goalId, sourceId: second!.sourceId } };
     expectPermit(await s.verify());
 
     // A disabled source is not used, whatever its epoch or connection state.
-    await system.goalSource.update({ where: key, data: { enabled: false, epoch: 6n } });
+    const inactive = await scenario({
+      effectRequest: (bindings) => ({ ...BOUND_REQUEST, connectionBindings: bindings.slice(1) }),
+      withSecondSource: true,
+    });
+    const [inactiveSecond, inactiveFirst] = inactive.action.connectionBindings;
+    await system.goalSource.update({
+      where: { goalId_sourceId: { goalId: inactive.goalId, sourceId: inactiveSecond!.sourceId } },
+      data: { enabled: false, epoch: 6n },
+    });
     await system.connection.update({
-      where: { id: second!.bindingRef },
+      where: { id: inactiveSecond!.bindingRef },
       data: { status: "disconnected" },
     });
     expectPermit(
-      await s.verify({ action: { connectionBindings: [first!] } }),
+      await inactive.verify({ action: { connectionBindings: [inactiveFirst!] } }),
       "with the second source disabled and omitted from the frozen bindings",
     );
 
-    // Enabled again at another epoch, it invalidates the claim.
-    await system.goalSource.update({ where: key, data: { enabled: true } });
+    // An enabled source at another epoch invalidates the claim.
+    await system.goalSource.update({ where: key, data: { epoch: 6n } });
     expectInvalid(await s.verify(), "connection_changed", "second source epoch");
 
     // At the claimed epoch but with a connection no longer connected, it invalidates too.
     await system.goalSource.update({ where: key, data: { epoch: 5n } });
+    await system.connection.update({
+      where: { id: second!.bindingRef },
+      data: { status: "disconnected" },
+    });
     expectInvalid(await s.verify(), "connection_changed", "second connection");
   });
 
