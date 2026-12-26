@@ -1,6 +1,4 @@
 import { ClientError } from "@rakazo/core";
-import type { MeasuredUsageAttribution } from "../billing/usage.js";
-import { recordUsageIn } from "../billing/usage.js";
 import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 
@@ -274,17 +272,4 @@ export async function consumeReservationIn(
     },
     true,
   );
-}
-
-/** Records usage and settles it in one transaction, with idempotent replay on redelivery. */
-export async function settleUsageIn(
-  tx: Prisma.TransactionClient,
-  callId: string,
-  attribution: MeasuredUsageAttribution,
-  actualMicros: bigint,
-): Promise<Settled> {
-  await recordUsageIn(tx, callId, attribution, actualMicros);
-  const result = await settleIn(tx, callId, { actualMicros });
-  if (result.code !== "settled") throw new InvalidSettlementError();
-  return result;
 }

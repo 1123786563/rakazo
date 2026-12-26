@@ -4,6 +4,7 @@ import { createRowId } from "../database/row-id.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { Prisma } from "../generated/prisma/client.js";
+import type { Settled } from "../goals/settle.js";
 import { InvalidSettlementError, settleIn, withLockedReservation } from "../goals/settle.js";
 import {
   hasFinalModelCost,
@@ -342,4 +343,17 @@ export async function recordUsageIn(
     },
     actualMicros === undefined,
   );
+}
+
+/** Records usage and settles it in one transaction, with idempotent replay on redelivery. */
+export async function settleUsageIn(
+  tx: Prisma.TransactionClient,
+  callId: string,
+  attribution: MeasuredUsageAttribution,
+  actualMicros: bigint,
+): Promise<Settled> {
+  await recordUsageIn(tx, callId, attribution, actualMicros);
+  const result = await settleIn(tx, callId, { actualMicros });
+  if (result.code !== "settled") throw new InvalidSettlementError();
+  return result;
 }

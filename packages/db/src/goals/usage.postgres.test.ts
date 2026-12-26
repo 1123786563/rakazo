@@ -6,6 +6,7 @@ import {
   MEASURED_COST_SOURCE,
   recordUsage,
   recordUsageIn,
+  settleUsageIn,
   UsageAttributionMismatchError,
   UsageConflictError,
 } from "../billing/usage.js";
@@ -14,7 +15,7 @@ import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import { openBudgetWindowIn } from "./budget-window.js";
 import { reserveIn } from "./reserve.js";
-import { consumeReservationIn, settleUsageIn } from "./settle.js";
+import { consumeReservationIn } from "./settle.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
 const migrationUrl = process.env.DATABASE_MIGRATION_URL;
