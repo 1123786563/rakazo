@@ -1194,6 +1194,8 @@ model Goal {
   creationHash      String
   instructionRef    String
   policyRef         String
+  /// Sealed display title bound to this goal, its Space and its owner. Null when unset or cleared.
+  displayTitleCiphertext String?
   endsAt            DateTime?
   phase             String    @default("idle")
   generation        BigInt    @default(1)
