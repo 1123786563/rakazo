@@ -11,6 +11,7 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@rakazo/db";
 import { prepareDeliveryDestinationKeys } from "@rakazo/db/goal-delivery-attempt-binding";
+import { reviewDeliveryIn } from "@rakazo/db/goal-delivery-review";
 import { checkGoalDeliveryIn } from "@rakazo/db/goal-queries";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
@@ -222,6 +223,39 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       ),
       review: authed.goals.review.handler(async ({ context: { actor }, input }) => {
         const session = { spaceId: actor.spaceId, userId: actor.userId };
+        if (input.resolution === "verify") {
+          requireTrial(actor.spaceId);
+          const { goalId, actionId, commandId, expectedRevision, evidenceRef } = input;
+          if (!evidenceRef) throw new ClientError("BAD_REQUEST", "Missing receipt.");
+          try {
+            const result = await runAsTenant(session, () =>
+              deps.prisma.$transaction(
+                (tx) =>
+                  reviewDeliveryIn(tx, session, {
+                    goalId,
+                    actionId,
+                    commandId,
+                    expectedRevision: BigInt(expectedRevision),
+                    resolution: "verify",
+                    evidenceRef,
+                  }),
+                THREAD_LOCK_TRANSACTION_OPTIONS,
+              ),
+            );
+            return {
+              actionId,
+              resolution: input.resolution,
+              revision: result.revision.toString(),
+              delivery: "confirmed" as const,
+            };
+          } catch (error) {
+            if (error instanceof IsolationError)
+              throw new ClientError("NOT_FOUND", "Goal not found.");
+            throw error;
+          }
+        }
+        if (input.evidenceRef !== undefined)
+          throw new ClientError("BAD_REQUEST", "Unexpected evidence for a status query.");
         const keys = await runAsSystem("prepare receipt destination verification", () =>
           prepareDeliveryDestinationKeys(deps.prisma, session.spaceId),
         );
