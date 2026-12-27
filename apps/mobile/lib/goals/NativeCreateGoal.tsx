@@ -72,34 +72,42 @@ function PrivateDraft({
     edits.invalidate();
     setFailed(false);
   }
-  const busy = useRef(false);
+  // Keep a confirmed write alive across foreground access checks for this private draft.
+  const submission = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => submission.current?.abort(), []);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
-  const generation = currentSpaceSelectionGeneration();
-  const live = () =>
+  const [generation] = useState(currentSpaceSelectionGeneration);
+  const sameScope = () =>
     server === currentApiBase() &&
     account === currentSessionAccountGeneration() &&
     spaceId === selectedSpaceId() &&
-    generation === currentSpaceSelectionGeneration() &&
-    currentForeground();
+    generation === currentSpaceSelectionGeneration();
+  const live = () => sameScope() && currentForeground();
 
   useLayoutEffect(() => {
     if (!foreground || !live()) return;
-    if (created) {
-      setCreated(null);
-      onCreated(created);
-      return;
-    }
     const controller = new AbortController();
     const { signal } = controller;
+    function clearPending() {
+      submission.current?.abort();
+      pending.current = null;
+      setCreated(null);
+      setFailed(false);
+    }
     async function read() {
       const requestContext = await captureApiRequestContext(spaceId);
       if (signal.aborted || !live()) return;
       const options = { requestContext, signal, skipSpaceAuthRecovery: true };
       const permit = await rpc("goals/draftPermit", { threadId, botId }, options);
       if (signal.aborted || !live()) return;
-      if (!permit) return setAccess(null);
+      if (!permit || Date.parse(permit.endsAt) <= Date.now()) {
+        clearPending();
+        return setAccess(null);
+      }
+      if (pending.current?.intent.sourceSelections.some((id) => !permit.sources.includes(id)))
+        clearPending();
       const connections = await rpc("connections/list", {}, options);
       if (signal.aborted || !live()) return;
       const labels = new Map<string, string>();
@@ -112,16 +120,32 @@ function PrivateDraft({
         )
           labels.set(id, displayName.trim());
       }
-      if (!labels.size || Date.parse(permit.endsAt) <= Date.now()) return setAccess(null);
+      if (Date.parse(permit.endsAt) <= Date.now()) {
+        clearPending();
+        return setAccess(null);
+      }
+      // A temporary connection error does not cancel an already submitted command.
+      if (!labels.size || pending.current?.intent.sourceSelections.some((id) => !labels.has(id)))
+        return setAccess(null);
       setSources((old) => old.filter((id) => labels.has(id)));
       setAccess({ permit, labels, signal });
     }
     setAccess(undefined);
     void read().catch(() => {
+      // A failed read can be retried with the receipt still waiting for authorization.
       if (!signal.aborted) setAccess(null);
     });
     return () => controller.abort();
-  }, [foreground, created, generation, spaceId, botId, threadId, reload]);
+  }, [foreground, generation, spaceId, botId, threadId, reload]);
+
+  useLayoutEffect(() => {
+    if (!created || !pending.current || !foreground || !live()) return;
+    if (!access || access.signal.aborted) return;
+    if (Date.parse(access.permit.endsAt) <= Date.now()) return setReload((n) => n + 1);
+    pending.current = null;
+    setCreated(null);
+    onCreated(created);
+  }, [created, foreground, access, onCreated]);
 
   if (!foreground || !live()) return null;
   if (!access || access.signal.aborted)
@@ -141,12 +165,14 @@ function PrivateDraft({
   const zone = deviceTimeZone() ?? "UTC";
   const valid = instruction.trim() && sources.length && /^([01]\d|2[0-3]):[0-5]\d$/.test(at);
   async function submit() {
-    if (busy.current || !valid) return;
+    if (submission.current || !valid) return;
     const latest = edits.begin();
     const allowed = () =>
       latest() && live() && !signal.aborted && Date.parse(permit.endsAt) > Date.now();
     if (!allowed()) return setReload((n) => n + 1);
-    busy.current = true;
+    const controller = new AbortController();
+    submission.current = controller;
+    const currentSubmission = () => !controller.signal.aborted && latest() && sameScope();
     setSending(true);
     setFailed(false);
     let submitted: CreateGoalPending | undefined;
@@ -202,14 +228,14 @@ function PrivateDraft({
           draft: result.intent,
           draftPermitVersion: result.draftPermitVersion,
         },
-        { requestContext, signal, skipSpaceAuthRecovery: true },
+        { requestContext, signal: controller.signal, skipSpaceAuthRecovery: true },
       );
-      if (signal.aborted || !latest() || !live()) return;
-      pending.current = null;
+      if (!currentSubmission()) return;
       setInstruction("");
       setSources([]);
       setCreated(goal.id);
     } catch (error) {
+      if (!currentSubmission() || (!submitted && signal.aborted)) return;
       if (
         submitted &&
         pending.current === submitted &&
@@ -225,7 +251,7 @@ function PrivateDraft({
       }
       setFailed(true);
     } finally {
-      busy.current = false;
+      submission.current = null;
       setSending(false);
     }
   }
