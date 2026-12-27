@@ -540,6 +540,9 @@ describePostgres("run host delivery (PostgreSQL)", () => {
     "trial with lookup",
     "closed trial with lookup",
     "closed trial with older pending delivery",
+    "closed trial with older deferred delivery",
+    "closed trial with revoked delivery",
+    "closed trial with historical unbound delivery",
   ])("recovers the original through the %s host without resending", async (mode) => {
     const { goalId, generation, row, session } = await stageOwnerDelivery(db.prisma);
     const { key, payload } = goalJobKey({
@@ -623,7 +626,10 @@ describePostgres("run host delivery (PostgreSQL)", () => {
         }
       }
     }
-    if (mode === "closed trial with older pending delivery") {
+    if (
+      mode === "closed trial with older pending delivery" ||
+      mode === "closed trial with older deferred delivery"
+    ) {
       const nextGeneration = String(generation + 1n);
       const { key: nextKey } = goalJobKey({
         stage: "delivery",
@@ -631,17 +637,62 @@ describePostgres("run host delivery (PostgreSQL)", () => {
         generation: nextGeneration,
       });
       await system.$transaction(async (tx) => {
+        if (mode === "closed trial with older deferred delivery")
+          await tx.goalOutbox.updateMany({
+            where: { goalId, channel: "external" },
+            data: { state: "deferred" },
+          });
         await tx.goal.update({ where: { id: goalId }, data: { generation: generation + 1n } });
         await createGoalBackups(jobs).coverIn(tx, "delivery", row.workId, nextGeneration, 60, 30);
       });
-      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async () => undefined);
-      const closed = createHost(session.spaceId, true, false, lookup);
+      const closed = createHost(session.spaceId, true, false);
       try {
         await closed.jobHandlers["goal.recover"]!(payload);
         expect(await jobsByKey(key)).toEqual([]);
         expect(await jobsByKey(nextKey)).toHaveLength(1);
-        expect(lookup).not.toHaveBeenCalled();
         expect(send).not.toHaveBeenCalled();
+      } finally {
+        closed.disposeGoalWakes();
+      }
+      return;
+    }
+    if (
+      mode === "closed trial with revoked delivery" ||
+      mode === "closed trial with historical unbound delivery"
+    ) {
+      const isRevoked = mode === "closed trial with revoked delivery";
+      if (isRevoked) {
+        const active = createHost(session.spaceId);
+        try {
+          await active.jobHandlers["goal.recover"]!(payload);
+        } finally {
+          active.disposeGoalWakes();
+        }
+        await system.goal.update({
+          where: { id: goalId },
+          data: { grantEpoch: { increment: 1n } },
+        });
+      } else {
+        await system.goalOutbox.updateMany({
+          where: { goalId, channel: "external" },
+          data: { state: "uncertain", attempt: 1n },
+        });
+      }
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async () => undefined);
+      const closed = createHost(session.spaceId, true, false, lookup);
+      try {
+        const backup = await jobsByKey(key);
+        await expect(closed.jobHandlers["goal.recover"]!(payload)).rejects.toBeInstanceOf(
+          RetryJobLaterError,
+        );
+        expect(await jobsByKey(key)).toEqual(backup);
+        expect(
+          await readSystem.goalOutbox.findFirstOrThrow({
+            where: { goalId, channel: "external" },
+          }),
+        ).toMatchObject({ state: "uncertain", attempt: 1n, receiptRef: null });
+        expect(lookup).not.toHaveBeenCalled();
+        expect(send).toHaveBeenCalledTimes(isRevoked ? 1 : 0);
       } finally {
         closed.disposeGoalWakes();
       }

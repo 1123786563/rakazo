@@ -455,13 +455,12 @@ export function createRunRuntime(
     messagingDelivery,
     goalDeliveryReceiptLookup,
   );
-  // Closing producers keeps receipt lookup for this explicitly bound Space.
+  // Closing producers keeps stale-key cleanup and optional receipt lookup.
   // This handler has no channel queue and is never called by finalizeRun.
   const recoverDelivery =
     messaging &&
     goalTrial?.producersEnabled === false &&
-    goalTrial.spaceId === goalTrialDeliverySpaceId &&
-    goalDeliveryReceiptLookup
+    goalTrial.spaceId === goalTrialDeliverySpaceId
       ? createStartDelivery(
           deps.prisma,
           deps.jobs,
