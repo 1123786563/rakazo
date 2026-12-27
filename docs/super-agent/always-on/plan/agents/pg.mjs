@@ -188,6 +188,7 @@ async function testTemplate(client, command, args, env) {
   }
 }
 
+export const defaultPgJobs = "15";
 const testQueue = {
   pool: "rakazo always-on pg run",
   topic: "rakazo_board_pg_free",
@@ -200,7 +201,7 @@ const bulkQueue = {
 };
 
 export function isBulkRun(command, args, env, jobs) {
-  if (jobs !== "5") return false;
+  if (jobs !== defaultPgJobs) return false;
   if (env.RAKAZO_BOARD_PG_BULK === "1") return true;
   const executable = basename(command);
   const script = args[0];
@@ -444,7 +445,7 @@ async function connectAdmin(signal, onLost) {
 
 async function run(actor, command, args, env) {
   assert(command, "用法 pg.mjs 人员 run 命令 参数...");
-  const jobs = env.RAKAZO_BOARD_PG_JOBS || "5";
+  const jobs = env.RAKAZO_BOARD_PG_JOBS || defaultPgJobs;
   assert(/^(0|[1-9]\d?)$/.test(jobs), "RAKAZO_BOARD_PG_JOBS 应为 0 到 99 的整数");
   if (getPriority() < 10) setPriority(0, 10);
 
