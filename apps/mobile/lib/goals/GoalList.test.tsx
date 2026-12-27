@@ -705,7 +705,7 @@ it("checks the projected action once and refreshes delivery without resending", 
     .mockResolvedValueOnce({
       actionId: "action-2",
       resolution: "query",
-      revision: "14",
+      revision: "13",
       delivery: "confirmed",
     })
     .mockResolvedValueOnce({ ...resultGoal, revision: "14", delivery: "confirmed", waiting: [] });
@@ -756,4 +756,75 @@ it("refreshes after the attachment grant is refused and never opens a replacemen
     "goals/get",
   ]);
   expect(rows()).not.toContain("Preview attachment");
+});
+
+it("checks two recipients independently and ignores a late response after an account change", async () => {
+  const pending = {
+    ...resultGoal,
+    waiting: [
+      { ...uncertain, actionId: "private-a", recipientNumber: 2 },
+      { ...uncertain, actionId: "private-b", recipientNumber: 4 },
+    ],
+  };
+  let finish!: (reply: { delivery: string }) => void;
+  activity.alert.mockClear();
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(pending)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockResolvedValueOnce({
+      actionId: "private-b",
+      resolution: "query",
+      revision: pending.revision,
+      delivery: "confirmed",
+    })
+    .mockResolvedValueOnce({ ...pending, waiting: [pending.waiting[0]] });
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={pending.id} spaceId="s1" close={vi.fn()} />),
+  );
+  expect(document.body.textContent).not.toContain("private-");
+  const first = "Check delivery to recipient 2";
+  const second = "Check delivery to recipient 4";
+  await act(async () => {
+    press(rows().indexOf(first));
+    press(rows().indexOf(first));
+  });
+  await act(async () => press(rows().indexOf(second)));
+  expect(
+    activity.rpc.mock.calls
+      .filter(([op]) => op === "goals/review")
+      .map(([, input]) => input.actionId),
+  ).toEqual(["private-a", "private-b"]);
+  expect(activity.alert).toHaveBeenCalledWith("Recipient 4", "Delivery confirmed");
+  expect(rows()).not.toContain(second);
+  expect(rows()).toContain(first);
+  expect(document.body.querySelectorAll("button")[rows().indexOf(first)]?.disabled).toBe(true);
+  act(() => session.switchTo(8));
+  await act(async () => finish({ delivery: "confirmed" }));
+  expect(activity.alert).toHaveBeenCalledTimes(1);
+  expect(activity.rpc).toHaveBeenCalledTimes(4);
+});
+
+it("does not display another recipient's check as confirmation", async () => {
+  activity.alert.mockReset();
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(resultGoal)
+    .mockResolvedValueOnce({
+      actionId: "other",
+      revision: resultGoal.revision,
+      resolution: "query",
+      delivery: "confirmed",
+    })
+    .mockResolvedValueOnce(resultGoal);
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={resultGoal.id} spaceId="s1" close={vi.fn()} />),
+  );
+  await act(async () => press(rows().indexOf("Check delivery")));
+  expect(activity.alert).toHaveBeenCalledWith("Could not check delivery");
+  expect(activity.alert).not.toHaveBeenCalledWith("Delivery confirmed");
 });

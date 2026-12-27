@@ -103,6 +103,7 @@ const goalWait = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("uncertain"),
     actionId: Id,
+    recipientNumber: z.number().int().positive().optional(),
     lastEvidence: z.string().nullable(),
   }),
 ]);

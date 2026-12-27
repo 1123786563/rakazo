@@ -29,7 +29,12 @@ const wait = z.discriminatedUnion("kind", [
     detail: z.string(),
     retryAt: z.string().nullable(),
   }),
-  z.object({ kind: z.literal("uncertain"), actionId: Id, lastEvidence: z.string().nullable() }),
+  z.object({
+    kind: z.literal("uncertain"),
+    actionId: Id,
+    recipientNumber: z.number().int().positive().optional(),
+    lastEvidence: z.string().nullable(),
+  }),
 ]);
 
 // A stored list keeps only the items this version can interpret; the rest stay private.

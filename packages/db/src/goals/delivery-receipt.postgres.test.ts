@@ -34,7 +34,7 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
     }
   });
 
-  async function setup({ bound = true, legacy = false } = {}) {
+  async function setup({ bound = true, legacy = false, unboundRecipient = "" } = {}) {
     const goalId = randomUUID();
     const address = `receipt-${goalId}@example.test`;
     const chat = await runAsSystem("delivery receipt fixture", () =>
@@ -126,46 +126,7 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
       await tx.goalBatch.create({
         data: { goalId, batchId: "b1", runId: run.id, state: "open", generation },
       });
-      const stage = async (
-        actionId: string,
-        version: string,
-        artifactRef: string,
-        effectId: string,
-      ) => {
-        const attachment = `${artifactRef}@${version}`;
-        const request = {
-          destination,
-          recipientKey: identity.id,
-          attachment,
-          audience: "owner",
-          inputs: [attachment],
-          connectionBindings: [{ sourceId: "mail", bindingRef }],
-        };
-        await tx.externalEffect.create({
-          data: {
-            id: effectId,
-            spaceId: anchor.spaceId,
-            runId: run.id,
-            kind: "send",
-            status: "approved",
-            idempotencyKey: effectId,
-            request,
-          },
-        });
-        await tx.goalAction.create({
-          data: {
-            goalId,
-            batchId: "b1",
-            actionId,
-            state: "approved",
-            effectId,
-            requestHash: goalActionRequestDigest(request),
-            grantEpoch,
-            connectionVersion: 1n,
-            attempt: 7n,
-            expiresAt: leaseUntil,
-          },
-        });
+      const publish = async (version: string, artifactRef: string) => {
         const body = "approved-body";
         const digest = createHash("sha256").update(body).digest("hex");
         await tx.artifact.create({
@@ -201,17 +162,74 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
           where: { id: goalId },
           data: { checkpointVersion: BigInt(version) },
         });
+      };
+      const stage = async (
+        actionId: string,
+        version: string,
+        artifactRef: string,
+        effectId: string,
+        recipient = destination,
+      ) => {
+        const attachment = `${artifactRef}@${version}`;
+        const request = {
+          destination: recipient,
+          recipientKey: recipient.id,
+          attachment,
+          audience: "owner",
+          inputs: [attachment],
+          connectionBindings: [{ sourceId: "mail", bindingRef }],
+        };
+        await tx.externalEffect.create({
+          data: {
+            id: effectId,
+            spaceId: anchor.spaceId,
+            runId: run.id,
+            kind: "send",
+            status: "approved",
+            idempotencyKey: effectId,
+            request,
+          },
+        });
+        await tx.goalAction.create({
+          data: {
+            goalId,
+            batchId: "b1",
+            actionId,
+            state: "approved",
+            effectId,
+            requestHash: goalActionRequestDigest(request),
+            grantEpoch,
+            connectionVersion: 1n,
+            attempt: 7n,
+            expiresAt: leaseUntil,
+          },
+        });
         const [staged] = await stageDeliveryIn(
           tx,
           { goalId, artifactRef, version },
-          { recipientKey: identity.id, channels: ["external"] },
+          { recipientKey: recipient.id, channels: ["external"] },
           { actionId },
         );
         if (!staged) throw new Error("Missing fixture delivery");
         return staged;
       };
-      const other = await stage("earlier", "3", randomUUID(), randomUUID());
+      const earlierRef = randomUUID();
+      await publish("3", earlierRef);
+      const other = await stage("earlier", "3", earlierRef, randomUUID());
+      await publish(version, artifactRef);
       const staged = await stage("a1", version, artifactRef, effectId);
+      if (unboundRecipient) {
+        // This other recipient has no channel binding. Only a1 can prove delivery.
+        const first = await stage("unresolved", version, artifactRef, randomUUID(), {
+          ...destination,
+          id: unboundRecipient,
+          address: "unresolved@example.test",
+        });
+        await tx.$executeRaw`
+          UPDATE goal_outbox SET state = 'uncertain', attempt = 1
+          WHERE "goalId" = ${goalId} AND "deliveryKey" = ${first.deliveryKey}
+        `;
+      }
       await tx.goalBatch.update({
         where: { goalId_batchId: { goalId, batchId: "b1" } },
         data: { state: "closed" },
@@ -336,6 +354,62 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
       recordDeliveryReceiptIn(tx, fixture.channel.id, proof, fixture.keys),
     );
   }
+
+  it.each([
+    { unboundRecipient: "a", remaining: 1, checked: 2 },
+    { unboundRecipient: "z".repeat(80), remaining: 2, checked: 1 },
+  ])(
+    "checks destination $checked without consuming its receipt for $remaining",
+    async ({ unboundRecipient, remaining, checked }) => {
+      const f = await setup({ unboundRecipient });
+      await asSystem(db.prisma).goalOutbox.update({
+        where: outboxWhere(f),
+        data: { state: "uncertain", leaseUntil: null },
+      });
+      const { goalId, actionId } = f.claim;
+      const check = (id: string) =>
+        runAsTenant(f.session, () =>
+          db.prisma.$transaction((tx) =>
+            checkGoalDeliveryIn(
+              tx,
+              f.session,
+              { goalId, actionId: id, expectedRevision: "4" },
+              f.keys,
+            ),
+          ),
+        );
+      const snapshot = () =>
+        runAsTenant(f.session, () =>
+          db.prisma.$transaction((tx) => readGoal(tx, f.session, goalId)),
+        );
+      const unresolved = { kind: "uncertain", actionId: "unresolved", recipientNumber: remaining };
+      const bound = { kind: "uncertain", actionId, recipientNumber: checked };
+      expect(await snapshot()).toMatchObject({
+        snapshot: {
+          delivery: "uncertain",
+          waiting: remaining === 1 ? [unresolved, bound] : [bound, unresolved],
+        },
+      });
+      await persistChannelEvidence(f);
+      expect(await check("unresolved")).toBe("uncertain");
+      expect(await read(f)).toMatchObject({ state: "uncertain", receiptRef: null });
+      expect(await check(actionId)).toBe("confirmed");
+      expect(await check(actionId)).toBe("confirmed");
+      expect(await snapshot()).toMatchObject({
+        snapshot: { delivery: "uncertain", waiting: [unresolved] },
+      });
+      expect(await read(f)).toMatchObject({
+        state: "confirmed",
+        receiptRef: f.channel.id,
+        attempt: 1n,
+      });
+      expect(
+        await asSystem(second.prisma).goalOutbox.findFirstOrThrow({
+          where: { goalId, actionId: "unresolved" },
+        }),
+      ).toMatchObject({ state: "uncertain", receiptRef: null, attempt: 1n });
+    },
+  );
 
   it("checks only the owner's current external attempt and never sends or invents a receipt", async () => {
     const f = await setup();

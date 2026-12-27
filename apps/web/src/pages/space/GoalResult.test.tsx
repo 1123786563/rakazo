@@ -153,7 +153,7 @@ function props(changes: Partial<GoalResultProps> = {}, record: GoalRecord = stor
 
 function spies() {
   return {
-    onReview: vi.fn<(intent: GoalReview) => void>(),
+    onReview: vi.fn<(intent: GoalReview) => undefined>(),
     onMarkRead: vi.fn<(intent: GoalMarkRead) => void>(),
     openResult: vi.fn<(request: GoalResultOpenRequest) => Promise<GoalResultOpened>>(async () => ({
       content: "报价第 2 版正文",
@@ -714,7 +714,7 @@ it("checks the action that is unknown among other waits, and nothing a bad proje
   await click(button("Check"));
   expect(onReview.mock.calls[0]![0]).toMatchObject({ actionId: ACTION, resolution: "query" });
 
-  // With two unknown actions, the first one is the one to check.
+  // Older projections without recipient numbers still offer each unknown action.
   const two = stored({
     waiting: [
       { kind: "uncertain", actionId: ACTION, lastEvidence: null },
@@ -723,7 +723,8 @@ it("checks the action that is unknown among other waits, and nothing a bad proje
   });
   // A fresh window is a fresh scope, so the check is offered again for the first unknown action.
   await reopen(<GoalResult {...props(shared, two)} />);
-  await click(button("Check"));
+  await click(button("Check recipient 1"));
+  expect(disabled(button("Check recipient 2"))).toBe(false);
   expect(onReview.mock.calls[1]![0]).toMatchObject({ actionId: ACTION, resolution: "query" });
 
   // An approval waiting ahead of the unknown action is not the one the check names.

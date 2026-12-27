@@ -2,6 +2,7 @@
 
 import { i18n } from "@lingui/core";
 import type { GoalNotFound, GoalView } from "@rakazo/contracts";
+import { deferred } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -977,4 +978,57 @@ it("opens the current result as text and checks an uncertain delivery without se
   });
   expect(document.body.textContent).toContain("Delivery still unconfirmed.");
   expect(transport.goals.markRead).not.toHaveBeenCalled();
+});
+
+it("checks a second recipient while the first is pending and isolates their outcomes", async () => {
+  i18n.load("en", {});
+  i18n.activate("en");
+  const goalId = "aaaaaaaa-1111-4111-8111-111111111111";
+  const entry = goal(goalId, "Quote", "review", {
+    waiting: [
+      { kind: "uncertain", actionId: "first-hidden-key", recipientNumber: 1, lastEvidence: null },
+      { kind: "uncertain", actionId: "third-hidden-key", recipientNumber: 3, lastEvidence: null },
+    ],
+    delivery: "uncertain",
+    allowedCommands: ["review"],
+    latestResult: { title: "Quote available", version: "7", artifactRef: "artifact-7" },
+  });
+  transport.bootstrap.mockResolvedValue({ me: { userId: "a", spaceId: "s" }, goalsEnabled: true });
+  transport.goals.list.mockResolvedValue({ items: [entry], nextCursor: null });
+  transport.goals.get.mockReset().mockResolvedValue(entry);
+  const first = deferred<unknown>();
+  transport.goals.review.mockReset().mockReturnValueOnce(first.promise).mockResolvedValueOnce({
+    actionId: "third-hidden-key",
+    revision: entry.revision,
+    resolution: "query",
+    delivery: "uncertain",
+  });
+  await render(activity(new QueryClient(), "a", "s"));
+  await settled(() => expect(rowButtons()).toHaveLength(1));
+  await click(rowButtons()[0]!);
+  await settled(() => actionButton("Check recipient 1"));
+  await click(actionButton("Check recipient 1"));
+  await click(actionButton("Check recipient 3"));
+  expect(transport.goals.review.mock.calls.map(([request]) => request.actionId)).toEqual([
+    "first-hidden-key",
+    "third-hidden-key",
+  ]);
+  expect(document.body.textContent).not.toContain("hidden-key");
+  await settled(() =>
+    expect(actionButton("Check recipient 3").parentElement?.textContent).toContain(
+      "Delivery still unconfirmed.",
+    ),
+  );
+  expect(actionButton("Check recipient 1").parentElement?.textContent).toContain(
+    "Checking delivery",
+  );
+  await act(async () => first.reject(new Error("offline")));
+  await settled(() =>
+    expect(actionButton("Check recipient 1").parentElement?.textContent).toContain(
+      "Could not check delivery",
+    ),
+  );
+  expect(actionButton("Check recipient 3").parentElement?.textContent).toContain(
+    "Delivery still unconfirmed.",
+  );
 });

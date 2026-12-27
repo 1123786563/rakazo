@@ -3,6 +3,7 @@ import type { GoalView, RpcOutput } from "@rakazo/contracts";
 import { newClientId } from "@rakazo/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { NativeActionButton } from "../../components/native/native-action-button";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import {
   captureApiRequestContext,
@@ -32,62 +33,12 @@ export function GoalDetailActions({
   const [readVersion, setReadVersion] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [history, setHistory] = useState<History | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [identity] = useState(() => ({
-    account: currentSessionAccountGeneration(),
-    server: currentApiBase(),
-    selection: currentSpaceSelectionGeneration(),
-  }));
-  const request = useRef<AbortController | null>(null);
+  const { busy, identity, act } = useGoalAction(space, refresh, goal);
   useLayoutEffect(() => {
     setPreview(null);
     setHistory(null);
-    setBusy(false);
     setConfirming(null);
-    return () => {
-      request.current?.abort();
-      request.current = null;
-    };
   }, [goal]);
-
-  async function act(
-    send: (options: {
-      requestContext: Awaited<ReturnType<typeof captureApiRequestContext>>;
-      signal: AbortSignal;
-      skipSpaceAuthRecovery: true;
-    }) => Promise<() => void>,
-    failure = t`Could not confirm the goal change`,
-  ) {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    const { signal } = controller;
-    const live = () =>
-      !signal.aborted &&
-      currentForeground() &&
-      currentSessionAccountGeneration() === identity.account &&
-      currentApiBase() === identity.server &&
-      selectedSpaceId() === space &&
-      currentSpaceSelectionGeneration() === identity.selection;
-    setBusy(true);
-    try {
-      const requestContext = await captureApiRequestContext(space);
-      if (!live()) return;
-      const accept = await send({ requestContext, signal, skipSpaceAuthRecovery: true });
-      if (live()) accept();
-    } catch {
-      if (live()) {
-        Alert.alert(failure);
-        refresh();
-      }
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setBusy(false);
-      }
-    }
-  }
-
   function loadHistory(after?: string) {
     void act(async (options) => {
       const page = await rpc("goals/history", { goalId: goal.id, after, limit: 20 }, options);
@@ -126,7 +77,7 @@ export function GoalDetailActions({
         return t`Updated`;
     }
   }
-  const uncertain = goal.waiting.find((item) => item.kind === "uncertain");
+  const uncertain = goal.waiting.filter((item) => item.kind === "uncertain");
   const result = goal.latestResult;
   function togglePreview() {
     if (preview !== null) return setPreview(null);
@@ -146,33 +97,6 @@ export function GoalDetailActions({
         }
       };
     }, t`Could not open the attachment`);
-  }
-  function checkDelivery(actionId: string) {
-    return act(async (options) => {
-      const reply = await rpc(
-        "goals/review",
-        {
-          goalId: goal.id,
-          commandId: newClientId(),
-          expectedRevision: goal.revision,
-          actionId,
-          resolution: "query",
-        },
-        options,
-      );
-      return () => {
-        Alert.alert(
-          reply.delivery === "confirmed"
-            ? t`Delivery confirmed`
-            : reply.delivery === "accepted"
-              ? t`Accepted for delivery`
-              : reply.delivery === "failed"
-                ? t`Delivery failed`
-                : t`Delivery not confirmed`,
-        );
-        refresh();
-      };
-    }, t`Could not check delivery`);
   }
   const wait = goal.waiting.find((item) => item.kind === "approval");
   return (
@@ -222,7 +146,6 @@ export function GoalDetailActions({
             goalId: goal.id,
             preview,
             togglePreview,
-            review: uncertain ? () => checkDelivery(uncertain.actionId) : undefined,
             openHistory: () => (history ? setHistory(null) : loadHistory()),
             markRead: ({ goalId, version }) =>
               void act(async (options) => {
@@ -237,6 +160,19 @@ export function GoalDetailActions({
           }}
         />
       )}
+      {result &&
+        goal.delivery === "uncertain" &&
+        goal.allowedCommands.includes("review") &&
+        uncertain.map((item, index) => (
+          <DeliveryCheck
+            key={JSON.stringify([space, goal.id, goal.revision, result.version, item.actionId])}
+            goal={goal}
+            space={space}
+            refresh={refresh}
+            actionId={item.actionId}
+            recipientNumber={item.recipientNumber ?? (uncertain.length > 1 ? index + 1 : undefined)}
+          />
+        ))}
       {history && (
         <SettingsGroup label={t`History`}>
           {history.items.length === 0 && <SettingsRow title={t`No history yet`} />}
@@ -257,5 +193,121 @@ export function GoalDetailActions({
         </SettingsGroup>
       )}
     </>
+  );
+}
+
+function useGoalAction(space: string, refresh: () => void, scope: GoalView | string) {
+  const { t } = useLingui();
+  const [busy, setBusy] = useState(false);
+  const [identity] = useState(() => ({
+    account: currentSessionAccountGeneration(),
+    server: currentApiBase(),
+    selection: currentSpaceSelectionGeneration(),
+  }));
+  const request = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    setBusy(false);
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [scope]);
+
+  async function act(
+    send: (options: {
+      requestContext: Awaited<ReturnType<typeof captureApiRequestContext>>;
+      signal: AbortSignal;
+      skipSpaceAuthRecovery: true;
+    }) => Promise<() => void>,
+    failure = t`Could not confirm the goal change`,
+  ) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    const live = () =>
+      !signal.aborted &&
+      currentForeground() &&
+      currentSessionAccountGeneration() === identity.account &&
+      currentApiBase() === identity.server &&
+      selectedSpaceId() === space &&
+      currentSpaceSelectionGeneration() === identity.selection;
+    setBusy(true);
+    try {
+      const requestContext = await captureApiRequestContext(space);
+      if (!live()) return;
+      const accept = await send({ requestContext, signal, skipSpaceAuthRecovery: true });
+      if (live()) accept();
+    } catch {
+      if (live()) {
+        Alert.alert(failure);
+        refresh();
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  return { busy, identity, act };
+}
+
+function DeliveryCheck({
+  goal,
+  space,
+  refresh,
+  actionId,
+  recipientNumber,
+}: {
+  goal: GoalView;
+  space: string;
+  refresh: () => void;
+  actionId: string;
+  recipientNumber: number | undefined;
+}) {
+  const { t } = useLingui();
+  const { act, busy } = useGoalAction(space, refresh, actionId);
+  function checkDelivery() {
+    return act(async (options) => {
+      const reply = await rpc(
+        "goals/review",
+        {
+          goalId: goal.id,
+          commandId: newClientId(),
+          expectedRevision: goal.revision,
+          actionId,
+          resolution: "query",
+        },
+        options,
+      );
+      if (reply.actionId !== actionId || reply.revision !== goal.revision)
+        throw new Error("Unexpected delivery receipt");
+      return () => {
+        const message =
+          reply.delivery === "confirmed"
+            ? t`Delivery confirmed`
+            : reply.delivery === "accepted"
+              ? t`Accepted for delivery`
+              : reply.delivery === "failed"
+                ? t`Delivery failed`
+                : t`Delivery not confirmed`;
+        if (recipientNumber) Alert.alert(t`Recipient ${recipientNumber}`, message);
+        else Alert.alert(message);
+        refresh();
+      };
+    }, t`Could not check delivery`);
+  }
+
+  return (
+    <NativeActionButton
+      label={
+        recipientNumber ? t`Check delivery to recipient ${recipientNumber}` : t`Check delivery`
+      }
+      busy={busy}
+      prominence={recipientNumber ? "quiet" : "primary"}
+      onPress={checkDelivery}
+    />
   );
 }

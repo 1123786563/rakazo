@@ -50,10 +50,6 @@ function isGoalView(view: GoalView | GoalNotFound): view is GoalView {
   return !("code" in view);
 }
 
-function uncertainOf(view: GoalView): UncertainWait | null {
-  return view.waiting.find((wait): wait is UncertainWait => wait.kind === "uncertain") ?? null;
-}
-
 function scopeOf(...parts: string[]): string {
   return parts.join("\u0000");
 }
@@ -78,7 +74,7 @@ export type GoalResultProps = {
   /** Opens the result's controlled reference after checking the viewer's access again. */
   openResult?: (request: GoalResultOpenRequest) => Promise<GoalResultOpened>;
   /** Receives the review intent the host sends to `goals.review`. */
-  onReview?: (intent: GoalReview) => void;
+  onReview?: (intent: GoalReview) => Promise<Delivery> | undefined;
   /** Receives the read intent the host sends to `goals.markRead`. */
   onMarkRead?: (intent: GoalMarkRead) => void;
   /** Fresh command ids; the default works on plain HTTP. */
@@ -109,14 +105,9 @@ export function GoalResult({
   const goal = isGoalView(view) ? view : null;
   const result = goal?.latestResult ?? null;
   const artifactRef = result?.artifactRef ?? null;
-  const uncertain = goal === null ? null : uncertainOf(goal);
   const openFor =
     goal !== null && result !== null && artifactRef !== null
       ? scopeOf(viewer, goal.id, result.version, artifactRef)
-      : null;
-  const reviewFor =
-    goal !== null && uncertain !== null
-      ? scopeOf(viewer, goal.id, goal.revision, uncertain.actionId)
       : null;
   const readFor =
     goal !== null && result !== null ? scopeOf(viewer, goal.id, result.version) : null;
@@ -202,14 +193,8 @@ export function GoalResult({
     );
   };
 
-  const review = () => {
-    if (
-      goal === null ||
-      uncertain === null ||
-      reviewFor === null ||
-      sent.current.review.has(reviewFor) ||
-      !allowedCommands.includes("review")
-    )
+  const review = (uncertain: UncertainWait, reviewFor: string) => {
+    if (goal === null || sent.current.review.has(reviewFor) || !allowedCommands.includes("review"))
       return;
     const intent = intentOf({
       goalId: goal.id,
@@ -221,7 +206,7 @@ export function GoalResult({
     if (intent === null || intent.kind !== "review") return;
     sent.current.review.add(reviewFor);
     setReviewSpent(new Set(sent.current.review));
-    onReview?.(intent);
+    return onReview?.(intent);
   };
 
   const markRead = () => {
@@ -240,9 +225,10 @@ export function GoalResult({
 
   if (goal === null || result === null) return null;
   const status = deliveryStatusLabel(goal.delivery);
-  const canReview =
-    reviewFor !== null && allowedCommands.includes("review") && onReview !== undefined;
-  const reviewDone = reviewFor !== null && reviewSpent.has(reviewFor);
+  const checks =
+    allowedCommands.includes("review") && onReview
+      ? goal.waiting.filter((wait): wait is UncertainWait => wait.kind === "uncertain")
+      : [];
   const readDone = readFor !== null && readSpent.has(readFor);
 
   return (
@@ -271,18 +257,17 @@ export function GoalResult({
             {t`Open`}
           </Button>
         ) : null}
-        {canReview ? (
-          <Button
-            type="button"
-            variant="outline"
-            className={DISABLED_LOOK}
-            disabled={reviewDone}
-            focusableWhenDisabled
-            onClick={review}
-          >
-            {t`Check`}
-          </Button>
-        ) : null}
+        {checks.map((wait, index) => {
+          const key = scopeOf(viewer, goal.id, goal.revision, result.version, wait.actionId);
+          return (
+            <DeliveryCheck
+              key={key}
+              recipient={wait.recipientNumber ?? (checks.length > 1 ? index + 1 : undefined)}
+              disabled={reviewSpent.has(key)}
+              check={() => review(wait, key)}
+            />
+          );
+        })}
         {onMarkRead !== undefined ? (
           <Button
             type="button"
@@ -307,5 +292,52 @@ export function GoalResult({
         <Notice tone="error">{t`Could not open this result. Check your connection and try again.`}</Notice>
       ) : null}
     </section>
+  );
+}
+
+function DeliveryCheck({
+  recipient,
+  disabled,
+  check,
+}: {
+  recipient?: number;
+  disabled: boolean;
+  check: () => Promise<Delivery> | undefined;
+}) {
+  const [status, setStatus] = useState<string | null>(null);
+  async function request() {
+    const pending = check();
+    if (!pending) return;
+    setStatus(t`Checking delivery…`);
+    try {
+      const delivery = await pending;
+      const label = deliveryStatusLabel(delivery);
+      setStatus(
+        !label || delivery === "uncertain"
+          ? t`Delivery still unconfirmed.`
+          : t`Delivery check: ${label}`,
+      );
+    } catch {
+      setStatus(t`Could not check delivery. Reopen the goal to try again.`);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        className={DISABLED_LOOK}
+        disabled={disabled}
+        focusableWhenDisabled
+        onClick={request}
+      >
+        {recipient === undefined ? t`Check` : t`Check recipient ${recipient}`}
+      </Button>
+      {status && (
+        <span role="status" className="text-body-sm text-muted-foreground">
+          {status}
+        </span>
+      )}
+    </div>
   );
 }

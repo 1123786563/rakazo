@@ -1,7 +1,6 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { i18n } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
-import { useLatestGate } from "@rakazo/chat-ui/hooks";
 import type { GoalNotFound, GoalView, ListedBot } from "@rakazo/contracts";
 import type { ClientCommandIntent, ClientScope } from "@rakazo/core";
 import { readGoalPages } from "@rakazo/core";
@@ -22,7 +21,7 @@ import type { GoalControlReply } from "./GoalControls";
 import { GoalControls } from "./GoalControls";
 import { frozenGoalWait, GoalDecision } from "./GoalDecision";
 import { GoalDraft } from "./GoalDraft";
-import { deliveryStatusLabel, GoalResult } from "./GoalResult";
+import { GoalResult } from "./GoalResult";
 
 const goalStatusMessages = {
   idle: msg`Idle`,
@@ -227,16 +226,6 @@ function GoalDetails({
   useLayoutEffect(() => () => request.current?.abort(), [goalId, userId, spaceId]);
 
   const [readFailed, setReadFailed] = useState<string | null>(null);
-  const [check, setCheck] = useState<string | null>(null);
-  const projection = detail.data && "id" in detail.data ? detail.data : null;
-  const checkKey = JSON.stringify([
-    projection?.revision,
-    projection?.latestResult?.version,
-    projection?.waiting.find((wait) => wait.kind === "uncertain")?.actionId,
-    projection?.delivery,
-  ]);
-  const checkGate = useLatestGate(checkKey);
-  useLayoutEffect(() => setCheck(null), [checkKey]);
   const error = detail.error;
   useEffect(() => {
     if (!error) return;
@@ -341,28 +330,21 @@ function GoalDetails({
               throw error;
             }
           }}
-          onReview={({ actionId, commandId, expectedRevision }) => {
-            const current = checkGate.begin();
-            setCheck(t`Checking delivery…`);
-            void createSpaceRpc(spaceId, userId)
-              .goals.review({ goalId, actionId, commandId, expectedRevision, resolution: "query" })
-              .then(
-                ({ delivery }) => {
-                  if (!current()) return;
-                  const status = deliveryStatusLabel(delivery);
-                  setCheck(
-                    !status || delivery === "uncertain"
-                      ? t`Delivery still unconfirmed.`
-                      : t`Delivery check: ${status}`,
-                  );
-                  readBack();
-                },
-                () => {
-                  if (!current()) return;
-                  setCheck(t`Could not check delivery. Reopen the goal to try again.`);
-                  readBack();
-                },
-              );
+          onReview={async ({ actionId, commandId, expectedRevision }) => {
+            try {
+              const reply = await createSpaceRpc(spaceId, userId).goals.review({
+                goalId,
+                actionId,
+                commandId,
+                expectedRevision,
+                resolution: "query",
+              });
+              if (reply.actionId !== actionId || reply.revision !== expectedRevision)
+                throw new Error("Unexpected delivery receipt");
+              return reply.delivery;
+            } finally {
+              readBack();
+            }
           }}
           onMarkRead={({ goalId, resultVersion, commandId }) => {
             void createSpaceRpc(spaceId, userId)
@@ -373,7 +355,6 @@ function GoalDetails({
               });
           }}
         />
-        {check && <p role="status">{check}</p>}
         {readFailed && readFailed === goal.latestResult?.version ? (
           <p role="alert">{t`Could not mark as read. Reopen the goal to try again.`}</p>
         ) : null}

@@ -129,17 +129,24 @@ export async function readGoalActivity(
         r.deliveryKey === deliveryKey(goalId, version, r.recipientKey, "external") &&
         r.payloadHash === deliveryPayloadHash(r.bodyRef, version),
     );
+    // Number the full current audience so resolving one recipient never renumbers another.
+    for (const [index, delivery] of external.entries()) {
+      if (delivery.state !== "uncertain" || !delivery.actionId) continue;
+      activity.waiting ??= [];
+      activity.waiting.push({
+        kind: "uncertain",
+        actionId: delivery.actionId,
+        ...(external.length > 1 && { recipientNumber: index + 1 }),
+        lastEvidence: null,
+      });
+    }
     const row =
       external.find((r) => r.state === "uncertain") ??
-      external.find((r) => r.state !== "confirmed") ??
+      external.find((r) => r.state === "failed") ??
+      external.find((r) => r.state !== "confirmed" && r.state !== "accepted") ??
+      external.find((r) => r.state === "accepted") ??
       external[0] ??
       inbox;
-    if (row?.state === "uncertain" && row.actionId) {
-      activity.waiting = [
-        ...(activity.waiting ?? []),
-        { kind: "uncertain", actionId: row.actionId, lastEvidence: null },
-      ];
-    }
     switch (row?.state) {
       case "confirmed":
       case "accepted":

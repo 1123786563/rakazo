@@ -312,7 +312,16 @@ describe("declaring the goals RPC operations", () => {
         title: "报价比较",
         lastProgress: { summary: "已收集三份报价", at: "2026-12-24T10:00:00.000Z" },
         upcoming: { at: "2026-12-25T09:00", timezone: "Asia/Shanghai" },
-        waiting: [],
+        waiting: [
+          {
+            kind: "uncertain",
+            actionId: "a1",
+            recipientNumber: 1,
+            lastEvidence: null,
+            address: "private",
+          },
+          { kind: "uncertain", actionId: "a3", recipientNumber: 3, lastEvidence: null },
+        ],
         latestResult: { version: "2", title: "对比表", artifactId: "artifact-1" },
         delivery: "silent",
         deliveryReceipt: null,
@@ -323,6 +332,10 @@ describe("declaring the goals RPC operations", () => {
     );
     if ("code" in view) throw new Error("expected a visible goal");
 
+    expect(view.waiting).toEqual([
+      { kind: "uncertain", actionId: "a1", recipientNumber: 1, lastEvidence: null },
+      { kind: "uncertain", actionId: "a3", recipientNumber: 3, lastEvidence: null },
+    ]);
     expect(goalWire.get.output.parse(view)).toEqual(view);
     expect(goalWire.create.output.parse(view)).toEqual(view);
     expect(goalWire.revise.output.parse(view)).toEqual(view);
