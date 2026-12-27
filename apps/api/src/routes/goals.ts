@@ -5,6 +5,7 @@ import type { GoalSession } from "@rakazo/db";
 import { publishGoalChangeIn, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
+import { createGoalAnswer } from "../goals/answer.js";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
@@ -92,8 +93,17 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
     if (!allowed(spaceId))
       throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
   }
+  const submitAnswer = deps.goalTrial?.answer;
+  const answer = submitAnswer && createGoalAnswer({ submit: submitAnswer });
   return {
     goals: {
+      answer: authed.goals.answer.handler(({ context: { actor }, input }) => {
+        if (!answer) throw new ClientError("NOT_FOUND", "Goal answers are not available.");
+        if (deps.goalTrial?.spaceId !== actor.spaceId) {
+          throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
+        }
+        return answer(actor, input);
+      }),
       create: authed.goals.create.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
         const goal = await createGoalHandler(

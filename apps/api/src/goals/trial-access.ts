@@ -1,12 +1,14 @@
 import type { GoalReplayReader } from "@rakazo/adapters/goal-replay";
 import type { GoalCapability } from "@rakazo/core";
 import { canStartGoal } from "@rakazo/core";
+import type { GoalAnswerSubmit } from "./answer.js";
 import type { TrialActivation } from "./create.js";
 
 type RuntimeInputs = Parameters<typeof import("@rakazo/adapters").createRunRuntime>[2];
 type GoalRuntimeOptions = NonNullable<RuntimeInputs["goalRecoveryOptions"]>;
 
 export interface GoalTrial extends TrialReports {
+  readonly answer?: GoalAnswerSubmit;
   readonly replay?: GoalReplayReader;
   readonly readOnlyGoal?: Omit<NonNullable<RuntimeInputs["readOnlyGoal"]>, "spaceId">;
   readonly tools?: GoalRuntimeOptions["tools"];
