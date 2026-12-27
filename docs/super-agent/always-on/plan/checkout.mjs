@@ -142,6 +142,8 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
     ([
       "A31",
       "C33",
+      "D33",
+      "E34",
       "E17",
       "E18",
       "X0218",

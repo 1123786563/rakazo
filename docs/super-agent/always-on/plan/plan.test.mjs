@@ -398,3 +398,14 @@ test("D29 takes the approved replay and API host after the timer writer", () => 
     /实现文件没有改动/,
   );
 });
+
+test("C33 uses the private host fixture without changing the takeover contract", () => {
+  const base = loadPlan();
+  const published = extend(base, onDisk(base));
+  const card = livePlan(published).map.get("C33");
+  const test = "packages/adapters/src/goals/takeover.postgres.test.ts";
+  assert.deepEqual(card.files, [test]);
+  assert.equal(card.command, "pnpm test:integration --spec=" + test);
+  assert.deepEqual(JSON.parse(card.text), { ...JSON.parse(published.map.get("C33").text), test });
+  assert.deepEqual(card.deps, ["C30", "C32", "C22", "D32", "X0222"]);
+});

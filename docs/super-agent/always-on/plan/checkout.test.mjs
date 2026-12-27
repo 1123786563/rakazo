@@ -24,6 +24,8 @@ test("released host work uses integrated wiring and still requires reviewed inpu
     "X0230",
     "C28",
     "C33",
+    "D33",
+    "E34",
     "A31",
     "E17",
     "E18",
@@ -49,6 +51,8 @@ test("released host work uses integrated wiring and still requires reviewed inpu
       [
         "A31",
         "C33",
+        "D33",
+        "E34",
         "E17",
         "E18",
         "X0218",
