@@ -146,6 +146,9 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       ),
       create: authed.goals.create.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
+        if (!deps.goalTrial?.activation) {
+          throw new ClientError("FORBIDDEN", "Use a draft permit to create a goal.");
+        }
         const goal = await createGoalHandler(
           { userId: actor.userId, spaceId: actor.spaceId },
           input,

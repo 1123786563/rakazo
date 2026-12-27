@@ -44,6 +44,18 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
       data: { spaceId, userId, memberBotId: botId, memberUserId: userId },
     });
     threadId = thread.id;
+    const admin = createDb(process.env.DATABASE_MIGRATION_URL!);
+    try {
+      await admin.prisma.$executeRaw`
+        INSERT INTO goal_draft_permits VALUES (
+          ${spaceId}, ${memberId}, ${threadId}, ${botId}, ARRAY[]::text[],
+          'USD', 0, clock_timestamp() + interval '1 hour', 1, NULL
+        )
+      `;
+    } finally {
+      await admin.prisma.$disconnect();
+      await admin.pool.end();
+    }
   });
 
   afterAll(async () => {
@@ -95,13 +107,19 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     instruction: "Track the studio costs",
     sourceSelections: [],
     policySelection: { mode: "read" as const },
-    budgetSelection: { capMicros: "10", currency: "USD" },
+    budgetSelection: { capMicros: "0", currency: "USD" },
     schedule: { zone: "UTC", at: "09:00" },
   });
 
+  async function createDraft(goals: ReturnType<typeof client>["goals"], draft = createInput()) {
+    const permit = await goals.draftPermit({ botId, threadId });
+    if (!permit) throw new Error("Expected the fixture draft permit");
+    return goals.createPermittedDraft({ draft, draftPermitVersion: permit.version });
+  }
+
   it("refuses an approval without a compatible runtime even in the trial Space", async () => {
     const goals = client(writer, trial).goals;
-    const goal = await goals.create(createInput());
+    const goal = await createDraft(goals);
     expect(goal.allowedCommands).not.toContain("answer");
     await expect(
       goals.answer({
@@ -125,10 +143,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     const request = { draft, draftPermitVersion: "1" };
     try {
       await admin.prisma.$executeRaw`
-        INSERT INTO goal_draft_permits VALUES (
-          ${spaceId}, ${memberId}, ${threadId}, ${botId}, ARRAY[]::text[],
-          'USD', 0, clock_timestamp() + interval '1 hour', 2, NULL
-        )
+        UPDATE goal_draft_permits SET version = 2
+        WHERE space_id = ${spaceId} AND thread_id = ${threadId}
       `;
       expect((await client(reader).goals.list({ limit: 10 })).canCreateDraft).toBe(false);
       expect((await owner.list({ limit: 10 })).canCreateDraft).toBe(true);
@@ -156,6 +172,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
       await expect(activating.createPermittedDraft(confirmed)).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
+      await expect(owner.create(draft)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(activating.create(draft)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        await asSystem(reader.prisma).goal.count({
+          where: { spaceId, creationKey: draft.commandId },
+        }),
+      ).toBe(0);
       const goal = await owner.createPermittedDraft(confirmed);
       expect(goal.phase).toBe("idle");
       expect(await client(reader, trial).goals.createPermittedDraft(confirmed)).toEqual(goal);
@@ -167,7 +190,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
 
   it("reads only the active budget on another client even for a matching control revision", async () => {
     const owner = client(reader, trial);
-    const { id: goalId, revision } = await client(writer, trial).goals.create(createInput());
+    const { id: goalId, revision } = await createDraft(client(writer, trial).goals);
     const db = asSystem(writer.prisma);
     const startsAt = new Date(0);
     await db.goalBudgetWindow.createMany({
@@ -258,7 +281,10 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     expect(Object.keys(appContract.goals)).toEqual(
       expect.arrayContaining(["command", "create", "get", "history", "list", "revise"]),
     );
-    const [a, b] = await Promise.all([web.goals.create(input), desktop.goals.create(input)]);
+    const [a, b] = await Promise.all([
+      createDraft(web.goals, input),
+      createDraft(desktop.goals, input),
+    ]);
     expect(b).toEqual(a);
     expect(a).toMatchObject({ revision: "1", phase: "idle" });
     expect(JSON.stringify(a)).not.toContain(input.instruction);
@@ -301,7 +327,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
 
   it("reads the new revision with its authorized sealed title across connections", async () => {
     const input = createInput();
-    const { id: goalId } = await client(writer, trial).goals.create(input);
+    const { id: goalId } = await createDraft(client(writer, trial).goals, input);
     const scope = { userId, spaceId };
     const title = "Approved display title";
     const system = asSystem(reader.prisma);
@@ -338,7 +364,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
   });
 
   it("keeps existing reads, safe stop and chat available when new work closes", async () => {
-    const { id: goalId } = await client(writer, trial).goals.create(createInput());
+    const { id: goalId } = await createDraft(client(writer, trial).goals);
     const off = client(reader);
     const blocked = createInput();
     await expect(
@@ -380,7 +406,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
   });
 
   it("checks the session and membership even on a known revision", async () => {
-    const { id: goalId } = await client(writer, trial).goals.create(createInput());
+    const { id: goalId } = await createDraft(client(writer, trial).goals);
     await expect(client(reader, trial, null).goals.get({ goalId })).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
@@ -398,7 +424,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
   });
   async function replaySource(cursorVersion: bigint, replayUntil: Date | null) {
     const db = asSystem(writer.prisma);
-    const { id: goalId } = await client(writer, trial).goals.create(createInput());
+    const { id: goalId } = await createDraft(client(writer, trial).goals);
     const { id: bindingRef } = await db.connection.create({
       data: {
         spaceId,
