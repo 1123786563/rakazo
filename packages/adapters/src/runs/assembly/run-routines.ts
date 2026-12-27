@@ -24,12 +24,14 @@ import {
   isPrivateBot,
   isUniqueViolation,
   receiveIn,
+  runAsSystem,
   runAsSystemInTransaction,
   SpaceDeletionInProgressError,
   spaceTakesWork,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   TransactionConflictError,
 } from "@rakazo/db";
+import { prepareQuoteSnapshotKeys, storeQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
 import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { protectedComputerLifecycleRefusal } from "../../providers/computer/desktop/desktop-command-guard.js";
@@ -46,6 +48,7 @@ import {
   parseRoutineWatch,
   tickRoutineWatch,
 } from "../../routines/routine-watch.js";
+import type { RoutineQuoteEvidence } from "../../routines/routine-watch-reading.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { enqueueCurrentRoutineWake } from "../wakeups/routine-wakeup.js";
@@ -181,6 +184,10 @@ async function receiveRoutineOccurrenceIn(
   routine: { id: string; spaceId: string; userId: string; memberUserId: string | null },
   scheduledAt: Date,
   source: RoutineGoalBinding,
+  prepared?: {
+    evidence: RoutineQuoteEvidence;
+    keys: Awaited<ReturnType<typeof prepareQuoteSnapshotKeys>>;
+  },
 ): Promise<ReceiveResult> {
   return runAsSystemInTransaction(tx, "receive a scheduled goal event", async () => {
     // A transferred routine can still point at its former owner's private goal.
@@ -206,13 +213,14 @@ async function receiveRoutineOccurrenceIn(
       Array<
         RoutineGoalBinding & {
           epoch: bigint;
+          bindingRef: string | null;
           enabled: boolean;
           mode: string;
           routineId: string | null;
         }
       >
     >`
-      SELECT "goalId", "sourceId", "epoch", "enabled", "mode", "routineId" FROM "goal_sources"
+      SELECT "goalId", "sourceId", "epoch", "bindingRef", "enabled", "mode", "routineId" FROM "goal_sources"
       WHERE "goalId" = ${source.goalId} AND "sourceId" = ${source.sourceId} FOR UPDATE
     `;
     // The source row is read again under its lock by the binding read before the goal lock: one
@@ -228,7 +236,26 @@ async function receiveRoutineOccurrenceIn(
     const { goalId, sourceId } = locked;
     const epoch = locked.epoch.toString();
     const eventKey = routineTimerNonce(routine.id, scheduledAt.toISOString());
-    return receiveIn(
+    const evidence = prepared?.evidence;
+    if (
+      evidence &&
+      (evidence.goalId !== goalId ||
+        evidence.sourceId !== sourceId ||
+        evidence.epoch !== locked.epoch ||
+        evidence.bindingRef !== locked.bindingRef ||
+        evidence.routineId !== routine.id ||
+        evidence.scheduledFor !== scheduledAt.toISOString() ||
+        evidence.spaceId !== routine.spaceId ||
+        evidence.userId !== routine.userId)
+    )
+      throw new TransactionConflictError("The observed quote binding changed");
+    const digest = createHash("sha256").update(eventKey, "utf8");
+    if (evidence) {
+      const { quoteMicros, currency, quoteVersion } = evidence.quote;
+      digest.update(JSON.stringify([quoteMicros, currency, quoteVersion]));
+    }
+    const payloadHash = digest.digest("hex");
+    const receipt = await receiveIn(
       tx,
       { goalId, sourceId, epoch },
       {
@@ -239,10 +266,30 @@ async function receiveRoutineOccurrenceIn(
         kind: "scheduled",
         receivedAt: new Date().toISOString(),
         payloadRef: null,
-        payloadHash: createHash("sha256").update(eventKey, "utf8").digest("hex"),
+        payloadHash,
         stream: { mode: "append" },
       },
     );
+    if (prepared && receipt.code === "accepted") {
+      const { bindingRef, epoch, quote } = prepared.evidence;
+      await storeQuoteSnapshotIn(
+        prepared.keys,
+        tx,
+        {
+          goalId,
+          sourceId,
+          bindingRef,
+          epoch,
+          seq: receipt.seq,
+          eventKey,
+          spaceId: routine.spaceId,
+          userId: routine.userId,
+          payloadHash,
+        },
+        quote,
+      );
+    }
+    return receipt;
   });
 }
 
@@ -348,6 +395,18 @@ export async function wakeRoutine(
           scheduledAt,
         );
   if (watchTick && !watchTick.run) return;
+  const evidence =
+    watchTick?.run && watchTick.quoteEvidence
+      ? structuredClone(watchTick.quoteEvidence)
+      : undefined;
+  if (evidence && (evidence.spaceId !== routine.spaceId || evidence.userId !== routine.userId))
+    throw new IsolationError();
+  const prepared = evidence && {
+    evidence,
+    keys: await runAsSystem("prepare authorized routine quote keys", () =>
+      prepareQuoteSnapshotKeys(deps.prisma, routine.spaceId, "write"),
+    ),
+  };
   // A schedule with no valid parseable cron among its crons (e.g. a
   // legacy row accepted before cron validation was added) fires the
   // already-due run once, then nextRunAt stays null and the routine
@@ -403,10 +462,11 @@ export async function wakeRoutine(
       binding.goalId === originalBinding?.goalId &&
       binding.sourceId === originalBinding.sourceId
     ) {
-      const receipt = await receiveRoutineOccurrenceIn(tx, routine, scheduledAt, binding);
+      const receipt = await receiveRoutineOccurrenceIn(tx, routine, scheduledAt, binding, prepared);
       if (nextRunAt) await enqueueCurrentRoutineWake(tx, deps.jobs, routine.id, nextRunAt);
       return { goal: true as const, receipt };
     }
+    if (prepared) throw new TransactionConflictError("The observed quote lost its goal binding");
     // The claim locks the row, so the prompt and the model are the versions
     // committed when it fired; a prompt edit that lands while the tick gathers
     // its context must not pair with the newer model. Resolve skills only during

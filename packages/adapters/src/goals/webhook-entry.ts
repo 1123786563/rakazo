@@ -8,13 +8,13 @@ import { inboundDeliveryClientNonce } from "../webhooks/inbound-delivery.js";
 import { normalize } from "./envelope.js";
 import { createPageIngest } from "./ingest.js";
 
-interface QuoteSubscription {
+export interface QuoteSubscription {
   readonly protocol: "synthetic-quote-v1";
   readonly currency: string;
   readonly minorDigits: number;
 }
 
-function parseQuoteSnapshot(body: string, subscription: QuoteSubscription) {
+export function parseQuoteSnapshot(body: string, subscription: QuoteSubscription) {
   let value: unknown;
   try {
     value = JSON.parse(body);

@@ -68,6 +68,56 @@ describe("computer-free HTTP watches", () => {
     expect(new Headers(init?.headers).has("cookie")).toBe(false);
   });
 
+  it("carries only authorized quote evidence from the changed HTTP response", async () => {
+    const body = (version: string, amountMinor: string) =>
+      JSON.stringify({ protocol: "synthetic-quote-v1", currency: "USD", version, amountMinor });
+    const { deps, routine, fetch } = setup(body("1", "2450"));
+    const authorize = vi.fn(() => ({
+      protocol: "synthetic-quote-v1" as const,
+      currency: "USD",
+      minorDigits: 2,
+      goalId: "goal-1",
+      sourceId: "source-1",
+      bindingRef: "connection-1",
+      epoch: 2n,
+      quoteVersion: "2",
+    }));
+    const trusted = { ...deps, quoteSubscriptionFor: authorize };
+    const baseline = await checkRoutineWatch(trusted, routine, now, now);
+    expect(baseline.quoteEvidence).toBeUndefined();
+    const next = { ...routine, watchState: baseline.state };
+    expect((await checkRoutineWatch(trusted, next, now, now)).quoteEvidence).toBeUndefined();
+    fetch.mockImplementation(async () => new Response(body("2", "2600")));
+    const changed = await checkRoutineWatch(trusted, next, now, now);
+    expect(changed.quoteEvidence).toEqual({
+      routineId: routine.id,
+      spaceId: routine.spaceId,
+      userId: routine.userId,
+      scheduledFor: now.toISOString(),
+      goalId: "goal-1",
+      sourceId: "source-1",
+      bindingRef: "connection-1",
+      epoch: 2n,
+      quote: { quoteMicros: "26000000", currency: "USD", quoteVersion: "2" },
+    });
+    expect(authorize).toHaveBeenLastCalledWith({
+      routineId: routine.id,
+      spaceId: routine.spaceId,
+      userId: routine.userId,
+      botId: routine.botId,
+      url: "https://example.com/status",
+    });
+    expect(JSON.stringify(changed.state)).not.toContain("2600");
+    expect(fetch).toHaveBeenCalledTimes(3);
+    const untrusted = await checkRoutineWatch(deps, next, now, now);
+    expect(untrusted.changed).toBe(true);
+    expect(untrusted.quoteEvidence).toBeUndefined();
+    fetch.mockImplementation(async () => new Response(body("3", "2600")));
+    await expect(checkRoutineWatch(trusted, next, now, now)).rejects.toThrow(
+      "The HTTPS quote version was not authorized.",
+    );
+  });
+
   it("ignores JSON key order and tracks only the configured fields", async () => {
     const { deps, routine, fetch } = setup('{"id":"a","updatedAt":1,"noise":1}');
     const baseline = await checkRoutineWatch(deps, routine, now);

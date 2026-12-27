@@ -31,15 +31,16 @@ import type {
 } from "../../cloud-agents/cloud-agent-factory.js";
 import type { BrowserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import type { UserDeviceGateway } from "../../computers/host/user-device-protocol.js";
+import type { GoalModelTrial, GoalOfflineHost } from "../../goals/model-trial-input.js";
 import type { ApprovedGoalTool, ClaimedToolAdapter } from "../../goals/tool-execution.js";
 import type { GoalGroupApproval } from "../../goals/tool-proposal.js";
-import type { GoalModelTrial, GoalOfflineHost } from "../../goals/model-trial-input.js";
 import type { McpEventClient } from "../../mcp/events/event-client.js";
 import type { RemoteTransportDependencies } from "../../mcp/remote-mcp.js";
 import type { MeetingCalendarService } from "../../meetings/calendar/calendar-service.js";
 import type { MemoryProviderResolver } from "../../memory/memory-provider-factory.js";
 import type { MessagingDelivery } from "../../messaging/messaging-delivery.js";
 import type { PhoneCallService } from "../../phone-calls/phone-call-service.js";
+import type { RoutineWatchDeps } from "../../routines/routine-watch.js";
 import type { CodexLiveCatalog } from "../../runtime/pi/models/pi-codex-catalog.js";
 import type { TicketChangeNotifier } from "../../tasks/ticket-changes.js";
 import type { GoalToolScope } from "../tools/run-tools.js";
@@ -50,6 +51,7 @@ export type GoalToolBinding = { scope: GoalToolScope } & (
 );
 
 export interface ExecutorDeps {
+  quoteSubscriptionFor?: RoutineWatchDeps["quoteSubscriptionFor"];
   readOnlyGoal?: import("../assembly/run-assembly.js").ReadOnlyGoalRuntime;
   /** Resolve live, server-held policy for one attempted call. An unconfigured goal cannot run tools. */
   resolveGoalTool?: (attempt: {

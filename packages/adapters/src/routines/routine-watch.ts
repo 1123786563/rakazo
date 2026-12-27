@@ -10,17 +10,7 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import { routineJobKey, routineWakeupJob } from "@rakazo/adapter-kit";
-import type {
-  RoutineWatch,
-  RoutineWatchState,
-  StoredRoutineWatchState,
-  WatchBinding,
-} from "@rakazo/contracts";
-import {
-  ROUTINE_WATCH_MIN_MINUTES,
-  RoutineWatchSchema,
-  RoutineWatchStateSchema,
-} from "@rakazo/contracts";
+import type { RoutineWatch, StoredRoutineWatchState, WatchBinding } from "@rakazo/contracts";
 import type { ActionApprovalRule } from "@rakazo/core";
 import {
   connectorKindFromToolName,
@@ -88,9 +78,18 @@ import {
   RoutineWatchRetry,
   RoutineWatchToolFailure,
 } from "./routine-watch-errors.js";
-import type { Reading } from "./routine-watch-reading.js";
+import type {
+  QuoteWatchAuthorization,
+  Reading,
+  RoutineQuoteEvidence,
+} from "./routine-watch-reading.js";
 import {
+  authorizedQuoteEvidence,
+  describeRoutineWatch,
   MAX_TRACKED_ENTRIES,
+  nextRoutineWatchAt,
+  parseRoutineWatch,
+  parseRoutineWatchState,
   readItems,
   sha256,
   stableStringify,
@@ -125,6 +124,16 @@ const MAX_CHECK_OUTPUT_MIB = 16;
 const PROVISION_TIMEOUT_MS = 5 * 60_000;
 /** A busy or still-booting computer is tried again this soon, not counted as a failure. */
 const RETRY_AFTER_MS = 60_000;
+
+export {
+  describeRoutineWatch,
+  firstWatchCheck,
+  nextRoutineWatchAt,
+  parseRoutineWatch,
+  parseRoutineWatchState,
+  watchWithInterval,
+} from "./routine-watch-reading.js";
+
 const MAX_DETAIL = 1_500;
 
 export type RoutineWatchDeps = {
@@ -144,6 +153,14 @@ export type RoutineWatchDeps = {
   paymentWallet?: PaymentWalletProvider | null;
   /** HTTP transport and DNS boundary; destination checks and limits always stay enabled. */
   http?: Pick<SafeWebFetchOptions, "fetch" | "resolveHostname">;
+  /** Server-owned authorization for the exact HTTP watch. Absent by default. */
+  quoteSubscriptionFor?: (target: {
+    routineId: string;
+    spaceId: string;
+    userId: string;
+    botId: string;
+    url: string;
+  }) => QuoteWatchAuthorization | undefined;
 };
 
 export type RoutineWatchTarget = {
@@ -165,56 +182,9 @@ export type RoutineWatchOutcome = {
   /** True when the routine should run now. */
   changed: boolean;
   batch?: RoutineMcpEventBatch;
+  quoteEvidence?: RoutineQuoteEvidence;
   delayMs?: number;
 };
-
-export function parseRoutineWatch(value: unknown): RoutineWatch | null {
-  if (value == null) return null;
-  const parsed = RoutineWatchSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function parseRoutineWatchState(value: unknown): RoutineWatchState | null {
-  if (value == null) return null;
-  const parsed = RoutineWatchStateSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-/** A new or re-armed watch takes its first reading a moment from now. */
-export function firstWatchCheck(): Date {
-  return new Date(Date.now() + 2_000);
-}
-
-/** A watch with a new check interval, held to the same bounds as the routine's settings. */
-export function watchWithInterval(
-  watch: RoutineWatch | null,
-  everyMinutes: unknown,
-): { watch: RoutineWatch } | { error: string } {
-  if (!watch) return { error: "everyMinutes is only for a routine that watches for changes." };
-  const parsed = RoutineWatchSchema.safeParse({ ...watch, everyMinutes });
-  if (!parsed.success) {
-    return {
-      error: `everyMinutes must be a whole number from ${ROUTINE_WATCH_MIN_MINUTES} to 1440.`,
-    };
-  }
-  return { watch: parsed.data };
-}
-
-export function nextRoutineWatchAt(watch: Pick<RoutineWatch, "everyMinutes">, from: Date): Date {
-  return new Date(from.getTime() + watch.everyMinutes * 60_000);
-}
-
-/** What a watch looks at, in a few words, for messages and the routine list. */
-export function describeRoutineWatch(watch: RoutineWatch): string {
-  if (watch.kind === "mcp") return "MCP event";
-  if (watch.kind === "files") return (watch.paths ?? []).join(", ");
-  if (watch.kind === "command") return `\`${watch.command ?? ""}\``;
-  // A status URL can contain an access token, so do not copy it into messages.
-  if (watch.kind === "http") return "HTTPS endpoint";
-  if (watch.kind === "restock")
-    return watch.variant ? `product restock (${watch.variant})` : "product restock";
-  return watch.tool ?? "";
-}
 
 type ComputerCheck = {
   watchProfile?: ReturnType<typeof computerWatchProfile>;
@@ -243,9 +213,19 @@ export async function checkRoutineWatch(
     );
   const binding = watch.kind === "tool" ? watchBinding(routine) : {};
   const baseline = withWatchBinding(routine.watchState, binding);
+  const configured =
+    watch.kind === "http" &&
+    deps.quoteSubscriptionFor?.({
+      routineId: routine.id,
+      spaceId: routine.spaceId,
+      userId: routine.userId,
+      botId: routine.botId,
+      url: watch.url!,
+    });
+  const subscription = configured ? { ...configured } : undefined;
   const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
-      ? readHttp(deps, watch, routine.id)
+      ? readHttp(deps, watch, routine.id, subscription)
       : watch.kind === "tool"
         ? readTool(deps, routine, watch, now, scheduledAt)
         : readComputer(deps, routine, watch, scheduledAt, attempt),
@@ -253,7 +233,14 @@ export async function checkRoutineWatch(
   if (!outcome.changed) await reading.onQuiet?.();
   if (reading.routeKey) outcome.state.routeKey = reading.routeKey;
   if (reading.installId) outcome.state.installId = reading.installId;
-  return outcome;
+  const quoteEvidence = authorizedQuoteEvidence(
+    outcome.changed,
+    reading,
+    subscription,
+    routine,
+    scheduledAt,
+  );
+  return quoteEvidence ? { ...outcome, quoteEvidence } : outcome;
 }
 
 /** The watch's condition; one that cannot be read pauses the routine rather than being skipped. */
@@ -718,7 +705,13 @@ type TickRoutine = RoutineWatchTarget & {
 
 export type RoutineWatchTick =
   | { run: false }
-  | { run: true; state: StoredRoutineWatchState; nextRunAt: Date; note: string };
+  | {
+      run: true;
+      state: StoredRoutineWatchState;
+      nextRunAt: Date;
+      note: string;
+      quoteEvidence?: RoutineQuoteEvidence;
+    };
 
 /**
  * The owner's part of a routine run's task prompt, as saved when it fired: the routine's
@@ -875,6 +868,7 @@ export async function tickRoutineWatch(
       run: true,
       state: outcome.state,
       nextRunAt,
+      ...(outcome.quoteEvidence ? { quoteEvidence: outcome.quoteEvidence } : {}),
       note: outcome.batch
         ? routineMcpEventNote(outcome.batch)
         : watch.kind === "restock"
