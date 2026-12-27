@@ -444,6 +444,11 @@ describe("invalidation while a confirmation is open", () => {
     ["messageId", () => activeWaitOf({ wait: { messageId: "message-2" } })],
     ["approvalVersion", () => activeWaitOf({ wait: { approvalVersion: "3" } })],
     ["previewDigest", () => activeWaitOf({ wait: { previewDigest: "digest-2" } })],
+    ["preview", () => activeWaitOf({ wait: { preview: "Another amount" } })],
+    [
+      "expiresAt",
+      () => activeWaitOf({ wait: { expiresAt: new Date(EXPIRES_MS + 60_000).toISOString() } }),
+    ],
     ["goalId", () => activeWaitOf({ goal: { id: OTHER_GOAL_ID } })],
   ];
 

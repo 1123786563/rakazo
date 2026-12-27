@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { GoalView, RpcOutput } from "@rakazo/contracts";
+import type { GoalAnswer, GoalView, RpcOutput } from "@rakazo/contracts";
 import { newClientId } from "@rakazo/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -14,7 +14,7 @@ import {
 } from "../api/api";
 import { currentSessionAccountGeneration } from "../api/session";
 import { currentForeground } from "../platform/app-foreground";
-import { GoalDecision, isExpired } from "./GoalDecision";
+import { approvalKey, GoalDecision, isExpired } from "./GoalDecision";
 import { GoalResult } from "./GoalResult";
 
 type History = RpcOutput<"goals/history">;
@@ -99,9 +99,18 @@ export function GoalDetailActions({
     }, t`Could not open the attachment`);
   }
   const wait = goal.waiting.find((item) => item.kind === "approval");
+  const approval =
+    wait && goal.allowedCommands.includes("answer") && !isExpired(wait, Date.now())
+      ? approvalKey(goal.id, wait)
+      : null;
+  // Confirm again on retry, but keep the id of each choice while the same card is visible.
+  const commands = useRef<Partial<Record<GoalAnswer["decision"], string>>>({});
+  useLayoutEffect(() => {
+    commands.current = {};
+  }, [approval, space]);
   return (
     <>
-      {wait && goal.allowedCommands.includes("answer") && !isExpired(wait, Date.now()) && (
+      {wait && approval !== null && (
         <SettingsGroup>
           <SettingsRow
             title={t`Review approval`}
@@ -111,6 +120,7 @@ export function GoalDetailActions({
           {confirming === goal && (
             <GoalDecision
               activeWait={{ account: identity.account, goal, wait }}
+              commandIdFor={(decision) => (commands.current[decision] ??= newClientId())}
               nativeConfirmation={{
                 confirm: ({ title, preview }) =>
                   new Promise((resolve) =>

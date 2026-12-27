@@ -602,6 +602,66 @@ it("sends only the explicit answer to the approval the detail authorized", async
   expect(rows()).not.toContain("Review approval");
 });
 
+it("requires fresh confirmation but reuses the command only for the same foreground approval and choice", async () => {
+  const id = "52ddb468-9c0b-4f19-9d52-f3934577a61f";
+  let wait = { ...approval, expiresAt: "2099-01-01T00:00:00Z" };
+  activity.alert.mockReset();
+  activity.rpc.mockReset().mockImplementation(async (procedure) => {
+    if (procedure === "goals/get")
+      return goal(id, "A quote", "waiting_input", {
+        waiting: [{ ...wait }],
+        allowedCommands: ["answer"],
+      });
+    throw new Error("Connection lost");
+  });
+  const render = () =>
+    root.render(<AuthorizedGoalSheet goalId={id} spaceId="s1" close={vi.fn()} />);
+  const attempts = () =>
+    activity.rpc.mock.calls.filter(([procedure]) => procedure === "goals/answer");
+  async function decide(choice: "approve" | "deny") {
+    const count = attempts().length;
+    await act(async () => press(rows().indexOf("Review approval")));
+    expect(activity.alert.mock.lastCall?.[1]).toBe(wait.preview);
+    expect(attempts()).toHaveLength(count);
+    await act(async () =>
+      activity.alert.mock.lastCall?.[2][choice === "approve" ? 2 : 1].onPress(),
+    );
+    expect(attempts()).toHaveLength(count + 1);
+    const answer = attempts()[count]![1];
+    expect(answer).toMatchObject({
+      decision: choice,
+      commandId: expect.any(String),
+      previewDigest: wait.previewDigest,
+    });
+    return answer.commandId;
+  }
+  try {
+    await act(async () => render());
+    const original = await decide("approve");
+    expect(await decide("approve")).toBe(original);
+    expect(await decide("deny")).not.toBe(original);
+    expect(await decide("approve")).toBe(original);
+    wait = {
+      ...wait,
+      preview: "Approve the revised quote",
+      previewDigest: "changed",
+      approvalVersion: "2",
+    };
+    await act(async () => activity.signals.mock.lastCall?.[0]());
+    const revised = await decide("approve");
+    expect(revised).not.toBe(original);
+    activity.foreground = false;
+    await act(async () => render());
+    expect(rows()).not.toContain("Review approval");
+    activity.foreground = true;
+    await act(async () => render());
+    expect(await decide("approve")).not.toBe(revised);
+  } finally {
+    activity.foreground = true;
+    activity.rpc.mockReset();
+  }
+});
+
 it("marks only a tapped result as read and never offers an unsupported delivery retry", async () => {
   const view = {
     ...delivery,

@@ -33,6 +33,7 @@ export type GoalDecisionOutcome =
 
 export type GoalDecisionProps = {
   nativeConfirmation: NativeConfirmation;
+  commandIdFor?: (decision: GoalAnswer["decision"]) => string;
   /** The latest read; null means the reader no longer sees the goal or has no approval to answer. Pass a new object for every read. */
   activeWait: ActiveWait | null;
   /** Called exactly once for every confirmation. */
@@ -40,7 +41,7 @@ export type GoalDecisionProps = {
 };
 
 /** One value key per distinct approval: part lengths keep fields from running into each other. */
-function approvalKey(goalId: string, wait: ApprovalWait): string {
+export function approvalKey(goalId: string, wait: ApprovalWait): string {
   return [
     goalId,
     wait.actionId,
@@ -48,6 +49,8 @@ function approvalKey(goalId: string, wait: ApprovalWait): string {
     wait.messageId,
     wait.approvalVersion,
     wait.previewDigest,
+    wait.expiresAt,
+    wait.preview,
   ]
     .map((part) => `${part.length}:${part}`)
     .join("");
@@ -92,7 +95,6 @@ export function goalAnswer(
 
 type OpenConfirmation = {
   account: number;
-  commandId: string;
   key: string;
   wait: ApprovalWait;
   settled: boolean;
@@ -109,6 +111,7 @@ type DecisionState = {
 
 export function GoalDecision({
   nativeConfirmation,
+  commandIdFor,
   activeWait,
   onDecision,
 }: GoalDecisionProps): null {
@@ -165,10 +168,8 @@ export function GoalDecision({
     if (state.decided.has(key)) return;
 
     const goalId = activeWait.goal.id;
-    const commandId = newClientId();
     const confirmation: OpenConfirmation = {
       account: activeWait.account,
-      commandId,
       key,
       wait,
       settled: false,
@@ -188,11 +189,16 @@ export function GoalDecision({
         } else if (isExpired(confirmation.wait, Date.now())) {
           settle(confirmation, { kind: "refused", reason: "expired" }, false);
         } else {
-          const answer = goalAnswer(goalId, commandId, confirmation.wait, choice);
+          const answer = goalAnswer(
+            goalId,
+            commandIdFor?.(choice) ?? newClientId(),
+            confirmation.wait,
+            choice,
+          );
           settle(confirmation, { kind: "answered", answer }, true);
         }
       });
-  }, [activeWait, account, foreground]);
+  }, [activeWait, account, foreground, commandIdFor]);
 
   return null;
 }
