@@ -1,30 +1,34 @@
-import { goalJobKey } from "@rakazo/adapter-kit";
 import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalSession } from "@rakazo/db";
 import {
-  commitGoalAnswerRunInput,
-  contentEncryptionOf,
   createGoalDb,
   IsolationError,
   publishGoalChangeIn,
   runAsSystem,
   runAsTenant,
   THREAD_LOCK_TRANSACTION_OPTIONS,
-  withTransactionRetry,
 } from "@rakazo/db";
 import { prepareDeliveryDestinationKeys } from "@rakazo/db/goal-delivery-attempt-binding";
+import { reviewDeliveryIn } from "@rakazo/db/goal-delivery-review";
 import { checkGoalDeliveryIn } from "@rakazo/db/goal-queries";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
-import { bestEffort } from "@rakazo/logging";
 import * as z from "zod";
+import type { GoalAnswerSubmit } from "../goals/answer.js";
+import { createGoalAnswer, createGoalAnswerService } from "../goals/answer.js";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
 import { previewGoalResult } from "../goals/preview.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
 import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import type { RouterContext } from "./context.js";
+
+declare module "../goals/trial-access.js" {
+  interface GoalTrial {
+    readonly answer?: GoalAnswerSubmit;
+  }
+}
 
 function phaseOf(phase: string): GoalView["phase"] {
   switch (phase) {
@@ -96,6 +100,15 @@ function historyCursor(goalId: string, token: string | undefined) {
 export function goalsRoutes({ authed, deps }: RouterContext) {
   const goals = trialControlPort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
+  const submit =
+    deps.goalTrial?.answer ??
+    (deps.goalAttempts &&
+      createGoalAnswerService({
+        prisma: deps.prisma,
+        jobs: deps.jobs,
+        runtime: { goal: deps.goalAttempts },
+      }));
+  const answer = submit && createGoalAnswer({ submit });
   const drafts = createGoalDb(deps.prisma, undefined, "draft-permit").goals;
   const reads = createGoalReads(goalReadPorts(deps.prisma));
   const controls = createGoalControls(
@@ -201,41 +214,12 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
             ).toString("base64url"),
         };
       }),
-      answer: authed.goals.answer.handler(async ({ context: { actor }, input }) => {
-        requireTrial(actor.spaceId);
-        const attempts = deps.goalAttempts;
-        if (!attempts) throw new ClientError("FORBIDDEN", "Goal approvals are unavailable.");
-        const session = { spaceId: actor.spaceId, userId: actor.userId };
-        await contentEncryptionOf(deps.prisma)?.ring.all(actor.spaceId);
-        const { receipt, resume } = await withTransactionRetry(() =>
-          runAsTenant(session, () =>
-            deps.prisma.$transaction(async (tx) => {
-              const result = await commitGoalAnswerRunInput(
-                tx,
-                { ...session, jobs: deps.jobs, goalJobKey },
-                input,
-              );
-              if (result.resume)
-                await publishGoalChangeIn(tx, {
-                  spaceId: session.spaceId,
-                  memberId: result.resume.memberId,
-                });
-              return result;
-            }, THREAD_LOCK_TRANSACTION_OPTIONS),
-          ),
-        );
-        if (resume) {
-          const { runId, batchId, generation, backupKey } = resume;
-          void bestEffort(
-            "resume the answered goal",
-            attempts.startAttempt({ runId, batchId, generation, backupKey }),
-          );
-        }
-        return {
-          runId: receipt.runId,
-          decision: receipt.decision,
-          pendingRevision: receipt.revision,
-        };
+      answer: authed.goals.answer.handler(({ context: { actor }, input }) => {
+        if (!answer || !deps.goalTrial)
+          throw new ClientError("NOT_FOUND", "Goal answers are not available.");
+        if (deps.goalTrial.spaceId !== actor.spaceId)
+          throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
+        return answer(actor, input);
       }),
       command: authed.goals.command.handler(async ({ context: { actor }, input }) => {
         if (input.op !== "stop") requireTrial(actor.spaceId);
@@ -247,6 +231,39 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       ),
       review: authed.goals.review.handler(async ({ context: { actor }, input }) => {
         const session = { spaceId: actor.spaceId, userId: actor.userId };
+        if (input.resolution === "verify") {
+          requireTrial(actor.spaceId);
+          const { goalId, actionId, commandId, expectedRevision, evidenceRef } = input;
+          if (!evidenceRef) throw new ClientError("BAD_REQUEST", "Missing receipt.");
+          try {
+            const result = await runAsTenant(session, () =>
+              deps.prisma.$transaction(
+                (tx) =>
+                  reviewDeliveryIn(tx, session, {
+                    goalId,
+                    actionId,
+                    commandId,
+                    expectedRevision: BigInt(expectedRevision),
+                    resolution: "verify",
+                    evidenceRef,
+                  }),
+                THREAD_LOCK_TRANSACTION_OPTIONS,
+              ),
+            );
+            return {
+              actionId,
+              resolution: input.resolution,
+              revision: result.revision.toString(),
+              delivery: "confirmed" as const,
+            };
+          } catch (error) {
+            if (error instanceof IsolationError)
+              throw new ClientError("NOT_FOUND", "Goal not found.");
+            throw error;
+          }
+        }
+        if (input.evidenceRef !== undefined)
+          throw new ClientError("BAD_REQUEST", "Unexpected evidence for a status query.");
         const keys = await runAsSystem("prepare receipt destination verification", () =>
           prepareDeliveryDestinationKeys(deps.prisma, session.spaceId),
         );
