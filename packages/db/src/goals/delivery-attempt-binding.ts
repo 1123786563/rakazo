@@ -44,14 +44,15 @@ const prepared = new WeakMap<
 
 /** Prepare keys outside the transaction. A missing key never proves a destination. */
 export async function prepareDeliveryDestinationKeys(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   spaceId: string,
+  mode: "read" | "write" = "read",
 ): Promise<DestinationKeys> {
   requireSystem();
   const ring = contentEncryptionOf(prisma)?.ring;
   const keys = Object.freeze({ spaceId });
   prepared.set(keys, {
-    write: ring?.encryptWrites ? await ring.current(spaceId) : undefined,
+    write: mode === "write" && ring ? await ring.current(spaceId) : undefined,
     read: new Map(((await ring?.all(spaceId)) ?? []).map((key) => [key.id, key])),
   });
   return keys;
@@ -162,8 +163,11 @@ export async function bindDeliveryAttemptIn(
     leaseUntil,
   } = claim;
 
-  const writeKey = keys ? prepared.get(keys)?.write : undefined;
-  if (keys && (!writeKey || writeKey.spaceId !== keys.spaceId)) return "conflict";
+  const goal = await tx.goal.findUnique({ where: { id: goalId }, select: { spaceId: true } });
+  if (!goal || (keys && keys.spaceId !== goal.spaceId)) return "conflict";
+  const protection = keys ?? (await prepareDeliveryDestinationKeys(tx, goal.spaceId, "write"));
+  const writeKey = prepared.get(protection)?.write;
+  if (!writeKey || writeKey.spaceId !== goal.spaceId) return "conflict";
 
   const idempotencyKey = `goal-delivery:${deliveryKey}`;
   const existing = await tx.messagingOutbound.findUnique({
@@ -205,7 +209,7 @@ export async function bindDeliveryAttemptIn(
     LEFT JOIN goal_batches b ON b."goalId" = a."goalId" AND b."batchId" = a."batchId"
     LEFT JOIN external_effects e ON e.id = a."effectId" AND e."spaceId" = g."spaceId"
       AND e."runId" = b."runId"
-    WHERE (${keys?.spaceId ?? null}::text IS NULL OR g."spaceId" = ${keys?.spaceId ?? null})
+    WHERE g."spaceId" = ${protection.spaceId}
       AND d."goalId" = ${goalId} AND d."deliveryKey" = ${deliveryKey}
       AND d."recipientKey" = ${recipientKey} AND d.channel = ${channel} AND d.channel = 'external'
       AND d.generation = ${generation} AND d."grantEpoch" = ${grantEpoch}
@@ -252,7 +256,7 @@ export async function bindDeliveryAttemptIn(
     binding.actionId === actionId &&
     binding.actionAttempt === actionAttempt &&
     binding.effectId === effectId &&
-    (!keys || (await matchesDeliveryDestinationIn(tx, keys, binding, destination)))
+    (await matchesDeliveryDestinationIn(tx, protection, binding, destination))
     ? "replayed"
     : "conflict";
 }

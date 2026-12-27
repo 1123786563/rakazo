@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Prisma } from "../database/client.js";
@@ -61,7 +61,18 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
       provider: identity.provider,
       installationId: identity.installationId,
     };
-    const request = { destination, attachment: "approved-body", audience: "owner" };
+    const artifactRef = randomUUID();
+    const version = "4";
+    const attachment = `${artifactRef}@${version}`;
+    const bindingRef = randomUUID();
+    const request = {
+      destination,
+      recipientKey: identity.id,
+      attachment,
+      audience: "owner",
+      inputs: [attachment],
+      connectionBindings: [{ sourceId: "mail", bindingRef }],
+    };
     const generation = 8n;
     const grantEpoch = 9n;
     const effectId = randomUUID();
@@ -90,14 +101,28 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
           revision: 4n,
         },
       });
+      await tx.connection.create({
+        data: {
+          id: bindingRef,
+          spaceId: chat.spaceId,
+          userId: chat.userId,
+          connectorId: "mail",
+          provider: "imap",
+          displayName: "Mail",
+          status: "connected",
+        },
+      });
+      await tx.goalSource.create({
+        data: { goalId, sourceId: "mail", mode: "append", bindingRef },
+      });
       const task = await tx.task.create({
         data: { ...anchor, prompt: "Send a sample", status: "queued" },
       });
       const run = await tx.run.create({
-        data: { ...anchor, taskId: task.id, status: "running", trigger: "user" },
+        data: { ...anchor, taskId: task.id, status: "running", trigger: "goal" },
       });
       await tx.goalBatch.create({
-        data: { goalId, batchId: "b1", runId: run.id, state: "closed", generation },
+        data: { goalId, batchId: "b1", runId: run.id, state: "open", generation },
       });
       await tx.externalEffect.create({
         data: {
@@ -124,13 +149,49 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
           expiresAt: leaseUntil,
         },
       });
+      const body = "approved-body";
+      const digest = createHash("sha256").update(body).digest("hex");
+      await tx.artifact.create({
+        data: {
+          id: artifactRef,
+          spaceId: chat.spaceId,
+          botId: chat.botId,
+          userId: chat.userId,
+          memberUserId: chat.userId,
+          runId: run.id,
+          name: "result.txt",
+          mimeType: "text/plain",
+          size: Buffer.byteLength(body),
+          hash: digest,
+          storageKey: artifactRef,
+        },
+      });
+      // A result counter starts at zero and advances one version per publication.
+      for (let current = 1n; current <= BigInt(version); current++) {
+        await tx.goal.update({ where: { id: goalId }, data: { resultVersion: current } });
+      }
+      await tx.goalCheckpoint.create({
+        data: {
+          goalId,
+          batchId: "b1",
+          generation,
+          version: 1n,
+          stepKey: `result@${version}`,
+          progress: { artifactRef, digest },
+        },
+      });
+      await tx.goal.update({ where: { id: goalId }, data: { checkpointVersion: 1n } });
       const [staged] = await stageDeliveryIn(
         tx,
-        { goalId, artifactRef: "approved-body", version: "4" },
+        { goalId, artifactRef, version },
         { recipientKey: identity.id, channels: ["external"] },
         { actionId: "a1" },
       );
       if (!staged) throw new Error("Missing fixture delivery");
+      await tx.goalBatch.update({
+        where: { goalId_batchId: { goalId, batchId: "b1" } },
+        data: { state: "closed" },
+      });
       await tx.$executeRaw`
         UPDATE goal_outbox SET state = 'sending', attempt = 1, "leaseUntil" = ${leaseUntil}
         WHERE "goalId" = ${goalId} AND "deliveryKey" = ${staged.deliveryKey}
@@ -215,17 +276,7 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
           destination,
         ),
       );
-    const send = () =>
-      owner.$transaction((tx) =>
-        bindDeliveryAttemptIn(
-          tx,
-          fixture.claim,
-          fixture.channel,
-          fixture.destination,
-          () => enqueue(tx, fixture),
-          keys,
-        ),
-      );
+    const send = () => owner.$transaction((tx) => bind(tx, fixture));
     expect(await send()).toBe("bound");
     expect(await match()).toBe(true);
     const proof = () => asSystem(second.prisma).$queryRaw<Array<{ proof: string }>>`
@@ -290,7 +341,30 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
   it("keeps legacy rows undecided and rolls a proof back with its queue row", async () => {
     const legacy = await setup();
     const owner = asSystem(db.prisma);
-    expect(await owner.$transaction((tx) => bind(tx, legacy))).toBe("bound");
+    await owner.$transaction(async (tx) => {
+      const id = await enqueue(tx, legacy);
+      const {
+        goalId,
+        deliveryKey,
+        recipientKey,
+        channel,
+        generation,
+        grantEpoch,
+        attempt,
+        actionId,
+        actionAttempt,
+        effectId,
+      } = legacy.claim;
+      await tx.$executeRaw`
+        INSERT INTO goal_delivery_attempt_bindings (
+          "channelRowId", "goalId", "deliveryKey", "recipientKey", channel,
+          generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId"
+        ) VALUES (
+          ${id}, ${goalId}, ${deliveryKey}, ${recipientKey}, ${channel},
+          ${generation}, ${grantEpoch}, ${attempt}, ${actionId}, ${actionAttempt}, ${effectId}
+        )
+      `;
+    });
     const keys = await runAsSystem("load legacy fixture keys", () =>
       prepareDeliveryDestinationKeys(db.prisma, legacy.session.spaceId),
     );
@@ -309,7 +383,7 @@ describePostgres("goal delivery attempt attribution (PostgreSQL)", () => {
     ).resolves.toBe(false);
     const fresh = await setup();
     const freshKeys = await runAsSystem("load rollback fixture keys", () =>
-      prepareDeliveryDestinationKeys(db.prisma, fresh.session.spaceId),
+      prepareDeliveryDestinationKeys(db.prisma, fresh.session.spaceId, "write"),
     );
     await expect(
       owner.$transaction(async (tx) => {
