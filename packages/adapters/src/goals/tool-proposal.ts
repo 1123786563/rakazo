@@ -9,6 +9,7 @@ import type { ToolRequest } from "../runs/tools/run-tool-request.js";
 
 type ConnectionBinding = Readonly<{ sourceId: string; bindingRef: string }>;
 type GoalGroupDecision = {
+  attachmentEvidence?: { inputRef: string; runId: string; attemptId: string; fence: number };
   actionId: string;
   producerCallId: string;
   kind: "post_to_group";
@@ -43,6 +44,7 @@ export interface GoalGroupApproval {
   readonly fence: number;
   readonly groupId: string;
   readonly message: string;
+  readonly attachmentInputRef?: string;
   readonly artifactId: string;
   readonly artifactVersion: number;
   readonly contentDigest: string;
@@ -126,6 +128,21 @@ export async function handOffGoalGroupApproval(
   if (bytes.length !== row.size || createHash("sha256").update(bytes).digest("hex") !== row.hash)
     return false;
 
+  const attachmentEvidence =
+    binding.attachmentInputRef === undefined
+      ? undefined
+      : {
+          inputRef: binding.attachmentInputRef,
+          runId: run.id,
+          attemptId: ctx.attempt.id,
+          fence: ctx.fence,
+        };
+  if (
+    attachmentEvidence &&
+    (attachmentEvidence.inputRef !== `sha256:${row.hash}` ||
+      !binding.inputs.includes(attachmentEvidence.inputRef))
+  )
+    return false;
   const family = row.rootArtifactId ?? row.id;
   const attachment = `${row.name}@${row.version}`;
   const frozen: GoalGroupDecision["request"] & { tool: string; args: typeof args } = {
@@ -181,6 +198,7 @@ export async function handOffGoalGroupApproval(
 
   buildApprovalPreview(frozen);
   await binding.wait({
+    ...(attachmentEvidence && { attachmentEvidence }),
     actionId: binding.actionId,
     producerCallId: binding.producerCallId,
     kind: "post_to_group",
