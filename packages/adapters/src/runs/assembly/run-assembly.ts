@@ -25,6 +25,8 @@ import {
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { createGoalBackups } from "../../goals/backup.js";
 import { createHandoff } from "../../goals/handoff.js";
+import { heldApprovalTurn } from "../../goals/held-approval-proposal.js";
+import type { GoalModelCallBudget } from "../../goals/model-budget.js";
 import { validateReadOnlyOutcome } from "../../goals/read-only-outcome.js";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
@@ -326,6 +328,11 @@ export interface ReadOnlyGoalRuntime {
     (ReadOnlyQuoteSelection & Omit<ReadOnlyDraftPersistence, "keys" | "attemptId">) | null
   >;
   settle(attempt: QuoteAttempt, result: ReadOnlyGoalResult): Promise<void>;
+}
+
+/** A restricted caller owns the held model turn. Goal runs keep their separate assembly path. */
+export function assembleHeldApprovalTurn(hold: RunHold, budget: GoalModelCallBudget) {
+  return heldApprovalTurn(hold, budget);
 }
 
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
