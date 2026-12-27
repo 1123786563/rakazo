@@ -377,11 +377,11 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(await f.goal()).toMatchObject({
         phase: "idle",
         resultVersion: 1n,
-        checkpointVersion: 2n,
+        checkpointVersion: 1n,
       });
       const interpretations = () =>
         f.inspect.goalPrivateDraft.findMany({
-          where: { goalId: f.goalId, stepKey: { startsWith: "interpret:" } },
+          where: { goalId: f.goalId },
         });
       const drafts = await interpretations();
       expect(drafts).toHaveLength(1);
@@ -394,11 +394,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           ref: candidate.ref,
         }),
       );
-      expect(JSON.parse(content)).toEqual({
-        source: f.scope.source.stepKey,
+      expect(JSON.parse(content)).toEqual([
+        f.goalId,
+        f.scope.source.stepKey,
+        "24500000",
         summary,
-        producerCallId: callId,
-      });
+        callId,
+      ]);
       await f.run();
       expect(await f.usage()).toEqual(usage);
       expect(await interpretations()).toEqual(drafts);
@@ -409,12 +411,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(await next.goal()).toMatchObject({
         phase: "idle",
         resultVersion: 1n,
-        checkpointVersion: 2n,
+        checkpointVersion: 1n,
       });
       const changed = await f.open("changed", "24600000");
       await changed.run();
       expect(await changed.usage()).toHaveLength(1);
-      expect(await changed.goal()).toMatchObject({ resultVersion: 2n, checkpointVersion: 4n });
+      expect(await changed.goal()).toMatchObject({ resultVersion: 2n, checkpointVersion: 2n });
     });
 
     it.each(["held", "consumed", "settled", "unproven"] as const)(

@@ -68,7 +68,13 @@ type QuoteReceipt = z.infer<typeof quoteProgressSchema> & { stepKey: string };
 const preparedKeys = new WeakMap<
   QuoteSnapshotKeys,
   {
-    verifyDraft(row: HeldQuote, receipt: QuoteReceipt, grantEpoch: bigint, sealed: string): boolean;
+    verifyDraft(
+      row: QuoteLocation & { membershipId: string },
+      receipt: QuoteReceipt,
+      grantEpoch: bigint,
+      sealed: string,
+      quoteMicros?: string,
+    ): boolean;
     seal(row: QuoteLocation, quote: QuoteSnapshot): string;
     open(row: QuoteLocation, ciphertext: string): QuoteSnapshot | undefined;
   }
@@ -92,7 +98,7 @@ export async function prepareQuoteSnapshotKeys(
 
   const scope = Object.freeze({ spaceId });
   preparedKeys.set(scope, {
-    verifyDraft(row, receipt, grantEpoch, sealed) {
+    verifyDraft(row, receipt, grantEpoch, sealed, quoteMicros) {
       if (row.spaceId !== spaceId) return false;
       const id = ciphertextKeyId(sealed);
       const key = id ? keys.get(id) : undefined;
@@ -119,10 +125,14 @@ export async function prepareQuoteSnapshotKeys(
         const decoded: unknown = JSON.parse(content);
         return (
           Array.isArray(decoded) &&
-          decoded.length === 3 &&
+          (decoded.length === 3 ||
+            (decoded.length === 5 &&
+              typeof decoded[3] === "string" &&
+              typeof decoded[4] === "string")) &&
           decoded[0] === row.goalId &&
           decoded[1] === receipt.stepKey &&
           decimal64.safeParse(decoded[2]).success &&
+          (quoteMicros === undefined || decoded[2] === quoteMicros) &&
           content === JSON.stringify(decoded) &&
           createHash("sha256").update(content).digest("hex") === receipt.digest
         );
@@ -390,6 +400,8 @@ export async function readOpenBatchQuoteIn(
 const QUOTE_HISTORY_LIMIT = 16;
 
 type HistoricalQuote = QuoteLocation & {
+  membershipId: string;
+  draftCiphertext: string | null;
   ciphertext: string;
   batchId: string;
   checkpointBatchId: string | null;
@@ -420,15 +432,19 @@ export async function provePreviousQuoteIn(
         ${current.bindingRef} AS "bindingRef", ${claim.spaceId} AS "spaceId",
         ${claim.userId} AS "userId", q."quoteSnapshotCiphertext" AS ciphertext,
         c."batchId" AS "checkpointBatchId", c.generation AS "checkpointGeneration",
+        g."membershipId", d."contentCiphertext" AS "draftCiphertext",
         c.version, c."stepKey", c.progress->>'artifactRef' AS "artifactRef",
         c.progress->>'digest' AS digest
       FROM goal_inbox i
       JOIN goal_inbox_quote_snapshots q ON q."goalId" = i."goalId" AND q.seq = i.seq
       JOIN goal_batches b ON b."goalId" = i."goalId" AND b."batchId" = i."batchId"
         AND b.generation = i.generation AND b.state = 'closed'
+      JOIN goals g ON g.id = i."goalId"
       LEFT JOIN goal_checkpoints c ON c."goalId" = i."goalId"
         AND c."stepKey" = concat('[', to_json(i."sourceId")::text, ',',
           to_json(i.epoch::text)::text, ',', to_json(i.seq::text)::text, ']')
+      LEFT JOIN goal_private_drafts d ON d."goalId" = i."goalId" AND d."stepKey" = c."stepKey"
+        AND d.ref = c.progress->>'artifactRef' AND d."grantEpoch" = ${claim.grantEpoch}
       WHERE i."goalId" = ${claim.goalId} AND i."sourceId" = ${current.sourceId}
         AND i.epoch = ${current.epoch} AND i.generation = ${claim.generation}
         AND i.state = 'applied' AND i.seq < ${current.seq}
@@ -476,14 +492,21 @@ export async function provePreviousQuoteIn(
     precedingQuote = quote.quoteMicros;
     if (row.stepKey !== null) {
       const { stepKey, artifactRef, digest, version } = row;
-      const actualDigest = createHash("sha256")
-        .update(JSON.stringify([claim.goalId, stepKey, quote.quoteMicros]))
-        .digest("hex");
       if (
         row.checkpointBatchId !== row.batchId ||
         row.checkpointGeneration !== claim.generation ||
         !artifactRef ||
-        digest !== actualDigest ||
+        !digest ||
+        !row.draftCiphertext ||
+        !preparedKeys
+          .get(keys)
+          ?.verifyDraft(
+            row,
+            { stepKey, artifactRef, digest },
+            claim.grantEpoch,
+            row.draftCiphertext,
+            quote.quoteMicros,
+          ) ||
         version === null ||
         (await readQuoteSnapshotIn(keys, tx, claim)).kind !== "quote"
       )
@@ -513,10 +536,6 @@ export async function unchangedQuoteIn(
     if (!row || anchor.version !== row.checkpointVersion) return false;
     const current = openHeldQuote(keys, row);
     if (current.kind !== "quote") return false;
-    const digest = createHash("sha256")
-      .update(JSON.stringify([claim.goalId, anchor.stepKey, current.quoteMicros]))
-      .digest("hex");
-    if (digest !== anchor.digest) return false;
     // Drafts are immutable. Only a matching published receipt may justify an unchanged read.
     const draft = await tx.goalPrivateDraft.findUnique({
       where: {
@@ -531,7 +550,13 @@ export async function unchangedQuoteIn(
       !!draft &&
       !!preparedKeys
         .get(keys)
-        ?.verifyDraft(row, anchor, claim.grantEpoch, draft.contentCiphertext) &&
+        ?.verifyDraft(
+          row,
+          anchor,
+          claim.grantEpoch,
+          draft.contentCiphertext,
+          current.quoteMicros,
+        ) &&
       (await live())
     );
   });

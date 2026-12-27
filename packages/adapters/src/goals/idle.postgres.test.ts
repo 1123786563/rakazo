@@ -569,7 +569,7 @@ describePostgres("idle watch to one bounded goal model call (PostgreSQL)", () =>
       expect(await system.goal.findUnique({ where: { id: f.goalId } })).toMatchObject({
         phase: "idle",
         resultVersion: 1n,
-        checkpointVersion: 2n,
+        checkpointVersion: 1n,
       });
       expect(await f.stored()).toMatchObject({
         inbox: [{ seq, eventKey, state: "applied" }],

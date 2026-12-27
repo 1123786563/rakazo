@@ -26,6 +26,7 @@ export interface ReadOnlyReceipt {
 export interface ReadOnlyPrevious {
   readonly stepKey: string;
   readonly quoteMicros: string;
+  readonly verifiedDraftDigest?: string;
 }
 
 /** Everything the caller proved and read before a read-only step runs. */
@@ -259,7 +260,12 @@ export function readOnlyPreviousFromDraft(
   } catch {
     return;
   }
-  if (!Array.isArray(decoded) || decoded.length !== 3) return;
+  if (
+    !Array.isArray(decoded) ||
+    (decoded.length !== 3 &&
+      (decoded.length !== 5 || typeof decoded[3] !== "string" || typeof decoded[4] !== "string"))
+  )
+    return;
   const [draftGoalId, stepKey, quoteMicros] = decoded;
   if (
     draftGoalId !== goalId ||
@@ -267,11 +273,15 @@ export function readOnlyPreviousFromDraft(
     typeof quoteMicros !== "string" ||
     !QUOTE_MICROS.test(quoteMicros) ||
     BigInt(quoteMicros) > MAX_VERSION ||
-    content !== readOnlyDraftContent(goalId, stepKey, quoteMicros) ||
-    stepDigest(goalId, stepKey, quoteMicros) !== receipt.digest
+    content !== JSON.stringify(decoded) ||
+    createHash("sha256").update(content).digest("hex") !== receipt.digest
   )
     return;
-  return { stepKey, quoteMicros };
+  return {
+    stepKey,
+    quoteMicros,
+    ...(decoded.length === 5 && { verifiedDraftDigest: receipt.digest }),
+  };
 }
 
 function stepDigest(goalId: string, stepKey: string, quoteMicros: string): string {
@@ -340,7 +350,11 @@ export function executeReadOnlyGoal(
   const previous = context.previous;
   const proof = plan.checkpoints.find((receipt) => receipt.step === previous.stepKey);
   if (!proof) return { kind: "wait", reason: "missing_checkpoint", usage: USAGE };
-  if (proof.digest !== stepDigest(claim.goalId, previous.stepKey, previous.quoteMicros)) {
+  if (
+    proof.digest !==
+    (previous.verifiedDraftDigest ??
+      stepDigest(claim.goalId, previous.stepKey, previous.quoteMicros))
+  ) {
     return { kind: "wait", reason: "checkpoint_conflict", usage: USAGE };
   }
 

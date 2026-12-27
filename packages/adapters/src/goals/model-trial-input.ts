@@ -49,6 +49,10 @@ type GoalOfflineMetering = ReadonlyMap<string, Metering>;
 export type GoalOfflineHost = {
   /** The server may authorize a single fence before startAttempt assigns its database id. */
   readonly nextClaim?: Omit<GoalModelTrial, "scope"> & { scope: Omit<TrialScope, "attemptId"> };
+  /** Explicit server authorization for the original receipt of a held attempt. */
+  readonly authorizeHeldTrial?: (
+    input: Readonly<{ scope: TrialScope; metering: Metering }>,
+  ) => Pick<GoalModelTrial, "metering" | "fixtureResponse" | "quoteDraftKeys"> | undefined;
   /** Trial permission to request a decision only. Ordinary tool execution remains disabled. */
   readonly resolveApproval?: ExecutorDeps["resolveGoalTool"];
   readonly currentOfflineMetering: GoalOfflineMetering;

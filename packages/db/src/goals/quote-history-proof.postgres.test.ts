@@ -9,6 +9,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkpointIn } from "./checkpoint.js";
 import { openBatchIn } from "./open-batch.js";
+import { persistPrivateGoalDraftIn, preparePrivateGoalDraftKeys } from "./private-draft.js";
 import {
   prepareQuoteSnapshotKeys,
   provePreviousQuoteIn,
@@ -180,33 +181,24 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
 
     type Held = Awaited<ReturnType<typeof open>>;
     async function finish(held: Held, anchorQuote?: string) {
-      const { goalId, batchId, seq, fence } = held;
-      let anchor:
-        | {
-            seq: bigint;
-            batchId: string;
-            version: bigint;
-            stepKey: string;
-            artifactRef: string;
-            digest: string;
-          }
-        | undefined;
+      const { goalId, batchId, seq, spaceId, userId } = held;
+      let saved: Awaited<ReturnType<typeof persistPrivateGoalDraftIn>> | undefined;
       if (anchorQuote !== undefined) {
         const stepKey = JSON.stringify(["synthetic-source", "1", String(seq)]);
-        const digest = createHash("sha256")
-          .update(JSON.stringify([goalId, stepKey, anchorQuote]))
-          .digest("hex");
-        const artifactRef = `goal-draft:${digest}`;
-        const version = await runAsSystem("append the genuine C10 fixture receipt", () =>
-          writer.prisma.$transaction((tx) =>
-            checkpointIn(tx, { goalId, batchId, holder: workerId }, fence, 0n, {
-              stepKey,
-              digest,
-              artifactRef,
-            }),
-          ),
-        );
-        anchor = { seq, batchId, version, stepKey, artifactRef, digest };
+        const content = JSON.stringify([goalId, stepKey, anchorQuote]);
+        const draftDigest = createHash("sha256").update(content).digest("hex");
+        saved = await runAsTenant({ userId, spaceId }, async () => {
+          const keys = await preparePrivateGoalDraftKeys(writer.contentKeys, spaceId);
+          return writer.prisma.$transaction((tx) =>
+            persistPrivateGoalDraftIn(
+              tx,
+              { ...held, holder: held.workerId },
+              0n,
+              { stepKey, draftDigest, content },
+              keys,
+            ),
+          );
+        });
       }
       // C19 owns production completion. These fixtures describe persisted historical states.
       const db = asSystem(writer.prisma);
@@ -222,7 +214,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
         await tx.attempt.update({ where: { id: held.attemptId }, data: { status: "completed" } });
         await tx.goal.update({ where: { id: goalId }, data: { phase: "idle" } });
       });
-      return anchor;
+      return saved && { seq, batchId, version: saved.version, ...saved.receipt };
     }
 
     function prove(held: Held, override: Partial<Held> = {}) {
@@ -267,6 +259,30 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
           where: { goalId: target.goalId },
         }),
       ).toBe(1);
+    });
+
+    it("waits when a historical checkpoint has no sealed draft", async () => {
+      const target = await fixture();
+      const first = await open(target, "150", 1n);
+      const stepKey = JSON.stringify([target.sourceId, target.binding.epoch, String(first.seq)]);
+      const content = JSON.stringify([target.goalId, stepKey, "150"]);
+      await runAsSystem("record a checkpoint without its private draft", () =>
+        writer.prisma.$transaction((tx) =>
+          checkpointIn(
+            tx,
+            { goalId: first.goalId, batchId: first.batchId, holder: first.workerId },
+            first.fence,
+            0n,
+            {
+              stepKey,
+              digest: createHash("sha256").update(content).digest("hex"),
+              artifactRef: `goal-draft:${randomUUID()}`,
+            },
+          ),
+        ),
+      );
+      await finish(first);
+      expect(await prove(await open(target, "150", 2n))).toEqual({ kind: "wait" });
     });
 
     it("waits for proof when the same source starts a new epoch", async () => {

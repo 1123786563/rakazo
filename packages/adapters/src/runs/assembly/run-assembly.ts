@@ -269,7 +269,10 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
     let candidate: ReadOnlyReceipt | undefined;
     const trial = deps.goalModelTrial ?? deps.goalOfflineHost?.nextClaim;
     const interpret =
-      trial?.scope?.runId === runId || (!trial && deps.heldApprovalProposal?.goalId === goalId);
+      trial?.scope?.runId === runId ||
+      (!trial &&
+        (deps.heldApprovalProposal?.goalId === goalId ||
+          Boolean(deps.goalOfflineHost?.authorizeHeldTrial)));
     if (interpret && !goalTrial.quoteKeys) return await waitForGoalModel(hold, input);
     if (goalTrial.quoteKeys && rows.length > 1) {
       if (interpret) return handBackGoalRun(hold);
@@ -678,19 +681,14 @@ async function runGoalTurn(
   const { prisma, goalOfflineHost: host } = deps;
   const grant = deps.goalModelTrial;
   const next = host?.nextClaim;
-  const permit =
+  const explicitPermit =
     grant ??
     (next?.scope &&
       !("attemptId" in next.scope) && { ...next, scope: { ...next.scope, attemptId: attempt.id } });
   const { goalId, batchId, generation, grantEpoch, memberId, seq, leaseExpiresAt } = input;
   const { spaceId, userId } = run;
   const wait = { kind: "wait" } as const;
-  if (!host || !permit || signal.aborted || !lease.valid) return wait;
-  const trial = {
-    ...permit,
-    scope: structuredClone(permit.scope),
-    metering: structuredClone(permit.metering),
-  };
+  if (!host || signal.aborted || !lease.valid) return wait;
   const proposal = deps.heldApprovalProposal && structuredClone(deps.heldApprovalProposal);
   if (
     proposal &&
@@ -720,10 +718,22 @@ async function runGoalTurn(
   );
   if (quote.kind !== "quote" || quote.stepKey !== read.stepKey) return wait;
   const source = { seq, stepKey: quote.stepKey, payloadHash: quote.payloadHash };
+  const scope = { ...claim, source };
+  if (!lease.valid || signal.aborted) return wait;
+  const authorization =
+    !grant && !next && host.authorizeHeldTrial?.(structuredClone({ scope, metering }));
+  const permit =
+    explicitPermit ?? (authorization && { ...authorization, kind: "offline" as const, scope });
+  if (!permit) return wait;
+  const trial = {
+    ...permit,
+    scope: structuredClone(permit.scope),
+    metering: structuredClone(permit.metering),
+  };
   const prepared = await prepareGoalModelTrialInput(
     { prisma, goalOfflineHost: host, goalModelTrial: trial },
     {
-      scope: { ...claim, source },
+      scope,
       leaseExpiresAt,
       metering,
       decision: { kind: "interpret", input: quote.quoteMicros },
@@ -856,10 +866,16 @@ async function runGoalTurn(
     return paused ? ({ kind: "approval" } as const) : wait;
   }
 
-  const content = JSON.stringify({ source: read.stepKey, summary: result.summary, producerCallId });
+  const content = JSON.stringify([
+    goalId,
+    read.stepKey,
+    quote.quoteMicros,
+    result.summary,
+    producerCallId,
+  ]);
   if (Buffer.byteLength(content, "utf8") > 8192) return wait;
   const draft = {
-    stepKey: `interpret:${createHash("sha256").update(read.stepKey).digest("hex")}`,
+    stepKey: read.stepKey,
     draftDigest: createHash("sha256").update(content).digest("hex"),
     content,
   };
@@ -867,23 +883,11 @@ async function runGoalTurn(
     const latest = await readQuoteSnapshotIn(snapshotKeys, tx, { ...claim, seq });
     if (!current() || !isDeepStrictEqual(latest, quote)) return wait;
     const attempt = { ...claim, holder: workerId };
-    const candidate = await persistPrivateGoalDraftIn(
+    const { receipt } = await persistPrivateGoalDraftIn(
       tx,
       attempt,
       read.checkpointVersion,
       draft,
-      keys,
-    );
-    // C32 proves an unchanged successor against the last published quote receipt.
-    const { receipt } = await persistPrivateGoalDraftIn(
-      tx,
-      attempt,
-      candidate.version,
-      {
-        stepKey: read.stepKey,
-        draftDigest: read.reference.digest,
-        content: readOnlyDraftContent(goalId, read.stepKey, quote.quoteMicros),
-      },
       keys,
     );
     return { kind: "candidate", receipt } as const;

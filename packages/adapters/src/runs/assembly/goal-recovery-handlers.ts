@@ -41,6 +41,7 @@ type GoalWake = {
   generation: string;
   backupKey: string;
   backup?: { id: bigint; version: string };
+  batchId?: string;
 };
 
 /** The identity of the run, its open batch, and its attempt backup. */
@@ -157,7 +158,13 @@ export function goalRecoveryHandlers(
         prisma.$transaction(work, THREAD_LOCK_TRANSACTION_OPTIONS),
       ),
     );
-    if (wake) await start(wake);
+    if (!wake) return;
+    if (options?.takeOver && wake.batchId) {
+      const { batchId } = wake;
+      if (!(await options.takeOver({ ...wake, batchId }))) await advanceBackup(wake);
+      return;
+    }
+    await start(wake);
   }
 
   async function fireTimer(workId: string, generation: string, scheduledFor?: Date) {
@@ -406,8 +413,20 @@ export function goalRecoveryHandlers(
         stage: "attempt",
         eventKey,
       });
-      if ("runId" in opened)
-        return readWake(tx, opened.runId, String(goal.generation), opened.backupKey);
+      if ("runId" in opened) {
+        const wake = await readWake(tx, opened.runId, String(goal.generation), opened.backupKey);
+        // Only the quote consumer needs this host's held-attempt authorization.
+        // An ordinary first wake still belongs to run.continue.
+        if (!options?.takeOver || !trial?.quoteKeys) return wake;
+        const [sealed] = await tx.$queryRaw<{ batchId: string }[]>`
+          SELECT b."batchId" FROM goal_batches b
+          JOIN goal_inbox i ON i."goalId"=b."goalId" AND i."batchId"=b."batchId"
+          JOIN goal_inbox_quote_snapshots q ON q."goalId"=i."goalId" AND q.seq=i.seq
+          WHERE b."runId"=${opened.runId} AND b."goalId"=${goalId}
+            AND i."eventKey"=${eventKey} AND i.state='attached'
+        `;
+        return sealed ? { ...wake, batchId: sealed.batchId } : wake;
+      }
     });
   }
   return {
