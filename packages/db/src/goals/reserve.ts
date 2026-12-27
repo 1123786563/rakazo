@@ -70,6 +70,23 @@ type WindowRow = {
   heldMicros: bigint;
 };
 
+/** The goal is locked. A late receipt changes its original window, so also
+ * lock older windows before authorizing a hold or its first dispatch. */
+export async function lockBudgetForDispatchIn(tx: Prisma.TransactionClient, goalId: string) {
+  const [budget] = await tx.$queryRaw<[{ exceeded: boolean }]>`
+    WITH locked AS MATERIALIZED (
+      SELECT "spentMicros", "capMicros" FROM "goal_budget_windows"
+      WHERE "goalId" = ${goalId} ORDER BY "startsAt" FOR UPDATE
+    )
+    SELECT COALESCE(bool_or("spentMicros" > "capMicros"), false) OR EXISTS (
+      SELECT 1 FROM "goal_reservations"
+      WHERE "goalId" = ${goalId} AND state = 'settled' AND "actualMicros" > "upperMicros"
+    ) AS exceeded
+    FROM locked
+  `;
+  return budget.exceeded;
+}
+
 /**
  * A hold is usable only after the caller commits, for a single dispatch of this call.
  * Replays report the current balance. Retry the whole transaction on SQLSTATE 40001.
@@ -145,10 +162,7 @@ export async function reserveIn(
     // rows must be judged as it stands after the wait. A concurrent hold changes the window
     // row itself, so a fixed snapshot that predates it fails at FOR UPDATE instead of reusing
     // the balance.
-    await tx.$queryRaw`
-      SELECT "startsAt" FROM "goal_budget_windows"
-      WHERE "goalId" = ${goalId} ORDER BY "startsAt" FOR UPDATE
-    `;
+    const exceeded = await lockBudgetForDispatchIn(tx, goalId);
     const [prior] = await tx.$queryRaw<ReservationRow[]>`
       SELECT "callId", "goalId", "payerRef", "priceVersion", "upperMicros", "state",
         to_char("startsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "startsAt"
@@ -178,7 +192,7 @@ export async function reserveIn(
     const { startsAt, capMicros, spentMicros, heldMicros } = window;
     // Actual spend can exceed the cap. Subtract as bigints so even an overrun fits.
     const remaining = capMicros - spentMicros - heldMicros;
-    const availableMicros = remaining > 0n ? remaining : 0n;
+    const availableMicros = !exceeded && remaining > 0n ? remaining : 0n;
     if (prior) {
       const { state } = prior;
       if (state !== "held" && state !== "unknown") throw new ReservationConflictError();

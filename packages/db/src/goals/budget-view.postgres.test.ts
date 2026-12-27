@@ -452,6 +452,28 @@ describePostgres("goal budget view (PostgreSQL)", () => {
     });
   });
 
+  it("blocks held and new calls after a charge exceeds its quote but still settles sent work", async () => {
+    const { input, service } = await serviceFixture(30n);
+    const sent = { ...input, callId: randomUUID() };
+    const held = { ...input, callId: randomUUID() };
+    await runAsTenant(input, async () => {
+      for (const call of [input, sent, held])
+        expect(await service.reserve(call)).toMatchObject({ code: "held", replayed: false });
+      expect(await service.consume(input)).toBe(true);
+      expect(await service.consume(sent)).toBe(true);
+      // A lower charge on another call must not hide this breach of a quoted bound.
+      await service.settle(input, 5n);
+      expect(await service.consume(held)).toBe(false);
+      expect(await service.settle(sent, 1n)).toMatchObject({ spentMicros: 6n, heldMicros: 4n });
+      expect(await service.reserve({ ...input, callId: randomUUID() })).toMatchObject({
+        code: "budget_wait",
+        reason: "insufficient_budget",
+      });
+      expect(await service.reserve(held)).toMatchObject({ replayed: true, state: "held" });
+      expect(await service.consume(held)).toBe(false);
+    });
+  });
+
   it("commits only one budget denial for concurrent replays", async () => {
     const { input, service } = await serviceFixture(3n);
     await runAsTenant(input, async () => {
