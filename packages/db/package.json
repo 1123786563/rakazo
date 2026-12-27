@@ -29,6 +29,11 @@
       "development": "./src/goals/delivery-attempt-binding.ts",
       "default": "./src/goals/delivery-attempt-binding.ts"
     },
+    "./goal-delivery-receipt": {
+      "types": "./src/goals/delivery-receipt.ts",
+      "development": "./src/goals/delivery-receipt.ts",
+      "default": "./src/goals/delivery-receipt.ts"
+    },
     "./goal-private-draft": {
       "types": "./src/goals/private-draft.ts",
       "development": "./src/goals/private-draft.ts",
