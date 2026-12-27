@@ -66,7 +66,10 @@ describe.skipIf(!url)("goal device receipts (PostgreSQL)", () => {
     }
   });
 
-  async function fixture(claimDispatch = false) {
+  async function fixture(
+    claimDispatch: boolean | "queued" = false,
+    samePhone?: { deviceToken: string; deviceId: string; sessionId: string },
+  ) {
     const { userId, spaceId, botId } = identity;
     const threadId = chat.id;
     const actor = { userId, spaceId };
@@ -81,7 +84,7 @@ describe.skipIf(!url)("goal device receipts (PostgreSQL)", () => {
       });
       return session.id;
     }
-    const sessionId = await signIn();
+    const sessionId = samePhone?.sessionId ?? (await signIn());
     async function pair() {
       const deviceToken = randomUUID();
       const device = await system.userDevice.create({
@@ -97,14 +100,14 @@ describe.skipIf(!url)("goal device receipts (PostgreSQL)", () => {
       });
       return { deviceToken, deviceId: device.id };
     }
-    const phone = await pair();
+    const phone = samePhone ?? (await pair());
     const task = await system.task.create({
       data: { ...scope, prompt: "Read usage", status: "running" },
     });
     const run = await system.run.create({
       data: { ...scope, taskId: task.id, trigger: "user", status: "running" },
     });
-    const goalId = randomUUID();
+    const goalId = (samePhone ? "a-" : "b-") + randomUUID();
     const batchId = randomUUID();
     const actionId = randomUUID();
     const generation = 3n;
@@ -210,12 +213,13 @@ describe.skipIf(!url)("goal device receipts (PostgreSQL)", () => {
         phase: claimDispatch ? "queued" : "claimed",
       },
     });
-    if (claimDispatch) {
+    const claim = async () => {
       const paired = await pairedPhone(writer.prisma, phone.deviceToken, { userId, sessionId });
       if (!paired) throw new Error("Fixture phone could not authenticate");
-      const work = await claimDeviceWork(writer.prisma, paired);
-      expect(work).toEqual([expect.objectContaining({ invocationId: invocation.id })]);
-    }
+      return claimDeviceWork(writer.prisma, paired);
+    };
+    if (claimDispatch === true)
+      expect(await claim()).toEqual([expect.objectContaining({ invocationId: invocation.id })]);
     const cancelIn = vi.fn(async () => {});
     const publishSpaceChange = vi.fn(async () => {});
     const deps = {
@@ -280,6 +284,8 @@ describe.skipIf(!url)("goal device receipts (PostgreSQL)", () => {
       invocation,
       sessionId,
       pair,
+      phone: { ...phone, sessionId },
+      claim,
       signIn,
       receipt,
       expectStale,
@@ -531,6 +537,94 @@ describe.skipIf(!url)("goal device receipts (PostgreSQL)", () => {
     expect((await f.snapshot()).action.receiptRef).toBe(f.invocation.id);
     expect(f.cancelIn).toHaveBeenCalledTimes(2);
     expect(f.publishSpaceChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["stopped", "generation", "grant"] as const)(
+    "never hands a phone its first command after the goal changed (%s)",
+    async (change) => {
+      const f = await fixture("queued");
+      await system.goal.update({
+        where: { id: f.goalId },
+        data:
+          change === "stopped"
+            ? { phase: "stopped" }
+            : change === "generation"
+              ? { generation: { increment: 1n } }
+              : { grantEpoch: { increment: 1n } },
+      });
+      const before = await f.snapshot();
+      expect(await f.claim()).toEqual([]);
+      expect(await f.snapshot()).toEqual(before);
+    },
+  );
+
+  it.each(["stop", "abort", "settle"] as const)(
+    "rechecks queued work when %s takes the goal lock first",
+    async (change) => {
+      const f = await fixture("queued");
+      let answer: ReturnType<typeof f.claim> | undefined;
+      await read.$transaction(async (tx) => {
+        await tx.goal.update({
+          where: { id: f.goalId },
+          data:
+            change === "stop"
+              ? { phase: "stopped", generation: { increment: 1n }, grantEpoch: { increment: 1n } }
+              : { phase: change === "abort" ? "idle" : "running" },
+        });
+        if (change === "abort") {
+          const changed = await tx.goalBatch.updateMany({
+            where: { goalId: f.goalId, state: "open" },
+            data: { state: "aborted" },
+          });
+          expect(changed.count).toBe(1);
+        }
+        if (change === "settle") {
+          const changed = await tx.goalAction.updateMany({
+            where: { goalId: f.goalId, state: "sending" },
+            data: { state: "failed" },
+          });
+          expect(changed.count).toBe(1);
+        }
+        answer = f.claim();
+        void answer.catch(() => {});
+        await vi.waitFor(async () => {
+          const [waiter] = await tx.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS(
+            SELECT 1 FROM pg_stat_activity
+            WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `;
+          expect(waiter?.blocked).toBe(true);
+        });
+      });
+      expect(await answer).toEqual([]);
+      expect((await f.snapshot()).invocation.phase).toBe("queued");
+    },
+  );
+
+  it("locks a phone's goals in cancellation order even when the second goal is due first", async () => {
+    const b = await fixture("queued");
+    const a = await fixture("queued", b.phone);
+    expect(a.goalId < b.goalId).toBe(true);
+    expect(a.invocation.deadline.getTime()).toBeGreaterThan(b.invocation.deadline.getTime());
+    let pending: ReturnType<typeof b.claim> | undefined;
+    await read.$transaction(async (tx) => {
+      await tx.goal.update({ where: { id: a.goalId }, data: { phase: "stopped" } });
+      pending = b.claim();
+      void pending.catch(() => {});
+      await vi.waitFor(async () => {
+        const [waiter] = await tx.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS blocked
+        `;
+        expect(waiter?.blocked).toBe(true);
+      });
+      // NOWAIT exposes an inverted acquisition without waiting for a deadlock.
+      await tx.$queryRaw`SELECT id FROM goals WHERE id=${b.goalId} FOR UPDATE NOWAIT`;
+      await tx.goal.update({ where: { id: b.goalId }, data: { phase: "stopped" } });
+    });
+    expect(await pending).toEqual([]);
+    expect((await a.snapshot()).invocation.phase).toBe("queued");
+    expect((await b.snapshot()).invocation.phase).toBe("queued");
   });
 
   it("reads the committed stop when stop holds the goal lock first", async () => {

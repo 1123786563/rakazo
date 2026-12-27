@@ -237,6 +237,24 @@ export async function claimDeviceWork(
         JOIN user_devices d ON d.id = i."deviceId"
         WHERE i."deviceId" = ${phone.id} AND i.phase = 'queued' AND i.deadline > now()
           AND ${livePhone(phone)}
+          -- Recheck queued goal work in cancellation order, regardless of which
+          -- command is due first. Ordinary commands have no goal action.
+          AND (
+            NOT EXISTS (SELECT 1 FROM goal_actions a WHERE a."effectId" = i."effectId")
+            OR i.id IN (
+              SELECT q.id FROM goals t
+              JOIN goal_batches b ON b."goalId" = t.id
+              JOIN goal_actions a ON a."goalId" = t.id AND a."batchId" = b."batchId"
+              JOIN device_invocations q ON a."effectId" = q."effectId" AND b."runId" = q."runId"
+              WHERE q."deviceId" = ${phone.id} AND q.phase = 'queued' AND q.deadline > now()
+                AND t."spaceId" = q."spaceId" AND t."ownerId" = q."userId"
+                AND t.phase NOT IN ('paused', 'stopped')
+                AND b.generation = t.generation AND b.state = 'open'
+                AND a.state = 'sending' AND a."grantEpoch" = t."grantEpoch"
+              ORDER BY t.id, b."batchId", a."actionId"
+              FOR SHARE OF t, b, a
+            )
+          )
         ORDER BY i.deadline
         LIMIT ${MAX_CLAIMED}
         FOR UPDATE OF i SKIP LOCKED
