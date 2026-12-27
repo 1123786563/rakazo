@@ -238,7 +238,6 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
                 runId: first.runId!,
 
                 generation: first.generation,
-                memberId: target.membershipId,
                 holder: workerId,
                 ...execution,
               },
@@ -330,11 +329,21 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         decision: { kind: "interpret", input: quote.quoteMicros },
       };
       const key = offlineMeteringKey(spaceId, target.goalId);
-      const currentOfflineMetering = new Map([[key, structuredClone(metering)]]);
+      const currentOfflineMetering = new Map<string, GoalModelTrial["metering"]>([
+        [key, structuredClone(metering)],
+      ]);
       const signal = new AbortController().signal;
-      const prepare = (grant: GoalModelTrial | undefined, facts = held) =>
+      const host: NonNullable<ExecutorDeps["goalOfflineHost"]> = {
+        currentOfflineMetering,
+        limits: { maxOutputTokens: 16, timeoutMs: 1000 },
+      };
+      const prepare = (
+        grant: GoalModelTrial | undefined,
+        facts = held,
+        config: Pick<ExecutorDeps, "goalOfflineHost"> = { goalOfflineHost: host },
+      ) =>
         prepareGoalModelTrialInput(
-          { prisma: inspector.prisma, goalModelTrial: grant, currentOfflineMetering },
+          { prisma: inspector.prisma, goalModelTrial: grant, ...config },
           facts,
           signal,
         );
@@ -342,12 +351,24 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         target.readback.goalReservation.count({
           where: { goalId: target.goalId },
         });
-      return { claim, held, prepare, reservations, target, trial, currentOfflineMetering, key };
+      return {
+        claim,
+        held,
+        prepare,
+        reservations,
+        target,
+        trial,
+        currentOfflineMetering,
+        key,
+        host,
+      };
     }
 
     it("prepares the separate offline model for the original live claim without reserving", async () => {
       const { claim, prepare, reservations, trial } = await heldFixture();
       const input = await prepare(trial);
+      expect(input?.limits).toEqual({ maxOutputTokens: 16, timeoutMs: 1000 });
+      expect(input?.payers).toEqual(["operator"]);
       expect(input?.budget).toMatchObject({
         goalId: claim.goalId,
         runId: claim.runId,
@@ -386,6 +407,24 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(await prepare(trial)).toBeUndefined();
       currentOfflineMetering.delete(key);
       expect(await prepare(trial)).toBeUndefined();
+      expect(await reservations()).toBe(0);
+    });
+
+    it("requires trusted host limits that fit the execution APIs", async () => {
+      const { held, prepare, reservations, trial, host } = await heldFixture();
+      expect(await prepare(trial, held, {})).toBeUndefined();
+      for (const limits of [
+        { ...host.limits, maxOutputTokens: 0 },
+        { ...host.limits, maxOutputTokens: 1.5 },
+        { ...host.limits, maxOutputTokens: Number.MAX_SAFE_INTEGER + 1 },
+        { ...host.limits, timeoutMs: 0 },
+        { ...host.limits, timeoutMs: 1.5 },
+        { ...host.limits, timeoutMs: 2_147_483_648 },
+      ]) {
+        expect(
+          await prepare(trial, held, { goalOfflineHost: { ...host, limits } }),
+        ).toBeUndefined();
+      }
       expect(await reservations()).toBe(0);
     });
 

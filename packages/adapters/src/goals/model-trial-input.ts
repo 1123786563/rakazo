@@ -42,6 +42,11 @@ export type GoalModelTrial = {
 
 type GoalOfflineMetering = ReadonlyMap<string, Metering>;
 
+export type GoalOfflineHost = {
+  readonly currentOfflineMetering: GoalOfflineMetering;
+  readonly limits: { readonly maxOutputTokens: number; readonly timeoutMs: number };
+};
+
 export function offlineMeteringKey(spaceId: string, goalId: string) {
   return JSON.stringify([spaceId, goalId, "offline-fixture"]);
 }
@@ -58,14 +63,13 @@ export async function prepareGoalModelTrialInput(
   {
     prisma,
     goalModelTrial: trial,
-    currentOfflineMetering,
-  }: Pick<ExecutorDeps, "prisma" | "goalModelTrial"> & {
-    currentOfflineMetering?: GoalOfflineMetering;
-  },
+    goalOfflineHost: host,
+  }: Pick<ExecutorDeps, "prisma" | "goalModelTrial" | "goalOfflineHost">,
   held: HeldGoalInterpretation,
   signal: AbortSignal,
 ) {
   if (
+    !host ||
     trial?.kind !== "offline" ||
     held.decision.kind !== "interpret" ||
     signal.aborted ||
@@ -99,7 +103,19 @@ export async function prepareGoalModelTrialInput(
 
   const { goalId, runId, spaceId, userId, attemptId, source } = scope;
   if (
-    !isDeepStrictEqual(currentOfflineMetering?.get(offlineMeteringKey(spaceId, goalId)), metering)
+    !isDeepStrictEqual(
+      host.currentOfflineMetering.get(offlineMeteringKey(spaceId, goalId)),
+      metering,
+    )
+  )
+    return;
+  const { maxOutputTokens, timeoutMs } = host.limits;
+  if (
+    !Number.isSafeInteger(maxOutputTokens) ||
+    maxOutputTokens < 1 ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > 2_147_483_647
   )
     return;
   const callId = `goal-offline:${createHash("sha256")
@@ -127,6 +143,8 @@ export async function prepareGoalModelTrialInput(
     model,
     models,
     budget,
+    payers: [metering.fundingSource] as const,
+    limits: { maxOutputTokens, timeoutMs },
   };
 }
 
