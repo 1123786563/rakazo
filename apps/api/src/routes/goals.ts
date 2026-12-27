@@ -1,14 +1,19 @@
+import { goalJobKey } from "@rakazo/adapter-kit";
 import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalSession } from "@rakazo/db";
 import {
+  commitGoalAnswerRunInput,
+  contentEncryptionOf,
   createGoalDb,
   publishGoalChangeIn,
   runAsTenant,
   THREAD_LOCK_TRANSACTION_OPTIONS,
+  withTransactionRetry,
 } from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
+import { bestEffort } from "@rakazo/logging";
 import * as z from "zod";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
@@ -38,11 +43,13 @@ function goalView(
     Pick<GoalView, "waiting" | "delivery" | "upcoming" | "budget" | "latestResult">
   >,
   writable: boolean,
+  approval?: Extract<GoalView["waiting"][number], { kind: "approval" }>,
 ): GoalView {
   const phase = phaseOf(row.phase);
   const allowedCommands: GoalView["allowedCommands"] = [];
   if (phase !== "stopped") {
     if (writable) allowedCommands.push(phase === "paused" ? "resume" : "pause", "revise");
+    if (writable && approval) allowedCommands.push("answer");
     allowedCommands.push("stop");
   }
   return {
@@ -52,7 +59,7 @@ function goalView(
     title: row.displayTitle ?? "Read-only goal",
     lastProgress: null,
     upcoming: row.upcoming ?? null,
-    waiting: row.waiting ?? [],
+    waiting: approval ? [approval] : (row.waiting ?? []),
     latestResult: row.latestResult ?? null,
     delivery: row.delivery ?? null,
     budget: row.budget ?? { unit: "micros", cap: "0", held: "0", spent: "0", unknownCalls: 0 },
@@ -90,10 +97,16 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
   );
   const allowed = (spaceId: string) => goalTrialAllowsSpace(deps.goalTrial, spaceId);
   const canDraft = (spaceId: string) => allowed(spaceId) && !deps.goalTrial?.activation;
+  function detail(
+    row: Extract<Awaited<ReturnType<typeof reads.get>>, { unchanged: false }>["snapshot"],
+    spaceId: string,
+  ) {
+    return goalView(row, allowed(spaceId), deps.goalAttempts ? row.pendingApproval : undefined);
+  }
   async function currentView(session: GoalSession, goalId: string) {
     const result = await reads.get(session, { goalId });
     if (result.unchanged) throw new Error("Expected a goal snapshot");
-    return goalView(result.snapshot, true);
+    return detail(result.snapshot, session.spaceId);
   }
   function requireTrial(spaceId: string) {
     if (!allowed(spaceId))
@@ -141,7 +154,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         });
         return result.unchanged
           ? { unchanged: true as const }
-          : goalView(result.snapshot, allowed(actor.spaceId));
+          : detail(result.snapshot, actor.spaceId);
       }),
       list: authed.goals.list.handler(async ({ context: { actor }, input }) => {
         if (input.filter !== undefined)
@@ -153,6 +166,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         const page = await reads.list(actor, { after: input.after, limit: input.limit });
         const writable = allowed(actor.spaceId);
         return {
+          canCreateDraft: canDraft(actor.spaceId),
           items: page.items.map((row) => goalView(row, writable)),
           nextCursor: page.nextCursor,
         };
@@ -176,6 +190,42 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
             Buffer.from(
               JSON.stringify([goalId, String(nextCursor.revision), nextCursor.commandKey]),
             ).toString("base64url"),
+        };
+      }),
+      answer: authed.goals.answer.handler(async ({ context: { actor }, input }) => {
+        requireTrial(actor.spaceId);
+        const attempts = deps.goalAttempts;
+        if (!attempts) throw new ClientError("FORBIDDEN", "Goal approvals are unavailable.");
+        const session = { spaceId: actor.spaceId, userId: actor.userId };
+        await contentEncryptionOf(deps.prisma)?.ring.all(actor.spaceId);
+        const { receipt, resume } = await withTransactionRetry(() =>
+          runAsTenant(session, () =>
+            deps.prisma.$transaction(async (tx) => {
+              const result = await commitGoalAnswerRunInput(
+                tx,
+                { ...session, jobs: deps.jobs, goalJobKey },
+                input,
+              );
+              if (result.resume)
+                await publishGoalChangeIn(tx, {
+                  spaceId: session.spaceId,
+                  memberId: result.resume.memberId,
+                });
+              return result;
+            }, THREAD_LOCK_TRANSACTION_OPTIONS),
+          ),
+        );
+        if (resume) {
+          const { runId, batchId, generation, backupKey } = resume;
+          void bestEffort(
+            "resume the answered goal",
+            attempts.startAttempt({ runId, batchId, generation, backupKey }),
+          );
+        }
+        return {
+          runId: receipt.runId,
+          decision: receipt.decision,
+          pendingRevision: receipt.revision,
         };
       }),
       command: authed.goals.command.handler(async ({ context: { actor }, input }) => {

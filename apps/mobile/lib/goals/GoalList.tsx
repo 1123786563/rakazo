@@ -23,6 +23,8 @@ import { showIOSActionSheet } from "../native/ios-action-sheet";
 import { useMobileTokens } from "../native/native";
 import { currentForeground, useAppForeground } from "../platform/app-foreground";
 import { GoalControls } from "./GoalControls";
+import { GoalDetailActions } from "./GoalDetailActions";
+import { NativeCreateGoal } from "./NativeCreateGoal";
 import { useMobileGoalSync } from "./sync";
 
 /** Native navigation the host supplies. The detail opens above this list, so system Back returns to the same Space. */
@@ -126,19 +128,62 @@ export function GoalList({ nativeNavigation, authorizedItems }: GoalListProps) {
 }
 
 /** The Activity entry owns both the authorized projection and its native detail sheet. */
-export function GoalActivity({ enabled }: { enabled: boolean }) {
+export function GoalActivity({
+  enabled,
+  chats = [],
+  inboxSpace,
+}: {
+  enabled: boolean;
+  inboxSpace?: string;
+  chats?: readonly {
+    id: string;
+    name: string;
+    threadId: string;
+    conversationMode?: string;
+    archivedAt?: string | null;
+    spaceId?: string;
+  }[];
+}) {
   const { t } = useLingui();
   const account = useSyncExternalStore(subscribeSessionGeneration, currentSessionAccountGeneration);
   const space = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
   const foreground = useAppForeground();
-  const [projection, setProjection] = useState<(AuthorizedGoalItems & { server: string }) | null>(
+  const [projection, setProjection] = useState<
+    (AuthorizedGoalItems & { server: string; canCreateDraft?: boolean }) | null
+  >(null);
+  const [selection, select] = useState<{ goalId: string; space: string; scope: string } | null>(
     null,
   );
-  const [selection, select] = useState<{ goalId: string; space: string } | null>(null);
-  if (!foreground && (projection || selection)) {
-    setProjection(null);
-    select(null);
-  }
+  if (!foreground && projection) setProjection(null);
+  const [creating, setCreating] = useState<{
+    scope: string;
+    botId?: string;
+    threadId?: string;
+  } | null>(null);
+  const scopeKey = JSON.stringify([
+    currentApiBase(),
+    account,
+    space,
+    currentSpaceSelectionGeneration(),
+  ]);
+  if (selection && (selection.scope !== scopeKey || !enabled)) select(null);
+  const choices =
+    space && inboxSpace === space
+      ? chats.filter(
+          (bot) =>
+            bot.conversationMode === "private" &&
+            !bot.archivedAt &&
+            (!bot.spaceId || bot.spaceId === space) &&
+            bot.threadId &&
+            bot.name.trim() &&
+            bot.name !== bot.id,
+        )
+      : [];
+  const editing =
+    creating &&
+    choices.find((bot) => bot.id === creating.botId && bot.threadId === creating.threadId);
+  if (creating && (!enabled || creating.scope !== scopeKey || (creating.botId && !editing)))
+    setCreating(null);
   const reads = useLatestGate();
   function holdsScope([server, login, readSpace]: ClientScope) {
     return (
@@ -153,12 +198,18 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     const latest = reads.begin();
     const isCurrent = () => latest() && !signal.aborted && holdsScope(scope);
     try {
-      const { items } = await readGoalPages(
+      const { items, canCreateDraft } = await readGoalPages(
         (input) => rpc("goals/list", input, { signal, skipSpaceAuthRecovery: true }),
         isCurrent,
       );
       if (isCurrent()) {
-        setProjection({ server, account: Number(login), space: readSpace, items });
+        setProjection({
+          server,
+          account: Number(login),
+          space: readSpace,
+          items,
+          canCreateDraft: !!canCreateDraft,
+        });
         select((current) => (items.some((item) => item.id === current?.goalId) ? current : null));
       }
     } catch {
@@ -177,7 +228,6 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
       reads.invalidate();
       pending.current = null;
       setProjection(null);
-      select(null);
     },
     read,
   });
@@ -190,7 +240,7 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
       ? projection
       : null;
   const summary =
-    selection && selection.space === authorizedItems?.space
+    selection?.scope === scopeKey && selection.space === authorizedItems?.space
       ? authorizedItems.items.find((goal) => goal.id === selection.goalId)
       : undefined;
   const selectedGoal = useGoalDetail(summary?.id, summary);
@@ -312,12 +362,65 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
     }
   }
   const close = () => select(null);
+  const refresh = () => {
+    if (space) void read([currentApiBase(), String(account), space], new AbortController().signal);
+  };
+  if (
+    editing &&
+    projection?.canCreateDraft !== false &&
+    creating?.scope === scopeKey &&
+    enabled &&
+    space
+  ) {
+    return (
+      <NativeCreateGoal
+        spaceId={space}
+        botId={editing.id}
+        threadId={editing.threadId}
+        onCancel={() => setCreating({ scope: scopeKey })}
+        onCreated={(goalId) => {
+          setCreating(null);
+          select({ goalId, space, scope: scopeKey });
+          refresh();
+        }}
+      />
+    );
+  }
+  if (creating?.scope === scopeKey && authorizedItems?.canCreateDraft) {
+    return (
+      <SettingsGroup label={t`Choose a private chat`}>
+        {choices.map((bot) => (
+          <SettingsRow
+            key={bot.id}
+            title={bot.name}
+            chevron="right"
+            onPress={() => setCreating({ scope: scopeKey, botId: bot.id, threadId: bot.threadId })}
+          />
+        ))}
+        <SettingsRow title={t`Cancel`} onPress={() => setCreating(null)} />
+      </SettingsGroup>
+    );
+  }
   return (
     <>
-      <GoalList authorizedItems={authorizedItems} nativeNavigation={{ openGoal: select }} />
-      {selectedGoal !== undefined && (
+      <GoalList
+        authorizedItems={authorizedItems}
+        nativeNavigation={{ openGoal: (target) => select({ ...target, scope: scopeKey }) }}
+      />
+      {authorizedItems?.canCreateDraft && choices.length > 0 && (
+        <SettingsGroup>
+          <SettingsRow
+            title={t`New goal`}
+            chevron="right"
+            onPress={() => setCreating({ scope: scopeKey })}
+          />
+        </SettingsGroup>
+      )}
+      {selectedGoal !== undefined && authorizedItems && (
         <GoalSheet
           goal={selectedGoal}
+          space={authorizedItems.space}
+          refresh={refresh}
           close={close}
           onActions={openControls}
           controlling={controlling}
@@ -329,11 +432,15 @@ export function GoalActivity({ enabled }: { enabled: boolean }) {
 
 function GoalSheet({
   goal,
+  space,
+  refresh,
   close,
   onActions,
   controlling,
 }: {
   goal: GoalView | null;
+  space: string;
+  refresh: () => void;
   close: () => void;
   onActions?: () => Promise<void>;
   controlling?: boolean;
@@ -368,8 +475,12 @@ function GoalSheet({
                   onPress={() => void onActions()}
                 />
               )}
-            {goal && goalDetailLines(goal).map((line) => <SettingsRow key={line} title={line} />)}
+            {goal &&
+              goalDetailLines(
+                goal.latestResult ? { ...goal, latestResult: null, delivery: null } : goal,
+              ).map((line) => <SettingsRow key={line} title={line} />)}
           </SettingsGroup>
+          {goal && <GoalDetailActions key={goal.id} goal={goal} space={space} refresh={refresh} />}
         </ScrollView>
       </View>
     </Modal>
@@ -396,7 +507,14 @@ export function AuthorizedGoalSheet({
 
   const goal = useGoalDetail(current && foreground ? goalId : undefined, revision);
   if (goal === undefined) return null;
-  return <GoalSheet goal={goal} close={close} />;
+  return (
+    <GoalSheet
+      goal={goal}
+      space={spaceId}
+      refresh={() => refresh((value) => value + 1)}
+      close={close}
+    />
+  );
 }
 
 // Activity refreshes its summary on every goal signal. Notifications receive the signal directly.

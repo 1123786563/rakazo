@@ -100,7 +100,12 @@ export function goalResultOffer(
 }
 
 export type GoalResultProps = {
-  nativeRoute: GoalResultRoute;
+  nativeRoute:
+    | GoalResultRoute
+    | (Pick<GoalResultRoute, "goalId" | "openHistory"> & {
+        markRead: (target: GoalResultTarget) => void;
+        busy: boolean;
+      });
   /** Absent or null when the server authorized no result, such as after a revocation. */
   visibleResult?: VisibleGoalResult | null;
 };
@@ -124,8 +129,8 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
   const { result, state, intents } = offer;
   const { view } = visibleResult;
   const { budget } = view;
-  const canRead = intents.includes("read");
-  const canReview = intents.includes("review");
+  const canRead = "read" in nativeRoute && intents.includes("read");
+  const canReview = "review" in nativeRoute && intents.includes("review");
   // Each check belongs to the view it started on: another view's check never ends it, and a
   // settlement removes only its own.
   const busy = checking.some((check) => check.key === viewKey);
@@ -136,7 +141,7 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
     unknown: t`Needs check`,
   };
   function checkDelivery() {
-    if (viewKey === null) return;
+    if (viewKey === null || !("review" in nativeRoute)) return;
     if (checks.current.some((check) => check.key === viewKey)) return;
     const promise = Promise.resolve(
       nativeRoute.review({ goalId: nativeRoute.goalId, version: result.version }),
@@ -164,6 +169,13 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
               : undefined
           }
         />
+        {"markRead" in nativeRoute && visibleResult.readVersion !== result.version && (
+          <SettingsRow
+            title={t`Mark as read`}
+            disabled={nativeRoute.busy}
+            onPress={() => nativeRoute.markRead({ goalId: view.id, version: result.version })}
+          />
+        )}
         <SettingsRow title={t`Delivery`} value={stateLabel[state]} />
         <SettingsRow
           title={t`Budget`}

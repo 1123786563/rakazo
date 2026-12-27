@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { i18n } from "@lingui/core";
 import type { GoalNotFound, GoalView } from "@rakazo/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -21,7 +22,15 @@ const transport = vi.hoisted(() => ({
   bootstrap: vi.fn(),
   notifications: { subscribe: vi.fn() },
   selectedSpace: null as string | null,
-  goals: { list: vi.fn(), get: vi.fn() },
+  connections: { list: vi.fn() },
+  goals: {
+    list: vi.fn(),
+    get: vi.fn(),
+    answer: vi.fn(),
+    markRead: vi.fn(),
+    draftPermit: vi.fn(),
+    createPermittedDraft: vi.fn(),
+  },
   runs: { list: vi.fn(async () => ({ runs: [] })) },
 }));
 vi.mock("../../lib/query/rpc", () => ({
@@ -798,4 +807,122 @@ it("uses the existing notification stream to recover after disconnect and close 
     queryClient.clear();
     transport.selectedSpace = null;
   }
+});
+
+function actionButton(text: string) {
+  const button = Array.from(document.querySelectorAll("button")).find(
+    (item) => item.textContent === text,
+  );
+  expect(button).toBeDefined();
+  return button!;
+}
+
+it("submits only a reviewed approval and marks the projected result version read", async () => {
+  i18n.load("en", {});
+  i18n.activate("en");
+  const goalId = "aaaaaaaa-1111-4111-8111-111111111111";
+  const entry = goal(goalId, "Quote", "waiting_input", {
+    waiting: [
+      {
+        kind: "approval",
+        actionId: "a1",
+        messageId: "m1",
+        runId: "r1",
+        approvalVersion: "3",
+        previewDigest: "seal",
+        preview: "Request quote",
+        expiresAt: "2099-06-01T00:00:00Z",
+      },
+    ],
+    allowedCommands: ["answer"],
+    latestResult: { title: "Quote available", version: "7", artifactRef: null },
+  });
+  transport.bootstrap.mockResolvedValue({ me: { userId: "a", spaceId: "s" }, goalsEnabled: true });
+  transport.goals.list.mockResolvedValue({ items: [entry], nextCursor: null });
+  transport.goals.get.mockResolvedValue(entry);
+  transport.goals.answer.mockResolvedValue({});
+  transport.goals.markRead.mockResolvedValue({ resultVersion: "7" });
+  await render(activity(new QueryClient(), "a", "s"));
+  await settled(() => expect(rowButtons()).toHaveLength(1));
+  await click(rowButtons()[0]!);
+  await settled(() => actionButton("Review"));
+  await click(actionButton("Review"));
+  expect(transport.goals.answer).not.toHaveBeenCalled();
+  await click(actionButton("Approve"));
+  await settled(() =>
+    expect(transport.goals.answer).toHaveBeenCalledWith({
+      goalId,
+      actionId: "a1",
+      runId: "r1",
+      messageId: "m1",
+      commandId: expect.any(String),
+      approvalVersion: "3",
+      previewDigest: "seal",
+      decision: "approve",
+    }),
+  );
+  await click(actionButton("Mark as read"));
+  await settled(() =>
+    expect(transport.goals.markRead).toHaveBeenCalledWith({
+      goalId,
+      resultVersion: "7",
+      commandId: expect.any(String),
+    }),
+  );
+});
+
+it("creates a private goal from the chosen authorized connection and frozen permit", async () => {
+  i18n.load("en", {});
+  i18n.activate("en");
+  transport.bootstrap.mockResolvedValue({
+    me: { userId: "a", spaceId: "s" },
+    goalsEnabled: true,
+    bots: [{ id: "b1", threadId: "t1", conversationMode: "private", name: "Planner" }],
+  });
+  transport.goals.list.mockResolvedValue({ items: [], nextCursor: null, canCreateDraft: true });
+  transport.goals.draftPermit.mockResolvedValue({
+    version: "4",
+    sources: ["inbox-id"],
+    currency: "USD",
+    capMicros: "0",
+    endsAt: "2099-06-01T00:00:00Z",
+  });
+  transport.connections.list.mockResolvedValue([
+    { id: "inbox-id", displayName: "Inbox", status: "connected" },
+    { id: "secret-id", displayName: "Secret", status: "connected" },
+  ]);
+  transport.goals.createPermittedDraft.mockResolvedValue({ id: "new" });
+  await render(activity(new QueryClient(), "a", "s"));
+  await settled(() => actionButton("New goal"));
+  await click(actionButton("New goal"));
+  await settled(() => actionButton("Review goal"));
+  expect(document.body.textContent).not.toContain("Secret");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  await click(dialog.querySelector("[role=checkbox]")!);
+  const field = dialog.querySelector("input:not([type]):not([aria-hidden]),input[type=text]")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      field,
+      "Check quotes",
+    );
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click(actionButton("Review goal"));
+  expect(transport.goals.createPermittedDraft).not.toHaveBeenCalled();
+  await click(actionButton("Create goal"));
+  await settled(() =>
+    expect(transport.goals.createPermittedDraft).toHaveBeenCalledWith(
+      {
+        draftPermitVersion: "4",
+        draft: expect.objectContaining({
+          botId: "b1",
+          threadId: "t1",
+          instruction: "Check quotes",
+          sourceSelections: ["inbox-id"],
+          budgetSelection: { currency: "USD", capMicros: "0" },
+        }),
+      },
+      expect.anything(),
+    ),
+  );
 });

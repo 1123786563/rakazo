@@ -535,20 +535,21 @@ export function createRunRuntime(
     });
     return claimed;
   }
-  const startGoalAttempt = goalTrial
-    ? async (input: GoalAttemptStart): Promise<void> => {
-        const { runId, batchId, generation, backupKey } = input;
-        if (
-          [runId, batchId, generation, backupKey].some(
-            (value) => typeof value !== "string" || !value,
+  const startGoalAttempt =
+    goalTrial || runDeps.readOnlyGoal
+      ? async (input: GoalAttemptStart): Promise<void> => {
+          const { runId, batchId, generation, backupKey } = input;
+          if (
+            [runId, batchId, generation, backupKey].some(
+              (value) => typeof value !== "string" || !value,
+            )
           )
-        )
-          throw new TypeError(
-            "A goal attempt start names its run, batch, generation and backup key",
-          );
-        await takeGoalAttempt(Object.freeze({ runId, batchId, generation, backupKey }));
-      }
-    : undefined;
+            throw new TypeError(
+              "A goal attempt start names its run, batch, generation and backup key",
+            );
+          await takeGoalAttempt(Object.freeze({ runId, batchId, generation, backupKey }));
+        }
+      : undefined;
   const recovery: GoalRecoveryOptions | undefined = goalTrial
     ? { trial: goalTrial }
     : goalRecoveryOptions;

@@ -108,6 +108,7 @@ export { callMarkerClientNonce } from "./routes/threads.js";
 export interface RouterDeps {
   /** Only an explicitly configured trial Space can write new goals. */
   goalTrial?: GoalTrial;
+  goalAttempts?: ReturnType<typeof import("@rakazo/adapters").createRunRuntime>["goal"];
   meetings?: MeetingService;
   /** Calls bots place to phone numbers; absent where telephony is not configured. */
   phoneCalls?: PhoneCallService;

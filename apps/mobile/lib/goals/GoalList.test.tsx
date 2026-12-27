@@ -495,3 +495,140 @@ it("opens the notification target outside Activity and drops its facts on revoca
   nothingRendered();
   expect(activity.rpc).toHaveBeenCalledTimes(2);
 });
+
+vi.mock("../../components/native/native-action-button", () => ({ NativeActionButton: () => null }));
+vi.mock("./NativeCreateGoal", () => ({
+  NativeCreateGoal: ({
+    botId,
+    threadId,
+    spaceId,
+    onCreated,
+  }: {
+    botId: string;
+    threadId: string;
+    spaceId: string;
+    onCreated: (id: string) => void;
+  }) => (
+    <button type="button" onClick={() => onCreated("created")}>
+      {JSON.stringify([botId, threadId, spaceId])}
+    </button>
+  ),
+}));
+
+it("offers only current chats and opens a new draft after a fresh authorized list and detail", async () => {
+  const draft = goal("created", "My draft", "idle");
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce({ items: [], nextCursor: null, canCreateDraft: true })
+    .mockResolvedValueOnce({ items: [draft], nextCursor: null })
+    .mockResolvedValueOnce(draft);
+  act(() =>
+    root.render(
+      <GoalActivity
+        enabled
+        inboxSpace="s1"
+        chats={[
+          { id: "a", name: "Quotes", threadId: "t", conversationMode: "private" },
+          { id: "g", name: "Shared", threadId: "group", conversationMode: "group" },
+          { id: "b", name: "Other", threadId: "u", spaceId: "s2" },
+          { id: "c", name: "Archived", threadId: "v", archivedAt: "2025-01-01" },
+        ]}
+      />,
+    ),
+  );
+  await act(async () =>
+    activity.sync.mock.lastCall?.[0].read(["server", "7", "s1"], new AbortController().signal),
+  );
+  press(rows().indexOf("New goal"));
+  expect(rows()).toEqual(["Quotes", "Cancel"]);
+  press(0);
+  expect(rows()).toEqual([JSON.stringify(["a", "t", "s1"])]);
+  await act(async () => press(0));
+  expect(rows()).not.toContain("New goal");
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(draft.title);
+  activity.foreground = false;
+  const renderActivity = () =>
+    root.render(
+      <GoalActivity enabled inboxSpace="s1" chats={[{ id: "a", name: "Quotes", threadId: "t" }]} />,
+    );
+  act(renderActivity);
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+  activity.foreground = true;
+  act(renderActivity);
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+  activity.rpc
+    .mockResolvedValueOnce({ items: [draft], nextCursor: null })
+    .mockResolvedValueOnce({ ...draft, title: "Updated draft" });
+  await act(async () =>
+    activity.sync.mock.lastCall?.[0].read(["server", "7", "s1"], new AbortController().signal),
+  );
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain("Updated draft");
+});
+
+it("sends only the explicit answer to the approval the detail authorized", async () => {
+  const id = "52ddb468-9c0b-4f19-9d52-f3934577a61f";
+  const wait = { ...approval, expiresAt: "2099-01-01T00:00:00Z" };
+  const view = goal(id, "A quote", "waiting_input", {
+    waiting: [wait],
+    allowedCommands: ["answer"],
+  });
+  activity.alert.mockReset();
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(view)
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ ...view, waiting: [] });
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={id} spaceId="s1" close={vi.fn()} />),
+  );
+  expect(activity.alert).not.toHaveBeenCalled();
+  await act(async () => press(rows().indexOf("Review approval")));
+  expect(activity.alert.mock.lastCall?.[1]).toBe(wait.preview);
+  await act(async () => activity.alert.mock.lastCall?.[2][2].onPress());
+  expect(activity.rpc).toHaveBeenCalledWith(
+    "goals/answer",
+    {
+      goalId: id,
+      commandId: expect.any(String),
+      decision: "approve",
+      runId: wait.runId,
+      messageId: wait.messageId,
+      actionId: wait.actionId,
+      approvalVersion: wait.approvalVersion,
+      previewDigest: wait.previewDigest,
+    },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(rows()).not.toContain("Review approval");
+});
+
+it("marks only a tapped result as read and never offers an unsupported delivery retry", async () => {
+  const view = {
+    ...delivery,
+    delivery: "uncertain",
+    allowedCommands: ["review"],
+    latestResult: { title: "Summary", version: "4", artifactRef: "a" },
+  };
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(view)
+    .mockResolvedValueOnce({ resultVersion: "4" })
+    .mockResolvedValueOnce({
+      items: [{ at: "2026-01-01T00:00:00Z", step: "paused" }],
+      nextCursor: null,
+    });
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={delivery.id} spaceId="s1" close={vi.fn()} />),
+  );
+  expect(activity.rpc).toHaveBeenCalledTimes(1);
+  expect(rows()).not.toContain("Check delivery");
+  await act(async () => press(rows().indexOf("Mark as read")));
+  expect(activity.rpc).toHaveBeenCalledWith(
+    "goals/markRead",
+    { goalId: view.id, resultVersion: "4", commandId: expect.any(String) },
+    expect.anything(),
+  );
+  expect(rows()).not.toContain("Mark as read");
+  await act(async () => press(rows().indexOf("History")));
+  expect(document.body.textContent).toContain("Paused");
+});

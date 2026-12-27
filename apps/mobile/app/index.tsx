@@ -826,7 +826,7 @@ function Home({
         <View
           style={{ paddingLeft: columnInsets.left + 16, paddingRight: columnInsets.right + 16 }}
         >
-          <GoalActivity enabled={inboxShown} />
+          <GoalActivity enabled={inboxShown} chats={bots} inboxSpace={me?.spaceId} />
         </View>
       )}
     </>

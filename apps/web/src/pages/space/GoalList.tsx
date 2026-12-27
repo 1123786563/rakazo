@@ -1,7 +1,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { i18n } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
-import type { GoalNotFound, GoalView } from "@rakazo/contracts";
+import type { GoalNotFound, GoalView, ListedBot } from "@rakazo/contracts";
 import type { ClientCommandIntent, ClientScope } from "@rakazo/core";
 import { readGoalPages } from "@rakazo/core";
 import {
@@ -19,6 +19,9 @@ import { createSpaceRpc } from "../../lib/query/rpc";
 import { applyGoalSignal, GOAL_CAPABILITY_QUERY } from "../../lib/query/space-changes";
 import type { GoalControlReply } from "./GoalControls";
 import { GoalControls } from "./GoalControls";
+import { frozenGoalWait, GoalDecision } from "./GoalDecision";
+import { GoalDraft } from "./GoalDraft";
+import { GoalResult } from "./GoalResult";
 
 const goalStatusMessages = {
   idle: msg`Idle`,
@@ -126,13 +129,23 @@ export function ActivityGoals({ userId, spaceId }: { userId: string; spaceId: st
   return (
     <AuthorizedGoals
       key={JSON.stringify([userId, bootstrap.me.spaceId])}
+      bots={bootstrap.bots ?? []}
       userId={userId}
       spaceId={bootstrap.me.spaceId}
     />
   );
 }
 
-function AuthorizedGoals({ userId, spaceId }: { userId: string; spaceId: string }) {
+function AuthorizedGoals({
+  userId,
+  spaceId,
+  bots,
+}: {
+  userId: string;
+  spaceId: string;
+  bots: ListedBot[];
+}) {
+  const client = useQueryClient();
   const [opened, setOpened] = useState<string | undefined>();
   const [denied, setDenied] = useState<ReadonlySet<string>>(() => new Set());
   const queries = spaceQueries(userId, spaceId);
@@ -153,6 +166,17 @@ function AuthorizedGoals({ userId, spaceId }: { userId: string; spaceId: string 
 
   return (
     <>
+      {list.isSuccess && list.isFetchedAfterMount && list.data.canCreateDraft && (
+        <GoalDraft
+          userId={userId}
+          spaceId={spaceId}
+          bots={bots}
+          onCreated={(goalId) => {
+            setOpened(goalId);
+            void applyGoalSignal(client, [window.location.origin, userId, spaceId], goalId);
+          }}
+        />
+      )}
       <GoalList
         items={items}
         capabilities={{ goals: true }}
@@ -201,6 +225,7 @@ function GoalDetails({
   const request = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => request.current?.abort(), [goalId, userId, spaceId]);
 
+  const [readFailed, setReadFailed] = useState<string | null>(null);
   const error = detail.error;
   useEffect(() => {
     if (!error) return;
@@ -272,6 +297,37 @@ function GoalDetails({
           <DialogTitle>{goal.title}</DialogTitle>
           <DialogDescription>{goalStatusLabel(goal.phase)}</DialogDescription>
         </DialogHeader>
+        {goal.waiting.map((wait) =>
+          wait.kind === "approval" ? (
+            <GoalDecision
+              key={wait.actionId}
+              frozenWait={frozenGoalWait(goal, wait.actionId)}
+              session={{
+                goals: {
+                  answer: ({ kind: _kind, ...intent }) =>
+                    createSpaceRpc(spaceId, userId).goals.answer(intent),
+                },
+              }}
+              onAnswered={readBack}
+            />
+          ) : null,
+        )}
+        <GoalResult
+          view={goal}
+          allowedCommands={goal.allowedCommands}
+          viewer={userId}
+          onMarkRead={({ goalId, resultVersion, commandId }) => {
+            void createSpaceRpc(spaceId, userId)
+              .goals.markRead({ goalId, resultVersion, commandId })
+              .then(readBack, () => {
+                setReadFailed(resultVersion);
+                readBack();
+              });
+          }}
+        />
+        {readFailed && readFailed === goal.latestResult?.version ? (
+          <p role="alert">{t`Could not mark as read. Reopen the goal to try again.`}</p>
+        ) : null}
         <GoalControls
           view={goal}
           scope={scope}

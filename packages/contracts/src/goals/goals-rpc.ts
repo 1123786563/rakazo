@@ -160,7 +160,11 @@ export const goalWire = {
   },
   list: {
     input: listInput,
-    output: z.strictObject({ items: z.array(goalView), nextCursor: cursor.nullable() }),
+    output: z.strictObject({
+      items: z.array(goalView),
+      nextCursor: cursor.nullable(),
+      canCreateDraft: z.boolean().optional(),
+    }),
   },
   history: {
     input: historyInput,

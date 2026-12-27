@@ -99,6 +99,24 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     schedule: { zone: "UTC", at: "09:00" },
   });
 
+  it("refuses an approval without a compatible runtime even in the trial Space", async () => {
+    const goals = client(writer, trial).goals;
+    const goal = await goals.create(createInput());
+    expect(goal.allowedCommands).not.toContain("answer");
+    await expect(
+      goals.answer({
+        goalId: goal.id,
+        commandId: randomUUID(),
+        runId: randomUUID(),
+        messageId: randomUUID(),
+        actionId: "private-approval",
+        approvalVersion: "1",
+        previewDigest: "ap1:stale",
+        decision: "approve",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("binds a zero-cost private draft to the permit confirmed by its owner", async () => {
     const admin = createDb(process.env.DATABASE_MIGRATION_URL!);
     const owner = client(writer, trial).goals;
@@ -112,6 +130,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
           'USD', 0, clock_timestamp() + interval '1 hour', 2, NULL
         )
       `;
+      expect((await client(reader).goals.list({ limit: 10 })).canCreateDraft).toBe(false);
+      expect((await owner.list({ limit: 10 })).canCreateDraft).toBe(true);
       expect(await client(reader).goals.draftPermit(selection)).toBeNull();
       expect(await owner.draftPermit({ ...selection, threadId: randomUUID() })).toBeNull();
       expect(await owner.draftPermit(selection)).toEqual({
