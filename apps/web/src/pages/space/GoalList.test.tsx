@@ -929,7 +929,7 @@ it("submits only a reviewed approval and marks the projected result version read
   );
 });
 
-it("retries a lost draft unchanged after a permit refresh and connection rename", async () => {
+async function refreshLostDraft() {
   i18n.load("en", {});
   i18n.activate("en");
   transport.bootstrap.mockResolvedValue({
@@ -1010,10 +1010,46 @@ it("retries a lost draft unchanged after a permit refresh and connection rename"
   });
   expect(client.getQueryData(grant.queryKey)).toMatchObject({ version: "5" });
   await settled(() => expect(dialog.textContent).toContain("Renamed inbox"));
+  return { client, grant, create, first };
+}
+
+it("retries a lost draft unchanged after a permit refresh and connection rename", async () => {
+  const { create, first } = await refreshLostDraft();
   await click(actionButton("Retry"));
   await settled(() => expect(create).toHaveBeenCalledTimes(2));
   expect(create.mock.calls[1]![0]).toEqual(first);
 });
+
+it.each(["revocation", "account change"])(
+  "aborts the pending draft retry on %s",
+  async (boundary) => {
+    const { client, grant, create, first } = await refreshLostDraft();
+    const pending = deferred<{ id: string }>();
+    create.mockReturnValueOnce(pending.promise);
+    await click(actionButton("Retry"));
+    await settled(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]![0]).toEqual(first);
+    const { signal } = create.mock.calls[1]![1];
+    expect(signal.aborted).toBe(false);
+    const listReads = transport.goals.list.mock.calls.length;
+    if (boundary === "revocation") {
+      transport.goals.draftPermit.mockResolvedValue(null);
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: grant.queryKey });
+      });
+    } else {
+      transport.bootstrap.mockResolvedValue({
+        me: { userId: "b", spaceId: "s" },
+        goalsEnabled: false,
+      });
+      await render(activity(client, "b", "s"));
+    }
+    await settled(() => expect(signal.aborted).toBe(true));
+    await act(async () => pending.resolve({ id: "late" }));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(transport.goals.list).toHaveBeenCalledTimes(listReads);
+  },
+);
 
 it("opens the current result as text and checks an uncertain delivery without sending or marking read", async () => {
   i18n.load("en", {});
