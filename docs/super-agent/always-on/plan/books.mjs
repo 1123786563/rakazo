@@ -399,6 +399,9 @@ export function renderCard(plan, c) {
     ...(c.companionSuites?.map(({ test, readOnly }) => {
       const file = code(test);
       if (readOnly) return `| ${file} | 复验 | 保持既有精确断言原样并全量复验。 |`;
+      if (c.id === "D28" && test === "packages/adapters/src/routines/routine-http-watch.test.ts") {
+        return `| ${file} | 扩展 | 补同次观测的可信报价绑定及缺失或失效授权的回归，保留原观测断言。 |`;
+      }
       if (c.id === "E17" && test === "apps/api/src/goals/router.postgres.test.ts") {
         return `| ${file} | 扩展 | 只将未装配答复服务的拒绝码改为 NOT_FOUND，保留其余拒绝和只读断言。 |`;
       }
