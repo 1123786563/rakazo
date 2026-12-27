@@ -13,6 +13,7 @@ const env = vi.hoisted(() => ({
   account: 1,
   foreground: true,
   version: "1",
+  revoked: false,
   rpc: vi.fn(),
   alert: vi.fn(),
 }));
@@ -83,19 +84,23 @@ function click(name: string) {
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  send.mockReset();
   vi.spyOn(Alert, "alert").mockImplementation(env.alert);
   env.version = "1";
+  env.revoked = false;
   env.account = 1;
   env.foreground = true;
   env.rpc.mockImplementation(async (path: string, input: unknown) => {
     if (path === "goals/draftPermit")
-      return {
-        version: env.version,
-        sources: ["c1", "c2", "c3"],
-        capMicros: "0",
-        currency: "USD",
-        endsAt: "2099-01-01T00:00:00Z",
-      };
+      return env.revoked
+        ? null
+        : {
+            version: env.version,
+            sources: ["c1", "c2", "c3"],
+            capMicros: "0",
+            currency: "USD",
+            endsAt: "2099-01-01T00:00:00Z",
+          };
     if (path === "connections/list")
       return ["Mail", "Calendar", "Tasks", "Unshared"].map((displayName, i) => ({
         displayName,
@@ -122,29 +127,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("replays a lost private creation receipt across foreground with the original command", async () => {
-  send.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce({ id: "private-goal" });
-  expect(env.alert.mock.calls[0]?.[1]).toContain("Mail, Calendar, Tasks");
-  await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
-  env.foreground = false;
-  await render();
-  env.foreground = true;
-  await render();
-  await act(async () => click("Retry"));
-  expect(send).toHaveBeenCalledTimes(2);
-  expect(send.mock.calls[0]?.[0]).toEqual(send.mock.calls[1]?.[0]);
-  expect(send.mock.calls[0]?.[0]).toMatchObject({
-    draftPermitVersion: "1",
-    draft: {
-      threadId: "chat",
-      botId: "bot",
-      sourceSelections: ["c1", "c2", "c3"],
-      budgetSelection: { capMicros: "0" },
-    },
-  });
-  expect(env.alert).toHaveBeenCalledTimes(1);
-  expect(created).toHaveBeenCalledWith("private-goal");
-});
+it.each(["1", "2"])(
+  "replays a lost receipt after foregrounding with permit version %s",
+  async (version) => {
+    send.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce({ id: "private-goal" });
+    expect(env.alert.mock.calls[0]?.[1]).toContain("Mail, Calendar, Tasks");
+    await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
+    env.foreground = false;
+    await render();
+    env.foreground = true;
+    env.version = version;
+    await render();
+    await act(async () => click("Retry"));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0]?.[0]).toEqual(send.mock.calls[1]?.[0]);
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      draftPermitVersion: "1",
+      draft: {
+        threadId: "chat",
+        botId: "bot",
+        sourceSelections: ["c1", "c2", "c3"],
+        budgetSelection: { capMicros: "0" },
+      },
+    });
+    expect(env.alert).toHaveBeenCalledTimes(1);
+    expect(created).toHaveBeenCalledWith("private-goal");
+  },
+);
 
 it.each(["account", "permit", "cancel", "sources"])(
   "does not send after %s changes the confirmation",
@@ -171,4 +180,19 @@ it("does not open a late background receipt in another account", async () => {
   env.foreground = true;
   await render();
   expect(created).not.toHaveBeenCalled();
+});
+
+it.each(["revocation", "account"])("blocks retry after %s", async (change) => {
+  send.mockRejectedValueOnce(new Error("lost"));
+  await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
+  env.foreground = false;
+  await render();
+  if (change === "revocation") env.revoked = true;
+  else env.account++;
+  env.foreground = true;
+  await render();
+  expect(
+    [...host.querySelectorAll("button")].some((button) => button.textContent === "Retry"),
+  ).toBe(false);
+  expect(send).toHaveBeenCalledTimes(1);
 });
