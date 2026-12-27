@@ -100,7 +100,7 @@ function setup(runs: ReturnType<typeof run>[], reply = "Here is the reply.", evi
     enqueue: vi.fn(),
     enqueueIn: vi.fn(),
   };
-  const messaging: Pick<MessagingDeliveryDeps["messaging"], "platforms"> = {
+  const messaging: Pick<MessagingDeliveryDeps["messaging"], "platforms" | "resolvePlatforms"> = {
     platforms: () => [
       { provider: "sendblue", capabilities: { direct: true, groups: true, receipt: "typing" } },
     ],
@@ -112,7 +112,7 @@ function setup(runs: ReturnType<typeof run>[], reply = "Here is the reply.", evi
     events: { sendUserMessage: vi.fn(), notify: vi.fn() },
     artifacts: { get: vi.fn() },
   });
-  return { delivery, prisma, jobs };
+  return { delivery, prisma, jobs, messaging };
 }
 
 function expectNoMirror({ delivery, prisma, jobs }: ReturnType<typeof setup>) {
@@ -145,4 +145,16 @@ it("does not query committed handoff evidence for a progress call", async () => 
   const fixture = setup([run("r1", true)]);
   await fixture.delivery.deliverRun("r1", { progress: true });
   expect(fixture.prisma.$queryRaw).not.toHaveBeenCalled();
+});
+
+it("uses current deployment settings even if the provider cache is stale", async () => {
+  const { delivery, messaging } = setup([run("r1", true)]);
+  const enabled = messaging.platforms();
+  messaging.resolvePlatforms = async () => [];
+  await delivery.deliverRun("r1");
+  expect(delivery.sent).toHaveBeenCalledTimes(1);
+  messaging.platforms = () => [];
+  messaging.resolvePlatforms = async () => enabled;
+  await delivery.deliverRun("r1");
+  expect(delivery.sent).toHaveBeenCalledTimes(1);
 });

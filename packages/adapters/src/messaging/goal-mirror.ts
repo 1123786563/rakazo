@@ -5,8 +5,8 @@ export async function hasCommittedGoalDelivery(
   { prisma, messaging }: Pick<MessagingDeliveryDeps, "prisma" | "messaging">,
   runId: string,
 ): Promise<boolean> {
-  const providers = messaging
-    .platforms()
+  const platforms = (await messaging.resolvePlatforms?.()) ?? messaging.platforms();
+  const providers = platforms
     .filter(({ capabilities }) => capabilities.direct || capabilities.groups)
     .map(({ provider }) => provider);
   if (!providers.length) return false;
