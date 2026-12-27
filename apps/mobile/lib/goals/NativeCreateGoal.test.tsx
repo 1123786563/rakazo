@@ -207,6 +207,42 @@ it.each([permit, { ...permit, version: "2", endsAt: "2100-01-01T00:00:00Z" }])(
   },
 );
 
+it.each(["lost", "received", "in flight"])(
+  "keeps a %s receipt bound to the draft while a selected connection is unavailable",
+  async (state) => {
+    const { receipt, signal } = await backgroundCreate();
+    const confirmed = structuredClone(send.mock.calls[0]?.[0]);
+    if (state === "lost") await act(async () => receipt.reject(new Error("lost")));
+    if (state === "received") await act(async () => receipt.resolve({ id: "private-goal" }));
+
+    env.rpc.mockResolvedValueOnce(permit).mockResolvedValueOnce(
+      ["Mail", "Calendar", "Tasks"].map((displayName, i) => ({
+        displayName,
+        id: `c${i + 1}`,
+        status: state === "lost" || i === 0 ? "error" : "connected",
+      })),
+    );
+    env.foreground = true;
+    await render();
+    expect(signal.aborted).toBe(false);
+    if (state === "in flight") await act(async () => receipt.resolve({ id: "private-goal" }));
+    expect(created).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+    await act(async () => click("Try again"));
+    if (state === "lost") {
+      expect(created).not.toHaveBeenCalled();
+      send.mockResolvedValueOnce({ id: "private-goal" });
+      await act(async () => click("Retry"));
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1]?.[0]).toEqual(confirmed);
+    } else {
+      expect(send).toHaveBeenCalledOnce();
+    }
+    expect(env.alert).toHaveBeenCalledOnce();
+    expect(created).toHaveBeenCalledExactlyOnceWith("private-goal");
+  },
+);
+
 it("retries only the access check when a receipt arrives after a failed foreground read", async () => {
   const { receipt } = await backgroundCreate();
   env.rpc.mockRejectedValueOnce(new Error("offline"));

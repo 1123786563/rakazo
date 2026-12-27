@@ -90,14 +90,11 @@ function PrivateDraft({
     if (!foreground || !live()) return;
     const controller = new AbortController();
     const { signal } = controller;
-    function applyAccess(next: Access | null) {
-      if (!next || pending.current?.intent.sourceSelections.some((id) => !next.labels.has(id))) {
-        submission.current?.abort();
-        pending.current = null;
-        setCreated(null);
-        setFailed(false);
-      }
-      setAccess(next);
+    function clearPending() {
+      submission.current?.abort();
+      pending.current = null;
+      setCreated(null);
+      setFailed(false);
     }
     async function read() {
       const requestContext = await captureApiRequestContext(spaceId);
@@ -105,7 +102,12 @@ function PrivateDraft({
       const options = { requestContext, signal, skipSpaceAuthRecovery: true };
       const permit = await rpc("goals/draftPermit", { threadId, botId }, options);
       if (signal.aborted || !live()) return;
-      if (!permit) return applyAccess(null);
+      if (!permit || Date.parse(permit.endsAt) <= Date.now()) {
+        clearPending();
+        return setAccess(null);
+      }
+      if (pending.current?.intent.sourceSelections.some((id) => !permit.sources.includes(id)))
+        clearPending();
       const connections = await rpc("connections/list", {}, options);
       if (signal.aborted || !live()) return;
       const labels = new Map<string, string>();
@@ -118,9 +120,15 @@ function PrivateDraft({
         )
           labels.set(id, displayName.trim());
       }
-      if (!labels.size || Date.parse(permit.endsAt) <= Date.now()) return applyAccess(null);
+      if (Date.parse(permit.endsAt) <= Date.now()) {
+        clearPending();
+        return setAccess(null);
+      }
+      // A temporary connection error does not cancel an already submitted command.
+      if (!labels.size || pending.current?.intent.sourceSelections.some((id) => !labels.has(id)))
+        return setAccess(null);
       setSources((old) => old.filter((id) => labels.has(id)));
-      applyAccess({ permit, labels, signal });
+      setAccess({ permit, labels, signal });
     }
     setAccess(undefined);
     void read().catch(() => {
