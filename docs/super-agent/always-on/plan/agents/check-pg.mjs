@@ -68,7 +68,7 @@ async function checkBulkCapacity() {
     bulk: { pool: bulk, topic: bulk, activity: "批量验证" },
   };
   const jobs = defaultPgJobs;
-  assert.equal(jobs, "10");
+  assert.equal(jobs, "15");
   for (const [command, args, env, limit, expected] of [
     ["/tmp/load-faults.sh", [], {}, jobs, true],
     ["node", ["/tmp/sweep.mjs"], {}, jobs, true],

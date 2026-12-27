@@ -188,7 +188,7 @@ async function testTemplate(client, command, args, env) {
   }
 }
 
-export const defaultPgJobs = "10";
+export const defaultPgJobs = "15";
 const testQueue = {
   pool: "rakazo always-on pg run",
   topic: "rakazo_board_pg_free",
