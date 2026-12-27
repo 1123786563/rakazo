@@ -47,16 +47,17 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
     return result.rows;
   }
 
-  async function fixture(producerCallId?: string) {
+  async function fixture(producerCallId?: string, automatic = false) {
     const system = asSystem(db.prisma);
-    const delivery = await stageOwnerDelivery(db.prisma, { producerCallId });
+    const delivery = await stageOwnerDelivery(db.prisma, { producerCallId, automatic });
     const { goalId, session, row } = delivery;
     const { workId } = row;
     const generation = String(delivery.generation);
     const { key, payload } = goalJobKey({ stage: "delivery", workId, generation });
-    await system.$transaction((tx) =>
-      createGoalBackups(jobs).coverIn(tx, "delivery", workId, generation, 60, 30),
-    );
+    if (!automatic)
+      await system.$transaction((tx) =>
+        createGoalBackups(jobs).coverIn(tx, "delivery", workId, generation, 60, 30),
+      );
     const handle = randomUUID();
     const sendToThread = vi.fn<MessagingSurface["sendToThread"]>(async () => ({ handle }));
     const messaging = offlineGoalMessaging(sendToThread, `dm-${goalId}`);
@@ -151,6 +152,50 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
     await f.recover();
     expect(await f.read()).toMatchObject({ state: "accepted", attempt: 1n });
   });
+
+  it.each(["pending", "deferred"])(
+    "retires only the older %s backup on a receipt-only host",
+    async (state) => {
+      const f = await fixture(undefined, true);
+      const { row, generation, goalId, session } = f.delivery;
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async () => undefined);
+      expect(await backup(f.key)).toHaveLength(1);
+      if (state === "deferred") {
+        await f.system.goalOutbox.updateMany({
+          where: { goalId, channel: "external" },
+          data: { notBefore: new Date(Date.now() + 60000) },
+        });
+        await f.start();
+      }
+      const stored = await f.read();
+      expect(stored).toMatchObject({ state, attempt: 0n });
+      const recover = (spaceId = session.spaceId) => f.recover(true, spaceId, false);
+      const before = await backup(f.key);
+      expect(before).toHaveLength(1);
+      await expect(recover()).rejects.toBeInstanceOf(RetryJobLaterError);
+      await expect(f.lookup(lookup)).rejects.toBeInstanceOf(RetryJobLaterError);
+      expect(await backup(f.key)).toEqual(before);
+      const next = String(generation + 1n);
+      const nextKey = goalJobKey({ stage: "delivery", workId: row.workId, generation: next }).key;
+      await f.system.$transaction(async (tx) => {
+        await tx.goal.update({ where: { id: goalId }, data: { generation: generation + 1n } });
+        await createGoalBackups(jobs).coverIn(tx, "delivery", row.workId, next, 60, 30);
+      });
+      await expect(recover(randomUUID())).rejects.toBeInstanceOf(RetryJobLaterError);
+      expect(await backup(f.key)).toEqual(before);
+      const later = await backup(nextKey);
+      expect(later).toHaveLength(1);
+      await recover();
+      expect(await backup(f.key)).toEqual([]);
+      await recover();
+      await f.lookup(lookup);
+      expect(await backup(f.key)).toEqual([]);
+      expect(await backup(nextKey)).toEqual(later);
+      expect(await f.read()).toEqual(stored);
+      expect(lookup).not.toHaveBeenCalled();
+      expect(f.sendToThread).not.toHaveBeenCalled();
+    },
+  );
 
   it("refuses an unbound text handoff colliding with a staged attachment", async () => {
     const f = await fixture();

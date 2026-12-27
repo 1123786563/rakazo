@@ -211,7 +211,22 @@ export function createStartDelivery(
       }
       if (initial.channel !== "external") throw held();
       const mode = initial.state === "pending" || initial.state === "deferred" ? "write" : "read";
-      if (!queue && mode === "write") throw held();
+      if (!queue && mode === "write") {
+        // A receipt-only host cannot claim the outbox. It can retire a superseded
+        // wake without opening destination keys or touching the current backup.
+        return prisma.$transaction(async (tx) => {
+          if (!(await spaceTakesWork(tx, spaceId))) throw held();
+          const [stale] = await tx.$queryRaw<{ goalId: string }[]>`
+            SELECT o."goalId" FROM goals g JOIN goal_outbox o ON o."goalId" = g.id
+             WHERE g.id = ${initial.goalId} AND g."spaceId" = ${spaceId}
+               AND o."deliveryKey" = ${initial.deliveryKey} AND o.generation = ${initial.generation}
+               AND o.channel = 'external' AND g.generation > o.generation
+             FOR UPDATE OF g, o
+          `;
+          if (!stale) throw held();
+          await backups.releaseIn(tx, "delivery", workId, generation);
+        });
+      }
       const keys = await prepareDeliveryDestinationKeys(prisma, spaceId, mode);
       const next = await prisma
         .$transaction(async (tx) => {

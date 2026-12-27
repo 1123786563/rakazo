@@ -5,16 +5,23 @@ import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import type { PrismaClient } from "@rakazo/db";
 import {
   asSystem,
+  finalizeRun,
   MEASURED_COST_SOURCE,
   provisionMessagingIdentity,
   runAsSystem,
+  runAsTenant,
   stageDeliveryIn,
 } from "@rakazo/db";
 
 /** Publish an owner's result, stage its approved delivery, then close the original batch. */
 export async function stageOwnerDelivery(
   prisma: PrismaClient,
-  options: { generation?: bigint; expiresAt?: Date; producerCallId?: string } = {},
+  options: {
+    generation?: bigint;
+    expiresAt?: Date;
+    producerCallId?: string;
+    automatic?: boolean;
+  } = {},
 ) {
   const system = asSystem(prisma);
   const generation = options.generation ?? 7n;
@@ -46,7 +53,7 @@ export async function stageOwnerDelivery(
     installationId: identity.installationId,
   };
   const artifactRef = randomUUID();
-  const version = "4";
+  const version = options.automatic ? "1" : "4";
   const attachment = `${artifactRef}@${version}`;
   const bindingRef = randomUUID();
   const request = {
@@ -59,7 +66,7 @@ export async function stageOwnerDelivery(
   };
   const requestHash = goalActionRequestDigest(request);
   const effectId = randomUUID();
-  const row = await system.$transaction(async (tx) => {
+  const prepared = await system.$transaction(async (tx) => {
     await tx.goal.create({
       data: {
         id: goalId,
@@ -269,6 +276,33 @@ export async function stageOwnerDelivery(
         storageKey: artifactRef,
       },
     });
+    if (options.automatic) {
+      const leaseOwner = "goal-result";
+      const leaseFence = 1;
+      await tx.goal.update({ where: { id: goalId }, data: { phase: "running" } });
+      await tx.run.update({
+        where: { id: run.id },
+        data: { leaseOwner, leaseFence, leaseExpiresAt: new Date(Date.now() + 300_000) },
+      });
+      await tx.task.update({ where: { id: task.id }, data: { status: "running" } });
+      const attempt = await tx.attempt.create({
+        data: { runId: run.id, fence: leaseFence, status: "running" },
+      });
+      return {
+        runId: run.id,
+        taskId: task.id,
+        attemptId: attempt.id,
+        leaseOwner,
+        leaseFence,
+        file: {
+          kind: "file" as const,
+          artifactId: artifactRef,
+          name: "result.txt",
+          mimeType: "text/plain",
+          size: Buffer.byteLength(body),
+        },
+      };
+    }
     // A result counter starts at zero and advances one version per publication.
     for (let current = 1n; current <= BigInt(version); current++) {
       await tx.goal.update({ where: { id: goalId }, data: { resultVersion: current } });
@@ -302,9 +336,29 @@ export async function stageOwnerDelivery(
       where: { id: run.id, status: "running" },
       data: { status: "completed" },
     });
-    return staged;
+    return { staged };
   });
 
+  const session = { userId: chat.userId, spaceId: chat.spaceId };
+  let row = prepared.staged;
+  if (!row && prepared.file) {
+    const { file, ...claim } = prepared;
+    const completed = await runAsTenant(session, () =>
+      finalizeRun(prisma, {
+        ...claim,
+        spaceId: chat.spaceId,
+        botId: chat.botId,
+        threadId: thread.id,
+        outcome: "completed",
+        blocks: [file],
+        async onGoalClosedIn(_tx, closed) {
+          row = closed.deliveries?.find((candidate) => candidate.channel === "external");
+        },
+      }),
+    );
+    if (!completed) throw new Error("Lost the result lease");
+  }
+  if (!row) throw new Error("Missing external delivery");
   return {
     goalId,
     generation,
@@ -316,7 +370,7 @@ export async function stageOwnerDelivery(
     requestHash,
     effectId,
     row,
-    session: { userId: chat.userId, spaceId: chat.spaceId },
+    session,
   };
 }
 
