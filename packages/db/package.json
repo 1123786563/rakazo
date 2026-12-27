@@ -29,6 +29,11 @@
       "development": "./src/goals/delivery-receipt.ts",
       "default": "./src/goals/delivery-receipt.ts"
     },
+    "./goal-delivery-review": {
+      "types": "./src/goals/review.ts",
+      "development": "./src/goals/review.ts",
+      "default": "./src/goals/review.ts"
+    },
     "./goal-private-draft": {
       "types": "./src/goals/private-draft.ts",
       "development": "./src/goals/private-draft.ts",
