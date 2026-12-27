@@ -212,16 +212,23 @@ describePostgres("idle watch to one bounded goal model call (PostgreSQL)", () =>
       },
     };
     // Read through the other pool only after the writer has committed or rolled back.
+    const scheduledWakes = async () =>
+      (
+        await db.pool.query<{
+          id: string;
+          revision: number;
+          run_at: Date;
+          payload: { routineId: string; scheduledFor: string };
+        }>(
+          "SELECT id, revision, run_at, payload FROM graphile_worker._private_jobs WHERE key = $1",
+          [routineJobKey(id)],
+        )
+      ).rows;
     const stored = async () => ({
       routine: await system.routine.findUniqueOrThrow({ where: { id } }),
       inbox: await system.goalInbox.findMany({ where: { goalId } }),
       snapshots: await system.goalInboxQuoteSnapshot.count({ where: { goalId } }),
-      backups: (
-        await db.pool.query(
-          "SELECT id, revision, run_at, payload FROM graphile_worker._private_jobs WHERE key = $1",
-          [routineJobKey(id)],
-        )
-      ).rows,
+      backups: await scheduledWakes(),
       batches: await system.goalBatch.count({ where: { goalId } }),
       reservations: await system.goalReservation.count({ where: { goalId } }),
       actions: await system.goalAction.count({ where: { goalId } }),
@@ -430,10 +437,19 @@ describePostgres("idle watch to one bounded goal model call (PostgreSQL)", () =>
             await realtime.close();
             realtime = new InMemoryRealtimeFanout();
             runtime = start(realtime);
-            expect(await f.stored()).toMatchObject({
-              routine: before.routine,
-              backups: before.backups,
-            });
+            const restarted = await f.stored();
+            expect(restarted).toMatchObject({ routine: before.routine, backups: before.backups });
+            const due = next(at);
+            expect(restarted.backups).toMatchObject([
+              { run_at: due, payload: { routineId: f.id, scheduledFor: due.toISOString() } },
+            ]);
+            const [job] = restarted.backups;
+            if (!job) throw new Error("The persisted routine wake is missing");
+            at = job.run_at;
+            f.setClock(at);
+            await runtime.jobHandlers["routine.wakeup"](job.payload);
+            expect((await f.stored()).routine.nextRunAt).toEqual(next(at));
+            hour++;
           }
         }
         if (scenario === "full") expect(f.fetches).toBe(169);
