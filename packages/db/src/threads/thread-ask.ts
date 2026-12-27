@@ -95,6 +95,16 @@ export interface PauseRunForInput {
   offeredActions?: Array<{ id: string; label: string }>;
   /** Commits with the pause, as a job that must exist once the run waits. */
   onPaused?: (tx: Prisma.TransactionClient) => Promise<void>;
+  /**
+   * Binds what must name the wait card, once, in the pause's transaction right after the card row
+   * is inserted: its real id and the run it stopped. Write only to `tx`, never the network: the
+   * thread lock is held until commit, and a throw rolls the pause back whole, card included.
+   */
+  afterMessageInsert?: (
+    tx: Prisma.TransactionClient,
+    card: { readonly messageId: string },
+    run: { readonly runId: string; readonly attemptId: string; readonly leaseFence: number },
+  ) => Promise<void>;
 }
 
 /**
@@ -936,6 +946,8 @@ export async function pauseRunForInput(
       botId: input.botId,
       runId: input.runId,
     });
+    const claim = { runId: input.runId, attemptId: input.attemptId, leaseFence: input.leaseFence };
+    await input.afterMessageInsert?.(tx, { messageId: message.id }, claim);
     const response = await appendEventInTransaction(tx, {
       spaceId: input.spaceId,
       threadId: requestThreadId,
