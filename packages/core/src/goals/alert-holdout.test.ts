@@ -11,7 +11,7 @@ import type { NoticeScore } from "./notification-score.js";
 import { scoreNotices } from "./notification-score.js";
 
 /** The inputs one notice is decided with, in `decideNotice` order. */
-type Notice = Parameters<typeof decideNotice>;
+type Notice = Required<Parameters<typeof decideNotice>>;
 
 type Sample = {
   /** The sample's stable number; its label and both arms' decisions join on it. */
