@@ -49,6 +49,7 @@ const TERMINAL: RunStatus[] = ["completed", "failed", "cancelled"];
  * Routine and webhook runs are not the conversation, and neither is a wake from another bot:
  * its reply goes back to that bot. The creation intro can only ask what it is for; a message
  * that lands during any of them waits, and the continuation after the turn finishes answers it.
+ * A delegated goal is not the conversation either, so nothing in the chat steers it.
  */
 const NON_CONVERSATIONAL_RUN_TRIGGERS = new Set([
   "routine",
@@ -57,6 +58,7 @@ const NON_CONVERSATIONAL_RUN_TRIGGERS = new Set([
   "tickets",
   "bot_message",
   "helper",
+  "goal",
 ]);
 
 /**
@@ -212,10 +214,11 @@ export const STEERING_CONTINUATION_PROMPT = "Respond to the user's steering cont
 /**
  * Whether a run reads its chat's whole history from this trigger alone. The creation intro reads
  * none. A routine reads only what its owner and this bot said, as its routine allows, so this
- * answers no: code that needs more decides from the routine itself.
+ * answers no: code that needs more decides from the routine itself. A delegated goal never reads
+ * the chat's shared history.
  */
 export function runReadsThreadHistory(trigger: string | null | undefined): boolean {
-  return trigger !== "created" && trigger !== "routine";
+  return trigger !== "created" && trigger !== "routine" && trigger !== "goal";
 }
 
 /** Whether a run's turn is part of the thread's conversation and may take user steering. */
