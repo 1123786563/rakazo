@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
-import { goalJobKey } from "@rakazo/adapter-kit";
+import { goalJobKey, RetryJobLaterError } from "@rakazo/adapter-kit";
 import { ClientError, deliveryKey } from "@rakazo/core";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
@@ -17,14 +17,17 @@ import {
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { MessagingOutboundQueue } from "../messaging/messaging-outbound-queue.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { startAttempt } from "../runs/lifecycle/run-attempt.js";
 import { claimRun } from "../runs/lifecycle/run-lifecycle.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { offlineGoalMessaging } from "./delivery.fixture.js";
 import type { PageEvent, PageProtection, VerifiedPage } from "./fanout.js";
 import type { DeliveryIntent, DeliveryRequest, FinishAfterCommit } from "./handoff.js";
 import { createHandoff } from "./handoff.js";
 import { createPageIngest } from "./ingest.js";
+import { createStartDelivery, startGoalDeliveriesAfterFinalize } from "./send.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres =
@@ -865,10 +868,19 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       expect(signals).toEqual([{ type: "goals" }]);
     });
   });
-  const approveDelivery = async ({ goalId, batchId, runId, owner }: First, actionId: string) => {
+  const approveDelivery = async (
+    { goalId, batchId, runId, owner }: First,
+    actionId: string,
+    file?: {
+      artifactId: string;
+      destination: { id: string; address: string; provider: string; installationId: string | null };
+    },
+  ) => {
+    const attachment = `${file?.artifactId ?? "result"}@1`;
     const request = {
-      recipientKey: owner.userId,
-      inputs: ["result@1"],
+      recipientKey: file?.destination.id ?? owner.userId,
+      inputs: [attachment],
+      ...(file && { audience: "owner", attachment, destination: file.destination }),
       connectionBindings: await system.goalSource.findMany({
         where: { goalId, enabled: true },
         select: { sourceId: true, bindingRef: true },
@@ -898,6 +910,111 @@ describePostgres("closeAndHandoffIn (PostgreSQL)", () => {
       },
     });
   };
+  it("starts the original approved attachment only after a successful automatic finalize", async () => {
+    const first = await begin("automatic-send");
+    const { goalId, runId, owner } = first;
+    const data = Buffer.from("approved result");
+    const file = { name: "result.txt", mimeType: "text/plain", size: data.byteLength };
+    const artifact = await system.artifact.create({
+      data: {
+        ...file,
+        spaceId: space,
+        userId: owner.userId,
+        memberUserId: owner.userId,
+        botId,
+        runId,
+        hash: createHash("sha256").update(data).digest("hex"),
+        storageKey: randomUUID(),
+      },
+    });
+    const destination = await system.messagingIdentity.create({
+      data: {
+        spaceId: space,
+        userId: owner.userId,
+        botId,
+        provider: "email",
+        address: `${goalId}@example.test`,
+      },
+      select: { id: true, provider: true, address: true, installationId: true },
+    });
+    await approveDelivery(first, "send-attachment", { artifactId: artifact.id, destination });
+    const workId = deliveryWorkId(goalId, deliveryKey(goalId, "1", destination.id, "external"));
+    const { key } = goalJobKey({ stage: "delivery", workId, generation: "7" });
+    const sendToThread = vi.fn(async () => ({ handle: randomUUID() }));
+    const queue = new MessagingOutboundQueue({
+      prisma: db.prisma,
+      jobs: publisher,
+      goalDeliverySpaceId: space,
+      artifacts: { get: async () => data },
+      events: { sendUserMessage: vi.fn(), notify: vi.fn() },
+      messaging: offlineGoalMessaging(sendToThread, `dm-${goalId}`),
+    });
+    const start = createStartDelivery(db.prisma, publisher, space, queue);
+    const committed: string[] = [];
+    const finalize = startGoalDeliveriesAfterFinalize(
+      (input) => finalizeRun(db.prisma, input),
+      async (id, gen) => {
+        if ((await jobsByKey(key)).length === 1) committed.push(id);
+        await start(id, gen);
+      },
+    );
+    const input: FinalizeRunInput = {
+      spaceId: space,
+      threadId: first.threadId,
+      botId,
+      runId,
+      taskId: first.taskId,
+      attemptId: first.attemptId,
+      leaseOwner: first.holder,
+      leaseFence: first.leaseFence,
+      outcome: "completed",
+      blocks: [{ kind: "file", artifactId: artifact.id, ...file }],
+      async onGoalClosedIn(tx, closed) {
+        await createHandoff(publisher).closeAndHandoffIn(tx, closed);
+      },
+    };
+    const finish = (input: FinalizeRunInput) =>
+      runAsTenant({ spaceId: space, userId: owner.userId }, () => finalize(input));
+    await expect(
+      finish({
+        ...input,
+        async enqueueWorkspaceSave() {
+          throw new Error("rollback");
+        },
+      }),
+    ).rejects.toThrow("rollback");
+    expect(committed).toEqual([]);
+    expect(sendToThread).not.toHaveBeenCalled();
+    expect(await outboxOf(first)).toEqual([]);
+    expect(await finish(input)).toBeTruthy();
+    expect(await finish(input)).toBeFalsy();
+    expect(committed).toEqual([workId]);
+    expect(sendToThread).toHaveBeenCalledTimes(1);
+    const outbox = await outboxOf(first);
+    expect(outbox.find((row) => row.channel === "external")).toMatchObject({
+      state: "accepted",
+      attempt: 1n,
+    });
+    expect(outbox.find((row) => row.channel === "inbox")).toMatchObject({
+      recipientKey: owner.userId,
+      bodyRef: artifact.id,
+      attempt: 0n,
+      receiptRef: null,
+    });
+    expect(await jobsByKey(key)).toEqual([]);
+    const inbox = inboxIntent(first);
+    const archiveKey = deliveryProtection(inbox.workId).key;
+    expect(await jobsByKey(archiveKey)).toHaveLength(1);
+    await expect(start(inbox.workId, "8")).rejects.toBeInstanceOf(RetryJobLaterError);
+    const other = createStartDelivery(db.prisma, publisher, randomUUID(), queue);
+    await expect(other(inbox.workId, inbox.generation)).rejects.toBeInstanceOf(RetryJobLaterError);
+    expect(await jobsByKey(archiveKey)).toHaveLength(1);
+    await start(inbox.workId, inbox.generation);
+    expect(await jobsByKey(archiveKey)).toHaveLength(0);
+    expect(await outboxOf(first)).toEqual(outbox);
+    expect(sendToThread).toHaveBeenCalledTimes(1);
+  });
+
   it("names the approved action only on the external delivery", async () => {
     const first = await begin("approved-delivery");
     const { goalId } = first;

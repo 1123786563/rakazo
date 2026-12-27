@@ -64,6 +64,7 @@ export function goalRecoveryHandlers(
   prisma: PrismaClient,
   jobs: JobPublisher,
   options?: GoalRecoveryOptions,
+  startDelivery?: (workId: string, generation: string) => Promise<void>,
 ) {
   const trial = options?.trial;
   // A trial that stopped producing records nothing new and refuses its late producer callbacks.
@@ -256,6 +257,8 @@ export function goalRecoveryHandlers(
     wakes.register(row);
   }
   const goalJobHandlers: GoalJobHandlers = {
+    ...(startDelivery &&
+      !trial && { delivery: ({ workId, generation }) => startDelivery(workId, generation) }),
     timer: ({ workId, generation }) => fireTimer(workId, generation),
     async attempt(job) {
       const { stage, workId, generation } = job;

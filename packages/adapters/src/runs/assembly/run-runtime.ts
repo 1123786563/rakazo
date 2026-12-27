@@ -40,6 +40,7 @@ import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js"
 import { browserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import { createStartDelivery, startGoalDeliveriesAfterFinalize } from "../../goals/send.js";
 import type { FollowUpWake } from "../../goals/timer.js";
 import { createGoalToolResolver } from "../../goals/tool-service.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
@@ -361,8 +362,11 @@ export function createRunRuntime(
   } = deps;
   const { meetingCalendar } = deps;
   const runtime = cliModelRuntime(env, deps.runtime, deps);
+  const legacyRecovery = configuredGoalTrial === undefined && goalRecoveryEnabled === true;
+  const goalDeliverySpaceId = legacyRecovery ? goalRecoveryOptions?.spaceId : undefined;
   const messagingDelivery = messaging
     ? new MessagingDelivery({
+        goalDeliverySpaceId,
         prisma: deps.prisma,
         messaging,
         events: deps.events,
@@ -395,9 +399,20 @@ export function createRunRuntime(
       })
     : undefined;
   const goalTrial = enabledGoalTrial(configuredGoalTrial);
-  const legacyRecovery = configuredGoalTrial === undefined && goalRecoveryEnabled === true;
+  const startDelivery = goalDeliverySpaceId
+    ? createStartDelivery(deps.prisma, deps.jobs, goalDeliverySpaceId, messagingDelivery)
+    : undefined;
   const runDeps: GoalTrialDeps = {
     ...executorDeps,
+    ...(startDelivery && {
+      events: {
+        ...deps.events,
+        finalizeRun: startGoalDeliveriesAfterFinalize(
+          (input) => deps.events.finalizeRun(input),
+          startDelivery,
+        ),
+      },
+    }),
     // An explicit read-only trial, even a disabled one, cannot fall back to legacy capabilities.
     readOnlyGoal:
       legacyRecovery && goalRecoveryOptions?.spaceId === executorDeps.readOnlyGoal?.spaceId
@@ -555,12 +570,17 @@ export function createRunRuntime(
     : goalRecoveryOptions;
   const goals =
     goalTrial || legacyRecovery
-      ? goalRecoveryHandlers(deps.prisma, deps.jobs, {
-          ...recovery,
-          takeOver:
-            recovery?.takeOver ??
-            (goalTrial || recovery?.spaceId !== undefined ? takeOverGoalAttempt : undefined),
-        })
+      ? goalRecoveryHandlers(
+          deps.prisma,
+          deps.jobs,
+          {
+            ...recovery,
+            takeOver:
+              recovery?.takeOver ??
+              (goalTrial || recovery?.spaceId !== undefined ? takeOverGoalAttempt : undefined),
+          },
+          startDelivery,
+        )
       : undefined;
   const jobHandlers = createBackgroundJobHandlers({
     ...goals?.handlers,

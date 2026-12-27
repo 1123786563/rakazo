@@ -1,12 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { MessagingSurface } from "@rakazo/adapter-kit";
+import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import type { PrismaClient } from "@rakazo/db";
-import { asSystem, provisionMessagingIdentity, runAsSystem, stageDeliveryIn } from "@rakazo/db";
+import {
+  asSystem,
+  MEASURED_COST_SOURCE,
+  provisionMessagingIdentity,
+  runAsSystem,
+  stageDeliveryIn,
+} from "@rakazo/db";
 
 /** Publish an owner's result, stage its approved delivery, then close the original batch. */
 export async function stageOwnerDelivery(
   prisma: PrismaClient,
-  options: { generation?: bigint; expiresAt?: Date } = {},
+  options: { generation?: bigint; expiresAt?: Date; producerCallId?: string } = {},
 ) {
   const system = asSystem(prisma);
   const generation = options.generation ?? 7n;
@@ -109,11 +117,132 @@ export async function stageOwnerDelivery(
         request,
       },
     });
+    const actionId = "a1";
+    const previewDigest = `ap1:${requestHash}`;
+    let waitMessageId: string | null = null;
+    const { producerCallId } = options;
+    if (producerCallId) {
+      const { spaceId, botId, userId, threadId } = anchor;
+      const runId = run.id;
+      const { id: messageId } = await tx.message.create({
+        data: {
+          threadId,
+          botId,
+          runId,
+          role: "bot",
+          seq: 1,
+          blocks: [
+            {
+              kind: "ask",
+              text: "Send result?",
+              status: "answered",
+              answer: "allow",
+              selectedIds: ["allow"],
+              actions: [{ id: "allow", label: "Approve" }],
+              approvalEffectId: effectId,
+            },
+          ],
+        },
+      });
+      waitMessageId = messageId;
+      const approval = {
+        kind: "goal.answer.v1",
+        goalId,
+        runId,
+        messageId,
+        actionId,
+        approvalVersion: "9",
+        previewDigest,
+        decision: "approve",
+      };
+      await tx.goalJournal.create({
+        data: {
+          goalId,
+          commandKey: randomUUID(),
+          revision: 2n,
+          inputHash: createHash("sha256").update(stableJsonValue(approval)).digest("hex"),
+          actorKind: "member",
+          disposition: "ready",
+          subjectRef: actionId,
+          reason: "approve",
+          ruleVersion: approval.approvalVersion,
+        },
+      });
+      await tx.goalInbox.create({
+        data: {
+          goalId,
+          batchId: "b1",
+          seq: 1n,
+          sourceId: "mail",
+          epoch: 1n,
+          generation,
+          eventKey: "content",
+          kind: "changed",
+          payloadHash: requestHash,
+          inputRef: attachment,
+          state: "applied",
+        },
+      });
+      await tx.goalCheckpoint.create({
+        data: {
+          goalId,
+          batchId: "b1",
+          version: 1n,
+          generation,
+          stepKey: `wait:${actionId}`,
+          progress: {
+            artifactRef: messageId,
+            digest: previewDigest,
+            inputs: request.inputs,
+            inputRefs: [{ seq: "1", sourceId: "mail", epoch: "1", sourceVersion: null }],
+            producerCallId,
+          },
+        },
+      });
+      await tx.goal.update({ where: { id: goalId }, data: { checkpointVersion: 1n } });
+      const startsAt = new Date("2028-01-01");
+      await tx.goalBudgetWindow.create({
+        data: {
+          goalId,
+          startsAt,
+          endsAt: new Date("2028-02-01"),
+          currency: "USD",
+          capMicros: 100n,
+          spentMicros: 1n,
+        },
+      });
+      await tx.goalReservation.create({
+        data: {
+          goalId,
+          startsAt,
+          callId: producerCallId,
+          state: "settled",
+          upperMicros: 10n,
+          actualMicros: 1n,
+          payerRef: "fixture",
+          priceVersion: "1",
+        },
+      });
+      await tx.usageRecord.create({
+        data: {
+          callId: producerCallId,
+          runId,
+          spaceId,
+          botId,
+          userId,
+          provider: "fixture",
+          model: "fixture",
+          costSource: MEASURED_COST_SOURCE,
+        },
+      });
+    }
     await tx.goalAction.create({
       data: {
         goalId,
         batchId: "b1",
-        actionId: "a1",
+        actionId,
+        waitMessageId,
+        intentRef: waitMessageId ? previewDigest : null,
         state: "approved",
         effectId,
         requestHash,
@@ -149,12 +278,15 @@ export async function stageOwnerDelivery(
         goalId,
         batchId: "b1",
         generation,
-        version: 1n,
+        version: producerCallId ? 2n : 1n,
         stepKey: `result@${version}`,
         progress: { artifactRef, digest },
       },
     });
-    await tx.goal.update({ where: { id: goalId }, data: { checkpointVersion: 1n } });
+    await tx.goal.update({
+      where: { id: goalId },
+      data: { checkpointVersion: producerCallId ? 2n : 1n },
+    });
     const [staged] = await stageDeliveryIn(
       tx,
       { goalId, artifactRef, version },
@@ -166,6 +298,7 @@ export async function stageOwnerDelivery(
       where: { goalId_batchId: { goalId, batchId: "b1" } },
       data: { state: "closed" },
     });
+    await tx.run.update({ where: { id: run.id }, data: { status: "completed" } });
     return staged;
   });
 
@@ -181,5 +314,31 @@ export async function stageOwnerDelivery(
     effectId,
     row,
     session: { userId: chat.userId, spaceId: chat.spaceId },
+  };
+}
+
+/** Use the real outbound queue without opening a connection to a vendor. */
+export function offlineGoalMessaging(
+  sendToThread: MessagingSurface["sendToThread"],
+  threadId: string,
+): MessagingSurface {
+  return {
+    describe: () => ({
+      id: "fixture",
+      contractVersion: "1",
+      adapterVersion: "0.1.0",
+      capabilities: { providers: [] },
+    }),
+    platforms: () => [
+      {
+        provider: "email",
+        capabilities: { direct: true, files: true, groups: false, receipt: null },
+      },
+    ],
+    handleWebhook: () => null,
+    onInbound: () => undefined,
+    acknowledge: async () => {},
+    openDirectThread: async () => threadId,
+    sendToThread,
   };
 }

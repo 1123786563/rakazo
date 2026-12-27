@@ -1,8 +1,9 @@
-import type { MessagingOutboundStatus } from "@rakazo/adapter-kit";
+import type { JobPublisher, MessagingOutboundStatus } from "@rakazo/adapter-kit";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   contentEncryptionOf,
   currentDbContext,
+  deliveryWorkId,
   isUniqueViolation,
   publishGoalChangeIn,
 } from "@rakazo/db";
@@ -11,6 +12,7 @@ import {
   readDeliveryAttemptBindingIn,
 } from "@rakazo/db/goal-delivery-attempt-binding";
 import { recordDeliveryReceiptIn } from "@rakazo/db/goal-delivery-receipt";
+import { createGoalBackups } from "../goals/backup.js";
 
 /**
  * Distinct delivery lifecycle states stored separately from outbox queue status:
@@ -261,6 +263,7 @@ async function prepareGoalReceiptIn(
   goalStatus: "accepted" | "confirmed" | null,
   keys: Awaited<ReturnType<typeof prepareDeliveryDestinationKeys>> | undefined,
   checkGoal: unknown,
+  jobs?: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
 ) {
   const binding =
     checkGoal && row?.idempotencyKey?.startsWith("goal-delivery:")
@@ -291,7 +294,14 @@ async function prepareGoalReceiptIn(
           },
           keys,
         );
-        if (result === "applied" && goalStatus === "confirmed") {
+        if (jobs && result !== "refused")
+          await createGoalBackups(jobs).releaseIn(
+            tx,
+            "delivery",
+            deliveryWorkId(binding.goalId, binding.deliveryKey),
+            String(binding.generation),
+          );
+        if (result === "applied" && (goalStatus === "confirmed" || jobs)) {
           await publishGoalChangeIn(tx, { spaceId: goal.spaceId, memberId: goal.membershipId });
         }
       }
@@ -516,9 +526,11 @@ export async function prepareBufferedGoalReceiptIn(
   handle: string,
   receipt: { receiptId: string | null; deliveryStatus: string },
   keys?: DeliveryKeys,
+  jobs?: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
 ) {
   if (
-    !receipt.receiptId ||
+    !handle ||
+    (!receipt.receiptId && !jobs) ||
     !provider ||
     !row.idempotencyKey.startsWith("goal-delivery:") ||
     currentDbContext()?.kind !== "system" ||
@@ -527,7 +539,7 @@ export async function prepareBufferedGoalReceiptIn(
     return;
   const status = receipt.deliveryStatus;
   const goalStatus =
-    status === "sent"
+    status === "sent" || status === "accepted"
       ? "accepted"
       : status === "delivered" || status === "read"
         ? "confirmed"
@@ -538,7 +550,8 @@ export async function prepareBufferedGoalReceiptIn(
     where: { provider, providerHandle: handle, id: { not: row.id } },
     select: { id: true },
   });
-  if (!collision) return prepareGoalReceiptIn(tx, row, provider, handle, goalStatus, keys, true);
+  if (!collision)
+    return prepareGoalReceiptIn(tx, row, provider, handle, goalStatus, keys, true, jobs);
 }
 
 /** One conversation's queue: a person's direct messages, or one provider thread. */

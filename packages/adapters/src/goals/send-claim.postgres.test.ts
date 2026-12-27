@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { createGoalBackups } from "./backup.js";
 import { stageOwnerDelivery } from "./delivery.fixture.js";
-import { createDeliveryClaims } from "./send-claim.js";
+import { createDeliveryClaims, readDeliveryDecisionIn } from "./send-claim.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
 const ownerUrl = process.env.DATABASE_MIGRATION_URL;
@@ -35,6 +35,61 @@ describePostgres("claim goal delivery (PostgreSQL)", () => {
       await db.prisma.$disconnect();
       await db.pool.end();
     }
+  });
+
+  const liveClaims = () => createDeliveryClaims({ jobs, readDecisionIn: readDeliveryDecisionIn });
+
+  it.each(["current", "new epoch", "disabled", "disconnected"] as const)(
+    "checks the persisted %s connection before first claim",
+    async (state) => {
+      const { goalId, row, generation, request } = await stageOwnerDelivery(db.prisma);
+      if (state === "new epoch" || state === "disabled") {
+        await system.goalSource.updateMany({
+          where: { goalId },
+          data: state === "new epoch" ? { epoch: { increment: 1n } } : { enabled: false },
+        });
+      }
+      if (state === "disconnected") {
+        const [binding] = request.connectionBindings;
+        await system.connection.update({
+          where: { id: binding!.bindingRef },
+          data: { status: "error" },
+        });
+      }
+      await expect(
+        system.$transaction((tx) =>
+          liveClaims().claimDeliveryIn(tx, row.workId, String(generation)),
+        ),
+      ).resolves.toMatchObject({ kind: state === "current" ? "sending" : "cancelled" });
+    },
+  );
+
+  it("refuses a moved destination and rejects a source change after the claim", async () => {
+    const { row, generation, identity, goalId } = await stageOwnerDelivery(db.prisma);
+    const claims = liveClaims();
+    const claim = await system.$transaction((tx) =>
+      claims.claimDeliveryIn(tx, row.workId, String(generation)),
+    );
+    if (claim.kind !== "sending") throw new Error("Expected a live delivery claim");
+    await expect(system.$transaction((tx) => claims.ownsDeliveryIn(tx, claim))).resolves.toBe(true);
+    await system.messagingIdentity.update({
+      where: { id: identity.id },
+      data: { address: "moved@example.test" },
+    });
+    await expect(system.$transaction((tx) => claims.ownsDeliveryIn(tx, claim))).resolves.toBe(
+      false,
+    );
+    await system.messagingIdentity.update({
+      where: { id: identity.id },
+      data: { address: identity.address },
+    });
+    await system.goalSource.updateMany({
+      where: { goalId },
+      data: { epoch: { increment: 1n } },
+    });
+    await expect(system.$transaction((tx) => claims.ownsDeliveryIn(tx, claim))).resolves.toBe(
+      false,
+    );
   });
 
   async function fixture(

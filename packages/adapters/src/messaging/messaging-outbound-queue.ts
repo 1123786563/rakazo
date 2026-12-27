@@ -16,7 +16,9 @@ import {
   runAsSystem,
   spacePaused,
 } from "@rakazo/db";
+import { readDeliveryAttemptBindingIn } from "@rakazo/db/goal-delivery-attempt-binding";
 import { getLogger } from "@rakazo/logging";
+import { prepareGoalFailureIn } from "../goals/send-claim.js";
 import { isLinkedChat } from "../threads/linked-chat-thread.js";
 import { MessagingSendError, providerOfThreadId } from "./chat-sdk-surface.js";
 import { connectInvitePair, sendConnectInvite } from "./messaging-connect-invite.js";
@@ -32,7 +34,7 @@ import {
   pruneStaleDeliveryReceipts,
   withGoalReceiptKeys,
 } from "./messaging-delivery-status.js";
-import { attachmentLoader, fileArtifactId } from "./outbound-files.js";
+import { attachmentLoader, fileArtifactId, goalAttachment } from "./outbound-files.js";
 
 /**
  * Margin under vendor consecutive-outbound caps (sendblue enforces one hard):
@@ -128,7 +130,8 @@ export interface MessagingDeliveryDeps {
   messaging: MessagingSurface;
   events: Pick<ThreadEvents, "sendUserMessage" | "notify">;
   jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancel" | "cancelIn">;
-  artifacts: Pick<ArtifactStore, "get">;
+  artifacts: Pick<ArtifactStore, "get" | "getBounded">;
+  goalDeliverySpaceId?: string;
   /** The process's database outage streak; defaults to the shared one. */
   outage?: DatabaseOutage;
   /** The web app's origin, so an ask sent to a chat app links to its bot's chat and a page to itself. */
@@ -409,7 +412,7 @@ export class MessagingOutboundQueue {
       // The claim's last moment: past it, the backup job may send the row again.
       const deadline = claimedAt.getTime() + MESSAGING_SEND_STALE_MS - STALE_MARGIN_MS;
       const own = job?.rowId === row.id;
-      const outcome = await this.sendRow(row, deadline, (late) =>
+      const outcome = await this.sendRow(row, claimedAt, deadline, (late) =>
         // A call that lands after the deadline is still recorded against its own claim, and the
         // conversation carries on, so the backup job sends nothing more.
         this.settleLate(row, claimedAt, late, lane),
@@ -500,7 +503,11 @@ export class MessagingOutboundQueue {
           await this.retryLater(row, claimedAt, failure?.retryAfterMs ?? null, false, late.error);
         }
       }
-      if (late.kind === "sent" && (await this.settle(row, claimedAt, late)))
+      if (
+        (late.kind === "sent" ||
+          (late.kind === "failed" && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX))) &&
+        (await this.settle(row, claimedAt, late))
+      )
         await this.send([lane]);
     } catch (error) {
       this.reportFailure("messaging late send bookkeeping error", error);
@@ -633,6 +640,7 @@ export class MessagingOutboundQueue {
             handle,
             receipt,
             keys,
+            this.deps.jobs,
           );
           if (typeof prepared === "string") return prepared;
           commitReceipt = prepared;
@@ -648,6 +656,16 @@ export class MessagingOutboundQueue {
             claimedAt: null,
           };
         } else {
+          if (
+            this.deps.goalDeliverySpaceId &&
+            row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
+          )
+            commitReceipt = await prepareGoalFailureIn(
+              tx,
+              this.deps.jobs,
+              row.id,
+              this.deps.goalDeliverySpaceId,
+            );
           data = { status: "failed", claimedAt: null };
         }
         const settled = await tx.messagingOutbound.updateMany({
@@ -732,6 +750,7 @@ export class MessagingOutboundQueue {
 
   private async sendRow(
     row: LaneRow,
+    claimedAt: Date,
     deadline: number,
     late: (outcome: SendOutcome) => Promise<void>,
   ): Promise<SendOutcome> {
@@ -755,6 +774,28 @@ export class MessagingOutboundQueue {
       return this.deps.messaging.sendToThread(request, context);
     };
     const work = (async (): Promise<SendOutcome> => {
+      const goalKey = row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
+        ? row.idempotencyKey.slice(GOAL_DELIVERY_KEY_PREFIX.length)
+        : undefined;
+      const binding =
+        goalKey !== undefined
+          ? await this.deps.prisma.$transaction((tx) => readDeliveryAttemptBindingIn(tx, row.id))
+          : undefined;
+      if (binding) {
+        if (!this.deps.goalDeliverySpaceId) return { kind: "held" };
+        if (row.kind !== "dm" || row.body !== "" || row.sourceMessageId !== null)
+          return { kind: "failed" };
+      } else if (goalKey !== undefined) {
+        // Standalone text handoffs cannot stand in for a staged result without its binding.
+        if (
+          !row.body ||
+          (await this.deps.prisma.goalOutbox.findFirst({
+            where: { deliveryKey: goalKey },
+            select: { goalId: true },
+          }))
+        )
+          return { kind: "failed" };
+      }
       if (row.kind !== "dm") return this.sendToThread(row, context, attach, dispatch);
       const identity = row.identityId
         ? await this.deps.prisma.messagingIdentity.findUnique({ where: { id: row.identityId } })
@@ -762,6 +803,7 @@ export class MessagingOutboundQueue {
       // Nothing more reaches a deactivated person's chat app, including what was queued before.
       if (!identity || (await accountDeactivated(this.deps.prisma, identity.userId)))
         return { kind: "failed" };
+      if (binding && this.deps.goalDeliverySpaceId !== identity.spaceId) return { kind: "held" };
       const platform = await this.resolvePlatform(identity.provider);
       // Reply-only platforms keep unsolicited notices (connection invites, peer confirmations)
       // in Rakazo, even when an older release or external caller queued one.
@@ -817,7 +859,21 @@ export class MessagingOutboundQueue {
         identity.outboundSinceInbound >= MESSAGING_DM_OUTBOUND_CAP
       )
         return { kind: "held" };
-      const threadId = await this.resolveDirectThread(identity, context);
+      const goalFile =
+        binding && platform?.capabilities.direct && platform.capabilities.files
+          ? await goalAttachment(
+              this.deps,
+              context,
+              identity,
+              binding,
+              claimedAt,
+              platform.outbound?.attachmentLimitBytes,
+            )
+          : undefined;
+      if (binding && !goalFile) return { kind: "failed" };
+      const threadId = goalFile
+        ? await this.deps.messaging.openDirectThread(identity.provider, identity.address, context)
+        : await this.resolveDirectThread(identity, context);
       const invitePair = connectInvitePair(row.idempotencyKey);
       if (invitePair) {
         const result = await sendConnectInvite(
@@ -832,7 +888,9 @@ export class MessagingOutboundQueue {
         return result;
       }
       // Scoped to the identity's Space: delivery runs across every Space.
-      const attachment = await attach(identity.spaceId, platform?.outbound?.markdown);
+      const attachment =
+        goalFile?.attachment ?? (await attach(identity.spaceId, platform?.outbound?.markdown));
+      if (goalFile && !(await goalFile.authorized(threadId))) return { kind: "failed" };
       // Deleted since the reply was recorded, or not in this Space.
       if (attachment === null) return { kind: "failed" };
       const sent = await dispatch(
@@ -959,7 +1017,7 @@ async function settleBy(
       Math.max(0, deadline - Date.now()),
     );
   });
-  // A late failure is the backup job's to retry once the claim is stale.
+  // A late outcome still belongs to the original claim.
   work.then((outcome) => (timedOut ? late(outcome) : undefined)).catch(() => undefined);
   try {
     return await Promise.race([work, expired]);
