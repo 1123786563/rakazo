@@ -1,6 +1,16 @@
 import type { MessagingOutboundStatus } from "@rakazo/adapter-kit";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import { isUniqueViolation } from "@rakazo/db";
+import {
+  contentEncryptionOf,
+  currentDbContext,
+  isUniqueViolation,
+  publishGoalChangeIn,
+} from "@rakazo/db";
+import {
+  prepareDeliveryDestinationKeys,
+  readDeliveryAttemptBindingIn,
+} from "@rakazo/db/goal-delivery-attempt-binding";
+import { recordDeliveryReceiptIn } from "@rakazo/db/goal-delivery-receipt";
 
 /**
  * Distinct delivery lifecycle states stored separately from outbox queue status:
@@ -255,11 +265,28 @@ export async function applyMessagingOutboundStatus(
   const incoming = normalizeDeliveryStatus(event.status);
   if (!incoming || !event.provider || !event.handle) return;
   const now = new Date();
+  const goalStatus = incoming === "sent" ? "accepted" : incoming === "failed" ? null : "confirmed";
+  const checkGoal =
+    goalStatus && currentDbContext()?.kind === "system" && contentEncryptionOf(prisma);
+  let keys: Awaited<ReturnType<typeof prepareDeliveryDestinationKeys>> | undefined;
   const apply = () =>
     prisma.$transaction(async (tx) => {
       await lockDeliveryHandle(tx, event.provider, event.handle);
       const rows = await findProviderOutboundRows(tx, event.provider, event.handle);
       if (rows.length > 0) {
+        const row = rows.length === 1 ? rows[0] : undefined;
+        const binding =
+          checkGoal && row?.idempotencyKey?.startsWith("goal-delivery:")
+            ? await readDeliveryAttemptBindingIn(tx, row.id)
+            : undefined;
+        // Lock the goal before the channel row, matching the receipt writer's lock order.
+        const [goal] = binding
+          ? await tx.$queryRaw<{ spaceId: string; membershipId: string }[]>`
+          SELECT "spaceId", "membershipId" FROM goals WHERE id = ${binding.goalId} FOR UPDATE
+        `
+          : [];
+        if (goal && keys?.spaceId !== goal.spaceId) return goal.spaceId;
+
         for (const row of rows) {
           const nextDelivery = mergeDeliveryStatus(row.deliveryStatus, incoming);
           const nextStatus = outboxStatusForDelivery(nextDelivery);
@@ -278,6 +305,27 @@ export async function applyMessagingOutboundStatus(
               deliveredAt: deliveredTimestamp(row.deliveredAt, nextDelivery, now),
             },
           });
+        }
+        if (row && binding && goal && keys && goalStatus) {
+          const identity = await tx.messagingIdentity.findUnique({
+            where: { id: binding.recipientKey },
+            select: { id: true, provider: true, address: true, installationId: true },
+          });
+          if (identity && identity.provider === event.provider) {
+            const result = await recordDeliveryReceiptIn(
+              tx,
+              row.id,
+              {
+                destination: { ...identity, ...(row.threadId ? { threadId: row.threadId } : {}) },
+                providerHandle: event.handle,
+                status: goalStatus,
+              },
+              keys,
+            );
+            if (result === "applied" && goalStatus === "confirmed") {
+              await publishGoalChangeIn(tx, { spaceId: goal.spaceId, memberId: goal.membershipId });
+            }
+          }
         }
         return;
       }
@@ -317,12 +365,21 @@ export async function applyMessagingOutboundStatus(
         },
       });
     });
+  async function applyWithKeys() {
+    let spaceId = await apply();
+    while (spaceId) {
+      // Key lookup may use its own connection. Release all locks first and recheck on reentry.
+      keys = await prepareDeliveryDestinationKeys(prisma, spaceId);
+      spaceId = await apply();
+    }
+  }
+
   try {
-    await apply();
+    await applyWithKeys();
   } catch (error) {
     // Two early webhooks for the same handle raced on create; retry once to merge monotonically.
     if (!isUniqueViolation(error)) throw error;
-    await apply();
+    await applyWithKeys();
   }
 }
 
@@ -404,6 +461,12 @@ export async function pruneStaleDeliveryReceipts(
 function findProviderOutboundRows(tx: Prisma.TransactionClient, provider: string, handle: string) {
   return tx.messagingOutbound.findMany({
     where: { provider, providerHandle: handle },
-    select: { id: true, deliveryStatus: true, deliveredAt: true },
+    select: {
+      id: true,
+      deliveryStatus: true,
+      deliveredAt: true,
+      idempotencyKey: true,
+      threadId: true,
+    },
   });
 }
