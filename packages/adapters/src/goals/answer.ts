@@ -41,7 +41,7 @@ export async function submitGoalAnswer(
   await deps.prepareContentKeys(session.spaceId);
   const { receipt, resume } = await withTransactionRetry(() =>
     deps.transaction(session, async (tx) => {
-      await tx.$executeRaw`SELECT set_config('rakazo.answer_signal_after_commit', ${command.goalId}, true)`;
+      await tx.$executeRaw`SELECT set_config('rakazo.answer_signal_after_commit', ${command.goalId.toLowerCase()}, true)`;
       return commitGoalAnswerRunInput(tx, { ...session, jobs: deps.jobs, goalJobKey }, command);
     }),
   );

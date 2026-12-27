@@ -364,7 +364,7 @@ describePostgres("submitGoalAnswer (PostgreSQL)", () => {
 
   it("replays the original receipt without publishing or waking again", async () => {
     const s = await fixture();
-    const first = await s.submit();
+    const first = await s.submit({ ...s.command, goalId: s.command.goalId.toUpperCase() });
     expect(s.answerSignals).toEqual([{ type: "goals" }]);
     expect(await signals()).toEqual([{ type: "goals" }]);
     s.wake.mockClear();
