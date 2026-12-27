@@ -134,9 +134,12 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
   assert(!branchHead(cwd, branch), "目标分支已存在，请核实 " + branch);
   const integrating = op === "claim" && (row.prepared || row.preparing);
   const retry = row.base && row.op !== "release" && !integrating;
-  // These retries need production wiring that was integrated outside the card DAG.
-  // checkBaseline still verifies every reviewed prerequisite before the claim.
-  const needsHost = row.op === "release" && ["X0230", "X0232", "B26", "C28"].includes(id);
+  // The deployed routes and delivery host also have writers outside the card graph.
+  // Use their integrated tree for full claims, then verify each required head below.
+  const needsHost =
+    op === "claim" &&
+    (["E17", "E18", "B30", "B32"].includes(id) ||
+      (row.op === "release" && ["X0230", "X0232", "B26", "C28"].includes(id)));
   const base = retry
     ? sha(row.base)
     : needsHost

@@ -399,6 +399,9 @@ export function renderCard(plan, c) {
     ...(c.companionSuites?.map(({ test, readOnly }) => {
       const file = code(test);
       if (readOnly) return `| ${file} | 复验 | 保持既有精确断言原样并全量复验。 |`;
+      if (c.id === "E17" && test === "apps/api/src/goals/router.postgres.test.ts") {
+        return `| ${file} | 扩展 | 只将未装配答复服务的拒绝码改为 NOT_FOUND，保留其余拒绝和只读断言。 |`;
+      }
       if (test === "packages/db/src/database/row-security.postgres.test.ts")
         return `| ${file} | 扩展 | 只新增本卡私表的精确模型、唯系统策略及真实回读矩阵。原有断言保持。 |`;
       return `| ${file} | 扩展 | 仅在精确对象与键集合断言补入 \`displayTitle: null\` 和 \`displayTitle\` 键，保留原有断言。 |`;

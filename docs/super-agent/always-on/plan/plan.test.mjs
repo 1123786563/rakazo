@@ -116,7 +116,7 @@ test("goal tool approval orders the gate, T4, and model assembly without rewriti
   ]) {
     const original = published.map.get(id);
     const current = live.map.get(id);
-    const baseInputs = id === "D32" ? [...original.deps, "D12"] : original.deps;
+    const baseInputs = id === "D32" ? [...original.deps, "D12", "B30"] : original.deps;
     const modelInput = id === "D32"
       ? ["X0224", "X0225", "X0229", "X0230"].filter((key) => published.map.has(key))
       : [];
@@ -322,7 +322,7 @@ test("Goal consumer claims take the new inputs without widening preparation", ()
     const card = live.map.get(consumer);
     assert.deepEqual(card.deps.filter((id) => !inputs.includes(id)), previous.map.get(consumer).deps);
     assert.deepEqual(card.deps.filter((id) => inputs.includes(id)), inputs);
-    assert.equal(hash(card.text), hash(original.text));
+    assert.equal(hash(card.text), hash(previous.map.get(consumer).text));
     assert.deepEqual(preparation(live, card), preparation(published, original));
     for (const input of inputs) assert(!live.ancestors.get(input).has(consumer));
   }

@@ -426,6 +426,7 @@ const integrationInputs = new Map([
   ["packages/adapters/src/goals/delivery-reconciliation-authority.postgres.test.ts", ["B30"]],
   ["packages/adapters/src/runs/assembly/goal-delivery-runtime.postgres.test.ts", ["B34"]],
   ["packages/db/src/goals/approval-read.postgres.test.ts", ["E17"]],
+  ["packages/db/src/goals/draft-permit.postgres.test.ts", ["E17"]],
   ["packages/adapters/src/runs/assembly/open-batch-quote-resume.postgres.test.ts", ["C33"]],
   ["packages/db/src/goals/delivery-attempt-binding.postgres.test.ts", ["B30"]],
   ["packages/db/src/goals/delivery-destination-proof.postgres.test.ts", ["X0228"]],
@@ -483,13 +484,15 @@ export function livePlan(plan, readSignalRow) {
   ]);
   if (plan.map.has("X0230")) integration.set("X0230", ["D25", "X0225", "D11", "C32", "X0229"]);
   if (plan.map.has("X0233")) integration.set("X0233", ["B23"]);
+  integration.set("B30", ["C32", "X0230", "X0233"].filter((id) => plan.map.has(id)));
+  for (const id of ["D29", "D32"]) integration.get(id).push("B30");
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
     if (
       extra.test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts"
     ) {
-      integration.set("D32", ["D12", "C24"]);
+      integration.set("D32", ["D12", "B30", "C24"]);
     }
     for (const key of integrationInputs.get(extra.test) ?? []) {
       const inputs = integration.get(key) ?? [];
@@ -583,25 +586,64 @@ export function livePlan(plan, readSignalRow) {
         text: JSON.stringify({ ...c.spec, test }),
       };
     }
-    if (c.extension && c.id === "X0218") {
+    if (c.id === "E17" || (c.extension && c.id === "X0218")) {
       const routerRegression = "apps/api/src/goals/router.postgres.test.ts";
       const companionSuites = [suite(routerRegression)];
       return {
         ...c,
+        deps: [...new Set([...c.deps, ...(integration.get(c.id) ?? [])])],
         companionSuites,
         scope: [...c.scope, { file: routerRegression, add: false }],
         files: [...c.files, routerRegression],
         text: JSON.stringify({ ...c.spec, companionSuites }),
       };
     }
-    if (c.extension && c.id === "X0230") {
-      const file = "packages/adapters/src/runs/assembly/run-assembly.ts";
+    if (c.id === "B32") {
+      const files = ["app.ts", "router.ts", "routes/goals.ts", "goals/create.ts"].map(
+        (file) => "apps/api/src/" + file,
+      );
+      return {
+        ...c,
+        deps: [...new Set([
+          ...c.deps,
+          ...(integration.get(c.id) ?? []),
+          ...["E17", "E18", "X0218"].filter((id) => plan.map.has(id)),
+        ])],
+        scope: [...c.scope, ...files.map((file) => ({ file, add: false }))],
+        files: [...c.files, ...files],
+        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, ...files.map((file) => "=" + file)] }),
+      };
+    }
+    if (c.id === "B30" && plan.map.has("X0233")) {
+      const files = [
+        "packages/adapters/src/runs/assembly/run-assembly.ts",
+        "packages/adapters/src/runs/assembly/run-runtime.ts",
+      ];
       return {
         ...c,
         deps: [...new Set([...c.deps, ...integration.get(c.id)])],
-        scope: [...c.scope, { file, add: false }],
-        files: [...c.files, file],
-        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, "=" + file] }),
+        scope: [...c.scope, ...files.map((file) => ({ file, add: false }))],
+        files: [...c.files, ...files],
+        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, ...files.map((file) => "=" + file)] }),
+      };
+    }
+    if (c.id === "C28" || (c.extension && c.id === "X0230")) {
+      const file = c.id === "C28"
+        ? "packages/db/prisma/migrations/20270401000000_goal_answer_signal/migration.sql"
+        : "packages/adapters/src/runs/turn/run-model-turn.ts";
+      const added = c.id === "C28";
+      const scope = c.id === "X0230"
+        ? [...c.scope, { file: "packages/adapters/src/runs/assembly/run-assembly.ts", add: false }]
+        : c.scope;
+      return {
+        ...c,
+        deps: [...new Set([...c.deps, ...(integration.get(c.id) ?? [])])],
+        scope: [...scope, { file, add: added }],
+        files: [...new Set([...c.files, ...scope.map((entry) => entry.file), file])],
+        text: JSON.stringify({
+          ...c.spec,
+          writes: [...scope, { file, add: added }].map(({ file, add }) => (add ? "+" : "=") + file),
+        }),
       };
     }
     if (c.extension && c.id === "X0233") {

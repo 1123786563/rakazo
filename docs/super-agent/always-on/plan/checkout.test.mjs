@@ -31,7 +31,7 @@ test("released host work uses integrated wiring and still requires reviewed inpu
   const host = commit("host wiring");
   run("switch", "main");
   const missing = commit("not integrated");
-  for (const id of ["B26", "X0232", "X0230"]) {
+  for (const id of ["B26", "X0232", "X0230", "C28", "E17", "E18", "B30", "B32"]) {
     const plan = {
       map: new Map([
         [id, { id, deps: ["A"] }],
@@ -39,6 +39,7 @@ test("released host work uses integrated wiring and still requires reviewed inpu
       ]),
     };
     const state = new Map([[id, { op: "release", base: input, status: "ready" }]]);
+    if (["E17", "E18", "B30", "B32"].includes(id)) state.clear();
     const claim = (head) => {
       state.set("A", { status: "accepted", proof: { head }, cardHash: hash("input") });
       return prepareClaim(
