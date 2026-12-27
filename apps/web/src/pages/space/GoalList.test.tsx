@@ -894,7 +894,9 @@ it("creates a private goal from the chosen authorized connection and frozen perm
     { id: "inbox-id", displayName: "Inbox", status: "connected" },
     { id: "secret-id", displayName: "Secret", status: "connected" },
   ]);
-  transport.goals.createPermittedDraft.mockResolvedValue({ id: "new" });
+  transport.goals.createPermittedDraft
+    .mockRejectedValueOnce(new Error("Connection lost"))
+    .mockResolvedValue({ id: "new" });
   await render(activity(new QueryClient(), "a", "s"));
   await settled(() => actionButton("New goal"));
   await click(actionButton("New goal"));
@@ -922,12 +924,19 @@ it("creates a private goal from the chosen authorized connection and frozen perm
           threadId: "t1",
           instruction: "Check quotes",
           sourceSelections: ["inbox-id"],
+          policySelection: { mode: "read" },
           budgetSelection: { currency: "USD", capMicros: "0" },
         }),
       },
       expect.anything(),
     ),
   );
+  await settled(() => actionButton("Retry"));
+  const create = transport.goals.createPermittedDraft;
+  const first = structuredClone(create.mock.calls[0]![0]);
+  await click(actionButton("Retry"));
+  await settled(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(create.mock.calls[1]![0]).toEqual(first);
 });
 
 it("opens the current result as text and checks an uncertain delivery without sending or marking read", async () => {

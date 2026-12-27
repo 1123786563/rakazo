@@ -1,6 +1,8 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { GoalView } from "@rakazo/contracts";
+import type { GoalResultState } from "@rakazo/core";
+import { goalResultState } from "@rakazo/core";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
@@ -45,12 +47,6 @@ export type VisibleGoalResult = {
   pushEnabled: boolean;
 };
 
-/**
- * How far the result is known to have got. Only a confirmed receipt reads as delivered; the names
- * follow the shared result model (TASK-0147) so integration can take its state as it is.
- */
-export type GoalResultState = "saved" | "accepted" | "confirmed" | "unknown";
-
 /** An explicit intent the detail offers: reading the result or checking an unknown send. */
 export type GoalResultIntent = "read" | "review";
 
@@ -60,20 +56,6 @@ export type GoalResultOffer = {
   readonly state: GoalResultState;
   readonly intents: readonly GoalResultIntent[];
 };
-
-/** Maps the projection's proved delivery onto how far the result is known to have got. */
-export function goalResultState(delivery: GoalView["delivery"]): GoalResultState {
-  switch (delivery) {
-    case "confirmed":
-      return "confirmed";
-    case "accepted":
-      return "accepted";
-    case "uncertain":
-      return "unknown";
-    default:
-      return "saved";
-  }
-}
 
 /**
  * What the detail offers for this route and projection, or null when nothing may be shown: no

@@ -1,3 +1,5 @@
+import type { GoalResultState } from "@rakazo/core";
+import { goalResultState } from "@rakazo/core";
 // @vitest-environment jsdom
 
 import type { GoalView } from "@rakazo/contracts";
@@ -13,11 +15,10 @@ import type {
   GoalResultOffer,
   GoalResultProps,
   GoalResultRoute,
-  GoalResultState,
   GoalResultTarget,
   VisibleGoalResult,
 } from "./GoalResult";
-import { GoalResult, goalResultOffer, goalResultState } from "./GoalResult";
+import { GoalResult, goalResultOffer } from "./GoalResult";
 
 // The real session store, settings rows and action button all import react-native, which cannot
 // load under Vitest. Everything else the detail uses is real.

@@ -40,18 +40,18 @@ export type GoalResultDisplay = {
   readonly actions: readonly GoalResultAction[];
 };
 
+export function goalResultState(delivery: GoalView["delivery"]): GoalResultState {
+  if (delivery === "confirmed" || delivery === "accepted") return delivery;
+  return delivery === "uncertain" ? "unknown" : "saved";
+}
+
 export function projectGoalResult(
   view: GoalResultView | null | undefined,
   access: GoalResultAccess | null | undefined,
 ): GoalResultDisplay | null {
   const result = view?.latestResult;
   if (!view || !result) return null;
-  const state: GoalResultState =
-    view.delivery === "accepted" || view.delivery === "confirmed"
-      ? view.delivery
-      : view.delivery === "uncertain"
-        ? "unknown"
-        : "saved";
+  const state = goalResultState(view.delivery);
   const actions: GoalResultAction[] = [];
   if (access?.canRead === true && result.artifactRef !== null)
     actions.push({ kind: "open", version: result.version, artifactRef: result.artifactRef });

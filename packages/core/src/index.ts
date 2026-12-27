@@ -153,6 +153,8 @@ export type {
   GoalRefreshTrigger,
 } from "./goals/refresh.js";
 export { refreshAfterSignal } from "./goals/refresh.js";
+export type { GoalResultState } from "./goals/result.js";
+export { goalResultState, projectGoalResult } from "./goals/result.js";
 export type {
   EffectCapabilities,
   EffectEvidence,
