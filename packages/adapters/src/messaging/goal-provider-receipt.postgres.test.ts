@@ -15,6 +15,8 @@ import {
 } from "@rakazo/db/goal-delivery-attempt-binding";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyMessagingOutboundStatus } from "./messaging-delivery-status.js";
+import type { MessagingDeliveryDeps } from "./messaging-outbound-queue.js";
+import { MessagingOutboundQueue } from "./messaging-outbound-queue.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
@@ -398,6 +400,52 @@ describePostgres("provider callback goal receipts (PostgreSQL)", () => {
     ).toMatchObject({ status: "delivered" });
     expect(await read(f)).toMatchObject({ state: "sending" });
   });
+
+  it.each([false, true])(
+    "settles an early callback with duplicate handle = %s",
+    async (duplicate) => {
+      const f = await setup();
+      await callback(f, "DELIVERED");
+      const row = await asSystem(db.prisma).messagingOutbound.update({
+        where: { id: f.channel.id },
+        data: { status: "sent", providerHandle: null },
+      });
+      if (duplicate) {
+        await asSystem(db.prisma).messagingOutbound.create({
+          data: {
+            kind: "dm",
+            identityId: f.claim.recipientKey,
+            body: "ordinary message",
+            idempotencyKey: randomUUID(),
+            provider: f.proof.destination.provider,
+            providerHandle: f.proof.providerHandle,
+            status: "sent",
+          },
+        });
+      }
+      const queue = new MessagingOutboundQueue({
+        prisma: db.prisma,
+        jobs: { cancelIn: async () => {} },
+      } as unknown as MessagingDeliveryDeps);
+      const signals = await observe(f, async () => {
+        await runAsSystem("early callback", async () => {
+          expect(
+            await queue["finish"](row, row.updatedAt, {
+              kind: "sent",
+              provider: f.proof.destination.provider,
+              handle: f.proof.providerHandle,
+            }),
+          ).toBe(true);
+        });
+        expect(await read(f)).toMatchObject({
+          state: duplicate ? "sending" : "confirmed",
+          receiptRef: duplicate ? null : f.channel.id,
+        });
+        await callback(f, "DELIVERED");
+      });
+      expect(signals).toEqual(duplicate ? [] : [{ type: "goals" }]);
+    },
+  );
 
   it("rolls back channel status, goal receipt and signal together", async () => {
     const f = await setup();
