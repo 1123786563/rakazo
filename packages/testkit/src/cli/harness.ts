@@ -156,9 +156,13 @@ async function main() {
         for (const suite of matches) selected.add(suite);
       }
       // Files run in parallel, each on its own copy of the migrated database (pin-test-env.ts).
+      const boardReport = process.env.RAKAZO_BOARD_VITEST_REPORT;
+      const reporters = boardReport
+        ? ["--reporter=default", "--reporter=json", `--outputFile.json=${boardReport}`]
+        : [];
       await runProcess(
         "pnpm",
-        ["exec", "vitest", "run", ...(shard ? ["--shard", shard] : []), ...selected],
+        ["exec", "vitest", "run", ...(shard ? ["--shard", shard] : []), ...reporters, ...selected],
         {
           ...process.env,
           COPY_TEST_DATABASE: "1",
