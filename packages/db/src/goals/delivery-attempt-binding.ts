@@ -1,6 +1,14 @@
-import type { Prisma } from "../database/client.js";
+import type { Prisma, PrismaClient } from "../database/client.js";
 import { currentDbContext } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import type { DataKey } from "../encryption/content-crypto.js";
+import {
+  ContentDecryptionError,
+  ciphertextKeyId,
+  decryptText,
+  encryptText,
+} from "../encryption/content-crypto.js";
+import { contentEncryptionOf } from "../encryption/content-encryption.js";
 
 type DeliveryAttempt = {
   readonly goalId: string;
@@ -26,6 +34,82 @@ type Binding = DeliveryAttempt & { readonly channelRowId: string };
 
 function requireSystem() {
   if (currentDbContext()?.kind !== "system") throw new IsolationError();
+}
+
+type DestinationKeys = Readonly<{ spaceId: string }>;
+const prepared = new WeakMap<
+  DestinationKeys,
+  { write: DataKey | undefined; read: ReadonlyMap<string, DataKey> }
+>();
+
+/** Prepare keys outside the transaction. A missing key never proves a destination. */
+export async function prepareDeliveryDestinationKeys(
+  prisma: PrismaClient,
+  spaceId: string,
+): Promise<DestinationKeys> {
+  requireSystem();
+  const ring = contentEncryptionOf(prisma)?.ring;
+  const keys = Object.freeze({ spaceId });
+  prepared.set(keys, {
+    write: ring?.encryptWrites ? await ring.current(spaceId) : undefined,
+    read: new Map(((await ring?.all(spaceId)) ?? []).map((key) => [key.id, key])),
+  });
+  return keys;
+}
+
+function proofLocation(binding: Binding) {
+  return {
+    table: "goal_delivery_attempt_bindings",
+    column: "destinationProof",
+    owner: binding.goalId,
+    rowId: JSON.stringify([
+      binding.channelRowId,
+      binding.deliveryKey,
+      binding.recipientKey,
+      binding.channel,
+      String(binding.generation),
+      String(binding.grantEpoch),
+      String(binding.attempt),
+      binding.actionId,
+      binding.actionAttempt?.toString() ?? null,
+      binding.effectId,
+    ]),
+  };
+}
+
+function destinationValue(destination: Destination) {
+  return JSON.stringify([
+    destination.id,
+    destination.provider,
+    destination.installationId,
+    destination.address,
+  ]);
+}
+
+/** Verify a destination against the original delivery attempt without exposing the stored proof. */
+export async function matchesDeliveryDestinationIn(
+  tx: Prisma.TransactionClient,
+  keys: DestinationKeys,
+  binding: Binding,
+  destination: Destination,
+): Promise<boolean> {
+  requireSystem();
+  const materials = prepared.get(keys);
+  if (!materials) return false;
+  const [row] = await tx.$queryRaw<Array<{ destinationProof: string | null }>>`
+    SELECT "destinationProof" FROM goal_delivery_attempt_bindings
+    WHERE "channelRowId" = ${binding.channelRowId}
+  `;
+  const proof = row?.destinationProof;
+  if (!proof) return false;
+  const key = materials.read.get(ciphertextKeyId(proof) ?? "");
+  if (!key || key.spaceId !== keys.spaceId) return false;
+  try {
+    return decryptText(key, proofLocation(binding), proof) === destinationValue(destination);
+  } catch (error) {
+    if (error instanceof ContentDecryptionError) return false;
+    throw error;
+  }
 }
 
 export async function readDeliveryAttemptBindingIn(
@@ -61,6 +145,7 @@ export async function bindDeliveryAttemptIn(
     | { readonly kind: "group" | "team"; readonly threadId: string },
   destination: Destination,
   enqueueIn: () => Promise<string>,
+  keys?: DestinationKeys,
 ): Promise<"bound" | "replayed" | "conflict"> {
   requireSystem();
   const {
@@ -77,6 +162,9 @@ export async function bindDeliveryAttemptIn(
     leaseUntil,
   } = claim;
 
+  const writeKey = keys ? prepared.get(keys)?.write : undefined;
+  if (keys && (!writeKey || writeKey.spaceId !== keys.spaceId)) return "conflict";
+
   const idempotencyKey = `goal-delivery:${deliveryKey}`;
   const existing = await tx.messagingOutbound.findUnique({
     where: { idempotencyKey },
@@ -84,6 +172,14 @@ export async function bindDeliveryAttemptIn(
   });
   const channelRowId = await enqueueIn();
   if (existing && existing.id !== channelRowId) return "conflict";
+
+  const proof = writeKey
+    ? encryptText(
+        writeKey,
+        proofLocation({ ...claim, channelRowId }),
+        destinationValue(destination),
+      )
+    : null;
 
   const identityId = channelRow.kind === "dm" ? channelRow.identityId : null;
   const threadId = channelRow.kind === "dm" ? null : channelRow.threadId;
@@ -109,7 +205,8 @@ export async function bindDeliveryAttemptIn(
     LEFT JOIN goal_batches b ON b."goalId" = a."goalId" AND b."batchId" = a."batchId"
     LEFT JOIN external_effects e ON e.id = a."effectId" AND e."spaceId" = g."spaceId"
       AND e."runId" = b."runId"
-    WHERE d."goalId" = ${goalId} AND d."deliveryKey" = ${deliveryKey}
+    WHERE (${keys?.spaceId ?? null}::text IS NULL OR g."spaceId" = ${keys?.spaceId ?? null})
+      AND d."goalId" = ${goalId} AND d."deliveryKey" = ${deliveryKey}
       AND d."recipientKey" = ${recipientKey} AND d.channel = ${channel} AND d.channel = 'external'
       AND d.generation = ${generation} AND d."grantEpoch" = ${grantEpoch}
       AND d."payloadHash" = ${claim.payloadHash} AND d."bodyRef" IS NOT DISTINCT FROM ${claim.bodyRef}::text
@@ -131,10 +228,10 @@ export async function bindDeliveryAttemptIn(
     ), written AS (
       INSERT INTO goal_delivery_attempt_bindings (
         "channelRowId", "goalId", "deliveryKey", "recipientKey", channel,
-        generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId"
+        generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId", "destinationProof"
       )
       SELECT id, "goalId", "deliveryKey", "recipientKey", channel, generation,
-             "grantEpoch", delivery_attempt, "actionId", action_attempt, "effectId"
+             "grantEpoch", delivery_attempt, "actionId", action_attempt, "effectId", ${proof}
       FROM eligible WHERE fresh ON CONFLICT DO NOTHING RETURNING 1
     )
     SELECT EXISTS (SELECT 1 FROM eligible) AS eligible,
@@ -154,7 +251,8 @@ export async function bindDeliveryAttemptIn(
     binding.attempt === attempt &&
     binding.actionId === actionId &&
     binding.actionAttempt === actionAttempt &&
-    binding.effectId === effectId
+    binding.effectId === effectId &&
+    (!keys || (await matchesDeliveryDestinationIn(tx, keys, binding, destination)))
     ? "replayed"
     : "conflict";
 }
