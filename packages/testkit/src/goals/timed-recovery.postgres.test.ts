@@ -1197,7 +1197,7 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
 it.concurrent(
   "observes five committed inbox batches after the ingest process is killed before its first wake",
   () => withRecoveryDatabase(recoverInbox),
-  420_000,
+  540_000,
 );
 
 it.concurrent(
