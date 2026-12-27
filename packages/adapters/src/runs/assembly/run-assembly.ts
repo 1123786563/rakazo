@@ -10,12 +10,17 @@ import {
   RunHistoryWriteError,
   runAsSystem,
   runAsSystemInTransaction,
+  runAsTenant,
 } from "@rakazo/db";
 import {
   persistPrivateGoalDraftIn,
   preparePrivateGoalDraftKeys,
 } from "@rakazo/db/goal-private-draft";
-import { prepareQuoteSnapshotKeys, readQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
+import {
+  prepareQuoteSnapshotKeys,
+  readOpenBatchQuoteIn,
+  readQuoteSnapshotIn,
+} from "@rakazo/db/goal-quote-snapshot";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { createGoalBackups } from "../../goals/backup.js";
 import { budgetWait } from "../../goals/budget-wait.js";
@@ -234,7 +239,7 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
   );
   const input = singleReadInput(rows);
   // The batch lost its one readable binding, or its goal's authorization, after the claim.
-  if (!input || (goalTrial.quoteKeys && rows.length !== 1)) return handBackGoalRun(hold);
+  if (!input) return handBackGoalRun(hold);
   if (!lease.valid) return;
   const { goalId, batchId, generation, sourceId, bindingRef, epoch, seq } = input;
   const stepKey = `read:${seq}`;
@@ -266,7 +271,70 @@ async function runGoalRead({ goalTrial }: GoalTrialDeps, hold: RunHold) {
     const interpret =
       trial?.scope?.runId === runId || (!trial && deps.heldApprovalProposal?.goalId === goalId);
     if (interpret && !goalTrial.quoteKeys) return await waitForGoalModel(hold, input);
-    if (goalTrial.quoteKeys) {
+    if (goalTrial.quoteKeys && rows.length > 1) {
+      if (interpret) return handBackGoalRun(hold);
+      const keys = await preparePrivateGoalDraftKeys(goalTrial.quoteKeys, spaceId);
+      const quoteKeys = await runAsTenant({ spaceId, userId }, () =>
+        prepareQuoteSnapshotKeys(deps.prisma, spaceId, "read"),
+      );
+      const authority = {
+        ...claim,
+        spaceId,
+        userId,
+        threadId,
+        botId,
+        memberId: input.memberId,
+        grantEpoch: input.grantEpoch,
+        attemptId: hold.attempt.id,
+        workerId,
+        fence,
+      };
+      for (const row of rows) {
+        if (!lease.valid || signal.aborted) return;
+        const step = await runAsTenant({ spaceId, userId }, () =>
+          deps.prisma.$transaction(async (tx): Promise<ReadOnlyReceipt | undefined> => {
+            const quote = await readOpenBatchQuoteIn(quoteKeys, tx, { ...authority, seq: row.seq });
+            if (quote.kind === "wait" || !lease.valid || signal.aborted) return;
+            if (quote.kind === "committed") return quote.receipt;
+            if (
+              quote.sourceId !== sourceId ||
+              quote.bindingRef !== bindingRef ||
+              quote.epoch !== epoch
+            )
+              return;
+            const draft = executeReadOnlyGoal(claim, {
+              ...context,
+              source: quote,
+              previous: null,
+              receipts: [],
+            });
+            if (draft.kind !== "draft") return;
+            const { receipt } = await persistPrivateGoalDraftIn(
+              tx,
+              { ...authority, holder: workerId },
+              quote.checkpointVersion,
+              {
+                stepKey: draft.stepKey,
+                draftDigest: draft.reference.digest,
+                content: readOnlyDraftContent(goalId, draft.stepKey, quote.quoteMicros),
+              },
+              keys,
+            );
+            return receipt;
+          }),
+        );
+        if (!step) return;
+        candidate = step;
+      }
+      if (!candidate) return;
+      result = {
+        kind: "draft",
+        stepKey: candidate.stepKey,
+        reference: { artifactRef: candidate.artifactRef, digest: candidate.digest },
+        reused: false,
+        usage: { modelCalls: 0, outboundSends: 0 },
+      };
+    } else if (goalTrial.quoteKeys) {
       const keys = await preparePrivateGoalDraftKeys(goalTrial.quoteKeys, spaceId);
       if (!lease.valid || signal.aborted) return;
       const read = await readHeldQuote(
