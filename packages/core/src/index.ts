@@ -153,6 +153,13 @@ export type {
 } from "./goals/refresh.js";
 export { refreshAfterSignal } from "./goals/refresh.js";
 export type {
+  EffectCapabilities,
+  EffectEvidence,
+  EffectLookupResult,
+  EffectRecovery,
+} from "./goals/retry-effect.js";
+export { chooseEffectRecovery } from "./goals/retry-effect.js";
+export type {
   GoalScope,
   GoalSnapshot,
   GoalSnapshotDecision,
