@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, watch } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { watch } from "node:fs";
+import { basename, dirname } from "node:path";
 import { developmentHead, next } from "./ledger.mjs";
 import { activePreparation, preparation } from "./parallel.mjs";
-import { dir, hash, taskName } from "./plan.mjs";
+import { hash, taskName } from "./plan.mjs";
 
 export function handoff({ plan, state, members }, actor) {
   const queue = next(plan, state, actor, members);
@@ -37,29 +37,13 @@ export function handoff({ plan, state, members }, actor) {
     if (action === "implement" && row.owner !== actor) continue;
     const slice = row.preparing ? activePreparation(plan, card, row) : undefined;
     const stale = row.preparing && !slice;
-    const implement = action === "implement" && !stale;
-    const review = action === "dispatch-review" && row.owner === actor && !stale;
     items.push({
       id: card.id,
       number: taskName(card),
-      ...(implement || review
-        ? {
-            delegate: {
-              mode: "async",
-              target: {
-                driverKind: "codex",
-                providerInstanceId: "codex",
-                model: "gpt-6.2-sol",
-                options: { reasoningEffort: "low", serviceTier: "default" },
-              },
-              ...(review ? { role: "review" } : {}),
-            },
-          }
-        : {}),
-      ...(implement
+      ...(action === "implement" && !stale
         ? {
             swarm: {
-              parallelism: "max",
+              skill: "$swarm",
               files: slice?.files ?? card.files,
               ...(slice ? { scope: slice.scope } : {}),
               inputs: row.inputs,
@@ -127,44 +111,18 @@ export function handoff({ plan, state, members }, actor) {
   return { ...result, token: hash(JSON.stringify(result)) };
 }
 
-// Unlike the JSON scopes, imported modules remain cached for the life of the CLI.
-export function trackProgram(folder = dir) {
-  const stamp = () =>
-    hash(
-      JSON.stringify(
-        readdirSync(folder)
-          .filter((name) => name.endsWith(".mjs"))
-          .sort()
-          .map((name) => [name, hash(readFileSync(join(folder, name)))]),
-      ),
-    );
-  const initial = stamp();
-  return () => stamp() !== initial;
-}
-
-export function restartProgram() {
-  assert(typeof process.execve === "function", "编排已更新，请在原工作树重跑当前命令");
-  process.execve(
-    process.execPath,
-    [process.execPath, ...process.execArgv, ...process.argv.slice(1)],
-    process.env,
-  );
-}
-
-// Include changes made while the OS is still activating the directory watches.
-export async function waitForChange(location, read, token, seconds, planDir = dir, outdated) {
+// Register before reading. A commit between the caller's snapshot and this watch is visible immediately.
+export async function waitForChange(location, read, token, seconds) {
   assert(
     /^[a-f0-9]{64}$/.test(token) &&
       (seconds === undefined || (Number.isInteger(seconds) && seconds >= 1 && seconds <= 3600)),
     "用法 wait 人员 handoff返回的token 秒数(1至3600)",
   );
-  const watchers = [];
-  let timer, flush;
+  let watcher, timer, flush;
   try {
     return await new Promise((resolve, reject) => {
       const refresh = (timeout = false) => {
         try {
-          if (outdated?.()) return resolve({ reload: true });
           const value = read();
           const changed = value.token !== token;
           if (changed || timeout) resolve({ changed, ...value });
@@ -172,30 +130,20 @@ export async function waitForChange(location, read, token, seconds, planDir = di
           reject(error);
         }
       };
-      const scheduleRefresh = () => {
-        flush ??= setTimeout(() => {
-          flush = undefined;
-          refresh();
-        }, 30);
-      };
-      const listen = (folder, relevant) => {
-        const watcher = watch(folder, (_, entry) => {
-          if (!entry || relevant(entry)) scheduleRefresh();
-        });
-        watchers.push(watcher);
-        watcher.on("error", reject);
-      };
-      listen(dirname(location), (name) => name.startsWith(basename(location)));
-      listen(
-        planDir,
-        (name) => name === "preparations.json" || (outdated && name.endsWith(".mjs")),
-      );
-      listen(join(planDir, "specs"), (name) => name.endsWith(".json"));
+      watcher = watch(dirname(location), (_, entry) => {
+        if (entry && !entry.startsWith(basename(location))) return;
+        if (!flush)
+          flush = setTimeout(() => {
+            flush = undefined;
+            refresh();
+          }, 30);
+      });
+      watcher.on("error", reject);
       if (seconds !== undefined) timer = setTimeout(() => refresh(true), seconds * 1000);
-      scheduleRefresh();
+      refresh();
     });
   } finally {
-    for (const watcher of watchers) watcher.close();
+    watcher?.close();
     clearTimeout(timer);
     clearTimeout(flush);
   }

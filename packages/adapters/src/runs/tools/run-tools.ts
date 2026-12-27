@@ -48,6 +48,7 @@ import { macAppTools } from "../../tools/builtin.tool-definition.js";
 import { EMAIL_ADDRESS_SETUP } from "../../tools/builtin-memory.tool-definition.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { markReadOutsideContent } from "../assembly/run-context.js";
+import type { GoalToolBinding } from "../executor/executor-deps.js";
 import { isSubagentToolExecution } from "../lifecycle/run-effects.js";
 import { noteComputerTaskStep } from "../lifecycle/run-progress.js";
 import { logToolRefusal } from "../turn/tool-completion-audit.js";
@@ -515,7 +516,20 @@ async function dispatchTool(
       last = now;
     }
     try {
-      return await dispatchTimedTool(ctx, name, args, executionId, observer, advance);
+      const dispatch = (binding?: GoalToolBinding) =>
+        dispatchTimedTool(ctx, name, args, executionId, observer, advance, binding);
+      if (ctx.run.trigger !== "goal") return await dispatch();
+      const binding = await ctx.deps.resolveGoalTool?.({
+        runId: ctx.runId,
+        attemptId: ctx.attempt.id,
+        workerId: ctx.workerId,
+        fence: ctx.fence,
+        executionId,
+        name,
+        args,
+      });
+      if (!binding) return refusal("goal_action_denied", "This goal has no active tool grant.");
+      return await runWithGoalToolScope(binding.scope, () => dispatch(binding));
     } finally {
       advance("done");
       const queries = finishQueryTiming();
@@ -539,6 +553,7 @@ async function dispatchTimedTool(
   executionId: string,
   observer: AgentToolExecutionObserver | undefined,
   advance: (phase: string) => void,
+  binding?: GoalToolBinding,
 ) {
   ctx.context.signal.throwIfAborted();
   // A call turned away before its tool runs is logged by its refusal code. `target` is the
@@ -602,8 +617,16 @@ async function dispatchTimedTool(
       ),
     );
   }
-  // Offered nowhere in a private chat. A catalog call cannot reach these local handlers either.
-  if (ctx.privateMemberUserId && PRIVATE_CHAT_HIDDEN_TOOLS.has(name)) {
+  // The goal gate can hand a frozen proposal to the owner, never to the ordinary post handler.
+  const proposalOnly =
+    name === "post_to_group" &&
+    ctx.run.trigger === "goal" &&
+    ctx.privateMemberUserId === ctx.run.userId &&
+    binding?.groupApproval &&
+    binding.scope.requiresApproval.includes(name) &&
+    !isSubagentToolExecution(executionId) &&
+    ctx.tools.builtins.some((tool) => tool.name === name);
+  if (ctx.privateMemberUserId && PRIVATE_CHAT_HIDDEN_TOOLS.has(name) && !proposalOnly) {
     return refuse(
       refusal("private_chat_tool_unavailable", `${name} is not available in a private chat.`),
     );
@@ -639,7 +662,7 @@ async function dispatchTimedTool(
   // Even read-only discovery and search can send their arguments to another service.
   const blocked = locationInputRefusal(ctx, args);
   if (blocked) return refuse(blocked);
-  const request = await resolveToolRequest(ctx, name, args, executionId);
+  const request = await resolveToolRequest(ctx, name, args, executionId, binding?.approved?.call);
   if ("error" in request) return refuse(request);
   // A catalog call resolves to a connector tool after the checks above; one named like a local
   // tool (message_agent, cloud_agent_*, ...) would otherwise run that local handler instead.
@@ -674,7 +697,24 @@ async function dispatchTimedTool(
       }
       noteComputerTaskStep(ctx.state.reply, request.name);
       advance("gate");
-      return gateToolCall(ctx, request, observer);
+      if (binding?.approved) {
+        const { dispatchGoalTool } = await import("../../goals/tool-execution.js");
+        const { call, adapter } = binding.approved;
+        return {
+          result: await dispatchGoalTool(call, adapter, {
+            runId: ctx.runId,
+            attemptId: ctx.attempt.id,
+            workerId: ctx.workerId,
+            fence: ctx.fence,
+            name: request.name,
+            args: request.args,
+          }),
+        };
+      }
+      if (binding && (request.approvedEffectKey || request.nextApprovedTool)) {
+        return { result: refusal("goal_action_denied", "This goal needs a current approval.") };
+      }
+      return gateToolCall(ctx, request, observer, binding?.groupApproval);
     },
     request.resolvedTool ?? ctx.tools.connector.get(name),
   );

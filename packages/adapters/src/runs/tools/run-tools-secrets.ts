@@ -407,7 +407,7 @@ export const secretTools: ToolHandlers = {
     const askText = codeOrigin
       ? `Code for ${new URL(codeOrigin).host}`
       : String(args.label ?? "Code");
-    if (!(await renewRunLease(deps, runId, ctx.workerId, ctx.fence))) {
+    if (!(await renewRunLease(deps, ctx.run, ctx.workerId, ctx.fence))) {
       return pauseForSecret(ctx);
     }
     await ctx.computer.checkpoint.flush();

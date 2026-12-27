@@ -5,7 +5,6 @@ import type {
   BillingProvider,
   BrowserProvider,
   ConnectorProvider,
-  JobPublisher,
   ManagedConnectorProvider,
   MessagingSurface,
   NotificationProvider,
@@ -16,8 +15,6 @@ import type {
 } from "@rakazo/adapter-kit";
 import type {
   ComposioProvider,
-  ConnectorRegistry,
-  createRunExecutor,
   PluginRepoFetcher,
   PluginTextReader,
   RemoteConnectorDependencies,
@@ -132,8 +129,10 @@ import { marketingEmailRoutes, sendWelcomeEmail } from "./email/marketing-email.
 import { sendReferralEmails } from "./email/referral-email.js";
 import type { AppEnv } from "./env.js";
 import { loadEnv, withEnvOverrides } from "./env.js";
+import type { GoalTrialConfig } from "./goals/trial-runtime.js";
+import { configureGoalTrial } from "./goals/trial-runtime.js";
 import { mountAppAssociation } from "./http/app-association.js";
-import type { AppLifecycle } from "./http/app-lifecycle.js";
+import type { AppLifecycle, AppServices } from "./http/app-lifecycle.js";
 import { clientSurfaceLogging } from "./http/client-build.js";
 import {
   clientIpMiddleware,
@@ -172,19 +171,9 @@ import { mountWebhookHttpRoutes } from "./webhooks/webhook.js";
 // A stop that hands runs back is allowed 30 seconds before the process is killed.
 const REQUEST_DRAIN_MS = 20_000;
 
-export interface AppHandles extends AppLifecycle {
+export interface AppHandles extends AppLifecycle, AppServices {
   app: Hono;
-  prisma: PrismaClient;
-  jobs: JobPublisher;
-  sandbox: SandboxProvider;
   composio?: ComposioProvider;
-  connectors: ConnectorRegistry;
-  messaging?: MessagingSurface;
-  email?: TransactionalEmailProvider;
-  notifications: NotificationProvider;
-  executor: ReturnType<typeof createRunExecutor>;
-  runtime: AgentRuntime;
-  warmPluginMarketplace: () => Promise<void>;
 }
 
 // Startup and everything it schedules (pollers, team chat, the in-memory job
@@ -195,6 +184,7 @@ export function createApp(overrides: CreateAppOverrides = {}): Promise<AppHandle
 }
 
 type CreateAppOverrides = Partial<AppEnv> & {
+  goalTrial?: GoalTrialConfig;
   prisma?: PrismaClient;
   realtime?: RealtimeFanout;
   sandbox?: SandboxProvider;
@@ -225,6 +215,7 @@ type CreateAppOverrides = Partial<AppEnv> & {
 
 async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const {
+    goalTrial,
     prisma: prismaOverride,
     realtime: realtimeOverride,
     sandbox: sandboxOverride,
@@ -535,61 +526,64 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       token: env.sandboxOptions.hostComputerToken,
     });
   const phoneCalls = await apiPhoneCalls({ ...foundation, jobs, notifications, env });
-  const { runtime, executor, jobHandlers, messagingDelivery, teamChat, pageRevisions } =
-    createRunRuntime(runtimeEnv, connectors, {
-      billingEnabled: modelCreditsEnabled,
-      phoneCalls: phoneCalls.service,
-      analytics,
-      experiments,
-      mediaGeneration,
-      meetingWork: meetingProvider && meetings.work.bind(meetings),
-      meetingCalendar,
-      contextStrategy,
-      prisma,
-      runtime: baseRuntime,
-      pageRevisionRuntime: runtimeOverride ?? new PiAgentRuntime(),
-      codexCatalog,
-      sandbox,
-      memory,
-      memoryProviders,
-      home,
-      artifacts,
-      secretStore: secrets,
-      secretHttp: remoteConnectors,
-      notifications,
-      jobs,
-      events,
-      onTicketChange: ticketChanges,
-      email: botEmail,
-      // Single-process mode answers the job here; otherwise the worker does.
-      lifecycleEmail:
-        email && lifecycleEmailKinds.length > 0
-          ? createLifecycleEmailSender({
-              kinds: lifecycleEmailKinds,
-              prisma,
-              email,
-              jobs,
-              analytics,
-            })
-          : undefined,
-      messaging,
-      isMessagingInstallationActive: messagingInstallations
-        ? (id: string) => messagingInstallations.isActive(id)
+  const goals = configureGoalTrial(goalTrial, prisma, jobs);
+  const runRuntime = createRunRuntime(runtimeEnv, connectors, {
+    ...goals.runtime,
+    billingEnabled: modelCreditsEnabled,
+    phoneCalls: phoneCalls.service,
+    analytics,
+    experiments,
+    mediaGeneration,
+    meetingWork: meetingProvider && meetings.work.bind(meetings),
+    meetingCalendar,
+    contextStrategy,
+    prisma,
+    runtime: baseRuntime,
+    pageRevisionRuntime: runtimeOverride ?? new PiAgentRuntime(),
+    codexCatalog,
+    sandbox,
+    memory,
+    memoryProviders,
+    home,
+    artifacts,
+    secretStore: secrets,
+    secretHttp: remoteConnectors,
+    notifications,
+    jobs,
+    events,
+    onTicketChange: ticketChanges,
+    email: botEmail,
+    // Single-process mode answers the job here; otherwise the worker does.
+    lifecycleEmail:
+      email && lifecycleEmailKinds.length > 0
+        ? createLifecycleEmailSender({
+            kinds: lifecycleEmailKinds,
+            prisma,
+            email,
+            jobs,
+            analytics,
+          })
         : undefined,
-      cloudAgent,
-      userDevices: botUserDevices,
-      paymentWallet,
-      realtime,
-      web,
-      browser,
-      ...runDrain.signals,
-      now,
-    });
+    messaging,
+    isMessagingInstallationActive: messagingInstallations
+      ? (id: string) => messagingInstallations.isActive(id)
+      : undefined,
+    cloudAgent,
+    userDevices: botUserDevices,
+    paymentWallet,
+    realtime,
+    web,
+    browser,
+    ...runDrain.signals,
+    now,
+  });
 
+  const { runtime, executor, jobHandlers, messagingDelivery, teamChat, pageRevisions } = runRuntime;
   if (inMemoryJobs) {
     await inMemoryJobs.start(jobHandlers);
   }
   runs?.attach(jobHandlers);
+  if (goals.webhook) await runRuntime.refreshNearestWake();
   const reconciler = inMemoryJobs
     ? createRunReconciler(
         {
@@ -671,6 +665,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     env.pluginRegistriesEnabled === false ? [] : undefined,
   );
   const routerDeps: RouterDeps = {
+    goalTrial: goals.router(runRuntime.registerGoalWake),
     realtime,
     phoneCalls: phoneCalls.service,
     organizationLoginBrowser: await organizationLoginBrowser(env.encryptionKey),
@@ -867,7 +862,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   if (meetingProvider) mountMeetingWebhook(app, meetings);
   meetingMedia?.mount(app);
   if (meetingCalendar) mountMeetingCalendarHttp(app, meetingCalendar, sessionActor);
-  mountWebhookHttpRoutes(app, { prisma, secrets, events, jobs });
+  mountWebhookHttpRoutes(app, { prisma, secrets, events, jobs, goalWebhook: goals.webhook });
   if (env.inboundEmail) {
     mountEmailInboundRoute(app, {
       prisma,
@@ -958,6 +953,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         // Abort boot waits before draining jobs, so stop() never waits out waitForComputerReady,
         // and end run claims at once while ordinary requests still finish.
         shutdown.abort();
+        runRuntime.disposeGoalWakes();
         const stoppingHomeCleanup = stopHomeCleanup();
         const stoppingSeats = bestEffort("stop seat worker", seatWorker?.stop());
         // Aborted runs and live phone calls hand themselves back while realtime is still open.

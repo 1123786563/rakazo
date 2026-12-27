@@ -18,6 +18,7 @@ export * from "./ingress.js";
 export * from "./interfaces.js";
 export { dispatchGoalJob, type GoalJobHandlers } from "./jobs/goal-job.js";
 export {
+  GOAL_DELIVERY_PROTECTION,
   type GoalJob,
   type GoalJobPayload,
   type GoalJobStage,

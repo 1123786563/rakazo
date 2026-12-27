@@ -4,7 +4,7 @@ import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import type { Prisma } from "@rakazo/db";
-import { asSystem, createDb, createThreadEvents, runAsSystem } from "@rakazo/db";
+import { asSystem, createDb, createGoalDb, createThreadEvents, runAsSystem } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import type { ToolRequest } from "../runs/tools/run-tool-request.js";
 import { pauseGoalForDecision } from "../runs/turn/run-turn-pause.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { createGoalBackups } from "./backup.js";
+import { createGoalRecovery } from "./recover.js";
 import type { FrozenDecision, WaitClaim, WaitOutcome } from "./wait.js";
 import {
   createDecisionWait,
@@ -219,7 +220,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
       },
       select: { id: true },
     });
-    const goalId = `wait-goal-${name}-${suffix}`;
+    const goalId = randomUUID();
     const goalGeneration = GENERATION;
     await system.goal.create({
       data: {
@@ -728,6 +729,33 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     return { scene, decision, bytes, run };
   }
 
+  it("publishes the waiting phase and protects the earlier goal deadline", async () => {
+    const { scene, decision, run } = await prepareTargetPause("owner-read");
+    const { goalId, runId } = scene;
+    const endsAt = new Date(Date.now() + 30_000);
+    const { revision } = await system.goal.update({ where: { id: goalId }, data: { endsAt } });
+    const card = await pauseGoalForDecision(
+      { prisma: system, jobs: publisher },
+      scene.claim,
+      decision,
+    );
+    const { goals } = createGoalDb(runtime.prisma);
+    const visible = await goals.get(
+      { userId: run.userId, spaceId: space },
+      { goalId, knownRevision: revision },
+    );
+    expect(visible).toMatchObject({
+      unchanged: false,
+      snapshot: {
+        phase: "waiting_input",
+        waiting: [
+          { kind: "approval", runId, messageId: card.messageId, actionId: decision.actionId },
+        ],
+      },
+    });
+    expect((await rowsByKey(backupKeyOf(runId))).map((row) => row.runAt)).toEqual([endsAt]);
+  });
+
   it("persists the frozen effect, real card and wait through the X0199 gate", async () => {
     const { scene, decision, bytes, run } = await prepareTargetPause("target-entry");
     await system.goal.update({ where: { id: scene.goalId }, data: { phase: "running" } });
@@ -822,6 +850,10 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     });
     expect(gate).toHaveProperty("result");
     expect(gate).not.toHaveProperty("call");
+    const recovery = createGoalRecovery({ prisma: runtime.prisma, jobs: publisher });
+    expect(await recovery.recover("attempt", scene.runId, GENERATION_TEXT, await dbNow())).toBe(
+      "rearm",
+    );
     const action = await reader.goalAction.findFirstOrThrow({ where: { goalId: scene.goalId } });
     const effect = await reader.externalEffect.findFirstOrThrow({ where: { runId: scene.runId } });
     const card = await reader.message.findUniqueOrThrow({ where: { id: action.waitMessageId! } });

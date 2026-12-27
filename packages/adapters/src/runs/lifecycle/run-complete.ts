@@ -163,7 +163,7 @@ export async function completeRun(
   }
 
   const { blocks: replyBlocks, text, silentEnd, explicitSilence } = await finalReply(ctx);
-  if (!(await renewRunLease(deps, runId, ctx.workerId, ctx.fence))) return;
+  if (!(await renewRunLease(deps, ctx.run, ctx.workerId, ctx.fence))) return;
   const botMessageOutcome =
     run.trigger === "bot_message"
       ? botMessageOutcomeFromMidTurn(text, reply.midTurnUserTexts)

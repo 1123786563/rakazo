@@ -1,9 +1,12 @@
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
 import { storedRoutinesStartedBy } from "@rakazo/adapters";
+import { createGoalWebhookReceiver } from "@rakazo/adapters/goal-webhook";
 import { INBOUND_ROUTINE_MAX } from "@rakazo/core";
 import { hasValidBearerToken } from "@rakazo/core/node/secrets-guard";
 import { spacePaused } from "@rakazo/db";
 import type { Hono } from "hono";
+import type { TrialReports } from "../goals/trial-access.js";
+import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import { readBoundedBytes } from "../http/http-body.js";
 import { formatWebhookPrompt } from "../messaging/inbound-delivery.prompt.js";
 import { mountGithubWebhookRoute } from "./github-webhook.js";
@@ -35,6 +38,20 @@ export {
   type WebhookEvents,
   type WebhookTarget,
 } from "./webhook-inbound.js";
+
+export function goalWebhookForTrial(
+  trial: TrialReports | undefined,
+  prisma: WebhookDeps["prisma"],
+  jobs: Parameters<typeof createGoalWebhookReceiver>[1],
+): WebhookDeps["goalWebhook"] {
+  if (!trial || !goalTrialAllowsSpace(trial, trial.spaceId)) return undefined;
+  const receiver = createGoalWebhookReceiver(prisma, jobs);
+  return {
+    async receive(delivery) {
+      return goalTrialAllowsSpace(trial, delivery.spaceId) ? receiver.receive(delivery) : null;
+    },
+  };
+}
 
 export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
   const secretCache: WebhookSecretCache = new Map();
@@ -115,6 +132,19 @@ export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
       (typeof payload.id === "string" || typeof payload.event_id === "string" ? raw : "") ||
       undefined;
 
+    let verifiedWebhook: { eventId: string; body: string } | undefined;
+    if (deps.goalWebhook && !hasKey && signed.id) {
+      try {
+        verifiedWebhook = {
+          eventId: signed.id,
+          body: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+        };
+      } catch (error) {
+        if (error instanceof TypeError) return c.json({ error: "Invalid UTF-8 body" }, 400);
+        throw error;
+      }
+    }
+
     return webhookDeliveryResponse(
       c,
       deliverWebhookEvent(deps, target, {
@@ -122,6 +152,7 @@ export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
         routines: webhookRoutines,
         source: "webhook",
         idempotencyKey,
+        verifiedWebhook,
         ownerChat: true,
       }),
     );

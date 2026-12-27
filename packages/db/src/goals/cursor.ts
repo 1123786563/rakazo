@@ -117,6 +117,7 @@ async function reReadOf(
   tx: Prisma.TransactionClient,
   binding: Binding,
   boundary: bigint,
+  replayThrough: bigint | null,
 ): Promise<CursorGap | null> {
   const [waiting] = await tx.$queryRaw<Array<{ first: bigint | null; waits: boolean }>>`
     SELECT min("sourceVersion")::bigint AS "first",
@@ -125,8 +126,13 @@ async function reReadOf(
     WHERE "goalId" = ${binding.goalId} AND "sourceId" = ${binding.sourceId}
       AND "epoch" = ${binding.epoch} AND "sourceVersion" > ${boundary}
   `;
-  if (!waiting?.waits || waiting.first === null) return null;
   const next = boundary + 1n;
+  if (waiting?.first == null) {
+    return replayThrough !== null && replayThrough >= next
+      ? { from: next, to: replayThrough }
+      : null;
+  }
+  if (!waiting.waits) return null;
   return waiting.first > next ? { from: next, to: waiting.first - 1n } : null;
 }
 
@@ -173,9 +179,15 @@ export async function advanceCursorIn(
     `;
     if (!goal) throw new IsolationError();
     const [source] = await tx.$queryRaw<
-      Array<{ epoch: bigint; mode: string; cursorVersion: bigint; enabled: boolean }>
+      Array<{
+        epoch: bigint;
+        mode: string;
+        cursorVersion: bigint;
+        replayThrough: bigint | null;
+        enabled: boolean;
+      }>
     >`
-      SELECT "epoch", "mode", "cursorVersion", "enabled" FROM "goal_sources"
+      SELECT "epoch", "mode", "cursorVersion", "replayThrough", "enabled" FROM "goal_sources"
       WHERE "goalId" = ${goalId} AND "sourceId" = ${sourceId} FOR UPDATE
     `;
     if (!source) throw new IsolationError();
@@ -189,6 +201,10 @@ export async function advanceCursorIn(
     const boundary =
       source.mode === "snapshot" ? newestOf(versions, cursor) : contiguousFrom(versions, cursor);
     const ready = boundary > cursor ? await takeIn(tx, settled, cursor, boundary) : [];
-    return { cursor: boundary, ready, gap: await reReadOf(tx, settled, boundary) };
+    return {
+      cursor: boundary,
+      ready,
+      gap: await reReadOf(tx, settled, boundary, source.replayThrough),
+    };
   });
 }

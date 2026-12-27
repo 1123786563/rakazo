@@ -30,13 +30,18 @@ import {
   createRetentionPruner,
   createSecurityEventPruner,
   pruneRoutineItems,
+  runAsSystem,
+  runAsTenant,
   securityEventRetentionDays,
 } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 import { cliModelRuntime } from "../../cli-models/runtime.js";
 import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js";
 import { browserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import type { FollowUpWake } from "../../goals/timer.js";
+import { createGoalToolResolver } from "../../goals/tool-service.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
@@ -98,8 +103,19 @@ import { auditLogConfig, createAuditLogReconciler } from "../../webhooks/audit-f
 import { createRunExecutor } from "../executor/executor.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { deploymentLabsFromEnv } from "../labs-env.js";
+import type {
+  GoalClaimIdentity,
+  GoalClaimRefusal,
+  GoalRunTrial,
+  GoalTrialDeps,
+} from "../lifecycle/run-attempt.js";
+import { enabledGoalTrial, goalClaimRefusal, goalIdentityOf } from "../lifecycle/run-attempt.js";
 import { createBackgroundJobHandlers } from "../wakeups/background-job-handlers.js";
 import { createJobReconciler } from "../wakeups/job-reconciler.js";
+import type { GoalAttemptStart, GoalRecoveryOptions } from "./goal-recovery-handlers.js";
+import { goalRecoveryHandlers } from "./goal-recovery-handlers.js";
+
+export type { GoalAttemptStart, GoalRecoveryOptions } from "./goal-recovery-handlers.js";
 
 /**
  * Settings the run runtime reads. The API passes its parsed env, so its test overrides apply;
@@ -319,6 +335,11 @@ export function createRunRuntime(
     jobs: JobPublisher & JobQueueOrder;
     artifacts: ArtifactStore;
     pageRevisionRuntime: AgentRuntime;
+    /** Mounts the existing recovery handlers when no trial is configured. */
+    goalRecoveryEnabled?: boolean;
+    goalRecoveryOptions?: GoalRecoveryOptions;
+    /** Server-owned configuration for one read-only trial Space. */
+    goalTrial?: GoalRunTrial;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -333,6 +354,9 @@ export function createRunRuntime(
     lifecycleEmail,
     meetingWork,
     pageRevisionRuntime,
+    goalRecoveryEnabled,
+    goalRecoveryOptions,
+    goalTrial: configuredGoalTrial,
     ...executorDeps
   } = deps;
   const { meetingCalendar } = deps;
@@ -370,8 +394,26 @@ export function createRunRuntime(
         }),
       })
     : undefined;
-  const executor = createRunExecutor({
+  const goalTrial = enabledGoalTrial(configuredGoalTrial);
+  const legacyRecovery = configuredGoalTrial === undefined && goalRecoveryEnabled === true;
+  const runDeps: GoalTrialDeps = {
     ...executorDeps,
+    // An explicit read-only trial, even a disabled one, cannot fall back to legacy capabilities.
+    readOnlyGoal:
+      legacyRecovery && goalRecoveryOptions?.spaceId === executorDeps.readOnlyGoal?.spaceId
+        ? executorDeps.readOnlyGoal
+        : undefined,
+    resolveGoalTool: configuredGoalTrial === undefined ? executorDeps.resolveGoalTool : undefined,
+    goalTrial,
+    ...(legacyRecovery && goalRecoveryOptions?.tools
+      ? {
+          resolveGoalTool: createGoalToolResolver(
+            deps.prisma,
+            deps.jobs,
+            goalRecoveryOptions.tools,
+          ),
+        }
+      : {}),
     runtime,
     browserEgress: browserEgressRouteIssuer(
       deps.prisma,
@@ -435,7 +477,8 @@ export function createRunRuntime(
       : undefined,
     messagingDelivery,
     web: executorDeps.web ?? createWebProvider(),
-  });
+  };
+  const executor = createRunExecutor(runDeps);
   const pageRevisions = createPageRevisions({
     prisma: deps.prisma,
     events: deps.events,
@@ -443,7 +486,83 @@ export function createRunRuntime(
     runtime: cliModelRuntime(env, pageRevisionRuntime, deps),
     resolveModel: executor.resolveModel,
   });
+  // Every container runs node as the same pid, and deploys run old and new side by side.
+  const workerId = `${hostname()}:${process.pid}`;
+  async function takeGoalAttempt(
+    identity: Readonly<GoalClaimIdentity>,
+    onRunStarted?: () => void,
+  ): Promise<GoalClaimRefusal | undefined> {
+    goalIdentityOf(identity, identity.runId);
+    const run = await runAsSystem("read the goal run an attempt starts", () =>
+      runDeps.prisma.run.findUnique({
+        where: { id: identity.runId },
+        select: {
+          id: true,
+          spaceId: true,
+          userId: true,
+          threadId: true,
+          botId: true,
+          leaseFence: true,
+          batch: {
+            select: { batchId: true, generation: true, goal: { select: { policyRef: true } } },
+          },
+        },
+      }),
+    );
+    if (!run?.userId) return "batch";
+    const refusal = await goalClaimRefusal({ ...runDeps, goalClaim: identity }, run);
+    if (refusal) return refusal;
+    // Bind the locked claim to this call's identity, without changing shared executor state.
+    const dedicated = createRunExecutor(Object.freeze({ ...runDeps, goalClaim: identity }));
+    try {
+      await runAsTenant({ spaceId: run.spaceId, userId: run.userId }, () =>
+        dedicated.continueRun(identity.runId, workerId, onRunStarted),
+      );
+    } finally {
+      await bestEffort(
+        "signal the goal continuation",
+        Promise.resolve(deps.events.publishSpaceChange?.(run.spaceId, "runs")),
+      );
+    }
+    return undefined;
+  }
+  // continueRun can return before the claim, for example when this host starts draining.
+  // The executor acknowledges only after the lease and its replacement backup commit.
+  async function takeOverGoalAttempt(expected: Readonly<GoalAttemptStart>) {
+    let claimed = false;
+    await takeGoalAttempt(expected, () => {
+      claimed = true;
+    });
+    return claimed;
+  }
+  const startGoalAttempt = goalTrial
+    ? async (input: GoalAttemptStart): Promise<void> => {
+        const { runId, batchId, generation, backupKey } = input;
+        if (
+          [runId, batchId, generation, backupKey].some(
+            (value) => typeof value !== "string" || !value,
+          )
+        )
+          throw new TypeError(
+            "A goal attempt start names its run, batch, generation and backup key",
+          );
+        await takeGoalAttempt(Object.freeze({ runId, batchId, generation, backupKey }));
+      }
+    : undefined;
+  const recovery: GoalRecoveryOptions | undefined = goalTrial
+    ? { trial: goalTrial }
+    : goalRecoveryOptions;
+  const goals =
+    goalTrial || legacyRecovery
+      ? goalRecoveryHandlers(deps.prisma, deps.jobs, {
+          ...recovery,
+          takeOver:
+            recovery?.takeOver ??
+            (goalTrial || recovery?.spaceId !== undefined ? takeOverGoalAttempt : undefined),
+        })
+      : undefined;
   const jobHandlers = createBackgroundJobHandlers({
+    ...goals?.handlers,
     pageRevisionWork: pageRevisions.work,
     executor,
     prisma: deps.prisma,
@@ -453,8 +572,7 @@ export function createRunRuntime(
     artifacts: deps.artifacts,
     jobs: deps.jobs,
     events: deps.events,
-    // Every container runs node as the same pid, and deploys run old and new side by side.
-    workerId: `${hostname()}:${process.pid}`,
+    workerId,
     runtime,
     notifications: deps.notifications instanceof ExpoPushProvider ? deps.notifications : undefined,
     secretStore: deps.secretStore,
@@ -476,7 +594,18 @@ export function createRunRuntime(
       meetingCalendar && (({ connectionId }) => meetingCalendar.sync(connectionId)),
     taskCallbackRootKey: taskCallbackRootKey(env.encryptionKey),
   });
-  return { runtime, executor, jobHandlers, messagingDelivery, teamChat, pageRevisions };
+  return {
+    runtime,
+    executor,
+    jobHandlers,
+    messagingDelivery,
+    teamChat,
+    pageRevisions,
+    ...(startGoalAttempt ? { goal: { startAttempt: startGoalAttempt } } : {}),
+    registerGoalWake: (wake: FollowUpWake) => goals?.registerGoalWake(wake),
+    refreshNearestWake: () => goals?.refreshNearestWake() ?? Promise.resolve(),
+    disposeGoalWakes: () => goals?.disposeGoalWakes(),
+  };
 }
 
 type JobReconcilerDeps = Parameters<typeof createJobReconciler>[0];

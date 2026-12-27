@@ -10,6 +10,11 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./goal-create-summary": {
+      "types": "./src/goals/create-summary.ts",
+      "development": "./src/goals/create-summary.ts",
+      "default": "./src/goals/create-summary.ts"
+    },
     "./illustrated-avatar": {
       "types": "./src/avatars/illustrated-avatar.ts",
       "development": "./src/avatars/illustrated-avatar.ts",

@@ -1,12 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import { asSystem, createDb, createThreadEvents } from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { approvalPausedToolResult } from "../../approvals/approval-effect.js";
+import {
+  approvalPausedToolResult,
+  createApprovedEffectReplayQueue,
+} from "../../approvals/approval-effect.js";
 import type { GoalGroupApproval } from "../../goals/tool-proposal.js";
+import { createGoalToolResolver } from "../../goals/tool-service.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { GraphileJobPublisher } from "../wakeups/wakeup.js";
 import { gateToolCall } from "./run-tool-gate.js";
 import type { ToolRequest } from "./run-tool-request.js";
+import { offerGoalPost, selectBuiltinToolsForRun } from "./run-tool-selection.js";
+import { applyTool } from "./run-tools.js";
 
 const databaseUrl = process.env.VERIFY_DATABASE === "1" && process.env.DATABASE_URL;
 const postgres = databaseUrl ? describe : describe.skip;
@@ -257,6 +263,46 @@ postgres("group approval at the goal tool gate", () => {
       }),
     ).toBe(0);
   }
+
+  it("takes a private goal through selection and applyTool to the approval port without sending", async () => {
+    const { ctx, request, binding, handedOff } = scenario();
+    const unexpected = async (): Promise<never> => {
+      throw new Error("proposal must not dispatch");
+    };
+    ctx.deps.resolveGoalTool = createGoalToolResolver(db, ctx.deps.jobs, {
+      spaceId: ctx.run.spaceId,
+      proposal: async () => binding,
+      send: unexpected,
+      authorizeRecovered: unexpected,
+      readCurrentPolicy: unexpected,
+    });
+    const builtins = selectBuiltinToolsForRun({
+      graphicalToolsAllowed: false,
+      groupId: null,
+      trigger: ctx.run.trigger,
+      semanticMemoryEnabled: false,
+      messagingChannelRun: false,
+      privateChat: true,
+      hasGroups: true,
+      goalGroupProposal: await offerGoalPost(ctx, ctx.privateMemberUserId, 1),
+    });
+    Object.assign(ctx.tools, {
+      disabled: new Set(),
+      builtins,
+      offered: builtins,
+      approvedReplays: createApprovedEffectReplayQueue([]),
+    });
+    expect(
+      await applyTool(ctx, request.name, request.args, JSON.stringify(["pi-tool", "helper", "1"])),
+    ).toEqual({ error: "post_to_group is not available in a private chat." });
+    expect(handedOff).toHaveLength(0);
+    expect(await applyTool(ctx, request.name, request.args, request.executionId)).toEqual(
+      approvalPausedToolResult(),
+    );
+    expect(handedOff).toHaveLength(1);
+    expect(await effects()).toEqual([]);
+    await expectNoMessages();
+  });
 
   it("hands a frozen fixed version to the target port once, before writing any ordinary effect or message", async () => {
     const { ctx, request, binding, handedOff } = scenario();

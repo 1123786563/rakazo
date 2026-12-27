@@ -14,10 +14,7 @@
     "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
     "line": 518,
     "evidence": "races",
-    "writes": [
-      "=packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
-      "+packages/adapters/src/runs/lifecycle/goal-claim.ts"
-    ],
+    "writes": ["=packages/adapters/src/runs/lifecycle/run-lifecycle.ts"],
     "test": "packages/adapters/src/runs/lifecycle/goal-claim.postgres.test.ts",
     "deliver": "把 T2 的目标状态、批次代数和 Run 条件写放进现有认领事务，沿用 leaseFence。",
     "good": "八连接并发 claim 同一 Run，一胜、一个当前 fence、一项有效保护。",
@@ -86,10 +83,7 @@
     "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
     "line": 218,
     "evidence": "recovery",
-    "writes": [
-      "=packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
-      "=packages/adapters/src/runs/lifecycle/goal-claim.ts"
-    ],
+    "writes": ["=packages/adapters/src/runs/lifecycle/run-lifecycle.ts"],
     "test": "packages/adapters/src/runs/lifecycle/goal-renew.postgres.test.ts",
     "deliver": "按当前持有者和 fence 原子续租并推迟本代接手时间，丢失资格停止本地工作。",
     "good": "续租两次，读取有效备份到期时间均不早于最新租约到期加余量。",

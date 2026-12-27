@@ -180,7 +180,7 @@ describe.skipIf(!enabled)("send model gate with a bot's own model (PostgreSQL)",
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const check = () =>
       runAsTenant(actor, () =>
         botsRunOwnModels({ ...deps, prisma: reader }, actor, [botId, beta.id]),

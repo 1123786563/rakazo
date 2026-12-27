@@ -43,7 +43,18 @@ type Timer = {
 };
 
 /** Every column of the table: a timer is the version and the due time of one source, nothing more. */
-const COLUMNS = ["dueAt", "goalId", "state", "timerId", "version", "zone"];
+const COLUMNS = [
+  "bindingRef",
+  "dueAt",
+  "goalId",
+  "grantEpoch",
+  "snapshotVersion",
+  "sourceEpoch",
+  "state",
+  "timerId",
+  "version",
+  "zone",
+];
 
 /** The clock the due-time queries are run at, and one timer on either side of it. */
 const AS_OF = new Date("2027-03-15T10:00:00.000Z");
@@ -685,7 +696,7 @@ describePostgres("goal timers (PostgreSQL)", () => {
       { goalId: shaped.goalId, timerId: "once" },
     ]);
 
-    // Every column is needed and nothing has a default; the due time is an instant with a zone.
+    // Authority columns stay nullable for older writers; the due time is an instant with a zone.
     const columns = await owner.prisma.$queryRaw<
       Array<{
         column_name: string;
@@ -699,6 +710,7 @@ describePostgres("goal timers (PostgreSQL)", () => {
       WHERE table_schema = 'public' AND table_name = 'goal_timers'
       ORDER BY column_name`;
     expect(columns).toEqual([
+      { column_name: "bindingRef", data_type: "text", is_nullable: "YES", column_default: null },
       {
         column_name: "dueAt",
         data_type: "timestamp with time zone",
@@ -706,6 +718,14 @@ describePostgres("goal timers (PostgreSQL)", () => {
         column_default: null,
       },
       { column_name: "goalId", data_type: "text", is_nullable: "NO", column_default: null },
+      { column_name: "grantEpoch", data_type: "bigint", is_nullable: "YES", column_default: null },
+      {
+        column_name: "snapshotVersion",
+        data_type: "bigint",
+        is_nullable: "YES",
+        column_default: null,
+      },
+      { column_name: "sourceEpoch", data_type: "bigint", is_nullable: "YES", column_default: null },
       { column_name: "state", data_type: "text", is_nullable: "NO", column_default: null },
       { column_name: "timerId", data_type: "text", is_nullable: "NO", column_default: null },
       { column_name: "version", data_type: "bigint", is_nullable: "NO", column_default: null },

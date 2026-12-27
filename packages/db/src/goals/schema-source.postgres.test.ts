@@ -49,6 +49,7 @@ const COLUMNS = [
   "epoch",
   "goalId",
   "mode",
+  "replayThrough",
   "replayUntil",
   "routineId",
   "ruleRef",

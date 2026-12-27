@@ -11,6 +11,7 @@ import { serverRpc } from "../clients/server-rpc.js";
 import { browserSyncRpc } from "../computers/browser-sync-rpc.js";
 import { computersRpc } from "../computers/computers-rpc.js";
 import { devicesRpc } from "../devices/devices-rpc.js";
+import { goalReadRpc, goalWriteRpc } from "../goals/goals-rpc.js";
 import { integrationsRpc } from "../integrations/integrations-rpc.js";
 import { meetingCalendarRpc } from "../meetings/calendar.js";
 import { meetingsRpc } from "../meetings/meetings.js";
@@ -36,6 +37,13 @@ export const appContract = {
   ...meetingsRpc,
   ...meetingCalendarRpc,
   ...phoneCallsRpc,
+  goals: {
+    ...goalReadRpc,
+    create: goalWriteRpc.create,
+    command: goalWriteRpc.command,
+    revise: goalWriteRpc.revise,
+    markRead: goalWriteRpc.markRead,
+  },
   ...routinesRpc,
   ...artifactsRpc,
   ...skillsRpc,

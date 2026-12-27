@@ -188,7 +188,7 @@ async function stopStuckToolLoop(ctx: RunContext, toolName: string, refusal?: To
   await saveLatestStepScreenshot(ctx);
   // Calls that had not finished when the loop was stopped never ran to the end.
   reply.messageSegments = withReplyToolOutcomes(reply, "stopped");
-  if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+  if (!(await renewRunLease(deps, ctx.run, workerId, fence))) return;
   if (reply.messageSegments.length > 0) {
     await publishMessage(deps, run, "bot", redactBlocks(reply.messageSegments, ctx.secrets));
   }

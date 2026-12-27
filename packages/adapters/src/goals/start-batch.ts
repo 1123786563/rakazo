@@ -57,7 +57,9 @@ export function createStartBatch(
       if (typeof inputs.eventKey !== "string" || inputs.eventKey === "") {
         throw new TypeError("Starting a batch needs an event key");
       }
-      const batch = await openBatchIn(tx, inputs.goalId, inputs.generation);
+      const batch = await openBatchIn(tx, inputs.goalId, inputs.generation, {
+        separateQuotes: true,
+      });
       if (batch.code === "noWork") return batch;
       const backupKey = await backups.coverIn(
         tx,

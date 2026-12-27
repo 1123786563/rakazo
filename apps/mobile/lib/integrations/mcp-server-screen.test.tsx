@@ -398,6 +398,7 @@ it("retains unsaved choices after a server refresh without overwriting newer gra
   expect(writes().some(([path]) => path === "mcp/servers/organizationTools")).toBe(false);
   await tap("Cancel");
   await tap("Edit organization access");
+  await act(flush);
   expect(choice()?.checked).toBe(false);
 });
 

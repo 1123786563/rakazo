@@ -8,6 +8,7 @@ import {
   SPACE_SELECTED_EVENT,
   selectedSpaceId,
   selectSpace,
+  subscribeSpaceSelection,
 } from "./rpc.js";
 
 const notify = vi.hoisted(() => vi.fn());
@@ -148,6 +149,21 @@ describe("unavailable space", () => {
 });
 
 describe("space selection storage", () => {
+  it("follows selection changes in this window and other tabs until unsubscribed", () => {
+    const events = new EventTarget();
+    vi.stubGlobal("window", Object.assign(events, { localStorage: { setItem: vi.fn() } }));
+    const changed = vi.fn();
+    const stop = subscribeSpaceSelection(changed);
+    selectSpace("space-support");
+    expect(changed).toHaveBeenCalledTimes(1);
+    events.dispatchEvent(new Event("storage"));
+    expect(changed).toHaveBeenCalledTimes(2);
+    stop();
+    selectSpace("space-design");
+    events.dispatchEvent(new Event("storage"));
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
   it("reports localStorage write failures without throwing", () => {
     const localStorage = {
       getItem: () => null,
