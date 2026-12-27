@@ -345,6 +345,64 @@ export async function openGoalContent(space: GoalContentSpace, value: string): P
   return decryptText(key, goalContentLocation(space), value);
 }
 
+/**
+ * The goal a sealed display title belongs to, as its protection needs it: the goal row the
+ * title is stored on, the Space whose current key seals it, and the owner the ciphertext is
+ * bound to.
+ */
+export interface GoalDisplayTitleSpace {
+  goalId: string;
+  spaceId: string;
+  ownerId: string;
+  encryption: ContentEncryption;
+}
+
+/** One location per goal row: a sealed title is bound to its own goal, not only its owner. */
+function goalDisplayTitleLocation(space: GoalDisplayTitleSpace): ContentLocation {
+  return {
+    table: "goals",
+    column: "displayTitleCiphertext",
+    rowId: space.goalId,
+    owner: space.ownerId,
+  };
+}
+
+/**
+ * Seals a goal's display title under the Space's current content key. The ciphertext is bound
+ * to the goals table, the displayTitleCiphertext column, the goal id, the owner and the Space:
+ * opened for another goal, Space or owner, or under another key, it fails authentication. A
+ * null title clears the slot: no ciphertext is made for it.
+ */
+export async function sealGoalDisplayTitle(
+  space: GoalDisplayTitleSpace,
+  title: string | null,
+): Promise<string | null> {
+  if (title === null) return null;
+  if (!space.encryption.ring.encryptWrites)
+    throw new Error("Goal display title cannot be protected while content encryption is off");
+  const key = await space.encryption.ring.current(space.spaceId);
+  if (key.spaceId !== space.spaceId)
+    throw new ContentDecryptionError("Encrypted content belongs to another space");
+  return encryptText(key, goalDisplayTitleLocation(space), title);
+}
+
+/**
+ * Opens a sealed goal display title for its goal, Space and owner. A value that is not sealed,
+ * or was sealed for another goal, Space, owner or key, is refused rather than returned as it
+ * stands. The caller authorizes the read first: the goal row is read under the Space's policies.
+ */
+export async function openGoalDisplayTitle(
+  space: GoalDisplayTitleSpace,
+  value: string,
+): Promise<string> {
+  const keyId = ciphertextKeyId(value);
+  if (!keyId) throw new ContentDecryptionError("Goal display title is not sealed");
+  const key = await space.encryption.ring.byId(keyId);
+  if (key.spaceId !== space.spaceId)
+    throw new ContentDecryptionError("Encrypted content belongs to another space");
+  return decryptText(key, goalDisplayTitleLocation(space), value);
+}
+
 /** Longer than the longest of these transactions, lock wait included, may stay open. */
 const KEYS_OUTLAST_TRANSACTION_MS = 30_000;
 

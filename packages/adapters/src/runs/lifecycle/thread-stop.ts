@@ -77,8 +77,8 @@ export async function stopThreadRuns(
 /**
  * Stop's database half, run in the caller's transaction: cancels the thread's active runs, and
  * the background helpers it started, and clears its pending steering under the thread lock.
- * `note` says so in the chat when anything was cancelled. A scope limits Stop to the named
- * helper or routine run. Call finishThreadStop after commit.
+ * A delegated goal is never among them. `note` says so in the chat when anything was cancelled.
+ * A scope limits Stop to the named helper or routine run. Call finishThreadStop after commit.
  */
 export function cancelThreadRuns(
   actor: Pick<Actor, "spaceId">,
@@ -102,7 +102,12 @@ export function cancelThreadRuns(
           id: routineRun.runId,
           routineId: routineRun.routineId,
         }
-      : conversationRunsWhere(target.threadId);
+      : {
+          ...conversationRunsWhere(target.threadId),
+          // A delegated goal ends only through an explicit goal command. Stop, as the button or
+          // as a text, speaks for this chat, so a goal at work in the same thread keeps running.
+          trigger: { not: "goal" },
+        };
   return async (tx: Prisma.TransactionClient) => {
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR UPDATE`;
     const where = { ...work, status: runStatusSources("cancelled") };
