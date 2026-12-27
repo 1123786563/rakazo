@@ -341,6 +341,20 @@ describePostgres("settleIn (PostgreSQL)", () => {
     expect(await snapshot(goalId)).toEqual(before);
   });
 
+  it("rejects int64 spend overflow and keeps the hold and existing spend", async () => {
+    const { goalId, callId } = await funded();
+    await owner.prisma.$executeRaw`
+      UPDATE "goal_budget_windows" SET "spentMicros" = ${MAX} WHERE "goalId" = ${goalId}`;
+    const before = await snapshot(goalId);
+    await expectRefusal(
+      settle(callId, receipt),
+      InvalidSettlementError,
+      "BAD_REQUEST",
+      "invalid_settlement",
+    );
+    expect(await snapshot(goalId)).toEqual(before);
+  });
+
   it("rolls back both settlement writes and preserves the unknown reservation", async () => {
     const fixture = await funded();
     const { goalId, callId } = fixture;

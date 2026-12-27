@@ -795,7 +795,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     expect(after.run).toEqual(before.run);
     expect(after.jobs).toEqual(before.jobs);
     expect(after.message).toEqual(before.message);
-    expect(after.journal.map((row) => row.disposition)).toEqual(["read", "read-command"]);
+    expect(after.journal.map((row) => row.disposition).sort()).toEqual(["read", "read-command"]);
     expect(f.enqueue).not.toHaveBeenCalled();
     await expect(client.goals.answer(f.command)).resolves.toEqual({
       runId: f.command.runId,

@@ -11,8 +11,8 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@rakazo/db";
 import { prepareDeliveryDestinationKeys } from "@rakazo/db/goal-delivery-attempt-binding";
+import { checkGoalDeliveryIn } from "@rakazo/db/goal-delivery-check";
 import { reviewDeliveryIn } from "@rakazo/db/goal-delivery-review";
-import { checkGoalDeliveryIn } from "@rakazo/db/goal-queries";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
 import { answerGoal } from "../goals/answer.js";

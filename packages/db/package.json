@@ -29,6 +29,11 @@
       "development": "./src/goals/delivery-attempt-binding.ts",
       "default": "./src/goals/delivery-attempt-binding.ts"
     },
+    "./goal-delivery-check": {
+      "types": "./src/goals/check-delivery.ts",
+      "development": "./src/goals/check-delivery.ts",
+      "default": "./src/goals/check-delivery.ts"
+    },
     "./goal-delivery-receipt": {
       "types": "./src/goals/delivery-receipt.ts",
       "development": "./src/goals/delivery-receipt.ts",
