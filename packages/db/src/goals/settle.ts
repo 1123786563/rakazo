@@ -7,6 +7,7 @@ import {
   SpacePausedError,
   spaceTakesWork,
 } from "../spaces/spaces.js";
+import { lockBudgetForDispatchIn } from "./reserve.js";
 
 export interface VerifiedUsage {
   readonly actualMicros: bigint;
@@ -117,7 +118,11 @@ async function readVisibleReservation(tx: Prisma.TransactionClient, callId: stri
 export async function withLockedReservation<T>(
   tx: Prisma.TransactionClient,
   callId: string,
-  work: (reservation: ReservationRow & GoalPlacement, window: WindowRow) => Promise<T>,
+  work: (
+    reservation: ReservationRow & GoalPlacement,
+    window: WindowRow,
+    exceeded: boolean,
+  ) => Promise<T>,
   dispatch = false,
 ): Promise<T> {
   const placed = await readVisibleReservation(tx, callId);
@@ -157,6 +162,7 @@ export async function withLockedReservation<T>(
     tx,
     "write a goal reservation or its original window",
     async () => {
+      const exceeded = dispatch && (await lockBudgetForDispatchIn(tx, goalId));
       const [window] = await tx.$queryRaw<WindowRow[]>`
       SELECT "currency", "capMicros", "spentMicros", "heldMicros"
       FROM "goal_budget_windows"
@@ -175,7 +181,7 @@ export async function withLockedReservation<T>(
       if (reservation.goalId !== goalId || reservation.startsAt !== startsAt) {
         throw new SettlementConflictError();
       }
-      return work({ ...visible, ...reservation }, window);
+      return work({ ...visible, ...reservation }, window, exceeded);
     },
   );
 }
@@ -260,7 +266,8 @@ export async function consumeReservationIn(
   return withLockedReservation(
     tx,
     callId,
-    async () => {
+    async (_reservation, _window, exceeded) => {
+      if (exceeded) return false;
       const updated = await tx.$queryRaw<Array<{ consumed: number }>>`
       UPDATE "goal_reservations" SET "state" = 'unknown'
       WHERE "callId" = ${callId} AND "state" = 'held'
