@@ -112,6 +112,7 @@ function mergeChannelStatus(
 }
 
 const ATTEMPT_NUMBER = /^(0|[1-9][0-9]{0,18})$/;
+const MAX_ATTEMPT = 9223372036854775807n;
 
 function isOutcome(value: unknown): value is DeliveryOutcome {
   return (
@@ -127,7 +128,7 @@ function checkedText(value: unknown, name: string): string {
 }
 
 function checkedAttempt(value: unknown): string {
-  if (typeof value !== "string" || !ATTEMPT_NUMBER.test(value)) {
+  if (typeof value !== "string" || !ATTEMPT_NUMBER.test(value) || BigInt(value) > MAX_ATTEMPT) {
     throw new TypeError("A delivery attempt is a decimal string within a signed 64-bit integer");
   }
   return value;
@@ -182,7 +183,7 @@ function mergeVerifiedReceipt(
   incoming: VerifiedDeliveryReceipt,
 ): MergedDeliveryStatus {
   const receipt = checkedReceipt(incoming);
-  if (!current) {
+  if (current === null || current === undefined) {
     return {
       record: { ...receipt, readVersion: null },
       notify: receipt.state === "confirmed",

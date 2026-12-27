@@ -311,7 +311,7 @@ describe("verified delivery receipts", () => {
 
   it("keeps a confirmed delivery confirmed when its acceptance arrives late and notices it only once", () => {
     // The card's scene: one key, recipient u1, attempt 2, receipts confirmed, accepted, confirmed.
-    const events: DeliveryOutcome[] = ["confirmed", "accepted", "confirmed"];
+    const events: DeliveryOutcome[] = ["confirmed", "accepted", "failed", "confirmed"];
     let current: DeliveryRecord | null = null;
     let notices = 0;
     const seen: Array<MergedDeliveryStatus["ignored"]> = [];
@@ -329,7 +329,7 @@ describe("verified delivery receipts", () => {
       readVersion: null,
     });
     expect(notices).toBe(1);
-    expect(seen).toEqual([null, "state", "state"]);
+    expect(seen).toEqual([null, "state", "state", "state"]);
   });
 
   it("does not move the record or its read position for another recipient or a forged older attempt", () => {
@@ -432,13 +432,20 @@ describe("verified delivery receipts", () => {
       receipt({ recipient: " " }),
       receipt({ attempt: "02" }),
       receipt({ attempt: "x" }),
+      receipt({ attempt: "9223372036854775808" }),
       { ...receipt(), state: "read" },
     ];
     for (const bad of badReceipts)
       expect(() => mergeDeliveryStatus(record(), bad as VerifiedDeliveryReceipt)).toThrow(
         TypeError,
       );
+    expect(
+      mergeDeliveryStatus(null, receipt({ attempt: "9223372036854775807" })).record.attempt,
+    ).toBe("9223372036854775807");
     const badRecords: unknown[] = [
+      false,
+      "",
+      0,
       { ...record(), attempt: "2.0" },
       { ...record(), key: 7 },
       { ...record(), state: "delivered" },
