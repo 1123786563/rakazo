@@ -43,6 +43,7 @@ import { reconcileComputerUpdates } from "../../computers/computer-update.js";
 import type { ApprovedGroupGrant } from "../../goals/approved-group-grant.js";
 import { approvedGroupGrantFromEnv } from "../../goals/approved-group-grant.js";
 import { createApprovedGroupTool } from "../../goals/approved-group-tool.js";
+import { createGoalComparisons } from "../../goals/model-dispatch.js";
 import type { GoalDeliveryReceiptLookup } from "../../goals/send.js";
 import { createStartDelivery, startGoalDeliveriesAfterFinalize } from "../../goals/send.js";
 import type { FollowUpWake } from "../../goals/timer.js";
@@ -425,6 +426,12 @@ export function createRunRuntime(
       ? goalTrial.spaceId
       : undefined;
   const offline = executorDeps.goalOfflineHost;
+  const comparisons =
+    goalTrial?.producersEnabled !== false &&
+    goalTrial?.spaceId === offline?.nextClaim?.scope.spaceId &&
+    !executorDeps.goalModelTrial
+      ? createGoalComparisons(deps.prisma, offline)
+      : undefined;
   const proposal = offline?.ownerDelivery;
   const next = offline?.nextClaim?.scope;
   const ownerDelivery =
@@ -502,6 +509,7 @@ export function createRunRuntime(
     : startDelivery;
   const runDeps: GoalTrialDeps & { approvedDeliverySpaceId?: string } = {
     ...executorDeps,
+    bindGoalComparisons: comparisons?.bind,
     approvedDeliverySpaceId: trialDelivery ? goalTrialDeliverySpaceId : undefined,
     goalOfflineHost: proposal && offline ? { ...offline, ownerDelivery } : offline,
     events,
@@ -727,6 +735,7 @@ export function createRunRuntime(
       ? {
           goal: {
             startAttempt: startGoalAttempt,
+            ...(comparisons && { compareModel: comparisons.compare }),
             ...(approvedGroup && { approvalScope: approvedGroup.grant }),
             ...(ownerDelivery && { approvalScope: ownerDelivery }),
           },

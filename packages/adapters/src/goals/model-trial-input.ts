@@ -51,7 +51,22 @@ export type GoalOfflineHost = {
   /** A single server-selected private result. This can ask, never approve. */
   readonly ownerDelivery?: OwnerDeliveryApprovalScope;
   /** The server may authorize a single fence before startAttempt assigns its database id. */
-  readonly nextClaim?: Omit<GoalModelTrial, "scope"> & { scope: Omit<TrialScope, "attemptId"> };
+  readonly nextClaim?: Omit<GoalModelTrial, "scope"> & {
+    scope: Omit<TrialScope, "attemptId">;
+    /** Frozen at host creation. Abort one authorization to withdraw it, including in flight. */
+    readonly comparisons?: readonly {
+      readonly callId: string;
+      readonly signal: AbortSignal;
+      readonly respond: (request: {
+        callId: string;
+        input: string;
+        model: string;
+        provider: string;
+        signal: AbortSignal;
+        maxOutputTokens: number;
+      }) => Promise<string>;
+    }[];
+  };
   /** Explicit server authorization for the original receipt of a held attempt. */
   readonly authorizeHeldTrial?: (
     input: Readonly<{ scope: TrialScope; metering: Metering }>,
@@ -108,13 +123,9 @@ export async function prepareGoalModelTrialInput(
   const metering = structuredClone(held.metering);
   const leaseEndsAt = held.leaseExpiresAt.getTime();
   const { input } = held.decision;
-  const { fixtureResponse } = trial;
-  if (
-    !(await verifyGoalModelTrialScope(prisma, scope, input, trial.quoteDraftKeys)) ||
-    signal.aborted ||
-    leaseEndsAt <= Date.now()
-  )
-    return;
+  const { fixtureResponse, quoteDraftKeys } = trial;
+  const revalidate = () => verifyGoalModelTrialScope(prisma, scope, input, quoteDraftKeys);
+  if (!(await revalidate()) || signal.aborted || leaseEndsAt <= Date.now()) return;
 
   const { goalId, runId, spaceId, userId, attemptId, source } = scope;
   if (
@@ -150,6 +161,7 @@ export async function prepareGoalModelTrialInput(
     model: model.id,
   };
   return {
+    revalidate,
     source: source.payloadHash,
     stepKey: source.stepKey,
     input,

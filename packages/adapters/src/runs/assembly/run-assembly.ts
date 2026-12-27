@@ -4,7 +4,6 @@ import { ClientError, withAbort } from "@rakazo/core";
 import type { ClosedBatch } from "@rakazo/db";
 import {
   CheckpointLeaseLostError,
-  createGoalBudgetService,
   lockGoalAttemptIn,
   Prisma,
   RunHistoryWriteError,
@@ -28,11 +27,7 @@ import { budgetWait } from "../../goals/budget-wait.js";
 import { createHandoff } from "../../goals/handoff.js";
 import { heldApprovalTurn } from "../../goals/held-approval-proposal.js";
 import type { GoalModelCallBudget } from "../../goals/model-budget.js";
-import {
-  budgetedCallObserver,
-  ModelBudgetWaitError,
-  reservationBindingOf,
-} from "../../goals/model-budget.js";
+import { dispatchGoalModelCall } from "../../goals/model-dispatch.js";
 import { offlineMeteringKey, prepareGoalModelTrialInput } from "../../goals/model-trial-input.js";
 import type { ApprovedResult } from "../../goals/owner-result.js";
 import { approvedResult, pauseOwnerResult } from "../../goals/owner-result.js";
@@ -819,60 +814,23 @@ async function runGoalTurn(
   if (!prepared || !lease.valid || signal.aborted) return wait;
 
   const { budget, model, payers, limits } = prepared;
-  const held = { ...claim, ...source };
-  const service = createGoalBudgetService(prisma);
-  const { callId, provider, window } = budget;
+  const { callId } = budget;
   const current = () =>
     lease.valid &&
     !signal.aborted &&
+    model.id === budget.model &&
+    model.provider === budget.provider &&
     isDeepStrictEqual(host.currentOfflineMetering.get(meterKey), trial.metering);
-  if (!current()) return wait;
-  const assertDispatch = () => {
-    if (!current()) throw new ModelBudgetWaitError("reservation_mismatch");
-  };
-  const reservation = await service.reserve(budget, held);
-  if (reservation.code === "budget_wait")
-    return {
-      kind: "wait",
-      attemptKey: reservation.attemptKey,
-      ...budgetWait("exhausted"),
-    } as const;
-  if (reservation.code === "blocked" || reservation.replayed) return wait;
-
-  let producerCallId: string | undefined;
-  const gate: GoalModelCallBudget = {
-    payers,
-    async gate(call) {
-      if (
-        !current() ||
-        call.runId !== runId ||
-        call.callId !== callId ||
-        call.provider !== provider ||
-        call.modelId !== model.id
-      )
-        throw new ModelBudgetWaitError("reservation_mismatch");
-      return {
-        request: {
-          callId,
-          modelRef: model.id,
-          limitMicros: window.capMicros,
-          heldMicros: reservation.heldMicros,
-          changedEvents: 1,
-          idleHours: 0,
-        },
-        committedReservation: reservation.committedReservation,
-      };
-    },
-    consume: (permit) => service.consume(reservationBindingOf(permit), held, assertDispatch),
-    record(entry) {
-      // D25 has already persisted the usage attribution in its reservation transaction.
-      producerCallId = entry.callId;
-    },
-  };
-  const approval =
-    proposal &&
-    assembleHeldApprovalTurn(
-      {
+  const dispatched = await dispatchGoalModelCall(
+    prisma,
+    {
+      callId,
+      signal,
+      authorized: (id) =>
+        id === callId && current() ? { budget, payers, held: { ...claim, ...source } } : undefined,
+      inputTokensEstimate: prepared.input.length,
+      maxOutputTokens: limits.maxOutputTokens,
+      approvalHold: proposal && {
         ...hold,
         deps: {
           ...deps,
@@ -881,103 +839,100 @@ async function runGoalTurn(
           resolveGoalTool: host.resolveApproval,
         },
       },
-      gate,
-      assertDispatch,
-    );
-  const observer = approval
-    ? approval.wrap({ provider, id: model.id }).callObserver!
-    : budgetedCallObserver(undefined, gate);
-  let reservationId: string;
+    },
+    () => runGoalModelTurn(prepared, signal),
+  );
+  if (dispatched.kind === "budget_wait")
+    return {
+      kind: "wait",
+      attemptKey: dispatched.attemptKey,
+      ...budgetWait("exhausted"),
+    } as const;
+  if (dispatched.kind === "wait") return wait;
+  const { result, producerCallId, approval } = dispatched;
+  // A comparison may use the remaining budget only after the original call has succeeded.
+  const detach = deps.bindGoalComparisons?.({
+    held: { ...claim, ...source },
+    prepared,
+    signal,
+    current,
+  });
   try {
-    if ((proposal && !approval) || !current()) return wait;
-    reservationId = await observer.beforeCall({
-      callId,
-      runId,
-      provider,
-      modelId: model.id,
-      inputTokensEstimate: prepared.input.length,
-      maxOutputTokens: limits.maxOutputTokens,
-    });
-  } catch (error) {
-    if (error instanceof ModelBudgetWaitError) return wait;
-    throw error;
-  } finally {
-    if (!producerCallId) await reservation.releaseUnconsumed?.();
-  }
-  if (!current() || !producerCallId || producerCallId !== callId) return wait;
-  const result = await runGoalModelTurn(prepared, signal);
-  if (!result || !current()) return wait;
-  await observer.afterCall(reservationId, result.usage);
+    if (host.ownerDelivery) {
+      const paused = await pauseOwnerResult(
+        hold,
+        input,
+        host.ownerDelivery,
+        producerCallId,
+        signal,
+        current,
+      );
+      return paused ? ({ kind: "approval" } as const) : wait;
+    }
 
-  if (host.ownerDelivery) {
-    const paused = await pauseOwnerResult(
-      hold,
-      input,
-      host.ownerDelivery,
-      producerCallId,
-      signal,
-      current,
-    );
-    return paused ? ({ kind: "approval" } as const) : wait;
-  }
-
-  // Only the independently configured action can enter the approval gate. Text is never a tool request.
-  if (approval && proposal) {
-    const args = { group_id: proposal.groupId, message: proposal.message };
-    const grant = await approval.resolve({
-      runId,
-      workerId,
-      attemptId: attempt.id,
-      fence,
-      name: "post_to_group",
-      args,
-      executionId: callId,
-    });
-    if (
-      !grant?.groupApproval ||
-      grant.groupApproval.producerCallId !== producerCallId ||
-      !current()
-    )
-      return wait;
-    const paused = await handOffGoalGroupApproval(
-      { ...hold, context: { operationId: callId, traceId: runId, runId, spaceId, userId, signal } },
-      {
+    // Only the independently configured action can enter the approval gate. Text is never a tool request.
+    if (approval && proposal) {
+      const args = { group_id: proposal.groupId, message: proposal.message };
+      const grant = await approval.resolve({
+        runId,
+        workerId,
+        attemptId: attempt.id,
+        fence,
         name: "post_to_group",
         args,
-        goalApproval: true,
-        nextApprovedTool: undefined,
-        approvedEffectKey: undefined,
-      },
-      "ask",
-      grant.groupApproval,
-    );
-    return paused ? ({ kind: "approval" } as const) : wait;
-  }
+        executionId: callId,
+      });
+      if (
+        !grant?.groupApproval ||
+        grant.groupApproval.producerCallId !== producerCallId ||
+        !current()
+      )
+        return wait;
+      const paused = await handOffGoalGroupApproval(
+        {
+          ...hold,
+          context: { operationId: callId, traceId: runId, runId, spaceId, userId, signal },
+        },
+        {
+          name: "post_to_group",
+          args,
+          goalApproval: true,
+          nextApprovedTool: undefined,
+          approvedEffectKey: undefined,
+        },
+        "ask",
+        grant.groupApproval,
+      );
+      return paused ? ({ kind: "approval" } as const) : wait;
+    }
 
-  const content = JSON.stringify([
-    goalId,
-    read.stepKey,
-    quote.quoteMicros,
-    result.summary,
-    producerCallId,
-  ]);
-  if (Buffer.byteLength(content, "utf8") > 8192) return wait;
-  const draft = {
-    stepKey: read.stepKey,
-    draftDigest: createHash("sha256").update(content).digest("hex"),
-    content,
-  };
-  return prisma.$transaction(async (tx) => {
-    const latest = await readQuoteSnapshotIn(snapshotKeys, tx, { ...claim, seq });
-    if (!current() || !isDeepStrictEqual(latest, quote)) return wait;
-    const attempt = { ...claim, holder: workerId };
-    const { receipt } = await persistPrivateGoalDraftIn(
-      tx,
-      attempt,
-      read.checkpointVersion,
-      draft,
-      keys,
-    );
-    return { kind: "candidate", receipt } as const;
-  });
+    const content = JSON.stringify([
+      goalId,
+      read.stepKey,
+      quote.quoteMicros,
+      result.summary,
+      producerCallId,
+    ]);
+    if (Buffer.byteLength(content, "utf8") > 8192) return wait;
+    const draft = {
+      stepKey: read.stepKey,
+      draftDigest: createHash("sha256").update(content).digest("hex"),
+      content,
+    };
+    return await prisma.$transaction(async (tx) => {
+      const latest = await readQuoteSnapshotIn(snapshotKeys, tx, { ...claim, seq });
+      if (!current() || !isDeepStrictEqual(latest, quote)) return wait;
+      const attempt = { ...claim, holder: workerId };
+      const { receipt } = await persistPrivateGoalDraftIn(
+        tx,
+        attempt,
+        read.checkpointVersion,
+        draft,
+        keys,
+      );
+      return { kind: "candidate", receipt } as const;
+    });
+  } finally {
+    detach?.();
+  }
 }

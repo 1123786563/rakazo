@@ -28,8 +28,9 @@ import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { LocalArtifactStore } from "../storage/artifacts.js";
 import { normalize } from "./envelope.js";
 import { beforeModelCall, reservationBindingOf, sendPermittedModelCall } from "./model-budget.js";
+import { createGoalComparisons, dispatchGoalModelCall } from "./model-dispatch.js";
 import type { GoalOfflineHost } from "./model-trial-input.js";
-import { offlineMeteringKey } from "./model-trial-input.js";
+import { offlineMeteringKey, prepareGoalModelTrialInput } from "./model-trial-input.js";
 import { createStartBatch } from "./start-batch.js";
 
 type Params = Parameters<typeof createRunRuntime>;
@@ -372,6 +373,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
         runId,
         run,
         scope,
+        host,
+        nextClaim,
         metering,
         expectDenial,
         usage,
@@ -419,6 +422,143 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
     });
     const service = createGoalBudgetService(writer.prisma);
     await denied.expectDenial(service.offlineCallId(runId, attempt.id, scope.source.stepKey));
+  });
+
+  async function holdAttempt(f: Awaited<ReturnType<typeof fixture>>) {
+    const { runId, spaceId, userId } = f;
+    const owner = { spaceId, userId };
+    const { prisma } = writer;
+    const row = await f.inspect.run.findUniqueOrThrow({ where: { id: runId } });
+    const attempt = await runAsTenant(owner, async () => {
+      const claim = await claimRun({ prisma, jobs } as unknown as ExecutorDeps, row, workerId, {
+        batchId: f.scope.batchId,
+        generation: "1",
+      });
+      if (!claim) throw new Error("Missing goal lease");
+      return startAttempt(prisma, runId, { workerId, fence: claim.fence });
+    });
+    if (!attempt) throw new Error("Missing goal attempt");
+    const { source, ...claim } = f.scope;
+    return { ...claim, ...source, attemptId: attempt.id };
+  }
+
+  it("withholds a comparison result when the original grant changes in flight", async () => {
+    const f = await fixture();
+    const held = await holdAttempt(f);
+    const callId = randomUUID();
+    const { signal } = new AbortController();
+    const respond = vi.fn(async () => {
+      await asSystem(writer.prisma).goal.update({
+        where: { id: f.goalId },
+        data: { grantEpoch: { increment: 1n } },
+      });
+      return "Outdated quote";
+    });
+    const host = {
+      ...f.host,
+      nextClaim: { ...f.nextClaim, comparisons: [{ callId, signal, respond }] },
+    };
+    const scope = { ...f.scope, attemptId: held.attemptId };
+    const { leaseExpiresAt } = await f.inspect.run.findUniqueOrThrow({ where: { id: f.runId } });
+    if (!leaseExpiresAt) throw new Error("Missing lease expiration");
+    const prepared = await prepareGoalModelTrialInput(
+      { prisma: writer.prisma, goalOfflineHost: host, goalModelTrial: { ...f.nextClaim, scope } },
+      {
+        scope,
+        metering: f.metering,
+        leaseExpiresAt,
+        decision: { kind: "interpret", input: "24500000" },
+      },
+      signal,
+    );
+    const comparisons = createGoalComparisons(writer.prisma, host);
+    if (!prepared || !comparisons) throw new Error("Missing comparison host");
+    const detach = comparisons.bind({ held, prepared, signal, current: () => true });
+    if (!detach) throw new Error("Missing active comparison");
+    try {
+      const foreign = { spaceId: f.spaceId, userId: randomUUID() };
+      expect(await runAsTenant(foreign, () => comparisons.compare(callId))).toEqual({
+        kind: "wait",
+      });
+      expect(await f.reservations()).toEqual([]);
+      expect(await comparisons.compare(callId)).toEqual({ kind: "wait" });
+      expect((await f.goal()).grantEpoch).toBe(2n);
+      expect(await comparisons.compare(callId)).toEqual({ kind: "wait" });
+      expect(respond).toHaveBeenCalledTimes(1);
+      expect(await f.reservations()).toMatchObject([
+        { callId, state: "unknown", actualMicros: null },
+      ]);
+    } finally {
+      detach();
+    }
+  });
+
+  it("requires the active step and releases a pending reservation when its host withdraws the call", async () => {
+    const f = await fixture();
+    const { goalId, runId, spaceId, userId } = f;
+    const owner = { spaceId, userId };
+    const { prisma } = writer;
+    const held = await holdAttempt(f);
+    const callId = randomUUID();
+    const budget = {
+      ...owner,
+      goalId,
+      runId,
+      ...f.metering,
+      provider: "fixture",
+      model: "fixture",
+      callId,
+    };
+    const transport = vi.fn(async () => ({ usage: { inputTokens: 1, outputTokens: 1 } }));
+    const grant = { budget, held, payers: ["operator"] as const };
+    const grants = new Map([[callId, grant]]);
+    const controller = new AbortController();
+    const options = {
+      signal: controller.signal,
+      callId,
+      inputTokensEstimate: 1,
+      maxOutputTokens: 16,
+      authorized: (id: string) => (id === callId ? grants.get(callId) : undefined),
+    };
+    const invoke = (optionsForCall: Parameters<typeof dispatchGoalModelCall>[1]) =>
+      runAsTenant(owner, () => dispatchGoalModelCall(prisma, optionsForCall, transport));
+    expect(await invoke({ ...options, callId: randomUUID() })).toEqual({ kind: "wait" });
+    expect(
+      await invoke({
+        ...options,
+        authorized: () => ({ ...grant, budget: { ...budget, callId: randomUUID() } }),
+      }),
+    ).toEqual({ kind: "wait" });
+    for (const stale of [
+      { fence: held.fence + 1 },
+      { payloadHash: "changed" },
+      { stepKey: "different" },
+    ]) {
+      await expect(
+        invoke({ ...options, authorized: () => ({ ...grant, held: { ...held, ...stale } }) }),
+      ).rejects.toMatchObject({ code: "stale" });
+    }
+    expect(await f.reservations()).toEqual([]);
+    expect(await f.usage()).toEqual([]);
+    const pending = invoke(options);
+    grants.clear();
+    expect(await pending).toEqual({ kind: "wait" });
+    expect(await f.reservations()).toMatchObject([
+      { callId, state: "released", actualMicros: null },
+    ]);
+    expect(await f.usage()).toMatchObject([{ callId, costUsd: null }]);
+    expect(transport).not.toHaveBeenCalled();
+    const remaining = await runAsTenant(owner, () =>
+      reader.prisma.$transaction((tx) =>
+        readBudgetView(
+          tx,
+          budget,
+          { startsAt: budget.window.startsAt.toISOString() },
+          budget.payerRef,
+        ),
+      ),
+    );
+    expect(remaining).toMatchObject({ held: 0n, spent: 0n, available: 10n, unknownCount: 0 });
   });
 
   it("allows one of two competing calls and stops paid work after a late overrun", {
