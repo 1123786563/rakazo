@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { checkBaseline, hasIntegratedA31Preparation } from "./claim.mjs";
+import { checkBaseline } from "./claim.mjs";
 import { git, validateScope } from "./evidence.mjs";
-import { current } from "./ledger.mjs";
+import { hasIntegratedPreparation } from "./integrated-source.mjs";
+import { current, poolBranch } from "./ledger.mjs";
 import { workCard } from "./parallel.mjs";
 import { hash } from "./plan.mjs";
 
@@ -130,7 +131,7 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
   const { plan, state } = snapshot;
   const card = plan.map.get(id);
   const row = current(state, id);
-  const branch = "always-on/pool-" + actor + "-" + id + "-r" + (rev + 1);
+  const branch = poolBranch(actor, id, rev + 1);
   assert(!branchHead(cwd, branch), "目标分支已存在，请核实 " + branch);
   const integrating = op === "claim" && (row.prepared || row.preparing);
   const retry = row.base && row.op !== "release" && !integrating;
@@ -138,7 +139,7 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
   // Use their integrated tree for full claims, then verify each required head below.
   const needsHost =
     op === "claim" &&
-    (["A31", "E17", "E18", "X0218", "B30", "B32"].includes(id) ||
+    (["A31", "E17", "E18", "X0218", "B30", "B32", "D32", "E23", "E24", "D31", "E31"].includes(id) ||
       (row.op === "release" && ["X0230", "X0232", "B26", "B31", "C28"].includes(id)));
   const base = retry
     ? sha(row.base)
@@ -157,7 +158,7 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
     const head = sha(row.prepared.head);
     validateScope(slice, diffFiles(cwd, row.base, head));
     // Transfer only the reviewed patch, never the old slice's entire parent history.
-    if (!hasIntegratedA31Preparation(cwd, card, base, head)) {
+    if (!hasIntegratedPreparation(cwd, slice, base, head)) {
       start = combine(cwd, base, head, "Carry reviewed work for " + id, row.base);
       validateScope(slice, diffFiles(cwd, base, start));
       assert(

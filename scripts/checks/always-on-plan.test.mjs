@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -14,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { checkLinks } from "../../docs/super-agent/always-on/lab/links.mjs";
 import { linkDependencies } from "../../docs/super-agent/always-on/plan/agents/deps.mjs";
 import {
@@ -22,12 +24,15 @@ import {
   validateDatabase,
 } from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
 import { books, comparable, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
+import { workspace } from "../../docs/super-agent/always-on/plan/checkout.mjs";
 import {
   countPassed,
+  git,
   validateScope,
   workspaceFiles,
 } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
+import { gitFixture } from "../../docs/super-agent/always-on/plan/git-fixture.mjs";
 import { handoff } from "../../docs/super-agent/always-on/plan/handoff.mjs";
 import {
   next,
@@ -37,6 +42,7 @@ import {
   transition,
   validateRun,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
+import { preparationAncestors, workCard } from "../../docs/super-agent/always-on/plan/parallel.mjs";
 import {
   bookPath,
   compile,
@@ -45,6 +51,7 @@ import {
   graph,
   hash,
   lanes,
+  livePlan,
   loadPlan,
   preflight,
   read,
@@ -146,44 +153,34 @@ test("any two writers of a file need a dependency even in different waves", () =
   assert.throws(() => graph([first, first]), /卡号重复/);
 });
 
-test("board submit rejects invalid proof before running the verification command", (t) => {
-  const cwd = mkdtempSync(join(tmpdir(), "rakazo-submit-proof-"));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+function installBoard(cwd) {
   const fixturePlan = join(cwd, "docs/super-agent/always-on/plan");
   cpSync(dir, fixturePlan, { recursive: true, dereference: true });
   cpSync(join(dir, "../mechanisms.md"), join(fixturePlan, "../mechanisms.md"));
   cpSync(join(dir, "../rollout.md"), join(fixturePlan, "../rollout.md"));
   symlinkSync(resolve(dir, "../../../../scripts"), join(cwd, "scripts"), "dir");
-  execFileSync("git", ["init", "--quiet", "--template="], { cwd });
+  return fixturePlan;
+}
+
+function submissionFixture(t, branch) {
+  const cwd = gitFixture(t, branch);
+  const fixturePlan = installBoard(cwd);
   const bin = join(cwd, "bin");
   mkdirSync(bin);
   writeFileSync(
     join(bin, "pnpm"),
-    '#!/bin/sh\n: > verify-called\nprintf "Test Files  1 passed (1)\\nTests  2 passed (2)\\n"\n',
+    '#!/bin/sh\nset -e\n: > verify-called\nif test -f switch-branch; then git switch -q other; fi\nprintf "Test Files  1 passed (1)\\nTests  2 passed (2)\\n"\n',
     { mode: 0o700 },
   );
   // Use a real Git baseline and scoped files, with a sentinel in place of Vitest.
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--quiet",
-      "--allow-empty",
-      "-m",
-      "Fixture",
-    ],
-    { cwd },
-  );
-  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
+  git(cwd, "commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "Fixture");
+  const base = git(cwd, "rev-parse", "HEAD");
   const ledger = openLedger(plan, join(cwd, ".git/always-on-plan.sqlite"));
   try {
-    ledger.apply(request("claim", 0, { base }));
+    const checkout = branch
+      ? { branch, start: base, workspace: workspace(cwd).key, prior: hash("fixture") }
+      : undefined;
+    ledger.apply(request("claim", 0, { base, checkout }));
   } finally {
     ledger.close();
   }
@@ -204,6 +201,11 @@ test("board submit rejects invalid proof before running the verification command
       },
     );
   };
+  return { cwd, submitProof };
+}
+
+test("board submit rejects invalid proof before running the verification command", (t) => {
+  const { cwd, submitProof } = submissionFixture(t);
   for (const [proof, message] of [
     [{ ...submission, normal: "正".repeat(501) }, /填写正例.*500/],
     [{ ...submission, fault: submission.normal }, /填写正例/],
@@ -219,6 +221,358 @@ test("board submit rejects invalid proof before running the verification command
   assert.equal(valid.status, 0, valid.stderr);
   assert(existsSync(join(cwd, "verify-called")));
   assert.equal(JSON.parse(valid.stdout).current.status, "review");
+});
+
+test("automatic submission stays claimed if verification switches to a different branch at the same head", (t) => {
+  const branch = "always-on/pool-A-A01-r1";
+  const { cwd, submitProof } = submissionFixture(t, branch);
+  git(cwd, "add", "--", ...first.files);
+  git(cwd, "commit", "-qm", "Scoped change");
+  const head = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "branch", "other");
+  writeFileSync(join(cwd, "switch-branch"), "");
+  const attempt = submitProof({ ...submission, head });
+  assert.equal(attempt.status, 1, attempt.stderr);
+  assert.match(attempt.stderr, /领取分支/);
+  assert.equal(git(cwd, "rev-parse", "HEAD"), head);
+  assert.equal(git(cwd, "branch", "--show-current"), "other");
+  git(cwd, "switch", "-q", branch);
+  rmSync(join(cwd, "switch-branch"));
+  const retry = submitProof({ ...submission, head });
+  assert.equal(retry.status, 0, retry.stderr);
+  const { saved } = JSON.parse(retry.stdout);
+  assert.equal(saved.rev, 2);
+  assert.equal(saved.claimBranch, branch);
+});
+
+async function integrationFixture(t) {
+  // Keep the main checkout and its sibling rakazo-worktrees inside one private fixture.
+  const parent = gitFixture(t);
+  const cwd = join(parent, "main checkout");
+  mkdirSync(cwd);
+  renameSync(join(parent, ".git"), join(cwd, ".git"));
+  const fixture = installBoard(cwd);
+  const { integrate } = await import(pathToFileURL(join(fixture, "integrate.mjs")));
+  return {
+    cwd,
+    integrate,
+    ref: "refs/heads/always-on/integration",
+    run: (...args) => git(cwd, ...args),
+  };
+}
+
+test("integration checks each source at the selected tip and cleans only its recorded branch", async (t) => {
+  const { cwd, integrate, ref } = await integrationFixture(t);
+  const order = ["A01", "B01"].map((id) => ({ id, files: [id], deps: [] }));
+  const state = new Map();
+  for (const { id } of order) writeFileSync(join(cwd, id), "original");
+  git(cwd, "add", "A01", "B01");
+  git(cwd, "commit", "-qm", "Shared review head");
+  const base = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "update-ref", ref, base);
+  const branch = "always-on/pool-A-A01-r1";
+  for (const name of [branch, "always-on/pool-A-A01-r999", "always-on/pool-J-B01-r999"])
+    git(cwd, "branch", name, base);
+  for (const { id } of order)
+    state.set(id, {
+      id,
+      rev: 3,
+      owner: id[0],
+      status: "review",
+      base,
+      local: { context: "fresh", head: base },
+      proof: { head: base, source: { files: [id] } },
+      ...(id === "A01" ? { claimBranch: branch } : {}),
+    });
+  const snapshot = { plan: { ...graph(order), order }, state };
+  const preview = () => integrate(snapshot, false, false);
+  const initial = preview();
+  assert.equal(initial.count, 2);
+  assert.deepEqual(initial.cleanup.branches, ["refs/heads/" + branch]);
+  writeFileSync(join(cwd, "A01"), "replaced");
+  git(cwd, "commit", "-qam", "Change one credited file");
+  git(cwd, "update-ref", ref, "HEAD", base);
+  const current = preview();
+  assert.equal(current.count, 1);
+  assert.deepEqual(
+    current.conflicts.map(([id]) => id),
+    ["A01"],
+  );
+  assert.match(current.conflicts[0][1], /来源文件已变/);
+  assert.deepEqual(current.cleanup.branches, []);
+  assert.equal(git(cwd, "rev-parse", branch), base);
+});
+
+test("integration checks late B30 and B32 sources before D29 and still merges independent work", async (t) => {
+  const { cwd, integrate, ref, run } = await integrationFixture(t);
+  const live = livePlan(extend(plan, onDisk(plan)));
+  const change = (id, text) => {
+    const file = live.map.get(id).test;
+    mkdirSync(dirname(join(cwd, file)), { recursive: true });
+    writeFileSync(join(cwd, file), text);
+    run("add", "--", file);
+  };
+  const commit = (id) => {
+    run("commit", "-qm", id);
+    return run("rev-parse", "HEAD");
+  };
+  const late = ["B30", "B32"];
+  for (const id of late) change(id, "reviewed");
+  const base = commit("Shared baseline");
+  const reviewed = (id, head) => ({
+    id,
+    base,
+    status: "review",
+    local: { context: "fresh", head },
+    proof: { head, ...(late.includes(id) && { source: { files: [live.map.get(id).test] } }) },
+  });
+  const state = new Map([...live.ancestors.get("D29")].map((id) => [id, reviewed(id, base)]));
+  for (const id of ["D29", "B29"]) {
+    run("switch", "-q", "--detach", base);
+    change(id, "new");
+    state.set(id, reviewed(id, commit(id)));
+  }
+  run("update-ref", ref, base);
+  const snapshot = { plan: live, state };
+  const fresh = integrate(snapshot, false, false);
+  assert.deepEqual(fresh.conflicts, []);
+  assert.deepEqual(fresh.merged.toSorted(), ["B29", "D29"]);
+  for (const id of late) {
+    run("switch", "-q", "--detach", base);
+    change(id, "replaced");
+    const tip = commit(id);
+    run("update-ref", ref, tip);
+    for (const apply of [false, true]) {
+      const result = integrate(snapshot, apply, false);
+      assert.deepEqual(result.merged, ["B29"]);
+      assert.deepEqual(
+        result.conflicts.map(([key]) => key),
+        [id, "D29"],
+      );
+      assert.match(result.conflicts[0][1], /来源文件已变/);
+      assert.match(result.conflicts[1][1], /等待前置归集/);
+      assert.equal(run("rev-parse", ref), apply ? result.tip : tip);
+      assert.equal(run("diff", "--name-only", tip, result.tip), live.map.get("B29").test);
+    }
+  }
+});
+
+function sharedClaims(base, ...ids) {
+  const order = ids.map((id) => ({ id, files: [], deps: [] }));
+  const state = new Map();
+  for (const { id } of order) {
+    const claimBranch = `always-on/pool-${id[0]}-${id}-r19`;
+    state.set(id, {
+      id,
+      rev: 21,
+      owner: id[0],
+      claimBranch,
+      status: "review",
+      base,
+      local: { context: "fresh", head: base },
+      proof: { head: base },
+    });
+  }
+  return { plan: { ...graph(order), order }, state };
+}
+
+test("cleanup skips symbolic and occupied branches and integration refuses an alias", async (t) => {
+  const { integrate, ref, run } = await integrationFixture(t);
+  run("commit", "-qm", "Shared head", "--allow-empty");
+  const base = run("rev-parse", "HEAD");
+  const main = "refs/heads/main";
+  run("update-ref", ref, base);
+  const snapshot = sharedClaims(base, "B31", "E24", "C01", "D01");
+  const { state } = snapshot;
+  const branch = (id) => `refs/heads/${state.get(id).claimBranch}`;
+  run("symbolic-ref", branch("B31"), main);
+  run("symbolic-ref", branch("E24"), ref);
+  run("update-ref", branch("C01"), base);
+  run("update-ref", branch("D01"), base);
+  const check = (apply) => integrate(snapshot, apply, false);
+  run("switch", "-q", state.get("C01").claimBranch);
+  for (const apply of [false, true]) {
+    const result = check(apply);
+    assert.deepEqual(result.cleanup.branches, [branch("D01")]);
+    assert.deepEqual(result.cleanup.errors, []);
+    assert.equal(run("symbolic-ref", branch("B31")), main);
+    assert.equal(run("symbolic-ref", branch("E24")), ref);
+    for (const name of [main, ref, branch("C01")]) assert.equal(run("rev-parse", name), base);
+  }
+  assert.equal(run("for-each-ref", "--format=%(refname)", branch("D01")), "");
+  run("switch", "-q", "always-on/integration");
+  for (const apply of [false, true]) assert.throws(() => check(apply), /集成分支正在使用/);
+  run("switch", "-q", "--detach", base);
+  run("symbolic-ref", main, branch("C01"));
+  for (const apply of [false, true]) assert.deepEqual(check(apply).cleanup.branches, []);
+  assert.equal(run("rev-parse", main), base);
+  run("symbolic-ref", main, ref);
+  for (const apply of [false, true]) assert.throws(() => check(apply), /符号引用/);
+  run("update-ref", "--no-deref", main, base);
+  run("switch", "-q", "main");
+  run("symbolic-ref", ref, main);
+  for (const apply of [false, true]) assert.throws(() => check(apply), /符号引用/);
+  assert.equal(run("symbolic-ref", ref), main);
+  assert.equal(run("rev-parse", main), base);
+});
+
+test("cleanup preserves the rebasing branch and pending update-refs in a linked checkout", async (t) => {
+  const { cwd, integrate, ref, run } = await integrationFixture(t);
+  const commit = (text) => {
+    writeFileSync(join(cwd, "file"), `${text}\n`);
+    run("add", "file");
+    run("commit", "-qm", text);
+  };
+  commit("base");
+  run("branch", "upstream");
+  commit("reviewed");
+  const head = run("rev-parse", "HEAD");
+  const snapshot = sharedClaims(head, "B31", "E24");
+  const branch = snapshot.state.get("B31").claimBranch;
+  const sibling = snapshot.state.get("E24").claimBranch;
+  run("commit", "-qm", "Integrated", "--allow-empty");
+  run("update-ref", ref, "HEAD");
+  run("switch", "-q", "upstream");
+  commit("conflict");
+  const other = join(cwd, "linked checkout");
+  run("worktree", "add", "-q", "-b", branch, other, head);
+  for (const backend of ["--apply", "--update-refs"]) {
+    run("branch", sibling, head);
+    const result = spawnSync("git", ["rebase", backend, "upstream"], { cwd: other });
+    assert.equal(result.status, 1);
+    assert.equal(run("-C", other, "branch", "--show-current"), "");
+    const expected = backend === "--apply" ? [`refs/heads/${sibling}`] : [];
+    for (const apply of [false, true]) {
+      const { cleanup } = integrate(snapshot, apply, false);
+      assert.deepEqual(cleanup.branches, expected);
+      assert.deepEqual(cleanup.errors, []);
+      assert.equal(run("rev-parse", branch), head);
+    }
+    if (backend === "--apply") {
+      run("-C", other, "rebase", "--abort");
+    } else {
+      assert.equal(run("rev-parse", sibling), head);
+      writeFileSync(join(other, "file"), "resolved\n");
+      run("-C", other, "add", "file");
+      run("-C", other, "-c", "core.editor=true", "rebase", "--continue");
+      assert.notEqual(run("rev-parse", branch), head);
+      assert.equal(run("rev-parse", sibling), run("rev-parse", branch));
+    }
+  }
+});
+
+test("bisect keeps the original branch in the main checkout and a clean detached review tree", async (t) => {
+  const { cwd, integrate, ref, run } = await integrationFixture(t);
+  for (let i = 0; i < 5; i++) run("commit", "--allow-empty", "-qm", String(i));
+  const head = run("rev-parse", "HEAD");
+  run("update-ref", ref, head);
+  const snapshot = sharedClaims(head, "B31", "E24");
+  const claim = snapshot.state.get("B31").claimBranch;
+  run("switch", "-qc", claim);
+  const other = resolve(cwd, "../rakazo-worktrees/review-E24");
+  run("worktree", "add", "-q", "--detach", other, head);
+  run("bisect", "start", "HEAD", "HEAD~4");
+  run("-C", other, "bisect", "start", "HEAD", "HEAD~4");
+  const middle = run("-C", other, "rev-parse", "HEAD");
+  const row = snapshot.state.get("E24");
+  row.at = "2000-01-01 00:00:00";
+  row.base = run("rev-parse", `${middle}^`);
+  row.local.head = middle;
+  row.proof.head = middle;
+  for (const apply of [false, true]) {
+    assert.deepEqual(integrate(snapshot, apply).cleanup, {
+      branches: [],
+      worktrees: [],
+      errors: [],
+    });
+    assert.equal(run("rev-parse", claim), head);
+    assert.equal(run("-C", other, "rev-parse", "HEAD"), middle);
+  }
+  run("-C", other, "bisect", "reset", middle);
+  assert.equal(spawnSync("git", ["cherry-pick", "HEAD"], { cwd: other }).status, 1);
+  assert.equal(run("-C", other, "status", "--porcelain"), "");
+  for (const apply of [false, true])
+    assert.deepEqual(integrate(snapshot, apply).cleanup.worktrees, []);
+  run("-C", other, "cherry-pick", "--abort");
+  run("bisect", "reset");
+  run("switch", "-q", "always-on/integration");
+  run("bisect", "start", "HEAD", "HEAD~4");
+  for (const apply of [false, true])
+    assert.throws(() => integrate(snapshot, apply), /集成分支正在使用/);
+  run("bisect", "reset", head);
+  const path = realpathSync(other);
+  for (const apply of [false, true])
+    assert.deepEqual(integrate(snapshot, apply).cleanup, {
+      branches: [`refs/heads/${claim}`],
+      worktrees: [path],
+      errors: [],
+    });
+  assert(!existsSync(other));
+  assert.equal(run("for-each-ref", "--format=%(refname)", `refs/heads/${claim}`), "");
+});
+
+async function pendingIntegration(t) {
+  const { cwd, integrate, ref, run } = await integrationFixture(t);
+  run("commit", "--allow-empty", "-qm", "Base");
+  const base = run("rev-parse", "HEAD");
+  run("update-ref", ref, base);
+  writeFileSync(join(cwd, "file"), "reviewed\n");
+  run("add", "file");
+  run("commit", "-qm", "Reviewed");
+  const head = run("rev-parse", "HEAD");
+  const snapshot = sharedClaims(head, "B31");
+  snapshot.plan.ordered[0].files.push("file");
+  const row = snapshot.state.get("B31");
+  row.base = base;
+  run("branch", row.claimBranch, head);
+  return { cwd, integrate, ref, run, base, head, snapshot, row };
+}
+
+for (const finish of ["--continue", "--skip", "--abort"]) {
+  test(`a completed rebase (${finish}) does not block unrelated integration or cleanup`, async (t) => {
+    const { cwd, integrate, ref, run, base, head, snapshot, row } = await pendingIntegration(t);
+    const other = join(cwd, "other checkout");
+    run("worktree", "add", "-q", "-b", "other", other, head);
+    run("switch", "-q", "-c", "upstream", base);
+    writeFileSync(join(cwd, "file"), "conflict\n");
+    run("add", "file");
+    run("commit", "-qm", "Upstream");
+    assert.equal(spawnSync("git", ["rebase", "upstream"], { cwd: other }).status, 1);
+    if (finish === "--continue") {
+      writeFileSync(join(other, "file"), "resolved\n");
+      run("-C", other, "add", "file");
+    }
+    run("-C", other, "-c", "core.editor=true", "rebase", finish);
+    assert.equal(run("-C", other, "branch", "--show-current"), "other");
+    assert.equal(run("-C", other, "status", "--porcelain"), "");
+    // Some Git versions leave the last conflicting commit here even after success.
+    const marker = join(run("-C", other, "rev-parse", "--absolute-git-dir"), "REBASE_HEAD");
+    if (finish !== "--abort" && !existsSync(marker)) writeFileSync(marker, head + "\n");
+    for (const apply of [false, true]) {
+      const result = integrate(snapshot, apply, false);
+      assert.deepEqual(result.merged, ["B31"]);
+      assert.deepEqual(result.cleanup.branches, [`refs/heads/${row.claimBranch}`]);
+      assert.deepEqual(result.cleanup.errors, []);
+      assert.equal(run("rev-parse", ref), apply ? result.tip : base);
+    }
+  });
+}
+
+test("incomplete rebase metadata cannot authorize cleanup or an integration update", async (t) => {
+  const { cwd, integrate, ref, run, base, head, snapshot, row } = await pendingIntegration(t);
+  const other = join(cwd, "interrupted checkout");
+  run("worktree", "add", "-q", "--detach", other, head);
+  const rebase = join(run("-C", other, "rev-parse", "--absolute-git-dir"), "rebase-merge");
+  mkdirSync(rebase);
+  for (const apply of [false, true])
+    assert.throws(() => integrate(snapshot, apply, false), /无法确认工作树占用状态/);
+  assert.equal(run("rev-parse", ref), base);
+  assert.equal(run("rev-parse", row.claimBranch), head);
+  rmSync(rebase, { recursive: true });
+  const result = integrate(snapshot, true, false);
+  assert.deepEqual(result.merged, ["B31"]);
+  assert.equal(run("rev-parse", ref), result.tip);
+  assert.deepEqual(result.cleanup.branches, [`refs/heads/${row.claimBranch}`]);
 });
 
 test("a claim survives reading from SQLite, a rejected change does not unlock dependants", (t) => {
@@ -1131,6 +1485,82 @@ test("a stale in-flight branch is never forecast as successful after its input c
   const forecast = remainingWork(db.snapshot());
   assert.equal(forecast.stops.length, 0);
   assert(forecast.people.some((p) => p.ids.includes("A02")));
+});
+
+test("B31 reviews the two-file preparation separately from the mandatory native integration", () => {
+  const live = livePlan(extend(plan, onDisk(plan)));
+  const id = "B31";
+  const card = live.map.get(id);
+  const state = new Map();
+  const satisfy = (ids) => {
+    for (const key of ids)
+      state.set(key, { id: key, status: "review", local: { context: "fresh", head: review.base } });
+  };
+  const apply = (op, actor, extra) => {
+    const rev = state.get(id)?.rev ?? 0;
+    const row = transition(live, state, { id, op, actor, rev, ...extra });
+    state.set(id, row);
+    return row;
+  };
+  satisfy(preparationAncestors(live, card));
+  const slice = workCard(live, card, apply("prepare", "B", { base: review.base }));
+  assert.deepEqual(slice.files, [
+    "apps/mobile/lib/goals/CreateGoal.tsx",
+    "apps/mobile/lib/goals/CreateGoal.test.tsx",
+  ]);
+  const [native] = card.companionSuites;
+  validateScope(slice, slice.files);
+  assert.throws(() => validateScope(slice, [...slice.files, native.test]), /超出/);
+  assert.equal(slice.companionSuites, undefined);
+  assert(!renderCard(live, slice).includes(native.test));
+  const submit = (run, head) =>
+    apply("submit", "B", { proof: { ...submission, head }, asyncReview: true, run });
+  const inspect = (row, run) =>
+    apply("review-local", row.reviewer, {
+      run,
+      proof: {
+        context: "fresh",
+        observed: review.observed,
+        surface: review.surface,
+        base: row.base,
+        head: row.proof.head,
+      },
+    });
+  const prepared = inspect(submit(result(slice), review.head), result(slice));
+  assert.equal(prepared.status, "ready");
+  assert.equal(prepared.prepared.head, review.head);
+  satisfy(live.ancestors.get(id));
+  const full = workCard(live, card, apply("claim", "B", { base: "3".repeat(40) }));
+  validateScope(full, full.files);
+  for (const missing of full.files)
+    assert.throws(() =>
+      validateScope(
+        full,
+        full.files.filter((file) => file !== missing),
+      ),
+    );
+  const head = "4".repeat(40);
+  assert.throws(() => submit(result(slice), head), /缺少配套/);
+  const sent = submit(result(full), head);
+  assert.throws(() => inspect(sent, result(slice)), /缺少配套/);
+  const changed = result(full);
+  changed.companions[0].passed++;
+  assert.throws(() => inspect(sent, changed), /配套回归用例数/);
+  assert.equal(inspect(sent, result(full)).local.head, head);
+});
+
+test("live briefs request only their own companion regressions", () => {
+  const live = livePlan(extend(plan, onDisk(plan)));
+  for (const card of live.cards.filter((c) => c.companionSuites)) {
+    const brief = renderCard(live, card);
+    for (const { test, command } of card.companionSuites) {
+      assert(brief.includes(test), card.id);
+      assert(brief.includes(command), card.id);
+    }
+    assert.equal(brief.includes("displayTitle: null"), card.id === "X0194", card.id);
+    assert.equal(brief.includes("三套配套旧测试"), card.id === "X0194", card.id);
+    assert(brief.includes(card.good) && brief.includes(card.bad), card.id);
+  }
 });
 
 test("X0194 requires exactly its three companion suites", () => {

@@ -142,10 +142,13 @@ export function workCard(plan, card, row) {
   }
   const slice = activePreparation(plan, card, row);
   if (!slice) throw Error(card.id + " 预做范围已失效");
+  const { companionSuites, ...primary } = card;
+  const companions = companionSuites?.filter(({ test }) => slice.files.includes(test));
   return {
-    ...card,
+    ...primary,
     files: slice.files,
     scope: card.scope.filter((s) => slice.files.includes(s.file)),
+    ...(companions?.length ? { companionSuites: companions } : {}),
   };
 }
 

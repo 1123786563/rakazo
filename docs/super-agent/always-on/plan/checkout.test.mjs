@@ -1,39 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { prepareClaim } from "./checkout.mjs";
 import { git } from "./evidence.mjs";
+import { gitFixture } from "./git-fixture.mjs";
 import { hash } from "./plan.mjs";
 
 test("released host work uses integrated wiring and still requires reviewed inputs", (t) => {
-  // Every fixture command, including those inside prepareClaim, must use the temporary repository.
-  const env = process.env;
-  process.env = {
-    ...Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_"))),
-    GIT_CONFIG_GLOBAL: devNull,
-    GIT_CONFIG_NOSYSTEM: "1",
-  };
-  t.after(() => {
-    process.env = env;
-  });
-  const cwd = mkdtempSync(join(tmpdir(), "goal-claim-"));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const cwd = gitFixture(t);
   const run = (...args) => git(cwd, ...args);
-  run("init", "-b", "main");
   function commit(message) {
-    run(
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "commit",
-      "--no-gpg-sign",
-      "--allow-empty",
-      "-m",
-      message,
-    );
+    run("commit", "--no-gpg-sign", "--allow-empty", "-m", message);
     return run("rev-parse", "HEAD");
   }
   const input = commit("reviewed");
@@ -52,6 +28,11 @@ test("released host work uses integrated wiring and still requires reviewed inpu
     "X0218",
     "B30",
     "B32",
+    "D32",
+    "E23",
+    "E24",
+    "D31",
+    "E31",
     "B31",
     "A01",
   ]) {
@@ -62,7 +43,10 @@ test("released host work uses integrated wiring and still requires reviewed inpu
       ]),
     };
     const state = new Map([[id, { op: "release", base: input, status: "ready" }]]);
-    if (["A31", "E17", "E18", "X0218", "B30", "B32"].includes(id)) state.clear();
+    if (
+      ["A31", "E17", "E18", "X0218", "B30", "B32", "D32", "E23", "E24", "D31", "E31"].includes(id)
+    )
+      state.clear();
     const claim = (head) => {
       state.set("A", { status: "accepted", proof: { head }, cardHash: hash("input") });
       return prepareClaim(

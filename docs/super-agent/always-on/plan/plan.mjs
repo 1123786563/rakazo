@@ -213,13 +213,12 @@ export function compile(input, extension = false) {
     ].map((file) => suite(file));
   if (privateDraftStorage)
     companionSuites = [suite("packages/db/src/database/row-security.postgres.test.ts")];
-  const neverRemoteAddition =
-    privateDraftStorage
-      ? {
-          file: "packages/adapters/src/secrets/secret-holder-columns.json",
-          column: "goal_private_drafts.contentCiphertext",
-        }
-      : undefined;
+  const neverRemoteAddition = privateDraftStorage
+    ? {
+        file: "packages/adapters/src/secrets/secret-holder-columns.json",
+        column: "goal_private_drafts.contentCiphertext",
+      }
+    : undefined;
   if (neverRemoteAddition) scope.push({ file: neverRemoteAddition.file, add: false });
   const files = [
     ...scope.map((s) => s.file),
@@ -484,7 +483,10 @@ export function livePlan(plan, readSignalRow) {
   ]);
   if (plan.map.has("X0230")) integration.set("X0230", ["D25", "X0225", "D11", "C32", "X0229"]);
   if (plan.map.has("X0233")) integration.set("X0233", ["B23"]);
-  integration.set("B30", ["C32", "X0230", "X0233"].filter((id) => plan.map.has(id)));
+  integration.set(
+    "B30",
+    ["C32", "X0230", "X0233"].filter((id) => plan.map.has(id)),
+  );
   for (const id of ["D29", "D32"]) integration.get(id).push("B30");
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
@@ -604,14 +606,19 @@ export function livePlan(plan, readSignalRow) {
       );
       return {
         ...c,
-        deps: [...new Set([
-          ...c.deps,
-          ...(integration.get(c.id) ?? []),
-          ...["E17", "E18", "X0218"].filter((id) => plan.map.has(id)),
-        ])],
+        deps: [
+          ...new Set([
+            ...c.deps,
+            ...(integration.get(c.id) ?? []),
+            ...["E17", "E18", "X0218"].filter((id) => plan.map.has(id)),
+          ]),
+        ],
         scope: [...c.scope, ...files.map((file) => ({ file, add: false }))],
         files: [...c.files, ...files],
-        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, ...files.map((file) => "=" + file)] }),
+        text: JSON.stringify({
+          ...c.spec,
+          writes: [...c.spec.writes, ...files.map((file) => "=" + file)],
+        }),
       };
     }
     if (c.id === "B30" && plan.map.has("X0233")) {
@@ -626,17 +633,25 @@ export function livePlan(plan, readSignalRow) {
         deps: [...new Set([...c.deps, ...integration.get(c.id)])],
         scope: [...c.scope, ...files.map((file) => ({ file, add: false }))],
         files: [...c.files, ...files],
-        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, ...files.map((file) => "=" + file)] }),
+        text: JSON.stringify({
+          ...c.spec,
+          writes: [...c.spec.writes, ...files.map((file) => "=" + file)],
+        }),
       };
     }
     if (c.id === "C28" || (c.extension && c.id === "X0230")) {
-      const file = c.id === "C28"
-        ? "packages/db/prisma/migrations/20270401000000_goal_answer_signal/migration.sql"
-        : "packages/adapters/src/runs/turn/run-model-turn.ts";
+      const file =
+        c.id === "C28"
+          ? "packages/db/prisma/migrations/20270401000000_goal_answer_signal/migration.sql"
+          : "packages/adapters/src/runs/turn/run-model-turn.ts";
       const added = c.id === "C28";
-      const scope = c.id === "X0230"
-        ? [...c.scope, { file: "packages/adapters/src/runs/assembly/run-assembly.ts", add: false }]
-        : c.scope;
+      const scope =
+        c.id === "X0230"
+          ? [
+              ...c.scope,
+              { file: "packages/adapters/src/runs/assembly/run-assembly.ts", add: false },
+            ]
+          : c.scope;
       return {
         ...c,
         deps: [...new Set([...c.deps, ...(integration.get(c.id) ?? [])])],
@@ -662,6 +677,52 @@ export function livePlan(plan, readSignalRow) {
     const deps = [
       ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
     ];
+    if (c.id === "D28" && plan.map.has("X0229")) {
+      const paths = [
+        "goals/webhook-entry.ts",
+        "routines/routine-http-watch.ts",
+        "routines/routine-watch-reading.ts",
+        "routines/routine-watch.ts",
+        "runs/assembly/run-routines.ts",
+        "runs/executor/executor-deps.ts",
+      ].map((file) => "packages/adapters/src/" + file);
+      const test = "packages/adapters/src/routines/routine-http-watch.test.ts";
+      const companionSuites = [suite(test)];
+      return {
+        ...c,
+        deps,
+        scope: [...c.scope, ...paths.map((file) => ({ file, add: false }))],
+        files: [...c.files, ...paths, test],
+        companionSuites,
+        text: JSON.stringify({ original: c.text, paths, companionSuites }),
+      };
+    }
+    if (c.id === "D29" && plan.map.has("X0230")) {
+      if (!deps.includes("B32")) deps.push("B32");
+      const host = ["packages/adapters/src/runs/tools/run-tool-request.ts", "apps/api/src/app.ts"];
+      return {
+        ...c,
+        deps,
+        ...(entry ? { entry } : {}),
+        scope: [...c.scope, ...host.map((file) => ({ file, add: false }))],
+        files: [...c.files, ...host],
+        text: JSON.stringify({ original: c.text, host }),
+      };
+    }
+    if (c.id === "B31" && plan.map.has("X0218")) {
+      const host = "apps/mobile/lib/goals/NativeCreateGoal.tsx";
+      const test = "apps/mobile/lib/goals/NativeCreateGoal.test.tsx";
+      const companionSuites = [suite(test)];
+      return {
+        ...c,
+        ...(entry ? { entry } : {}),
+        deps,
+        scope: [...c.scope, { file: host, add: false }],
+        files: [...c.files, host, test],
+        companionSuites,
+        text: JSON.stringify({ original: c.text, host, companionSuites }),
+      };
+    }
     return deps.length === c.deps.length ? c : { ...c, ...(entry ? { entry } : {}), deps };
   });
   const live = graph(cards, plan.preparations);
