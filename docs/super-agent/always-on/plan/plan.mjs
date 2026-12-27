@@ -662,6 +662,19 @@ export function livePlan(plan, readSignalRow) {
     const deps = [
       ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
     ];
+    if (c.id === "A34" && plan.map.has("X0229")) {
+      const file = "packages/db/src/goals/retention.ts";
+      const tests = ["apps/web/src/App.test.tsx", "apps/mobile/lib/goals/account-switch.test.tsx"];
+      const companionSuites = tests.map((test) => suite(test));
+      return {
+        ...c,
+        deps,
+        scope: [...c.scope, { file, add: false }],
+        files: [...c.files, file, ...tests],
+        companionSuites,
+        text: JSON.stringify({ original: c.text, file, companionSuites }),
+      };
+    }
     if (c.id === "D28" && plan.map.has("X0229")) {
       const paths = [
         "goals/webhook-entry.ts",

@@ -399,6 +399,10 @@ export function renderCard(plan, c) {
     ...(c.companionSuites?.map(({ test, readOnly }) => {
       const file = code(test);
       if (readOnly) return `| ${file} | 复验 | 保持既有精确断言原样并全量复验。 |`;
+      if (c.id === "A34") {
+        const mode = test.startsWith("apps/mobile/") ? "新增" : "扩展";
+        return `| ${file} | ${mode} | 验证断流换账号后恢复前台时，旧账号迟到响应不能污染当前缓存。 |`;
+      }
       if (c.id === "D28" && test === "packages/adapters/src/routines/routine-http-watch.test.ts") {
         return `| ${file} | 扩展 | 补同次观测的可信报价绑定及缺失或失效授权的回归，保留原观测断言。 |`;
       }
@@ -540,7 +544,9 @@ export function renderCard(plan, c) {
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
     ...(c.companionSuites
-      ? ["- [ ] 主套件与三套配套旧测试全部通过，无跳过。旧测试仅补齐新增字段的精确断言。"]
+      ? c.id === "A34"
+        ? ["- [ ] 主套件及第 4 节列出的两套客户端测试通过，无跳过。"]
+        : ["- [ ] 主套件与三套配套旧测试全部通过，无跳过。旧测试仅补齐新增字段的精确断言。"]
       : []),
     ...(c.regression
       ? [
