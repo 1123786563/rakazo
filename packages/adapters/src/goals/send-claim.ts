@@ -346,6 +346,97 @@ export async function authorizeDeliveryLookupIn(
   return validBinding(current, await databaseNow(tx)) ? AUTHORIZED : PENDING;
 }
 
+async function currentDeliverySources(
+  tx: Prisma.TransactionClient,
+  { goal, delivery, action }: Current,
+  bindings: Prisma.JsonValue | undefined,
+) {
+  if (!action || !Array.isArray(bindings) || bindings.length === 0) return false;
+  const frozen = new Map<string, string>();
+  for (const binding of bindings) {
+    if (
+      !binding ||
+      typeof binding !== "object" ||
+      Array.isArray(binding) ||
+      typeof binding.sourceId !== "string" ||
+      typeof binding.bindingRef !== "string" ||
+      frozen.has(binding.sourceId)
+    )
+      return false;
+    frozen.set(binding.sourceId, binding.bindingRef);
+  }
+  const sources = await tx.$queryRaw<
+    Array<{ sourceId: string; bindingRef: string; epoch: bigint; connected: boolean }>
+  >`
+    SELECT s."sourceId", s."bindingRef", s.epoch,
+           (c."spaceId" = ${goal.spaceId} AND c."userId" = ${goal.ownerId}
+            AND c.status = 'connected') AS connected
+    FROM goal_sources s
+    JOIN connections c ON c.id = s."bindingRef"
+    WHERE s."goalId" = ${delivery.goalId} AND s.enabled
+    ORDER BY s."sourceId" FOR SHARE OF s, c
+  `;
+  return (
+    sources.length === frozen.size &&
+    sources.every(
+      ({ sourceId, bindingRef, epoch, connected }) =>
+        connected && frozen.get(sourceId) === bindingRef && epoch === action.connectionVersion,
+    )
+  );
+}
+
+/** First delivery and the pre-handoff recheck use the same live, locked authority. */
+export const readDeliveryDecisionIn: Deps["readDecisionIn"] = async (tx, current, now) => {
+  if (currentDbContext()?.kind !== "system") throw new IsolationError();
+  const { goal, action, effect, delivery } = current;
+  if (!validBinding(current, now) || !(await spaceTakesWork(tx, goal.spaceId))) return CANCELLED;
+  const allowed = {
+    recipientKey: delivery.recipientKey,
+    channel: delivery.channel,
+    payloadHash: delivery.payloadHash,
+    grantEpoch: delivery.grantEpoch,
+  };
+  if (delivery.channel === "inbox") return { ...allowed, kind: "allowed" };
+
+  const request = effect?.request;
+  if (
+    !action ||
+    !request ||
+    typeof request !== "object" ||
+    Array.isArray(request) ||
+    request.audience !== "owner" ||
+    !matchesDeliveryResult(request, delivery)
+  )
+    return CANCELLED;
+  const frozen = request.destination;
+  if (
+    !frozen ||
+    typeof frozen !== "object" ||
+    Array.isArray(frozen) ||
+    typeof frozen.id !== "string" ||
+    typeof frozen.address !== "string" ||
+    typeof frozen.provider !== "string" ||
+    (frozen.installationId !== null && typeof frozen.installationId !== "string")
+  )
+    return CANCELLED;
+
+  const destination = {
+    id: frozen.id,
+    address: frozen.address,
+    provider: frozen.provider,
+    installationId: frozen.installationId,
+  };
+  const external = {
+    destination,
+    requestHash: action.requestHash,
+    connectionVersion: action.connectionVersion,
+  };
+  if (!goal.botId || !(await matchesDecision(tx, current, { ...allowed, external })))
+    return CANCELLED;
+  if (!(await currentDeliverySources(tx, current, request.connectionBindings))) return CANCELLED;
+  return { ...allowed, external, kind: "allowed" };
+};
+
 /** B22 claim and pre-send ownership use the caller's system transaction. */
 export function createDeliveryClaims(deps: Deps) {
   const lock = (tx: Prisma.TransactionClient, workId: string) => lockDelivery(tx, workId);
