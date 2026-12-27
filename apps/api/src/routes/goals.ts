@@ -2,12 +2,18 @@ import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalSession } from "@rakazo/db";
-import { publishGoalChangeIn, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
+import {
+  createGoalDb,
+  IsolationError,
+  publishGoalChangeIn,
+  runAsTenant,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
 import { createGoalAnswer } from "../goals/answer.js";
 import { createGoalControls } from "../goals/control.js";
-import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
+import { createGoalHandler, trialControlPort } from "../goals/create.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
 import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import type { RouterContext } from "./context.js";
@@ -75,7 +81,7 @@ function historyCursor(goalId: string, token: string | undefined) {
 
 export function goalsRoutes({ authed, deps }: RouterContext) {
   const goals = trialControlPort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
-  const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
+  const draftPermits = createGoalDb(deps.prisma, undefined, "draft-permit").goals;
   const reads = createGoalReads(goalReadPorts(deps.prisma));
   const controls = createGoalControls(
     goals,
@@ -104,12 +110,42 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         }
         return answer(actor, input);
       }),
+      draftPermit: authed.goals.draftPermit.handler(async ({ context: { actor }, input }) => {
+        if (!allowed(actor.spaceId)) return { permit: null };
+        try {
+          const permit = await draftPermits.readDraftPermit(
+            { userId: actor.userId, spaceId: actor.spaceId },
+            input,
+          );
+          return permit
+            ? {
+                permit: {
+                  version: permit.version,
+                  sourceRefs: [...permit.sources],
+                  capMicros: permit.capMicros,
+                  currency: permit.currency,
+                  expiresAt: permit.endsAt,
+                },
+              }
+            : { permit: null };
+        } catch (error) {
+          if (error instanceof IsolationError) return { permit: null };
+          throw error;
+        }
+      }),
       create: authed.goals.create.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
+        if (deps.goalTrial?.activation) {
+          throw new ClientError("FORBIDDEN", "Permitted draft activation is unavailable.");
+        }
+        const { draftPermitVersion, ...draft } = input;
+        if (draftPermitVersion === undefined) {
+          throw new ClientError("BAD_REQUEST", "Confirm the current draft permit before creating.");
+        }
         const goal = await createGoalHandler(
           { userId: actor.userId, spaceId: actor.spaceId },
-          input,
-          create,
+          draft,
+          (scope, intent) => draftPermits.createPermittedDraft(scope, intent, draftPermitVersion),
         );
         return currentView(actor, goal.id);
       }),

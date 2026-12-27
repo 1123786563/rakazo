@@ -1,3 +1,5 @@
+import { oc } from "@orpc/contract";
+import * as z from "zod";
 import type {
   AnyContractProcedure,
   InferContractRouterInputs,
@@ -11,7 +13,7 @@ import { serverRpc } from "../clients/server-rpc.js";
 import { browserSyncRpc } from "../computers/browser-sync-rpc.js";
 import { computersRpc } from "../computers/computers-rpc.js";
 import { devicesRpc } from "../devices/devices-rpc.js";
-import { goalReadRpc, goalWriteRpc } from "../goals/goals-rpc.js";
+import { goalReadRpc, goalWire, goalWriteRpc } from "../goals/goals-rpc.js";
 import { integrationsRpc } from "../integrations/integrations-rpc.js";
 import { meetingCalendarRpc } from "../meetings/calendar.js";
 import { meetingsRpc } from "../meetings/meetings.js";
@@ -22,6 +24,13 @@ import { runsRpc } from "../runs/runs-rpc.js";
 import { skillsRpc } from "../skills/skills-rpc.js";
 import { spacesRpc } from "../spaces/spaces-rpc.js";
 import { threadsRpc } from "../threads/threads-rpc.js";
+
+const draftPermitVersion = z
+  .string()
+  .refine(
+    (value) => /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n,
+    "Invalid draft permit version",
+  );
 
 export const appContract = {
   ...accountRpc,
@@ -39,7 +48,24 @@ export const appContract = {
   ...phoneCallsRpc,
   goals: {
     ...goalReadRpc,
-    create: goalWriteRpc.create,
+    draftPermit: oc
+      .input(z.strictObject({ botId: z.string().min(1), threadId: z.string().min(1) }))
+      .output(
+        z.strictObject({
+          permit: z
+            .strictObject({
+              version: draftPermitVersion,
+              sourceRefs: z.array(z.string()),
+              capMicros: z.literal("0"),
+              currency: z.string().regex(/^[A-Z]{3}$/),
+              expiresAt: z.iso.datetime(),
+            })
+            .nullable(),
+        }),
+      ),
+    create: oc
+      .input(goalWire.create.input.extend({ draftPermitVersion: draftPermitVersion.optional() }))
+      .output(goalWire.create.output),
     command: goalWriteRpc.command,
     revise: goalWriteRpc.revise,
     markRead: goalWriteRpc.markRead,

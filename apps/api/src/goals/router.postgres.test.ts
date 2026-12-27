@@ -15,7 +15,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
   const userId = randomUUID();
   const spaceId = randomUUID();
   const organizationId = randomUUID();
-  const actor = { userId, spaceId, email: userId + "@example.test", isDeploymentOwner: false };
+  const actor = { userId, spaceId, email: `${userId}@example.test`, isDeploymentOwner: false };
   let botId: string;
   let threadId: string;
 
@@ -29,12 +29,14 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
       data: { id: organizationId, slug: organizationId, name: "Studio", createdAt },
     });
     await setup.user.create({
-      data: { id: userId, name: "Planner", email: userId + "@example.test", emailVerified: false },
+      data: { id: userId, name: "Planner", email: `${userId}@example.test`, emailVerified: false },
     });
     const member = { organizationId, userId, role: "owner", createdAt };
     await setup.member.create({ data: { id: randomUUID(), ...member } });
     await setup.space.create({ data: { id: spaceId, organizationId, name: "Quotes" } });
-    await setup.spaceMember.create({ data: { id: randomUUID(), spaceId, ...member } });
+    const membership = await setup.spaceMember.create({
+      data: { id: randomUUID(), spaceId, ...member },
+    });
     const bot = await setup.bot.create({
       data: { spaceId, userId, name: "Helper", color: "blue", conversationMode: "private" },
     });
@@ -43,6 +45,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
       data: { spaceId, userId, memberBotId: botId, memberUserId: userId },
     });
     threadId = thread.id;
+    const admin = createDb(process.env.DATABASE_MIGRATION_URL!);
+    try {
+      await admin.prisma.$executeRaw`
+        INSERT INTO goal_draft_permits
+          (space_id, member_id, thread_id, bot_id, sources, currency, cap_micros, expires_at, version)
+        VALUES (
+          ${spaceId}, ${membership.id}, ${threadId}, ${botId}, ARRAY[]::text[],
+          'USD', 0, clock_timestamp() + interval '1 hour', 1
+        )
+      `;
+    } finally {
+      await admin.prisma.$disconnect();
+      await admin.pool.end();
+    }
   });
 
   afterAll(async () => {
@@ -91,10 +107,11 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     commandId: randomUUID(),
     botId,
     threadId,
+    draftPermitVersion: "1",
     instruction: "Track the studio costs",
     sourceSelections: [],
     policySelection: { mode: "read" as const },
-    budgetSelection: { capMicros: "10", currency: "USD" },
+    budgetSelection: { capMicros: "0", currency: "USD" },
     schedule: { zone: "UTC", at: "09:00" },
   });
 
@@ -142,46 +159,29 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     expect(JSON.stringify([view, page])).not.toContain("private-payer");
   });
 
-  it("returns the registered appointment on create and command replay", async () => {
-    const firstAt = new Date(Date.now() + 3_600_000);
-    const { id: source } = await asSystem(writer.prisma).connection.create({
-      data: {
-        spaceId,
-        userId,
-        provider: "imap",
-        connectorId: "mail",
-        displayName: "Read source",
-        status: "connected",
-      },
-    });
+  it("refuses activation even with a valid draft permit, before any activation side effects", async () => {
+    const called: string[] = [];
     const goals = client(writer, {
       ...trial,
       activation: {
-        authorize: async () => ({ firstAt, grantRef: "trial-read" }),
-        register: () => {},
+        async authorize() {
+          called.push("authorize");
+          return { firstAt: new Date(Date.now() + 3_600_000), grantRef: "trial-read" };
+        },
+        register() {
+          called.push("register");
+        },
       },
     }).goals;
-    const input = {
-      ...createInput(),
-      sourceSelections: [source],
-      budgetSelection: { capMicros: "0", currency: "USD" },
-    };
-    const created = await goals.create(input);
-    const goalId = created.id;
-    try {
-      const saved = await client(reader, trial).goals.get({ goalId });
-      expect(saved).toMatchObject({ upcoming: { at: firstAt.toISOString(), timezone: "UTC" } });
-      expect(created).toEqual(saved);
-      expect(await goals.create(input)).toEqual(saved);
-      expect((await goals.list({ limit: 50 })).items).toContainEqual(saved);
-    } finally {
-      await goals.command({
-        goalId,
-        commandId: randomUUID(),
-        op: "stop",
-        expectedRevision: created.revision,
-      });
-    }
+    const input = createInput();
+    const db = asSystem(reader.prisma);
+    const before = await db.goal.count({ where: { spaceId } });
+    await expect(goals.draftPermit({ botId, threadId })).resolves.toMatchObject({
+      permit: { version: input.draftPermitVersion },
+    });
+    await expect(goals.create(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(called).toEqual([]);
+    expect(await db.goal.count({ where: { spaceId } })).toBe(before);
   });
 
   it("mounts the trial operations and converges across two authenticated clients", async () => {
@@ -191,6 +191,14 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     expect(Object.keys(appContract.goals)).toEqual(
       expect.arrayContaining(["command", "create", "get", "history", "list", "revise"]),
     );
+    await expect(web.goals.draftPermit({ botId, threadId })).resolves.toMatchObject({
+      permit: {
+        version: input.draftPermitVersion,
+        sourceRefs: [],
+        capMicros: "0",
+        currency: "USD",
+      },
+    });
     const [a, b] = await Promise.all([web.goals.create(input), desktop.goals.create(input)]);
     expect(b).toEqual(a);
     expect(a).toMatchObject({ revision: "1", phase: "idle" });
