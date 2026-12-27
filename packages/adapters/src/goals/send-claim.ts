@@ -108,8 +108,10 @@ type Sending = {
   requestHash: string | null;
   connectionVersion: bigint | null;
 };
+type Reconciling = Omit<Sending, "kind"> & { kind: "reconciling" };
 type Claim =
   | Sending
+  | Reconciling
   | { kind: "cancelled" }
   | { kind: "deferred"; reason: "quiet" | "held" | "reconcile"; until?: Date };
 
@@ -272,7 +274,7 @@ async function updateDelivery(
 type ReconciliationKey = Pick<
   Sending,
   "workId" | "generation" | "attempt" | "actionAttempt" | "connectionVersion"
-> & { channelRowId: string };
+> & { channelRowId: string; restored?: boolean };
 
 const PENDING = { kind: "pending" } as const;
 const STALE = { kind: "stale" } as const;
@@ -305,6 +307,13 @@ export async function authorizeDeliveryLookupIn(
     action.attempt !== key.actionAttempt ||
     action.connectionVersion !== key.connectionVersion ||
     !validBinding(current, await databaseNow(tx))
+  )
+    return PENDING;
+
+  // Both sides of a restored receipt lookup must still match the live sources.
+  if (
+    key.restored &&
+    (await readDeliveryDecisionIn(tx, current, await databaseNow(tx))).kind === "cancelled"
   )
     return PENDING;
 
@@ -544,6 +553,7 @@ export function createDeliveryClaims(deps: Deps) {
       tx: Prisma.TransactionClient,
       workId: string,
       expectedGeneration: string,
+      purpose: "send" | "reconcile-only" = "send",
     ): Promise<Claim> {
       goalJobKey({ stage: "delivery", workId, generation: expectedGeneration });
       const current = await lock(tx, workId);
@@ -551,6 +561,9 @@ export function createDeliveryClaims(deps: Deps) {
         return CANCELLED;
       }
       const { delivery, action } = current;
+      // A restored host retires only the superseded wake, never the old evidence.
+      if (purpose === "reconcile-only" && current.goal.generation > delivery.generation)
+        return CANCELLED;
       const firstCheckAt = await databaseNow(tx);
       if (delivery.state === "sending") {
         if (delivery.leaseUntil && delivery.leaseUntil > firstCheckAt)
@@ -562,7 +575,9 @@ export function createDeliveryClaims(deps: Deps) {
       if (delivery.state !== "pending" && delivery.state !== "deferred") return CANCELLED;
 
       const attempt = delivery.attempt + 1n;
-      const cancel = async () => {
+      const decline = async (): Promise<Claim> => {
+        // Losing authority cannot disprove an external effect missing from a restored snapshot.
+        if (purpose === "reconcile-only") return { kind: "deferred", reason: "held" };
         await updateDelivery(tx, delivery, "cancelled", delivery.attempt, null, delivery.notBefore);
         await createGoalBackups(deps.jobs).releaseIn(
           tx,
@@ -573,13 +588,14 @@ export function createDeliveryClaims(deps: Deps) {
         return CANCELLED;
       };
       if (!validBinding(current, firstCheckAt) || (action && action.state !== "approved")) {
-        return cancel();
+        return decline();
       }
       const decision = await deps.readDecisionIn(tx, current, firstCheckAt);
       const matches =
         decision.kind !== "cancelled" && (await matchesDecision(tx, current, decision));
       const now = await databaseNow(tx);
-      if (!validBinding(current, now) || decision.kind === "cancelled" || !matches) return cancel();
+      if (!validBinding(current, now) || decision.kind === "cancelled" || !matches)
+        return decline();
 
       const backup = createGoalBackups(deps.jobs, () => now);
       if (decision.kind === "deferred" && !(decision.until > now)) {
@@ -589,7 +605,9 @@ export function createDeliveryClaims(deps: Deps) {
         decision.kind === "deferred" && decision.until > delivery.notBefore
           ? decision.until
           : delivery.notBefore;
-      if (due > now) {
+      // Quiet hours delay a new send. A restored snapshot can predate an
+      // existing effect, so bind its original key for lookup even before due.
+      if (due > now && purpose === "send") {
         await updateDelivery(tx, delivery, "deferred", delivery.attempt, null, due);
         await backup.coverIn(
           tx,
@@ -624,7 +642,7 @@ export function createDeliveryClaims(deps: Deps) {
         actionId,
       } = delivery;
       return {
-        kind: "sending",
+        kind: purpose === "reconcile-only" ? "reconciling" : "sending",
         destination: decision.external?.destination,
         workId,
         goalId,
@@ -645,7 +663,10 @@ export function createDeliveryClaims(deps: Deps) {
       };
     },
 
-    async ownsDeliveryIn(tx: Prisma.TransactionClient, claim: Sending): Promise<boolean> {
+    async ownsDeliveryIn(
+      tx: Prisma.TransactionClient,
+      claim: Sending | Reconciling,
+    ): Promise<boolean> {
       const current = await lock(tx, claim.workId);
       const now = await databaseNow(tx);
       if (!current || !validBinding(current, now)) return false;

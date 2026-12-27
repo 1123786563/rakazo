@@ -62,16 +62,25 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
     const sendToThread = vi.fn<MessagingSurface["sendToThread"]>(async () => ({ handle }));
     const messaging = offlineGoalMessaging(sendToThread, `dm-${goalId}`);
     const get = vi.fn(async () => Buffer.from("approved-body"));
-    const queue = new MessagingOutboundQueue({
-      prisma: db.prisma,
-      goalDeliverySpaceId: session.spaceId,
-      jobs,
-      artifacts: { get },
-      events: { sendUserMessage: vi.fn(), notify: vi.fn() },
-      messaging,
-    });
+    const makeQueue = (restoreGoalSpaceId?: string) =>
+      new MessagingOutboundQueue({
+        restoreGoalSpaceId,
+        prisma: db.prisma,
+        goalDeliverySpaceId: session.spaceId,
+        jobs,
+        artifacts: { get },
+        events: { sendUserMessage: vi.fn(), notify: vi.fn() },
+        messaging,
+      });
+    const queue = makeQueue();
     const start = createStartDelivery(db.prisma, jobs, session.spaceId, queue);
-    const recover = async (enabled = true, spaceId = session.spaceId, configured = true) => {
+    const recover = async (
+      enabled = true,
+      spaceId = session.spaceId,
+      configured = true,
+      restoredChannel?: string,
+      closed?: { lookup?: GoalDeliveryReceiptLookup },
+    ) => {
       type Host = Parameters<typeof createRunRuntime>;
       const host = createRunRuntime(
         {
@@ -90,10 +99,28 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
           messaging: configured ? messaging : undefined,
           artifacts: { get },
           goalRecoveryEnabled: enabled,
+          goalDeliveryMode: restoredChannel || closed ? "reconcile-only" : undefined,
+          ...(closed && {
+            goalTrialDeliverySpaceId: spaceId,
+            goalTrial: {
+              spaceId: session.spaceId,
+              producer: 1,
+              api: 1,
+              worker: 1,
+              allowedTools: ["read"],
+              producersEnabled: false,
+              read: async () => {
+                throw new Error("Closed trial cannot start work");
+              },
+            },
+            goalDeliveryReceiptLookup: closed.lookup,
+          }),
           goalRecoveryOptions: { spaceId },
         } as unknown as Host[2],
       );
       try {
+        if (restoredChannel)
+          return await host.jobHandlers["messaging.send"]!({ outboundId: restoredChannel });
         await host.jobHandlers["goal.recover"]!(payload);
       } finally {
         host.disposeGoalWakes();
@@ -118,6 +145,7 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
       system,
       delivery,
       key,
+      makeQueue,
       queue,
       sendToThread,
       messaging,
@@ -138,6 +166,283 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
       callback,
     };
   }
+
+  it.each(["revoked grant", "changed source"] as const)(
+    "keeps a restored delivery unresolved after %s",
+    async (change) => {
+      const f = await fixture(undefined, true);
+      const { goalId, session } = f.delivery;
+      if (change === "revoked grant") {
+        await f.system.goal.update({
+          where: { id: goalId },
+          data: { grantEpoch: { increment: 1n } },
+        });
+      } else {
+        await f.system.goalOutbox.updateMany({
+          where: { goalId, channel: "external" },
+          data: { notBefore: new Date(Date.now() + 60_000) },
+        });
+        await f.start();
+        await f.system.goalSource.updateMany({
+          where: { goalId },
+          data: { epoch: { increment: 1n } },
+        });
+      }
+      const before = await f.read();
+      expect(before.state).toBe(change === "revoked grant" ? "pending" : "deferred");
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async () => ({
+        providerHandle: f.handle,
+        status: "accepted",
+      }));
+      const outcome = await f
+        .recover(true, session.spaceId, true, undefined, { lookup })
+        .catch((error: unknown) => error);
+      expect(lookup).not.toHaveBeenCalled();
+      expect(f.sendToThread).not.toHaveBeenCalled();
+      expect(await backup(f.key)).toHaveLength(1);
+      expect(await f.read()).toEqual(before);
+      expect(outcome).toBeInstanceOf(RetryJobLaterError);
+      expect(outcome).toMatchObject({ held: true });
+    },
+  );
+
+  it.each(["before retry", "during lookup"] as const)(
+    "keeps a restored delivery unresolved if its source changes %s",
+    async (when) => {
+      const f = await fixture(undefined, true);
+      const { goalId, session } = f.delivery;
+      const revoke = () =>
+        f.system.goalSource.updateMany({ where: { goalId }, data: { epoch: { increment: 1n } } });
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async () => {
+        if (when === "during lookup") await revoke();
+        return { providerHandle: f.handle, status: "accepted" };
+      });
+      const recover = () => f.recover(true, session.spaceId, true, undefined, { lookup });
+      if (when === "before retry") {
+        lookup.mockResolvedValueOnce(undefined);
+        await expect(recover()).rejects.toBeInstanceOf(RetryJobLaterError);
+        await revoke();
+      }
+      const outcome = await recover().catch((error: unknown) => error);
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(f.sendToThread).not.toHaveBeenCalled();
+      expect(await f.read()).toMatchObject({ state: "uncertain", receiptRef: null, attempt: 1n });
+      expect((await f.channel()).providerHandle).toBeNull();
+      expect(await backup(f.key)).toHaveLength(1);
+      expect(outcome).toBeInstanceOf(RetryJobLaterError);
+      expect(outcome).toMatchObject({ held: true });
+    },
+  );
+
+  it("holds a restored delivery through a failed lookup and settles only the original key", async () => {
+    const f = await fixture(undefined, true);
+    const { session, row, destination } = f.delivery;
+    const unavailable = new Error("Receipt lookup unavailable");
+    const lookup = vi
+      .fn<GoalDeliveryReceiptLookup>()
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce({ providerHandle: f.handle, status: "accepted" });
+    const recover = () => f.recover(true, session.spaceId, true, undefined, { lookup });
+    const failure = await recover().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(RetryJobLaterError);
+    expect(failure).toMatchObject({ held: true, cause: unavailable });
+    expect(await f.read()).toMatchObject({ state: "uncertain", attempt: 1n, receiptRef: null });
+    expect(await backup(f.key)).toHaveLength(1);
+    expect((await f.channel()).providerHandle).toBeNull();
+    await recover();
+    await recover();
+    const key = { idempotencyKey: `goal-delivery:${row.deliveryKey}`, destination };
+    expect(lookup.mock.calls).toEqual([[key], [key]]);
+    expect(f.sendToThread).not.toHaveBeenCalled();
+    expect(await f.read()).toMatchObject({ state: "accepted", attempt: 1n });
+    expect((await f.channel()).providerHandle).toBe(f.handle);
+    expect(await backup(f.key)).toEqual([]);
+  });
+
+  it.each(["pending", "deferred", "worker-first", "no-lookup", "old"] as const)(
+    "restores a %s delivery on a closed trial without a new send",
+    async (state) => {
+      const f = await fixture(undefined, true);
+      const { row, session, goalId, generation, destination } = f.delivery;
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async (request) => {
+        expect(request).toEqual({
+          idempotencyKey: `goal-delivery:${row.deliveryKey}`,
+          destination,
+        });
+        return { providerHandle: f.handle, status: "accepted" };
+      });
+      const closed = (channel?: string, space = session.spaceId, find = true) =>
+        f.recover(true, space, true, channel, { lookup: find ? lookup : undefined });
+      if (state === "worker-first") {
+        vi.spyOn(f.queue, "send").mockResolvedValueOnce();
+        await f.start();
+        const channel = await f.channel();
+        await closed(channel.id);
+        expect(await f.channel()).toMatchObject({
+          status: "sent",
+          claimedAt: null,
+          providerHandle: null,
+        });
+        expect(await backup(messagingSendJobKey(channel.id))).toEqual([]);
+        expect(lookup).not.toHaveBeenCalled();
+      } else if (state === "deferred") {
+        await f.system.goalOutbox.updateMany({
+          where: { goalId, channel: "external" },
+          data: { notBefore: new Date(Date.now() + 60000) },
+        });
+        await f.start();
+        expect(await f.read()).toMatchObject({ state: "deferred", attempt: 0n });
+      }
+      const before = await f.read();
+      await expect(closed(undefined, randomUUID())).rejects.toBeInstanceOf(RetryJobLaterError);
+      expect(await f.read()).toEqual(before);
+      expect(await backup(f.key)).toHaveLength(1);
+      expect(lookup).not.toHaveBeenCalled();
+      if (state === "old") {
+        const next = String(generation + 1n);
+        await f.system.$transaction(async (tx) => {
+          await tx.goal.update({ where: { id: goalId }, data: { generation: generation + 1n } });
+          await createGoalBackups(jobs).coverIn(tx, "delivery", row.workId, next, 60, 30);
+        });
+        await closed();
+        expect(await f.read()).toEqual(before);
+        expect(
+          await backup(goalJobKey({ stage: "delivery", workId: row.workId, generation: next }).key),
+        ).toHaveLength(1);
+        expect(lookup).not.toHaveBeenCalled();
+      } else {
+        if (state === "no-lookup") {
+          await expect(closed(undefined, session.spaceId, false)).rejects.toBeInstanceOf(
+            RetryJobLaterError,
+          );
+          expect(await backup(f.key)).toHaveLength(1);
+          expect(await f.read()).toMatchObject({ state: "uncertain" });
+          expect(await f.channel()).toMatchObject({
+            status: "sent",
+            claimedAt: null,
+            providerHandle: null,
+          });
+          expect(lookup).not.toHaveBeenCalled();
+        }
+        await closed();
+        await closed();
+        expect(lookup).toHaveBeenCalledOnce();
+        expect(await f.read()).toMatchObject({ state: "accepted", attempt: 1n });
+        const channel = await f.channel();
+        expect(channel.providerHandle).toBe(f.handle);
+        expect(await backup(messagingSendJobKey(channel.id))).toEqual([]);
+        await f.queue.sendJob(channel.id);
+      }
+      expect(await backup(f.key)).toEqual([]);
+      expect(f.sendToThread).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["pending", "retry"] as const)(
+    "reconciles a restored %s handoff before any channel worker sends it",
+    async (status) => {
+      const f = await fixture();
+      const { row, generation, session, destination } = f.delivery;
+      vi.spyOn(f.queue, "send").mockResolvedValueOnce();
+      await f.start();
+      const channel = await f.channel();
+      expect(channel.status).toBe("pending");
+      if (status === "retry")
+        await f.system.messagingOutbound.update({ where: { id: channel.id }, data: { status } });
+      expect(await backup(messagingSendJobKey(channel.id))).toHaveLength(1);
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async (key) => {
+        expect(key).toEqual({ idempotencyKey: channel.idempotencyKey, destination });
+        expect(await backup(messagingSendJobKey(channel.id))).toEqual([]);
+        await f.queue.sendJob(channel.id);
+        expect(f.sendToThread).not.toHaveBeenCalled();
+        return { providerHandle: f.handle, status: "accepted" };
+      });
+      const restore = createStartDelivery(
+        db.prisma,
+        jobs,
+        session.spaceId,
+        "reconcile-only",
+        lookup,
+      );
+      await restore(row.workId, String(generation));
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(await f.channel()).toMatchObject({ id: channel.id, providerHandle: f.handle });
+      expect(await f.read()).toMatchObject({ state: "accepted", attempt: 1n });
+      await f.queue.sendJob(channel.id);
+      await f.recover();
+      expect(f.sendToThread).not.toHaveBeenCalled();
+    },
+  );
+  it.each(["new", "pending", "worker first", "quiet"] as const)(
+    "keeps an unverified %s delivery sealed without blocking ordinary messages",
+    async (start) => {
+      const f = await fixture();
+      const { row, generation, session, identity } = f.delivery;
+      if (start === "quiet") {
+        const paused = await f.system.goalOutbox.updateMany({
+          where: { goalId: f.delivery.goalId, channel: "external" },
+          data: { notBefore: new Date(Date.now() + 60_000) },
+        });
+        expect(paused.count).toBe(1);
+        await f.start();
+        expect(await f.read()).toMatchObject({ state: "deferred", attempt: 0n });
+        expect(f.sendToThread).not.toHaveBeenCalled();
+      } else if (start !== "new") {
+        vi.spyOn(f.queue, "send").mockResolvedValueOnce();
+        await f.start();
+        if (start === "worker first") {
+          const channel = await f.channel();
+          await f.recover(true, randomUUID(), true, channel.id);
+          expect(await f.channel()).toMatchObject({ status: "pending", claimedAt: null });
+          expect(await backup(messagingSendJobKey(channel.id))).toHaveLength(1);
+          await f.recover(true, session.spaceId, true, channel.id);
+          expect(await f.channel()).toMatchObject({
+            status: "sent",
+            claimedAt: null,
+            providerHandle: null,
+          });
+          expect(await backup(messagingSendJobKey(channel.id))).toEqual([]);
+          expect(await backup(f.key)).toHaveLength(1);
+          expect(f.sendToThread).not.toHaveBeenCalled();
+        }
+      }
+      const lookup = vi.fn<GoalDeliveryReceiptLookup>(async () => undefined);
+      const restore = createStartDelivery(
+        db.prisma,
+        jobs,
+        session.spaceId,
+        "reconcile-only",
+        lookup,
+      );
+      await expect(restore(row.workId, String(generation))).rejects.toBeInstanceOf(
+        RetryJobLaterError,
+      );
+      expect(lookup).toHaveBeenCalledOnce();
+      const channel = await f.channel();
+      expect(channel).toMatchObject({ status: "sent", providerHandle: null, claimedAt: null });
+      expect(await backup(messagingSendJobKey(channel.id))).toEqual([]);
+      expect(await backup(f.key)).toHaveLength(1);
+      await f.queue.sendJob(channel.id);
+      await expect(f.recover()).rejects.toBeInstanceOf(RetryJobLaterError);
+      expect(f.sendToThread).not.toHaveBeenCalled();
+      const idempotencyKey = randomUUID();
+      await runAsSystem("record an ordinary message after a restore", () =>
+        f.queue.record({ identityId: identity.id }, [
+          { kind: "dm", identityId: identity.id, idempotencyKey, body: "A new conversation" },
+        ]),
+      );
+      // Only the restoring host may look past this Space's unverified channel row.
+      const lane = { identityId: identity.id };
+      expect(f.sendToThread).not.toHaveBeenCalled();
+      await f.makeQueue(randomUUID()).send([lane]);
+      expect(f.sendToThread).not.toHaveBeenCalled();
+      await f.makeQueue(session.spaceId).send([lane]);
+      expect(f.sendToThread).toHaveBeenCalledOnce();
+      expect(f.sendToThread.mock.calls[0]?.[0]).toMatchObject({ idempotencyKey });
+      expect(await f.channel()).toEqual(channel);
+      expect(await f.read()).toMatchObject({ state: "uncertain", attempt: 1n, receiptRef: null });
+    },
+  );
 
   it("leaves the original job for an enabled host in the owning Space", async () => {
     const f = await fixture();

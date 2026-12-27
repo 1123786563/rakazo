@@ -35,7 +35,15 @@ import {
   withGoalReceiptKeys,
 } from "./messaging-delivery-status.js";
 import type { LaneRow, OutboundRow } from "./messaging-outbound-records.js";
-import { LANE_ROW, laneOf, recordOutboundIn } from "./messaging-outbound-records.js";
+import {
+  GOAL_DELIVERY_KEY_PREFIX,
+  LANE_ROW,
+  laneOf,
+  recordOutboundIn,
+  SEND_ORDER,
+  sealRestoredHandoffsIn,
+  WAITING,
+} from "./messaging-outbound-records.js";
 import { attachmentLoader, fileArtifactId, goalAttachment } from "./outbound-files.js";
 
 /**
@@ -79,19 +87,6 @@ const DM_CAP_RECHECK_MS = 15 * 60_000;
 const STALLED_OUTBOUND_MS = 5 * 60_000;
 const SWEEP_BATCH = 100;
 
-/** Statuses of a message waiting for a send. */
-const WAITING = ["pending", "retry"];
-const GOAL_DELIVERY_KEY_PREFIX = "goal-delivery:";
-
-/**
- * The send order every sender agrees on: rows carry explicit per-part createdAt values, and id
- * breaks the ties that remain so two senders never order one conversation's rows differently.
- */
-const SEND_ORDER: Prisma.MessagingOutboundOrderByWithRelationInput[] = [
-  { createdAt: "asc" },
-  { id: "asc" },
-];
-
 type GoalChannelIntent = {
   body: string;
   sourceMessageId?: string | null;
@@ -104,6 +99,7 @@ export interface MessagingDeliveryDeps {
   jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancel" | "cancelIn">;
   artifacts: Pick<ArtifactStore, "get" | "getBounded">;
   goalDeliverySpaceId?: string;
+  restoreGoalSpaceId?: string;
   /** The process's database outage streak; defaults to the shared one. */
   outage?: DatabaseOutage;
   /** The web app's origin, so an ask sent to a chat app links to its bot's chat and a page to itself. */
@@ -482,6 +478,8 @@ export class MessagingOutboundQueue {
   > {
     return this.deps.prisma.$transaction(async (tx) => {
       await lockLane(tx, lane);
+      const { restoreGoalSpaceId: spaceId, jobs } = this.deps;
+      if (spaceId) await sealRestoredHandoffsIn(tx, jobs, { spaceId, lane });
       const now = Date.now();
       const staleBefore = new Date(now - MESSAGING_SEND_STALE_MS);
       const inFlight = await tx.messagingOutbound.findFirst({
@@ -489,7 +487,17 @@ export class MessagingOutboundQueue {
           ...laneWhere(lane),
           ...IN_FLIGHT,
           OR: [
-            { updatedAt: { gt: staleBefore } },
+            {
+              updatedAt: { gt: staleBefore },
+              // Only this Space's restoring host can skip sealed rows awaiting lookup.
+              ...(spaceId && {
+                NOT: {
+                  claimedAt: null,
+                  idempotencyKey: { startsWith: GOAL_DELIVERY_KEY_PREFIX },
+                  goalDeliveryAttempt: { delivery: { goal: { spaceId } } },
+                },
+              }),
+            },
             // An expired goal claim retains its reconciliation state without blocking this lane.
             {
               claimedAt: { not: null },

@@ -14,6 +14,7 @@ import {
   peekEarlyDeliveryReceipt,
 } from "../messaging/messaging-delivery-status.js";
 import type { MessagingOutboundQueue } from "../messaging/messaging-outbound-queue.js";
+import { sealRestoredHandoffsIn } from "../messaging/messaging-outbound-records.js";
 import { createGoalBackups } from "./backup.js";
 import {
   authorizeDeliveryLookupIn,
@@ -69,6 +70,7 @@ async function reconcileIn(
     updatedAt: Date;
     receipt: NonNullable<Awaited<ReturnType<GoalDeliveryReceiptLookup>>>;
   },
+  restoreJobs?: Pick<JobPublisher, "cancelIn">,
 ) {
   if (!delivery.action) return false;
   const row = await tx.messagingOutbound.findUnique({
@@ -82,7 +84,9 @@ async function reconcileIn(
       updatedAt: true,
     },
   });
-  if (row?.status !== "sent") return false;
+  if (!row) return false;
+  const queued = row.status === "pending" || row.status === "retry";
+  if (row.status !== "sent" && !(queued && restoreJobs && !probe)) return false;
   const authority = await authorizeDeliveryLookupIn(tx, {
     workId,
     generation: delivery.generation,
@@ -90,6 +94,7 @@ async function reconcileIn(
     actionAttempt: delivery.action.attempt,
     connectionVersion: delivery.action.connectionVersion,
     channelRowId: row.id,
+    restored: !!restoreJobs,
   });
   if (authority.kind !== "authorized") return false;
   const destination = await tx.messagingIdentity.findUnique({
@@ -97,6 +102,11 @@ async function reconcileIn(
     select: { id: true, provider: true, address: true, installationId: true },
   });
   if (!destination) return false;
+  if (queued && restoreJobs) {
+    const [sealed] = await sealRestoredHandoffsIn(tx, restoreJobs, row);
+    if (!sealed) return false;
+    row.updatedAt = sealed.updatedAt;
+  }
   const idempotencyKey = `goal-delivery:${delivery.deliveryKey}`;
   let providerHandle = row.providerHandle;
   let status: "accepted" | "confirmed" =
@@ -183,12 +193,13 @@ export function createStartDelivery(
   prisma: PrismaClient,
   jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
   spaceId: string,
-  queue?: Pick<MessagingOutboundQueue, "handoffIn" | "send">,
+  queue?: Pick<MessagingOutboundQueue, "handoffIn" | "send"> | "reconcile-only",
   lookupReceipt?: GoalDeliveryReceiptLookup,
 ): StartDelivery {
   const claims = createDeliveryClaims({ jobs, readDecisionIn: readDeliveryDecisionIn });
   const backups = createGoalBackups(jobs);
-  const held = () => new RetryJobLaterError(60_000, { held: true });
+  const restoreJobs = queue === "reconcile-only" ? jobs : undefined;
+  const held = (cause?: unknown) => new RetryJobLaterError(60_000, { held: true, cause });
   return (workId, generation) =>
     runAsSystem("start or reconcile a committed goal result", async () => {
       goalJobKey({ stage: "delivery", workId, generation });
@@ -233,24 +244,36 @@ export function createStartDelivery(
           if (!(await spaceTakesWork(tx, spaceId))) throw held();
           const row = await deliveryFor(tx, workId, generation);
           if (row?.channel !== "external" || row.goal.spaceId !== spaceId) throw held();
-          const claim = await claims.claimDeliveryIn(tx, workId, generation);
+          const reconcile = async (delivery: typeof row) => {
+            const recovery = await reconcileIn(tx, workId, delivery, keys, undefined, restoreJobs);
+            if (recovery === true) {
+              await backups.releaseIn(tx, "delivery", workId, generation);
+              return;
+            }
+            return recovery && lookupReceipt ? recovery : ("held" as const);
+          };
+          const restore = queue === "reconcile-only";
+          const claim = await claims.claimDeliveryIn(
+            tx,
+            workId,
+            generation,
+            restore ? "reconcile-only" : "send",
+          );
           if (claim.kind === "cancelled" || row.goal.generation > row.generation) {
             await backups.releaseIn(tx, "delivery", workId, generation);
             return;
           }
           if (claim.kind === "deferred") {
             if (claim.reason === "quiet") return;
-            if (claim.reason === "reconcile") {
-              const recovery = await reconcileIn(tx, workId, row, keys);
-              if (recovery === true) {
-                await backups.releaseIn(tx, "delivery", workId, generation);
-                return;
-              }
-              if (recovery && lookupReceipt) return recovery;
-            }
+            if (claim.reason === "reconcile") return reconcile(row);
             return "held";
           }
-          if (!queue || !claim.destination || !(await claims.ownsDeliveryIn(tx, claim)))
+          if (
+            !queue ||
+            restore !== (claim.kind === "reconciling") ||
+            !claim.destination ||
+            !(await claims.ownsDeliveryIn(tx, claim))
+          )
             throw held();
           const channel = { kind: "dm", identityId: claim.recipientKey } as const;
           const collision = await tx.messagingOutbound.findUnique({
@@ -263,7 +286,21 @@ export function createStartDelivery(
             claim,
             channel,
             claim.destination,
-            () => queue.handoffIn(tx, claim.deliveryKey, { ...channel, body: "" }),
+            async () => {
+              if (!restore) return queue.handoffIn(tx, claim.deliveryKey, { ...channel, body: "" });
+              // The snapshot predates the channel handoff. Keep the original key in the same
+              // non-retryable state as a lost response, without scheduling a channel send.
+              const original = await tx.messagingOutbound.create({
+                data: {
+                  ...channel,
+                  idempotencyKey: `goal-delivery:${claim.deliveryKey}`,
+                  body: "",
+                  status: "sent",
+                },
+                select: { id: true },
+              });
+              return original.id;
+            },
             keys,
           );
           if (binding === "conflict") throw held();
@@ -280,7 +317,13 @@ export function createStartDelivery(
             data: { state: "uncertain", leaseUntil: null },
           });
           if (updated.count !== 1) throw held();
-          return binding === "bound" ? { identityId: claim.recipientKey } : "held";
+          if (binding !== "bound") return "held";
+          if (restore) {
+            const original = await deliveryFor(tx, workId, generation);
+            if (!original) throw held();
+            return reconcile(original);
+          }
+          return { identityId: claim.recipientKey };
         })
         .catch(async (error) => {
           if (!(error instanceof RetryJobLaterError)) {
@@ -306,18 +349,26 @@ export function createStartDelivery(
         });
       if (next === "held") throw held();
       if (next && "key" in next) {
-        const receipt = await lookupReceipt?.(next.key);
+        let receipt: Awaited<ReturnType<GoalDeliveryReceiptLookup>>;
+        try {
+          receipt = await lookupReceipt?.(next.key);
+        } catch (cause) {
+          if (queue !== "reconcile-only") throw cause;
+          throw held(cause);
+        }
         if (!receipt?.providerHandle.trim()) throw held();
         await prisma.$transaction(async (tx) => {
           // Follow the same lock order as send completion and delivery callbacks.
           await lockDeliveryHandle(tx, next.key.destination.provider, receipt.providerHandle);
           const row = await deliveryFor(tx, workId, generation);
           if (row?.channel !== "external" || row.goal.spaceId !== spaceId) throw held();
-          if ((await reconcileIn(tx, workId, row, keys, { ...next, receipt })) !== true)
+          if (
+            (await reconcileIn(tx, workId, row, keys, { ...next, receipt }, restoreJobs)) !== true
+          )
             throw held();
           await backups.releaseIn(tx, "delivery", workId, generation);
         });
-      } else if (next && queue) await queue.send([next]);
+      } else if (next && queue && queue !== "reconcile-only") await queue.send([next]);
     });
 }
 

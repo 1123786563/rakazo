@@ -339,7 +339,7 @@ type SetByRunRuntime =
 export function assembleGoalDelivery(
   { prisma, jobs, events }: Pick<ExecutorDeps, "prisma" | "jobs" | "events">,
   spaceId: string | undefined,
-  messaging: MessagingDelivery | undefined,
+  messaging: MessagingDelivery | "reconcile-only" | undefined,
   lookupReceipt?: GoalDeliveryReceiptLookup,
 ) {
   if (!spaceId) return { events };
@@ -374,6 +374,8 @@ export function createRunRuntime(
     goalTrialDeliverySpaceId?: string;
     /** Trusted read-only lookup for the enabled delivery channel. */
     goalDeliveryReceiptLookup?: GoalDeliveryReceiptLookup;
+    /** Restored snapshots may lack evidence of an already effective delivery. */
+    goalDeliveryMode?: "reconcile-only";
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -393,6 +395,7 @@ export function createRunRuntime(
     goalTrial: configuredGoalTrial,
     goalTrialDeliverySpaceId,
     goalDeliveryReceiptLookup,
+    goalDeliveryMode,
     ...executorDeps
   } = deps;
   const { meetingCalendar } = deps;
@@ -415,9 +418,17 @@ export function createRunRuntime(
     : legacyRecovery
       ? goalRecoveryOptions?.spaceId
       : undefined;
+  const closedDeliverySpaceId =
+    messaging &&
+    goalTrial?.producersEnabled === false &&
+    goalTrial.spaceId === goalTrialDeliverySpaceId
+      ? goalTrial.spaceId
+      : undefined;
   const messagingDelivery = messaging
     ? new MessagingDelivery({
-        goalDeliverySpaceId,
+        ...(goalDeliveryMode === "reconcile-only"
+          ? { restoreGoalSpaceId: goalDeliverySpaceId ?? closedDeliverySpaceId }
+          : { goalDeliverySpaceId }),
         prisma: deps.prisma,
         messaging,
         events: deps.events,
@@ -452,23 +463,20 @@ export function createRunRuntime(
   const { events, startDelivery } = assembleGoalDelivery(
     deps,
     goalDeliverySpaceId,
-    messagingDelivery,
+    goalDeliveryMode ?? messagingDelivery,
     goalDeliveryReceiptLookup,
   );
   // Closing producers keeps stale-key cleanup and optional receipt lookup.
   // This handler has no channel queue and is never called by finalizeRun.
-  const recoverDelivery =
-    messaging &&
-    goalTrial?.producersEnabled === false &&
-    goalTrial.spaceId === goalTrialDeliverySpaceId
-      ? createStartDelivery(
-          deps.prisma,
-          deps.jobs,
-          goalTrial.spaceId,
-          undefined,
-          goalDeliveryReceiptLookup,
-        )
-      : startDelivery;
+  const recoverDelivery = closedDeliverySpaceId
+    ? createStartDelivery(
+        deps.prisma,
+        deps.jobs,
+        closedDeliverySpaceId,
+        goalDeliveryMode === "reconcile-only" ? goalDeliveryMode : undefined,
+        goalDeliveryReceiptLookup,
+      )
+    : startDelivery;
   const runDeps: GoalTrialDeps & { approvedDeliverySpaceId?: string } = {
     ...executorDeps,
     approvedDeliverySpaceId: trialDelivery ? goalTrialDeliverySpaceId : undefined,
