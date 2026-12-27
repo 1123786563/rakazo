@@ -597,6 +597,9 @@ export function transition(plan, state, request, members = initialMembers()) {
         "非当前就绪卡，已有在办卡、原作者保留或缺独立复核人",
       );
       if (preparing || integrating) assert(commit(request.base), "预做或集成须绑定提交基线");
+      if (op === "claim" && !integrating && prev.base && prev.op !== "release" && request.base) {
+        assert.equal(request.base, prev.base, "请先交还再刷新领取基线");
+      }
       if (card.suppliedBy) assert(request.inputs?.[card.suppliedBy], "缺少已兑现前置的领取证据");
       if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
       assert(
