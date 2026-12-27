@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type {
+  GoalCapabilities,
   GoalCapability,
+  GoalCapabilityKind,
+  GoalCapabilityPolicies,
+  GoalCapabilityReason,
+  GoalCapabilityServer,
   GoalStartDecision,
   GoalStartRefusal,
   GoalTrialScope,
 } from "./capabilities.js";
-import { canStartGoal } from "./capabilities.js";
+import { canStartGoal, resolveGoalCapabilities } from "./capabilities.js";
+import type { GoalActionScope } from "./permission.js";
+import { decideGoalActions } from "./permission.js";
 
 const trial = { trial: true, required: 1 };
 const speaks = (...supported: number[]): GoalCapability => ({ supported });
@@ -113,5 +120,204 @@ describe("goal start capability", () => {
       expect(decision).toEqual(closed("unconfigured"));
     // Every end upgraded: the same Space opens.
     expect(canStartGoal(trial, sides([1]), sides([1], [1]))).toEqual({ allowed: true });
+  });
+});
+
+describe("goal capability opening order", () => {
+  const open = { allowed: true } as const;
+  const fullServer = {
+    read: true,
+    externalAllowed: true,
+    clientFlag: true,
+  } satisfies GoalCapabilityServer;
+  const allPolicies = { budget: true, approvalRecovery: true } satisfies GoalCapabilityPolicies;
+  const expected = (
+    enabled: readonly GoalCapabilityKind[],
+    reasons: Partial<Record<GoalCapabilityKind, GoalCapabilityReason>> = {},
+  ): GoalCapabilities => ({ enabled, reasons });
+
+  it("opens only the free read-only draft in the card's sample, even with the client switch on", () => {
+    expect(
+      resolveGoalCapabilities(
+        { read: true, externalAllowed: true, clientFlag: true },
+        { allowed: true },
+        { budget: false, approvalRecovery: false },
+      ),
+    ).toEqual(
+      expected(["read"], {
+        paid: "budget_undecided",
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    );
+  });
+
+  it("opens paid work with a budget, and outbound with approval recovery plus the server's allow", () => {
+    expect(resolveGoalCapabilities(fullServer, open, allPolicies)).toEqual(
+      expected(["read", "paid", "wait", "outbound"]),
+    );
+    // Paid work needs only a budget on top of reading; human waiting and outbound need more.
+    expect(
+      resolveGoalCapabilities(fullServer, open, { budget: true, approvalRecovery: false }),
+    ).toEqual(
+      expected(["read", "paid"], {
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    );
+  });
+
+  it.each<
+    [string, GoalCapabilityServer, GoalStartDecision, GoalCapabilityPolicies, GoalCapabilities]
+  >([
+    [
+      "the deployment's compatibility",
+      fullServer,
+      { allowed: false, reason: "unconfigured" },
+      allPolicies,
+      expected([], {
+        read: "deployment_closed",
+        paid: "deployment_closed",
+        wait: "deployment_closed",
+        outbound: "deployment_closed",
+      }),
+    ],
+    [
+      "read access",
+      { ...fullServer, read: false },
+      open,
+      allPolicies,
+      expected(["wait", "outbound"], {
+        read: "read_not_authorized",
+        paid: "read_not_authorized",
+      }),
+    ],
+    [
+      "the budget",
+      fullServer,
+      open,
+      { ...allPolicies, budget: false },
+      expected(["read", "wait", "outbound"], { paid: "budget_undecided" }),
+    ],
+    [
+      "approval recovery",
+      fullServer,
+      open,
+      { ...allPolicies, approvalRecovery: false },
+      expected(["read", "paid"], {
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    ],
+    [
+      "the server's allow for outside work",
+      { ...fullServer, externalAllowed: false },
+      open,
+      allPolicies,
+      expected(["read", "paid", "wait"], { outbound: "external_not_allowed" }),
+    ],
+  ])(
+    "blocks %s while the client switch stays on, keeping old state readable where allowed",
+    (_, server, deployment, policies, want) => {
+      const got = resolveGoalCapabilities(server, deployment, policies);
+
+      expect(got).toEqual(want);
+      if (deployment.allowed && server.read) expect(got.enabled).toContain("read");
+    },
+  );
+
+  it("lets neither a client switch nor an allow marker in the request stand in for the server's", () => {
+    // Only the client switch is on and the request carries an allow marker: nothing decided here.
+    expect(resolveGoalCapabilities({ clientFlag: true, externalAllowed: true }, open, {})).toEqual(
+      expected([], {
+        read: "read_not_authorized",
+        paid: "read_not_authorized",
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    );
+    // The request asks for outside work and the client is on, but no approval takeover can recover.
+    expect(
+      resolveGoalCapabilities({ read: true, externalAllowed: true, clientFlag: true }, open, {
+        budget: true,
+        approvalRecovery: false,
+      }),
+    ).toEqual(
+      expected(["read", "paid"], {
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    );
+  });
+
+  it("closes as unverified when the server or the policies are not reported", () => {
+    expect(resolveGoalCapabilities(undefined, open, undefined)).toEqual(
+      expected([], {
+        read: "read_not_authorized",
+        paid: "read_not_authorized",
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    );
+    for (const deployment of [undefined, null])
+      expect(resolveGoalCapabilities(fullServer, deployment, allPolicies)).toEqual(
+        expected([], {
+          read: "deployment_closed",
+          paid: "deployment_closed",
+          wait: "deployment_closed",
+          outbound: "deployment_closed",
+        }),
+      );
+  });
+
+  it("takes its deployment answer from canStartGoal", () => {
+    expect(
+      resolveGoalCapabilities(
+        fullServer,
+        canStartGoal(trial, sides([1]), sides([1], [1])),
+        allPolicies,
+      ).enabled,
+    ).toEqual(["read", "paid", "wait", "outbound"]);
+    expect(
+      resolveGoalCapabilities(
+        fullServer,
+        canStartGoal(trial, sides([1]), sides([1], [])),
+        allPolicies,
+      ).enabled,
+    ).toEqual([]);
+  });
+
+  it("takes its action capabilities from the action intersection", () => {
+    // A member whose connection was revoked fails the intersection on the server side.
+    const scope = (connection: string[]): GoalActionScope => ({
+      goal: ["source.read", "mail.send"],
+      member: ["source.read", "mail.send"],
+      connection,
+      tool: ["source.read", "mail.send"],
+    });
+    const grants = (actions: readonly string[], sets: GoalActionScope) =>
+      decideGoalActions(sets, actions, {}).decision === "allow";
+
+    expect(
+      resolveGoalCapabilities(
+        { read: grants(["source.read"], scope(["source.read"])), clientFlag: true },
+        open,
+        {},
+      ).enabled,
+    ).toEqual(["read"]);
+    expect(
+      resolveGoalCapabilities(
+        { read: grants(["source.read"], scope([])), externalAllowed: true, clientFlag: true },
+        open,
+        {},
+      ),
+    ).toEqual(
+      expected([], {
+        read: "read_not_authorized",
+        paid: "read_not_authorized",
+        wait: "approval_recovery_missing",
+        outbound: "approval_recovery_missing",
+      }),
+    );
   });
 });

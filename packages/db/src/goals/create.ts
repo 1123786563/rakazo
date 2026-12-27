@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { CreateGoalIntent } from "@rakazo/contracts";
 import { canonicalGoalIntent } from "@rakazo/core/node/goal-intent";
 import type { Prisma } from "../database/client.js";
-import { createRowId } from "../database/row-id.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import type { ContentEncryption } from "../encryption/content-encryption.js";
@@ -54,6 +53,8 @@ async function sourcesOf(
 /**
  * Creates a goal in the caller's transaction, once per creation key, with its sources and the
  * receipt of its creation. It starts nothing: no run, schedule or timer.
+ * A new goal's id is a UUID, as the shared commands and reads require of a goal id. A key sent
+ * again returns the id its creation gave, whatever its shape.
  *
  * Before its other work it takes the Space, the member instance and the private chat the goal
  * names, in the order writers take them. A chat that is not the member's own with that bot is
@@ -128,7 +129,7 @@ export async function createGoalIn(
       };
     }
 
-    const goalId = createRowId();
+    const goalId = randomUUID();
     const instructionRef = await protectGoalContent(
       { spaceId, ownerId: userId, encryption: scope.encryption },
       validatedIntent.instruction,

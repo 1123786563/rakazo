@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import {
   routineJobKey,
@@ -13,17 +14,21 @@ import {
   isOneShotRoutineCrons,
   nextRoutineRunDateAcross,
 } from "@rakazo/core";
-import type { Prisma } from "@rakazo/db";
+import type { Prisma, ReceiveResult } from "@rakazo/db";
 import {
   accountDeactivated,
   assertBotChatOpen,
   canViewBot,
   expireStuckRun,
+  IsolationError,
   isPrivateBot,
   isUniqueViolation,
+  receiveIn,
+  runAsSystemInTransaction,
   SpaceDeletionInProgressError,
   spaceTakesWork,
   THREAD_LOCK_TRANSACTION_OPTIONS,
+  TransactionConflictError,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
@@ -157,7 +162,116 @@ async function isMemberChat(deps: ExecutorDeps, threadId: string): Promise<boole
   return Boolean(thread?.memberUserId);
 }
 
-export async function wakeRoutine(deps: ExecutorDeps, routineId: string, scheduledFor: string) {
+type RoutineGoalBinding = { goalId: string; sourceId: string };
+
+async function readRoutineGoalBindingIn(
+  tx: Prisma.TransactionClient,
+  routineId: string,
+): Promise<RoutineGoalBinding | null> {
+  return runAsSystemInTransaction(tx, "read a routine's goal binding", async () => {
+    const [source] = await tx.$queryRaw<Array<RoutineGoalBinding & { enabled: boolean }>>`
+      SELECT "goalId", "sourceId", "enabled" FROM "goal_sources" WHERE "routineId" = ${routineId}
+    `;
+    return typeof source?.goalId === "string" && source.enabled === true ? source : null;
+  });
+}
+
+async function receiveRoutineOccurrenceIn(
+  tx: Prisma.TransactionClient,
+  routine: { id: string; spaceId: string; userId: string; memberUserId: string | null },
+  scheduledAt: Date,
+  source: RoutineGoalBinding,
+): Promise<ReceiveResult> {
+  return runAsSystemInTransaction(tx, "receive a scheduled goal event", async () => {
+    // A transferred routine can still point at its former owner's private goal.
+    const [goal] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "goals"
+      WHERE "id" = ${source.goalId} AND "spaceId" = ${routine.spaceId}
+        AND "ownerId" = ${routine.userId}
+        AND (${routine.memberUserId}::text IS NULL OR "ownerId" = ${routine.memberUserId})
+        AND EXISTS (
+          SELECT 1 FROM "space_members" m
+          WHERE m."id" = "goals"."membershipId" AND m."spaceId" = "goals"."spaceId"
+            AND m."userId" = "goals"."ownerId"
+        )
+        AND EXISTS (
+          SELECT 1 FROM "threads" t
+          WHERE t."id" = "goals"."threadId" AND t."spaceId" = "goals"."spaceId"
+            AND t."memberUserId" = "goals"."ownerId" AND t."memberBotId" = "goals"."botId"
+        )
+      FOR UPDATE
+    `;
+    if (!goal) throw new IsolationError();
+    const [locked] = await tx.$queryRaw<
+      Array<
+        RoutineGoalBinding & {
+          epoch: bigint;
+          enabled: boolean;
+          mode: string;
+          routineId: string | null;
+        }
+      >
+    >`
+      SELECT "goalId", "sourceId", "epoch", "enabled", "mode", "routineId" FROM "goal_sources"
+      WHERE "goalId" = ${source.goalId} AND "sourceId" = ${source.sourceId} FOR UPDATE
+    `;
+    // The source row is read again under its lock by the binding read before the goal lock: one
+    // that moved, turned off or changed hands makes this claim retry.
+    if (locked?.enabled !== true || locked.routineId !== routine.id) {
+      // Retry without the goal lock before the ordinary path can take a thread lock.
+      throw new TransactionConflictError("The routine's goal binding changed during the claim");
+    }
+    if (locked.mode !== "append") {
+      throw new Error("A goal source that holds a routine must be an append source");
+    }
+
+    const { goalId, sourceId } = locked;
+    const epoch = locked.epoch.toString();
+    const eventKey = routineTimerNonce(routine.id, scheduledAt.toISOString());
+    return receiveIn(
+      tx,
+      { goalId, sourceId, epoch },
+      {
+        goalId,
+        sourceId,
+        sourceEpoch: epoch,
+        eventKey,
+        kind: "scheduled",
+        receivedAt: new Date().toISOString(),
+        payloadRef: null,
+        payloadHash: createHash("sha256").update(eventKey, "utf8").digest("hex"),
+        stream: { mode: "append" },
+      },
+    );
+  });
+}
+
+async function scheduleNextRoutineWake(
+  jobs: JobPublisher,
+  routineId: string,
+  nextRunAt: Date | null,
+) {
+  if (nextRunAt) {
+    await jobs.enqueue(routineWakeupJob(routineId, nextRunAt));
+  } else {
+    try {
+      await jobs.cancel(routineJobKey(routineId));
+    } catch {
+      // Best effort: the committed routine has no next occurrence.
+    }
+  }
+}
+
+export interface RoutineGoalWake {
+  readonly nextRunAt: Date | null;
+  readonly receipt: ReceiveResult;
+}
+
+export async function wakeRoutine(
+  deps: ExecutorDeps,
+  routineId: string,
+  scheduledFor: string,
+): Promise<RoutineGoalWake | undefined> {
   const scheduledAt = new Date(scheduledFor);
   if (!Number.isFinite(scheduledAt.getTime())) return;
   const routine = await deps.prisma.routine.findUnique({
@@ -178,7 +292,7 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     await endRoutinePastItsEnd(deps, routine, scheduledAt);
     return;
   }
-  const skipOccurrence = async () => {
+  const skipOccurrence = async (): Promise<undefined> => {
     const nextRunAt =
       routine.watch == null
         ? nextScheduledRunAt(routine, scheduledAt)
@@ -246,7 +360,11 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     routine.endsAt !== null && nextRunAt === null && !isOneShotRoutineCrons(routine.crons);
   const timerTick = routine.watch == null && !isOneShotRoutineCrons(routine.crons);
   const timerNonce = timerTick ? routineTimerNonce(routine.id, scheduledFor) : undefined;
+  let originalBinding: RoutineGoalBinding | null = null;
   const claim = async (tx: Prisma.TransactionClient) => {
+    const binding = await readRoutineGoalBindingIn(tx, routine.id);
+    // A retry must not deliver this occurrence to a different binding.
+    originalBinding ??= binding;
     if (!(await spaceTakesWork(tx, routine.spaceId))) return null;
     // The owner is part of the claim: a routine taken over mid-check runs as no one stale.
     const updated = await tx.routine.updateMany({
@@ -279,6 +397,15 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     ) {
       // Retry the same wakeup so it reads the new connection or reports lost access.
       throw new Error("MCP event access changed during the routine check.");
+    }
+    if (
+      binding &&
+      binding.goalId === originalBinding?.goalId &&
+      binding.sourceId === originalBinding.sourceId
+    ) {
+      const receipt = await receiveRoutineOccurrenceIn(tx, routine, scheduledAt, binding);
+      if (nextRunAt) await enqueueCurrentRoutineWake(tx, deps.jobs, routine.id, nextRunAt);
+      return { goal: true as const, receipt };
     }
     // The claim locks the row, so the prompt and the model are the versions
     // committed when it fired; a prompt edit that lands while the tick gathers
@@ -368,10 +495,12 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     });
     return { ...run, coalesced: false, superseded };
   };
-  const claimed = await deps.prisma.$transaction(
-    claim,
-    timerNonce ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
-  );
+  const transact = () =>
+    deps.prisma.$transaction(claim, timerNonce ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined);
+  const claimed = await transact().catch((error: unknown) => {
+    if (!(error instanceof TransactionConflictError)) throw error;
+    return transact();
+  });
   if (!claimed) return;
   if (claimed === "skipped") {
     if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
@@ -383,6 +512,10 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
       });
     }
     return;
+  }
+  if (claimed.goal === true) {
+    if (nextRunAt === null) await scheduleNextRoutineWake(deps.jobs, routine.id, null);
+    return { nextRunAt, receipt: claimed.receipt };
   }
   if ("cancelledEvents" in claimed && claimed.cancelledEvents) {
     for (const event of claimed.cancelledEvents) {
@@ -426,15 +559,7 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   if ("superseded" in claimed && claimed.superseded) {
     return;
   }
-  if (nextRunAt) {
-    await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
-  } else {
-    try {
-      await deps.jobs.cancel(routineJobKey(routine.id));
-    } catch {
-      // Best effort: the run is already queued for continuation.
-    }
-  }
+  await scheduleNextRoutineWake(deps.jobs, routine.id, nextRunAt);
 }
 
 export async function notifyRoutineRetryAttemptsExhausted(deps: ExecutorDeps, runId: string) {
