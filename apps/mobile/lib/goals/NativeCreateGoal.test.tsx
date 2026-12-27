@@ -196,3 +196,58 @@ it.each(["revocation", "account"])("blocks retry after %s", async (change) => {
   ).toBe(false);
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it.each(["1", "2"])(
+  "asks for fresh confirmation when the server refuses a retry after reading version %s",
+  async (version) => {
+    const reply = deferred<{ id: string }>();
+    send
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockReturnValueOnce(reply.promise)
+      .mockResolvedValueOnce({ id: "fresh-goal" });
+    await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
+    env.foreground = false;
+    await render();
+    env.version = version;
+    env.foreground = true;
+    await render();
+    await act(async () => {
+      click("Retry");
+      click("Retry");
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+    env.version = "3";
+    await act(async () =>
+      reply.reject(Object.assign(new Error("Not found"), { status: 404, code: "NOT_FOUND" })),
+    );
+    await act(async () => click("Review draft"));
+    expect(env.alert).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(2);
+    await act(async () => env.alert.mock.calls[1]?.[2][1].onPress());
+    expect(send).toHaveBeenCalledTimes(3);
+    const fresh = send.mock.calls[2]![0];
+    expect(fresh.draftPermitVersion).toBe("3");
+    expect(fresh.draft.commandId).not.toBe(send.mock.calls[0]![0].draft.commandId);
+    expect(created).toHaveBeenCalledWith("fresh-goal");
+  },
+);
+
+it("keeps the same request when a proxy returns a bare 404 on replay", async () => {
+  send
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockRejectedValueOnce(Object.assign(new Error("No route"), { status: 404 }))
+    .mockResolvedValueOnce({ id: "original-goal" });
+  await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
+  env.foreground = false;
+  await render();
+  env.version = "2";
+  env.foreground = true;
+  await render();
+  await act(async () => click("Retry"));
+  await act(async () => click("Retry"));
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(send.mock.calls[2]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+  expect(env.alert).toHaveBeenCalledTimes(1);
+  expect(created).toHaveBeenCalledWith("original-goal");
+});

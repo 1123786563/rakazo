@@ -149,6 +149,7 @@ function PrivateDraft({
     busy.current = true;
     setSending(true);
     setFailed(false);
+    let submitted: CreateGoalPending | undefined;
     try {
       const result = await CreateGoal(
         {
@@ -194,6 +195,7 @@ function PrivateDraft({
         }
       }
       pending.current = result;
+      submitted = result;
       const goal = await rpc(
         "goals/createPermittedDraft",
         {
@@ -206,7 +208,20 @@ function PrivateDraft({
       setInstruction("");
       setSources([]);
       setCreated(goal.id);
-    } catch {
+    } catch (error) {
+      if (
+        submitted &&
+        pending.current === submitted &&
+        error instanceof Error &&
+        "status" in error &&
+        error.status === 404 &&
+        "code" in error &&
+        error.code === "NOT_FOUND"
+      ) {
+        pending.current = null;
+        setReload((n) => n + 1);
+        return;
+      }
       setFailed(true);
     } finally {
       busy.current = false;
