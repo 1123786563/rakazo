@@ -150,14 +150,8 @@ type SendOutcome =
   | { kind: "held" }
   /** The provider call is still running past its time; the backup job takes the row over. */
   | { kind: "unsettled" }
-  | { kind: "error"; error: unknown; attachmentName: string | null };
+  | { kind: "error"; error: unknown; attachmentName: string | null; dispatched: boolean };
 
-/**
- * Every outgoing chat message, for 1:1 chats, groups and team chat alike: recorded with a
- * backup job in one transaction, sent straight away by the process that recorded it, and sent
- * by the backup job only when that process could not. A clean failure moves the job up to now,
- * or to the provider's retry-after, and the job's own retries carry on from there.
- */
 export class MessagingOutboundQueue {
   private readonly outage: DatabaseOutage;
 
@@ -335,11 +329,6 @@ export class MessagingOutboundQueue {
     });
   }
 
-  /**
-   * The previous release's whole-outbox drain. Sends every conversation that has unsent rows,
-   * so its queued jobs finish under this release. Those jobs can stay queued across releases,
-   * so this goes only once none are left.
-   */
   async drainAll(): Promise<void> {
     const rows = await runAsSystem("find conversations with unsent chat messages", () =>
       this.deps.prisma.messagingOutbound.findMany({
@@ -457,7 +446,11 @@ export class MessagingOutboundQueue {
         const last = attempt !== undefined && attempt.number >= attempt.max;
         // A goal send may have reached its recipient before the response was lost.
         // Keep its claim for reconciliation instead of making the row dispatchable again.
-        if (!failure?.permanent && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)) {
+        if (
+          !failure?.permanent &&
+          outcome.dispatched &&
+          row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
+        ) {
           return;
         }
         if (!failure?.permanent && !last) {
@@ -499,11 +492,23 @@ export class MessagingOutboundQueue {
     }
   }
 
-  /** A send that outlived its deadline and then went out: record it, and carry on. */
+  /** Settle a late success or release a goal that never reached the send call. */
   private async settleLate(row: LaneRow, claimedAt: Date, late: SendOutcome, lane: OutboundLane) {
-    if (late.kind !== "sent") return;
     try {
-      if (await this.settle(row, claimedAt, late)) await this.send([lane]);
+      if (
+        late.kind === "error" &&
+        !late.dispatched &&
+        row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
+      ) {
+        const failure = late.error instanceof MessagingSendError ? late.error : null;
+        if (failure?.permanent) {
+          await this.settle(row, claimedAt, { kind: "failed" }, late.attachmentName);
+        } else {
+          await this.retryLater(row, claimedAt, failure?.retryAfterMs ?? null, false, late.error);
+        }
+      }
+      if (late.kind === "sent" && (await this.settle(row, claimedAt, late)))
+        await this.send([lane]);
     } catch (error) {
       this.reportFailure("messaging late send bookkeeping error", error);
     }
@@ -718,11 +723,6 @@ export class MessagingOutboundQueue {
     });
   }
 
-  /**
-   * Sends one claimed row. The provider gets the send timeout as its abort signal; a call that
-   * cannot be aborted is waited for until the claim's deadline, and handed to `late` if it
-   * settles after that, rather than abandoned.
-   */
   private async sendRow(
     row: LaneRow,
     deadline: number,
@@ -739,8 +739,16 @@ export class MessagingOutboundQueue {
     const attach = attachmentLoader(this.deps, context, row.idempotencyKey, (name) => {
       attachmentName = name;
     });
+    let dispatched = false;
+    const dispatch: MessagingSurface["sendToThread"] = (request, context) => {
+      if (Date.now() >= deadline && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)) {
+        throw new Error("Goal delivery preparation exceeded its send deadline");
+      }
+      dispatched = true;
+      return this.deps.messaging.sendToThread(request, context);
+    };
     const work = (async (): Promise<SendOutcome> => {
-      if (row.kind !== "dm") return this.sendToThread(row, context, attach);
+      if (row.kind !== "dm") return this.sendToThread(row, context, attach, dispatch);
       const identity = row.identityId
         ? await this.deps.prisma.messagingIdentity.findUnique({ where: { id: row.identityId } })
         : null;
@@ -820,7 +828,7 @@ export class MessagingOutboundQueue {
       const attachment = await attach(identity.spaceId, platform?.outbound?.markdown);
       // Deleted since the reply was recorded, or not in this Space.
       if (attachment === null) return { kind: "failed" };
-      const sent = await this.deps.messaging.sendToThread(
+      const sent = await dispatch(
         {
           threadId,
           body: row.body,
@@ -841,19 +849,16 @@ export class MessagingOutboundQueue {
       // and the outage never gives the message up as failed.
       if (isDatabaseUnavailable(error)) throw error;
       if (error instanceof MessagingSendError && error.paused) return { kind: "held" };
-      return { kind: "error", error, attachmentName };
+      return { kind: "error", error, attachmentName, dispatched };
     });
     return settleBy(work, deadline, late);
   }
 
-  /**
-   * Group posts, the group intro, and team-chat replies go straight to their provider thread. A
-   * reply's file comes from the Space of the message that holds it.
-   */
   private async sendToThread(
     row: LaneRow,
     context: AdapterContext,
     attach: ReturnType<typeof attachmentLoader>,
+    dispatch: MessagingSurface["sendToThread"],
   ): Promise<SendOutcome> {
     if (!row.threadId) return { kind: "failed" };
     const provider = providerOfThreadId(row.threadId);
@@ -872,7 +877,7 @@ export class MessagingOutboundQueue {
     const markdown = file ? (await this.resolvePlatform(provider))?.outbound?.markdown : undefined;
     const attachment = file ? source && (await attach(source.thread.spaceId, markdown)) : undefined;
     if (attachment === null) return { kind: "failed" };
-    const sent = await this.deps.messaging.sendToThread(
+    const sent = await dispatch(
       {
         threadId: row.threadId,
         body: row.body,
@@ -899,10 +904,6 @@ export class MessagingOutboundQueue {
       .catch((error) => this.reportFailure("messaging outbound counter error", error));
   }
 
-  /**
-   * DM rows address the identity, not a thread: the conversation id is learned from inbound
-   * webhooks and cached, with a provider lookup as fallback for identities that predate it.
-   */
   private async resolveDirectThread(
     identity: IdentityRow,
     context: AdapterContext,

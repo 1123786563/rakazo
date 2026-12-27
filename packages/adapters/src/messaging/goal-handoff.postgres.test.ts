@@ -51,6 +51,7 @@ describePostgres("goal delivery handoff", () => {
       effects.set(dedupeKey, handle);
       return { handle };
     });
+    const openDirectThread = vi.fn<MessagingSurface["openDirectThread"]>();
     const queue = new MessagingOutboundQueue({
       prisma: system,
       messaging: {
@@ -64,14 +65,14 @@ describePostgres("goal delivery handoff", () => {
         handleWebhook: () => null,
         onInbound: () => undefined,
         sendToThread,
-        openDirectThread: vi.fn(),
+        openDirectThread,
         acknowledge: vi.fn(),
       },
       events: { sendUserMessage: vi.fn(), notify: vi.fn() },
       jobs: publisher,
       artifacts: { get: vi.fn() },
     });
-    return { effects, intent, key, lane, queue, sendToThread };
+    return { effects, intent, key, lane, openDirectThread, queue, sendToThread };
   }
 
   async function readLane(threadId: string) {
@@ -146,6 +147,36 @@ describePostgres("goal delivery handoff", () => {
       [id],
     );
     expect(rows).toEqual([{ identityId, threadId: null, status: "failed" }]);
+  });
+
+  it("retries a goal DM when its destination lookup times out before sending", async () => {
+    const { intent, key, openDirectThread, queue, sendToThread } = fixture();
+    const spaceId = randomUUID();
+    const { id: identityId } = await system.$transaction(async (tx) => {
+      await tx.organization.create({
+        data: { id: spaceId, slug: spaceId, name: "Fixture", createdAt: new Date() },
+      });
+      await tx.space.create({ data: { id: spaceId, organizationId: spaceId, name: "Fixture" } });
+      return tx.messagingIdentity.create({
+        data: { provider: "fixture", address: spaceId, spaceId, userId: spaceId, botId: spaceId },
+      });
+    });
+    openDirectThread.mockRejectedValueOnce(new Error("destination lookup timed out"));
+    openDirectThread.mockResolvedValue(intent.threadId);
+    const id = await system.$transaction((tx) =>
+      queue.handoffIn(tx, key, { kind: "dm", identityId, body: intent.body }),
+    );
+
+    await expect(queue.sendJob(id)).rejects.toThrow("destination lookup timed out");
+    expect(sendToThread).not.toHaveBeenCalled();
+    expect(await system.messagingOutbound.findUnique({ where: { id } })).toMatchObject({
+      status: "retry",
+      claimedAt: null,
+    });
+
+    await queue.sendJob(id);
+    expect(openDirectThread).toHaveBeenCalledTimes(2);
+    expect(sendToThread).toHaveBeenCalledTimes(1);
   });
 
   it("rolls back the channel row, its mapping and the backup together", async () => {
