@@ -31,6 +31,7 @@ import type {
 } from "../../cloud-agents/cloud-agent-factory.js";
 import type { BrowserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import type { UserDeviceGateway } from "../../computers/host/user-device-protocol.js";
+import type { GoalModelTrial } from "../../goals/model-trial-input.js";
 import type { McpEventClient } from "../../mcp/events/event-client.js";
 import type { RemoteTransportDependencies } from "../../mcp/remote-mcp.js";
 import type { MeetingCalendarService } from "../../meetings/calendar/calendar-service.js";
@@ -40,6 +41,8 @@ import type { PhoneCallService } from "../../phone-calls/phone-call-service.js";
 import type { CodexLiveCatalog } from "../../runtime/pi/models/pi-codex-catalog.js";
 import type { TicketChangeNotifier } from "../../tasks/ticket-changes.js";
 export interface ExecutorDeps {
+  /** Explicit, isolated offline fixture for a single held goal attempt. */
+  goalModelTrial?: GoalModelTrial;
   meetingCalendar?: Pick<MeetingCalendarService, "sync" | "prepareCalendarCleanup">;
   /** The present moment the agent is told; evals move it to a follow-up's due time. */
   now?: () => Date;
