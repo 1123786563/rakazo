@@ -1,7 +1,7 @@
 import { LifecycleEmailKind } from "@rakazo/contracts";
 import { z } from "zod";
 import type { DevSandboxTemplateTarget, UnreferencedMachine } from "./computers.js";
-import { goalJobPayload } from "./jobs/goal-job.js";
+import { goalJobPayload, hasNewerGoalVersion } from "./jobs/goal-job.js";
 import type { GoalJobPayload } from "./jobs/goal-job-key.js";
 import type { TransactionalEmail } from "./notifications.js";
 
@@ -501,6 +501,9 @@ export async function dispatchBackgroundJob(
   execution?: BackgroundJobExecution,
   attempt?: BackgroundJobAttempt,
 ): Promise<void> {
+  // The registry rejects an unreadable version before its stage handler can defer it.
+  if (name === "goal.recover" && hasNewerGoalVersion(payload))
+    throw new RetryJobLaterError(60_000, { held: true });
   const job = parseBackgroundJob(name, payload);
   const handler = handlers[job.name] as (
     payload: typeof job.payload,

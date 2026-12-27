@@ -76,6 +76,23 @@ function handlers(): BackgroundJobHandlers {
 }
 
 describe("background job contracts", () => {
+  it("does not indefinitely defer a malformed recovery or another task with a version field", async () => {
+    const target = vi.fn(async () => undefined);
+    const payload = { version: 1, stage: "timer", workId: "g1/t1", generation: "0" };
+    for (const version of [1, 0, 1.5, "2", null]) {
+      await expect(
+        dispatchBackgroundJob({ "goal.recover": target }, "goal.recover", { ...payload, version }),
+      ).rejects.toMatchObject({ name: "ZodError" });
+    }
+    await expect(
+      dispatchBackgroundJob({ "routine.wakeup": target }, "routine.wakeup", {
+        ...payload,
+        version: 2,
+      }),
+    ).rejects.toMatchObject({ name: "ZodError" });
+    expect(target).not.toHaveBeenCalled();
+  });
+
   it("validates and dispatches captured memory cleanup with native retry limits", async () => {
     const payload = {
       spaceId: "space-1",

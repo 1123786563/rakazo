@@ -15,7 +15,7 @@ import { createRunRuntime } from "../assembly/run-runtime.js";
 import { startAttempt } from "../lifecycle/run-attempt.js";
 import { claimRun } from "../lifecycle/run-lifecycle.js";
 import { RunJobPublisher, RunStarter } from "./run-wakeup.js";
-import { GraphileJobPublisher } from "./wakeup.js";
+import { GraphileJobPublisher, GraphileJobWorkerHost } from "./wakeup.js";
 
 const url = process.env.DATABASE_URL;
 describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
@@ -51,6 +51,46 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         }
       }
     });
+
+    it("keeps a future recovery version runnable without spending its last attempt", async () => {
+      const host = new GraphileJobWorkerHost(api.pool, { concurrency: 1, pollInterval: 50 });
+      const { key, payload } = goalJobKey({
+        stage: "delivery",
+        workId: randomUUID(),
+        generation: "1",
+      });
+      // The newer producer persists a version the current TypeScript client cannot write.
+      const future = { ...payload, version: 2 } as unknown as typeof payload;
+      const receive = vi.fn(async () => undefined);
+      try {
+        await jobs.enqueue({
+          name: "goal.recover",
+          payload: future,
+          replaceKey: key,
+          maxAttempts: 1,
+        });
+        await host.start({ "goal.recover": receive });
+        await vi.waitFor(
+          async () => {
+            const result = await worker.pool.query(
+              "SELECT id FROM graphile_worker._private_jobs WHERE key=$1 AND last_error IS NOT NULL AND locked_at IS NULL",
+              [key],
+            );
+            expect(result.rows).toHaveLength(1);
+          },
+          { timeout: 12000 },
+        );
+        const { rows } = await worker.pool.query(
+          "SELECT attempts, max_attempts, payload->>'version' AS version, run_at > clock_timestamp() AS deferred FROM graphile_worker._private_jobs WHERE key=$1",
+          [key],
+        );
+        expect(receive).not.toHaveBeenCalled();
+        expect(rows).toEqual([{ attempts: 0, max_attempts: 1, version: "2", deferred: true }]);
+      } finally {
+        await host.stop();
+        await jobs.cancel(key);
+      }
+    }, 30000);
 
     function assembleHost(
       db: typeof api,

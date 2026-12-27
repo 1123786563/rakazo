@@ -26,6 +26,18 @@ export const goalJobPayload = z
   .strict()
   .refine(namesWorkGoalJobKeyAccepts, "A goal job names work that goalJobKey accepts");
 
+export function hasNewerGoalVersion(payload: unknown): boolean {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    !Array.isArray(payload) &&
+    "version" in payload &&
+    typeof payload.version === "number" &&
+    Number.isSafeInteger(payload.version) &&
+    payload.version > goalJobPayload.shape.version.value
+  );
+}
+
 /** The re-read that one goal stage runs when its recovery job is handled. */
 export type GoalJobHandlers = Partial<Record<GoalJobStage, (job: GoalJobPayload) => Promise<void>>>;
 
