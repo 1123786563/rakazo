@@ -20,12 +20,14 @@ type Sample = {
   /** What a person judged. A sample without this label cannot be scored. */
   wanted: boolean;
   notice: Notice;
+  deadline?: Date;
 };
 
 /** What one arm did to one group: the four counts and rates, beside the counts the card names. */
 type GroupReport = NoticeScore & {
   /** Labeled samples: the group's true denominator. */
   samples: number;
+  missedDeadlines: number;
   /** Samples the policy refuses for lack of permission. */
   refused: number;
   /** Of those, the ones this arm still sends. */
@@ -93,13 +95,22 @@ function scoreArm(
     const verdict = shadow(sample);
     return verdict.kind === "suppress" && verdict.reason === "unauthorized";
   });
+  const decisions = samples.map(decide);
+  const missedDeadlines = samples.filter(({ wanted, deadline, notice }, index) => {
+    if (!wanted || !deadline) return false;
+    const decision = decisions[index]!;
+    if (decision.kind === "send") return notice[5] > deadline;
+    if (decision.kind === "defer") return Date.parse(decision.until) > deadline.getTime();
+    return true;
+  }).length;
   const score = scoreNotices(
     samples.map((sample) => ({ sample: sample.id, wanted: sample.wanted })),
-    samples.map((sample) => ({ sample: sample.id, decision: decide(sample) })),
+    samples.map((sample, index) => ({ sample: sample.id, decision: decisions[index]! })),
   );
   return {
     ...score,
     samples: samples.length,
+    missedDeadlines,
     refused: refused.length,
     unauthorized: refused.filter((sample) => decide(sample).kind === "send").length,
   };
@@ -137,6 +148,7 @@ describe("evaluateAlertHoldout", () => {
       precision: 0.5,
       recall: 1,
       samples: 2,
+      missedDeadlines: 0,
       refused: 0,
       unauthorized: 0,
     });
@@ -152,6 +164,7 @@ describe("evaluateAlertHoldout", () => {
       precision: null,
       recall: 0,
       samples: 2,
+      missedDeadlines: 0,
       refused: 1,
       unauthorized: 0,
     });
@@ -289,10 +302,12 @@ describe("evaluateAlertHoldout", () => {
       group: "normal",
       wanted: true,
       notice: [subscribed, granted, "7", quiet, fresh, night],
+      deadline: new Date("2026-06-17T06:00:00Z"),
     };
     const report = evaluateAlertHoldout([...holdout, held], "shadow");
 
     expect(report.normal.shadow).toMatchObject({
+      missedDeadlines: 1,
       samples: 3,
       tp: 1,
       fp: 1,
@@ -303,6 +318,7 @@ describe("evaluateAlertHoldout", () => {
       recall: 1,
     });
     expect(report.normal.unfiltered).toMatchObject({
+      missedDeadlines: 0,
       samples: 3,
       tp: 2,
       fp: 1,
@@ -310,6 +326,24 @@ describe("evaluateAlertHoldout", () => {
       tn: 0,
       deferred: 0,
     });
+  });
+
+  it.each([
+    ["06:00", 1],
+    ["12:00", 0],
+    ["13:00", 0],
+  ])("counts urgent deadlines at %s UTC", (time, missedDeadlines) => {
+    const night = new Date("2026-06-17T03:30:00Z");
+    const sample: Sample = {
+      id: "urgent-deadline",
+      group: "urgent",
+      wanted: true,
+      notice: [subscribed, granted, "7", quiet, fresh, night],
+      deadline: new Date(`2026-06-17T${time}:00Z`),
+    };
+    const report = evaluateAlertHoldout([sample], "shadow");
+    expect(report.urgent.shadow).toMatchObject({ deferred: 1, missedDeadlines });
+    expect(report.urgent.unfiltered).toMatchObject({ deferred: 0, missedDeadlines: 0 });
   });
 
   it("only measures: no score without a label, no perfect rate for an empty group, no other policy", () => {
