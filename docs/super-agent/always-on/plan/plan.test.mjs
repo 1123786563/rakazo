@@ -115,10 +115,11 @@ test("goal tool approval orders the gate, T4, and model assembly without rewriti
     const original = published.map.get(id);
     const current = live.map.get(id);
     const baseInputs = id === "D32" ? [...original.deps, "D12"] : original.deps;
-    const modelInput = id === "D32" && published.map.has("X0224") ? ["X0224"] : [];
-    const atomicBudget = id === "D32" && published.map.has("X0225") ? ["X0225"] : [];
-    assert.deepEqual(withoutGate.map.get(id).deps, [...baseInputs, ...modelInput, ...atomicBudget]);
-    assert.deepEqual(current.deps, [...baseInputs, dependency, ...modelInput, ...atomicBudget]);
+    const modelInput = id === "D32"
+      ? ["X0224", "X0225", "X0229", "X0230"].filter((key) => published.map.has(key))
+      : [];
+    assert.deepEqual(withoutGate.map.get(id).deps, [...baseInputs, ...modelInput]);
+    assert.deepEqual(current.deps, [...baseInputs, dependency, ...modelInput]);
     assert.equal(hash(current.text), hash(original.text));
     assert.deepEqual(current.files, original.files);
     assert.deepEqual(preparation(live, current), preparation(published, original));

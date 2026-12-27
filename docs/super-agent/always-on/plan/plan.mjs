@@ -420,6 +420,7 @@ const consumers = new Map([
 // uses the original, narrower inputs until its integration pass.
 const integrationInputs = new Map([
   ["packages/adapters/src/goals/model-trial-input.postgres.test.ts", ["D32"]],
+  ["packages/adapters/src/goals/held-approval-proposal.postgres.test.ts", ["D32"]],
   ["packages/db/src/goals/budget-held-lease.postgres.test.ts", ["D32"]],
   ["packages/adapters/src/goals/delivery-reconciliation-authority.postgres.test.ts", ["B30"]],
   ["packages/adapters/src/runs/assembly/goal-delivery-runtime.postgres.test.ts", ["B34"]],
