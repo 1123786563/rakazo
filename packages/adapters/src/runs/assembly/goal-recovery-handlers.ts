@@ -269,8 +269,9 @@ export function goalRecoveryHandlers(
     wakes.register(row);
   }
   const goalJobHandlers: GoalJobHandlers = {
-    ...(startDelivery &&
-      !trial && { delivery: ({ workId, generation }) => startDelivery(workId, generation) }),
+    ...(startDelivery && {
+      delivery: ({ workId, generation }) => startDelivery(workId, generation),
+    }),
     timer: ({ workId, generation }) => fireTimer(workId, generation),
     async attempt(job) {
       const { stage, workId, generation } = job;

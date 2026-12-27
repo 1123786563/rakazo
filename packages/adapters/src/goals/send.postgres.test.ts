@@ -13,6 +13,7 @@ import { createRunRuntime } from "../runs/assembly/run-runtime.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { createGoalBackups } from "./backup.js";
 import { offlineGoalMessaging, stageOwnerDelivery } from "./delivery.fixture.js";
+import type { GoalDeliveryReceiptLookup } from "./send.js";
 import { createStartDelivery } from "./send.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
@@ -123,6 +124,14 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
       handle,
       start: () => start(workId, generation),
       recover,
+      lookup: (lookup: GoalDeliveryReceiptLookup) =>
+        createStartDelivery(
+          db.prisma,
+          jobs,
+          session.spaceId,
+          undefined,
+          lookup,
+        )(workId, generation),
       read,
       channel,
       callback,
@@ -325,6 +334,108 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
     expect(f.sendToThread).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["read", "accepted", "read"],
+    ["delivered", "accepted", "delivered"],
+    [null, "confirmed", "delivered"],
+  ] as const)(
+    "merges an early %s callback with %s lookup evidence",
+    async (early, status, expected) => {
+      const f = await fixture();
+      f.sendToThread.mockRejectedValueOnce(new Error("lost after send"));
+      await f.start();
+      if (early) await f.callback(early);
+      const where = { provider_handle: { provider: "email", handle: f.handle } };
+      const buffered = await f.system.messagingDeliveryReceipt.findUnique({ where });
+      if (early) expect(buffered?.status).toBe(early);
+      await f.lookup(async () => ({ providerHandle: f.handle, status }));
+      const channel = await f.channel();
+      expect(channel).toMatchObject({
+        providerHandle: f.handle,
+        deliveryStatus: expected,
+        deliveredAt: buffered?.occurredAt ?? expect.any(Date),
+      });
+      expect(await f.read()).toMatchObject({ state: "confirmed", receiptRef: channel.id });
+      expect(await f.system.messagingDeliveryReceipt.findUnique({ where })).toBeNull();
+      expect(await backup(f.key)).toEqual([]);
+      expect(f.sendToThread).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("keeps contradictory early failure evidence for reconciliation", async () => {
+    const f = await fixture();
+    f.sendToThread.mockRejectedValueOnce(new Error("lost after send"));
+    await f.start();
+    await f.callback("failed");
+    await expect(
+      f.lookup(async () => ({ providerHandle: f.handle, status: "accepted" })),
+    ).rejects.toBeInstanceOf(RetryJobLaterError);
+    expect(await f.read()).toMatchObject({ state: "uncertain", receiptRef: null });
+    expect((await f.channel()).providerHandle).toBeNull();
+    expect(
+      await f.system.messagingDeliveryReceipt.findUnique({
+        where: { provider_handle: { provider: "email", handle: f.handle } },
+      }),
+    ).toMatchObject({ status: "failed" });
+    expect(await backup(f.key)).toHaveLength(1);
+    expect(f.sendToThread).toHaveBeenCalledOnce();
+  });
+
+  it("serializes two lost responses that resolve to the same channel receipt", async () => {
+    const pair = [await fixture(), await fixture()];
+    const handle = randomUUID();
+    for (const f of pair) {
+      f.sendToThread.mockRejectedValueOnce(new Error("response lost after acceptance"));
+      await f.start();
+      expect(await f.read()).toMatchObject({ state: "uncertain", receiptRef: null });
+    }
+    const blocker = await owner.connect();
+    const lookup: GoalDeliveryReceiptLookup = async () => ({
+      providerHandle: handle,
+      status: "accepted",
+    });
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `messaging_delivery:email:${handle}`,
+      ]);
+      const pending = Promise.allSettled(pair.map((f) => f.lookup(lookup)));
+      try {
+        await vi.waitFor(
+          async () => {
+            const waiting = await blocker.query(`
+              SELECT DISTINCT pid FROM pg_locks WHERE NOT granted AND locktype='advisory'
+                AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            `);
+            expect(waiting.rows).toHaveLength(2);
+          },
+          { timeout: 3000 },
+        );
+      } finally {
+        await blocker.query("ROLLBACK");
+      }
+      const results = await pending;
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(
+        RetryJobLaterError,
+      );
+    } finally {
+      blocker.release();
+    }
+    const states = [];
+    for (const f of pair) {
+      const channel = await f.channel();
+      const outbox = await f.read();
+      states.push(outbox.state);
+      const won = outbox.state === "accepted";
+      expect(channel.providerHandle).toBe(won ? handle : null);
+      expect(outbox.receiptRef).toBe(won ? channel.id : null);
+      expect(await backup(f.key)).toHaveLength(won ? 0 : 1);
+      expect(f.sendToThread).toHaveBeenCalledOnce();
+    }
+    expect(states.sort()).toEqual(["accepted", "uncertain"]);
+  });
+
   it("keeps a lost response for lookup only, then settles persisted channel evidence without resending", async () => {
     const producerCallId = randomUUID();
     const f = await fixture(producerCallId);
@@ -343,24 +454,30 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
           { isolationLevel: "RepeatableRead" },
         ),
       );
-    f.sendToThread.mockRejectedValueOnce(new Error("lost response"));
+    const received: string[] = [];
+    const receive = async () => {
+      received.push(randomUUID());
+      throw new Error("lost response after receiver acceptance");
+    };
+    f.sendToThread.mockImplementation(receive);
     await f.start();
     const channel = await f.channel();
     await expect(f.recover()).rejects.toBeInstanceOf(RetryJobLaterError);
     expect(await backup(f.key)).toHaveLength(1);
     expect(await f.read()).toMatchObject({ state: "uncertain", attempt: 1n, receiptRef: null });
     await expect(trace()).resolves.toMatchObject({ kind: "broken", at: "receipt" });
-    await f.system.messagingOutbound.update({
-      where: { id: channel.id },
-      data: {
-        status: "sent",
-        claimedAt: null,
-        provider: "email",
-        providerHandle: f.handle,
-        deliveryStatus: "accepted",
-      },
+    expect(received).toHaveLength(1);
+    const [receipt] = received;
+    await expect(f.recover()).rejects.toBeInstanceOf(RetryJobLaterError);
+    expect(received).toEqual([receipt]);
+    await expect(f.lookup(async () => undefined)).rejects.toBeInstanceOf(RetryJobLaterError);
+    const lookup = vi.fn<GoalDeliveryReceiptLookup>(async ({ idempotencyKey, destination }) => {
+      expect(idempotencyKey).toBe(channel.idempotencyKey);
+      expect(destination.id).toBe(row.recipientKey);
+      return receipt ? { providerHandle: receipt, status: "accepted" } : undefined;
     });
-    await f.recover(true, f.delivery.session.spaceId, false);
+    await f.lookup(lookup);
+    expect(lookup).toHaveBeenCalledOnce();
     expect(await f.read()).toMatchObject({
       state: "accepted",
       attempt: 1n,
@@ -385,5 +502,8 @@ describePostgres("committed goal delivery (PostgreSQL)", () => {
     });
     expect(await backup(f.key)).toEqual([]);
     expect(f.sendToThread).toHaveBeenCalledTimes(1);
+    expect(received).toEqual([receipt]);
+    await expect(receive()).rejects.toThrow("lost response after receiver acceptance");
+    expect(received).toHaveLength(2);
   });
 });

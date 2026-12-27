@@ -8,6 +8,11 @@ import {
 } from "@rakazo/db/goal-delivery-attempt-binding";
 import { recordDeliveryReceiptIn } from "@rakazo/db/goal-delivery-receipt";
 import { bestEffort } from "@rakazo/logging";
+import {
+  lockDeliveryHandle,
+  mergeDeliveryStatus,
+  peekEarlyDeliveryReceipt,
+} from "../messaging/messaging-delivery-status.js";
 import type { MessagingOutboundQueue } from "../messaging/messaging-outbound-queue.js";
 import { createGoalBackups } from "./backup.js";
 import {
@@ -15,6 +20,16 @@ import {
   createDeliveryClaims,
   readDeliveryDecisionIn,
 } from "./send-claim.js";
+
+type ReceiptLookupKey = {
+  idempotencyKey: string;
+  destination: { id: string; provider: string; address: string; installationId: string | null };
+};
+
+/** Supply this port only for channels that can query the exact original send key. */
+export type GoalDeliveryReceiptLookup = (
+  key: ReceiptLookupKey,
+) => Promise<{ providerHandle: string; status: "accepted" | "confirmed" } | undefined>;
 
 type StartDelivery = (workId: string, generation: string) => Promise<void>;
 
@@ -45,13 +60,29 @@ async function reconcileIn(
   workId: string,
   delivery: NonNullable<Awaited<ReturnType<typeof deliveryFor>>>,
   keys: Awaited<ReturnType<typeof prepareDeliveryDestinationKeys>>,
+  probe?: {
+    key: ReceiptLookupKey;
+    rowId: string;
+    attempt: bigint;
+    actionAttempt: bigint;
+    connectionVersion: bigint;
+    updatedAt: Date;
+    receipt: NonNullable<Awaited<ReturnType<GoalDeliveryReceiptLookup>>>;
+  },
 ) {
   if (!delivery.action) return false;
   const row = await tx.messagingOutbound.findUnique({
     where: { idempotencyKey: `goal-delivery:${delivery.deliveryKey}` },
-    select: { id: true, provider: true, providerHandle: true, status: true, deliveryStatus: true },
+    select: {
+      id: true,
+      provider: true,
+      providerHandle: true,
+      status: true,
+      deliveryStatus: true,
+      updatedAt: true,
+    },
   });
-  if (!row?.providerHandle || !row.provider || row.status !== "sent") return false;
+  if (row?.status !== "sent") return false;
   const authority = await authorizeDeliveryLookupIn(tx, {
     workId,
     generation: delivery.generation,
@@ -61,24 +92,86 @@ async function reconcileIn(
     channelRowId: row.id,
   });
   if (authority.kind !== "authorized") return false;
-  const collision = await tx.messagingOutbound.findFirst({
-    where: { provider: row.provider, providerHandle: row.providerHandle, id: { not: row.id } },
-    select: { id: true },
-  });
-  if (collision) return false;
   const destination = await tx.messagingIdentity.findUnique({
     where: { id: delivery.recipientKey },
     select: { id: true, provider: true, address: true, installationId: true },
   });
-  if (!destination || destination.provider !== row.provider) return false;
-  const status =
+  if (!destination) return false;
+  const idempotencyKey = `goal-delivery:${delivery.deliveryKey}`;
+  let providerHandle = row.providerHandle;
+  let status: "accepted" | "confirmed" =
     row.deliveryStatus === "delivered" || row.deliveryStatus === "read" ? "confirmed" : "accepted";
+  if (!providerHandle) {
+    if (row.provider && row.provider !== destination.provider) return false;
+    if (!probe) {
+      return {
+        key: { destination, idempotencyKey },
+        rowId: row.id,
+        attempt: delivery.attempt,
+        actionAttempt: delivery.action.attempt,
+        connectionVersion: delivery.action.connectionVersion,
+        updatedAt: row.updatedAt,
+      };
+    }
+    const expected = probe.key.destination;
+    if (
+      probe.rowId !== row.id ||
+      probe.attempt !== delivery.attempt ||
+      probe.actionAttempt !== delivery.action.attempt ||
+      probe.connectionVersion !== delivery.action.connectionVersion ||
+      probe.updatedAt.getTime() !== row.updatedAt.getTime() ||
+      probe.key.idempotencyKey !== idempotencyKey ||
+      expected.id !== destination.id ||
+      expected.provider !== destination.provider ||
+      expected.address !== destination.address ||
+      expected.installationId !== destination.installationId
+    )
+      return false;
+    providerHandle = probe.receipt.providerHandle;
+    status = probe.receipt.status;
+    if (!providerHandle.trim() || (status !== "accepted" && status !== "confirmed")) return false;
+  } else if (destination.provider !== row.provider) return false;
+  const collision = await tx.messagingOutbound.findFirst({
+    where: { provider: destination.provider, providerHandle, id: { not: row.id } },
+    select: { id: true },
+  });
+  if (collision) return false;
+  if (!row.providerHandle) {
+    // A channel confirmation can precede both the lost response and this lookup.
+    const early = await peekEarlyDeliveryReceipt(tx, {
+      provider: destination.provider,
+      handle: providerHandle,
+    });
+    if (early.status === "failed") return false;
+    const deliveryStatus = mergeDeliveryStatus(
+      early.deliveryStatus,
+      status === "confirmed" ? "delivered" : "accepted",
+    );
+    const confirmed = deliveryStatus === "delivered" || deliveryStatus === "read";
+    if (confirmed) status = "confirmed";
+    const written = await tx.messagingOutbound.updateMany({
+      where: { id: row.id, status: "sent", providerHandle: null, updatedAt: row.updatedAt },
+      data: {
+        provider: destination.provider,
+        providerHandle,
+        claimedAt: null,
+        deliveryStatus,
+        deliveryTransport: early.deliveryTransport,
+        deliveredAt: confirmed ? (early.deliveredAt ?? new Date()) : null,
+      },
+    });
+    if (written.count !== 1) return false;
+    if (early.receiptId)
+      await tx.messagingDeliveryReceipt.delete({ where: { id: early.receiptId } });
+  }
   const result = await recordDeliveryReceiptIn(
     tx,
     row.id,
-    { destination, providerHandle: row.providerHandle, status },
+    { destination, providerHandle, status },
     keys,
   );
+  if (result === "refused" && !row.providerHandle)
+    throw new RetryJobLaterError(60_000, { held: true });
   if (result === "applied")
     await publishGoalChangeIn(tx, { spaceId: keys.spaceId, memberId: delivery.goal.membershipId });
   return result !== "refused";
@@ -91,6 +184,7 @@ export function createStartDelivery(
   jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
   spaceId: string,
   queue?: Pick<MessagingOutboundQueue, "handoffIn" | "send">,
+  lookupReceipt?: GoalDeliveryReceiptLookup,
 ): StartDelivery {
   const claims = createDeliveryClaims({ jobs, readDecisionIn: readDeliveryDecisionIn });
   const backups = createGoalBackups(jobs);
@@ -131,9 +225,13 @@ export function createStartDelivery(
           }
           if (claim.kind === "deferred") {
             if (claim.reason === "quiet") return;
-            if (claim.reason === "reconcile" && (await reconcileIn(tx, workId, row, keys))) {
-              await backups.releaseIn(tx, "delivery", workId, generation);
-              return;
+            if (claim.reason === "reconcile") {
+              const recovery = await reconcileIn(tx, workId, row, keys);
+              if (recovery === true) {
+                await backups.releaseIn(tx, "delivery", workId, generation);
+                return;
+              }
+              if (recovery && lookupReceipt) return recovery;
             }
             return "held";
           }
@@ -192,7 +290,19 @@ export function createStartDelivery(
           throw error;
         });
       if (next === "held") throw held();
-      if (next && queue) await queue.send([next]);
+      if (next && "key" in next) {
+        const receipt = await lookupReceipt?.(next.key);
+        if (!receipt?.providerHandle.trim()) throw held();
+        await prisma.$transaction(async (tx) => {
+          // Follow the same lock order as send completion and delivery callbacks.
+          await lockDeliveryHandle(tx, next.key.destination.provider, receipt.providerHandle);
+          const row = await deliveryFor(tx, workId, generation);
+          if (row?.channel !== "external" || row.goal.spaceId !== spaceId) throw held();
+          if ((await reconcileIn(tx, workId, row, keys, { ...next, receipt })) !== true)
+            throw held();
+          await backups.releaseIn(tx, "delivery", workId, generation);
+        });
+      } else if (next && queue) await queue.send([next]);
     });
 }
 
