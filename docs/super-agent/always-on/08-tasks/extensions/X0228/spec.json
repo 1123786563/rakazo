@@ -7,34 +7,20 @@
   "stage": "G6",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    10,
-    20,
-    20,
-    10,
-    5
-  ],
-  "deps": [
-    "X0220"
-  ],
+  "costs": [10, 20, 20, 10, 5],
+  "deps": ["X0220"],
   "symbol": "AuditEvent",
   "path": "packages/db/prisma/schema.prisma",
   "line": 1263,
   "evidence": "delivery",
-  "writes": [
-    "+packages/db/src/goals/delivery-receipt.ts"
-  ],
+  "writes": ["+packages/db/src/goals/delivery-receipt.ts"],
   "test": "packages/db/src/goals/delivery-receipt.postgres.test.ts",
   "deliver": "提供系统事务内部的 GoalOutbox 回执写者，按 X0220 原渠道行绑定把经渠道验证的受理或送达证据写入原目的地。",
   "good": "同一渠道、完整目的地、冻结代和原投递尝试匹配时，原行可从独立连接读到 accepted 或 confirmed 及原回执引用。重复与乱序保持单调。",
   "bad": "旧代、旧尝试、错目的地、无绑定或无可验证回执都不能写入当前目标出站。滚回事务不留回执。",
   "contract": "原渠道行与经验证的回执 → 原 GoalOutbox 行的单调回执归并",
   "input": {
-    "statuses": [
-      "confirmed",
-      "accepted",
-      "confirmed"
-    ],
+    "statuses": ["confirmed", "accepted", "confirmed"],
     "generation": "8",
     "attempt": "1"
   },

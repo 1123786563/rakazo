@@ -7,24 +7,13 @@
   "stage": "G6",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    5,
-    10,
-    15,
-    5,
-    5
-  ],
-  "deps": [
-    "B28",
-    "X0233"
-  ],
+  "costs": [5, 10, 15, 5, 5],
+  "deps": ["B28", "X0233"],
   "symbol": "AuditEvent",
   "path": "packages/db/prisma/schema.prisma",
   "line": 1263,
   "evidence": "delivery",
-  "writes": [
-    "=packages/db/package.json"
-  ],
+  "writes": ["=packages/db/package.json"],
   "test": "packages/db/src/goals/review-entry.test.ts",
   "deliver": "通过具名包子路径向 E18 提供 B28 的原 reviewDeliveryIn 入口。",
   "good": "服务端子路径加载 B28 同一真实函数，导出面仅包含该入口。",

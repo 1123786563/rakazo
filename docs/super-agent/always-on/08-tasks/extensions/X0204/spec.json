@@ -7,26 +7,13 @@
   "stage": "G4",
   "mechanism": "M04",
   "journey": "J04",
-  "costs": [
-    10,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "X0202",
-    "X0203",
-    "C16"
-  ],
+  "costs": [10, 30, 25, 15, 10],
+  "deps": ["X0202", "X0203", "C16"],
   "symbol": "Artifact",
   "path": "packages/db/prisma/schema.prisma",
   "line": 2843,
   "evidence": "isolation",
-  "writes": [
-    "=packages/db/package.json",
-    "+packages/db/src/goals/quote-snapshot-entry.ts"
-  ],
+  "writes": ["=packages/db/package.json", "+packages/db/src/goals/quote-snapshot-entry.ts"],
   "test": "packages/db/src/goals/quote-snapshot-entry.postgres.test.ts",
   "deliver": "专用 DB 子路径使用现有密钥服务和锁内收件身份，封存新收件的固定版本。已认领尝试读取精确 attached 行，复核原成员、目标、批次、Run、来源和连接授权后解封。",
   "good": "真实接收和认领后，独立连接按当前 fence 回读同一版本。领域绑定含 Space、owner、目标、序号、来源代及原事件摘要。",

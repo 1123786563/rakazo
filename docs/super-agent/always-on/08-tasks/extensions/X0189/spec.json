@@ -7,16 +7,8 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    20,
-    25,
-    10,
-    10
-  ],
-  "deps": [
-    "A13"
-  ],
+  "costs": [10, 20, 25, 10, 10],
+  "deps": ["A13"],
   "symbol": "Artifact",
   "path": "packages/db/prisma/schema.prisma",
   "line": 2843,

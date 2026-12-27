@@ -7,25 +7,13 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    15,
-    15,
-    10,
-    5
-  ],
-  "deps": [
-    "X0217",
-    "E18"
-  ],
+  "costs": [10, 15, 15, 10, 5],
+  "deps": ["X0217", "E18"],
   "symbol": "bootstrap",
   "path": "apps/api/src/routes/spaces.ts",
   "line": 424,
   "evidence": "isolation",
-  "writes": [
-    "=apps/api/src/routes/goals.ts",
-    "=packages/contracts/src/rpc/app-contract.ts"
-  ],
+  "writes": ["=apps/api/src/routes/goals.ts", "=packages/contracts/src/rpc/app-contract.ts"],
   "test": "apps/api/src/goals/draft-permit.postgres.test.ts",
   "deliver": "共享 RPC 返回当前会话的本人零额草稿许可；既有 goals.create 必经 X0217 的事务内重验。",
   "good": "显式许可后读取来源、币种、零额度、绝对期限与版本，提交和同键重放仅一个 idle 草稿。",

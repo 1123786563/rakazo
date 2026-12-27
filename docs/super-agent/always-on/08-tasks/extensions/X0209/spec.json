@@ -7,18 +7,8 @@
   "stage": "G4",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "X0206",
-    "X0207",
-    "X0208"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["X0206", "X0207", "X0208"],
   "symbol": "saveRunTurnCheckpoint",
   "path": "packages/db/src/runs/run-turn-checkpoint.ts",
   "line": 87,

@@ -7,25 +7,13 @@
   "stage": "G6",
   "mechanism": "M12",
   "journey": "J08",
-  "costs": [
-    10,
-    25,
-    25,
-    15,
-    5
-  ],
-  "deps": [
-    "A29",
-    "X0200",
-    "C24"
-  ],
+  "costs": [10, 25, 25, 15, 5],
+  "deps": ["A29", "X0200", "C24"],
   "symbol": "createJobReconciler",
   "path": "packages/adapters/src/runs/wakeups/job-reconciler.ts",
   "line": 118,
   "evidence": "recovery",
-  "writes": [
-    "=packages/db/src/goals/recovery-gaps.ts"
-  ],
+  "writes": ["=packages/db/src/goals/recovery-gaps.ts"],
   "test": "packages/db/src/goals/recovery-gaps.postgres.test.ts",
   "deliver": "扩展既有经授权的系统缺口读取。同一快照可返回当前目标目标代次中健康、漏接管、未知、明确拒绝及有有效截止保护的待答计数，不改旧缺口、引用或修复顺序。",
   "good": "未请求健康值时返回旧结果。额外健康计数按当前有效目标与 open 批快照互斥归类，计数不受诊断引用数量上限影响。",

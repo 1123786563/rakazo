@@ -7,24 +7,13 @@
   "stage": "G6",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    10,
-    20,
-    20,
-    10,
-    5
-  ],
-  "deps": [
-    "B22",
-    "X0220"
-  ],
+  "costs": [10, 20, 20, 10, 5],
+  "deps": ["B22", "X0220"],
   "symbol": "MessagingOutbound",
   "path": "packages/db/prisma/schema.prisma",
   "line": 3558,
   "evidence": "delivery",
-  "writes": [
-    "=packages/adapters/src/goals/send-claim.ts"
-  ],
+  "writes": ["=packages/adapters/src/goals/send-claim.ts"],
   "test": "packages/adapters/src/goals/delivery-reconciliation-authority.postgres.test.ts",
   "deliver": "复用原领取锁序，提供 uncertain 投递的当前授权与原渠道绑定复验入口，区分过时代与仍未决的原代。",
   "good": "可信系统调用按原键找到同一代、原投递和动作尝试及原渠道行，只有现行授权允许时才能查证；事务内复验结果可伴随回执落账。",

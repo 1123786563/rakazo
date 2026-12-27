@@ -7,25 +7,13 @@
   "stage": "G4",
   "mechanism": "M07",
   "journey": "J05",
-  "costs": [
-    10,
-    25,
-    25,
-    15,
-    5
-  ],
-  "deps": [
-    "D16",
-    "X0200"
-  ],
+  "costs": [10, 25, 25, 15, 5],
+  "deps": ["D16", "X0200"],
   "symbol": "ExternalEffect",
   "path": "packages/db/prisma/schema.prisma",
   "line": 2088,
   "evidence": "approval",
-  "writes": [
-    "=packages/db/src/goals/approval-check.ts",
-    "=packages/db/package.json"
-  ],
+  "writes": ["=packages/db/src/goals/approval-check.ts", "=packages/db/package.json"],
   "test": "packages/db/src/goals/approved-goal-binding.postgres.test.ts",
   "deliver": "复用 D16 有序来源锁和连接锁，增加 DB 受控子路径的已批准绑定核对。调用方持原 Goal、批次、动作和效果锁。保持 D16 原答复行为。",
   "good": "同批次已批准动作可从锁内原请求摘要恢复精确来源、变更代和连接，真实来源和连接完全匹配时通过只读检查。",
