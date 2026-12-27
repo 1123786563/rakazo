@@ -31,11 +31,74 @@ export function normalizeDeliveryStatus(
 }
 
 /**
+ * How a delivery stands once the channel has spoken: it took the delivery (`accepted`), confirmed
+ * it reached the recipient (`confirmed`), is known not to have delivered it (`failed`), or left
+ * the outcome unknown (`uncertain`, such as a timeout).
+ */
+export type DeliveryOutcome = "accepted" | "confirmed" | "failed" | "uncertain";
+
+/** The record kept for one delivery key: who it is for, which attempt it is on, how it stands and what the member has read. */
+export interface DeliveryRecord {
+  /** The business delivery key of the goal's result for one recipient and channel. */
+  readonly key: string;
+  readonly recipient: string;
+  /** The number of the send attempt the record is on, as a decimal string. */
+  readonly attempt: string;
+  /** Null until a receipt says how the channel answered. */
+  readonly state: DeliveryOutcome | null;
+  /** The result version the member has read. A receipt never moves it. */
+  readonly readVersion: string | null;
+}
+
+/** A receipt the caller verified with the channel: the delivery, recipient and attempt it speaks for, and what it says. */
+export interface VerifiedDeliveryReceipt {
+  readonly key: string;
+  readonly recipient: string;
+  readonly attempt: string;
+  readonly state: DeliveryOutcome;
+}
+
+/** What one verified receipt left: the record as it stands, whether a confirmation notice is due, and why nothing changed. */
+export interface MergedDeliveryStatus {
+  readonly record: DeliveryRecord;
+  /** True only for the receipt that first confirms the delivery: one notice for it, never a second. */
+  readonly notify: boolean;
+  /** Set when the receipt changed nothing: another delivery, recipient or attempt, or an outcome the record already passed. */
+  readonly ignored: "key" | "recipient" | "attempt" | "state" | null;
+}
+
+/**
  * Monotonic merge so out-of-order or duplicate callbacks never downgrade a newer delivery state.
  * `failed` is terminal over `accepted` and `sent`, while confirmed handset `delivered` and `read`
  * are never overwritten by a delayed failure callback.
  */
 export function mergeDeliveryStatus(
+  current: string | null | undefined,
+  incoming: MessagingDeliveryState,
+): MessagingDeliveryState;
+/**
+ * Merges a receipt the caller has verified with the channel into the record kept for its
+ * delivery. The receipt counts only for the delivery, recipient and attempt it names, so one
+ * for another recipient or a forged older attempt changes nothing, and a late trusted receipt
+ * never overwrites a newer attempt. A confirmation ends the matter and is noticed once; an
+ * acceptance is never the member's read and never undoes a confirmation; an unknown answer
+ * (a timeout) never turns a delivery into a failure. The read position stays as it is.
+ */
+export function mergeDeliveryStatus(
+  current: DeliveryRecord | null | undefined,
+  receipt: VerifiedDeliveryReceipt,
+): MergedDeliveryStatus;
+export function mergeDeliveryStatus(
+  current: string | DeliveryRecord | null | undefined,
+  incoming: MessagingDeliveryState | VerifiedDeliveryReceipt,
+): MessagingDeliveryState | MergedDeliveryStatus {
+  if (typeof incoming === "string") {
+    return mergeChannelStatus(current as string | null | undefined, incoming);
+  }
+  return mergeVerifiedReceipt(current as DeliveryRecord | null | undefined, incoming);
+}
+
+function mergeChannelStatus(
   current: string | null | undefined,
   incoming: MessagingDeliveryState,
 ): MessagingDeliveryState {
@@ -46,6 +109,100 @@ export function mergeDeliveryStatus(
     return current === "delivered" || current === "read" ? current : "failed";
   }
   return PROGRESS_RANK[incoming] >= PROGRESS_RANK[current] ? incoming : current;
+}
+
+const ATTEMPT_NUMBER = /^(0|[1-9][0-9]{0,18})$/;
+
+function isOutcome(value: unknown): value is DeliveryOutcome {
+  return (
+    value === "accepted" || value === "confirmed" || value === "failed" || value === "uncertain"
+  );
+}
+
+function checkedText(value: unknown, name: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new TypeError(`A delivery ${name} is a non-empty string`);
+  }
+  return value;
+}
+
+function checkedAttempt(value: unknown): string {
+  if (typeof value !== "string" || !ATTEMPT_NUMBER.test(value)) {
+    throw new TypeError("A delivery attempt is a decimal string within a signed 64-bit integer");
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function checkedRecord(value: unknown): DeliveryRecord {
+  if (!isRecord(value)) throw new TypeError("A delivery record is an object");
+  const { state, readVersion } = value;
+  if (state !== null && !isOutcome(state)) {
+    throw new TypeError("A delivery record's state is an outcome or null");
+  }
+  if (readVersion !== null && typeof readVersion !== "string") {
+    throw new TypeError("A delivery record's read version is a string or null");
+  }
+  return {
+    key: checkedText(value.key, "key"),
+    recipient: checkedText(value.recipient, "recipient"),
+    attempt: checkedAttempt(value.attempt),
+    state,
+    readVersion,
+  };
+}
+
+function checkedReceipt(value: unknown): VerifiedDeliveryReceipt {
+  if (!isRecord(value)) throw new TypeError("A verified receipt is an object");
+  if (!isOutcome(value.state)) {
+    throw new TypeError("A verified receipt's state is accepted, confirmed, failed or uncertain");
+  }
+  return {
+    key: checkedText(value.key, "key"),
+    recipient: checkedText(value.recipient, "recipient"),
+    attempt: checkedAttempt(value.attempt),
+    state: value.state,
+  };
+}
+
+// What a verified outcome leaves a delivery at. A confirmation ends the matter; an unknown
+// answer never undoes a known one; a known failure stands against a later acceptance.
+function nextOutcome(current: DeliveryOutcome, incoming: DeliveryOutcome): DeliveryOutcome {
+  if (current === "confirmed" || incoming === "confirmed") return "confirmed";
+  if (incoming === "uncertain") return current;
+  if (current === "uncertain") return incoming;
+  return current === "failed" ? "failed" : incoming;
+}
+
+function mergeVerifiedReceipt(
+  current: DeliveryRecord | null | undefined,
+  incoming: VerifiedDeliveryReceipt,
+): MergedDeliveryStatus {
+  const receipt = checkedReceipt(incoming);
+  if (!current) {
+    return {
+      record: { ...receipt, readVersion: null },
+      notify: receipt.state === "confirmed",
+      ignored: null,
+    };
+  }
+  const record = checkedRecord(current);
+  for (const field of ["key", "recipient", "attempt"] as const) {
+    if (record[field] !== receipt[field]) {
+      return { record, notify: false, ignored: field };
+    }
+  }
+  if (record.state === receipt.state) return { record, notify: false, ignored: "state" };
+  const state = record.state === null ? receipt.state : nextOutcome(record.state, receipt.state);
+  if (state === record.state) return { record, notify: false, ignored: "state" };
+  return {
+    record: { ...record, state },
+    notify: state === "confirmed",
+    ignored: null,
+  };
 }
 
 function isDeliveryState(value: string): value is MessagingDeliveryState {

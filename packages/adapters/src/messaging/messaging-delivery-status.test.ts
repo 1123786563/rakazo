@@ -1,5 +1,11 @@
 import type { PrismaClient } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
+import type {
+  DeliveryOutcome,
+  DeliveryRecord,
+  MergedDeliveryStatus,
+  VerifiedDeliveryReceipt,
+} from "./messaging-delivery-status.js";
 import {
   applyMessagingOutboundStatus,
   consumeEarlyDeliveryReceipt,
@@ -277,5 +283,167 @@ describe("provider-scoped receipt correlation and early callbacks", () => {
 
     await pruneStaleDeliveryReceipts(db.prisma, now);
     expect(db.receipts.map((r) => r.id)).toEqual(["fresh"]);
+  });
+});
+
+// The business delivery key of TASK-0036 (`deliveryKey` in @rakazo/core): goal, result version,
+// recipient and channel, each written with its length. The core entry does not export that
+// function at this card's base, so its encoding is written here; the merge treats a key as opaque.
+const keyOf = (recipient: string, version = "3", goal = "goal-1", channel = "app") =>
+  `dk1:${[goal, version, recipient, channel].map((part) => `${part.length}:${part}`).join("")}`;
+
+describe("verified delivery receipts", () => {
+  const receipt = (overrides: Partial<VerifiedDeliveryReceipt> = {}): VerifiedDeliveryReceipt => ({
+    key: keyOf("u1"),
+    recipient: "u1",
+    attempt: "2",
+    state: "confirmed",
+    ...overrides,
+  });
+  const record = (overrides: Partial<DeliveryRecord> = {}): DeliveryRecord => ({
+    key: keyOf("u1"),
+    recipient: "u1",
+    attempt: "2",
+    state: "accepted",
+    readVersion: null,
+    ...overrides,
+  });
+
+  it("keeps a confirmed delivery confirmed when its acceptance arrives late and notices it only once", () => {
+    // The card's scene: one key, recipient u1, attempt 2, receipts confirmed, accepted, confirmed.
+    const events: DeliveryOutcome[] = ["confirmed", "accepted", "confirmed"];
+    let current: DeliveryRecord | null = null;
+    let notices = 0;
+    const seen: Array<MergedDeliveryStatus["ignored"]> = [];
+    for (const state of events) {
+      const merged: MergedDeliveryStatus = mergeDeliveryStatus(current, receipt({ state }));
+      if (merged.notify) notices += 1;
+      seen.push(merged.ignored);
+      current = merged.record;
+    }
+    expect(current).toEqual({
+      key: keyOf("u1"),
+      recipient: "u1",
+      attempt: "2",
+      state: "confirmed",
+      readVersion: null,
+    });
+    expect(notices).toBe(1);
+    expect(seen).toEqual([null, "state", "state"]);
+  });
+
+  it("does not move the record or its read position for another recipient or a forged older attempt", () => {
+    // The card's control: keep the key, name u2, then a forged older attempt.
+    const before = record({ readVersion: "3" });
+    expect(mergeDeliveryStatus(before, receipt({ recipient: "u2" }))).toEqual({
+      record: before,
+      notify: false,
+      ignored: "recipient",
+    });
+    expect(mergeDeliveryStatus(before, receipt({ attempt: "1" }))).toEqual({
+      record: before,
+      notify: false,
+      ignored: "attempt",
+    });
+    expect(mergeDeliveryStatus(before, receipt({ key: keyOf("u9") }))).toEqual({
+      record: before,
+      notify: false,
+      ignored: "key",
+    });
+    // A receipt that would otherwise confirm the delivery changes nothing while it is misplaced.
+    expect(mergeDeliveryStatus(before, receipt({ recipient: "u2" })).record).toEqual(before);
+  });
+
+  it("never counts an acceptance as the member having read the result", () => {
+    const unread = record({ state: null, readVersion: null });
+    const accepted = mergeDeliveryStatus(unread, receipt({ state: "accepted" }));
+    expect(accepted).toEqual({
+      record: { ...unread, state: "accepted" },
+      notify: false,
+      ignored: null,
+    });
+    expect(accepted.record.readVersion).toBeNull();
+    const read = record({ readVersion: "3" });
+    expect(mergeDeliveryStatus(read, receipt({ state: "confirmed" })).record.readVersion).toBe("3");
+  });
+
+  it("leaves an unknown delivery unknown when timeouts arrive, and settles it only on a channel's answer", () => {
+    const unknown = mergeDeliveryStatus(record({ state: null }), receipt({ state: "uncertain" }));
+    expect(unknown.record.state).toBe("uncertain");
+    expect(unknown.notify).toBe(false);
+    // A second timeout says nothing new and never turns the delivery into a failure.
+    expect(mergeDeliveryStatus(unknown.record, receipt({ state: "uncertain" }))).toEqual({
+      record: unknown.record,
+      notify: false,
+      ignored: "state",
+    });
+    expect(mergeDeliveryStatus(unknown.record, receipt({ state: "accepted" })).record.state).toBe(
+      "accepted",
+    );
+    expect(mergeDeliveryStatus(unknown.record, receipt({ state: "failed" })).record.state).toBe(
+      "failed",
+    );
+    // A known acceptance or failure is not undone by a late unknown answer.
+    expect(
+      mergeDeliveryStatus(record({ state: "accepted" }), receipt({ state: "uncertain" })).record
+        .state,
+    ).toBe("accepted");
+    expect(
+      mergeDeliveryStatus(record({ state: "failed" }), receipt({ state: "uncertain" })).record
+        .state,
+    ).toBe("failed");
+  });
+
+  it("keeps a known failure against a later acceptance and lets a later confirmation prove the delivery", () => {
+    const failed = record({ state: "failed" });
+    expect(mergeDeliveryStatus(failed, receipt({ state: "accepted" }))).toEqual({
+      record: failed,
+      notify: false,
+      ignored: "state",
+    });
+    expect(mergeDeliveryStatus(failed, receipt({ state: "confirmed" }))).toEqual({
+      record: { ...failed, state: "confirmed" },
+      notify: true,
+      ignored: null,
+    });
+  });
+
+  it("starts a record from a receipt when none is kept yet", () => {
+    const confirmed = mergeDeliveryStatus(null, receipt({ state: "confirmed" }));
+    expect(confirmed).toEqual({
+      record: {
+        key: keyOf("u1"),
+        recipient: "u1",
+        attempt: "2",
+        state: "confirmed",
+        readVersion: null,
+      },
+      notify: true,
+      ignored: null,
+    });
+    const accepted = mergeDeliveryStatus(undefined, receipt({ state: "accepted" }));
+    expect(accepted.notify).toBe(false);
+    expect(accepted.record.state).toBe("accepted");
+  });
+
+  it("refuses a malformed receipt or record before merging anything", () => {
+    const badReceipts: unknown[] = [
+      receipt({ key: "" }),
+      receipt({ recipient: " " }),
+      receipt({ attempt: "02" }),
+      receipt({ attempt: "x" }),
+      { ...receipt(), state: "read" },
+    ];
+    for (const bad of badReceipts)
+      expect(() => mergeDeliveryStatus(record(), bad as VerifiedDeliveryReceipt)).toThrow(
+        TypeError,
+      );
+    const badRecords: unknown[] = [
+      { ...record(), attempt: "2.0" },
+      { ...record(), key: 7 },
+      { ...record(), state: "delivered" },
+    ];
+    for (const bad of badRecords)
+      expect(() => mergeDeliveryStatus(bad as DeliveryRecord, receipt())).toThrow(TypeError);
   });
 });
