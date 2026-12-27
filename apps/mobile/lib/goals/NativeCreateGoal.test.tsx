@@ -174,6 +174,9 @@ it("does not open a late background receipt in another account", async () => {
   expect(send).toHaveBeenCalledOnce();
   env.foreground = false;
   await render();
+  const createCall = env.rpc.mock.calls.find(([path]) => path === "goals/createPermittedDraft");
+  expect(createCall?.[2]).toEqual(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(createCall?.[2].signal.aborted).toBe(true);
   await act(async () => receipt.resolve({ id: "private-goal" }));
   expect(created).not.toHaveBeenCalled();
   env.account++;

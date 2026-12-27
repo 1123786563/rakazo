@@ -202,8 +202,9 @@ function PrivateDraft({
           draft: result.intent,
           draftPermitVersion: result.draftPermitVersion,
         },
-        { requestContext, skipSpaceAuthRecovery: true },
+        { requestContext, signal, skipSpaceAuthRecovery: true },
       );
+      if (signal.aborted || !latest() || !live()) return;
       pending.current = null;
       setInstruction("");
       setSources([]);

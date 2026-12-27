@@ -19,6 +19,8 @@ import { createSpaceRpc } from "../../lib/query/rpc";
 import type { CreateGoalReply } from "./CreateGoal";
 import { CreateGoal } from "./CreateGoal";
 
+type DraftRequest = Readonly<{ draft: CreateGoalIntent; draftPermitVersion: string }>;
+
 type Props = {
   userId: string;
   spaceId: string;
@@ -129,11 +131,8 @@ function PermittedDraft({
       permitVersion={version}
       onCreated={onCreated}
       {...input}
-      submit={(draft, draftPermitVersion, signal) =>
-        createSpaceRpc(spaceId, userId).goals.createPermittedDraft(
-          { draft, draftPermitVersion },
-          { signal },
-        )
+      submit={(request, signal) =>
+        createSpaceRpc(spaceId, userId).goals.createPermittedDraft(request, { signal })
       }
     />
   );
@@ -154,11 +153,7 @@ function DraftForm({
   botId: string;
   threadId: string;
   permitVersion: string;
-  submit: (
-    draft: CreateGoalIntent,
-    draftPermitVersion: string,
-    signal: AbortSignal,
-  ) => Promise<{ id: string }>;
+  submit: (request: DraftRequest, signal: AbortSignal) => Promise<{ id: string }>;
 }) {
   const [instruction, setInstruction] = useState("");
   const [at, setAt] = useState("09:00");
@@ -167,7 +162,7 @@ function DraftForm({
   const [reply, setReply] = useState<CreateGoalReply | null>(null);
   const [refused, setRefused] = useState(false);
   // A retry must match the original request even if the same grant gets a new version.
-  const pendingPermit = useRef<{ commandId: string; version: string } | null>(null);
+  const pending = useRef<DraftRequest | null>(null);
   const request = useRef<AbortController | null>(null);
   const created = useRef<string | null>(null);
   useLayoutEffect(() => () => request.current?.abort(), []);
@@ -180,11 +175,12 @@ function DraftForm({
     const controller = new AbortController();
     request.current = controller;
     try {
-      if (pendingPermit.current?.commandId !== draft.commandId) {
-        pendingPermit.current = { commandId: draft.commandId, version: permitVersion };
+      if (pending.current?.draft.commandId !== draft.commandId) {
+        pending.current = { draft: structuredClone(draft), draftPermitVersion: permitVersion };
       }
-      const result = await submit(draft, pendingPermit.current.version, controller.signal);
+      const result = await submit(pending.current, controller.signal);
       if (controller.signal.aborted) return;
+      pending.current = null;
       created.current = result.id;
       setReply({ kind: "receipt", commandId: draft.commandId });
     } catch (error) {
@@ -197,6 +193,7 @@ function DraftForm({
         error.status >= 400 &&
         error.status < 500
       ) {
+        pending.current = null;
         setRefused(true);
         setConfirm(false);
       }
