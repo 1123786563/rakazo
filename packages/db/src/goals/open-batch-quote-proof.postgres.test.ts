@@ -193,9 +193,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       });
     }
 
-    async function saveFirst(held: Held, options?: { rollback?: Error; digest?: string }) {
-      const stepKey = JSON.stringify(["synthetic-source", "1", "1"]);
-      const content = JSON.stringify([held.goalId, stepKey, "100"]);
+    async function saveQuote(
+      held: Held,
+      options?: { rollback?: Error; digest?: string; checkpointVersion?: bigint },
+    ) {
+      const stepKey = JSON.stringify(["synthetic-source", "1", String(held.seq)]);
+      const content = JSON.stringify([held.goalId, stepKey, String(held.seq * 100n)]);
       const draftDigest = options?.digest ?? createHash("sha256").update(content).digest("hex");
       const ring = contentEncryptionOf(writer.prisma)?.ring;
       if (!ring) throw new Error("Expected a draft encryption ring");
@@ -205,7 +208,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
           const saved = await persistPrivateGoalDraftIn(
             tx,
             { ...held, holder: held.workerId },
-            0n,
+            options?.checkpointVersion ?? 0n,
             { stepKey, content, draftDigest },
             keys,
           );
@@ -219,7 +222,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       const held = await open(await fixture());
       expect(await read(held, { seq: 2n })).toEqual({ kind: "wait" });
       expect(await read(held)).toMatchObject({ kind: "quote", quoteMicros: "100", previous: null });
-      const { receipt, version } = await saveFirst(held);
+      const { receipt, version } = await saveQuote(held);
       const db = asSystem(writer.prisma);
       const recovered = await db.$transaction(async (tx) => {
         await tx.goalInboxQuoteSnapshot.update({
@@ -258,12 +261,36 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       expect(
         await asSystem(observer.prisma).goalCheckpoint.count({ where: { goalId: held.goalId } }),
       ).toBe(1);
+
+      const secondClaim = { ...recovered, seq: 2n };
+      const second = await saveQuote(secondClaim, { checkpointVersion: version });
+      expect(second.version).toBe(version + 1n);
+      const secondReceipt = { ...second.receipt, seq: 2n, version: second.version };
+      expect(await read(secondClaim)).toMatchObject({ kind: "committed", receipt: secondReceipt });
+      const thirdClaim = { ...recovered, seq: 3n };
+      expect(await read(thirdClaim)).toMatchObject({
+        kind: "quote",
+        quoteMicros: "300",
+        previous: secondReceipt,
+        checkpointVersion: second.version,
+      });
+
+      const third = await saveQuote(thirdClaim, { checkpointVersion: second.version });
+      expect(third.version).toBe(second.version + 1n);
+      expect(await read(thirdClaim)).toMatchObject({
+        kind: "committed",
+        receipt: { ...third.receipt, seq: 3n, version: third.version },
+      });
+      expect(await read(recovered)).toEqual({ kind: "committed", receipt: saved, previous: null });
+      expect(
+        await asSystem(observer.prisma).goalCheckpoint.count({ where: { goalId: held.goalId } }),
+      ).toBe(3);
     });
 
     it("does not reuse a draft or unblock the next step after a rolled back checkpoint", async () => {
       const held = await open(await fixture());
       const rollback = new Error("rollback the quote draft");
-      await expect(saveFirst(held, { rollback })).rejects.toBe(rollback);
+      await expect(saveQuote(held, { rollback })).rejects.toBe(rollback);
       expect(await read(held)).toMatchObject({ kind: "quote", checkpointVersion: 0n });
       expect(await read(held, { seq: 2n })).toEqual({ kind: "wait" });
       const db = asSystem(observer.prisma);
@@ -285,7 +312,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       ]) {
         expect(await read(held, override)).toEqual({ kind: "wait" });
       }
-      await saveFirst(held, { digest: "0".repeat(64) });
+      await saveQuote(held, { digest: "0".repeat(64) });
       const db = asSystem(writer.prisma);
       expect(await read(held)).toEqual({ kind: "wait" });
       expect(await read(held, { seq: 2n })).toEqual({ kind: "wait" });

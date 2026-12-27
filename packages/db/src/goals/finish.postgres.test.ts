@@ -802,11 +802,23 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
 
     it("rolls back the goal result and run update when the attempt is absent", async () => {
       const staged = await stageThread("t6-missing-attempt");
-      await expectThreadRefusal(
-        staged,
-        { ...inputFor(staged), attemptId: randomUUID(), goalReceipt: resultReceipt },
-        Error,
-      );
+      const before = await runState(staged.batch.runId);
+      const input = { ...inputFor(staged), goalReceipt: resultReceipt };
+      const fanout = {
+        describe: vi.fn(),
+        subscribe: vi.fn(),
+        close: vi.fn(),
+        publish: vi.fn(async () => {}),
+      };
+
+      const missing = { ...input, attemptId: randomUUID() };
+      await expect(finishThread(missing, fanout)).rejects.toBeInstanceOf(Error);
+      await expectThreadUntouched(staged, missing, before);
+      expect(fanout.publish).not.toHaveBeenCalled();
+      expect(await finishThread(input, fanout)).not.toBe(false);
+      expect(fanout.publish).toHaveBeenCalledTimes(2);
+      await expectTerminal(input, "completed");
+      await expectPublished(staged);
     });
 
     it("returns false on replay and keeps one result and one completion event", async () => {

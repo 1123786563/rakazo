@@ -34,6 +34,16 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal trial bootstrap
       await setup.space.create({ data: { id: spaceId, organizationId, name: "Quotes" } });
       await setup.spaceMember.create({ data: { id: randomUUID(), spaceId, ...member } });
     }
+    await setup.spaceMember.create({
+      data: {
+        id: randomUUID(),
+        organizationId,
+        userId: first.userId,
+        role: "owner",
+        createdAt,
+        spaceId: otherSpace,
+      },
+    });
   });
 
   afterAll(async () => {
@@ -56,8 +66,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal trial bootstrap
     consumers: { api: [current], worker: [current] },
   };
 
-  function client(goalTrial?: RouterDeps["goalTrial"], who: typeof first | null = first) {
-    const router = createRouter({
+  function trialRouter(goalTrial?: RouterDeps["goalTrial"]) {
+    return createRouter({
       prisma: db.prisma,
       goalTrial,
       env: {
@@ -70,7 +80,10 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal trial bootstrap
       jobs: {},
       dataDir: "/tmp/rakazo-goal-test",
     } as unknown as RouterDeps);
-    return createRouterClient(router, { context: { actor: who } });
+  }
+
+  function client(goalTrial?: RouterDeps["goalTrial"], who: typeof first | null = first) {
+    return createRouterClient(trialRouter(goalTrial), { context: { actor: who } });
   }
 
   it("advertises the trial only in the authenticated Space", async () => {
@@ -87,6 +100,18 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal trial bootstrap
     await expect(client(trial, null).bootstrap({ inbox: true })).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
+  });
+
+  it("recomputes the trial flag when the same member switches Spaces", async () => {
+    const router = trialRouter(trial);
+    for (const spaceId of [trialSpace, otherSpace, trialSpace]) {
+      const actor = { ...first, spaceId };
+      const member = createRouterClient(router, { context: { actor } });
+      expect(await member.bootstrap({})).toMatchObject({
+        goalsEnabled: spaceId === trialSpace,
+        me: { userId: first.userId, spaceId },
+      });
+    }
   });
 
   it("closes for missing configuration and an incompatible process", async () => {

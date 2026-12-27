@@ -172,6 +172,27 @@ describePostgres("delivery recovery with an independent receiver", () => {
     });
   });
 
+  it("keeps a lost receipt unresolved if lookup fails and only queries after recovery", async () => {
+    await withReceiver(async ({ acceptAndDisconnect, clock, effects, recovery, requests }) => {
+      await acceptAndDisconnect();
+      clock.now = expiry - 1;
+      const recover = (channel: DeliveryRecovery) =>
+        reconcileDelivery(capabilities(true, expiry), identity.key, () => clock.now, channel);
+      await expect(
+        recover({
+          ...recovery,
+          lookup: async () => {
+            throw new Error("destination lookup timed out");
+          },
+        }),
+      ).resolves.toEqual(uncertain);
+      expect(requests).toEqual(["POST d1/synthetic-u1/7/2"]);
+      await expect(recover(recovery)).resolves.toEqual({ kind: "receipt", receipt: original });
+      expect(requests).toEqual(["POST d1/synthetic-u1/7/2", "GET d1/synthetic-u1/7/2"]);
+      expect(await effects()).toEqual([original]);
+    });
+  });
+
   it("replays only the original key while the receiver's deduplication window holds", async () => {
     await withReceiver(async ({ acceptAndDisconnect, clock, effects, recovery, requests }) => {
       await acceptAndDisconnect();

@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { appendEventInTransaction } from "../threads/events.js";
+import { bindGoalAnswerEntries } from "./answer.js";
 import { readGoal } from "./read.js";
 
 const url = process.env.DATABASE_URL;
@@ -419,5 +422,44 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     const rollback = new Error("roll back staged approval");
     await expect(seedApproval(undefined, rollback)).rejects.toBe(rollback);
     expect(await counts()).toEqual(before);
+  });
+
+  it("accepts the projected grant epoch when submitting a denial", async () => {
+    const card = await seedApproval();
+    const current = await read(card.goalId);
+    if (current.unchanged || !current.snapshot.pendingApproval)
+      throw new Error("Expected a pending approval");
+    const { actionId, runId, messageId, approvalVersion, previewDigest } =
+      current.snapshot.pendingApproval;
+    expect(approvalVersion).toBe(grantEpoch.toString());
+    expect(approvalVersion).not.toBe(version.toString());
+
+    const { commitGoalAnswerRunInput } = bindGoalAnswerEntries(appendEventInTransaction);
+    const result = await runAsTenant(session, () =>
+      reader.prisma.$transaction((tx) =>
+        commitGoalAnswerRunInput(
+          tx,
+          {
+            ...session,
+            goalJobKey,
+            jobs: { enqueueIn: async () => {}, cancelIn: async () => {} },
+          },
+          {
+            goalId: card.goalId,
+            actionId,
+            runId,
+            messageId,
+            approvalVersion,
+            previewDigest,
+            commandId: randomUUID(),
+            decision: "deny",
+          },
+        ),
+      ),
+    );
+    expect(result.receipt.decision).toBe("deny");
+    const after = await read(card.goalId);
+    if (after.unchanged) throw new Error("Expected the updated goal");
+    expect(after.snapshot.pendingApproval).toBeUndefined();
   });
 });

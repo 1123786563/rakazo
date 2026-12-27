@@ -159,7 +159,12 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
 
   function activation({ failBackup = false } = {}) {
     const backupError = new Error("First backup failed after enqueue");
-    const now = () => new Date("2026-01-15T08:59:00.000Z");
+    let clock = firstAt.getTime() - 60_000;
+    const now = () => {
+      const instant = new Date(clock);
+      clock += 1_000;
+      return instant;
+    };
     const registered = vi.fn<(wake: FollowUpWake) => void>();
     const wakes = { register: registered };
     const enqueueIn = vi.fn<GraphileJobPublisher["enqueueIn"]>(async (tx, input) => {

@@ -222,6 +222,31 @@ describe.skipIf(!url)("paired phone invocations", () => {
     await expire(recorded.id);
   });
 
+  it("reads the current phone grant and does not retain a grant identity for queued work", async () => {
+    const original = await phone();
+    const replacement = await phone();
+    const { effectId, answer } = await invoke(original.id);
+    const recorded = await invocation(effectId);
+    await setPhoneGrant(db.prisma, original, APP_USAGE_TODAY, false);
+    expect(await claimDeviceWork(db.prisma, replacement)).toEqual([]);
+    expect(await claimDeviceWork(db.prisma, original)).toEqual([]);
+    expect(
+      await system.deviceInvocation.findUniqueOrThrow({ where: { id: recorded.id } }),
+    ).toMatchObject({ phase: "queued" });
+    expect(
+      await system.deviceGrant.findUnique({
+        where: { deviceId_action: { deviceId: original.id, action: APP_USAGE_TODAY } },
+      }),
+    ).toBeNull();
+
+    await setPhoneGrant(db.prisma, original, APP_USAGE_TODAY, true);
+    expect(await claimDeviceWork(db.prisma, original)).toEqual([
+      expect.objectContaining({ invocationId: recorded.id }),
+    ]);
+    expect(await submitDeviceResult(deps, original, recorded.id, USAGE)).toBe(true);
+    expect(await answer).toEqual(USAGE);
+  });
+
   it("refuses an answer that arrives after the deadline", async () => {
     const mine = await phone();
     const { effectId } = await invoke(mine.id);

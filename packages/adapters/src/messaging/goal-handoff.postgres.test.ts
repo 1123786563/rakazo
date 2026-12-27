@@ -181,9 +181,11 @@ describePostgres("goal delivery handoff", () => {
   });
 
   it.each([
-    { paused: true, permanent: false, status: "retry", sends: 1 },
-    { paused: false, permanent: true, status: "failed", sends: 0 },
-  ])("settles a late goal DM lookup as $status", async ({ paused, permanent, status, sends }) => {
+    { failure: "ordinary error", paused: false, permanent: false, status: "retry", sends: 1 },
+    { failure: "pause", paused: true, permanent: false, status: "retry", sends: 1 },
+    { failure: "permanent error", paused: false, permanent: true, status: "failed", sends: 0 },
+  ])("settles a late goal DM lookup with $failure as $status", async (testCase) => {
+    const { failure, paused, permanent, status, sends } = testCase;
     const { intent, key, openDirectThread, queue, sendToThread } = fixture();
     const spaceId = randomUUID();
     const { id: identityId } = await system.$transaction(async (tx) => {
@@ -197,21 +199,26 @@ describePostgres("goal delivery handoff", () => {
     });
 
     const lookup = deferred<string>();
-    openDirectThread.mockImplementationOnce(() => lookup.promise);
+    const started = deferred();
+    openDirectThread.mockImplementationOnce(() => {
+      started.resolve();
+      return lookup.promise;
+    });
     openDirectThread.mockResolvedValue(intent.threadId);
     const id = await system.$transaction((tx) =>
       queue.handoffIn(tx, key, { kind: "dm", identityId, body: intent.body }),
     );
 
     const realSetTimeout = globalThis.setTimeout;
-    const timer = vi
-      .spyOn(globalThis, "setTimeout")
-      .mockImplementation(((...[fn, ms, ...args]: Parameters<typeof setTimeout>) =>
-        realSetTimeout(
-          fn,
-          ms !== undefined && ms > 105_000 && ms <= 110_000 ? 25 : ms,
-          ...args,
-        )) as typeof setTimeout);
+    const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      ...[fn, ms, ...args]: Parameters<typeof setTimeout>
+    ) => {
+      if (ms !== undefined && ms > 105_000 && ms <= 110_000) {
+        // The destination lookup has to be pending when the send deadline expires.
+        return realSetTimeout(() => void started.promise.then(() => fn(...args)), 0);
+      }
+      return realSetTimeout(fn, ms, ...args);
+    }) as typeof setTimeout);
     try {
       await queue.sendJob(id);
     } finally {
@@ -220,11 +227,13 @@ describePostgres("goal delivery handoff", () => {
     expect(openDirectThread).toHaveBeenCalledTimes(1);
     expect(sendToThread).toHaveBeenCalledTimes(0);
     lookup.reject(
-      new MessagingSendError("destination lookup rejected", {
-        permanent,
-        retryAfterMs: null,
-        paused,
-      }),
+      failure === "ordinary error"
+        ? new Error("destination lookup rejected")
+        : new MessagingSendError("destination lookup rejected", {
+            permanent,
+            retryAfterMs: null,
+            paused,
+          }),
     );
     await vi.waitFor(async () => {
       expect(await system.messagingOutbound.findUnique({ where: { id } })).toMatchObject({
@@ -233,7 +242,9 @@ describePostgres("goal delivery handoff", () => {
       });
     });
 
+    expect(sendToThread).not.toHaveBeenCalled();
     await queue.sendJob(id);
+    expect(openDirectThread).toHaveBeenCalledTimes(1 + sends);
     expect(sendToThread).toHaveBeenCalledTimes(sends);
   });
 
