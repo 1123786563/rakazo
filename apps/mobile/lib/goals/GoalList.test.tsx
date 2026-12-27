@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { GoalView, GoalWait } from "@rakazo/contracts";
+import type { GoalView, GoalWait, RpcOutput } from "@rakazo/contracts";
 import { deferred } from "@rakazo/core/test-async";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
@@ -823,7 +823,7 @@ it("checks two recipients independently and ignores a late response after an acc
       { ...uncertain, actionId: "private-b", recipientNumber: 4 },
     ],
   };
-  const pendingReply = deferred<{ delivery: string }>();
+  const pendingReply = deferred<RpcOutput<"goals/review">>();
   activity.alert.mockClear();
   activity.rpc
     .mockReset()
@@ -857,7 +857,14 @@ it("checks two recipients independently and ignores a late response after an acc
   expect(rows()).toContain(first);
   expect(document.body.querySelectorAll("button")[rows().indexOf(first)]?.disabled).toBe(true);
   act(() => session.switchTo(8));
-  await act(async () => pendingReply.resolve({ delivery: "confirmed" }));
+  await act(async () =>
+    pendingReply.resolve({
+      actionId: "private-a",
+      resolution: "query",
+      revision: pending.revision,
+      delivery: "confirmed",
+    }),
+  );
   expect(activity.alert).toHaveBeenCalledTimes(1);
   expect(activity.rpc).toHaveBeenCalledTimes(4);
 });

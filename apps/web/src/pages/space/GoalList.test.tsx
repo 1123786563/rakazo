@@ -1031,7 +1031,6 @@ it.each(["revocation", "account change"])(
     expect(create.mock.calls[1]![0]).toEqual(first);
     const { signal } = create.mock.calls[1]![1];
     expect(signal.aborted).toBe(false);
-    const listReads = transport.goals.list.mock.calls.length;
     if (boundary === "revocation") {
       transport.goals.draftPermit.mockResolvedValue(null);
       await act(async () => {
@@ -1040,11 +1039,19 @@ it.each(["revocation", "account change"])(
     } else {
       transport.bootstrap.mockResolvedValue({
         me: { userId: "b", spaceId: "s" },
-        goalsEnabled: false,
+        goalsEnabled: true,
+        bots: [{ id: "b1", threadId: "t1", conversationMode: "private", name: "Planner" }],
+      });
+      transport.goals.list.mockResolvedValue({
+        items: [goal(IDS[0], "Second account", "review")],
+        nextCursor: null,
+        canCreateDraft: true,
       });
       await render(activity(client, "b", "s"));
+      await settled(() => expect(rowTexts().join(" ")).toContain("Second account"));
     }
     await settled(() => expect(signal.aborted).toBe(true));
+    const listReads = transport.goals.list.mock.calls.length;
     await act(async () => pending.resolve({ id: "late" }));
     expect(create).toHaveBeenCalledTimes(2);
     expect(transport.goals.list).toHaveBeenCalledTimes(listReads);
