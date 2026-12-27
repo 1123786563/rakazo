@@ -1,8 +1,12 @@
+import type { JobPublisher } from "@rakazo/adapter-kit";
+import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalCommand } from "@rakazo/contracts";
 import { toGoalCommand } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { createGoalDb, GoalSession } from "@rakazo/db";
+import type { createGoalDb, GoalSession, PrismaClient } from "@rakazo/db";
 import { ZodError } from "zod";
+import { trialControlPort } from "./create.js";
+import type { GoalTrial } from "./trial-access.js";
 
 type Caller = GoalSession | null | undefined;
 type ControlPorts = Pick<ReturnType<typeof createGoalDb>["goals"], "command" | "revise">;
@@ -60,4 +64,17 @@ export function createGoalControls(
       return { revision: String(result.revision), changedSources: result.changedSources };
     },
   };
+}
+
+/** Assemble the control handlers for a host that owns the goal wake runtime. */
+export function createScheduledGoalControls(
+  prisma: PrismaClient,
+  jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancelIn">,
+  refreshNearestWake?: () => Promise<void>,
+  trial?: GoalTrial,
+) {
+  return createGoalControls(
+    trialControlPort(prisma, jobs, trial?.activation, refreshNearestWake),
+    trial?.replay ? createResumeReplay(prisma, jobs, trial.replay) : undefined,
+  );
 }

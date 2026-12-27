@@ -667,6 +667,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const routerDeps: RouterDeps = {
     goalTrial: goals.router(runRuntime.registerGoalWake),
     goalAttempts: runRuntime.goal,
+    refreshGoalWake: runRuntime.refreshNearestWake,
     realtime,
     phoneCalls: phoneCalls.service,
     organizationLoginBrowser: await organizationLoginBrowser(env.encryptionKey),

@@ -1,4 +1,3 @@
-import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalSession } from "@rakazo/db";
@@ -16,8 +15,8 @@ import { reviewDeliveryIn } from "@rakazo/db/goal-delivery-review";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
 import { answerGoal } from "../goals/answer.js";
-import { createGoalControls } from "../goals/control.js";
-import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
+import { createScheduledGoalControls } from "../goals/control.js";
+import { createGoalHandler, trialCreatePort } from "../goals/create.js";
 import { previewGoalResult } from "../goals/preview.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
 import { goalTrialAllowsSpace } from "../goals/trial-access.js";
@@ -91,15 +90,14 @@ function historyCursor(goalId: string, token: string | undefined) {
 }
 
 export function goalsRoutes({ authed, deps }: RouterContext) {
-  const goals = trialControlPort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const drafts = createGoalDb(deps.prisma, undefined, "draft-permit").goals;
   const reads = createGoalReads(goalReadPorts(deps.prisma));
-  const controls = createGoalControls(
-    goals,
-    deps.goalTrial?.replay
-      ? createResumeReplay(deps.prisma, deps.jobs, deps.goalTrial.replay)
-      : undefined,
+  const controls = createScheduledGoalControls(
+    deps.prisma,
+    deps.jobs,
+    deps.refreshGoalWake,
+    deps.goalTrial,
   );
   const allowed = (spaceId: string) => goalTrialAllowsSpace(deps.goalTrial, spaceId);
   const canDraft = (spaceId: string) => allowed(spaceId) && !deps.goalTrial?.activation;

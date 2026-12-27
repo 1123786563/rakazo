@@ -1,5 +1,5 @@
 import type { FollowUpWake } from "@rakazo/adapters";
-import { createGoalActivation } from "@rakazo/adapters";
+import { createGoalActivation, createGoalReschedule } from "@rakazo/adapters";
 import type { CreateGoalIntent, GoalCapability } from "@rakazo/contracts";
 import { normalizeCreateGoal } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
@@ -210,15 +210,27 @@ export function trialControlPort(
   prisma: PrismaClient,
   jobs: Parameters<typeof createGoalActivation>[0],
   activation: TrialActivation | undefined,
+  refresh: () => Promise<void> = async () => {},
 ) {
-  if (!activation) return createGoalDb(prisma).goals;
-  const timers = createGoalActivation(jobs, activation);
+  const timers = activation && createGoalActivation(jobs, activation);
+  const schedule = createGoalReschedule(jobs, refresh);
   return createGoalDb(prisma, {
-    afterControlIn: timers.afterControlIn,
+    async afterControlIn(tx, change, activeTimers) {
+      // A trial activation owns its original appointment, including its pause/resume proof.
+      const [activated] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT g.id FROM goals g JOIN goal_journal j
+          ON j."goalId" = g.id AND j."commandKey" = 'activate:' || g."creationKey"
+        WHERE g.id = ${change.goalId}`;
+      if (activated) return timers?.afterControlIn(tx, change);
+      await schedule.rescheduleIn(tx, change, activeTimers);
+      return undefined;
+    },
     async refreshAfterCommit(_change, registration) {
-      if (!registration) return;
-      const { scope, wake } = registration;
-      await runAsTenant(scope, () => registerWake(prisma, timers, scope, wake));
+      if (registration && timers) {
+        const { scope, wake } = registration;
+        await runAsTenant(scope, () => registerWake(prisma, timers, scope, wake));
+      }
+      await schedule.refreshAfterCommit();
     },
   }).goals;
 }
