@@ -840,14 +840,10 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
       if (Date.now() >= deadline) throw new Error("Graphile did not recover every checkpoint");
       await delay(250);
     }
-    const [clock] = (await worker.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now"))
-      .rows;
+    const clock = await databaseTime(inspect);
     const observeThrough = control.runAt.getTime() + 3000;
-    if (clock!.now.getTime() < observeThrough)
-      await delay(observeThrough - clock!.now.getTime() + 20);
-    const [{ now: checkedAt }] = (
-      await worker.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now")
-    ).rows;
+    if (clock.getTime() < observeThrough) await delay(observeThrough - clock.getTime() + 20);
+    const checkedAt = await databaseTime(inspect);
     controlCheckedAt = checkedAt;
     expect(checkedAt.getTime()).toBeGreaterThanOrEqual(observeThrough);
     expect(
