@@ -600,3 +600,9 @@ export async function validateApprovalIn(
     decidedAt: new Date(judged.getTime()),
   });
 }
+
+export {
+  matchesOwnerDeliveryGrant,
+  type OwnerDeliveryApprovalScope,
+  ownerDeliveryHoldsIn,
+} from "./approvals/owner-card.js";

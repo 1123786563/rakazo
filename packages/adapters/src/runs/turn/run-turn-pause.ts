@@ -6,10 +6,13 @@ import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
   expireComputerExecutionLeases,
+  MEASURED_COST_SOURCE,
   notifyRealtime,
   publishSpaceChange,
   storedMessageBlocks,
 } from "@rakazo/db";
+import type { OwnerDeliveryApprovalScope } from "@rakazo/db/approved-goal-binding";
+import { ownerDeliveryHoldsIn } from "@rakazo/db/approved-goal-binding";
 import { MAX_APPROVAL_DETAIL_LENGTH, truncate } from "../../approvals/approval-ask.js";
 import type { FrozenApprovalRequest } from "../../approvals/goal-preview.js";
 import { buildApprovalPreview } from "../../approvals/goal-preview.js";
@@ -99,11 +102,10 @@ export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">
   });
 }
 
-interface TrustedGoalDecision {
+type TrustedGoalDecision = {
   attachmentEvidence?: { inputRef: string; runId: string; attemptId: string; fence: number };
   actionId: string;
   producerCallId: string;
-  kind: "post_to_group";
   grantEpoch: bigint;
   connectionVersion: bigint;
   request: FrozenApprovalRequest & {
@@ -119,7 +121,10 @@ interface TrustedGoalDecision {
     inputs: string[];
     connectionBindings: Array<{ sourceId: string; bindingRef: string }>;
   };
-}
+} & (
+  | { kind: "post_to_group" }
+  | { kind: "send"; owner: OwnerDeliveryApprovalScope; request: { artifactName: string } }
+);
 
 /** Only a server-side goal tool gate with a frozen, authorized proposal may call this. */
 export async function pauseGoalForDecision(
@@ -129,7 +134,11 @@ export async function pauseGoalForDecision(
   claim: WaitClaim,
   decision: TrustedGoalDecision,
 ): Promise<{ messageId: string; outcome: "waiting_input" }> {
-  const { request, preview, previewDigest } = buildApprovalPreview(decision.request);
+  const { request, preview: original, previewDigest } = buildApprovalPreview(decision.request);
+  const preview =
+    decision.kind === "send"
+      ? { ...original, artifact: { name: decision.request.artifactName, version: 1 } }
+      : original;
   const { actionId, producerCallId, kind, grantEpoch, connectionVersion } = decision;
   const { inputs, connectionBindings } = decision.request;
   const evidence = decision.attachmentEvidence && { ...decision.attachmentEvidence };
@@ -137,7 +146,8 @@ export async function pauseGoalForDecision(
   const bindingCount = new Set(connectionBindings.map(({ sourceId }) => sourceId)).size;
   if (
     !producerCallId.trim() ||
-    kind !== "post_to_group" ||
+    (kind !== "post_to_group" && kind !== "send") ||
+    (kind === "send" && !!evidence) ||
     decision.request.recipient !== preview.destination.id ||
     decision.request.attachment !== decision.request.artifact ||
     String(decision.request.quoteMicros) !== preview.amount.micros ||
@@ -167,8 +177,61 @@ export async function pauseGoalForDecision(
       connectionVersion,
       expiresAt: new Date(preview.expiresAt),
       async stageIn(tx, run) {
-        const { artifactId, artifactFamilyId, artifactVersion, contentDigest } = decision.request;
-        const [group] = await tx.$queryRaw<Array<{ id: string; name: string }>>`
+        if (decision.kind === "send") {
+          const { owner } = decision;
+          const current = await tx.goal.findUniqueOrThrow({
+            where: { id: claim.goalId },
+            select: { membershipId: true, resultVersion: true },
+          });
+          if (
+            !run.userId ||
+            !current.membershipId ||
+            !(await ownerDeliveryHoldsIn(
+              tx,
+              owner,
+              { spaceId: run.spaceId, userId: run.userId },
+              {
+                goalId: claim.goalId,
+                memberId: current.membershipId,
+                botId: run.botId,
+                threadId: run.threadId,
+              },
+              {
+                grantEpoch,
+                runId: claim.runId,
+                expiresAt: new Date(preview.expiresAt),
+                resultVersion: current.resultVersion,
+              },
+              request,
+              "answer",
+            ))
+          )
+            throw new WaitStaleError();
+          const usage = await tx.usageRecord.findFirst({
+            where: {
+              spaceId: run.spaceId,
+              userId: run.userId,
+              runId: claim.runId,
+              callId: producerCallId,
+            },
+            select: { costSource: true },
+          });
+          const reservation = await tx.goalReservation.findUnique({
+            where: { callId: producerCallId },
+            select: { goalId: true, state: true },
+          });
+          if (
+            !usage ||
+            reservation?.goalId !== claim.goalId ||
+            !(
+              (reservation.state === "unknown" && usage.costSource === null) ||
+              (reservation.state === "settled" && usage.costSource === MEASURED_COST_SOURCE)
+            )
+          )
+            throw new WaitStaleError();
+        } else {
+          const { artifactId, artifactFamilyId, artifactVersion, contentDigest } = decision.request;
+          const [group] = await tx.$queryRaw<Array<{ id: string; name: string }>>`
           SELECT g.id, g.name FROM chat_groups g
           JOIN chat_group_members m ON m."groupId" = g.id AND m."botId" = ${run.botId}
           JOIN threads t ON t."groupId" = g.id
@@ -177,15 +240,15 @@ export async function pauseGoalForDecision(
             AND g."archivedAt" IS NULL AND t.id <> ${run.threadId}
           FOR SHARE OF g, m, t, b
         `;
-        const [artifact] = await tx.$queryRaw<
-          Array<{
-            name: string;
-            version: number;
-            runId: string | null;
-            botId: string | null;
-            userId: string;
-          }>
-        >`
+          const [artifact] = await tx.$queryRaw<
+            Array<{
+              name: string;
+              version: number;
+              runId: string | null;
+              botId: string | null;
+              userId: string;
+            }>
+          >`
           SELECT name, version, "runId", "botId", "userId" FROM artifacts
           WHERE id = ${artifactId} AND "spaceId" = ${run.spaceId}
             AND COALESCE("rootArtifactId", id) = ${artifactFamilyId}
@@ -195,18 +258,18 @@ export async function pauseGoalForDecision(
               ("groupId" IS NULL AND "userId" = ${run.userId}))
           FOR SHARE
         `;
-        if (
-          !group ||
-          group.name !== preview.destination.label ||
-          !artifact ||
-          (evidence &&
-            (artifact.runId !== claim.runId ||
-              artifact.botId !== run.botId ||
-              artifact.userId !== run.userId)) ||
-          `${artifact.name}@${artifact.version}` !== decision.request.artifact
-        )
-          throw new WaitStaleError();
-
+          if (
+            !group ||
+            group.name !== preview.destination.label ||
+            !artifact ||
+            (evidence &&
+              (artifact.runId !== claim.runId ||
+                artifact.botId !== run.botId ||
+                artifact.userId !== run.userId)) ||
+            `${artifact.name}@${artifact.version}` !== decision.request.artifact
+          )
+            throw new WaitStaleError();
+        }
         const sources = await tx.$queryRaw<
           Array<{ sourceId: string; bindingRef: string; epoch: bigint; connected: boolean }>
         >`
@@ -249,6 +312,7 @@ export async function pauseGoalForDecision(
         });
         if (
           events.length !== inputs.length ||
+          (kind === "send" && events[0]?.payloadHash !== decision.request.contentDigest) ||
           (evidence &&
             !events.some(
               ({ inputRef, payloadHash }) =>

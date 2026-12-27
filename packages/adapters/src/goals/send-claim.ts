@@ -2,16 +2,20 @@ import type { JobPublisher } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { deliveryKey } from "@rakazo/core";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
-import type { Prisma } from "@rakazo/db";
 import {
   currentDbContext,
   deliveryWorkId,
   IsolationError,
   matchesDeliveryResult,
+  Prisma,
   publishGoalChangeIn,
   spaceTakesWork,
 } from "@rakazo/db";
-import { approvedDeliveryBindingsHoldIn } from "@rakazo/db/approved-goal-binding";
+import type { OwnerDeliveryApprovalScope } from "@rakazo/db/approved-goal-binding";
+import {
+  approvedDeliveryBindingsHoldIn,
+  matchesOwnerDeliveryGrant,
+} from "@rakazo/db/approved-goal-binding";
 import type { prepareDeliveryDestinationKeys } from "@rakazo/db/goal-delivery-attempt-binding";
 import {
   matchesDeliveryDestinationIn,
@@ -480,6 +484,7 @@ export async function readBoundDeliveryFileIn(
   binding: Binding,
   claimedAt: Date,
   identity: Destination,
+  ownerDelivery: OwnerDeliveryApprovalScope | undefined,
   threadId?: string,
 ) {
   if (!(await spaceTakesWork(tx, keys.spaceId))) return;
@@ -509,6 +514,29 @@ export async function readBoundDeliveryFileIn(
     delivery.deliveryKey
   )
     return;
+  const ownerApproval = "approvalKind" in request;
+  if (ownerApproval) {
+    if (!effect || !goal.botId || !goal.threadId || request.approvalKind !== "owner-delivery")
+      return;
+    // A different worker can pick up the durable job. Keep it pending unless this
+    // process has the same permission that produced the approved result.
+    if (
+      !ownerDelivery ||
+      !matchesOwnerDeliveryGrant(
+        ownerDelivery,
+        { spaceId: goal.spaceId, userId: goal.ownerId },
+        {
+          goalId: delivery.goalId,
+          memberId: goal.membershipId,
+          botId: goal.botId,
+          threadId: goal.threadId,
+        },
+        { runId: effect.runId, grantEpoch: action.grantEpoch, expiresAt: action.expiresAt },
+        request,
+      )
+    )
+      return "held" as const;
+  }
   const [file] = await tx.$queryRaw<
     Array<{
       storageKey: string;
@@ -539,9 +567,19 @@ export async function readBoundDeliveryFileIn(
       AND (${threadId ?? null}::text IS NULL OR i."dmThreadId" IS NULL OR i."dmThreadId"=${threadId ?? null}::text)
     WHERE c."goalId"=${delivery.goalId} AND c.generation=${delivery.generation}
       AND c."batchId"=${action.batchId} AND c."schemaVersion"=1 AND c."stepKey"=${`result@${version}`}
-    FOR SHARE OF c,b,r,f,u,bot,o
+    ${ownerApproval ? Prisma.sql`AND f."rootArtifactId" IS NULL AND f.version=1` : Prisma.empty}
+    ${ownerApproval ? Prisma.sql`FOR SHARE OF c,b,r,u,bot,o FOR UPDATE OF f` : Prisma.sql`FOR SHARE OF c,b,r,f,u,bot,o`}
   `;
-  if (file && validBinding(current, await databaseNow(tx))) return file;
+  if (!file) return;
+  if (ownerApproval) {
+    // A version insert takes a foreign-key lock on the root. Read again after
+    // locking the root so a publisher that committed while we waited is visible.
+    const [successor] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM artifacts WHERE "rootArtifactId"=${delivery.bodyRef} LIMIT 1
+    `;
+    if (successor) return;
+  }
+  if (validBinding(current, await databaseNow(tx))) return file;
 }
 
 /** B22 claim and pre-send ownership use the caller's system transaction. */

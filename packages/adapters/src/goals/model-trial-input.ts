@@ -7,6 +7,7 @@ import {
   runAsSystemInTransaction,
   runAsTenant,
 } from "@rakazo/db";
+import type { OwnerDeliveryApprovalScope } from "@rakazo/db/approved-goal-binding";
 import { readPrivateGoalDraft } from "@rakazo/db/goal-private-draft";
 import {
   prepareQuoteSnapshotKeys,
@@ -47,6 +48,8 @@ export type GoalModelTrial = {
 type GoalOfflineMetering = ReadonlyMap<string, Metering>;
 
 export type GoalOfflineHost = {
+  /** A single server-selected private result. This can ask, never approve. */
+  readonly ownerDelivery?: OwnerDeliveryApprovalScope;
   /** The server may authorize a single fence before startAttempt assigns its database id. */
   readonly nextClaim?: Omit<GoalModelTrial, "scope"> & { scope: Omit<TrialScope, "attemptId"> };
   /** Explicit server authorization for the original receipt of a held attempt. */

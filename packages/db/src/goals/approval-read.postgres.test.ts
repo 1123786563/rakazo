@@ -111,16 +111,20 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     | "nested"
     | "family"
     | "source"
-    | "ordinary";
+    | "ordinary"
+    | "legacy-owner"
+    | "owner";
   async function seedApproval({
     fault,
     rollback,
     post,
+    approvalKind,
     policyRef = "policy",
   }: {
     fault?: "digest" | "message" | "expired";
     rollback?: Error;
     post?: Post;
+    approvalKind?: string | null;
     policyRef?: string;
   } = {}) {
     const goalId = randomUUID();
@@ -192,8 +196,9 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
           enabled: true,
         },
       });
-      const name = post ? "brief@team.txt" : "brief";
-      const secondVersion = post && post !== "revision";
+      const ownerDelivery = post === "owner" || post === "legacy-owner";
+      const name = ownerDelivery ? "private@brief.txt" : post ? "brief@team.txt" : "brief";
+      const secondVersion = post && post !== "revision" && !ownerDelivery;
       const attachment = `${name}@${secondVersion ? 2 : 1}`;
       const hash = createHash("sha256").update("brief").digest("hex");
       const inputRef =
@@ -223,7 +228,7 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         spaceId,
         userId,
         ...(post === "upload" ? {} : { botId, runId: run.id }),
-        groupId: group.id,
+        ...(ownerDelivery ? { memberUserId: userId } : { groupId: group.id }),
         name,
         mimeType: "text/plain",
         size: 5,
@@ -236,15 +241,27 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         : root;
 
       // Match the committed ask, effect, checkpoint and action written by the C24 staged wait.
-      const destination = { id: group.id, label: group.name };
+      const identity = ownerDelivery
+        ? await tx.messagingIdentity.upsert({
+            where: { botId_userId: { botId, userId } },
+            create: { spaceId, userId, botId, provider: "offline", address: "offline-owner" },
+            update: {},
+            select: { id: true, provider: true, address: true, installationId: true },
+          })
+        : undefined;
+      const destination = identity
+        ? { ...identity, label: identity.address }
+        : { id: group.id, label: group.name };
+      const artifactRevision = identity ? `${artifact.id}@1` : attachment;
       const deadline = `${expiresAt.toISOString().slice(0, 19)}Z`;
-      const inputs = post === "extra" ? [inputRef, attachment] : [inputRef];
+      const inputs =
+        post === "extra" ? [inputRef, attachment] : [identity ? artifactRevision : inputRef];
       const amountMicros = post ? "0" : "10";
-      const body = "Synthetic update";
+      const body = identity ? name : "Synthetic update";
       const connectionBindings = [{ sourceId, bindingRef: connection.id }];
       const request = {
         destination,
-        artifact: attachment,
+        artifact: artifactRevision,
         artifactId: artifact.id,
         artifactFamilyId: post === "family" ? artifact.id : root.id,
         artifactVersion: artifact.version,
@@ -256,22 +273,31 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         expiresAt: deadline,
         inputs,
         connectionBindings,
-        recipient: group.id,
-        attachment,
+        recipient: destination.id,
+        attachment: artifactRevision,
         devices: [],
         quoteMicros: Number(amountMicros),
+        ...(identity && {
+          tool: "send",
+          audience: "owner",
+          ...(post === "owner" && { approvalKind: "owner-delivery" }),
+          recipientKey: identity.id,
+          artifactName: name,
+        }),
         ...(post &&
-          post !== "ordinary" && {
+          post !== "ordinary" &&
+          !identity && {
             tool: "post_to_group",
             args: { group_id: group.id, message: body },
           }),
+        ...(approvalKind !== undefined && { approvalKind }),
         ...(post === "nested" && { nested: { attachment } }),
       };
       const requestHash = goalActionRequestDigest(request);
       const previewDigest = `ap1:${requestHash}`;
       const preview = JSON.stringify({
-        destination,
-        impact: { kind: "destination", label: group.name },
+        destination: { id: destination.id, label: destination.label },
+        impact: { kind: "destination", label: destination.label },
         artifact: { name: artifact.name, version: artifact.version },
         amount: { micros: amountMicros, currency: "USD" },
         expiresAt: deadline,
@@ -281,7 +307,7 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         data: {
           spaceId,
           runId: run.id,
-          kind: "post_to_group",
+          kind: identity ? "send" : "post_to_group",
           status: "intended",
           request,
           idempotencyKey: `goal-wait:${goalActionRequestDigest({ goalId, actionId })}`,
@@ -301,7 +327,7 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
           blocks: [
             {
               kind: "ask",
-              text: group.name,
+              text: destination.label,
               detail: preview,
               detailFormat: "text",
               status: "pending",
@@ -550,6 +576,128 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     expect(await view(grant)).toHaveProperty("snapshot.pendingApproval.actionId", actionId);
     expect((await answer(card, "approve", grant)).receipt.decision).toBe("approve");
     expect((await bindings(card)).approved).toBe(true);
+  });
+
+  it("continues a pending owner approval created before per-run delivery grants", async () => {
+    const card = await seedApproval({ post: "legacy-owner" });
+    expect((await answer(card)).receipt.decision).toBe("approve");
+    expect((await bindings(card)).delivery).toBe(true);
+  });
+
+  function ownerApproval(card: Card) {
+    const grant = {
+      kind: "owner-delivery" as const,
+      spaceId,
+      goalId: card.goalId,
+      ownerId: userId,
+      membershipId,
+      botId,
+      runId: card.runId,
+      grantEpoch: card.approvalVersion,
+      recipientKey: card.request.recipient,
+      artifactId: card.artifactId,
+      contentDigest: card.request.contentDigest,
+      expiresAt: card.request.expiresAt,
+    };
+    const view = (scope: Parameters<typeof readGoal>[5] = grant) =>
+      runAsTenant(session, () =>
+        reader.prisma.$transaction((tx) =>
+          readGoal(tx, session, card.goalId, undefined, undefined, scope),
+        ),
+      );
+    return { grant, view };
+  }
+
+  it("answers a matching unmarked owner card without exposing it in the goal snapshot", async () => {
+    const card = await seedApproval({ post: "legacy-owner" });
+    const { grant, view } = ownerApproval(card);
+    const before = await storedWait(card);
+    for (const change of [
+      { runId: randomUUID() },
+      { membershipId: randomUUID() },
+      { artifactId: randomUUID() },
+      { recipientKey: randomUUID() },
+    ]) {
+      await expect(answer(card, "approve", { ...grant, ...change })).rejects.toMatchObject({
+        code: "invalidated",
+      });
+    }
+    expect(await storedWait(card)).toEqual(before);
+    await expect(view()).resolves.not.toHaveProperty("snapshot.pendingApproval");
+    expect((await answer(card, "approve", grant)).receipt.decision).toBe("approve");
+    expect((await bindings(card)).delivery).toBe(true);
+  });
+
+  it("rejects malformed owner markers and excludes group effects from owner grants", async () => {
+    const malformed = await seedApproval({ post: "legacy-owner", approvalKind: null });
+    const { grant, view } = ownerApproval(malformed);
+    await expect(view()).resolves.not.toHaveProperty("snapshot.pendingApproval");
+    await expect(answer(malformed)).rejects.toMatchObject({ code: "invalidated" });
+    await expect(answer(malformed, "approve", grant)).rejects.toMatchObject({
+      code: "invalidated",
+    });
+
+    const group = await seedApproval({ post: "fingerprint", policyRef: "read" });
+    const owner = ownerApproval(group);
+    await expect(owner.view()).resolves.not.toHaveProperty("snapshot.pendingApproval");
+    await expect(answer(group, "approve", owner.grant)).rejects.toMatchObject({
+      code: "invalidated",
+    });
+  });
+
+  it("requires the same owner deadline in the host grant, frozen request and action", async () => {
+    const card = await seedApproval({ post: "owner" });
+    const { grant, view } = ownerApproval(card);
+    const later = new Date(card.expiresAt.getTime() + 60_000);
+    const changedGrant = { ...grant, expiresAt: later.toISOString().replace(".000Z", "Z") };
+    const before = await storedWait(card);
+    await expect(view(changedGrant)).resolves.not.toHaveProperty("snapshot.pendingApproval");
+    await expect(answer(card, "approve", changedGrant)).rejects.toMatchObject({
+      code: "invalidated",
+    });
+    expect(await storedWait(card)).toEqual(before);
+
+    await expect(view()).resolves.toHaveProperty("snapshot.pendingApproval.preview", card.preview);
+    expect((await answer(card, "approve", grant)).receipt.decision).toBe("approve");
+  });
+
+  it("hides and refuses a new owner delivery card after the goal has a result", async () => {
+    const card = await seedApproval({ post: "owner" });
+    const { grant, view } = ownerApproval(card);
+    await expect(view()).resolves.toHaveProperty("snapshot.pendingApproval.preview", card.preview);
+    await system.goal.update({ where: { id: card.goalId }, data: { resultVersion: 1n } });
+    const before = await storedWait(card);
+    await expect(view()).resolves.not.toHaveProperty("snapshot.pendingApproval");
+    await expect(answer(card, "approve", grant)).rejects.toMatchObject({ code: "invalidated" });
+    expect(await storedWait(card)).toEqual(before);
+  });
+
+  it("requires a matching owner delivery grant and rechecks the private file before approving", async () => {
+    const card = await seedApproval({ post: "owner" });
+    const { grant, view } = ownerApproval(card);
+    await expectNoApproval(card.goalId);
+    await expect(answer(card)).rejects.toMatchObject({ code: "invalidated" });
+    const { kind: _kind, ...ownerFields } = grant;
+    const groupGrant = { ...ownerFields, groupId: grant.recipientKey };
+    for (const wrongGrant of [groupGrant, { ...grant, runId: randomUUID() }]) {
+      expect(await view(wrongGrant)).not.toHaveProperty("snapshot.pendingApproval");
+      await expect(answer(card, "approve", wrongGrant)).rejects.toMatchObject({
+        code: "invalidated",
+      });
+    }
+    await expect(view()).resolves.toHaveProperty("snapshot.pendingApproval.preview", card.preview);
+    await system.artifact.update({
+      where: { id: card.artifactId },
+      data: { memberUserId: null },
+    });
+    expect(await view()).not.toHaveProperty("snapshot.pendingApproval");
+    await expect(answer(card, "approve", grant)).rejects.toMatchObject({ code: "invalidated" });
+    await system.artifact.update({
+      where: { id: card.artifactId },
+      data: { memberUserId: userId },
+    });
+    expect((await answer(card, "approve", grant)).receipt.decision).toBe("approve");
+    expect((await bindings(card)).delivery).toBe(true);
   });
 
   function bindings({ goalId, runId, effectId, requestHash }: Card) {

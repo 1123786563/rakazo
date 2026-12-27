@@ -424,11 +424,34 @@ export function createRunRuntime(
     goalTrial.spaceId === goalTrialDeliverySpaceId
       ? goalTrial.spaceId
       : undefined;
+  const offline = executorDeps.goalOfflineHost;
+  const proposal = offline?.ownerDelivery;
+  const next = offline?.nextClaim?.scope;
+  const ownerDelivery =
+    trialDelivery &&
+    proposal?.kind === "owner-delivery" &&
+    next &&
+    !executorDeps.heldApprovalProposal &&
+    !executorDeps.goalModelTrial &&
+    !offline?.authorizeHeldTrial &&
+    proposal.spaceId === goalTrialDeliverySpaceId &&
+    proposal.spaceId === next.spaceId &&
+    proposal.goalId === next.goalId &&
+    proposal.ownerId === next.userId &&
+    proposal.membershipId === next.memberId &&
+    proposal.runId === next.runId &&
+    proposal.grantEpoch === String(next.grantEpoch) &&
+    proposal.contentDigest === next.source.payloadHash &&
+    proposal.botId &&
+    proposal.recipientKey &&
+    proposal.artifactId
+      ? Object.freeze({ ...proposal })
+      : undefined;
   const messagingDelivery = messaging
     ? new MessagingDelivery({
         ...(goalDeliveryMode === "reconcile-only"
           ? { restoreGoalSpaceId: goalDeliverySpaceId ?? closedDeliverySpaceId }
-          : { goalDeliverySpaceId }),
+          : { goalDeliverySpaceId, ownerDelivery }),
         prisma: deps.prisma,
         messaging,
         events: deps.events,
@@ -480,6 +503,7 @@ export function createRunRuntime(
   const runDeps: GoalTrialDeps & { approvedDeliverySpaceId?: string } = {
     ...executorDeps,
     approvedDeliverySpaceId: trialDelivery ? goalTrialDeliverySpaceId : undefined,
+    goalOfflineHost: proposal && offline ? { ...offline, ownerDelivery } : offline,
     events,
     approvedGroup,
     // An explicit read-only trial, even a disabled one, cannot fall back to legacy capabilities.
@@ -704,6 +728,7 @@ export function createRunRuntime(
           goal: {
             startAttempt: startGoalAttempt,
             ...(approvedGroup && { approvalScope: approvedGroup.grant }),
+            ...(ownerDelivery && { approvalScope: ownerDelivery }),
           },
         }
       : {}),

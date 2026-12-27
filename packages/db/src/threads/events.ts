@@ -192,6 +192,7 @@ export interface FinalizeRunResult {
 }
 
 interface FinalizeRunBase extends ChatScope, GoalCompletion {
+  verifyGoalCommitIn?: (tx: Prisma.TransactionClient) => Promise<void>;
   runId: string;
   taskId: string;
   attemptId: string;
@@ -952,9 +953,7 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
         await pinRoutineReply(tx, writableRun.routineId, writableRun.userId, input, message.id);
       }
       const response = await appendEventInTransaction(tx, {
-        spaceId: input.spaceId,
-        threadId: input.threadId,
-        botId: input.botId,
+        ...scope,
         type: "thread.message.created",
         runId: input.runId,
         payload: { messageId: message.id, role: "bot", blocks: replyBlocks },
@@ -987,6 +986,7 @@ async function finalizeRunOnce(prisma: PrismaClient, input: FinalizeRunInput) {
     }
     const continuationRunId = await createPendingSteeringRun(tx, input);
     await tx.bot.update({ where: { id: input.botId }, data: { updatedAt: now } });
+    if (closedGoal) await input.verifyGoalCommitIn?.(tx);
     return {
       threadId: lastEvent.threadId,
       seq: lastEvent.seq,

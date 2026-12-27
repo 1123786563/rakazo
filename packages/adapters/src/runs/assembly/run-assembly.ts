@@ -12,10 +12,7 @@ import {
   runAsSystemInTransaction,
   runAsTenant,
 } from "@rakazo/db";
-import {
-  approvedDeliveryBindingsHoldIn,
-  hasOnlyDeliveryInput,
-} from "@rakazo/db/approved-goal-binding";
+import { databaseNowIn } from "@rakazo/db/approved-goal-binding";
 import {
   persistPrivateGoalDraftIn,
   preparePrivateGoalDraftKeys,
@@ -37,13 +34,14 @@ import {
   reservationBindingOf,
 } from "../../goals/model-budget.js";
 import { offlineMeteringKey, prepareGoalModelTrialInput } from "../../goals/model-trial-input.js";
+import type { ApprovedResult } from "../../goals/owner-result.js";
+import { approvedResult, pauseOwnerResult } from "../../goals/owner-result.js";
 import { handOffGoalGroupApproval } from "../../goals/tool-proposal.js";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
-import type { ExecutorDeps } from "../executor/executor-deps.js";
 import type {
   GoalReadRequest,
   GoalTrialDeps,
@@ -166,9 +164,12 @@ type GoalReadRow = Omit<GoalReadRequest, "stepKey"> & {
   memberId: string;
   grantEpoch: bigint;
   checkpointVersion: bigint;
+  resultVersion: bigint;
 };
 
 class GoalReadAuthorizationLost extends Error {}
+
+class OwnerResultAuthorizationLost extends Error {}
 
 /** The read-only step produced no draft; the run's bounded setup retries and fenced end apply. */
 class GoalReadRefusedError extends Error {
@@ -209,7 +210,7 @@ function readGoalInputs(
   return db.$queryRaw<GoalReadRow[]>`
     SELECT g."id" AS "goalId", b."batchId", b."generation",
       s."sourceId", s."bindingRef", s."epoch", i."seq", r."leaseExpiresAt",
-      g."membershipId" AS "memberId", g."grantEpoch", g."checkpointVersion",
+      g."membershipId" AS "memberId", g."grantEpoch", g."checkpointVersion", g."resultVersion",
       ${goalBatchEventCount(inboxState)} AS "total"
     ${goalInputEvents(inboxState)}
     ${goalBatchScope(run, batchState)}
@@ -238,63 +239,6 @@ function singleReadInput(rows: readonly GoalReadRow[]) {
   return first;
 }
 
-type ApprovedResult = {
-  effectId: string;
-  request: unknown;
-  attachment: string;
-  actionId: string;
-  recipientKey: string;
-  artifactId: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  hash: string;
-};
-
-// The trial can finish a previously approved private attachment, never choose a
-// recipient or create an approval. T6 rechecks the action and covers both jobs.
-async function approvedResult(
-  db: Prisma.TransactionClient,
-  hold: RunHold,
-  input: GoalReadRow,
-  closed = false,
-) {
-  const { runId, run } = hold;
-  const results = await db.$queryRaw<ApprovedResult[]>`
-    SELECT a."actionId", e.id AS "effectId", e.request, e.request->>'attachment' AS attachment, m.id AS "recipientKey", f.id AS "artifactId", f.name, f."mimeType", f.size, f.hash
-      FROM goals g JOIN goal_actions a ON a."goalId"=g.id AND a."grantEpoch"=g."grantEpoch"
-      JOIN external_effects e ON e.id=a."effectId" AND e."spaceId"=g."spaceId" AND e."runId"=${runId}
-      JOIN messaging_identities m ON m.id=e.request->>'recipientKey' AND m."spaceId"=g."spaceId"
-        AND m."botId"=g."botId" AND m."userId"=g."ownerId"
-      JOIN artifacts f ON f."runId"=e."runId" AND f."spaceId"=g."spaceId" AND f."botId"=g."botId"
-        AND f."userId"=g."ownerId" AND f."memberUserId"=g."ownerId" AND f."groupId" IS NULL
-      WHERE g.id=${input.goalId} AND g."spaceId"=${run.spaceId} AND g.generation=${input.generation}
-        AND g."ownerId"=${run.userId} AND g."botId"=${run.botId} AND g."grantEpoch"=${input.grantEpoch}
-        AND a."batchId"=${input.batchId} AND a.state='approved' AND e.kind='send' AND e.status='approved'
-        AND e.request->>'audience'='owner' AND e.request->>'attachment'=f.id||'@'||(g."resultVersion"+${closed ? 0n : 1n})
-        AND e.request->'inputs'=jsonb_build_array(e.request->>'attachment')
-        AND (e.request->>'contentDigest' IS NULL OR e.request->>'contentDigest'=f.hash)
-        AND a."expiresAt">clock_timestamp() AT TIME ZONE 'UTC'
-      LIMIT 2 ${closed ? Prisma.sql`FOR SHARE OF a,e,m,f` : Prisma.empty}
-  `;
-  const [result, duplicate] = results;
-  if (!result || duplicate || !hasOnlyDeliveryInput(result.request, result.attachment)) return;
-  const { effectId, actionId } = result;
-  const { goalId, batchId } = input;
-  const { spaceId, userId } = run;
-  // T6 validates the current binding again while staging in its own transaction.
-  if (
-    !closed &&
-    !(await approvedDeliveryBindingsHoldIn(
-      db,
-      { spaceId, userId, runId, goalId, batchId, effectId, actionId },
-      undefined,
-    ))
-  )
-    return;
-  return result;
-}
-
 async function runGoalRead(
   { goalTrial, approvedDeliverySpaceId }: GoalTrialDeps & { approvedDeliverySpaceId?: string },
   hold: RunHold,
@@ -319,6 +263,7 @@ async function runGoalRead(
   const { signal } = controller;
   if (signal.aborted) return;
 
+  let result: ReadOnlyGoalResult | { kind: "approved"; file: ApprovedResult } | undefined;
   try {
     const { userId, spaceId, threadId, botId } = run;
     const claim = { goalId, batchId, generation, runId };
@@ -335,7 +280,6 @@ async function runGoalRead(
       },
       capabilities: { model: false, writeTools: false },
     };
-    let result: ReadOnlyGoalResult | { kind: "approved"; file: ApprovedResult } | undefined;
     let candidate: ReadOnlyReceipt | undefined;
     const trial = deps.goalModelTrial ?? deps.goalOfflineHost?.nextClaim;
     const interpret =
@@ -343,15 +287,29 @@ async function runGoalRead(
       (!trial &&
         (deps.heldApprovalProposal?.goalId === goalId ||
           Boolean(deps.goalOfflineHost?.authorizeHeldTrial)));
+    const owner = deps.goalOfflineHost?.ownerDelivery;
+    const allowDelivery = approvedDeliverySpaceId === spaceId && !deps.heldApprovalProposal;
+    // A revoked owner proposal must still be found before nextClaim can interpret again.
     const approved =
-      approvedDeliverySpaceId === spaceId && !interpret && !deps.heldApprovalProposal
+      allowDelivery || interpret
         ? await runAsSystem("locate the run's approved owner result", () =>
-            deps.prisma.$transaction((tx) => approvedResult(tx, hold, input)),
+            deps.prisma.$transaction((tx) =>
+              approvedResult(tx, hold, input, false, {
+                allowDelivery,
+                allowLegacy: allowDelivery && (!interpret || owner?.runId === runId),
+              }),
+            ),
           )
         : undefined;
+    if (!lease.valid || signal.aborted) return;
+    if (approved === "unauthorized") return await waitForGoalModel(hold, input);
     if (approved) result = { kind: "approved", file: approved };
-    else if (interpret && !goalTrial.quoteKeys) return await waitForGoalModel(hold, input);
-    else if (goalTrial.quoteKeys && rows.length > 1) {
+    else if (
+      interpret &&
+      (!goalTrial.quoteKeys || (owner?.runId === runId && input.resultVersion !== 0n))
+    ) {
+      return await waitForGoalModel(hold, input);
+    } else if (goalTrial.quoteKeys && rows.length > 1) {
       if (interpret) return handBackGoalRun(hold);
       const keys = await preparePrivateGoalDraftKeys(goalTrial.quoteKeys, spaceId);
       const quoteKeys = await runAsTenant({ spaceId, userId }, () =>
@@ -494,6 +452,14 @@ async function runGoalRead(
             ]
           : [],
         ...evidence,
+        // Even the final thread and bot updates can wait past the deadline.
+        verifyGoalCommitIn:
+          file && "approvalKind" in file.request
+            ? async (tx) => {
+                if (file.expiresAt <= (await databaseNowIn(tx)()))
+                  throw new OwnerResultAuthorizationLost();
+              }
+            : undefined,
         onGoalClosedIn: (tx: Prisma.TransactionClient, closed: ClosedBatch) =>
           runAsSystemInTransaction(tx, "confirm the goal read and hand off", async () => {
             nextRunId = undefined;
@@ -525,7 +491,7 @@ async function runGoalRead(
                 delivered[0]?.recipientKey !== file.recipientKey ||
                 !isDeepStrictEqual(await approvedResult(tx, hold, current, true), file)
               )
-                throw new GoalReadAuthorizationLost();
+                throw new OwnerResultAuthorizationLost();
             }
             if ("goalReceipt" in evidence && evidence.goalReceipt)
               await tx.goal.update({
@@ -544,6 +510,16 @@ async function runGoalRead(
     throw new GoalReadRefusedError(`${result.kind}: ${result.reason}`);
   } catch (error) {
     if (lostToAnotherAttempt(error)) return;
+    if (
+      error instanceof OwnerResultAuthorizationLost ||
+      (result?.kind === "approved" &&
+        error instanceof ClientError &&
+        (error.code === "not_approved" ||
+          (error.code === "result_not_ready" && "approvalKind" in result.file.request)))
+    ) {
+      if (!lease.valid || signal.aborted) return;
+      return await waitForGoalModel(hold, input);
+    }
     // The authorization went away while the read ran. The whole completion rolled back; the run
     // goes back to the queue and is claimed again only once its batch is readable.
     if (error instanceof GoalReadAuthorizationLost) return handBackGoalRun(hold);
@@ -932,6 +908,18 @@ async function runGoalTurn(
   const result = await runGoalModelTurn(prepared, signal);
   if (!result || !current()) return wait;
   await observer.afterCall(reservationId, result.usage);
+
+  if (host.ownerDelivery) {
+    const paused = await pauseOwnerResult(
+      hold,
+      input,
+      host.ownerDelivery,
+      producerCallId,
+      signal,
+      current,
+    );
+    return paused ? ({ kind: "approval" } as const) : wait;
+  }
 
   // Only the independently configured action can enter the approval gate. Text is never a tool request.
   if (approval && proposal) {

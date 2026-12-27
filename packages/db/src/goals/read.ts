@@ -4,7 +4,6 @@ import { IsolationError } from "../database/scope.js";
 import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption, GoalDisplayTitleSpace } from "../encryption/content-encryption.js";
 import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
-import type { GroupApprovalScope } from "./approvals/group-card.js";
 import {
   approvalCardPreview,
   groupPostInputHoldsIn,
@@ -13,6 +12,12 @@ import {
   isObject,
   matchesGroupScope,
 } from "./approvals/group-card.js";
+import type { GoalApprovalScope } from "./approvals/owner-card.js";
+import {
+  isOwnerDeliveryRequest,
+  isOwnerDeliveryScope,
+  ownerDeliveryHoldsIn,
+} from "./approvals/owner-card.js";
 import type { SourceMode } from "./bind.js";
 import type { GoalActivity } from "./projections/activity.js";
 import { readGoalActivity } from "./projections/activity.js";
@@ -65,7 +70,7 @@ export async function readGoal(
   goalId: string,
   knownRevision?: bigint,
   encryption?: ContentEncryption,
-  approvalScope?: GroupApprovalScope,
+  approvalScope?: GoalApprovalScope,
 ): Promise<GoalRead> {
   const scope = await requireGoalScope(tx, session, goalId);
 
@@ -164,6 +169,7 @@ type FrozenWait = {
   grantEpoch: bigint;
   requestHash: string;
   expiresAt: Date;
+  resultVersion: bigint;
   request: Prisma.JsonValue;
 };
 
@@ -171,11 +177,11 @@ async function readPendingApproval(
   tx: Prisma.TransactionClient,
   session: GoalSession,
   scope: Awaited<ReturnType<typeof requireGoalScope>>,
-  grant?: GroupApprovalScope,
+  grant?: GoalApprovalScope,
 ): Promise<PendingGoalApproval | undefined> {
   const rows = await tx.$queryRaw<FrozenWait[]>`
     SELECT a."actionId", r.id AS "runId", m.id AS "messageId", e.id AS "effectId",
-           a."grantEpoch", a."requestHash", (a."expiresAt" AT TIME ZONE 'UTC') AS "expiresAt", e.request
+           g."resultVersion", a."grantEpoch", a."requestHash", (a."expiresAt" AT TIME ZONE 'UTC') AS "expiresAt", e.request
     FROM goals g
     JOIN goal_actions a ON a."goalId" = g.id
     JOIN goal_batches b ON b."goalId" = g.id AND b."batchId" = a."batchId"
@@ -197,7 +203,7 @@ async function readPendingApproval(
       AND r."threadId" = g."threadId" AND r."spaceId" = g."spaceId"
       AND r."userId" = g."ownerId" AND r."botId" = g."botId"
       AND m."threadId" = r."threadId" AND m."botId" = r."botId" AND m.role = 'bot'
-      AND e."spaceId" = g."spaceId" AND e.kind = 'post_to_group' AND e.status = 'intended'
+      AND e."spaceId" = g."spaceId" AND e.kind = ${isOwnerDeliveryScope(grant) ? "send" : "post_to_group"} AND e.status = 'intended'
       AND c.progress->>'artifactRef' = m.id
       AND c.progress->>'digest' = 'ap1:' || a."requestHash"
       AND a."intentRef" = c.progress->>'digest'
@@ -221,16 +227,30 @@ async function readPendingApproval(
           AND (conn.id IS NULL OR s.epoch <> a."connectionVersion")
       )
       AND e.request->'connectionBindings' = c.progress->'connectionBindings'
+      AND (e.kind <> 'send' OR e.request->'inputs' = c.progress->'inputs')
     LIMIT 2
   `;
   const [wait] = rows;
   if (!wait || rows.length !== 1 || !isObject(wait.request)) return;
   if (goalActionRequestDigest(wait.request) !== wait.requestHash) return;
-  if (grant && !matchesGroupScope(grant, session, scope, wait.grantEpoch, wait.request)) return;
-  if (isGroupPost(wait.request)) {
+  let artifactName: string | undefined;
+  if (isOwnerDeliveryScope(grant)) {
+    if (
+      !isOwnerDeliveryRequest(wait.request) ||
+      !(await ownerDeliveryHoldsIn(tx, grant, session, scope, wait, wait.request, "read"))
+    )
+      return;
+    artifactName = String(wait.request.artifactName);
+  } else if (isOwnerDeliveryRequest(wait.request)) {
+    return;
+  } else if (isGroupPost(wait.request)) {
+    if (grant && !matchesGroupScope(grant, session, scope, wait.grantEpoch, wait.request)) return;
     if (!(await groupPostInputHoldsIn(tx, scope.goalId, wait.actionId, wait.request, "read")))
       return;
-  } else if (Array.isArray(wait.request.inputs) && !wait.request.inputs.every(isInputRevision))
+  } else if (
+    grant ||
+    (Array.isArray(wait.request.inputs) && !wait.request.inputs.every(isInputRevision))
+  )
     return;
   const message = await tx.message.findFirst({
     where: {
@@ -243,7 +263,7 @@ async function readPendingApproval(
     select: { id: true, blocks: true },
   });
   if (!message) return;
-  const preview = approvalCardPreview(message, wait, wait.request, false);
+  const preview = approvalCardPreview(message, wait, wait.request, false, artifactName);
   if (!preview) return;
   return {
     kind: "approval",

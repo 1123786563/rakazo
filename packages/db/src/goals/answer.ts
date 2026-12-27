@@ -12,9 +12,19 @@ import type { appendEventInTransaction } from "../threads/events.js";
 import { changeMessageBlocks, pendingAskIn, readMessageBlocks } from "../threads/message-blocks.js";
 import { abortBatchIn } from "./abort-batch.js";
 import type { ApprovalAction } from "./approval-check.js";
-import { databaseNowIn, validateApprovalIn } from "./approval-check.js";
-import type { GroupApprovalScope } from "./approvals/group-card.js";
-import { lockGroupPostFileIn, matchesGroupScope } from "./approvals/group-card.js";
+import { databaseNowIn, hasOnlyDeliveryInput, validateApprovalIn } from "./approval-check.js";
+import {
+  approvalCardPreview,
+  isObject,
+  lockGroupPostFileIn,
+  matchesGroupScope,
+} from "./approvals/group-card.js";
+import type { GoalApprovalScope, OwnerDeliveryApprovalScope } from "./approvals/owner-card.js";
+import {
+  isOwnerDeliveryRequest,
+  isOwnerDeliveryScope,
+  ownerDeliveryHoldsIn,
+} from "./approvals/owner-card.js";
 import { endUnstartedWorkIn } from "./control.js";
 import { IdempotencyConflictError } from "./journal.js";
 import type { GoalSession } from "./scope.js";
@@ -42,7 +52,7 @@ type GoalJob = {
 };
 
 export type GoalAnswerSession = GoalSession & {
-  readonly approvalScope?: GroupApprovalScope;
+  readonly approvalScope?: GoalApprovalScope;
   readonly jobs: Pick<JobPublisher, "cancelIn"> & {
     enqueueIn(
       tx: Parameters<JobPublisher["enqueueIn"]>[0],
@@ -239,11 +249,12 @@ async function decideGoalAnswerIn(
         revision: bigint;
         generation: bigint;
         grantEpoch: bigint;
+        resultVersion: bigint;
         phase: string;
         endsAt: Date | null;
       }>
     >`
-      SELECT revision, generation, "grantEpoch", phase, "endsAt" FROM goals
+      SELECT revision, generation, "grantEpoch", "resultVersion", phase, "endsAt" FROM goals
       WHERE id = ${goalId} AND "spaceId" = ${spaceId} AND "ownerId" = ${userId}
         AND "membershipId" = ${memberId} AND "threadId" = ${threadId} AND "botId" = ${botId}
       FOR UPDATE
@@ -290,12 +301,13 @@ async function decideGoalAnswerIn(
     const [run] = await tx.$queryRaw<
       Array<{
         taskId: string;
+        trigger: string;
         status: string;
         leaseOwner: string | null;
         leaseExpiresAt: Date | null;
       }>
     >`
-      SELECT "taskId",status, "leaseOwner", "leaseExpiresAt" FROM runs
+      SELECT "taskId", trigger, status, "leaseOwner", "leaseExpiresAt" FROM runs
       WHERE id = ${runId} AND "spaceId" = ${spaceId} AND "threadId" = ${threadId}
         AND "botId" = ${botId} AND "userId" = ${userId} FOR UPDATE
     `;
@@ -374,6 +386,9 @@ async function decideGoalAnswerIn(
       conflict("stale");
 
     const grant = session.approvalScope;
+    let ownerDelivery:
+      | { grant: OwnerDeliveryApprovalScope; request: Record<string, unknown>; effectId: string }
+      | undefined;
     if (grant && action.effectId === null) conflict("invalidated");
     if (action.effectId !== null) {
       const [effect] = await tx.$queryRaw<Array<{ kind: string; request: unknown }>>`
@@ -382,18 +397,32 @@ async function decideGoalAnswerIn(
         FOR UPDATE
       `;
       if (!effect) conflict("stale");
-      if (
-        grant &&
-        (effect.kind !== "post_to_group" ||
-          !matchesGroupScope(grant, session, scope, action.grantEpoch, effect.request))
-      )
-        conflict("invalidated");
-      if (
-        grant &&
-        command.decision === "approve" &&
-        !(await lockGroupPostFileIn(tx, grant, runId, effect.request))
-      )
-        conflict("invalidated");
+      const marked = isOwnerDeliveryRequest(effect.request);
+      if (marked || (isOwnerDeliveryScope(grant) && !expiryClock)) {
+        if (!expiryClock) {
+          if (
+            !isOwnerDeliveryScope(grant) ||
+            effect.kind !== "send" ||
+            run.trigger !== "goal" ||
+            !isObject(effect.request) ||
+            effect.request.audience !== "owner"
+          )
+            conflict("invalidated");
+          ownerDelivery = { grant, request: effect.request, effectId: action.effectId };
+        }
+      } else if (grant) {
+        if (
+          isOwnerDeliveryScope(grant) ||
+          effect.kind !== "post_to_group" ||
+          !matchesGroupScope(grant, session, scope, action.grantEpoch, effect.request)
+        )
+          conflict("invalidated");
+        if (
+          command.decision === "approve" &&
+          !(await lockGroupPostFileIn(tx, grant, runId, effect.request))
+        )
+          conflict("invalidated");
+      }
     }
 
     const generation = batch.generation.toString();
@@ -416,6 +445,15 @@ async function decideGoalAnswerIn(
         return { outcome: "resolved", receipt: null, resume: null };
       if (recorded) throw new IdempotencyConflictError();
     } else {
+      if (ownerDelivery && isOwnerDeliveryRequest(ownerDelivery.request)) {
+        const [current] = await tx.$queryRaw<Array<{ version: bigint }>>`
+          SELECT c.version FROM goal_checkpoints c
+          JOIN goals g ON g.id = c."goalId" AND g."checkpointVersion" = c.version
+          WHERE c."goalId" = ${goalId} AND c."stepKey" = ${`wait:${actionId}`}
+          FOR SHARE OF c
+        `;
+        if (!current) conflict("stale");
+      }
       const checkpoint = await tx.goalCheckpoint.findUnique({
         where: { goalId_stepKey: { goalId, stepKey: `wait:${actionId}` } },
         select: { progress: true, generation: true, batchId: true },
@@ -449,6 +487,42 @@ async function decideGoalAnswerIn(
       const { connectionBindings } = progress;
       if (!connectionBindings.every(isConnectionBinding)) conflict("invalidated");
 
+      const now = databaseNowIn(tx);
+      const checkOwnerDelivery = async () => {
+        if (ownerDelivery) {
+          const { grant, request, effectId } = ownerDelivery;
+          const wait = {
+            effectId,
+            runId,
+            grantEpoch: action.grantEpoch,
+            expiresAt: action.expiresAt,
+            resultVersion: goal.resultVersion,
+          };
+          if (!(await ownerDeliveryHoldsIn(tx, grant, session, scope, wait, request, "answer")))
+            conflict("invalidated");
+          if (!isOwnerDeliveryRequest(request)) {
+            if (
+              typeof request.attachment !== "string" ||
+              !hasOnlyDeliveryInput(request, request.attachment)
+            )
+              conflict("invalidated");
+            return now();
+          }
+          await tx.$queryRaw`
+            SELECT id FROM messages WHERE id = ${messageId} FOR UPDATE
+          `;
+          const card = await tx.message.findFirst({
+            where: { id: messageId, threadId, runId, botId, role: "bot" },
+            select: { id: true, blocks: true },
+          });
+          if (
+            !card ||
+            !approvalCardPreview(card, wait, request, false, String(request.artifactName))
+          )
+            conflict("stale");
+        }
+        return now();
+      };
       const permit = await validateApprovalIn(
         tx,
         session,
@@ -460,7 +534,7 @@ async function decideGoalAnswerIn(
           grantEpoch: action.grantEpoch.toString(),
           connectionVersion: action.connectionVersion.toString(),
         },
-        databaseNowIn(tx),
+        checkOwnerDelivery,
       );
       if (permit.outcome === "invalidated") {
         if (permit.reason === "expired") conflict("expired");
@@ -480,6 +554,7 @@ async function decideGoalAnswerIn(
         permit.grantEpoch !== action.grantEpoch ||
         permit.connectionVersion !== action.connectionVersion ||
         permit.previewDigest !== previewDigest ||
+        (ownerDelivery && previewDigest !== `ap1:${permit.requestHash}`) ||
         permit.expiresAt.getTime() !== action.expiresAt.getTime()
       )
         conflict("stale");

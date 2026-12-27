@@ -1,13 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type {
   AdapterContext,
-  ArtifactStore,
   BackgroundJobAttempt,
   JobPublisher,
   MessagingSurface,
 } from "@rakazo/adapter-kit";
 import { messagingSendJob, messagingSendJobKey, RetryJobLaterError } from "@rakazo/adapter-kit";
-import type { DatabaseOutage, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
+import type { DatabaseOutage, Prisma, ThreadEvents } from "@rakazo/db";
 import {
   accountDeactivated,
   databaseCapacityBackoffMs,
@@ -16,7 +15,6 @@ import {
   runAsSystem,
   spacePaused,
 } from "@rakazo/db";
-import { readDeliveryAttemptBindingIn } from "@rakazo/db/goal-delivery-attempt-binding";
 import { getLogger } from "@rakazo/logging";
 import { prepareGoalFailureIn } from "../goals/send-claim.js";
 import { isLinkedChat } from "../threads/linked-chat-thread.js";
@@ -44,7 +42,15 @@ import {
   sealRestoredHandoffsIn,
   WAITING,
 } from "./messaging-outbound-records.js";
-import { attachmentLoader, fileArtifactId, goalAttachment } from "./outbound-files.js";
+import type { OutboundFileDeps } from "./outbound-files.js";
+import {
+  attachmentLoader,
+  goalAttachment,
+  goalAttachmentBinding,
+  heldGoalAttachment,
+  recordAttachmentFailureIn,
+  threadAttachment,
+} from "./outbound-files.js";
 
 /**
  * Margin under vendor consecutive-outbound caps (sendblue enforces one hard):
@@ -92,12 +98,10 @@ type GoalChannelIntent = {
   sourceMessageId?: string | null;
 } & ({ kind: "dm"; identityId: string } | { kind: "group" | "team"; threadId: string });
 
-export interface MessagingDeliveryDeps {
-  prisma: PrismaClient;
+export interface MessagingDeliveryDeps extends OutboundFileDeps {
   messaging: MessagingSurface;
   events: Pick<ThreadEvents, "sendUserMessage" | "notify">;
   jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancel" | "cancelIn">;
-  artifacts: Pick<ArtifactStore, "get" | "getBounded">;
   goalDeliverySpaceId?: string;
   restoreGoalSpaceId?: string;
   /** The process's database outage streak; defaults to the shared one. */
@@ -116,7 +120,6 @@ type IdentityRow = {
   spaceId: string;
 };
 
-/** What became of one claimed row's send. */
 export class MessagingOutboundQueue {
   private readonly outage: DatabaseOutage;
 
@@ -346,13 +349,15 @@ export class MessagingOutboundQueue {
   private async drainLane(
     lane: OutboundLane,
     job?: { rowId: string; attempt?: BackgroundJobAttempt },
+    withoutOwnerPermission = new Set<string>(),
   ): Promise<void> {
     for (;;) {
-      const claim = await this.claimHead(lane, job?.rowId);
+      const claim = await this.claimHead(lane, job?.rowId, [...withoutOwnerPermission]);
       if (claim.kind === "empty") return;
       if (claim.kind === "blocked") {
         // Someone else owns the head; check back once they had their time.
-        if (job) await this.deps.jobs.enqueue(messagingSendJob(job.rowId, claim.retryAt));
+        if (job && !withoutOwnerPermission.has(job.rowId))
+          await this.deps.jobs.enqueue(messagingSendJob(job.rowId, claim.retryAt));
         return;
       }
       const { row, claimedAt } = claim;
@@ -362,7 +367,7 @@ export class MessagingOutboundQueue {
       const outcome = await this.sendRow(row, claimedAt, deadline, (late) =>
         // A call that lands after the deadline is still recorded against its own claim, and the
         // conversation carries on, so the backup job sends nothing more.
-        this.settleLate(row, claimedAt, late, lane),
+        this.settleLate(row, claimedAt, late, lane, withoutOwnerPermission, own),
       );
       if (outcome.kind === "unsettled") {
         getLogger().warn("messaging send still running past its time; its backup job takes over");
@@ -371,6 +376,11 @@ export class MessagingOutboundQueue {
             messagingSendJob(row.id, new Date(deadline + STALE_MARGIN_MS + 5_000)),
           );
         return;
+      }
+      if (outcome.kind === "owner-permission-held") {
+        if (!(await this.releaseOwnerPermissionHold(row.id, claimedAt, own))) return;
+        withoutOwnerPermission.add(row.id);
+        continue;
       }
       if (outcome.kind === "held") {
         await this.deps.prisma.messagingOutbound.updateMany({
@@ -434,8 +444,43 @@ export class MessagingOutboundQueue {
     }
   }
 
-  private async settleLate(row: LaneRow, claimedAt: Date, late: SendOutcome, lane: OutboundLane) {
+  private async releaseOwnerPermissionHold(id: string, claimedAt: Date, own: boolean) {
+    return this.deps.prisma.$transaction(async (tx) => {
+      const released = await tx.messagingOutbound.updateMany({
+        where: { id, ...IN_FLIGHT, claimedAt, updatedAt: claimedAt },
+        data: { status: "pending", claimedAt: null },
+      });
+      if (released.count !== 1) return false;
+      // Keep the existing backup's schedule unless this is the job that just ran.
+      if (own) {
+        await this.deps.jobs.enqueueIn(
+          tx,
+          messagingSendJob(id, new Date(Date.now() + DM_CAP_RECHECK_MS)),
+        );
+      }
+      return true;
+    });
+  }
+
+  private async settleLate(
+    row: LaneRow,
+    claimedAt: Date,
+    late: SendOutcome,
+    lane: OutboundLane,
+    withoutOwnerPermission: Set<string>,
+    own: boolean,
+  ) {
     try {
+      if (late.kind === "owner-permission-held") {
+        if (
+          (await this.releaseOwnerPermissionHold(row.id, claimedAt, own)) &&
+          !(await this.lanePaused(lane))
+        ) {
+          withoutOwnerPermission.add(row.id);
+          await this.drainLane(lane, undefined, withoutOwnerPermission);
+        }
+        return;
+      }
       if (late.kind === "held" && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX))
         await this.retryLater(row, claimedAt, DM_CAP_RECHECK_MS, false, undefined);
       if (
@@ -471,6 +516,7 @@ export class MessagingOutboundQueue {
   private async claimHead(
     lane: OutboundLane,
     ownRowId: string | undefined,
+    withoutOwnerPermission: string[],
   ): Promise<
     | { kind: "empty" }
     | { kind: "blocked"; retryAt: Date }
@@ -517,6 +563,10 @@ export class MessagingOutboundQueue {
       const head = await tx.messagingOutbound.findFirst({
         where: {
           ...laneWhere(lane),
+          // Bypass only pending rows whose owner permission this drain already checked.
+          ...(withoutOwnerPermission.length > 0 && {
+            NOT: { AND: [{ id: { in: withoutOwnerPermission } }, { status: "pending" }] },
+          }),
           OR: [
             { status: { in: WAITING } },
             ...(ownRowId
@@ -637,30 +687,8 @@ export class MessagingOutboundQueue {
           await tx.messagingDeliveryReceipt.delete({ where: { id: consumedReceiptId } });
         }
         await this.deps.jobs.cancelIn(tx, messagingSendJobKey(row.id));
-        if (
-          outcome.kind === "failed" &&
-          (attachmentName || (row.kind === "team" && fileArtifactId(row.idempotencyKey)))
-        ) {
-          // The reply's text went out on its own rows; say the file did not follow instead of
-          // dropping it silently. Keyed so it is recorded once, and given the file's place so the
-          // rows queued behind the file still wait for it.
-          const notice = await tx.messagingOutbound.createManyAndReturn({
-            data: [
-              {
-                idempotencyKey: `${row.idempotencyKey}:notice`,
-                kind: row.kind,
-                identityId: row.identityId,
-                threadId: row.threadId,
-                body: attachmentName
-                  ? `Could not send "${attachmentName}".`
-                  : "Could not send a file.",
-                sourceMessageId: row.sourceMessageId,
-                createdAt: row.createdAt,
-              },
-            ],
-            skipDuplicates: true,
-            select: { id: true },
-          });
+        if (outcome.kind === "failed") {
+          const notice = await recordAttachmentFailureIn(tx, row, attachmentName);
           for (const { id } of notice) {
             await this.deps.jobs.enqueueIn(
               tx,
@@ -733,28 +761,10 @@ export class MessagingOutboundQueue {
       return this.deps.messaging.sendToThread(request, context);
     };
     const work = (async (): Promise<SendOutcome> => {
-      const goalKey = row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
-        ? row.idempotencyKey.slice(GOAL_DELIVERY_KEY_PREFIX.length)
-        : undefined;
-      const binding =
-        goalKey !== undefined
-          ? await this.deps.prisma.$transaction((tx) => readDeliveryAttemptBindingIn(tx, row.id))
-          : undefined;
-      if (binding) {
-        if (!this.deps.goalDeliverySpaceId) return { kind: "held" };
-        if (row.kind !== "dm" || row.body !== "" || row.sourceMessageId !== null)
-          return { kind: "failed" };
-      } else if (goalKey !== undefined) {
-        // Standalone text handoffs cannot stand in for a staged result without its binding.
-        if (
-          !row.body ||
-          (await this.deps.prisma.goalOutbox.findFirst({
-            where: { deliveryKey: goalKey },
-            select: { goalId: true },
-          }))
-        )
-          return { kind: "failed" };
-      }
+      const binding = await goalAttachmentBinding(this.deps, row);
+      if (binding && !this.deps.goalDeliverySpaceId)
+        return heldGoalAttachment(this.deps.prisma, binding);
+      if (binding === null) return { kind: "failed" };
       if (row.kind !== "dm") return this.sendToThread(row, context, attach, dispatch);
       const identity = row.identityId
         ? await this.deps.prisma.messagingIdentity.findUnique({ where: { id: row.identityId } })
@@ -762,7 +772,8 @@ export class MessagingOutboundQueue {
       // Nothing more reaches a deactivated person's chat app, including what was queued before.
       if (!identity || (await accountDeactivated(this.deps.prisma, identity.userId)))
         return { kind: "failed" };
-      if (binding && this.deps.goalDeliverySpaceId !== identity.spaceId) return { kind: "held" };
+      if (binding && this.deps.goalDeliverySpaceId !== identity.spaceId)
+        return heldGoalAttachment(this.deps.prisma, binding);
       const platform = await this.resolvePlatform(identity.provider);
       // Reply-only platforms keep unsolicited notices (connection invites, peer confirmations)
       // in Rakazo, even when an older release or external caller queued one.
@@ -819,16 +830,9 @@ export class MessagingOutboundQueue {
       )
         return { kind: "held" };
       const goalFile =
-        binding && platform?.capabilities.direct && platform.capabilities.files
-          ? await goalAttachment(
-              this.deps,
-              context,
-              identity,
-              binding,
-              claimedAt,
-              platform.outbound?.attachmentLimitBytes,
-            )
-          : undefined;
+        binding &&
+        (await goalAttachment(this.deps, context, identity, binding, claimedAt, platform));
+      if (goalFile === "held") return { kind: "owner-permission-held" };
       if (binding && !goalFile) return { kind: "failed" };
       const threadId = goalFile
         ? await this.deps.messaging.openDirectThread(identity.provider, identity.address, context)
@@ -849,7 +853,11 @@ export class MessagingOutboundQueue {
       // Scoped to the identity's Space: delivery runs across every Space.
       const attachment =
         goalFile?.attachment ?? (await attach(identity.spaceId, platform?.outbound?.markdown));
-      if (goalFile && !(await goalFile.authorized(threadId))) return { kind: "failed" };
+      if (goalFile) {
+        const authorized = await goalFile.authorized(threadId);
+        if (authorized === "held") return { kind: "owner-permission-held" };
+        if (!authorized) return { kind: "failed" };
+      }
       // Deleted since the reply was recorded, or not in this Space.
       if (attachment === null) return { kind: "failed" };
       const sent = await dispatch(
@@ -887,20 +895,9 @@ export class MessagingOutboundQueue {
   ): Promise<SendOutcome> {
     if (!row.threadId) return { kind: "failed" };
     const provider = providerOfThreadId(row.threadId);
-    const file = fileArtifactId(row.idempotencyKey) !== null;
-    const group = row.kind === "group" || row.kind === "intro";
-    const source =
-      row.sourceMessageId && (group || file)
-        ? await this.deps.prisma.message.findUnique({
-            where: { id: row.sourceMessageId },
-            select: { thread: { select: { userId: true, spaceId: true } } },
-          })
-        : null;
-    // A reply a deactivated person's bot queued for a group is not posted after all.
-    if (group && source && (await accountDeactivated(this.deps.prisma, source.thread.userId)))
-      return { kind: "failed" };
-    const markdown = file ? (await this.resolvePlatform(provider))?.outbound?.markdown : undefined;
-    const attachment = file ? source && (await attach(source.thread.spaceId, markdown)) : undefined;
+    const attachment = await threadAttachment(this.deps.prisma, row, attach, async () => {
+      return (await this.resolvePlatform(provider))?.outbound?.markdown;
+    });
     if (attachment === null) return { kind: "failed" };
     const sent = await dispatch(
       {
@@ -952,6 +949,7 @@ type SendOutcome =
   | { kind: "failed" }
   /** Not sent and not failed: the conversation waits (sendblue cap or paused connection). */
   | { kind: "held" }
+  | { kind: "owner-permission-held" }
   /** The provider call is still running past its time; the backup job takes the row over. */
   | { kind: "unsettled" }
   | { kind: "error"; error: unknown; attachmentName: string | null; dispatched: boolean };

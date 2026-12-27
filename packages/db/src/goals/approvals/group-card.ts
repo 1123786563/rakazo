@@ -60,7 +60,12 @@ function previewRecipient(value: unknown) {
   return { id: value.id, label: value.label };
 }
 
-function matchesFrozenPreview(preview: string, request: Record<string, unknown>, expiresAt: Date) {
+function matchesFrozenPreview(
+  preview: string,
+  request: Record<string, unknown>,
+  expiresAt: Date,
+  artifactName?: string,
+) {
   const destination = previewRecipient(request.destination);
   if (!destination || !isInputRevision(request.artifact)) return false;
   const at = request.artifact.lastIndexOf("@");
@@ -87,7 +92,7 @@ function matchesFrozenPreview(preview: string, request: Record<string, unknown>,
       impact: recipients
         ? { kind: "recipients", recipients }
         : { kind: "destination", label: destination.label },
-      artifact: { name: request.artifact.slice(0, at), version },
+      artifact: { name: artifactName ?? request.artifact.slice(0, at), version },
       amount: { micros: request.amountMicros, currency: request.currency },
       expiresAt: request.expiresAt,
       reversible: request.reversible,
@@ -133,6 +138,7 @@ export function approvalCardPreview(
   wait: { effectId: string; expiresAt: Date },
   request: Record<string, unknown>,
   answered: boolean,
+  artifactName?: string,
 ): string | undefined {
   const { blocks, intact } = readMessageBlocks(card);
   const [ask] = blocks;
@@ -142,7 +148,7 @@ export function approvalCardPreview(
     ask?.kind !== "ask" ||
     ask.approvalEffectId !== wait.effectId ||
     typeof ask.detail !== "string" ||
-    !matchesFrozenPreview(ask.detail, request, wait.expiresAt)
+    !matchesFrozenPreview(ask.detail, request, wait.expiresAt, artifactName)
   )
     return;
   if (
