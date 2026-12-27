@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { deepStrictEqual } from "node:assert";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,18 +11,19 @@ import {
   createThreadEvents,
   openBatchIn,
   provisionMessagingIdentity,
+  receiveIn,
   runAsSystem,
   runAsTenant,
 } from "@rakazo/db";
+import { readPrivateGoalDraft } from "@rakazo/db/goal-private-draft";
 import { prepareQuoteSnapshotKeys, storeQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
+import { unwrapJobPayload } from "@rakazo/logging";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { InMemoryRealtimeFanout } from "../notifications/realtime.js";
 import { createRunRuntime } from "../runs/assembly/run-runtime.js";
 import { renewRunLease } from "../runs/lifecycle/run-lifecycle.js";
-import { RunJobPublisher, RunStarter } from "../runs/wakeups/run-wakeup.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { LocalArtifactStore } from "../storage/artifacts.js";
-import { createGoalTimers } from "./timer.js";
 
 const url = process.env.DATABASE_URL;
 type RuntimeParams = Parameters<typeof createRunRuntime>;
@@ -82,14 +84,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       if (dataDir) await rm(dataDir, { recursive: true, force: true });
     });
 
-    function host(
-      database: typeof api,
-      goalTrial?: GoalTrial,
-      startRuns = true,
-      watch?: { fetch: () => Promise<Response>; now: () => Date },
-    ) {
+    function host(database: typeof api, goalTrial: GoalTrial) {
       const realtime = new InMemoryRealtimeFanout();
-      const starter = new RunStarter(realtime);
       const runtime = createRunRuntime(
         {
           dataDir,
@@ -101,32 +97,23 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         { stack: { connector: {} }, integrationSettings: {} } as unknown as RuntimeParams[1],
         {
           prisma: database.prisma,
-          jobs: startRuns ? new RunJobPublisher(database.prisma, jobs, starter) : jobs,
+          jobs,
           events: createThreadEvents(database.prisma, realtime),
           realtime,
           runtime: { run: modelRun },
           pageRevisionRuntime: {},
           artifacts: new LocalArtifactStore(dataDir),
           billingEnabled: true,
-          ...(watch && {
-            now: watch.now,
-            http: {
-              fetch: watch.fetch,
-              resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
-            },
-          }),
           goalTrial,
         } as unknown as RuntimeParams[2],
       );
       disposers.push(async () => {
         runtime.disposeGoalWakes();
-        await starter.stop();
         await realtime.close();
       });
-      starter.attach(runtime.jobHandlers);
       const recover = runtime.jobHandlers["goal.recover"];
       if (!recover) throw new Error("Missing goal.recover handler");
-      return { recover, jobHandlers: runtime.jobHandlers, starter, runtime };
+      return { recover, runtime };
     }
 
     async function identity() {
@@ -138,7 +125,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       return owner;
     }
 
-    async function timerFixture() {
+    async function quoteFixture() {
       const { spaceId, userId, botId } = await identity();
       const { id: membershipId } = await db.spaceMember.findUniqueOrThrow({
         where: { spaceId_userId: { spaceId, userId } },
@@ -174,18 +161,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         },
       });
       await db.goalSource.create({ data: { goalId, sourceId, bindingRef, mode: "append" } });
-      const due = new Date(Date.now() - 10_000);
-      const timers = createGoalTimers(jobs, () => new Date(due.getTime() - 1_000));
-      const { payload, key } = goalJobKey({
-        stage: "timer",
-        workId: `${goalId}/${sourceId}`,
-        generation: "1",
-      });
-      jobKeys.add(key);
-      await db.$transaction((tx) =>
-        timers.armFollowUpIn(tx, { goalId, timerId: sourceId, zone: "UTC" }, "0", due),
-      );
-      return { spaceId, userId, threadId, goalId, sourceId, bindingRef, payload };
+      return { spaceId, userId, goalId, sourceId, bindingRef };
     }
 
     function trial(
@@ -203,55 +179,61 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
     }
 
     async function threeQuotes() {
-      const { spaceId, userId, goalId, sourceId, bindingRef } = await timerFixture();
+      const { spaceId, userId, goalId, sourceId, bindingRef } = await quoteFixture();
       const encrypted = createDb(url!, { encryptContent: true });
       disposers.push(async () => {
         await encrypted.prisma.$disconnect();
         await encrypted.pool.end();
       });
-      const scope = {
-        goalId,
-        sourceId,
-        bindingRef,
-        spaceId,
-        userId,
-        seq: 1n,
-        epoch: 1n,
-        eventKey: "quote",
-        payloadHash: "fixture-quote",
-      };
-      const opened = await runAsSystem("seed an authorized quote and open its batch", async () => {
-        const keys = await prepareQuoteSnapshotKeys(encrypted.prisma, spaceId, "write");
-        return encrypted.prisma.$transaction(async (tx) => {
-          for (const seq of [1n, 2n, 3n]) {
-            const row = {
-              ...scope,
-              seq,
-              eventKey: seq === 1n ? scope.eventKey : `quote-${seq}`,
-              payloadHash: `fixture-quote-${seq}`,
-            };
-            await tx.goalInbox.create({
-              data: {
+      const binding = { goalId, sourceId, epoch: "1" };
+      const { opened, quotes } = await runAsSystem(
+        "seal an existing multi-quote batch",
+        async () => {
+          const keys = await prepareQuoteSnapshotKeys(encrypted.prisma, spaceId, "write");
+          return encrypted.prisma.$transaction(async (tx) => {
+            const quotes = [];
+            for (const [index, quoteMicros] of ["12345", "12345", "12346"].entries()) {
+              const eventKey = `quote-${index + 1}`;
+              const payloadHash = createHash("sha256")
+                .update(`${eventKey}:${quoteMicros}`)
+                .digest("hex");
+              const receipt = await receiveIn(tx, binding, {
                 goalId,
                 sourceId,
-                seq,
-                epoch: scope.epoch,
-                eventKey: row.eventKey,
-                payloadHash: row.payloadHash,
-                generation: 7n,
+                sourceEpoch: binding.epoch,
+                eventKey,
+                payloadHash,
+                payloadRef: `sha256:${payloadHash}`,
                 kind: "change",
-                state: "ready",
-              },
-            });
-            await storeQuoteSnapshotIn(keys, tx, row, {
-              quoteMicros: seq === 3n ? "12346" : "12345",
-              quoteVersion: String(seq),
-              currency: "USD",
-            });
-          }
-          return openBatchIn(tx, goalId, "7");
-        });
-      });
+                receivedAt: new Date().toISOString(),
+                stream: { mode: "append" },
+              });
+              if (receipt.code !== "accepted" || receipt.state !== "ready")
+                throw new Error("Expected a new ready quote");
+              const { seq } = receipt;
+              const row = {
+                goalId,
+                sourceId,
+                bindingRef,
+                spaceId,
+                userId,
+                seq,
+                epoch: 1n,
+                eventKey,
+                payloadHash,
+              };
+              await storeQuoteSnapshotIn(keys, tx, row, {
+                quoteMicros,
+                quoteVersion: String(index + 1),
+                currency: "USD",
+              });
+              quotes.push({ sourceId, epoch: row.epoch, seq, eventKey, payloadHash, quoteMicros });
+            }
+            // Live ingress separates quotes. This is the existing multi-quote batch from X0222.
+            return { opened: await openBatchIn(tx, goalId, "7"), quotes };
+          });
+        },
+      );
       if (!("runId" in opened)) throw new Error("An authorized quote batch must open");
 
       const options = { ...trial(spaceId), quoteKeys: encrypted.contentKeys };
@@ -262,37 +244,210 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         generation: "7",
         backupKey: backup.key,
       };
-      return { encrypted, goalId, spaceId, userId, opened, options, backup, intent };
+      return { encrypted, goalId, spaceId, userId, opened, options, backup, intent, quotes };
     }
 
-    it("ignores a replayed recovery job after the three-quote batch completes", async () => {
-      const { encrypted, goalId, opened, options, backup, intent } = await threeQuotes();
-      const owner = host(encrypted, options, false);
-      await owner.runtime.goal!.startAttempt(intent);
-      const run = await inspect.run.findUniqueOrThrow({ where: { id: opened.runId } });
-      expect(run.status).toBe("completed");
+    function parkAfterCommit(database: typeof api, accepts: (stepKey: string) => boolean) {
+      const parked = deferred<void>();
+      const release = deferred<void>();
+      let stopped = false;
+      const prisma = new Proxy(database.prisma, {
+        get(target, key, receiver) {
+          const original = Reflect.get(target, key, receiver);
+          if (key !== "$transaction") return original;
+          return async (...args: unknown[]) => {
+            const result = await Reflect.apply(original, target, args);
+            if (
+              !stopped &&
+              result &&
+              typeof result === "object" &&
+              "stepKey" in result &&
+              typeof result.stepKey === "string" &&
+              accepts(result.stepKey)
+            ) {
+              stopped = true;
+              parked.resolve();
+              await release.promise;
+            }
+            return result;
+          };
+        },
+      });
+      return { database: { ...database, prisma }, parked, release };
+    }
+
+    async function attemptJobs(runId: string) {
+      const { rows } = await worker.pool.query<{
+        id: string;
+        key: string;
+        task: string;
+        payload: unknown;
+        runAt: Date;
+        attempts: number;
+        lockedAt: Date | null;
+        now: Date;
+      }>(
+        `SELECT j.id::text AS id, j.key, t.identifier AS task, j.payload, j.run_at AS "runAt", j.attempts,
+                j.locked_at AS "lockedAt", clock_timestamp() AS now
+         FROM graphile_worker._private_jobs j
+         JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+         WHERE starts_with(j.key, $1)`,
+        [`goal.job:["attempt","${runId}",`],
+      );
+      return rows;
+    }
+
+    async function attemptBackup(
+      backup: ReturnType<typeof goalJobKey>,
+      leaseExpiresAt: Date | null,
+    ) {
+      const rows = await attemptJobs(backup.payload.workId);
+      expect(rows, "expected one persisted attempt backup").toHaveLength(1);
+      const job = rows[0]!;
+      const { payload } = unwrapJobPayload(job.payload);
+      expect(job).toMatchObject({
+        key: backup.key,
+        task: "goal.recover",
+        attempts: 0,
+        lockedAt: null,
+      });
+      deepStrictEqual(payload, backup.payload);
+      expect(leaseExpiresAt).not.toBeNull();
+      expect(job.runAt.getTime()).toBe(leaseExpiresAt!.getTime() + 30_000);
+      return { ...job, payload };
+    }
+
+    async function checkQuotes({
+      encrypted,
+      goalId,
+      spaceId,
+      userId,
+      opened,
+      quotes,
+    }: Awaited<ReturnType<typeof threeQuotes>>) {
+      const evidence = await inspect.goalCheckpoint.findMany({
+        where: { goalId },
+        orderBy: { version: "asc" },
+      });
       const drafts = await inspect.goalPrivateDraft.findMany({
         where: { goalId },
         orderBy: { ref: "asc" },
       });
+      expect(evidence).toHaveLength(3);
       expect(drafts).toHaveLength(3);
+      const batch = await inspect.goalBatch.findUniqueOrThrow({ where: { runId: opened.runId } });
+      expect(batch).toMatchObject({
+        goalId,
+        batchId: opened.batchId,
+        generation: 7n,
+        state: "closed",
+      });
+      const inbox = await inspect.goalInbox.findMany({
+        where: { goalId },
+        orderBy: { seq: "asc" },
+      });
+      expect(inbox).toHaveLength(3);
+      const refs: string[] = [];
+      for (const [index, { quoteMicros, ...event }] of quotes.entries()) {
+        expect(inbox[index]).toMatchObject({
+          ...event,
+          batchId: opened.batchId,
+          state: "applied",
+          generation: 7n,
+        });
+        const stepKey = JSON.stringify([event.sourceId, String(event.epoch), String(event.seq)]);
+        const content = JSON.stringify([goalId, stepKey, quoteMicros]);
+        const checkpoint = evidence[index]!;
+        const { artifactRef } = checkpoint.progress as { artifactRef: string };
+        expect(checkpoint).toMatchObject({
+          batchId: opened.batchId,
+          generation: 7n,
+          version: BigInt(index + 1),
+          stepKey,
+          progress: {
+            artifactRef,
+            digest: createHash("sha256").update(content).digest("hex"),
+          },
+        });
+        expect(
+          drafts.filter((draft) => draft.ref === artifactRef && draft.stepKey === stepKey),
+        ).toHaveLength(1);
+        refs.push(artifactRef);
+        const owner = { spaceId, userId };
+        expect(
+          await runAsTenant(owner, () =>
+            readPrivateGoalDraft(encrypted.prisma, encrypted.contentKeys, owner, {
+              goalId,
+              ref: artifactRef,
+            }),
+          ),
+        ).toBe(content);
+      }
+      expect(new Set(refs).size).toBe(3);
+      const goal = await inspect.goal.findUniqueOrThrow({ where: { id: goalId } });
+      expect(goal).toMatchObject({ resultVersion: 1n, checkpointVersion: evidence[2]!.version });
+      expect(evidence.filter(({ version }) => version === goal.checkpointVersion)).toEqual([
+        evidence[2],
+      ]);
+      return { evidence, drafts, goal };
+    }
 
-      const replacement = host(encrypted, options, false);
-      await replacement.recover(backup.payload);
+    it("ignores a replayed recovery job after the three-quote batch completes", async () => {
+      const fixture = await threeQuotes();
+      const { encrypted, goalId, opened, options, backup, intent } = fixture;
+      const original = parkAfterCommit(encrypted, () => true);
+      const owner = host(original.database, options);
+      const running = owner.runtime.goal!.startAttempt(intent);
+      let job: Awaited<ReturnType<typeof attemptBackup>>;
+      try {
+        await Promise.race([
+          original.parked.promise,
+          running.then(() => {
+            throw new Error("Owner returned before p1");
+          }),
+        ]);
+        const active = await inspect.run.findUniqueOrThrow({ where: { id: opened.runId } });
+        job = await attemptBackup(backup, active.leaseExpiresAt);
+      } finally {
+        original.release.resolve();
+        await running;
+      }
+      expect(
+        await attemptJobs(opened.runId),
+        "completion left an attempt backup before replay",
+      ).toEqual([]);
+      const run = await inspect.run.findUniqueOrThrow({
+        where: { id: opened.runId },
+        include: { attempts: true },
+      });
+      expect(run.status).toBe("completed");
+      expect(run.attempts).toHaveLength(1);
+      const completed = await checkQuotes(fixture);
 
-      expect(await inspect.run.findUniqueOrThrow({ where: { id: opened.runId } })).toEqual(run);
+      const replacement = host(encrypted, options);
+      await replacement.recover(job.payload);
+
+      expect(
+        await inspect.run.findUniqueOrThrow({
+          where: { id: opened.runId },
+          include: { attempts: true },
+        }),
+      ).toEqual(run);
       expect(
         await inspect.goalPrivateDraft.findMany({ where: { goalId }, orderBy: { ref: "asc" } }),
-      ).toEqual(drafts);
-      expect(await inspect.goalCheckpoint.count({ where: { goalId } })).toBe(3);
-      expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
-        resultVersion: 1n,
-      });
+      ).toEqual(completed.drafts);
+      expect(
+        await inspect.goalCheckpoint.findMany({ where: { goalId }, orderBy: { version: "asc" } }),
+      ).toEqual(completed.evidence);
+      expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toEqual(
+        completed.goal,
+      );
+      expect(await attemptJobs(opened.runId)).toEqual([]);
     }, 90_000);
 
     it("takes over three sealed quotes after the original lease naturally expires", async () => {
-      const { encrypted, goalId, spaceId, userId, opened, options, backup, intent } =
-        await threeQuotes();
+      const fixture = await threeQuotes();
+      const { encrypted, goalId, spaceId, userId, opened, options, backup, intent } = fixture;
       const reads: bigint[] = [];
       const observed = encrypted.prisma.$extends({
         query: {
@@ -306,29 +461,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           },
         },
       }) as unknown as typeof encrypted.prisma;
-      function parkAfterCommit(accepts: (stepKey: string) => boolean) {
-        const parked = deferred<void>();
-        const release = deferred<void>();
-        let stopped = false;
-        const prisma = new Proxy(observed, {
-          get(target, key, receiver) {
-            const original = Reflect.get(target, key, receiver);
-            if (key !== "$transaction") return original;
-            return async (...args: unknown[]) => {
-              const result = await Reflect.apply(original, target, args);
-              if (!stopped && typeof result?.stepKey === "string" && accepts(result.stepKey)) {
-                stopped = true;
-                parked.resolve();
-                await release.promise;
-              }
-              return result;
-            };
-          },
-        });
-        return { database: { ...encrypted, prisma }, parked, release };
-      }
-      const originalHost = parkAfterCommit(() => true);
-      const owner = host(originalHost.database, options, false);
+      const observedDatabase = { ...encrypted, prisma: observed };
+      const originalHost = parkAfterCommit(observedDatabase, () => true);
+      const owner = host(originalHost.database, options);
       const interval = globalThis.setInterval;
       const timers: ReturnType<typeof setInterval>[] = [];
       const spy = vi.spyOn(globalThis, "setInterval").mockImplementation((fn, ms, ...args) => {
@@ -352,22 +487,25 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         const first = await inspect.goalCheckpoint.findMany({ where: { goalId } });
         expect(first).toHaveLength(1);
         expect(reads).toEqual([1n]);
-        const [{ now }] = await inspect.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`;
-        expect(initial.leaseExpiresAt!.getTime()).toBeGreaterThan(now.getTime());
+        const scheduled = await attemptBackup(backup, initial.leaseExpiresAt);
+        expect(initial.leaseExpiresAt!.getTime()).toBeGreaterThan(scheduled.now.getTime());
         await new Promise((resolve) =>
-          setTimeout(resolve, initial.leaseExpiresAt!.getTime() - now.getTime() + 100),
+          setTimeout(resolve, scheduled.runAt.getTime() - scheduled.now.getTime() + 100),
         );
-        const [{ expired }] = await inspect.$queryRaw<[{ expired: boolean }]>`
-          SELECT "leaseExpiresAt" < (clock_timestamp() AT TIME ZONE 'UTC') AS expired FROM runs WHERE id = ${opened.runId}
-        `;
+        const due = await attemptBackup(backup, initial.leaseExpiresAt);
+        expect(due.id).toBe(scheduled.id);
+        expect(due.runAt).toEqual(scheduled.runAt);
+        expect(due.payload).toEqual(scheduled.payload);
+        const expired = due.now > initial.leaseExpiresAt!;
         expect(expired).toBe(true);
-        const replacement = parkAfterCommit((stepKey) => stepKey !== first[0]!.stepKey);
-        const a = host(replacement.database, options, false);
-        const b = host(replacement.database, options, false);
-        const recovered = Promise.allSettled([
-          a.recover(backup.payload),
-          b.recover(backup.payload),
-        ]);
+        expect(due.now.getTime()).toBeGreaterThanOrEqual(due.runAt.getTime());
+        const replacement = parkAfterCommit(
+          observedDatabase,
+          (stepKey) => stepKey !== first[0]!.stepKey,
+        );
+        const a = host(replacement.database, options);
+        const b = host(replacement.database, options);
+        const recovered = Promise.allSettled([a.recover(due.payload), b.recover(due.payload)]);
         try {
           await Promise.race([
             replacement.parked.promise,
@@ -379,6 +517,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           expect(before.leaseFence).toBe(initial.leaseFence + 1);
           expect(before.leaseOwner).toBeTruthy();
           expect(initial.leaseOwner).toBeTruthy();
+          expect(before.leaseOwner).toBe(initial.leaseOwner);
+          const second = await inspect.goalCheckpoint.findMany({
+            where: { goalId },
+            orderBy: { version: "asc" },
+          });
+          expect(second).toHaveLength(2);
+          expect(second[0]).toEqual(first[0]);
+          expect(reads).toEqual([1n, 2n]);
+          const replacementAttempt = await inspect.attempt.findFirstOrThrow({
+            where: { runId: opened.runId, fence: before.leaseFence },
+          });
+          expect(replacementAttempt.startedAt.getTime()).toBeGreaterThanOrEqual(
+            due.runAt.getTime(),
+          );
           let oldWrittenRows = 0;
           const staleClient = encrypted.prisma.$extends({
             query: {
@@ -393,7 +545,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           }) as unknown as typeof encrypted.prisma;
           const renewed = await runAsTenant({ spaceId, userId }, () =>
             renewRunLease(
-              { prisma: staleClient, jobs } as Parameters<typeof renewRunLease>[0],
+              { prisma: staleClient, jobs } as unknown as Parameters<typeof renewRunLease>[0],
               { id: opened.runId, trigger: "goal" },
               initial.leaseOwner!,
               initial.leaseFence,
@@ -404,44 +556,65 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           console.info("C33 takeover", {
             oldFence: initial.leaseFence,
             newFence: before.leaseFence,
+            oldLeaseExpiresAt: initial.leaseExpiresAt,
+            backupRunAt: due.runAt,
+            dispatchDbTime: due.now,
+            newAttemptStartedAt: replacementAttempt.startedAt,
             expired,
             oldWrittenRows,
           });
           expect(oldWrittenRows, "old lease renewal changed run rows").toBe(0);
           expect(renewed).toBe(false);
           expect(after.leaseExpiresAt).toEqual(before.leaseExpiresAt);
+          originalHost.release.resolve();
+          await old;
+          expect(await inspect.run.findUniqueOrThrow({ where: { id: opened.runId } })).toEqual(
+            before,
+          );
+          expect(
+            await inspect.goalBatch.findUniqueOrThrow({ where: { runId: opened.runId } }),
+          ).toMatchObject({
+            batchId: opened.batchId,
+            state: "open",
+          });
+          expect(
+            await inspect.goalCheckpoint.findMany({
+              where: { goalId },
+              orderBy: { version: "asc" },
+            }),
+          ).toEqual(second);
+          expect(reads).toEqual([1n, 2n]);
+          expect(await inspect.goalPrivateDraft.count({ where: { goalId } })).toBe(2);
         } finally {
           replacement.release.resolve();
           await recovered;
         }
+        expect(await recovered).toEqual([
+          { status: "fulfilled", value: undefined },
+          { status: "fulfilled", value: undefined },
+        ]);
+        expect(
+          await attemptJobs(opened.runId),
+          "takeover completion left an attempt backup",
+        ).toEqual([]);
         const final = await inspect.run.findUniqueOrThrow({
           where: { id: opened.runId },
           include: { attempts: true },
         });
         expect(final).toMatchObject({ status: "completed", leaseFence: initial.leaseFence + 1 });
         expect(final.attempts).toHaveLength(2);
-        const evidence = await inspect.goalCheckpoint.findMany({
-          where: { goalId },
-          orderBy: { version: "asc" },
-        });
-        expect(evidence).toHaveLength(3);
+        expect(final.attempts).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ fence: initial.leaseFence, status: "interrupted" }),
+            expect.objectContaining({
+              fence: initial.leaseFence + 1,
+              finishedAt: expect.any(Date),
+            }),
+          ]),
+        );
+        const { evidence } = await checkQuotes(fixture);
         expect(evidence[0]).toEqual(first[0]);
-        expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
-          resultVersion: 1n,
-        });
-        originalHost.release.resolve();
-        await old;
-        expect(
-          await inspect.goalCheckpoint.findMany({ where: { goalId }, orderBy: { version: "asc" } }),
-        ).toEqual(evidence);
         expect(reads).toEqual([1n, 2n, 3n]);
-        const current = evidence.at(-1)!;
-        const progress = current.progress as { artifactRef: string };
-        expect(
-          await inspect.goalPrivateDraft.count({
-            where: { goalId, stepKey: current.stepKey, ref: progress.artifactRef },
-          }),
-        ).toBe(1);
         expect(options.read).not.toHaveBeenCalled();
         expect(modelRun).not.toHaveBeenCalled();
       } finally {
