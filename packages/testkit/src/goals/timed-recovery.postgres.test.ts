@@ -39,6 +39,11 @@ type ExitObservation = {
   leaseExpiresAtMs: number | null;
 };
 
+async function databaseTime(reader: Reader) {
+  const [{ now }] = await reader.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`;
+  return now;
+}
+
 async function observeExit(
   reader: Reader,
   exitPoint: ExitPoint,
@@ -209,7 +214,6 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
   const db = asSystem(reader.prisma);
   const dataDir = await mkdtemp(join(tmpdir(), "rakazo-c35-inbox-"));
   const address = `${randomUUID()}@example.test`;
-  const sourceId = randomUUID();
   let child: ReturnType<typeof spawn> | undefined;
   try {
     const { spaceId, userId, botId } = await provisionMessagingIdentity(db, {
@@ -233,6 +237,7 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
       },
     });
     const goalIds: string[] = Array.from({ length: 6 }, () => randomUUID());
+    const sources = new Map(goalIds.map((goalId) => [goalId, randomUUID()]));
     for (const goalId of goalIds) {
       await db.goal.create({
         data: {
@@ -250,45 +255,48 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
         },
       });
       await db.goalSource.create({
-        data: { goalId, sourceId, bindingRef: binding.id, mode: "append" },
+        data: { goalId, sourceId: sources.get(goalId)!, bindingRef: binding.id, mode: "append" },
       });
     }
-    // The publisher handles one post-commit wake at a time. The first one parks,
-    // so the parent verifies all five committed targets before or after the kill.
-    child = spawn(
-      process.execPath,
-      [
-        "--import",
-        "tsx",
-        "--input-type=module",
-        "-e",
-        ingestChild,
-        JSON.stringify({ sourceId, dataDir }),
-      ],
-      {
-        cwd: new URL("../..", import.meta.url),
-        env,
-        stdio: ["ignore", "inherit", "inherit", "ipc"],
-      },
-    );
-    const exited = once(child, "exit");
-    await Promise.race([
-      once(child, "message", { signal: AbortSignal.timeout(45_000) }),
-      exited.then(([code, signal]) => {
-        throw new Error(`Ingest exited before commit: ${code}/${signal}`);
-      }),
-    ]);
-    expect(child.kill("SIGKILL")).toBe(true);
-    expect(await exited).toEqual([null, "SIGKILL"]);
-
     const observations: (Awaited<ReturnType<typeof observeExit>> & {
       goalId: string;
       runId: string;
       batchId: string;
       backupKey: string;
       inboxRecordedAt: Date;
+      commitObservedAt: Date;
+      exitedAt: Date;
+      childPid: number | undefined;
     })[] = [];
     for (const goalId of goalIds) {
+      child = spawn(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          ingestChild,
+          JSON.stringify({ sourceId: sources.get(goalId), dataDir }),
+        ],
+        {
+          cwd: new URL("../..", import.meta.url),
+          env,
+          stdio: ["ignore", "inherit", "inherit", "ipc"],
+        },
+      );
+      const exited = once(child, "exit");
+      await Promise.race([
+        once(child, "message", { signal: AbortSignal.timeout(45_000) }),
+        exited.then(([code, signal]) => {
+          throw new Error(`Ingest exited before commit: ${code}/${signal}`);
+        }),
+      ]);
+      const commitObservedAt = await databaseTime(db);
+      const childPid = child.pid;
+      expect(child.kill("SIGKILL")).toBe(true);
+      expect(await exited).toEqual([null, "SIGKILL"]);
+      const exitedAt = await databaseTime(db);
       const batch = await db.goalBatch.findFirstOrThrow({ where: { goalId, state: "open" } });
       expect(batch.generation).toBe(7n);
       const inbox = await db.goalInbox.findMany({ where: { goalId, eventKey: "c35-observation" } });
@@ -305,6 +313,9 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
         batchId: batch.batchId,
         backupKey: backup.key,
         inboxRecordedAt: inbox[0]!.receivedAt,
+        commitObservedAt,
+        exitedAt,
+        childPid,
         ...observed,
       });
     }
@@ -394,11 +405,15 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
           throw new Error("Graphile did not recover all five inbox batches");
         await delay(250);
       }
+      let controlCheckedAtMs: number;
       for (;;) {
         const [clock] = await db.$queryRaw<Array<{ now: number }>>`
           SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now
         `;
-        if (clock!.now >= control.backupRunAtMs! + 3000) break;
+        if (clock!.now >= control.backupRunAtMs! + 3000) {
+          controlCheckedAtMs = clock!.now;
+          break;
+        }
         await delay(250);
       }
       expect(await db.run.findUniqueOrThrow({ where: { id: control.runId } })).toMatchObject({
@@ -421,7 +436,7 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
       if (process.env.C35_INBOX_TIMELINE) {
         await writeFile(
           process.env.C35_INBOX_TIMELINE,
-          JSON.stringify({ timeline, control }, null, 2),
+          JSON.stringify({ timeline, control, controlCheckedAtMs }, null, 2),
         );
       }
     } finally {
@@ -634,8 +649,10 @@ async function crashSample({ api, worker, inspect, jobs, dataDir, env }: Checkpo
         throw new Error(`Child exited early: ${code}/${signal}`);
       }),
     ]);
+    const commitObservedAt = await databaseTime(inspect);
     expect(child.kill("SIGKILL")).toBe(true);
     expect(await exited).toEqual([null, "SIGKILL"]);
+    const exitedAt = await databaseTime(inspect);
     const checkpoints = await inspect.goalCheckpoint.findMany({ where: { goalId } });
     expect(checkpoints).toHaveLength(1);
     expect(checkpoints[0]?.stepKey).toBe(message.stepKey);
@@ -664,6 +681,8 @@ async function crashSample({ api, worker, inspect, jobs, dataDir, env }: Checkpo
       goalId,
       stepKey: message.stepKey,
       checkpointRecordedAt: checkpoints[0]!.createdAt,
+      commitObservedAt,
+      exitedAt,
       userId: fixture.userId,
       childPid: child.pid,
       fence: run.leaseFence,
@@ -945,6 +964,7 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
         );
         type Ready = { goalId: string; spaceId: string; key: string; runAt: string };
         let ready: Ready;
+        let commitObservedAt: Date;
         const exiting = once(child, "exit");
         try {
           ready = await Promise.race([
@@ -955,6 +975,7 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
               throw new Error("Child exited before committed staging");
             }),
           ]);
+          commitObservedAt = await databaseTime(asSystem(observer.prisma));
         } finally {
           child.kill("SIGKILL");
           stage.resolve();
@@ -1073,6 +1094,7 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
                 jobId: job!.id,
                 runAt,
                 killedAt,
+                commitObservedAt,
                 attempts: claimed!.attempts,
                 lockedAt: claimed!.locked_at,
                 acceptedAt: new Date().toISOString(),
@@ -1082,7 +1104,7 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
             );
           completed.add(goalId);
         });
-        return { index, goalId, key, runAt, read, effects, send };
+        return { index, goalId, key, runAt, commitObservedAt, killedAt, read, effects, send };
       }),
     );
     const [start] = (await observer.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now"))
@@ -1137,6 +1159,8 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
           goalId: control.goalId,
           key: control.key,
           runAt: control.runAt,
+          commitObservedAt: control.commitObservedAt,
+          killedAt: control.killedAt,
           observedAt: new Date().toISOString(),
           effectsAfter: 0,
         })}\n`,
