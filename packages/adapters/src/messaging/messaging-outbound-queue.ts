@@ -10,7 +10,6 @@ import { messagingSendJob, messagingSendJobKey, RetryJobLaterError } from "@raka
 import type { DatabaseOutage, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   accountDeactivated,
-  crossSpaceCommunicationAllowed,
   databaseCapacityBackoffMs,
   databaseOutage,
   isDatabaseUnavailable,
@@ -20,6 +19,7 @@ import {
 import { getLogger } from "@rakazo/logging";
 import { isLinkedChat } from "../threads/linked-chat-thread.js";
 import { MessagingSendError, providerOfThreadId } from "./chat-sdk-surface.js";
+import { connectInvitePair, sendConnectInvite } from "./messaging-connect-invite.js";
 import {
   applyMessagingOutboundStatus,
   lockDeliveryHandle,
@@ -71,6 +71,7 @@ const SWEEP_BATCH = 100;
 
 /** Statuses of a message waiting for a send. */
 const WAITING = ["pending", "retry"];
+const GOAL_DELIVERY_KEY_PREFIX = "goal-delivery:";
 
 /**
  * The send order every sender agrees on: rows carry explicit per-part createdAt values, and id
@@ -85,6 +86,11 @@ const SEND_ORDER: Prisma.MessagingOutboundOrderByWithRelationInput[] = [
 export type OutboundLane = { identityId: string } | { identityId: null; threadId: string };
 
 export type OutboundRow = Omit<Prisma.MessagingOutboundCreateManyInput, "createdAt">;
+
+type GoalChannelIntent = {
+  body: string;
+  sourceMessageId?: string | null;
+} & ({ kind: "dm"; identityId: string } | { kind: "group" | "team"; threadId: string });
 
 type LaneRow = {
   id: string;
@@ -144,14 +150,8 @@ type SendOutcome =
   | { kind: "held" }
   /** The provider call is still running past its time; the backup job takes the row over. */
   | { kind: "unsettled" }
-  | { kind: "error"; error: unknown; attachmentName: string | null };
+  | { kind: "error"; error: unknown; attachmentName: string | null; dispatched: boolean };
 
-/**
- * Every outgoing chat message, for 1:1 chats, groups and team chat alike: recorded with a
- * backup job in one transaction, sent straight away by the process that recorded it, and sent
- * by the backup job only when that process could not. A clean failure moves the job up to now,
- * or to the provider's retry-after, and the job's own retries carry on from there.
- */
 export class MessagingOutboundQueue {
   private readonly outage: DatabaseOutage;
 
@@ -211,6 +211,47 @@ export class MessagingOutboundQueue {
       await this.deps.jobs.enqueueIn(tx, messagingSendJob(id, backupAt));
     }
     return created.map(({ id }) => id);
+  }
+
+  /** Transfers an already authorized delivery to this queue in the caller's transaction. */
+  async handoffIn(
+    tx: Prisma.TransactionClient,
+    deliveryKey: string,
+    intent: GoalChannelIntent,
+  ): Promise<string> {
+    const lane: OutboundLane =
+      intent.kind === "dm"
+        ? { identityId: intent.identityId }
+        : { identityId: null, threadId: intent.threadId };
+    const idempotencyKey = GOAL_DELIVERY_KEY_PREFIX + deliveryKey;
+    const identityId = lane.identityId;
+    const threadId = lane.identityId === null ? lane.threadId : null;
+    const { body, kind, sourceMessageId = null } = intent;
+    const [created] = await this.recordIn(tx, lane, [
+      { idempotencyKey, kind, identityId, threadId, body, sourceMessageId },
+    ]);
+    if (created) return created;
+    const row = await tx.messagingOutbound.findUniqueOrThrow({
+      where: { idempotencyKey },
+      select: {
+        id: true,
+        kind: true,
+        identityId: true,
+        threadId: true,
+        body: true,
+        sourceMessageId: true,
+      },
+    });
+    if (
+      row.kind !== kind ||
+      row.identityId !== identityId ||
+      row.threadId !== threadId ||
+      row.body !== body ||
+      row.sourceMessageId !== sourceMessageId
+    ) {
+      throw new Error("Goal delivery handoff has a different destination or content");
+    }
+    return row.id;
   }
 
   /** Records rows in a transaction of their own and sends them. */
@@ -288,11 +329,6 @@ export class MessagingOutboundQueue {
     });
   }
 
-  /**
-   * The previous release's whole-outbox drain. Sends every conversation that has unsent rows,
-   * so its queued jobs finish under this release. Those jobs can stay queued across releases,
-   * so this goes only once none are left.
-   */
   async drainAll(): Promise<void> {
     const rows = await runAsSystem("find conversations with unsent chat messages", () =>
       this.deps.prisma.messagingOutbound.findMany({
@@ -317,7 +353,14 @@ export class MessagingOutboundQueue {
     const cursor = this.sweepCursor;
     const stalled = await this.deps.prisma.messagingOutbound.findMany({
       where: {
-        OR: [{ status: { in: WAITING } }, { ...IN_FLIGHT, claimedAt: { not: null } }],
+        OR: [
+          { status: { in: WAITING } },
+          {
+            ...IN_FLIGHT,
+            claimedAt: { not: null },
+            idempotencyKey: { not: { startsWith: GOAL_DELIVERY_KEY_PREFIX } },
+          },
+        ],
         updatedAt: { lt: before },
         ...(cursor
           ? {
@@ -401,6 +444,13 @@ export class MessagingOutboundQueue {
         const failure = outcome.error instanceof MessagingSendError ? outcome.error : null;
         const attempt = own ? job?.attempt : undefined;
         const last = attempt !== undefined && attempt.number >= attempt.max;
+        if (
+          !failure?.permanent &&
+          outcome.dispatched &&
+          row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
+        ) {
+          return;
+        }
         if (!failure?.permanent && !last) {
           await this.retryLater(row, claimedAt, failure?.retryAfterMs ?? null, own, outcome.error);
           return;
@@ -440,11 +490,24 @@ export class MessagingOutboundQueue {
     }
   }
 
-  /** A send that outlived its deadline and then went out: record it, and carry on. */
   private async settleLate(row: LaneRow, claimedAt: Date, late: SendOutcome, lane: OutboundLane) {
-    if (late.kind !== "sent") return;
     try {
-      if (await this.settle(row, claimedAt, late)) await this.send([lane]);
+      if (late.kind === "held" && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX))
+        await this.retryLater(row, claimedAt, DM_CAP_RECHECK_MS, false, undefined);
+      if (
+        late.kind === "error" &&
+        !late.dispatched &&
+        row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)
+      ) {
+        const failure = late.error instanceof MessagingSendError ? late.error : null;
+        if (failure?.permanent) {
+          await this.settle(row, claimedAt, { kind: "failed" }, late.attachmentName);
+        } else {
+          await this.retryLater(row, claimedAt, failure?.retryAfterMs ?? null, false, late.error);
+        }
+      }
+      if (late.kind === "sent" && (await this.settle(row, claimedAt, late)))
+        await this.send([lane]);
     } catch (error) {
       this.reportFailure("messaging late send bookkeeping error", error);
     }
@@ -475,7 +538,12 @@ export class MessagingOutboundQueue {
           ...IN_FLIGHT,
           OR: [
             { updatedAt: { gt: staleBefore } },
-            { claimedAt: { not: null }, ...(ownRowId ? { NOT: { id: ownRowId } } : {}) },
+            // An expired goal claim retains its reconciliation state without blocking this lane.
+            {
+              claimedAt: { not: null },
+              idempotencyKey: { not: { startsWith: GOAL_DELIVERY_KEY_PREFIX } },
+              ...(ownRowId ? { NOT: { id: ownRowId } } : {}),
+            },
           ],
         },
         orderBy: { updatedAt: "desc" },
@@ -483,14 +551,24 @@ export class MessagingOutboundQueue {
       });
       if (inFlight) {
         const staleAt = inFlight.updatedAt.getTime() + MESSAGING_SEND_STALE_MS;
-        // A stale one's backup job sends the rows behind it once it settles it.
         const retryAt = staleAt > now ? staleAt + 5_000 : now + MESSAGING_SEND_BACKUP_MS;
         return { kind: "blocked" as const, retryAt: new Date(retryAt) };
       }
       const head = await tx.messagingOutbound.findFirst({
         where: {
           ...laneWhere(lane),
-          OR: [{ status: { in: WAITING } }, ...(ownRowId ? [{ id: ownRowId, ...IN_FLIGHT }] : [])],
+          OR: [
+            { status: { in: WAITING } },
+            ...(ownRowId
+              ? [
+                  {
+                    id: ownRowId,
+                    ...IN_FLIGHT,
+                    idempotencyKey: { not: { startsWith: GOAL_DELIVERY_KEY_PREFIX } },
+                  },
+                ]
+              : []),
+          ],
         },
         orderBy: SEND_ORDER,
         select: LANE_ROW,
@@ -643,11 +721,6 @@ export class MessagingOutboundQueue {
     });
   }
 
-  /**
-   * Sends one claimed row. The provider gets the send timeout as its abort signal; a call that
-   * cannot be aborted is waited for until the claim's deadline, and handed to `late` if it
-   * settles after that, rather than abandoned.
-   */
   private async sendRow(
     row: LaneRow,
     deadline: number,
@@ -664,8 +737,16 @@ export class MessagingOutboundQueue {
     const attach = attachmentLoader(this.deps, context, row.idempotencyKey, (name) => {
       attachmentName = name;
     });
+    let dispatched = false;
+    const dispatch: MessagingSurface["sendToThread"] = (request, context) => {
+      if (Date.now() >= deadline && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX)) {
+        throw new Error("Goal delivery preparation exceeded its send deadline");
+      }
+      dispatched = true;
+      return this.deps.messaging.sendToThread(request, context);
+    };
     const work = (async (): Promise<SendOutcome> => {
-      if (row.kind !== "dm") return this.sendToThread(row, context, attach);
+      if (row.kind !== "dm") return this.sendToThread(row, context, attach, dispatch);
       const identity = row.identityId
         ? await this.deps.prisma.messagingIdentity.findUnique({ where: { id: row.identityId } })
         : null;
@@ -730,7 +811,8 @@ export class MessagingOutboundQueue {
       const threadId = await this.resolveDirectThread(identity, context);
       const invitePair = connectInvitePair(row.idempotencyKey);
       if (invitePair) {
-        const result = await this.sendConnectInvite(
+        const result = await sendConnectInvite(
+          this.deps,
           row,
           threadId,
           identity.provider,
@@ -744,7 +826,7 @@ export class MessagingOutboundQueue {
       const attachment = await attach(identity.spaceId, platform?.outbound?.markdown);
       // Deleted since the reply was recorded, or not in this Space.
       if (attachment === null) return { kind: "failed" };
-      const sent = await this.deps.messaging.sendToThread(
+      const sent = await dispatch(
         {
           threadId,
           body: row.body,
@@ -764,20 +846,18 @@ export class MessagingOutboundQueue {
       // The message is fine; the database is not. Its backup job sends it once that is back,
       // and the outage never gives the message up as failed.
       if (isDatabaseUnavailable(error)) throw error;
+      // A paused surface refused the send before calling the provider.
       if (error instanceof MessagingSendError && error.paused) return { kind: "held" };
-      return { kind: "error", error, attachmentName };
+      return { kind: "error", error, attachmentName, dispatched };
     });
     return settleBy(work, deadline, late);
   }
 
-  /**
-   * Group posts, the group intro, and team-chat replies go straight to their provider thread. A
-   * reply's file comes from the Space of the message that holds it.
-   */
   private async sendToThread(
     row: LaneRow,
     context: AdapterContext,
     attach: ReturnType<typeof attachmentLoader>,
+    dispatch: MessagingSurface["sendToThread"],
   ): Promise<SendOutcome> {
     if (!row.threadId) return { kind: "failed" };
     const provider = providerOfThreadId(row.threadId);
@@ -796,7 +876,7 @@ export class MessagingOutboundQueue {
     const markdown = file ? (await this.resolvePlatform(provider))?.outbound?.markdown : undefined;
     const attachment = file ? source && (await attach(source.thread.spaceId, markdown)) : undefined;
     if (attachment === null) return { kind: "failed" };
-    const sent = await this.deps.messaging.sendToThread(
+    const sent = await dispatch(
       {
         threadId: row.threadId,
         body: row.body,
@@ -823,78 +903,6 @@ export class MessagingOutboundQueue {
       .catch((error) => this.reportFailure("messaging outbound counter error", error));
   }
 
-  /**
-   * Delivers a connect invite while holding the connection row lock. Revoke's status update
-   * blocks behind this lock, so it cannot commit (and delete the row) between the pending check
-   * and the send. Only used for rare approval DMs.
-   *
-   * At most once: a provider error, or a failure once the provider call has started, settles the
-   * row as failed, so it is never sent again and a YES or NO never answers a request that may not
-   * have arrived. A lost invite is fine; reconnecting starts a fresh cycle. A database outage
-   * before the provider call leaves the row to its backup job.
-   */
-  private async sendConnectInvite(
-    row: LaneRow,
-    threadId: string,
-    provider: string,
-    pair: { requesterBotId: string; targetBotId: string },
-    context: AdapterContext,
-  ): Promise<SendOutcome> {
-    let attempted = false;
-    try {
-      return await this.deps.prisma.$transaction(
-        async (tx) => {
-          const communicationAllowed = await crossSpaceCommunicationAllowed(
-            tx,
-            pair.requesterBotId,
-            pair.targetBotId,
-          );
-          const locked = await tx.$queryRaw<Array<{ status: string }>>`
-            SELECT status FROM agent_connections
-            WHERE "requesterBotId" = ${pair.requesterBotId}
-              AND "targetBotId" = ${pair.targetBotId}
-            FOR UPDATE
-          `;
-          // An invite queued before its requester was deactivated is not sent for them.
-          const requester = await tx.bot.findUnique({
-            where: { id: pair.requesterBotId },
-            select: { userId: true },
-          });
-          const requesterDeactivated =
-            requester && (await accountDeactivated(tx, requester.userId));
-          if (locked[0]?.status !== "pending" || !communicationAllowed || requesterDeactivated)
-            return { kind: "failed" as const };
-          const outbound = await tx.messagingOutbound.findUnique({
-            where: { id: row.id },
-            select: { id: true },
-          });
-          // Revoked between the claim and this lock.
-          if (!outbound) return { kind: "failed" as const };
-          attempted = true;
-          const sent = await this.deps.messaging.sendToThread(
-            { threadId, body: row.body },
-            context,
-          );
-          return {
-            kind: "sent" as const,
-            handle: sent.handle,
-            provider,
-            ...(sent.transport ? { transport: sent.transport } : {}),
-          };
-        },
-        { maxWait: 5_000, timeout: 20_000 },
-      );
-    } catch (error) {
-      if (!attempted && isDatabaseUnavailable(error)) throw error;
-      if (error instanceof MessagingSendError && error.paused) return { kind: "held" };
-      return { kind: "failed" };
-    }
-  }
-
-  /**
-   * DM rows address the identity, not a thread: the conversation id is learned from inbound
-   * webhooks and cached, with a provider lookup as fallback for identities that predate it.
-   */
   private async resolveDirectThread(
     identity: IdentityRow,
     context: AdapterContext,
@@ -974,18 +982,10 @@ async function settleBy(
   }
 }
 
-/** `connect:{requesterBotId}:{targetBotId}`: agent-connection approval DMs. */
-function connectInvitePair(
-  idempotencyKey: string,
-): { requesterBotId: string; targetBotId: string } | null {
-  const match = /^connect:([^:]+):([^:]+)$/.exec(idempotencyKey);
-  if (!match) return null;
-  return { requesterBotId: match[1]!, targetBotId: match[2]! };
-}
-
 /** Outbox keys for unsolicited DMs that reply-only platforms keep inside Rakazo. */
 function isUnsolicitedDirectKey(idempotencyKey: string): boolean {
   return (
+    idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX) ||
     idempotencyKey.startsWith("routine:") ||
     idempotencyKey.startsWith("connect:") ||
     idempotencyKey.startsWith("command:connected:") ||
