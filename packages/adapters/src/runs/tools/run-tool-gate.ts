@@ -52,6 +52,8 @@ import {
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
 import { resumeDeviceInvocation } from "../../devices/execution/device-invocations.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
+import type { GoalGroupApproval } from "../../goals/tool-proposal.js";
+import { handOffGoalGroupApproval } from "../../goals/tool-proposal.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
 import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { paidRequestEffect } from "../../payments/paid-request.js";
@@ -150,6 +152,7 @@ export async function gateToolCall(
   ctx: RunContext,
   request: ToolRequest,
   observer: AgentToolExecutionObserver | undefined,
+  goalGroupApproval?: GoalGroupApproval,
 ): Promise<GateOutcome> {
   const { deps, run, runId, context } = ctx;
   const { name, executionId, resolvedTool, nextApprovedTool, approvedEffectKey } = request;
@@ -445,7 +448,7 @@ export async function gateToolCall(
             ),
           )
         : false));
-  const plan = USER_COMPUTER_TOOLS.has(name)
+  const planned = USER_COMPUTER_TOOLS.has(name)
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
@@ -465,6 +468,8 @@ export async function gateToolCall(
         newDestination: siteGate === "new",
         purchase: paying,
       });
+  // The goal reserves this call for a person: ask through the ordinary card unless refused.
+  const plan = request.goalApproval && planned !== "deny" ? "ask" : planned;
   if (plan === "deny") {
     await auditToolCall(ctx, name, "denied", {
       reason: approvalResolved.decision === "deny" ? "rule" : "never_asks",
@@ -481,7 +486,6 @@ export async function gateToolCall(
     };
   }
   // Refused before its card and before any effect, which a later call would count as approval.
-  // A resumed approval skips this; the call checks again when it runs.
   if (
     plan === "ask" &&
     USER_COMPUTER_TOOLS.has(name) &&
@@ -494,9 +498,6 @@ export async function gateToolCall(
       return { result: refusal(rejected.reason, rejected.message) };
     }
   }
-  // A pay click counts against the user's spending limit, unless it pays with a wallet purchase,
-  // which was counted when it was requested. One the limit refuses is refused before the card; the
-  // handler counts it for good just before the press.
   const spends = purchase && !paysWithWallet(args) ? purchase : undefined;
   if (spends && nextApprovedTool !== name) {
     const spender = {
@@ -534,11 +535,14 @@ export async function gateToolCall(
   // Preparation can replace the original input with a routed call or a stored approval.
   const blocked = locationInputRefusal(ctx, [args, connectorCall.args, effectRequest]);
   if (blocked) return { result: blocked };
-  // Count before choosing a key so an approved replay (occurrence 0 / base
-  // key) cannot collide with a later identical-args call in this attempt.
-  // request_secret stays single-use: retries must reuse the same card. A code is the exception:
-  // a wrong or expired one needs a new card, so each request counts, and a retry still finds its
-  // own through the saved turn.
+  if (goalGroupApproval || (name === "post_to_group" && run.trigger === "goal")) {
+    return {
+      result: (await handOffGoalGroupApproval(ctx, request, plan, goalGroupApproval))
+        ? pauseForApproval(ctx)
+        : refusal("goal_action_denied", "This goal cannot request approval for this group post."),
+    };
+  }
+
   const occurrence =
     (name === "request_secret" && args.oneTimeCode === undefined) || name === "connect_app"
       ? 0
@@ -556,8 +560,6 @@ export async function gateToolCall(
     (usesApprovalKey && occurrence === 0
       ? approvalEffectKey(runId, replayEffectToolName, args)
       : toolEffectIdempotencyKey(runId, replayEffectToolName, args, occurrence));
-  // Connector read-only hints must not bypass approval, review, or replay decisions.
-  // A fetch to a new site is gated like any action, so it needs an effect to approve.
   const transient =
     (READ_ONLY_AGENT_TOOLS.has(name) || toolDiscoveryRead) &&
     plan === "allow" &&
@@ -738,7 +740,7 @@ export async function gateToolCall(
     summary: request.fleetSummary,
     batch: connectorTool?.batch,
     // A standing rule from this card would allow attachments without changing screen permissions.
-    onceOnly: asksEveryTime || explicitApproval || attachesScreenshot,
+    onceOnly: asksEveryTime || explicitApproval || attachesScreenshot || request.goalApproval,
     outgoingDraft: connectorTool?.outgoingDraft,
     allowOutgoingDraft:
       Boolean(connectorTool?.outgoingDraft || connectorTool?.batch?.outgoingDrafts) &&
