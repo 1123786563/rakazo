@@ -88,7 +88,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       if (dataDir) await rm(dataDir, { recursive: true, force: true });
     });
 
-    function host(database: typeof api, goalTrial?: GoalTrial, startRuns = true) {
+    function host(
+      database: typeof api,
+      goalTrial?: GoalTrial,
+      startRuns = true,
+      watch?: { fetch: () => Promise<Response>; now: () => Date },
+    ) {
       const realtime = new InMemoryRealtimeFanout();
       const starter = new RunStarter(realtime);
       const runtime = createRunRuntime(
@@ -109,6 +114,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           pageRevisionRuntime: {},
           artifacts: new LocalArtifactStore(dataDir),
           billingEnabled: true,
+          ...(watch && {
+            now: watch.now,
+            http: {
+              fetch: watch.fetch,
+              resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
+            },
+          }),
           goalTrial,
         } as unknown as RuntimeParams[2],
       );
@@ -254,6 +266,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         spaceId,
         goalId,
         routineId,
+        threadId: chatId,
         payload: { routineId, scheduledFor: due.toISOString() },
       };
     }
@@ -454,6 +467,66 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       );
       expect(stopped.read).not.toHaveBeenCalled();
       expect(modelRun).not.toHaveBeenCalled();
+    }, 15_000);
+
+    it("resumes a changed watch after the producer stops without reading or applying it twice", async () => {
+      const { spaceId, goalId, routineId, threadId } = await routineGoalFixture();
+      jobKeys.add(routineJobKey(routineId));
+      const hour = 3_600_000;
+      let clock = new Date(Date.now() - 4 * hour);
+      let body = "original";
+      const watch = { fetch: vi.fn(async () => new Response(body)), now: () => clock };
+      const payload = () => ({ routineId, scheduledFor: clock.toISOString() });
+      await db.routine.update({
+        where: { id: routineId },
+        data: {
+          crons: [],
+          watch: { kind: "http", url: "https://example.com/status", everyMinutes: 60 },
+          nextRunAt: clock,
+        },
+      });
+      const options = trial(spaceId);
+      const initial = host(api, options, true, watch);
+      await initial.jobHandlers["routine.wakeup"](payload());
+      clock = new Date(clock.getTime() + hour);
+      await initial.jobHandlers["routine.wakeup"](payload());
+      await initial.starter.stop();
+      initial.runtime.disposeGoalWakes();
+      expect(await inspect.goalInbox.count({ where: { goalId } })).toBe(0);
+      expect(options.read).not.toHaveBeenCalled();
+
+      body = "changed";
+      clock = new Date(clock.getTime() + hour);
+      const occurrence = payload();
+      const paused = host(worker, { ...options, producersEnabled: false }, true, watch);
+      await expect(paused.jobHandlers["routine.wakeup"](occurrence)).rejects.toBeInstanceOf(
+        RetryJobLaterError,
+      );
+      const inbox = () => inspect.goalInbox.findMany({ where: { goalId } });
+      expect(await inbox()).toMatchObject([{ state: "ready", seq: 1n, kind: "scheduled" }]);
+      expect(await inspect.run.count({ where: { spaceId } })).toBe(0);
+      expect(await inspect.goalCheckpoint.count({ where: { goalId } })).toBe(0);
+      expect(options.read).not.toHaveBeenCalled();
+
+      const resumed = host(api, options, true, watch);
+      const wake = resumed.jobHandlers["routine.wakeup"];
+      await wake(occurrence);
+      await expect.poll(inbox, { timeout: 8_000 }).toMatchObject([{ state: "applied", seq: 1n }]);
+      await wake(occurrence);
+      expect(await inbox()).toMatchObject([{ state: "applied", seq: 1n, kind: "scheduled" }]);
+      expect(watch.fetch).toHaveBeenCalledTimes(3);
+      expect(options.read).toHaveBeenCalledTimes(1);
+      expect(await inspect.goalBatch.findMany({ where: { goalId } })).toMatchObject([
+        { state: "closed" },
+      ]);
+      expect(await inspect.goalCheckpoint.findMany({ where: { goalId } })).toMatchObject([
+        { stepKey: "read:1", progress: { artifactRef: expect.stringMatching(/^goal-draft:/) } },
+      ]);
+      expect(await inspect.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+        resultVersion: 1n,
+      });
+      expect(modelRun).not.toHaveBeenCalled();
+      await expectPrivate(goalId, threadId);
     }, 15_000);
 
     it("leaves a never-started goal run unclaimed while production is stopped, then claims it on resume", async () => {

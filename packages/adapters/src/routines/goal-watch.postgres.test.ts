@@ -149,6 +149,11 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
       inbox: await system.goalInbox.findMany({ where: { goalId } }),
       batches: await system.goalBatch.count({ where: { goalId } }),
       usage: await system.usageRecord.count({ where: { spaceId } }),
+      deliveries: await system.goalOutbox.count({ where: { goalId } }),
+      devices: await system.deviceInvocation.count({ where: { spaceId } }),
+      computerRuns: await system.computerRun.count({ where: { spaceId } }),
+      leases: await system.computerExecutionLease.count({ where: { computer: { spaceId } } }),
+      running: await system.computer.count({ where: { spaceId, runningSince: { not: null } } }),
       runs: await system.run.count({ where: { spaceId } }),
       tasks: await system.task.count({ where: { spaceId } }),
     });
@@ -180,7 +185,19 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
 
   it("keeps 168 hourly checks silent across a worker restart and commits the first change with its wakeup", async () => {
     const test = await fixture();
-    const quiet = { inbox: [], batches: 0, runs: 0, tasks: 0, usage: 0, signals: 0 };
+    const quiet = {
+      inbox: [],
+      batches: 0,
+      runs: 0,
+      tasks: 0,
+      usage: 0,
+      signals: 0,
+      deliveries: 0,
+      devices: 0,
+      computerRuns: 0,
+      leases: 0,
+      running: 0,
+    };
     const wakeups: BackgroundJob[] = [];
     let equalAt = scheduledAt;
     async function advance(wake: ReturnType<typeof test.worker>) {

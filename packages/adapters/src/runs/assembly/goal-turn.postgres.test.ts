@@ -379,9 +379,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         resultVersion: 1n,
         checkpointVersion: 2n,
       });
-      const candidate = await f.inspect.goalPrivateDraft.findFirstOrThrow({
-        where: { goalId: f.goalId, stepKey: { startsWith: "interpret:" } },
-      });
+      const interpretations = () =>
+        f.inspect.goalPrivateDraft.findMany({
+          where: { goalId: f.goalId, stepKey: { startsWith: "interpret:" } },
+        });
+      const drafts = await interpretations();
+      expect(drafts).toHaveLength(1);
+      const candidate = drafts[0]!;
       expect(candidate.contentCiphertext).not.toContain(summary);
       const owner = { spaceId: f.spaceId, userId: f.userId };
       const content = await runAsTenant(owner, () =>
@@ -397,9 +401,11 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       });
       await f.run();
       expect(await f.usage()).toEqual(usage);
+      expect(await interpretations()).toEqual(drafts);
       const next = await f.open("next");
       await next.run();
       expect(await next.usage()).toEqual([]);
+      expect(await interpretations()).toEqual(drafts);
       expect(await next.goal()).toMatchObject({
         phase: "idle",
         resultVersion: 1n,
