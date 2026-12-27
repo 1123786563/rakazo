@@ -11,6 +11,7 @@ import { NativeCreateGoal } from "./NativeCreateGoal";
 
 const env = vi.hoisted(() => ({
   account: 1,
+  spaceGeneration: 1,
   foreground: true,
   version: "1",
   revoked: false,
@@ -22,7 +23,7 @@ vi.mock("../api/api", () => ({
   selectedSpaceId: () => "space",
   currentApiBase: () => "server",
   captureApiRequestContext: async () => ({}),
-  currentSpaceSelectionGeneration: () => 1,
+  currentSpaceSelectionGeneration: () => env.spaceGeneration,
 }));
 vi.mock("../api/session", () => ({
   currentSessionAccountGeneration: () => env.account,
@@ -59,6 +60,13 @@ vi.mock("../../components/settings/settings-group", async () => {
     }) => el("button", { onClick: () => onChange(!value) }, label),
   };
 });
+const permit = {
+  version: "1",
+  sources: ["c1", "c2", "c3"],
+  capMicros: "0",
+  currency: "USD",
+  endsAt: "2099-01-01T00:00:00Z",
+};
 const created = vi.fn();
 const send = vi.fn();
 let root: Root;
@@ -89,18 +97,11 @@ beforeEach(async () => {
   env.version = "1";
   env.revoked = false;
   env.account = 1;
+  env.spaceGeneration = 1;
   env.foreground = true;
   env.rpc.mockImplementation(async (path: string, input: unknown) => {
     if (path === "goals/draftPermit")
-      return env.revoked
-        ? null
-        : {
-            version: env.version,
-            sources: ["c1", "c2", "c3"],
-            capMicros: "0",
-            currency: "USD",
-            endsAt: "2099-01-01T00:00:00Z",
-          };
+      return env.revoked ? null : { ...permit, version: env.version };
     if (path === "connections/list")
       return ["Mail", "Calendar", "Tasks", "Unshared"].map((displayName, i) => ({
         displayName,
@@ -133,6 +134,7 @@ it.each(["1", "2"])(
     send.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce({ id: "private-goal" });
     expect(env.alert.mock.calls[0]?.[1]).toContain("Mail, Calendar, Tasks");
     await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
+    const confirmed = structuredClone(send.mock.calls[0]?.[0]);
     env.foreground = false;
     await render();
     env.foreground = true;
@@ -140,8 +142,8 @@ it.each(["1", "2"])(
     await render();
     await act(async () => click("Retry"));
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[0]?.[0]).toEqual(send.mock.calls[1]?.[0]);
-    expect(send.mock.calls[0]?.[0]).toMatchObject({
+    expect(send.mock.calls[1]?.[0]).toEqual(confirmed);
+    expect(confirmed).toMatchObject({
       draftPermitVersion: "1",
       draft: {
         threadId: "chat",
@@ -167,7 +169,7 @@ it.each(["account", "permit", "cancel", "sources"])(
   },
 );
 
-it("does not open a late background receipt in another account", async () => {
+async function backgroundCreate() {
   const receipt = deferred<{ id: string }>();
   send.mockReturnValueOnce(receipt.promise);
   await act(async () => env.alert.mock.calls[0]?.[2][1].onPress());
@@ -176,14 +178,82 @@ it("does not open a late background receipt in another account", async () => {
   await render();
   const createCall = env.rpc.mock.calls.find(([path]) => path === "goals/createPermittedDraft");
   expect(createCall?.[2]).toEqual(expect.objectContaining({ signal: expect.any(AbortSignal) }));
-  expect(createCall?.[2].signal.aborted).toBe(true);
-  await act(async () => receipt.resolve({ id: "private-goal" }));
-  expect(created).not.toHaveBeenCalled();
-  env.account++;
+  return { receipt, signal: createCall?.[2].signal as AbortSignal };
+}
+
+it.each([permit, { ...permit, version: "2", endsAt: "2100-01-01T00:00:00Z" }])(
+  "opens a background receipt once after rechecking permit version $version",
+  async (current) => {
+    const { receipt, signal } = await backgroundCreate();
+    await act(async () => receipt.resolve({ id: "private-goal" }));
+    expect(created).not.toHaveBeenCalled();
+
+    const read = deferred<typeof permit>();
+    env.rpc.mockReturnValueOnce(read.promise);
+    env.foreground = true;
+    await render();
+    expect(created).not.toHaveBeenCalled();
+    await act(async () => read.resolve(current));
+    expect(created).toHaveBeenCalledExactlyOnceWith("private-goal");
+    expect(signal.aborted).toBe(false);
+
+    env.foreground = false;
+    await render();
+    env.foreground = true;
+    await render();
+    expect(created).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledOnce();
+    expect(env.alert).toHaveBeenCalledOnce();
+  },
+);
+
+it("retries only the access check when a receipt arrives after a failed foreground read", async () => {
+  const { receipt } = await backgroundCreate();
+  env.rpc.mockRejectedValueOnce(new Error("offline"));
   env.foreground = true;
   await render();
+  await act(async () => receipt.resolve({ id: "private-goal" }));
   expect(created).not.toHaveBeenCalled();
+  await act(async () => click("Try again"));
+  expect(created).toHaveBeenCalledExactlyOnceWith("private-goal");
+  expect(send).toHaveBeenCalledOnce();
+  expect(env.alert).toHaveBeenCalledOnce();
 });
+
+it.each(["account", "space", "revocation", "expiry", "source removal"])(
+  "does not open a background receipt after %s",
+  async (change) => {
+    const { receipt } = await backgroundCreate();
+    await act(async () => receipt.resolve({ id: "private-goal" }));
+    if (change === "account") env.account++;
+    if (change === "space") env.spaceGeneration++;
+    if (change === "revocation") env.revoked = true;
+    if (change === "expiry")
+      env.rpc.mockResolvedValueOnce({ ...permit, endsAt: "2000-01-01T00:00:00Z" });
+    if (change === "source removal") env.rpc.mockResolvedValueOnce({ ...permit, sources: ["c1"] });
+    env.foreground = true;
+    await render();
+    expect(created).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["account", "space", "unmount", "revocation"])(
+  "cancels an in-flight creation on %s and ignores late success",
+  async (change) => {
+    const { receipt, signal } = await backgroundCreate();
+    expect(signal.aborted).toBe(false);
+    if (change === "account") env.account++;
+    if (change === "space") env.spaceGeneration++;
+    if (change === "revocation") env.revoked = true;
+    env.foreground = true;
+    if (change === "unmount") act(() => root.render(null));
+    else await render();
+    expect(signal.aborted).toBe(true);
+    await act(async () => receipt.resolve({ id: "private-goal" }));
+    expect(created).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["revocation", "account"])("blocks retry after %s", async (change) => {
   send.mockRejectedValueOnce(new Error("lost"));
