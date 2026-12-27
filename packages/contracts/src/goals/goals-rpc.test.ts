@@ -64,8 +64,8 @@ const write = (op: unknown, input: unknown): RoutedGoalWrite => {
 };
 
 describe("declaring the goals RPC operations", () => {
-  it("declares three reads and six writes and sorts every operation into one of them", () => {
-    expect(Object.keys(goalReadRpc)).toEqual(["get", "list", "history"]);
+  it("declares four reads and six writes and sorts every operation into one of them", () => {
+    expect(Object.keys(goalReadRpc)).toEqual(["get", "preview", "list", "history"]);
     expect(Object.keys(goalWriteRpc)).toEqual([
       "create",
       "command",
@@ -76,6 +76,7 @@ describe("declaring the goals RPC operations", () => {
     ]);
     expect(Object.keys(goalWire)).toEqual([
       "get",
+      "preview",
       "list",
       "history",
       "create",
@@ -87,6 +88,7 @@ describe("declaring the goals RPC operations", () => {
     ]);
     const all: GoalOperation[] = [
       "get",
+      "preview",
       "list",
       "history",
       "create",
@@ -97,6 +99,7 @@ describe("declaring the goals RPC operations", () => {
       "markRead",
     ];
     expect(all.map(goalOperationKind)).toEqual([
+      "read",
       "read",
       "read",
       "read",
@@ -113,7 +116,7 @@ describe("declaring the goals RPC operations", () => {
     }
   });
 
-  it("routes the three reads without a command id and refuses to carry one", () => {
+  it("routes the four reads without a command id and refuses to carry one", () => {
     const got: RoutedGoalCall = routeGoalCall("get", { goalId });
     expect(got).toEqual({ kind: "read", op: "get", input: { goalId } });
     expect(JSON.stringify(got)).not.toContain("commandId");
@@ -139,6 +142,7 @@ describe("declaring the goals RPC operations", () => {
     });
 
     for (const [op, input] of [
+      ["preview", { goalId, artifactRef: "file", resultVersion: "1", commandId }],
       ["get", { goalId, commandId }],
       ["list", { limit: 5, commandId }],
       ["history", { goalId, limit: 5, commandId }],

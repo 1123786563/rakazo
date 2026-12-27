@@ -104,6 +104,9 @@ export type GoalResultProps = {
     | GoalResultRoute
     | (Pick<GoalResultRoute, "goalId" | "openHistory"> & {
         markRead: (target: GoalResultTarget) => void;
+        review?: GoalResultRoute["review"];
+        preview: string | null;
+        togglePreview: () => void;
         busy: boolean;
       });
   /** Absent or null when the server authorized no result, such as after a revocation. */
@@ -130,7 +133,7 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
   const { view } = visibleResult;
   const { budget } = view;
   const canRead = "read" in nativeRoute && intents.includes("read");
-  const canReview = "review" in nativeRoute && intents.includes("review");
+  const canReview = nativeRoute.review && intents.includes("review");
   // Each check belongs to the view it started on: another view's check never ends it, and a
   // settlement removes only its own.
   const busy = checking.some((check) => check.key === viewKey);
@@ -141,7 +144,8 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
     unknown: t`Needs check`,
   };
   function checkDelivery() {
-    if (viewKey === null || !("review" in nativeRoute)) return;
+    if (viewKey === null || !nativeRoute.review || ("busy" in nativeRoute && nativeRoute.busy))
+      return;
     if (checks.current.some((check) => check.key === viewKey)) return;
     const promise = Promise.resolve(
       nativeRoute.review({ goalId: nativeRoute.goalId, version: result.version }),
@@ -169,6 +173,16 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
               : undefined
           }
         />
+        {"preview" in nativeRoute && intents.includes("read") && (
+          <SettingsRow
+            title={nativeRoute.preview === null ? t`Preview attachment` : t`Hide preview`}
+            onPress={nativeRoute.togglePreview}
+            disabled={nativeRoute.busy}
+          />
+        )}
+        {"preview" in nativeRoute && nativeRoute.preview !== null && (
+          <SettingsRow title={nativeRoute.preview || t`Empty attachment`} />
+        )}
         {"markRead" in nativeRoute && visibleResult.readVersion !== result.version && (
           <SettingsRow
             title={t`Mark as read`}
@@ -196,7 +210,12 @@ export function GoalResult({ nativeRoute, visibleResult }: GoalResultProps) {
         />
       </SettingsGroup>
       {canReview ? (
-        <NativeActionButton label={t`Check delivery`} busy={busy} onPress={checkDelivery} />
+        <NativeActionButton
+          label={t`Check delivery`}
+          busy={busy}
+          disabled={"busy" in nativeRoute && nativeRoute.busy}
+          onPress={checkDelivery}
+        />
       ) : null}
     </>
   );

@@ -297,7 +297,7 @@ export function GoalResult({
         ) : null}
       </div>
       {preview !== null ? (
-        <output className="block whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-background/50 px-3 py-2 text-body-sm leading-[1.55] text-foreground/90">
+        <output className="block max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-background/50 px-3 py-2 text-body-sm leading-[1.55] text-foreground/90">
           {preview}
         </output>
       ) : null}

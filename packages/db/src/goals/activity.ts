@@ -73,15 +73,25 @@ export async function readGoalActivity(
     const rows = await tx.goalOutbox.findMany({
       where: {
         goalId,
-        recipientKey: goal.ownerId,
-        deliveryKey: {
-          in: ["external", "inbox"].map((channel) =>
-            deliveryKey(goalId, version, goal.ownerId, channel),
-          ),
-        },
+        OR: [
+          {
+            channel: "inbox",
+            recipientKey: goal.ownerId,
+            deliveryKey: deliveryKey(goalId, version, goal.ownerId, "inbox"),
+          },
+          {
+            channel: "external",
+            generation: goal.generation,
+            grantEpoch: goal.grantEpoch,
+            actionId: { not: null },
+          },
+        ],
       },
+      orderBy: { deliveryKey: "asc" },
       select: {
         state: true,
+        recipientKey: true,
+        actionId: true,
         channel: true,
         receiptRef: true,
         bodyRef: true,
@@ -112,7 +122,24 @@ export async function readGoalActivity(
       `;
       if (file) activity.latestResult = { version, title: file.name, artifactRef: file.id };
     }
-    const row = rows.find((r) => r.channel === "external") ?? rows[0];
+    const external = rows.filter(
+      (r) =>
+        r.channel === "external" &&
+        r.bodyRef &&
+        r.deliveryKey === deliveryKey(goalId, version, r.recipientKey, "external") &&
+        r.payloadHash === deliveryPayloadHash(r.bodyRef, version),
+    );
+    const row =
+      external.find((r) => r.state === "uncertain") ??
+      external.find((r) => r.state !== "confirmed") ??
+      external[0] ??
+      inbox;
+    if (row?.state === "uncertain" && row.actionId) {
+      activity.waiting = [
+        ...(activity.waiting ?? []),
+        { kind: "uncertain", actionId: row.actionId, lastEvidence: null },
+      ];
+    }
     switch (row?.state) {
       case "confirmed":
       case "accepted":

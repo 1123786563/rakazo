@@ -28,6 +28,8 @@ const transport = vi.hoisted(() => ({
     get: vi.fn(),
     answer: vi.fn(),
     markRead: vi.fn(),
+    review: vi.fn(),
+    preview: vi.fn(),
     draftPermit: vi.fn(),
     createPermittedDraft: vi.fn(),
   },
@@ -925,4 +927,54 @@ it("creates a private goal from the chosen authorized connection and frozen perm
       expect.anything(),
     ),
   );
+});
+
+it("opens the current result as text and checks an uncertain delivery without sending or marking read", async () => {
+  i18n.load("en", {});
+  i18n.activate("en");
+  const goalId = "aaaaaaaa-1111-4111-8111-111111111111";
+  const entry = goal(goalId, "Quote", "review", {
+    waiting: [{ kind: "uncertain", actionId: "delivery-attempt", lastEvidence: null }],
+    delivery: "uncertain",
+    allowedCommands: ["review"],
+    latestResult: { title: "Quote available", version: "7", artifactRef: "artifact-7" },
+  });
+  transport.bootstrap.mockResolvedValue({ me: { userId: "a", spaceId: "s" }, goalsEnabled: true });
+  transport.goals.list.mockResolvedValue({ items: [entry], nextCursor: null });
+  transport.goals.get.mockReset().mockResolvedValue(entry);
+  transport.goals.markRead.mockClear();
+  transport.goals.preview.mockResolvedValue({ content: "<b>Quote</b>" });
+  transport.goals.review.mockResolvedValue({
+    actionId: "delivery-attempt",
+    revision: entry.revision,
+    resolution: "query",
+    delivery: "uncertain",
+  });
+  await render(activity(new QueryClient(), "a", "s"));
+  await settled(() => expect(rowButtons()).toHaveLength(1));
+  await click(rowButtons()[0]!);
+  await settled(() => actionButton("Open"));
+  expect(transport.goals.preview).not.toHaveBeenCalled();
+  await click(actionButton("Open"));
+  expect(transport.goals.preview).toHaveBeenCalledWith({
+    goalId,
+    resultVersion: "7",
+    artifactRef: "artifact-7",
+  });
+  await settled(() => expect(document.querySelector("output")?.textContent).toBe("<b>Quote</b>"));
+  transport.goals.preview.mockRejectedValueOnce({ status: 403 });
+  await click(actionButton("Open"));
+  await settled(() => expect(document.querySelector("output")).toBeNull());
+  const reads = transport.goals.get.mock.calls.length;
+  await click(actionButton("Check"));
+  await settled(() => expect(transport.goals.get.mock.calls.length).toBeGreaterThan(reads));
+  expect(transport.goals.review).toHaveBeenCalledExactlyOnceWith({
+    goalId,
+    actionId: "delivery-attempt",
+    expectedRevision: entry.revision,
+    commandId: expect.any(String),
+    resolution: "query",
+  });
+  expect(document.body.textContent).toContain("Delivery still unconfirmed.");
+  expect(transport.goals.markRead).not.toHaveBeenCalled();
 });

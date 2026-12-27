@@ -30,6 +30,7 @@ export function GoalDetailActions({
   const { t } = useLingui();
   const [confirming, setConfirming] = useState<GoalView | null>(null);
   const [readVersion, setReadVersion] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [history, setHistory] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   const [identity] = useState(() => ({
@@ -39,6 +40,7 @@ export function GoalDetailActions({
   }));
   const request = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
+    setPreview(null);
     setHistory(null);
     setBusy(false);
     setConfirming(null);
@@ -54,6 +56,7 @@ export function GoalDetailActions({
       signal: AbortSignal;
       skipSpaceAuthRecovery: true;
     }) => Promise<() => void>,
+    failure = t`Could not confirm the goal change`,
   ) {
     if (request.current) return;
     const controller = new AbortController();
@@ -74,7 +77,7 @@ export function GoalDetailActions({
       if (live()) accept();
     } catch {
       if (live()) {
-        Alert.alert(t`Could not confirm the goal change`);
+        Alert.alert(failure);
         refresh();
       }
     } finally {
@@ -123,6 +126,54 @@ export function GoalDetailActions({
         return t`Updated`;
     }
   }
+  const uncertain = goal.waiting.find((item) => item.kind === "uncertain");
+  const result = goal.latestResult;
+  function togglePreview() {
+    if (preview !== null) return setPreview(null);
+    if (!result?.artifactRef) return;
+    const input = {
+      goalId: goal.id,
+      resultVersion: result.version,
+      artifactRef: result.artifactRef,
+    };
+    void act(async (options) => {
+      const opened = await rpc("goals/preview", input, options);
+      return () => {
+        if (opened) setPreview(opened.content);
+        else {
+          Alert.alert(t`Attachment unavailable`);
+          refresh();
+        }
+      };
+    }, t`Could not open the attachment`);
+  }
+  function checkDelivery(actionId: string) {
+    return act(async (options) => {
+      const reply = await rpc(
+        "goals/review",
+        {
+          goalId: goal.id,
+          commandId: newClientId(),
+          expectedRevision: goal.revision,
+          actionId,
+          resolution: "query",
+        },
+        options,
+      );
+      return () => {
+        Alert.alert(
+          reply.delivery === "confirmed"
+            ? t`Delivery confirmed`
+            : reply.delivery === "accepted"
+              ? t`Accepted for delivery`
+              : reply.delivery === "failed"
+                ? t`Delivery failed`
+                : t`Delivery not confirmed`,
+        );
+        refresh();
+      };
+    }, t`Could not check delivery`);
+  }
   const wait = goal.waiting.find((item) => item.kind === "approval");
   return (
     <>
@@ -169,6 +220,9 @@ export function GoalDetailActions({
           visibleResult={{ account: identity.account, view: goal, readVersion, pushEnabled: false }}
           nativeRoute={{
             goalId: goal.id,
+            preview,
+            togglePreview,
+            review: uncertain ? () => checkDelivery(uncertain.actionId) : undefined,
             openHistory: () => (history ? setHistory(null) : loadHistory()),
             markRead: ({ goalId, version }) =>
               void act(async (options) => {
