@@ -24,7 +24,7 @@ import {
   validateDatabase,
 } from "../../docs/super-agent/always-on/plan/agents/pg.mjs";
 import { books, comparable, renderCard } from "../../docs/super-agent/always-on/plan/books.mjs";
-import { workspace } from "../../docs/super-agent/always-on/plan/checkout.mjs";
+import { prepareClaim, workspace } from "../../docs/super-agent/always-on/plan/checkout.mjs";
 import {
   countPassed,
   git,
@@ -161,6 +161,107 @@ function installBoard(cwd) {
   symlinkSync(resolve(dir, "../../../../scripts"), join(cwd, "scripts"), "dir");
   return fixturePlan;
 }
+
+function manualClaimFixture(t) {
+  const cwd = gitFixture(t);
+  const board = join(installBoard(cwd), "board.mjs");
+  const db = openLedger(plan, join(cwd, ".git/always-on-plan.sqlite"));
+  t.after(() => db.close());
+  const run = (...args) => git(cwd, ...args);
+  function commit(...files) {
+    for (const file of files) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      writeFileSync(join(cwd, file), "fixture\n", { flag: "a" });
+    }
+    if (files.length) run("add", "--", ...files);
+    run("commit", "-qm", "Fixture", "--allow-empty");
+    return run("rev-parse", "HEAD");
+  }
+  function claim(id, rev, actor = "A") {
+    const attempt = spawnSync(process.execPath, [board, "claim", actor, id, String(rev)], {
+      cwd,
+      encoding: "utf8",
+    });
+    if (attempt.status !== 0) throw Error(attempt.stderr, { cause: attempt.error });
+    return JSON.parse(attempt.stdout).saved;
+  }
+  const automatic = (rev) =>
+    prepareClaim(
+      cwd,
+      db,
+      db.snapshot(),
+      "A",
+      { id: first.id, rev, prerequisites: [] },
+      "claim",
+      {},
+    );
+  return { db, run, commit, claim, automatic };
+}
+
+test("manual claim keeps scoped progress after a block or rejection on the original baseline", (t) => {
+  const { db, run, commit, claim, automatic } = manualClaimFixture(t);
+  const earlier = commit();
+  const base = commit();
+  assert.equal(claim(first.id, 0).base, base);
+  commit(first.files[0]);
+  db.apply(request("block", 1, { note }));
+  db.apply(request("resume", 2, { note }));
+  run("switch", "-q", "--detach", earlier);
+  assert.throws(() => claim(first.id, 3), /原基线/);
+  run("switch", "-q", "main");
+  assert.throws(() => automatic(3), /手工领取的阻塞卡/);
+  assert.throws(() => claim(first.id, 3, "B"), /原作者保留/);
+  assert.equal(claim(first.id, 3).base, base);
+
+  db.apply(submit(4));
+  const head = commit(first.test);
+  db.apply(request("reject", 5, { actor: reviewer.A, note }));
+  assert.equal(claim(first.id, 6).base, base);
+  const sent = db.apply({ ...submit(7), asyncReview: true, proof: { ...submission, head } });
+  db.apply(request("reject", 8, { actor: sent.reviewer, note }));
+  assert.equal(automatic(9).checkout.start, head);
+  assert.equal(claim(first.id, 9).base, base);
+  assert.equal(run("rev-parse", "HEAD"), head);
+
+  db.apply(request("block", 10, { note }));
+  db.apply(request("resume", 11, { note }));
+  commit("unrelated");
+  commit(first.test);
+  assert.throws(() => claim(first.id, 12), /卡外文件/);
+  assert.equal(db.history(first.id).length, 12);
+});
+
+test("manual claim requires updated inputs in the original baseline until release", (t) => {
+  const { db, commit, claim } = manualClaimFixture(t);
+  const base = commit();
+  const reviewInput = (rev, head) => {
+    db.apply(request("claim", rev, { base }));
+    db.apply(submit(rev + 1));
+    db.apply(
+      request("review-local", rev + 2, {
+        actor: reviewer.A,
+        proof: { base, head, context: "fresh", observed: review.observed },
+        run: result(first),
+      }),
+    );
+  };
+  const original = commit(...first.files);
+  reviewInput(0, original);
+  const id = "A02";
+  db.apply(request("claim", 0, { id, base: original }));
+  db.apply(request("block", 1, { id, note }));
+  db.apply(request("resume", 2, { id, note }));
+  db.apply(request("reject", 3, { actor: reviewer.A, note }));
+  // Same tree, different reviewed commit. Only the original baseline lacks this input.
+  const updated = commit();
+  reviewInput(4, updated);
+  assert.throws(() => claim(id, 3), /请先集成前置验收提交 A01/);
+  assert.equal(db.history(id).length, 3);
+  db.apply(request("release", 3, { id, actor: reviewer.A, note }));
+  const fresh = claim(id, 4);
+  assert.equal(fresh.base, updated);
+  assert.deepEqual(fresh.inputs, { A01: updated });
+});
 
 function submissionFixture(t, branch) {
   const cwd = gitFixture(t, branch);

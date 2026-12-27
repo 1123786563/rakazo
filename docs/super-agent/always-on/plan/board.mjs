@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
-import { verifyCheckout, workspace } from "./checkout.mjs";
+import { manualClaimBase, verifyCheckout, workspace } from "./checkout.mjs";
 import { checkBaseline } from "./claim.mjs";
 import { checkDraft } from "./draft-check.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
@@ -461,7 +461,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
       };
     } else if (op === "claim" || op === "prepare") {
-      request.base = git(root, "rev-parse", "HEAD");
+      request.base = manualClaimBase(root, plan, c, before, op);
       request.reviewer = arg;
       request.workspace = workspace(root).key;
       request.inputs = checkBaseline(snapshot, c, op, request.base, root);
