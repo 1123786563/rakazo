@@ -258,12 +258,12 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
     ]);
   }
 
-  it("records the original price version and settles once across replays", async () => {
+  it("records the original price version and settles once across concurrent first deliveries and replays", async () => {
     const fixture = await funded();
     await consume(fixture);
     const record = () =>
       transact((tx) => recordUsageIn(tx, fixture.callId, fixture.attribution, 5n));
-    await expect(record()).resolves.toBe("inserted");
+    expect((await Promise.all([record(), record()])).sort()).toEqual(["duplicate", "inserted"]);
     await expectCharged(fixture, 5n);
     const recorded = await snapshot(fixture);
     expect(recorded.usage[0]?.pricingVersion).toBe(fixture.attribution.priceVersion);

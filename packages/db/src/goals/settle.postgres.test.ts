@@ -221,6 +221,24 @@ describePostgres("settleIn (PostgreSQL)", () => {
     expect(await snapshot(fixture.goalId)).toEqual(before);
   });
 
+  it("charges only the winning amount when different first receipts race", async () => {
+    const fixture = await funded();
+    const amounts = [5n, 6n] as const;
+    const results = await Promise.allSettled([
+      settle(fixture.callId, { actualMicros: amounts[0] }),
+      settle(fixture.callId, { actualMicros: amounts[1] }),
+    ]);
+    const winner = results[0].status === "fulfilled" ? 0 : 1;
+    const amount = amounts[winner];
+    expect(results[winner]).toEqual({ status: "fulfilled", value: charged(fixture, amount) });
+    expect(results[1 - winner]).toMatchObject({
+      status: "rejected",
+      reason: { kind: "CONFLICT", code: "idempotency_conflict" },
+    });
+    await expectCall(fixture, "settled", amount);
+    await expect(balances(fixture.goalId)).resolves.toEqual([balance(0n, amount)]);
+  });
+
   it("keeps an unknown hold across adjacent windows and charges its original window", async () => {
     const fixture = await funded();
     const { goalId, callId, next, nextEnd } = fixture;

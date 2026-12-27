@@ -482,6 +482,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
       ["goals/create"],
+      ["goals/draftPermit"],
+      ["goals/createPermittedDraft"],
+      ["goals/preview"],
+      ["goals/review"],
       ["goals/get"],
       ["goals/answer"],
       ["goals/list"],
