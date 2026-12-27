@@ -618,6 +618,8 @@ export function livePlan(plan, readSignalRow) {
       const files = [
         "packages/adapters/src/runs/assembly/run-assembly.ts",
         "packages/adapters/src/runs/assembly/run-runtime.ts",
+        "packages/adapters/src/goals/send-claim.ts",
+        "packages/adapters/src/goals/send-claim.postgres.test.ts",
       ];
       return {
         ...c,
