@@ -274,3 +274,17 @@ test("bounded quote history can be implemented alongside ingestion and billing",
     assert(!live.ancestors.get(card).has(history.id), card);
   }
 });
+
+test("D24 requires the dispatch entry for formal claims while keeping its published preparation", () => {
+  const base = loadPlan();
+  const published = extend(base, onDisk(base));
+  const live = livePlan(published);
+  const original = published.map.get("D24");
+  const card = live.map.get("D24");
+
+  assert.deepEqual(card.deps, [...original.deps, "X0213"]);
+  assert.equal(hash(card.text), hash(original.text));
+  assert.deepEqual(preparation(live, card), preparation(published, original));
+  assert(!preparation(live, card).needs.includes("X0213"));
+  assert(!live.ancestors.get("X0213").has(card.id));
+});
