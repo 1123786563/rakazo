@@ -27,6 +27,7 @@ const transport = vi.hoisted(() => ({
   goals: {
     list: vi.fn(),
     get: vi.fn(),
+    command: vi.fn(),
     answer: vi.fn(),
     markRead: vi.fn(),
     review: vi.fn(),
@@ -819,6 +820,60 @@ function actionButton(text: string) {
   expect(button).toBeDefined();
   return button!;
 }
+
+async function openPauseControl() {
+  i18n.load("en", {});
+  i18n.activate("en");
+  const entry = goal(IDS[0], "Authorized goal", "running", { allowedCommands: ["pause"] });
+  transport.bootstrap
+    .mockReset()
+    .mockResolvedValue({ me: { userId: "a", spaceId: "s" }, goalsEnabled: true });
+  transport.goals.list.mockReset().mockResolvedValue({ items: [entry], nextCursor: null });
+  transport.goals.get.mockReset().mockResolvedValue(entry);
+  transport.goals.command.mockReset();
+  const client = new QueryClient();
+  await render(activity(client, "a", "s"));
+  await settled(() => expect(rowTexts()).toHaveLength(1));
+  await click(rowButtons()[0]!);
+  await settled(() => actionButton("Pause"));
+  return { client, entry };
+}
+
+it("retries the pending command after a disconnect and removes the goal on access denial", async () => {
+  const { entry } = await openPauseControl();
+  transport.goals.command
+    .mockRejectedValueOnce(new Error("Disconnected"))
+    .mockRejectedValueOnce({ status: 403 });
+  await click(actionButton("Pause"));
+  await click(actionButton("Pause"));
+  await settled(() => expect(rowTexts()).toEqual([]));
+  expect(transport.goals.command).toHaveBeenCalledTimes(2);
+  const input = transport.goals.command.mock.calls[0]![0];
+  expect(input).toMatchObject({
+    goalId: entry.id,
+    expectedRevision: entry.revision,
+    op: "pause",
+    commandId: expect.any(String),
+  });
+  expect(transport.goals.command.mock.calls[1]![0]).toEqual(input);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("aborts a pending control on account change and ignores its late receipt", async () => {
+  const { client, entry } = await openPauseControl();
+  const pending = deferred<{ revision: string }>();
+  transport.goals.command.mockReturnValueOnce(pending.promise);
+  await click(actionButton("Pause"));
+  expect(transport.goals.command).toHaveBeenCalledOnce();
+  const { signal } = transport.goals.command.mock.calls[0]![1];
+  transport.bootstrap.mockResolvedValue({ me: { userId: "b", spaceId: "s" }, goalsEnabled: false });
+  await render(activity(client, "b", "s"));
+  expect(signal.aborted).toBe(true);
+  await act(async () => pending.resolve({ revision: "2" }));
+  expect(rowTexts()).toEqual([]);
+  expect(document.body.textContent).not.toContain(entry.title);
+  expect(transport.goals.list).toHaveBeenCalledOnce();
+});
 
 it("submits only a reviewed approval and marks the projected result version read", async () => {
   i18n.load("en", {});

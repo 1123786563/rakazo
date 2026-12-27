@@ -1685,6 +1685,85 @@ describePostgres("createPageIngest (PostgreSQL)", () => {
     }
   });
 
+  it("covers the run's backup with the attempt stage while the page uses timer protection", async () => {
+    const g = await target("timer-protection", { generation: 3n });
+    const recorder = recordJobs();
+    const protection = { ...PROTECTION, stage: "timer" } as const;
+    const result = await createPageIngest(system, recorder.jobs, protection, () => clock).ingest(
+      pageOf("feed", eventOf("8")),
+    );
+    const { runId } = await openBatchOf(g.goalId);
+    const backupKey = goalJobKey({ stage: "attempt", workId: runId, generation: "3" }).key;
+    expect(result.outcomes[0]?.takeover).toEqual({ kind: "run", runId, backupKey });
+    expect(await jobsByKey(backupKey)).toEqual([protectionOf(runId, "3")]);
+  });
+
+  it("takes every target's work lock before it locks the first goal row", async () => {
+    const a = await target("work-order-a");
+    const b = await target("work-order-b");
+    const recorder = recordJobs();
+    const holder = await barrierClient("the second private chat");
+    const probe = await barrierClient("the first goal row");
+    try {
+      await holder.query("BEGIN");
+      await holder.query('SELECT "id" FROM "threads" WHERE "id" = $1 FOR UPDATE', [
+        b.owner.threadId,
+      ]);
+      const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const pending = track(ingestAt(recorder.jobs).ingest(pageOf("feed", eventOf("8"))));
+      await waitForBlockedOn(rows[0]!.pid, "the second private chat", pending);
+
+      const locked = await probe.query<{ id: string }>(
+        'SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE NOWAIT',
+        [a.goalId],
+      );
+      expect(locked.rows).toEqual([{ id: a.goalId }]);
+      await holder.query("COMMIT");
+
+      const result = await pending.promise;
+      const first = await openBatchOf(a.goalId);
+      const second = await openBatchOf(b.goalId);
+      expect(result.wakeups).toEqual([first.runId, second.runId]);
+    } finally {
+      await holder.query("ROLLBACK");
+      probe.release();
+      holder.release();
+    }
+  });
+
+  it("opens the batch in the generation raised while it waited for the goal row", async () => {
+    const g = await target("generation-race", { generation: 3n });
+    const recorder = recordJobs();
+    const holder = await barrierClient("raise the goal generation");
+    try {
+      await holder.query("BEGIN");
+      await holder.query('SELECT "id" FROM "goals" WHERE "id" = $1 FOR UPDATE', [g.goalId]);
+      const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const pending = track(ingestAt(recorder.jobs).ingest(pageOf("feed", eventOf("8"))));
+      await waitForBlockedOn(rows[0]!.pid, "the goal row", pending);
+      await holder.query('UPDATE "goals" SET "generation" = "generation" + 1 WHERE "id" = $1', [
+        g.goalId,
+      ]);
+      await holder.query("COMMIT");
+
+      const result = await pending.promise;
+      const batch = await openBatchOf(g.goalId);
+      const backupKey = runBackupKey(batch.runId, "4");
+      expect(batch.generation).toBe(4n);
+      expect(result.outcomes).toEqual([
+        {
+          goalId: g.goalId,
+          disposition: "started",
+          takeover: { kind: "run", runId: batch.runId, backupKey },
+        },
+      ]);
+      expect(await jobsByKey(backupKey)).toEqual([protectionOf(batch.runId, "4")]);
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+  });
+
   it("waits for a held private chat before locking the goal row, then starts the batch", async () => {
     const g = await target("thread-race");
     const recorder = recordJobs();

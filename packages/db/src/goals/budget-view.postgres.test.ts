@@ -184,6 +184,17 @@ describePostgres("goal budget view (PostgreSQL)", () => {
       reader.prisma.$transaction((tx) => readBudgetView(tx, scope, window, payer), LONG),
     );
 
+  it.each(["tomorrow", "2000-01-01T00:00:00Z\n", "2000-13-01T00:00:00Z"])(
+    "rejects a malformed or impossible budget window at %j",
+    async (startsAt) => {
+      const { scope } = await funded();
+      await expect(read({ scope, window: { startsAt } })).rejects.toMatchObject({
+        kind: "BAD_REQUEST",
+        code: "invalid_budget_view",
+      });
+    },
+  );
+
   it("reads the committed 10/3/4 window from another connection and counts the unknown hold once", async () => {
     const fixture = await funded();
     await addCall(fixture, 2n, "settled", 3n);

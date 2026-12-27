@@ -1,7 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
-import { asSystem, createDb, createThreadEvents } from "@rakazo/db";
+import {
+  asSystem,
+  commitGoalAnswerRunInput,
+  createDb,
+  createThreadEvents,
+  expireGoalAnswerIn,
+  runAsTenant,
+} from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   approvalPausedToolResult,
@@ -505,162 +512,249 @@ postgres("group approval at the goal tool gate", () => {
     expect(await readback.message.count({ where: { threadId: fixture.group.thread!.id } })).toBe(0);
   });
 
-  it("commits one deadline backup, approval card and effect together at the tool gate", async () => {
-    const original = fixture;
-    fixture = await seed();
-    try {
-      const { goal, batch, run, user, group, bot, artifact } = fixture;
-      const source = await db.connection.create({
-        data: {
-          spaceId: run.spaceId,
-          userId: user.id,
-          connectorId: "mail",
-          provider: "imap",
-          displayName: "Synthetic input",
-          status: "connected",
-        },
-      });
-      await db.goalSource.create({
-        data: {
-          goalId: goal.id,
-          sourceId: "source",
-          bindingRef: source.id,
-          mode: "append",
-          epoch: 2n,
-          enabled: true,
-        },
-      });
-      await db.goalInbox.create({
-        data: {
-          goalId: goal.id,
-          seq: 1n,
-          sourceId: "source",
-          epoch: 2n,
-          generation: batch.generation,
-          eventKey: "e1",
-          kind: "change",
-          payloadHash: "synthetic",
-          inputRef: "report.txt@2",
-          state: "attached",
-          batchId: batch.batchId,
-        },
-      });
-      const backupKey = goalJobKey({
-        stage: "attempt",
-        workId: run.id,
-        generation: batch.generation.toString(),
-      }).key;
-      const backupRows = async () =>
-        (
-          await reader.pool.query<{ run_at: Date }>(
-            "SELECT run_at FROM graphile_worker._private_jobs WHERE key = $1",
-            [backupKey],
-          )
-        ).rows;
-      const checkEmpty = async () => {
-        expect(await backupRows()).toEqual([]);
-        expect(await effects()).toEqual([]);
-        await expectNoMessages();
-        expect(await readback.goalAction.count({ where: { goalId: goal.id } })).toBe(0);
-        expect(await readback.goalCheckpoint.count({ where: { goalId: goal.id } })).toBe(0);
-        expect(await readback.event.count({ where: { runId: run.id } })).toBe(0);
-        expect(await readback.run.findUnique({ where: { id: run.id } })).toMatchObject({
-          status: "running",
-          leaseOwner: "worker",
-        });
-      };
-      const call = (
-        overrides: Partial<GoalGroupApproval> = {},
-        configure?: (f: ReturnType<typeof scenario>) => void,
-      ) => {
-        const f = scenario({
-          inputs: ["report.txt@2"],
-          connectionBindings: [{ sourceId: "source", bindingRef: source.id }],
-          ...overrides,
-        });
-        const binding: GoalGroupApproval = {
-          ...f.binding,
-          wait: async (decision) => {
-            await pauseGoalForDecision(
-              f.ctx.deps,
-              {
-                goalId: goal.id,
-                batchId: batch.batchId,
-                runId: f.ctx.runId,
-                attemptId: f.ctx.attempt.id,
-                holder: f.ctx.workerId,
-                leaseFence: f.ctx.fence,
-              },
-              decision,
-            );
+  it.each(["approve", "deny", "expire", "revoked"] as const)(
+    "binds the tool gate, deadline backup and original approval card through %s",
+    async (decision) => {
+      const original = fixture;
+      fixture = await seed();
+      try {
+        const { goal, batch, run, user, group, bot, artifact } = fixture;
+        const source = await db.connection.create({
+          data: {
+            spaceId: run.spaceId,
+            userId: user.id,
+            connectorId: "mail",
+            provider: "imap",
+            displayName: "Synthetic input",
+            status: "connected",
           },
+        });
+        await db.goalSource.create({
+          data: {
+            goalId: goal.id,
+            sourceId: "source",
+            bindingRef: source.id,
+            mode: "append",
+            epoch: 2n,
+            enabled: true,
+          },
+        });
+        await db.goalInbox.create({
+          data: {
+            goalId: goal.id,
+            seq: 1n,
+            sourceId: "source",
+            epoch: 2n,
+            generation: batch.generation,
+            eventKey: "e1",
+            kind: "change",
+            payloadHash: "synthetic",
+            inputRef: "report.txt@2",
+            state: "attached",
+            batchId: batch.batchId,
+          },
+        });
+        const backupKey = goalJobKey({
+          stage: "attempt",
+          workId: run.id,
+          generation: batch.generation.toString(),
+        }).key;
+        const backupRows = async () =>
+          (
+            await reader.pool.query<{ run_at: Date }>(
+              "SELECT run_at FROM graphile_worker._private_jobs WHERE key = $1",
+              [backupKey],
+            )
+          ).rows;
+        const checkEmpty = async () => {
+          expect(await backupRows()).toEqual([]);
+          expect(await effects()).toEqual([]);
+          await expectNoMessages();
+          expect(await readback.goalAction.count({ where: { goalId: goal.id } })).toBe(0);
+          expect(await readback.goalCheckpoint.count({ where: { goalId: goal.id } })).toBe(0);
+          expect(await readback.event.count({ where: { runId: run.id } })).toBe(0);
+          expect(await readback.run.findUnique({ where: { id: run.id } })).toMatchObject({
+            status: "running",
+            leaseOwner: "worker",
+          });
         };
-        configure?.(f);
-        return gateToolCall(f.ctx, f.request, undefined, binding);
-      };
+        const call = (
+          overrides: Partial<GoalGroupApproval> = {},
+          configure?: (f: ReturnType<typeof scenario>) => void,
+        ) => {
+          const f = scenario({
+            inputs: ["report.txt@2"],
+            connectionBindings: [{ sourceId: "source", bindingRef: source.id }],
+            ...overrides,
+          });
+          const binding: GoalGroupApproval = {
+            ...f.binding,
+            wait: async (decision) => {
+              await pauseGoalForDecision(
+                f.ctx.deps,
+                {
+                  goalId: goal.id,
+                  batchId: batch.batchId,
+                  runId: f.ctx.runId,
+                  attemptId: f.ctx.attempt.id,
+                  holder: f.ctx.workerId,
+                  leaseFence: f.ctx.fence,
+                },
+                decision,
+              );
+            },
+          };
+          configure?.(f);
+          return gateToolCall(f.ctx, f.request, undefined, binding);
+        };
 
-      await expect(call({ contentDigest: "0".repeat(64) })).resolves.toMatchObject({
-        result: { error: expect.any(String) },
-      });
-      await expect(call({ grantEpoch: 2n })).rejects.toMatchObject({ code: "stale" });
-      await db.chatGroupMember.delete({
-        where: { groupId_botId: { groupId: group.id, botId: bot.id } },
-      });
-      await expect(call()).resolves.toMatchObject({ result: { error: expect.any(String) } });
-      await db.chatGroupMember.create({ data: { groupId: group.id, botId: bot.id } });
-      await checkEmpty();
+        if (decision === "approve") {
+          await expect(call({ contentDigest: "0".repeat(64) })).resolves.toMatchObject({
+            result: { error: expect.any(String) },
+          });
+          await expect(call({ grantEpoch: 2n })).rejects.toMatchObject({ code: "stale" });
+          await db.chatGroupMember.delete({
+            where: { groupId_botId: { groupId: group.id, botId: bot.id } },
+          });
+          await expect(call()).resolves.toMatchObject({ result: { error: expect.any(String) } });
+          await db.chatGroupMember.create({ data: { groupId: group.id, botId: bot.id } });
+          await checkEmpty();
 
-      await expect(
-        call({}, ({ ctx }) => {
-          vi.spyOn(ctx.deps.jobs, "enqueueIn").mockRejectedValue(
-            new Error("deadline backup failed"),
+          await expect(
+            call({}, ({ ctx }) => {
+              vi.spyOn(ctx.deps.jobs, "enqueueIn").mockRejectedValue(
+                new Error("deadline backup failed"),
+              );
+            }),
+          ).rejects.toThrow("deadline backup failed");
+          await checkEmpty();
+        }
+        await expect(call()).resolves.toEqual({ result: approvalPausedToolResult() });
+        await expect(call()).rejects.toMatchObject({ code: "stale" });
+        expect(await backupRows()).toEqual([{ run_at: new Date("2099-01-01T00:00:00Z") }]);
+        const [effect] = await effects();
+        expect(await effects()).toHaveLength(1);
+        expect(effect).toMatchObject({
+          status: "intended",
+          request: {
+            recipient: group.id,
+            artifactId: artifact.id,
+            artifactFamilyId: artifact.rootArtifactId,
+            artifactVersion: 2,
+            contentDigest: digest,
+          },
+        });
+        const action = await readback.goalAction.findFirstOrThrow({ where: { goalId: goal.id } });
+        const checkpoint = await readback.goalCheckpoint.findFirstOrThrow({
+          where: { goalId: goal.id },
+        });
+        expect(action).toMatchObject({
+          effectId: effect!.id,
+          state: "pending",
+          requestHash: goalActionRequestDigest(effect!.request as Record<string, unknown>),
+        });
+        expect(action.intentRef).toBe(`ap1:${action.requestHash}`);
+        expect(checkpoint.progress).toMatchObject({
+          artifactRef: action.waitMessageId,
+          digest: action.intentRef,
+        });
+        expect(await readback.message.findMany({ where: { runId: run.id } })).toMatchObject([
+          {
+            id: action.waitMessageId,
+            blocks: [{ approvalEffectId: effect!.id, status: "pending" }],
+          },
+        ]);
+        expect(await readback.run.findUnique({ where: { id: run.id } })).toMatchObject({
+          status: "waiting_input",
+          leaseOwner: null,
+        });
+        const session = {
+          userId: user.id,
+          spaceId: run.spaceId,
+          jobs: new GraphileJobPublisher(writer.pool),
+          goalJobKey,
+        };
+        const command = {
+          goalId: goal.id,
+          runId: run.id,
+          messageId: action.waitMessageId!,
+          actionId: action.actionId,
+          previewDigest: action.intentRef!,
+          approvalVersion: action.grantEpoch.toString(),
+          commandId: randomUUID(),
+          decision: decision === "approve" ? ("approve" as const) : ("deny" as const),
+        };
+        const state = async () => ({
+          action: await readback.goalAction.findFirstOrThrow({ where: { goalId: goal.id } }),
+          effect: await readback.externalEffect.findUniqueOrThrow({ where: { id: effect!.id } }),
+          message: await readback.message.findUniqueOrThrow({
+            where: { id: action.waitMessageId! },
+          }),
+          run: await readback.run.findUniqueOrThrow({ where: { id: run.id } }),
+          receipts: await readback.goalJournal.findMany({ where: { goalId: goal.id } }),
+          backups: await backupRows(),
+        });
+        const runDecision = (approval = command, jobs = session.jobs) =>
+          runAsTenant(session, () =>
+            writer.prisma.$transaction(async (tx) => {
+              await tx.$queryRaw`SELECT set_config('TimeZone', 'Asia/Shanghai', true)`;
+              return commitGoalAnswerRunInput(tx, { ...session, jobs }, approval);
+            }),
           );
-        }),
-      ).rejects.toThrow("deadline backup failed");
-      await checkEmpty();
-
-      await expect(call()).resolves.toEqual({ result: approvalPausedToolResult() });
-      await expect(call()).rejects.toMatchObject({ code: "stale" });
-      expect(await backupRows()).toEqual([{ run_at: new Date("2099-01-01T00:00:00Z") }]);
-      const [effect] = await effects();
-      expect(await effects()).toHaveLength(1);
-      expect(effect).toMatchObject({
-        status: "intended",
-        request: {
-          recipient: group.id,
-          artifactId: artifact.id,
-          artifactFamilyId: artifact.rootArtifactId,
-          artifactVersion: 2,
-          contentDigest: digest,
-        },
-      });
-      const action = await readback.goalAction.findFirstOrThrow({ where: { goalId: goal.id } });
-      const checkpoint = await readback.goalCheckpoint.findFirstOrThrow({
-        where: { goalId: goal.id },
-      });
-      expect(action).toMatchObject({
-        effectId: effect!.id,
-        state: "pending",
-        requestHash: goalActionRequestDigest(effect!.request as Record<string, unknown>),
-      });
-      expect(action.intentRef).toBe(`ap1:${action.requestHash}`);
-      expect(checkpoint.progress).toMatchObject({
-        artifactRef: action.waitMessageId,
-        digest: action.intentRef,
-      });
-      expect(await readback.message.findMany({ where: { runId: run.id } })).toMatchObject([
-        { id: action.waitMessageId, blocks: [{ approvalEffectId: effect!.id, status: "pending" }] },
-      ]);
-      expect(await readback.run.findUnique({ where: { id: run.id } })).toMatchObject({
-        status: "waiting_input",
-        leaseOwner: null,
-      });
-      expect(await readback.message.count({ where: { threadId: group.thread!.id } })).toBe(0);
-    } finally {
-      const joined = fixture;
-      fixture = original;
-      await db.organization.delete({ where: { id: joined.organization.id } });
-      await db.user.delete({ where: { id: joined.user.id } });
-    }
-  });
+        const before = await state();
+        if (decision === "revoked") {
+          await db.connection.update({
+            where: { id: source.id },
+            data: { status: "disconnected" },
+          });
+          await expect(runDecision({ ...command, decision: "approve" })).rejects.toMatchObject({
+            code: "invalidated",
+          });
+          expect(await state()).toEqual(before);
+        } else if (decision === "expire") {
+          const { decision: _, ...pending } = command;
+          const expired = await runAsTenant(session, () =>
+            writer.prisma.$transaction(async (tx) => {
+              await tx.$queryRaw`SELECT set_config('TimeZone', 'America/Los_Angeles', true)`;
+              return expireGoalAnswerIn(tx, session, pending, async () => action.expiresAt);
+            }),
+          );
+          expect(expired).toMatchObject({ outcome: "expired" });
+          expect(await state()).toMatchObject({
+            action: { state: "expired" },
+            effect: { status: "denied", result: { expired: true } },
+          });
+        } else {
+          if (decision === "approve") {
+            const failingJobs = new GraphileJobPublisher(writer.pool);
+            vi.spyOn(failingJobs, "enqueueIn").mockRejectedValueOnce(new Error("T5 backup failed"));
+            await expect(runDecision(command, failingJobs)).rejects.toThrow("T5 backup failed");
+            expect(await state()).toEqual(before);
+          }
+          const answered = await runDecision();
+          const after = await state();
+          expect(after).toMatchObject({
+            action: { state: decision === "approve" ? "approved" : "denied", effectId: effect!.id },
+            effect: {
+              status: decision === "approve" ? "approved" : "denied",
+              request: effect!.request,
+            },
+            run: { status: "queued", leaseOwner: null },
+            receipts: [{ commandKey: command.commandId, reason: decision }],
+          });
+          expect(after.backups).toHaveLength(1);
+          expect(after.backups).not.toEqual(before.backups);
+          expect(await runDecision()).toEqual({ receipt: answered.receipt, resume: null });
+          expect(await state()).toEqual(after);
+        }
+        expect(await effects()).toHaveLength(1);
+        expect(await readback.message.count({ where: { threadId: group.thread!.id } })).toBe(0);
+      } finally {
+        const joined = fixture;
+        fixture = original;
+        await db.organization.delete({ where: { id: joined.organization.id } });
+        await db.user.delete({ where: { id: joined.user.id } });
+      }
+    },
+  );
 });
