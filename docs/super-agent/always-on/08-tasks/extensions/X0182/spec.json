@@ -7,13 +7,24 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [10, 15, 20, 10, 10],
-  "deps": ["E25", "X0180"],
+  "costs": [
+    10,
+    15,
+    20,
+    10,
+    10
+  ],
+  "deps": [
+    "E25",
+    "X0180"
+  ],
   "symbol": "containsMeetingTranscript",
   "path": "packages/core/src/index.ts",
   "line": 2,
   "evidence": "commands",
-  "writes": ["=packages/core/src/index.ts"],
+  "writes": [
+    "=packages/core/src/index.ts"
+  ],
   "test": "packages/core/src/goals/client-command-entry.test.ts",
   "deliver": "从核心包根入口具名导出 prepareClientCommand、settleClientCommand 和两端调用所需的类型，供 E26、E27 共用。",
   "good": "Web 和 Mobile 从 @rakazo/core 解析同一实现，首次提交与断线重放沿用 E25 契约。",

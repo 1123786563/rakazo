@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { activate, idleTree, prepareClaim, verifyCheckout } from "./checkout.mjs";
 import { git } from "./evidence.mjs";
-import { handoff, waitForChange } from "./handoff.mjs";
+import { handoff, trackProgram, waitForChange } from "./handoff.mjs";
 import { developmentHead, missingDependencies } from "./ledger.mjs";
 import { bookPath, hash } from "./plan.mjs";
 
@@ -29,8 +29,12 @@ function resume(snapshot, row, cwd, claimed, skipped) {
   assert.equal(task?.action, "implement", "请先核对本卡的预做范围");
   assert.equal(hash(card.text), row.cardHash, "领取后任务书已变化");
   assert(!missingDependencies(plan, state, card, row.preparing).length, "前置已退回，保留在办卡");
-  for (const [id, head] of Object.entries(row.inputs ?? {}))
-    assert.equal(developmentHead(state.get(id)), head, "前置已更新，请先核对 " + id);
+  for (const [id, head] of Object.entries(row.inputs ?? {})) {
+    const parent = state.get(id);
+    const prerequisite = plan.map.get(id);
+    assert.equal(developmentHead(parent), head, "前置已更新，请先核对 " + id);
+    assert(prerequisite && parent?.cardHash === hash(prerequisite.text), `前置规格已变 ${id}`);
+  }
   if (row.checkout) activate(cwd, row);
   else verifyCheckout(cwd, row);
   return {
@@ -46,6 +50,7 @@ function resume(snapshot, row, cwd, claimed, skipped) {
 
 export async function take(db, location, actor, cwd, wait = false) {
   let tree, stop;
+  const outdated = wait ? trackProgram() : undefined;
   const read = () => handoff(db.snapshot(), actor);
   try {
     for (;;) {
@@ -70,9 +75,17 @@ export async function take(db, location, actor, cwd, wait = false) {
         assert.deepEqual(idleTree(cwd), tree, "等待期间工作树已变化，本次未领取");
         let saved;
         try {
-          saved = db.apply({ ...request, skipped: skipped.map((item) => item.id) });
+          saved = db.apply(
+            { ...request, skipped: skipped.map((item) => item.id) },
+            snapshot.plan.stamp,
+          );
         } catch (error) {
-          if (read().token === queue.token) throw error;
+          const latest = db.snapshot();
+          if (
+            latest.plan.stamp === snapshot.plan.stamp &&
+            handoff(latest, actor).token === queue.token
+          )
+            throw error;
           race = true;
           break;
         }
@@ -97,7 +110,18 @@ export async function take(db, location, actor, cwd, wait = false) {
         return { action: "development-complete", actor };
       if (!wait) return { action: "idle", actor, depends: queue.depends };
       stop ??= db.standBy(actor, tree.workspace);
-      await waitForChange(location, read, queue.token);
+      const update = await waitForChange(
+        location,
+        read,
+        queue.token,
+        undefined,
+        undefined,
+        outdated,
+      );
+      if (update.reload) {
+        assert.deepEqual(idleTree(cwd), tree, "等待期间工作树已变化，停止重载");
+        return { action: "reload" };
+      }
     }
   } finally {
     stop?.();

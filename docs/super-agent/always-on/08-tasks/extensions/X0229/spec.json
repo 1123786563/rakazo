@@ -1,0 +1,42 @@
+{
+  "number": 229,
+  "module": "runtime",
+  "id": "X0229",
+  "lane": "D",
+  "title": "提供独立离线模型计量与执行限额",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    20,
+    20,
+    10,
+    5
+  ],
+  "deps": [
+    "X0224"
+  ],
+  "symbol": "ExecutorDeps",
+  "path": "packages/adapters/src/runs/executor/executor-deps.ts",
+  "line": 42,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/adapters/src/goals/model-trial-input.ts",
+    "=packages/adapters/src/runs/executor/executor-deps.ts"
+  ],
+  "test": "packages/adapters/src/goals/model-trial-input.postgres.test.ts",
+  "deliver": "提供缺省关闭的受信宿主离线计量映射和执行限额，复用 X0224 持租检查。",
+  "good": "当前计量和持租授权匹配时返回受限模型、资金范围及有效限额。",
+  "bad": "缺配置、旧付款归属、非法限额或租约失效均拒绝。",
+  "contract": "受信宿主配置与原持租权限 → 有界离线模型输入或拒绝",
+  "input": {
+    "maxOutputTokens": 16,
+    "timeoutMs": 1000
+  },
+  "expected": "原配置 A 与当前 B 不匹配时拒绝，原读路径保持只读。",
+  "method": "复用 E-D32-host 隔离差量及已有真实持租 PG 规格，按已发布前置核验，覆盖仅改变当前策略和非法限额。",
+  "mutation": "移除当前计量或限额匹配后负例失败。",
+  "limit": "不修改 D32 写面，不加生产默认配置、外部模型或任意授权回调。",
+  "existingTest": false
+}

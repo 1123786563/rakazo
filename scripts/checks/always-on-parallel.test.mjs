@@ -10,7 +10,11 @@ import {
   teamPreview,
   transition,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
-import { preparation, workCard } from "../../docs/super-agent/always-on/plan/parallel.mjs";
+import {
+  preparation,
+  preparationHash,
+  workCard,
+} from "../../docs/super-agent/always-on/plan/parallel.mjs";
 import { hash, loadPlan, preflight } from "../../docs/super-agent/always-on/plan/plan.mjs";
 import { expansion, initialMembers } from "../../docs/super-agent/always-on/plan/team.mjs";
 
@@ -77,7 +81,7 @@ test("only isolated implementation work fills unused seats, without changing nor
   for (const key of view.parallel.ready) {
     const c = plan.map.get(key);
     const patch = workCard(plan, c, { preparing: true });
-    assert(!c.existingTest);
+    assert.equal(c.existingTest, key === "D18" || key === "B24");
     for (const file of patch.files) {
       assert(
         plan.writes
@@ -235,6 +239,130 @@ test("preparing a migration cannot change shared files or borrow an unreviewed t
     state.delete(gate);
     assert(!teamPreview(snapshot).parallel.ready.includes(id));
   }
+});
+
+test("goal runtime preparations use reviewed inputs and reserve full integration for all dependencies", () => {
+  for (const [id, needs, last] of [
+    ["C17", ["B08", "C09", "C10"], "C15"],
+    ["C18", ["C09", "C10"], "C17"],
+    ["C19", ["C09", "C10"], "C18"],
+    ["C24", ["C23", "B08", "C10"], "C14"],
+    ["D16", ["D01", "A10", "A15", "D13"], "D15"],
+    ["D19", ["A10", "A15", "D01", "D13"], "D18"],
+    ["B17", ["B11"], "A25"],
+  ]) {
+    const { snapshot, pass, apply, state } = fixture();
+    const card = plan.map.get(id);
+    const request = { id, actor: "C", base };
+    assert.throws(() => apply("prepare", 0, request), /非当前就绪卡/);
+    for (const dep of needs) pass(dep);
+
+    assert(teamPreview(snapshot).parallel.ready.includes(id));
+    assert(!teamPreview(snapshot).ready.includes(id));
+    assert.throws(() => apply("claim", 0, request), /非当前就绪卡/);
+    const row = apply("prepare", 0, request);
+    assert.deepEqual(row.inputs, Object.fromEntries(needs.map((dep) => [dep, base])));
+    const patch = workCard(plan, card, row);
+    const source = card.test.replace(/(?:\.postgres)?\.test\.ts$/, ".ts");
+    assert.deepEqual(patch.files, [source, card.test]);
+    validateScope(patch, patch.files);
+    for (const { file, add } of card.scope) {
+      if (add) continue;
+      assert.throws(() => validateScope(patch, [...patch.files, file]), /超出/);
+      assert.throws(
+        () => validateScope(workCard(plan, card, { preparedHead: head }), patch.files),
+        /完整集成/,
+      );
+    }
+
+    const result = { ...run, command: card.command, files: hash(id) };
+    const sent = apply("submit", 1, { ...request, proof, run: result, asyncReview: true });
+    apply("review-local", 2, { id, actor: sent.reviewer, proof: audit, run: result });
+    assert.equal(developmentHead(state.get(id)), undefined);
+    for (const dep of card.deps) {
+      if (dep !== last) pass(dep);
+    }
+    assert(missingDependencies(plan, state, card).includes(last));
+    assert.throws(() => apply("claim", 3, request), /非当前就绪卡/);
+    pass(last, integrated);
+    assert(teamPreview(snapshot).ready.includes(id));
+    const full = apply("claim", 3, { ...request, base: integrated });
+    assert.equal(full.preparedHead, head);
+    assert.equal(full.inputs[last], integrated);
+    validateScope(workCard(plan, card, full), card.files);
+  }
+});
+
+test("C14 keeps its reviewed preparation when C32 takes over both files", () => {
+  const attempt = plan.map.get("C14");
+  const successor = plan.map.get("C32");
+  const [source, suite] = attempt.files;
+  const slice = preparation(plan, attempt);
+  assert.deepEqual(slice.files, attempt.files);
+  assert.equal(
+    preparationHash(slice),
+    "3035d9baae27d38c0da606646e627dc28799cdb523ff62d0994bb8e10cdcccda",
+  );
+
+  const map = new Map(plan.map);
+  for (const change of [
+    { regression: undefined },
+    { regression: successor.test },
+    { id: "C17" },
+    { scope: [] },
+    { files: successor.files.filter((file) => file !== suite) },
+  ]) {
+    map.set("C32", { ...successor, ...change });
+    assert.equal(preparation({ ...plan, map }, attempt), undefined);
+  }
+
+  const ancestors = new Map(plan.ancestors);
+  ancestors.set("C32", new Set([...ancestors.get("C32")].filter((key) => key !== attempt.id)));
+  assert.equal(preparation({ ...plan, ancestors }, attempt), undefined);
+  ancestors.delete("C32");
+  assert.equal(preparation({ ...plan, ancestors }, attempt), undefined);
+
+  for (const file of [source, suite]) {
+    const writes = new Map(plan.writes);
+    for (const writers of [
+      [attempt.id],
+      ["C32"],
+      [attempt.id, "C17"],
+      [attempt.id, "C32", "C17"],
+    ]) {
+      writes.set(file, writers);
+      assert.equal(preparation({ ...plan, writes }, attempt), undefined);
+    }
+  }
+  const unrelated = plan.map.get("C17");
+  assert.equal(preparation(plan, { ...attempt, test: unrelated.test }), undefined);
+  assert.equal(preparation(plan, { ...attempt, scope: unrelated.scope }), undefined);
+  assert.equal(
+    preparation(plan, { ...attempt, files: [...attempt.files, unrelated.test] }),
+    undefined,
+  );
+});
+
+test("PostgreSQL preparation requires opt-in, a new module, a matching test and one writer", () => {
+  const card = plan.map.get("C17");
+  const [source] = card.scope;
+  assert.equal(preparation(plan, plan.map.get("C15")), undefined);
+  assert.equal(preparation(plan, { ...card, existingTest: true }), undefined);
+  assert.equal(preparation(plan, { ...card, scope: [{ ...source, add: false }] }), undefined);
+
+  const writes = new Map(plan.writes);
+  const wrongTest = card.test.replace("recover.", "other.");
+  writes.set(wrongTest, [card.id]);
+  assert.equal(preparation({ ...plan, writes }, { ...card, test: wrongTest }), undefined);
+
+  // C18 is a descendant, but a PostgreSQL module and its test must have a single writer.
+  writes.set(card.test, [card.id, "C18"]);
+  assert.equal(preparation({ ...plan, writes }, card), undefined);
+
+  const watch = plan.map.get("B16");
+  const test = watch.test.replace(".test.ts", ".postgres.test.ts");
+  writes.set(test, [watch.id]);
+  assert.equal(preparation({ ...plan, writes }, { ...watch, pg: true, test }), undefined);
 });
 
 test("unassigned work distinguishes an occupied group, recommendations and a reserved author", () => {
@@ -486,4 +614,62 @@ test("a planned source can be absent only for catalog checks and only with its d
       ),
     /源码入口已失效/,
   );
+});
+
+test("the two existing receipt reducers keep exclusive files and require full integration", () => {
+  for (const id of ["B24", "D18"]) {
+    const card = plan.map.get(id);
+    const slice = preparation(plan, card);
+    assert.deepEqual(slice.files, card.files);
+    const state = new Map(
+      [...plan.ancestors.get(id)]
+        .filter((key) => !card.deps.includes(key))
+        .map((key) => [key, { id: key, status: "accepted", proof: { head } }]),
+    );
+    assert.deepEqual(missingDependencies(plan, state, card, true), []);
+    assert.deepEqual(missingDependencies(plan, state, card), card.deps);
+    assert(teamPreview({ plan, state, members }).parallel.ready.includes(id));
+    for (const file of card.files) {
+      const writes = new Map(plan.writes);
+      writes.set(file, [id, "E35"]);
+      assert.equal(preparation({ ...plan, writes }, card), undefined);
+    }
+    for (const change of [
+      { existingTest: false },
+      { pg: true },
+      { scope: [{ ...card.scope[0], add: true }] },
+      { scope: [...card.scope, { add: false, file: "packages/core/src/index.ts" }] },
+      { test: "packages/adapters/src/goals/other.test.ts" },
+      { path: "packages/adapters/src/goals/other.ts" },
+    ])
+      assert.equal(preparation(plan, { ...card, ...change }), undefined);
+  }
+});
+
+test("earlier edits need the published transaction and keep later integration separate", () => {
+  for (const [id, inputs] of [
+    ["C25", ["C23", "A10", "A16"]],
+    ["B15", ["B10", "B08"]],
+    ["D24", ["D23", "A10", "A15"]],
+  ]) {
+    const card = plan.map.get(id);
+    const { pass, snapshot } = fixture();
+    for (const key of inputs) pass(key);
+    assert(teamPreview(snapshot).parallel.ready.includes(id));
+    assert(!teamPreview(snapshot).ready.includes(id));
+    const [source] = card.scope;
+    const slice = preparation(plan, card);
+    assert.deepEqual(slice.files, [source.file, card.test]);
+    assert.equal(
+      preparation(plan, { ...card, test: "packages/db/src/wrong.postgres.test.ts" }),
+      undefined,
+    );
+    assert.equal(preparation(plan, { ...card, scope: [{ ...source, add: true }] }), undefined);
+    const writes = new Map(plan.writes);
+    writes.set(source.file, [...writes.get(source.file), "A01"]);
+    assert.equal(preparation({ ...plan, writes }, card), undefined);
+    const preparations = new Map(plan.preparations);
+    preparations.set(id, { ...preparations.get(id), needs: inputs.slice(1) });
+    assert.equal(preparation({ ...plan, preparations }, card), undefined);
+  }
 });

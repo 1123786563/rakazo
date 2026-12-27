@@ -1,0 +1,34 @@
+{
+  "number": 216,
+  "module": "backend",
+  "id": "X0216",
+  "lane": "E",
+  "title": "从认证空间引导返回目标入口能力",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [10, 15, 15, 10, 5],
+  "deps": ["E13", "E09"],
+  "symbol": "bootstrap",
+  "path": "apps/api/src/routes/spaces.ts",
+  "line": 424,
+  "evidence": "isolation",
+  "writes": [
+    "=apps/api/src/routes/spaces.ts",
+    "=packages/contracts/src/account/me.ts",
+    "+apps/api/src/goals/trial-access.ts"
+  ],
+  "test": "apps/api/src/goals/trial-bootstrap.postgres.test.ts",
+  "deliver": "复用现有 canStartGoal 与服务端试用配置，从认证 bootstrap 当前账号与 Space 返回可选目标入口位。以窄帮助函数承接后续授权读取的入口检查。",
+  "good": "当前 Space 的受信试用与协议条件成立时启用入口，账号或空间切换后返回新身份的决定。",
+  "bad": "无试用、Space 不符、能力版本不符时关闭入口；旧协议缺字段可读。",
+  "contract": "认证 bootstrap → 当前账号及 Space 的可选目标入口能力",
+  "input": {
+    "inbox": true
+  },
+  "expected": "入口能力仅由服务端当前会话和真实试用配置计算。",
+  "method": "使用真实已认证 bootstrap、隔离库和已有试用配置夹具验证允许、拒绝、身份切换、旧字段缺省；与 E13 现有策略对照。",
+  "mutation": "隔离移除当前 Space 匹配或协议判断，跨空间或降版反例失败，恢复后复跑。",
+  "limit": "仅控制入口可用性；不授权创建、不绕过 list/get、无新写入。不修改 E13/E20/E17 共写 goals 路由。",
+  "existingTest": false
+}

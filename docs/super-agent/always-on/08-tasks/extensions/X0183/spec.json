@@ -7,8 +7,18 @@
   "stage": "G2",
   "mechanism": "M01",
   "journey": "J03",
-  "costs": [10, 15, 25, 10, 10],
-  "deps": ["B01", "B02", "X0181"],
+  "costs": [
+    10,
+    15,
+    25,
+    10,
+    10
+  ],
+  "deps": [
+    "B01",
+    "B02",
+    "X0181"
+  ],
   "symbol": "exports",
   "path": "packages/core/package.json",
   "line": 7,
@@ -24,7 +34,10 @@
   "bad": "分别移除任意一个子路径后，对应消费者导入必须失败。",
   "contract": "@rakazo/core/node/goal-stream-order → classifyEvent，@rakazo/core/node/goal-event-key → eventIdentity、classifyEventDelivery、EventFingerprint",
   "input": {
-    "entries": ["@rakazo/core/node/goal-stream-order", "@rakazo/core/node/goal-event-key"]
+    "entries": [
+      "@rakazo/core/node/goal-stream-order",
+      "@rakazo/core/node/goal-event-key"
+    ]
   },
   "expected": "复用 B01、B02 实现，入口不复制事件判定逻辑。",
   "method": "使用包自引用验证引用相同，并运行 core 类型检查和 import-boundaries 检查。 运行 node --test scripts/checks/core-node-modules.test.mjs 并确保通过。",

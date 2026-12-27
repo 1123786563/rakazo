@@ -7,13 +7,29 @@
   "stage": "G2",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [10, 20, 30, 15, 10],
-  "deps": ["C07", "C08", "D01", "D06", "B19", "B21", "X0182"],
+  "costs": [
+    10,
+    20,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "C07",
+    "C08",
+    "D01",
+    "D06",
+    "B19",
+    "B21",
+    "X0182"
+  ],
   "symbol": "containsMeetingTranscript",
   "path": "packages/core/src/index.ts",
   "line": 2,
   "evidence": "commands",
-  "writes": ["=packages/core/src/index.ts"],
+  "writes": [
+    "=packages/core/src/index.ts"
+  ],
   "test": "packages/core/src/goals/runtime-entry.test.ts",
   "deliver": "通过 @rakazo/core 公开已有实现 canStartGoal selectBatch decideGoalAction decideGoalActions maxCallCost deliveryKey decideNotice。只提供具名入口和所需类型，保留已有出口。",
   "good": "以包自引用导入并逐项核对函数引用和真实类型。",

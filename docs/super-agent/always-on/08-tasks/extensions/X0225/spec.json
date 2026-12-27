@@ -1,0 +1,42 @@
+{
+  "number": 225,
+  "module": "database",
+  "id": "X0225",
+  "lane": "D",
+  "title": "在预算消费事务内复验原持租权限",
+  "stage": "G5",
+  "mechanism": "M12",
+  "journey": "J08",
+  "costs": [
+    10,
+    20,
+    25,
+    10,
+    5
+  ],
+  "deps": [
+    "D25"
+  ],
+  "symbol": "UsageRecord",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 3179,
+  "evidence": "budget",
+  "writes": [
+    "=packages/db/src/goals/budget-service.ts"
+  ],
+  "test": "packages/db/src/goals/budget-held-lease.postgres.test.ts",
+  "deliver": "为既有预算预留和消费入口提供受信持租绑定，在原预算事务中原子复验目标、成员、冻结报价、批次、Run/Attempt、授权代与租约。普通预算调用沿用原形状。",
+  "good": "真实持租绑定有效时，通过既有计量入口提交一次预留和消费，重放不二扣。",
+  "bad": "旧 fence、连接撤权、冻结报价变化或等锁期间租约过期全部回滚，无消费成功结果。原预留、窗口及用量账一致。",
+  "contract": "原预算请求和受信持租绑定 → 提交的原预算结果或拒绝",
+  "input": {
+    "generation": "8",
+    "fence": "4",
+    "waitForReservationLock": true
+  },
+  "expected": "锁内以数据库时钟判定权限。另一连接变更授权或等待锁跨截止后释放时，旧消费者没有提交许可。",
+  "method": "复用 D25 事务和 D09 内部消费原语，按现有锁序校验报价快照、Run/Attempt、批次、连接及实际权限。用直接数据库套件构建原始行并通过两个真实连接验证锁等待期间的过期、换 fence、撤权与提交后回读。保持 D32 经 D11 组装离线传输并独立验收。",
+  "mutation": "将租约复验移出消费事务或移到阻塞锁之前，旧消费者反例必须失败，恢复后复跑。",
+  "limit": "不改 D25 已审核实现记录、X0224 授权输入或 D32 装配范围。不加迁移、包根特权原语、任意许可回调或外部传输。",
+  "existingTest": false
+}

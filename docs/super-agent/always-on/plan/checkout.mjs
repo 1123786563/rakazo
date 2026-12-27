@@ -138,7 +138,7 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
   // Use their integrated tree for full claims, then verify each required head below.
   const needsHost =
     op === "claim" &&
-    (["E17", "E18", "B30", "B32"].includes(id) ||
+    (["E17", "E18", "X0218", "B30", "B32"].includes(id) ||
       (row.op === "release" && ["X0230", "X0232", "B26", "C28"].includes(id)));
   const base = retry
     ? sha(row.base)

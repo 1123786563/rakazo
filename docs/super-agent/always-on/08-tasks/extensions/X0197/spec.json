@@ -1,0 +1,33 @@
+{
+  "number": 197,
+  "module": "recovery",
+  "id": "X0197",
+  "lane": "C",
+  "title": "统一目标运行续租与接管备份的数据库时钟",
+  "stage": "G3",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [10, 15, 35, 15, 10],
+  "deps": ["C30"],
+  "symbol": "renewRunLease",
+  "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
+  "line": 218,
+  "evidence": "recovery",
+  "writes": ["=packages/adapters/src/runs/lifecycle/run-lifecycle.ts"],
+  "test": "packages/adapters/src/runs/lifecycle/goal-renew-clock.postgres.test.ts",
+  "deliver": "在 C30 交接版本上修正 renewRunLease 的锁后 Prisma raw 时钟解码。C17 r24 的续租探针在 UTC 得到约 300/330 秒，在 Asia/Shanghai 得到 29099.974/29129.974 秒。用真实 PostgreSQL 固化续租与本代接管备份的回归。",
+  "good": "UTC 与 Asia/Shanghai 会话均经真实 renewRunLease 成功续租。提交后独立连接回读同一运行的 leaseExpiresAt 与同代唯一备份的 run_at，分别落在调用前后数据库 epoch 加 300 秒与加 330 秒的窗口，二者相差 30 秒。",
+  "bad": "两种时区均以过期 fence 调用续租并断言返回 false。回读原 owner、fence、租约时间与本代备份键、行数及 run_at，确认拒绝调用没有留下改动。",
+  "contract": "renewRunLease(deps, runId, workerId, fence) → boolean",
+  "input": {
+    "sessionTimeZones": ["UTC", "Asia/Shanghai"],
+    "leaseSeconds": 300,
+    "backupMarginSeconds": 30,
+    "staleFence": true
+  },
+  "expected": "租约和备份使用同一锁后数据库时刻。UTC 与 Asia/Shanghai 均有 300 秒租期及 330 秒备份延时，现有授权、事务与接管语义保持一致。",
+  "method": "用项目 testkit、真实 Prisma 和真实备份作业存储。在实际续租事务连接确认 current_setting('TimeZone')。独立连接用数据库 epoch 布置夹具，在调用前后取样并提交后回读，以毫秒精度核对窗口与间距。记录两种会话时区、提交版本、采样时刻和持久化结果。",
+  "mutation": "在隔离副本仅把 renewRunLease 的 raw 时钟恢复成裸 clock_timestamp()。要求 UTC 成功对照仍通过，Asia/Shanghai 的租约及备份各多 28800 秒并被回归捕获。恢复修复后复跑两种时区的正反例。",
+  "limit": "按 C30 后继领取。范围仅续租 raw 读时及其回归，保留锁后取时、fence、批次和备份事务。X0196 独立修复认领，C17 的前置和重领流程保持原样。禁止强制连接使用 UTC、模拟时钟或改写备份时间作为通过证据。",
+  "existingTest": false
+}

@@ -7,13 +7,25 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [10, 20, 35, 15, 10],
-  "deps": ["X0184", "E19"],
+  "costs": [
+    10,
+    20,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0184",
+    "E19"
+  ],
   "symbol": "exports",
   "path": "packages/db/package.json",
   "line": 6,
   "evidence": "bridge",
-  "writes": ["=packages/db/package.json", "+packages/db/src/goals/read-position-entry.ts"],
+  "writes": [
+    "=packages/db/package.json",
+    "+packages/db/src/goals/read-position-entry.ts"
+  ],
   "test": "packages/db/src/goals/read-position-entry.postgres.test.ts",
   "deliver": "通过 @rakazo/db/goal-read-position 仅具名公开 markResultReadIn 和必需的调用类型，复用已有实现。",
   "good": "在真实事务中验证本人已读版本单调且幂等。",

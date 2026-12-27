@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
 import { verifyCheckout, workspace } from "./checkout.mjs";
 import { checkBaseline } from "./claim.mjs";
+import { checkDraft } from "./draft-check.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
-import { handoff, waitForChange } from "./handoff.mjs";
+import { handoff, restartProgram, waitForChange } from "./handoff.mjs";
+import { integrate } from "./integrate.mjs";
 import {
   current,
   missingDependencies,
@@ -16,11 +26,13 @@ import {
   reviewerFor,
   teamPreview,
   validateReview,
+  validateSubmission,
 } from "./ledger.mjs";
-import { activePreparation, preparation, preparationAncestors, workCard } from "./parallel.mjs";
+import { activePreparation, preparation, verifyPlanUnchanged, workCard } from "./parallel.mjs";
 import {
   bookPath,
   dir,
+  compile,
   extend,
   hash,
   loadPlan,
@@ -32,6 +44,7 @@ import {
   simulate,
   taskName,
 } from "./plan.mjs";
+import { draftHint, sprint } from "./sprint.mjs";
 import { take } from "./take.mjs";
 import { expansion, tenPersonSchedule } from "./team.mjs";
 
@@ -50,6 +63,7 @@ function info(c) {
     title: c.title,
     minutes: c.minutes,
     file: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
+    ...(c.companionSuites ? { companionSuites: c.companionSuites } : {}),
     ...(c.regression
       ? { requiredRegression: c.regression, regressionCommand: c.regressionSuite.command }
       : {}),
@@ -92,6 +106,8 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
   const readOnly = [
     "status",
+    "sprint",
+    "draft-check",
     "team",
     "handoff",
     "review-brief",
@@ -108,6 +124,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   assert(
     readOnly ||
       [
+        "integrate",
         "take",
         "claim",
         "prepare",
@@ -130,10 +147,23 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     git(root, "rev-parse", "--git-common-dir"),
     "always-on-plan.sqlite",
   );
+  const refreshPlan = () => {
+    try {
+      return loadPlan();
+    } catch (error) {
+      throw Error(
+        "计划变更后读取失败，请核对主工作区并重新执行 " +
+          [op, actor, id].join(" ") +
+          "。" +
+          error.message,
+        { cause: error },
+      );
+    }
+  };
   if (op === "wait" || (op === "team" && actor === "wait")) {
     assert(actor && id && !arg, "用法 wait 人员 token 秒数");
     const readQueue = () => {
-      const reader = openLedger(base, existsSync(location) ? location : ":memory:");
+      const reader = openLedger(refreshPlan(), existsSync(location) ? location : ":memory:");
       try {
         const snapshot = reader.snapshot();
         return op === "team" ? teamPreview(snapshot) : handoff(snapshot, actor);
@@ -143,8 +173,16 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     };
     return print(await waitForChange(location, readQueue, id, Number(version ?? 300)));
   }
-  const db = openLedger(base, readOnly && !existsSync(location) ? ":memory:" : location);
+  const verifies = ["submit", "accept", "review-local"].includes(op);
+  const db = openLedger(
+    verifies || (op === "take" && id === "--wait") ? refreshPlan : base,
+    readOnly && !existsSync(location) ? ":memory:" : location,
+  );
   try {
+    if (op === "integrate") {
+      assert((!actor || actor === "--apply") && !id, "integrate [--apply]");
+      return print(integrate(db.snapshot(), actor === "--apply"));
+    }
     if (op === "take") {
       assert(
         actor && (!id || id === "--wait") && !version && !arg && !extra.length,
@@ -161,7 +199,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         primary,
         "请在本人独立工作树用 RAKAZO_BOARD_WORKTREE=1 调用主工作区的 board.mjs",
       );
-      return print(await take(db, location, actor, root, id === "--wait"));
+      const task = await take(db, location, actor, root, id === "--wait");
+      if (task.action === "reload") return task;
+      return print(task.id ? { ...task, draft: draftHint(location, task.id) } : task);
     }
     if (op === "join") {
       const groups = id?.split(",") ?? expansion.get(actor);
@@ -184,6 +224,18 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     }
     const snapshot = db.snapshot();
     const { plan, state, members } = snapshot;
+    if (op === "sprint") {
+      assert(!id, "用法 sprint [人员或卡号]");
+      return print(sprint(snapshot, location, actor));
+    }
+    if (op === "draft-check") {
+      assert(actor && !id, "用法 draft-check 卡号");
+      const card = lookup(plan, actor);
+      const row = state.get(card.id);
+      const target = workCard(plan, card, row?.status === "claimed" ? row : {});
+      const patch = resolve(location, "..", "always-on-drafts", card.id, "change.patch");
+      return print(checkDraft(root, target, patch));
+    }
     if (op === "team") {
       assert(!id && (!actor || actor === "remaining"), "用法 team [remaining | wait token 秒数]");
       return print(actor ? remainingWork(snapshot) : teamPreview(snapshot));
@@ -202,6 +254,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         ...info(c),
         ...preflight(available, c),
         check: "specification only",
+        ...(live(c.id).neverRemoteAddition
+          ? { files: live(c.id).files, neverRemoteAddition: live(c.id).neverRemoteAddition }
+          : {}),
         afterImplementation: c.command,
       });
     }
@@ -227,18 +282,23 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         command: card.command,
         regression: card.regression,
         regressionCommand: card.regressionSuite?.command,
+        companionSuites: card.companionSuites,
         task: renderCard(plan, card),
+        ...(card.suppliedBy
+          ? { suppliedBy: { [card.suppliedBy]: row.inputs[card.suppliedBy] } }
+          : {}),
         ...(row.preparing ? { preparation: preparation(plan, card), inputs: row.inputs } : {}),
         instruction:
           (row.preparing
             ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
             : "") +
-          "仅审此版本。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject，缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          "仅审此版本。空白隔离检出先执行 node \"$plan/agents/deps.mjs\" \"$checkout\"，进入该树按需执行 pnpm --filter @rakazo/db generate，核实工作区包解析到本树及 HEAD 正确，再进入 PostgreSQL 包装器。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject。review-local 的末项是 JSON 文件路径，reject 的末项直接传入可复现输入、预期和实际结果的文字，不能仅传文件路径。缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
       });
     }
     if (op === "show") {
       const c = live(actor);
       console.log(renderCard(plan, c));
+      console.log("并行拆分与交接　board.mjs sprint " + c.id + " · plan/sprint.md");
       console.log(
         "实时后继　" +
           (plan.children.get(c.id).join(" ") || "无") +
@@ -247,7 +307,10 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       );
       return;
     }
-    if (op === "export") return print({ file: publish(plan, live(actor)) });
+    if (op === "export") {
+      const card = live(actor);
+      return print({ file: publish(plan, card.suppliedBy ? compile(card.spec, true) : card) });
+    }
     if (op === "check-changes") {
       const card = live(actor);
       const row = current(state, card.id);
@@ -327,7 +390,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       rev = Number(version),
       before = current(state, c.id);
     const request = { op, id: c.id, actor, rev };
-    if (op === "submit" || op === "accept" || op === "review-local") {
+    if (verifies) {
       assert.equal(actor, op === "submit" ? before.owner : before.reviewer, "非本卡指定人员");
       assert(
         before.rev === rev && before.status === (op === "submit" ? "claimed" : "review"),
@@ -337,11 +400,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const work = workCard(plan, c, before);
       request.proof = input(arg);
       if (op === "submit") {
-        if (before.checkout) {
-          verifyCheckout(root, before);
-          assert(request.proof.head, "自动领取的任务需要完整送验提交和独立派审");
-        }
+        if (before.checkout) verifyCheckout(root, before);
         request.asyncReview = true;
+        validateSubmission(before, request);
         verifyChanges(work, before);
         if (request.proof.base !== undefined)
           assert.equal(request.proof.base, before.base, "送验基线不符");
@@ -363,19 +424,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         assert.equal(request.run.files, committed, "复验前后文件不一致");
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
       }
-      const refreshed = loadPlan();
-      const dependencies = before.preparing
-        ? preparationAncestors(plan, c)
-        : plan.ancestors.get(c.id);
-      for (const key of [c.id, ...dependencies]) {
-        const frozen = live(key);
-        if (!frozen.extension)
-          assert.equal(
-            hash(lookup(refreshed, key).text),
-            hash(frozen.text),
-            "测试期间本卡或前置已变 " + key,
-          );
-      }
+      verifyPlanUnchanged(plan, db.plan(), c, before.preparing);
     } else if (op === "claim" || op === "prepare") {
       request.base = git(root, "rev-parse", "HEAD");
       request.reviewer = arg;
@@ -385,7 +434,31 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     const result = db.apply(request);
     const after = db.history(c.id).at(-1);
     assert(after.rev >= result.rev, "未能回读提交");
+    let integration;
+    if (
+      (op === "review-local" || op === "accept") &&
+      !result.prepared &&
+      git(root, "branch", "--list", "always-on/integration")
+    ) {
+      try {
+        integration = integrate(db.snapshot(), true, false);
+        const log = openSync(resolve(location, "../always-on-cleanup.log"), "a", 0o600);
+        try {
+          const child = spawn(process.execPath, [join(dir, "board.mjs"), "integrate", "--apply"], {
+            cwd: resolve(dir, "../../../.."),
+            detached: true,
+            stdio: ["ignore", log, log],
+          });
+          child.unref();
+        } finally {
+          closeSync(log);
+        }
+      } catch (error) {
+        integration = { retry: "integrate --apply", error: error.message };
+      }
+    }
     print({
+      integration,
       saved: result,
       current: { status: after.status, rev: after.rev },
       next: next(plan, db.state(), result.owner, members).card?.id ?? null,
@@ -395,7 +468,8 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   }
 }
 try {
-  await main(process.argv.slice(2));
+  const result = await main(process.argv.slice(2));
+  if (result?.action === "reload") restartProgram();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
