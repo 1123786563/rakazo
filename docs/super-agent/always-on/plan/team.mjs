@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bookPath, lanes, taskName } from "./plan.mjs";
+import { bookPath, lanes, reviewer, taskName } from "./plan.mjs";
 
 export const initialMembers = () => new Map(lanes.map((lane) => [lane, [lane]]));
 export const expansion = new Map([
@@ -9,6 +9,15 @@ export const expansion = new Map([
   ["I", ["B", "D"]],
   ["J", ["A", "B"]],
 ]);
+
+export function reviewerFor(card, actor, members, row) {
+  const role = reviewer[card.lane];
+  const author = row?.prepared ? row.owner : row?.preparedBy;
+  if (actor !== role && author !== role) return role;
+  return [...members].find(
+    ([name, roles]) => name !== actor && name !== author && roles.includes(role),
+  )?.[0];
+}
 
 // Augment earlier matches so choosing a generalist first cannot strand a specialist.
 export function matchCards(

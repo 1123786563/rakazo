@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -13,11 +13,12 @@ import {
   violations,
 } from "../../../../scripts/checks/ratchets.mjs";
 import { validateDatabase } from "./agents/pg.mjs";
-import { hash, root } from "./plan.mjs";
+import { dir, hash, root } from "./plan.mjs";
 
-import { countReportedTests } from "./run-report.mjs";
+import { countReportedTests, integrationEntry } from "./run-report.mjs";
 
 const [sizeRule] = await loadRules(undefined, "max-file-lines");
+const integrationHarness = join(dir, "../../../..", integrationEntry);
 
 function snapshot(card, read) {
   return hash(JSON.stringify(card.files.map((file) => [file, hash(read(file))])));
@@ -56,7 +57,7 @@ export function verify(card, cwd = root, pgOwner, head = git(cwd, "rev-parse", "
   const postgresUrl = card.pg
     ? validateDatabase(process.env.RAKAZO_BOARD_POSTGRES_URL, pgOwner)
     : undefined;
-  const { result, raw } = runSuite(card, cwd, args, postgresUrl);
+  const { result, raw, launch } = runSuite(card, cwd, args, postgresUrl);
   const passed = countReportedTests(JSON.parse(raw), cwd, card.test);
   assert.equal(passed, countPassed(result.stdout), "测试报告与日志数量不符");
   const regression = card.regression
@@ -68,7 +69,7 @@ export function verify(card, cwd = root, pgOwner, head = git(cwd, "rev-parse", "
   assert.equal(files, workspaceFiles(card, cwd), "测试期间卡内文件发生变化");
   assert.equal(git(cwd, "rev-parse", "HEAD"), head, "测试提交已变化");
   return {
-    execution: { head, suite: card.test, report: hash(raw) },
+    execution: { head, suite: card.test, report: hash(raw), ...(launch ? { launch } : {}) },
     command: card.command,
     exit: 0,
     passed,
@@ -85,7 +86,23 @@ function runSuite(card, cwd, args, postgresUrl) {
   try {
     const report = join(directory, "vitest.json");
     const reporters = ["--reporter=default", "--reporter=json", `--outputFile.json=${report}`];
-    const result = spawnSync("pnpm", card.pg ? args : [...args, ...reporters], {
+    // Older checkouts lack JSON reporting. Use the board's harness with the checkout's cwd.
+    const command = card.pg
+      ? ["exec", "tsx", integrationHarness, "--integration", ...args.slice(1)]
+      : [...args, ...reporters];
+    const launch = card.pg
+      ? {
+          boardHead: git(dir, "rev-parse", "HEAD"),
+          harnessHash: hash(readFileSync(integrationHarness)),
+          argv: [
+            "pnpm",
+            ...command.map((arg) =>
+              arg === integrationHarness ? "$BOARD_ROOT/" + integrationEntry : arg,
+            ),
+          ],
+        }
+      : undefined;
+    const result = spawnSync("pnpm", command, {
       cwd,
       env: {
         ...process.env,
@@ -104,7 +121,16 @@ function runSuite(card, cwd, args, postgresUrl) {
       process.stderr.write((result.stdout + result.stderr).slice(-3000));
       throw Error("自测未通过，保留原领取状态");
     }
-    return { result, raw: readFileSync(report, "utf8") };
+    assert(existsSync(report), "缺少 Vitest JSON 报告");
+    if (launch) {
+      assert.equal(git(dir, "rev-parse", "HEAD"), launch.boardHead, "测试期间看板提交已变化");
+      assert.equal(
+        hash(readFileSync(integrationHarness)),
+        launch.harnessHash,
+        "测试期间入口已变化",
+      );
+    }
+    return { result, raw: readFileSync(report, "utf8"), launch };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -155,9 +181,12 @@ export function validateNeverRemoteAddition(card, before, after) {
   );
 }
 
-export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root) {
+export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root, source) {
   assert(typeof base === "string" && /^[a-f0-9]{40}$/.test(base), "缺少领取时的基线");
-  const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
+  if (source) base = source.base;
+  const changed = source
+    ? source.files.join("\0")
+    : git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
   const files = (changed + added).split("\0").filter(Boolean);
   validateScope(card, files);
@@ -200,9 +229,14 @@ export function verifyChanges(card, { base, preparing, preparedHead }, cwd = roo
   );
 }
 
-export function verifyRevision(card, proof, cwd = root) {
+export function verifyRevision(card, proof, cwd = root, source) {
   const { base, head } = proof;
-  assert(/^[a-f0-9]{40}$/.test(base) && /^[a-f0-9]{40}$/.test(head) && base !== head, "提交号无效");
+  assert(
+    /^[a-f0-9]{40}$/.test(base) &&
+      /^[a-f0-9]{40}$/.test(head) &&
+      (base !== head || (source && base === head && source.base !== head)),
+    "提交号无效",
+  );
   assert.equal(git(cwd, "rev-parse", "HEAD"), head, "请在被验收提交上复验");
   assert.equal(
     git(cwd, "status", "--porcelain", "--untracked-files=no"),
@@ -210,9 +244,11 @@ export function verifyRevision(card, proof, cwd = root) {
     "复核时请使用干净的提交",
   );
   assert.equal(git(cwd, "merge-base", base, head), base, "基线不是被验收提交的祖先");
-  const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, head, "--")
-    .split("\0")
-    .filter(Boolean);
+  const changed = source
+    ? source.files
+    : git(cwd, "diff", "--name-only", "--no-renames", "-z", base, head, "--")
+        .split("\0")
+        .filter(Boolean);
   validateScope(card, changed);
   if (card.neverRemoteAddition) {
     const { file } = card.neverRemoteAddition;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
+export const integrationEntry = "packages/testkit/src/cli/harness.ts";
+
 export function countReportedTests(report, cwd, expectedSuite) {
   assert(report.success === true, "测试报告未通过");
   assert.equal(report.testResults.length, 1, "测试报告必须只包含指定套件");
@@ -30,6 +32,23 @@ export function validateExecution(card, run, { head, suites, reports }) {
   if (head) assert.equal(execution.head, head, "测试提交与验收提交不符");
   assert.equal(execution.suite, card.test, "测试套件与验收范围不符");
   assert(/^[a-f0-9]{64}$/.test(execution.report), "缺少测试报告摘要");
+  if (execution.launch !== undefined) {
+    const { boardHead, harnessHash, argv } = execution.launch;
+    assert(card.pg && /^[a-f0-9]{40}$/.test(boardHead), "共享看板提交不符");
+    assert(/^[a-f0-9]{64}$/.test(harnessHash), "缺少共享入口摘要");
+    assert.deepEqual(
+      argv,
+      [
+        "pnpm",
+        "exec",
+        "tsx",
+        "$BOARD_ROOT/" + integrationEntry,
+        "--integration",
+        "--spec=" + card.test,
+      ],
+      "共享看板启动参数与套件不符",
+    );
+  }
   assert(!suites.has(execution.suite) && !reports.has(execution.report), "测试证据重复");
   suites.add(execution.suite);
   reports.add(execution.report);

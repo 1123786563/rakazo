@@ -10,20 +10,20 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
-import { verifyCheckout, workspace } from "./checkout.mjs";
+import { manualClaimBase, verifyCheckout, workspace } from "./checkout.mjs";
 import { checkBaseline } from "./claim.mjs";
 import { checkDraft } from "./draft-check.mjs";
 import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, restartProgram, waitForChange } from "./handoff.mjs";
 import { integrate } from "./integrate.mjs";
+import { integratedSource, verifySourceTip } from "./integrated-source.mjs";
 import {
   current,
   missingDependencies,
   next,
   openLedger,
   remainingWork,
-  reviewerFor,
   teamPreview,
   validateReview,
   validateSubmission,
@@ -31,8 +31,8 @@ import {
 import { activePreparation, preparation, verifyPlanUnchanged, workCard } from "./parallel.mjs";
 import {
   bookPath,
-  dir,
   compile,
+  dir,
   extend,
   hash,
   loadPlan,
@@ -46,7 +46,7 @@ import {
 } from "./plan.mjs";
 import { draftHint, sprint } from "./sprint.mjs";
 import { take } from "./take.mjs";
-import { expansion, tenPersonSchedule } from "./team.mjs";
+import { expansion, reviewerFor, tenPersonSchedule } from "./team.mjs";
 
 const print = (value) => console.log(JSON.stringify(value, null, 2));
 function input(file, max = 8192) {
@@ -271,6 +271,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         "不在本人待复核队列",
       );
       assert(row.proof.head, "旧记录缺少提交号，请先核实并重新送验");
+      const work = workCard(plan, card, row);
       return print({
         reviewer: row.reviewer,
         pgOwner: pgOwner(card),
@@ -278,12 +279,21 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         rev: row.rev,
         base: row.base,
         head: row.proof.head,
-        files: workCard(plan, card, row).files,
-        command: card.command,
-        regression: card.regression,
-        regressionCommand: card.regressionSuite?.command,
-        companionSuites: card.companionSuites,
-        task: renderCard(plan, card),
+        ...(row.proof.source
+          ? {
+              source: row.proof.source,
+              fault: row.proof.fault,
+              control: row.proof.control,
+              sourceInstruction:
+                "逐项复核 source.base 到 source.head 的完整差量、排除路径、故障对照以及当前复验头。复核 JSON 中附 sourceHead。",
+            }
+          : {}),
+        files: work.files,
+        command: work.command,
+        regression: work.regression,
+        regressionCommand: work.regressionSuite?.command,
+        companionSuites: work.companionSuites,
+        task: renderCard(plan, work),
         ...(card.suppliedBy
           ? { suppliedBy: { [card.suppliedBy]: row.inputs[card.suppliedBy] } }
           : {}),
@@ -292,7 +302,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
           (row.preparing
             ? "本次只审核预做范围与实际输入，缺少待集成前置属于预期。通过后仅保存独立结果，不解锁后继。"
             : "") +
-          "仅审此版本。空白隔离检出先执行 node \"$plan/agents/deps.mjs\" \"$checkout\"，进入该树按需执行 pnpm --filter @rakazo/db generate，核实工作区包解析到本树及 HEAD 正确，再进入 PostgreSQL 包装器。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject。review-local 的末项是 JSON 文件路径，reject 的末项直接传入可复现输入、预期和实际结果的文字，不能仅传文件路径。缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。",
+          '仅审此版本。空白隔离检出先执行 node "$plan/agents/deps.mjs" "$checkout"，进入该树按需执行 pnpm --filter @rakazo/db generate，核实工作区包解析到本树及 HEAD 正确，再进入 PostgreSQL 包装器。数据库测试用主工作区 agents/pg.mjs 按 pgOwner 运行 run，每次新建临时库，禁止另起容器。在干净的送验提交读取 AGENTS.md，检查完整 diff 和调用方，独立设计反例，复跑指定测试。优先验证任务书正反例、故障对照、权限和真实调用链。对具体风险做针对性反例，证据充分即回填。额外全仓基线和全量变异无需作为派审前置。禁止改代码或读开发对话。若 reviewer 为 review- 开头，用该独立身份在干净送验提交按实际结果执行 review-local 或 reject。review-local 的末项是 JSON 文件路径，reject 的末项直接传入可复现输入、预期和实际结果的文字，不能仅传文件路径。缺环境则报告阻塞。其他身份只返回结果。返回卡号、版本、base、head、结论、实测命令、反例与观察、适用端证据和阻塞项。',
       });
     }
     if (op === "show") {
@@ -315,10 +325,12 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const card = live(actor);
       const row = current(state, card.id);
       const work = workCard(plan, card, row);
-      verifyChanges(work, row);
+      const source = integratedSource(root, work, row);
+      verifyChanges(work, row, root, source);
       return print({
         id: card.id,
         base: row.base,
+        source,
         check:
           row.preparing || row.preparedHead || work.required
             ? "scope, max-file-lines, Biome and new unreferenced exports"
@@ -390,6 +402,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       rev = Number(version),
       before = current(state, c.id);
     const request = { op, id: c.id, actor, rev };
+    let beforeInsert;
     if (verifies) {
       assert.equal(actor, op === "submit" ? before.owner : before.reviewer, "非本卡指定人员");
       assert(
@@ -399,17 +412,28 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       assert.equal(before.cardHash, hash(c.text), "任务规格与领取时不同");
       const work = workCard(plan, c, before);
       request.proof = input(arg);
+      assert(!Object.hasOwn(request.proof, "source"), "来源由计划核定");
+      const source = integratedSource(root, work, before, request.proof);
+      if (source) {
+        assert.equal(request.proof.head, git(root, "rev-parse", "HEAD"), "复验头必须是当前提交");
+        assert.equal(request.proof.sourceHead, source.head, "请确认 check-changes 所列来源");
+        if (op !== "submit") assert.deepEqual(source, before.proof.source);
+        request.proof.source = source;
+      } else {
+        assert(!Object.hasOwn(request.proof, "sourceHead"), "没有匹配的复验来源");
+        if (op !== "submit") assert(!before.proof.source, "复验来源不再匹配");
+      }
       if (op === "submit") {
         if (before.checkout) verifyCheckout(root, before);
         request.asyncReview = true;
         validateSubmission(before, request);
-        verifyChanges(work, before);
+        verifyChanges(work, before, root, source);
         if (request.proof.base !== undefined)
           assert.equal(request.proof.base, before.base, "送验基线不符");
         if (request.proof.suite !== undefined)
           assert.equal(request.proof.suite, c.test, "测试文件不符");
       } else {
-        validateReview(c, request.proof, op === "review-local");
+        validateReview(c, request.proof, op === "review-local", source);
         assert.equal(request.proof.base, before.base, "验收基线与领取时不符");
         const pinned = before.local?.head ?? before.proof.head;
         if (pinned) assert.equal(request.proof.head, pinned, "复核提交与送验不符");
@@ -417,21 +441,32 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       }
       const committed =
         op !== "submit" || request.proof.head !== undefined
-          ? verifyRevision(work, { ...request.proof, base: before.base })
+          ? verifyRevision(work, { ...request.proof, base: before.base }, root, source)
           : null;
       request.run = verify(work, root, pgOwner(c));
-      if (committed) {
-        assert.equal(request.run.files, committed, "复验前后文件不一致");
+      if (committed) assert.equal(request.run.files, committed, "复验前后文件不一致");
+      // Another writer may hold SQLite while the claim branch or integration ref moves.
+      beforeInsert = (live) => {
+        verifyPlanUnchanged(plan, live, c, before.preparing);
+        if (!committed) return;
+        if (source) {
+          assert.equal(
+            git(root, "status", "--porcelain", "--untracked-files=normal"),
+            "",
+            "复验来源不再匹配",
+          );
+          verifySourceTip(root, before, source.files);
+        }
+        if (op === "submit" && before.checkout) verifyCheckout(root, before);
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
-      }
-      verifyPlanUnchanged(plan, db.plan(), c, before.preparing);
+      };
     } else if (op === "claim" || op === "prepare") {
-      request.base = git(root, "rev-parse", "HEAD");
+      request.base = manualClaimBase(root, plan, c, before, op);
       request.reviewer = arg;
       request.workspace = workspace(root).key;
       request.inputs = checkBaseline(snapshot, c, op, request.base, root);
     } else request.note = arg;
-    const result = db.apply(request);
+    const result = db.apply(request, undefined, beforeInsert);
     const after = db.history(c.id).at(-1);
     assert(after.rev >= result.rev, "未能回读提交");
     let integration;

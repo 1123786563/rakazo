@@ -8,6 +8,7 @@ import {
   preparationAncestors,
   preparationHash,
   preparationInputs,
+  workCard,
 } from "./parallel.mjs";
 import {
   compile,
@@ -22,7 +23,7 @@ import {
   root,
 } from "./plan.mjs";
 import { executionContext, validateExecution } from "./run-report.mjs";
-import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
+import { expansion, initialMembers, matchCards, reviewerFor, simulateTeam } from "./team.mjs";
 
 const own = (plan, id) => {
   const card = plan.map.get(id);
@@ -30,6 +31,7 @@ const own = (plan, id) => {
   return card;
 };
 export const current = (state, id) => state.get(id) ?? { id, rev: 0, status: "ready" };
+export const poolBranch = (actor, id, rev) => `always-on/pool-${actor}-${id}-r${rev}`;
 const detail = (s) => typeof s === "string" && s.trim().length >= 4 && s.length <= 500;
 const digest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const commit = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
@@ -57,15 +59,6 @@ export function missingDependencies(plan, state, c, preparing = false) {
     );
   });
 }
-export function reviewerFor(card, actor, members, row) {
-  const role = reviewer[card.lane];
-  const author = row?.prepared ? row.owner : row?.preparedBy;
-  if (actor !== role && author !== role) return role;
-  return [...members].find(
-    ([name, roles]) => name !== actor && name !== author && roles.includes(role),
-  )?.[0];
-}
-
 function approvedSlice(plan, state, row) {
   const c = own(plan, row.id);
   return (
@@ -500,9 +493,13 @@ export function validateSubmission(prev, { proof, asyncReview }) {
   );
 }
 
-export function validateReview(card, review, local = false) {
+export function validateReview(card, review, local = false, source) {
   assert(
-    review && commit(review.base) && commit(review.head) && review.base !== review.head,
+    review &&
+      commit(review.base) &&
+      commit(review.head) &&
+      (review.base !== review.head ||
+        (source && review.sourceHead === source.head && source.base !== review.head)),
     "提供不同的基线与被验收提交",
   );
   assert(detail(review.observed), "缺少复验观察");
@@ -553,6 +550,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");
   }
   const owner = claiming ? actor : prev.owner;
+  const claimBranch = op === "submit" ? prev.checkout?.branch : prev.claimBranch;
   const inspector = claiming
     ? (request.reviewer ??
       (prev.op === "release" || prev.prepared ? undefined : prev.reviewer) ??
@@ -586,6 +584,7 @@ export function transition(plan, state, request, members = initialMembers()) {
       : prev.inputs,
     owner,
     reviewer: inspector,
+    ...(claimBranch && ["submit", "review-local", "accept"].includes(op) ? { claimBranch } : {}),
     // A retry may already contain a commit from the first attempt.
     base:
       claiming && (integrating || !prev.base || prev.op === "release") ? request.base : prev.base,
@@ -599,6 +598,9 @@ export function transition(plan, state, request, members = initialMembers()) {
         "非当前就绪卡，已有在办卡、原作者保留或缺独立复核人",
       );
       if (preparing || integrating) assert(commit(request.base), "预做或集成须绑定提交基线");
+      if (op === "claim" && !integrating && prev.base && prev.op !== "release" && request.base) {
+        assert.equal(request.base, prev.base, "请先交还再刷新领取基线");
+      }
       if (card.suppliedBy) assert(request.inputs?.[card.suppliedBy], "缺少已兑现前置的领取证据");
       if (request.inputs) assert.deepEqual(request.inputs, event.inputs, "领取期间前置提交变化");
       assert(
@@ -622,11 +624,7 @@ export function transition(plan, state, request, members = initialMembers()) {
           commit(start) && digest(prior) && workspace && commit(request.base),
           "缺少工作树交接信息",
         );
-        assert.equal(
-          branch,
-          "always-on/pool-" + actor + "-" + id + "-r" + (rev + 1),
-          "任务分支不符",
-        );
+        assert.equal(branch, poolBranch(actor, id, rev + 1), "任务分支不符");
         if (preparing)
           assert(
             options.ready.every((id) => request.skipped?.includes(id)),
@@ -669,7 +667,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
       validateSubmission(prev, request);
-      validateRun(card, run, proof.head);
+      validateRun(workCard(plan, card, prev), run, proof.head);
       return {
         ...event,
         status: "review",
@@ -682,14 +680,15 @@ export function transition(plan, state, request, members = initialMembers()) {
     case "review-local":
     case "accept": {
       assert.equal(prev.status, "review", "需先提交复核");
-      validateRun(card, run, proof.head);
+      const work = workCard(plan, card, prev);
+      validateRun(work, run, proof?.head);
       assert.equal(run.files, prev.run.files, "文件已变，退回重验");
       assert.equal(run.passed, prev.run.passed, "复验用例数量变化，退回重验");
-      if (card.regression) {
+      if (work.regression) {
         assert.equal(run.regression.passed, prev.run.regression?.passed, "配套回归用例数已变化");
         assert.equal(run.regression.files, prev.run.regression?.files, "配套回归文件已变化");
       }
-      card.companionSuites?.forEach((_, index) => {
+      work.companionSuites?.forEach((_, index) => {
         assert.equal(
           run.companions[index].passed,
           prev.run.companions[index].passed,
@@ -702,7 +701,7 @@ export function transition(plan, state, request, members = initialMembers()) {
         );
       });
       const local = op === "review-local";
-      validateReview(card, proof, local);
+      validateReview(card, proof, local, prev.proof.source);
       if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
       const head = prev.local?.head ?? prev.proof.head;
       if (head) assert.equal(proof.head, head, "复核提交与送验不符");
@@ -942,7 +941,7 @@ export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
       .all(id)
       .map((row) => ({ ...JSON.parse(row.data), at: row.recorded }));
   }
-  function apply(request, expectedPlanStamp) {
+  function apply(request, expectedPlanStamp, beforeInsert) {
     return atomic(() => {
       const live = plan();
       if (expectedPlanStamp !== undefined)
@@ -961,6 +960,7 @@ export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
           event.workspace,
         );
       }
+      beforeInsert?.(live);
       db.prepare("INSERT INTO events(card,rev,data) VALUES(?,?,?)").run(
         event.id,
         event.rev,

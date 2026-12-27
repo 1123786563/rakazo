@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { root } from "../plan.mjs";
 import { expansion, initialMembers } from "../team.mjs";
 import {
+  defaultPgJobs,
   isBulkRun,
   releaseRunSlots,
   releaseTestSlot,
@@ -66,7 +67,8 @@ async function checkBulkCapacity() {
     test: { pool: test, topic: test, activity: "验证" },
     bulk: { pool: bulk, topic: bulk, activity: "批量验证" },
   };
-  const jobs = "5";
+  const jobs = defaultPgJobs;
+  assert.equal(jobs, "15");
   for (const [command, args, env, limit, expected] of [
     ["/tmp/load-faults.sh", [], {}, jobs, true],
     ["node", ["/tmp/sweep.mjs"], {}, jobs, true],
@@ -82,7 +84,7 @@ async function checkBulkCapacity() {
   }
 
   const clients = Array.from(
-    { length: 9 },
+    { length: Number(jobs) + 4 },
     () =>
       new Client({
         host: "127.0.0.1",
@@ -172,6 +174,12 @@ async function checkBulkCapacity() {
     const normal2 = await within(start(5, false));
     assert.equal(normal1.slot, 4);
     assert.equal(normal2.slot, 5);
+    const extra = [];
+    for (let index = 8; index < workers.length; index++) {
+      const slots = await within(start(index, false));
+      assert.equal(slots.slot, index - 2);
+      extra.push([index, slots]);
+    }
     const nextNormal = start(6, false);
     await gate(6, queues.test);
 
@@ -195,6 +203,7 @@ async function checkBulkCapacity() {
       [interruptedPid],
     );
     assert.deepEqual(rows, []);
+    for (const [index, slots] of extra) await release(index, slots);
     await release(4, normal1);
     await release(5, normal2);
     await release(1, running[1]);
