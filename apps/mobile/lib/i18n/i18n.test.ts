@@ -283,13 +283,15 @@ describe("plural rules without Intl.PluralRules", () => {
     expect(pluralCategory("es", 2)).toBe("other");
   });
 
-  it("picks the same whole-number form as Intl.PluralRules in every shipped language", async () => {
+  it("matches whole-number forms for shipped languages with the Hermes Vietnamese fallback", async () => {
     const { pluralCategory } = await import("./plural-rules");
     const { UI_LOCALES } = await import("./ui-locale");
     for (const locale of UI_LOCALES) {
       const rules = new Intl.PluralRules(locale);
       for (let count = 0; count <= 120; count++) {
-        expect(pluralCategory(locale, count), `${locale} ${count}`).toBe(rules.select(count));
+        // CLDR 49 added Vietnamese singular forms for 0 and 1. Hermes keeps its one-form catalog.
+        const expected = locale === "vi" && count <= 1 ? "other" : rules.select(count);
+        expect(pluralCategory(locale, count), `${locale} ${count}`).toBe(expected);
       }
     }
   });

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { OFFICIAL_REPO_URL } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import { BUILTIN_AGENT_SKILLS, RAKAZO_DOCS_URLS } from "./builtin-skills.prompt.js";
 
@@ -9,11 +10,13 @@ const publishedSlugs = [
 const CHANGELOG_URL = "https://rakazo.com/changelog.md";
 
 describe("Rakazo skill", () => {
-  it("links only to published docs pages", () => {
+  it("links only to published docs, release notes and the project repository", () => {
     const skill = BUILTIN_AGENT_SKILLS.find((s) => s.name === "Rakazo")!;
-    const urls = [...skill.content.matchAll(/https?:\/\/\S+/g)].map((match) => match[0]);
-    expect(urls).toEqual(RAKAZO_DOCS_URLS);
-    for (const url of urls.filter((url) => url !== CHANGELOG_URL)) {
+    const urls = [...skill.content.matchAll(/https?:\/\/\S+/g)].map((match) =>
+      match[0].replace(/\.$/, ""),
+    );
+    expect(urls).toEqual([...RAKAZO_DOCS_URLS, OFFICIAL_REPO_URL]);
+    for (const url of RAKAZO_DOCS_URLS.filter((url) => url !== CHANGELOG_URL)) {
       const slug =
         url === "https://rakazo.com/docs.md"
           ? publishedSlugs[0]

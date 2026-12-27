@@ -1,0 +1,497 @@
+// @vitest-environment jsdom
+
+import type { GoalView, GoalWait } from "@rakazo/contracts";
+import type { ReactNode } from "react";
+import { act, createElement } from "react";
+import type { Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import { Alert } from "react-native";
+import type { Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  AuthorizedGoalItems,
+  GoalListNavigation,
+  GoalListProps,
+  GoalNextAction,
+} from "./GoalList";
+import { AuthorizedGoalSheet, GoalActivity, GoalList, goalNextAction } from "./GoalList";
+
+const session = vi.hoisted(() => {
+  const state = { account: 7, listeners: new Set<() => void>() };
+  const notify = () => {
+    for (const listener of [...state.listeners]) listener();
+  };
+  return {
+    current: () => state.account,
+    subscribe: (listener: () => void) => {
+      state.listeners.add(listener);
+      return () => {
+        state.listeners.delete(listener);
+      };
+    },
+    /** A sign-in as another account. */
+    switchTo: (account: number) => {
+      state.account = account;
+      notify();
+    },
+    /** A session change that stays on the account, such as a verified token rotation. */
+    rotate: notify,
+  };
+});
+const activity = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  alert: vi.fn(),
+  foreground: true,
+  sync: vi.fn(),
+  signals: vi.fn(),
+}));
+vi.mock("../api/api", () => ({
+  currentApiBase: () => "server",
+  currentSpaceSelectionGeneration: () => 1,
+  captureApiRequestContext: async () => ({ spaceId: "s1" }),
+  selectedSpaceId: () => "s1",
+  subscribeSpaceSelection: () => () => undefined,
+  rpc: activity.rpc,
+}));
+vi.mock("../platform/app-foreground", () => ({
+  currentForeground: () => activity.foreground,
+  useAppForeground: () => activity.foreground,
+}));
+vi.mock("../api/roster-signals", () => ({ useGoalSignals: activity.signals }));
+vi.mock("./sync", () => ({ useMobileGoalSync: activity.sync }));
+vi.mock("../native/native", () => ({ useMobileTokens: () => ({ background: "white" }) }));
+vi.mock("../layout/side-insets", () => ({ useSheetPadding: () => ({}) }));
+vi.mock("../../components/native/sheet-bar", async () => {
+  const { createElement } = await import("react");
+  return {
+    SheetBar: ({ leading }: { leading: ReactNode }) => leading,
+    SheetBarClose: ({ label, onPress }: { label: string; onPress: () => void }) =>
+      createElement("button", { onClick: onPress }, label),
+  };
+});
+vi.mock("../api/session", () => ({
+  currentSessionAccountGeneration: session.current,
+  subscribeSessionGeneration: session.subscribe,
+}));
+vi.mock("../../components/settings/settings-group", async () => {
+  const { createElement } = await import("react");
+  return {
+    // A labeled group; a row with onPress is a button whose text is its title and value.
+    SettingsGroup: ({ label, children }: { label?: string; children?: ReactNode }) =>
+      createElement("section", { "aria-label": label }, children),
+    SettingsRow: ({
+      title,
+      value,
+      onPress,
+    }: {
+      title: string;
+      value?: string;
+      onPress?: () => void;
+    }) =>
+      onPress
+        ? createElement(
+            "button",
+            { type: "button", onClick: onPress },
+            value ? `${title} · ${value}` : title,
+          )
+        : createElement("div", {}, title),
+  };
+});
+
+function goal(
+  id: string,
+  title: string,
+  phase: GoalView["phase"],
+  overrides: Partial<GoalView> = {},
+): GoalView {
+  return {
+    id,
+    revision: "1",
+    title,
+    phase,
+    lastProgress: null,
+    upcoming: null,
+    waiting: [],
+    latestResult: null,
+    delivery: null,
+    budget: { unit: "USD", cap: "100", held: "0", spent: "0", unknownCalls: 0 },
+    allowedCommands: [],
+    ...overrides,
+  };
+}
+
+const approval: GoalWait = {
+  kind: "approval",
+  actionId: "action-1",
+  runId: "run-1",
+  messageId: "message-1",
+  approvalVersion: "1",
+  previewDigest: "digest",
+  expiresAt: "2027-01-01T00:00:00Z",
+  preview: "Send the quote",
+};
+const clarify: GoalWait = {
+  kind: "clarify",
+  runId: "run-1",
+  messageId: "message-2",
+  question: "Which plan?",
+};
+const uncertain: GoalWait = { kind: "uncertain", actionId: "action-2", lastEvidence: null };
+const device: GoalWait = { kind: "device", detail: "Laptop offline", retryAt: null };
+const source: GoalWait = { kind: "source", detail: "Calendar disconnected", retryAt: null };
+const budget: GoalWait = { kind: "budget", detail: "Cap reached", retryAt: null };
+
+// The card's fixture: two goals of Space s1, the second one tapped.
+const quote = goal("goal-quote", "报价审批", "waiting_input");
+const delivery = goal("goal-delivery", "交付核对", "review");
+const quoteRows = ["报价审批 · Needs you", "交付核对 · Review"];
+
+/** Goals the server authorized in Space s1 for the account that read them. */
+function authorized(items: readonly GoalView[], account = 7, space = "s1"): AuthorizedGoalItems {
+  return { account, space, items };
+}
+
+let host: HTMLElement;
+let root: Root;
+let openGoal: Mock<GoalListNavigation["openGoal"]>;
+
+function mount(authorizedItems: GoalListProps["authorizedItems"]) {
+  act(() =>
+    root.render(createElement(GoalList, { nativeNavigation: { openGoal }, authorizedItems })),
+  );
+}
+
+/** Native Back: the list unmounts, then the same screen mounts again fresh. */
+function back() {
+  act(() => root.unmount());
+  root = createRoot(host);
+}
+
+function rows(): string[] {
+  return [...document.body.querySelectorAll("button")].map((button) => button.textContent ?? "");
+}
+
+function press(index: number) {
+  const button = document.body.querySelectorAll("button")[index];
+  if (!button) throw new Error(`No row at index ${index}`);
+  act(() => button.click());
+}
+
+function nothingRendered() {
+  expect(rows()).toEqual([]);
+  expect(host.querySelector("section")).toBeNull();
+}
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  session.switchTo(7);
+  openGoal = vi.fn<GoalListNavigation["openGoal"]>();
+  vi.spyOn(Alert, "alert").mockImplementation(activity.alert);
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.mocked(Alert.alert).mockRestore();
+  host.remove();
+});
+
+it("reads Activity rows, opens the selected goal and drops the detail on account switch", async () => {
+  activity.rpc.mockResolvedValueOnce({ items: [quote], nextCursor: "older" });
+  activity.rpc.mockResolvedValueOnce({ items: [delivery], nextCursor: null });
+  activity.rpc.mockResolvedValueOnce({ ...delivery, delivery: "accepted" });
+  activity.rpc.mockResolvedValueOnce({ items: [quote, delivery], nextCursor: null });
+  activity.rpc.mockResolvedValueOnce(delivery);
+  activity.rpc.mockRejectedValueOnce(new Error("procedure unavailable"));
+  activity.sync.mockClear();
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  const sync = activity.sync.mock.lastCall?.[0];
+  const signal = new AbortController().signal;
+  await act(async () => sync.read(["server", "7", "s1"], signal));
+  expect(rows()).toEqual(quoteRows);
+  await act(async () => press(1));
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(
+    "Accepted for delivery",
+  );
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(delivery.title);
+  press(2);
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+  expect(rows()).toEqual(quoteRows);
+  activity.foreground = false;
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  nothingRendered();
+  activity.foreground = true;
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  nothingRendered();
+  await act(async () => sync.read(["server", "7", "s1"], signal));
+  await act(async () => press(1));
+  act(() => session.switchTo(8));
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+  nothingRendered();
+  await act(async () => sync.read(["server", "8", "s1"], signal));
+  nothingRendered();
+});
+
+it("uses the authorized detail for controls and refreshes it after a command", async () => {
+  const summary = { ...delivery, allowedCommands: ["stop"] };
+  const detail = { ...delivery, revision: "2", allowedCommands: ["pause"], delivery: "pending" };
+  const paused = { ...delivery, phase: "paused", revision: "3", delivery: "confirmed" };
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce({ items: [summary], nextCursor: null })
+    .mockResolvedValueOnce(detail)
+    .mockResolvedValueOnce({ phase: "paused", revision: "3" })
+    .mockResolvedValueOnce({ items: [paused], nextCursor: null })
+    .mockResolvedValueOnce(paused);
+  activity.alert.mockReset();
+  act(() => root.render(createElement(GoalActivity, { enabled: true })));
+  await act(async () =>
+    activity.sync.mock.lastCall?.[0].read(["server", "7", "s1"], new AbortController().signal),
+  );
+  await act(async () => press(0));
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain("Delivery pending");
+  expect(rows()).toContain("Actions");
+  await act(async () => press(rows().indexOf("Actions")));
+  const menu = activity.alert.mock.lastCall?.[2];
+  expect(menu.map((entry: { text: string }) => entry.text)).toEqual(["Pause", "Cancel"]);
+  await act(async () => menu[0].onPress());
+  expect(activity.rpc).toHaveBeenCalledWith(
+    "goals/command",
+    { goalId: delivery.id, op: "pause", commandId: expect.any(String), expectedRevision: "2" },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(
+    "Delivery confirmed",
+  );
+  expect(rows()).not.toContain("Actions");
+});
+
+describe("GoalList", () => {
+  it("opens only the goal at the tapped row, in the list's Space", () => {
+    // The card's fixture grants no push permission: the list consults none.
+    mount(authorized([quote, delivery]));
+
+    expect(rows()).toEqual(quoteRows);
+    expect(host.querySelector("section")?.getAttribute("aria-label")).toBeTruthy();
+
+    press(1);
+    expect(openGoal).toHaveBeenCalledExactlyOnceWith({ goalId: "goal-delivery", space: "s1" });
+  });
+
+  it("shows the same Space's rows on return from native Back without opening anything", () => {
+    const props = authorized([quote, delivery]);
+    mount(props);
+    press(1);
+
+    back();
+    mount(props);
+
+    expect(rows()).toEqual(quoteRows);
+    expect(openGoal).toHaveBeenCalledTimes(1);
+    press(0);
+    expect(openGoal).toHaveBeenLastCalledWith({ goalId: "goal-quote", space: "s1" });
+  });
+
+  it("shows no goal of the previous account after Back into a list read before a switch", () => {
+    const stale = authorized([quote, delivery]);
+    mount(stale);
+    press(1);
+    expect(openGoal).toHaveBeenCalledExactlyOnceWith({ goalId: "goal-delivery", space: "s1" });
+
+    back();
+    session.switchTo(8);
+    // The host still holds the projections read under the previous account.
+    mount(stale);
+
+    nothingRendered();
+    expect(openGoal).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the server's order whatever the phases, ids and titles are", () => {
+    mount(
+      authorized([
+        goal("goal-3", "Marked stopped", "stopped"),
+        goal("goal-1", "Still running", "running"),
+        goal("goal-2", "For review", "review"),
+      ]),
+    );
+
+    expect(rows()).toEqual([
+      "Marked stopped · Stopped",
+      "Still running · Running",
+      "For review · Review",
+    ]);
+  });
+
+  it("hides the previous account's rows when another account signs in", () => {
+    mount(authorized([quote, delivery]));
+    expect(rows()).toHaveLength(2);
+
+    act(() => session.switchTo(8));
+
+    nothingRendered();
+    expect(openGoal).not.toHaveBeenCalled();
+  });
+
+  it("shows only the new account's goals once its projections arrive", () => {
+    mount(authorized([quote, delivery]));
+    act(() => session.switchTo(8));
+
+    // The new account's projections were read in another Space, so an opened goal carries s2.
+    mount(authorized([goal("goal-fresh", "New account's goal", "running")], 8, "s2"));
+
+    expect(rows()).toEqual(["New account's goal · Running"]);
+    press(0);
+    expect(openGoal).toHaveBeenCalledExactlyOnceWith({ goalId: "goal-fresh", space: "s2" });
+  });
+
+  it("renders nothing for projections read under an account that is not the signed-in one", () => {
+    for (const account of [6, 8]) {
+      mount(authorized([quote, delivery], account));
+      nothingRendered();
+    }
+    expect(openGoal).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rows on a session change that stays on the account", () => {
+    mount(authorized([quote, delivery]));
+
+    act(() => session.rotate());
+
+    expect(rows()).toEqual(quoteRows);
+    press(0);
+    expect(openGoal).toHaveBeenCalledExactlyOnceWith({ goalId: "goal-quote", space: "s1" });
+  });
+
+  it.each<[string, GoalListProps["authorizedItems"]]>([
+    ["omitted", undefined],
+    ["null", null],
+    ["an empty list", authorized([])],
+  ])("renders nothing when the authorized items are %s", (_case, authorizedItems) => {
+    mount(authorizedItems);
+
+    nothingRendered();
+    expect(openGoal).not.toHaveBeenCalled();
+  });
+
+  it("shows the rows when the projections arrive after a first render without any", () => {
+    mount(undefined);
+    nothingRendered();
+
+    mount(authorized([quote, delivery]));
+    expect(rows()).toEqual(quoteRows);
+    press(1);
+    expect(openGoal).toHaveBeenCalledExactlyOnceWith({ goalId: "goal-delivery", space: "s1" });
+
+    mount(null);
+    nothingRendered();
+  });
+
+  it("shows each goal's next action as its row's value, and none for an idle goal", () => {
+    mount(
+      authorized([
+        goal("goal-1", "Send the quote", "running", { waiting: [approval] }),
+        goal("goal-2", "Which plan", "running", { waiting: [clarify] }),
+        goal("goal-3", "Lost reply", "paused", { waiting: [uncertain] }),
+        goal("goal-4", "Draft", "review"),
+        goal("goal-5", "Missing detail", "waiting_input"),
+        goal("goal-6", "Busy device", "waiting_resource"),
+        goal("goal-7", "On hold", "paused"),
+        goal("goal-8", "Over cap", "budget"),
+        goal("goal-9", "Dropped", "stopped"),
+        goal("goal-10", "In flight", "running"),
+        goal("goal-11", "Someday", "idle"),
+      ]),
+    );
+
+    expect(rows()).toEqual([
+      "Send the quote · Approve",
+      "Which plan · Answer",
+      "Lost reply · Check",
+      "Draft · Review",
+      "Missing detail · Needs you",
+      "Busy device · Waiting",
+      "On hold · Paused",
+      "Over cap · Budget reached",
+      "Dropped · Stopped",
+      "In flight · Running",
+      "Someday",
+    ]);
+  });
+});
+
+describe("goalNextAction", () => {
+  const next = (phase: GoalView["phase"], waiting: GoalWait[] = []) =>
+    goalNextAction(goal("goal", "Goal", phase, { waiting }));
+
+  it.each<[GoalView["phase"], GoalNextAction | null]>([
+    ["idle", null],
+    ["ready", "running"],
+    ["running", "running"],
+    ["waiting_input", "needs-you"],
+    ["waiting_resource", "waiting"],
+    ["paused", "paused"],
+    ["budget", "budget"],
+    ["review", "review"],
+    ["stopped", "stopped"],
+  ])("%s goal with nothing waiting asks %s", (phase, expected) => {
+    expect(next(phase)).toBe(expected);
+  });
+
+  it.each<[string, GoalWait, GoalNextAction]>([
+    ["approval", approval, "approve"],
+    ["clarify", clarify, "answer"],
+    ["uncertain", uncertain, "check"],
+  ])("%s wait comes before every phase", (_kind, wait, expected) => {
+    expect(next("running", [wait])).toBe(expected);
+    expect(next("review", [wait])).toBe(expected);
+  });
+
+  it.each<[string, GoalWait]>([
+    ["device", device],
+    ["source", source],
+    ["budget", budget],
+  ])("%s wait falls through to the phase", (_kind, wait) => {
+    expect(next("paused", [wait])).toBe("paused");
+    expect(next("running", [wait])).toBe("running");
+    expect(next("idle", [wait])).toBeNull();
+  });
+
+  it("asks approval before an answer before a check, whatever the order of the waits", () => {
+    expect(next("running", [approval, clarify, uncertain])).toBe("approve");
+    expect(next("running", [uncertain, clarify, approval])).toBe("approve");
+    expect(next("running", [clarify, uncertain, approval])).toBe("approve");
+    expect(next("running", [uncertain, clarify])).toBe("answer");
+    expect(next("running", [clarify, uncertain])).toBe("answer");
+    expect(next("running", [uncertain, approval])).toBe("approve");
+  });
+});
+
+it("opens the notification target outside Activity and drops its facts on revocation", async () => {
+  const close = vi.fn();
+  activity.rpc.mockClear().mockResolvedValueOnce({
+    ...delivery,
+    waiting: [clarify],
+    delivery: "accepted",
+  });
+  await act(async () => {
+    root.render(createElement(AuthorizedGoalSheet, { goalId: delivery.id, spaceId: "s1", close }));
+  });
+  expect(activity.rpc).toHaveBeenCalledExactlyOnceWith(
+    "goals/get",
+    { goalId: delivery.id },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(clarify.question);
+  expect(document.querySelector('[aria-modal="true"]')?.textContent).toContain(
+    "Accepted for delivery",
+  );
+  activity.rpc.mockRejectedValueOnce(new Error("not_found"));
+  await act(async () => activity.signals.mock.lastCall?.[0]());
+  expect(document.body.textContent).not.toContain(delivery.title);
+  expect(document.body.textContent).not.toContain(clarify.question);
+  act(() => session.switchTo(9));
+  nothingRendered();
+  expect(activity.rpc).toHaveBeenCalledTimes(2);
+});

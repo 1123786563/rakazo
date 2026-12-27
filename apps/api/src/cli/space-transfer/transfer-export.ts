@@ -29,6 +29,26 @@ export async function assertNoWorkInFlight(client: PoolClient, scope: TransferSc
     throw new TransferError(
       `${rows[0]!.count} runs are still working in these Spaces: pause them and wait for the runs to end`,
     );
+  // Jobs, live channel attempts and pending charges cannot be resumed on another install.
+  const pending = await client.query(
+    `SELECT 1 FROM goals g WHERE g."spaceId"=ANY($1) AND (
+      g.phase IN ('ready','running','waiting_input','waiting_resource')
+      OR EXISTS (SELECT 1 FROM goal_batches WHERE "goalId"=g.id AND state='open')
+      OR EXISTS (SELECT 1 FROM goal_timers WHERE "goalId"=g.id AND state='armed')
+      OR EXISTS (SELECT 1 FROM goal_actions WHERE "goalId"=g.id AND state IN ('pending','approved','sending','uncertain'))
+      OR EXISTS (SELECT 1 FROM goal_outbox WHERE "goalId"=g.id AND state IN ('pending','deferred','sending','uncertain'))
+      OR EXISTS (SELECT 1 FROM goal_budget_windows WHERE "goalId"=g.id AND "heldMicros">0)
+      OR EXISTS (SELECT 1 FROM goal_reservations WHERE "goalId"=g.id AND state IN ('held','unknown'))
+      OR (g.phase NOT IN ('paused','stopped') AND EXISTS (
+        SELECT 1 FROM goal_inbox WHERE "goalId"=g.id AND generation=g.generation AND state IN ('gap','ready','attached')
+      ))
+    ) LIMIT 1`,
+    [scope.spaceIds],
+  );
+  if (pending.rowCount)
+    throw new TransferError(
+      "Finish or stop active goals and settle pending approvals, deliveries and charges before moving these Spaces",
+    );
 }
 
 async function translate(row: Row, plan: CopiedTable, seals: SealTranslator) {

@@ -6,6 +6,7 @@ import {
   COMPUTER_SIGN_IN_CALLBACK_PATH,
 } from "@rakazo/contracts";
 import { isBotChatRouteId } from "@rakazo/core";
+import { uuid } from "zod";
 
 export const MCP_OAUTH_CALLBACK_PATH = "/mcp/oauth/callback";
 export const SLACK_INSTALL_CALLBACK_PATH = "/messaging/slack/callback";
@@ -25,6 +26,11 @@ const CONVERSATION_ASKS_PATH = /^\/app\/c\/[A-Za-z0-9_-]{1,200}(?:\?space=[A-Za-
 // A Space invite link, an organization invitation's Join page, or a credit code to redeem.
 const INVITE_PATH =
   /^\/(?:(?:invite|join)\/[A-Za-z0-9_-]{1,200}|redeem(?:\/[A-Za-z0-9_-]{1,64})?\/?)$/;
+
+export function goalFromPath(path: string): string | null {
+  if (!path.startsWith("/goals/")) return null;
+  return uuid().safeParse(path.slice("/goals/".length)).data ?? null;
+}
 
 const BOT_CHAT_PREFIX = "/app/";
 
@@ -63,6 +69,7 @@ export function signInNext(next: string | null): string | null {
     (next.startsWith(BOT_CHAT_PREFIX) && isBotChatRouteId(next.slice(BOT_CHAT_PREFIX.length))) ||
     PAGE_REVIEW_PATH.test(next) ||
     PAGE_APP_PATH.test(next) ||
+    goalFromPath(next) !== null ||
     CONVERSATION_ASKS_PATH.test(next)
   ) {
     return next;

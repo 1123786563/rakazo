@@ -376,8 +376,96 @@ describeWithDatabase("API authorization and resource isolation", () => {
     ]);
   });
 
+  it("denies an authenticated goal create outside the enabled trial", async () => {
+    const cookie = await signup(app, `goal-trial-${stamp}@rakazo.test`, "Planner");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const commandId = randomUUID();
+    const response = await raw(
+      app,
+      cookie,
+      "goals/create",
+      {
+        commandId,
+        botId: randomUUID(),
+        threadId: randomUUID(),
+        instruction: "Read the report",
+        sourceSelections: [],
+        policySelection: { mode: "read" },
+        budgetSelection: { capMicros: "10", currency: "USD" },
+        schedule: { zone: "UTC", at: "09:00" },
+      },
+      actor.spaceId,
+    );
+    expect(response.status).toBe(403);
+    expect(await db.goal.count({ where: { spaceId: actor.spaceId, creationKey: commandId } })).toBe(
+      0,
+    );
+  });
+
+  it("refuses a signed-in member marking a result in another Space as read", async () => {
+    const ownerCookie = await signup(app, `goal-read-owner-${stamp}@rakazo.test`, "Owner");
+    const otherCookie = await signup(app, `goal-read-other-${stamp}@rakazo.test`, "Reader");
+    const owner = await rpc<Actor>(app, ownerCookie, "me");
+    const other = await rpc<Actor>(app, otherCookie, "me");
+    const membership = await db.spaceMember.findUniqueOrThrow({
+      where: { spaceId_userId: { spaceId: owner.spaceId, userId: owner.userId } },
+    });
+    const bot = await db.bot.create({
+      data: {
+        spaceId: owner.spaceId,
+        userId: owner.userId,
+        name: "Planner",
+        color: "blue",
+        conversationMode: "private",
+      },
+    });
+    const thread = await db.thread.create({
+      data: {
+        spaceId: owner.spaceId,
+        userId: owner.userId,
+        memberBotId: bot.id,
+        memberUserId: owner.userId,
+      },
+    });
+    const goalId = randomUUID();
+    await db.goal.create({
+      data: {
+        id: goalId,
+        spaceId: owner.spaceId,
+        ownerId: owner.userId,
+        membershipId: membership.id,
+        botId: bot.id,
+        threadId: thread.id,
+        creationKey: goalId,
+        creationHash: "fixture",
+        instructionRef: "fixture",
+        policyRef: "fixture",
+      },
+    });
+    await db.goal.update({ where: { id: goalId }, data: { resultVersion: 1n } });
+    const response = await raw(
+      app,
+      otherCookie,
+      "goals/markRead",
+      { goalId, commandId: randomUUID(), resultVersion: "1" },
+      other.spaceId,
+    );
+    expect(response.status).toBe(404);
+    expect(await db.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+      readVersion: null,
+    });
+    expect(await db.goalJournal.count({ where: { goalId } })).toBe(0);
+  });
+
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
+      ["goals/create"],
+      ["goals/get"],
+      ["goals/list"],
+      ["goals/history"],
+      ["goals/command"],
+      ["goals/revise"],
+      ["goals/markRead"],
       ["me"],
       ["feedback/submit", { kind: "feedback", description: "Test" }],
       ["apiKeys/list"],

@@ -1,5 +1,12 @@
-import type { AgentToolExecutionObserver } from "@rakazo/adapter-kit";
-import { BACKGROUND_HELPER_TRIGGER, toolResultTaintsRun } from "@rakazo/core";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { AgentToolExecutionObserver, ConnectorTool } from "@rakazo/adapter-kit";
+import type { GoalActionPolicy, GoalActionReason, GoalActionScope } from "@rakazo/core";
+import {
+  BACKGROUND_HELPER_TRIGGER,
+  batchActions,
+  decideGoalActions,
+  toolResultTaintsRun,
+} from "@rakazo/core";
 import { finishQueryTiming, withQueryTiming } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import {
@@ -41,13 +48,19 @@ import { macAppTools } from "../../tools/builtin.tool-definition.js";
 import { EMAIL_ADDRESS_SETUP } from "../../tools/builtin-memory.tool-definition.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { markReadOutsideContent } from "../assembly/run-context.js";
+import type { GoalToolBinding } from "../executor/executor-deps.js";
+import { isSubagentToolExecution } from "../lifecycle/run-effects.js";
 import { noteComputerTaskStep } from "../lifecycle/run-progress.js";
 import { logToolRefusal } from "../turn/tool-completion-audit.js";
 import { locationInputRefusal, refusal, refusalCode } from "../turn/tool-refusal.js";
 import { auditToolCall } from "./run-tool-audit.js";
-import type { ToolHandler } from "./run-tool-gate.js";
+import type { ToolCall, ToolHandler } from "./run-tool-gate.js";
 import { gateToolCall } from "./run-tool-gate.js";
-import { prepareToolRequest, resolveToolRequest } from "./run-tool-request.js";
+import type { ToolRequest } from "./run-tool-request.js";
+import {
+  prepareToolRequest as prepareRunToolRequest,
+  resolveToolRequest,
+} from "./run-tool-request.js";
 import {
   BUILTIN_AGENT_TOOL_NAMES,
   COMPUTER_TOOL_NAMES,
@@ -151,6 +164,210 @@ function toolHandler(name: string): ToolHandler {
   return (
     TOOL_HANDLERS.get(name) ?? (name.startsWith("cloud_agent_") ? cloudAgentTool : connectorTool)
   );
+}
+
+/**
+ * What a goal's tools may do, as the server resolved it. It never comes from the model, a prompt
+ * or tool arguments: only the code that starts a goal's work binds one to the run.
+ */
+export type GoalToolScope = {
+  /** Actions the goal may take on its own. */
+  readonly allowed: readonly string[];
+  /** Actions that wait for a person's answer each time. */
+  readonly requiresApproval: readonly string[];
+  /** Actions refused outright. No preference, review, approval or nested call lifts them. */
+  readonly disabled: readonly string[];
+};
+
+/** What a proposed tool call does, and whether a nested helper made it. */
+type ProposedToolCall = {
+  /** Actions the call takes; the strictest of them decides. */
+  readonly actions: readonly string[];
+  readonly child: boolean;
+};
+
+/** What the dispatch entry does with a proposed call. */
+type PreparedToolCall =
+  | { readonly outcome: "execute" }
+  | { readonly outcome: "ask"; readonly action: string }
+  | { readonly outcome: "deny"; readonly reason: GoalActionReason };
+
+/**
+ * The scope a nested execution may have: at most the parent's. A request can only drop allowed
+ * actions or add refusals, never add an allowed action, and an action that needs a person's answer
+ * is not handed down: a helper cannot wait for one, so such an action is refused to it even where
+ * the parent lists it both ways.
+ */
+export function narrowGoalToolScope(
+  scope: GoalToolScope,
+  requested: { readonly allowed?: readonly string[]; readonly disabled?: readonly string[] } = {},
+): GoalToolScope {
+  return {
+    allowed: scope.allowed.filter(
+      (action) =>
+        !scope.requiresApproval.includes(action) &&
+        (!requested.allowed || requested.allowed.includes(action)),
+    ),
+    requiresApproval: [],
+    disabled: [...new Set([...scope.disabled, ...(requested.disabled ?? [])])],
+  };
+}
+
+/**
+ * Judge one proposed tool call the way a goal's own actions are judged (decideGoalActions): a
+ * refusal wins, then a person's answer, then what runs on its own. A nested call is judged against
+ * the narrowed scope it may have, so delegating never widens what the goal allows.
+ */
+export function prepareToolRequest(
+  goalContext: GoalToolScope,
+  proposedCall: ProposedToolCall,
+): PreparedToolCall {
+  const scope = proposedCall.child ? narrowGoalToolScope(goalContext) : goalContext;
+  const granted = [...new Set([...scope.allowed, ...scope.requiresApproval])];
+  const actionScope: GoalActionScope = {
+    goal: granted,
+    member: granted,
+    connection: granted,
+    tool: granted,
+  };
+  const policy: GoalActionPolicy = { confirm: scope.requiresApproval, deny: scope.disabled };
+  const decided = decideGoalActions(actionScope, proposedCall.actions, policy);
+  if (decided.decision === "deny") return { outcome: "deny", reason: decided.reason };
+  if (decided.decision === "approval") {
+    const action = proposedCall.actions.find((one) => scope.requiresApproval.includes(one));
+    return { outcome: "ask", action: action ?? proposedCall.actions[0]! };
+  }
+  return { outcome: "execute" };
+}
+
+const goalToolScopes = new AsyncLocalStorage<GoalToolScope>();
+
+/**
+ * The scope a binding inside another scope holds: at most its parent's and never looser. It can
+ * drop allowed actions, add refusals or add actions that wait for a person's answer. An action
+ * the parent makes wait keeps waiting, and an action a binding makes wait is not allowed on its
+ * own: the main run is asked and a helper is refused.
+ */
+function bindGoalToolScope(parent: GoalToolScope, scope: GoalToolScope): GoalToolScope {
+  const granted = new Set([...parent.allowed, ...parent.requiresApproval]);
+  const disabled = [...new Set([...parent.disabled, ...scope.disabled])];
+  const kept = (action: string) => granted.has(action) && !disabled.includes(action);
+  const requiresApproval = [
+    ...new Set([...parent.requiresApproval, ...scope.requiresApproval]),
+  ].filter(kept);
+  return {
+    allowed: parent.allowed.filter(
+      (action) =>
+        kept(action) && scope.allowed.includes(action) && !requiresApproval.includes(action),
+    ),
+    requiresApproval,
+    disabled,
+  };
+}
+
+/**
+ * Runs `work` with the goal's tool scope in force: every tool call it dispatches is judged
+ * against the scope before it is gated. A nested helper call inside that work inherits the scope,
+ * narrowed. Bind it only from server code that starts a goal's work. A scope bound inside another
+ * is narrowed from it, so no nested binding widens what the outer one allows or lifts an approval
+ * it requires, and it holds its own copies of the lists: a caller changing its arrays later
+ * cannot widen or narrow the scope.
+ */
+export function runWithGoalToolScope<T>(scope: GoalToolScope, work: () => T): T {
+  const parent = goalToolScopes.getStore();
+  const bound: GoalToolScope = parent
+    ? bindGoalToolScope(parent, scope)
+    : {
+        allowed: [...scope.allowed],
+        requiresApproval: [...scope.requiresApproval],
+        disabled: [...scope.disabled],
+      };
+  return goalToolScopes.run(bound, work);
+}
+
+/** The goal tool scope in force for the code that calls it, or undefined outside goal work. */
+export function currentGoalToolScope(): GoalToolScope | undefined {
+  return goalToolScopes.getStore();
+}
+
+/** What the approval gate hands back for one call: the call to run, or the result that ends it. */
+export type ToolGateOutcome = { result: unknown; replayed?: true } | { call: ToolCall };
+
+/** What one proposed call does: the actions of a batch, or else the name of the tool called. */
+function goalCallActions(
+  request: ToolRequest,
+  connectorTool: ConnectorTool | undefined,
+  renamedReplay: string | undefined,
+) {
+  const batch = connectorTool?.batch ? batchActions(connectorTool.batch, request.args) : undefined;
+  if (!batch) return [renamedReplay ?? request.name];
+  // A batch is judged by each action it runs. One that fails to name an action everywhere cannot
+  // be shown to be allowed, so it is judged by the batch tool's own name too.
+  return [
+    ...new Set([
+      ...(renamedReplay ? [renamedReplay] : batch.complete ? [] : [request.name]),
+      ...batch.actions,
+    ]),
+  ];
+}
+
+/**
+ * Runs one call's approval gate under the goal's own decision. The decision sits before the gate:
+ * a refusal returns here, so neither the gate nor the tool handler sees the call, and no automatic
+ * review or saved rule can lift it. An action that needs a person's answer marks the request as
+ * the goal's and holds it with the frozen request: the gate asks the owner through its ordinary
+ * card before any effect is claimed, whatever the approval mode, a standing consent or a saved
+ * rule would have decided, whether the tool is built in or a connector's. An approved replay of
+ * exactly this request is the one call that may run after that answer. If the gate still lets
+ * such a call through without asking, it is refused here, and an effect the gate had claimed is
+ * settled with the refusal: nothing runs and no tool is reached. A nested helper call is judged
+ * against the narrowed scope, so delegating never widens what the goal allows.
+ */
+export async function gateToolCallUnderGoal(
+  request: ToolRequest,
+  executionId: string,
+  gate: () => Promise<ToolGateOutcome>,
+  connectorTool: ConnectorTool | undefined = request.resolvedTool,
+): Promise<ToolGateOutcome> {
+  const goalScope = currentGoalToolScope();
+  // The resolver returns the key for a renamed replay only after checking the target and
+  // restoring the approved arguments.
+  const { nextApprovedTool, approvedEffectKey } = request;
+  const renamedReplay =
+    approvedEffectKey && nextApprovedTool !== request.name ? nextApprovedTool : undefined;
+  const goalCall = goalScope
+    ? prepareToolRequest(goalScope, {
+        actions: goalCallActions(request, connectorTool, renamedReplay),
+        child: isSubagentToolExecution(executionId),
+      })
+    : undefined;
+  if (goalScope?.disabled.includes(request.name) || goalCall?.outcome === "deny") {
+    return {
+      result: refusal("goal_action_denied", `This goal does not allow ${request.name}.`),
+    };
+  }
+  // An approved replay of exactly this request is the one call that may run after the ask. A
+  // renamed connector tool answers by the approved effect, not only by the tool name.
+  const approvedReplay =
+    request.nextApprovedTool === request.name || Boolean(request.approvedEffectKey);
+  const goalNeedsAnswer = goalCall?.outcome === "ask" && !approvedReplay;
+  if (goalNeedsAnswer) {
+    request.goalApproval = true;
+    request.heldForApproval = true;
+    request.ignoresAllowRules = true;
+  }
+  const outcome = await gate();
+  // The gate let the call through without asking: the goal still needs the person's answer, so
+  // nothing runs and no tool is reached. An effect the gate claimed for the call is completed
+  // with the refusal, so it does not stay claimed.
+  if (goalNeedsAnswer && "call" in outcome) {
+    const refused = refusal(
+      "goal_action_needs_approval",
+      `This goal needs the owner's approval to run ${request.name}.`,
+    );
+    return { result: outcome.call.claimedEffect ? await outcome.call.finish(refused) : refused };
+  }
+  return outcome;
 }
 
 /** Run one tool call of this run's model: gate it, then hand it to its tool family. */
@@ -299,7 +516,20 @@ async function dispatchTool(
       last = now;
     }
     try {
-      return await dispatchTimedTool(ctx, name, args, executionId, observer, advance);
+      const dispatch = (binding?: GoalToolBinding) =>
+        dispatchTimedTool(ctx, name, args, executionId, observer, advance, binding);
+      if (ctx.run.trigger !== "goal") return await dispatch();
+      const binding = await ctx.deps.resolveGoalTool?.({
+        runId: ctx.runId,
+        attemptId: ctx.attempt.id,
+        workerId: ctx.workerId,
+        fence: ctx.fence,
+        executionId,
+        name,
+        args,
+      });
+      if (!binding) return refusal("goal_action_denied", "This goal has no active tool grant.");
+      return await runWithGoalToolScope(binding.scope, () => dispatch(binding));
     } finally {
       advance("done");
       const queries = finishQueryTiming();
@@ -323,6 +553,7 @@ async function dispatchTimedTool(
   executionId: string,
   observer: AgentToolExecutionObserver | undefined,
   advance: (phase: string) => void,
+  binding?: GoalToolBinding,
 ) {
   ctx.context.signal.throwIfAborted();
   // A call turned away before its tool runs is logged by its refusal code. `target` is the
@@ -386,8 +617,16 @@ async function dispatchTimedTool(
       ),
     );
   }
-  // Offered nowhere in a private chat. A catalog call cannot reach these local handlers either.
-  if (ctx.privateMemberUserId && PRIVATE_CHAT_HIDDEN_TOOLS.has(name)) {
+  // The goal gate can hand a frozen proposal to the owner, never to the ordinary post handler.
+  const proposalOnly =
+    name === "post_to_group" &&
+    ctx.run.trigger === "goal" &&
+    ctx.privateMemberUserId === ctx.run.userId &&
+    binding?.groupApproval &&
+    binding.scope.requiresApproval.includes(name) &&
+    !isSubagentToolExecution(executionId) &&
+    ctx.tools.builtins.some((tool) => tool.name === name);
+  if (ctx.privateMemberUserId && PRIVATE_CHAT_HIDDEN_TOOLS.has(name) && !proposalOnly) {
     return refuse(
       refusal("private_chat_tool_unavailable", `${name} is not available in a private chat.`),
     );
@@ -423,7 +662,7 @@ async function dispatchTimedTool(
   // Even read-only discovery and search can send their arguments to another service.
   const blocked = locationInputRefusal(ctx, args);
   if (blocked) return refuse(blocked);
-  const request = await resolveToolRequest(ctx, name, args, executionId);
+  const request = await resolveToolRequest(ctx, name, args, executionId, binding?.approved?.call);
   if ("error" in request) return refuse(request);
   // A catalog call resolves to a connector tool after the checks above; one named like a local
   // tool (message_agent, cloud_agent_*, ...) would otherwise run that local handler instead.
@@ -444,15 +683,41 @@ async function dispatchTimedTool(
   ) {
     return { sent: false, next: EMAIL_ADDRESS_SETUP };
   }
-  const refused = await prepareToolRequest(ctx, request);
+  const refused = await prepareRunToolRequest(ctx, request);
   if (refused) return refuse(refused, request.name);
-  if (await credentialProxySignUpHeld(ctx, request)) {
-    request.heldForApproval = true;
-    request.ignoresAllowRules = true;
-  }
-  noteComputerTaskStep(ctx.state.reply, request.name);
-  advance("gate");
-  const gate = await gateToolCall(ctx, request, observer);
+  // A goal's own action decision comes before the gate: a refusal never reaches it, and an action
+  // that needs a person asks once with the frozen request. A nested helper call is narrowed.
+  const gate = await gateToolCallUnderGoal(
+    request,
+    executionId,
+    async () => {
+      if (await credentialProxySignUpHeld(ctx, request)) {
+        request.heldForApproval = true;
+        request.ignoresAllowRules = true;
+      }
+      noteComputerTaskStep(ctx.state.reply, request.name);
+      advance("gate");
+      if (binding?.approved) {
+        const { dispatchGoalTool } = await import("../../goals/tool-execution.js");
+        const { call, adapter } = binding.approved;
+        return {
+          result: await dispatchGoalTool(call, adapter, {
+            runId: ctx.runId,
+            attemptId: ctx.attempt.id,
+            workerId: ctx.workerId,
+            fence: ctx.fence,
+            name: request.name,
+            args: request.args,
+          }),
+        };
+      }
+      if (binding && (request.approvedEffectKey || request.nextApprovedTool)) {
+        return { result: refusal("goal_action_denied", "This goal needs a current approval.") };
+      }
+      return gateToolCall(ctx, request, observer, binding?.groupApproval);
+    },
+    request.resolvedTool ?? ctx.tools.connector.get(name),
+  );
   if ("result" in gate) {
     advance("short_circuit");
     const ownProfile = name === "update_bot" && !argumentGiven(args.bot_id);

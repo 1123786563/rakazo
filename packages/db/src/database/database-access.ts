@@ -93,6 +93,11 @@ async function provisionWith(owner: Client, runtimeUrl: string): Promise<{ warni
     REVOKE ALL ON TABLE "_prisma_migrations" FROM ${RUNTIME_ROLE};
     REVOKE UPDATE ON TABLE "security_events" FROM ${RUNTIME_ROLE};
     REVOKE UPDATE ON TABLE "audit_events" FROM ${RUNTIME_ROLE};
+    DO $$ BEGIN
+      IF to_regclass('public.goal_draft_permits') IS NOT NULL THEN
+        REVOKE INSERT, UPDATE, DELETE ON TABLE public.goal_draft_permits FROM ${RUNTIME_ROLE};
+      END IF;
+    END $$;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public
       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${RUNTIME_ROLE};
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${RUNTIME_ROLE};

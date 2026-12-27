@@ -36,6 +36,13 @@ const EXISTING = new Set([
   // Parallel commands and template saves share a count across workers. An exclusive
   // withLease would serialize them. The generation identifies which count to decrement.
   "DevSandbox.claimGeneration",
+  // A goal action counts how often it was sent. The count is rewritten as the action's outcome
+  // changes and names no owner, fence or deadline, so it holds no work for a process to own.
+  "GoalAction.attempt",
+  // A durable delivery attempt identifies the matching receipt. Its deadline makes an
+  // unconfirmed send uncertain, never available for a new worker to repeat with withLease.
+  "GoalOutbox.attempt",
+  "GoalOutbox.leaseUntil",
   // OAuth claims describe identity information in tokens, independent of work ownership.
   "OauthResource.customClaims",
   "OauthRefreshToken.requestedUserInfoClaims",

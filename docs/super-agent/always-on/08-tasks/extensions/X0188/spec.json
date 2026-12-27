@@ -7,24 +7,13 @@
   "stage": "G5",
   "mechanism": "M08",
   "journey": "J09",
-  "costs": [
-    10,
-    15,
-    20,
-    10,
-    10
-  ],
-  "deps": [
-    "X0185",
-    "D21"
-  ],
+  "costs": [10, 15, 20, 10, 10],
+  "deps": ["X0185", "D21"],
   "symbol": "containsMeetingTranscript",
   "path": "packages/core/src/index.ts",
   "line": 2,
   "evidence": "commands",
-  "writes": [
-    "=packages/core/src/index.ts"
-  ],
+  "writes": ["=packages/core/src/index.ts"],
   "test": "packages/core/src/goals/recovery-entry.test.ts",
   "deliver": "通过 @rakazo/core 仅具名公开 chooseEffectRecovery 和必需的调用类型，复用已有实现。",
   "good": "通过根入口和原模块分别调用同一实现，复用 D21 的恢复判定。",

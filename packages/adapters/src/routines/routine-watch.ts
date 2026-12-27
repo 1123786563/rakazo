@@ -59,6 +59,7 @@ import {
 } from "../secrets/bot-secrets.js";
 import { recordVaultItemUse } from "../secrets/vault/vault-activity.js";
 import type { SafeWebFetchOptions } from "../web/web-ssrf.js";
+import { isGoalWatch, judgeRoutineWatch, withWatchBinding } from "./goal-watch.js";
 import { endWatchPastItsEnd } from "./routine-end.js";
 import { computerWatchProfile, observeHttpReading, readHttp } from "./routine-http-watch.js";
 import type { RoutineMcpEventBatch, RoutineMcpEvents } from "./routine-mcp-watch.js";
@@ -89,7 +90,6 @@ import {
 } from "./routine-watch-errors.js";
 import type { Reading } from "./routine-watch-reading.js";
 import {
-  compareReading,
   MAX_TRACKED_ENTRIES,
   readItems,
   sha256,
@@ -134,6 +134,7 @@ export type RoutineWatchDeps = {
   jobs: JobPublisher;
   events: ThreadEvents;
   dataDir?: string;
+  now?: () => Date;
   connector?: ConnectorProvider;
   mcpEvents?: RoutineMcpEvents;
   /** The shell tool's desktop-protection guard: why a command is refused on a graphical computer. */
@@ -240,13 +241,15 @@ export async function checkRoutineWatch(
       await checkRestockPage(deps.http, watch, routine.id),
       now,
     );
-  const reading: WatchReading & WatchBinding =
+  const binding = watch.kind === "tool" ? watchBinding(routine) : {};
+  const baseline = withWatchBinding(routine.watchState, binding);
+  const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
-      ? await readHttp(deps, watch, routine.id)
+      ? readHttp(deps, watch, routine.id)
       : watch.kind === "tool"
-        ? await readTool(deps, routine, watch, now, scheduledAt)
-        : await readComputer(deps, routine, watch, scheduledAt, attempt);
-  const outcome: RoutineWatchOutcome = compareReading(previous, reading, now, filter);
+        ? readTool(deps, routine, watch, now, scheduledAt)
+        : readComputer(deps, routine, watch, scheduledAt, attempt),
+  );
   if (!outcome.changed) await reading.onQuiet?.();
   if (reading.routeKey) outcome.state.routeKey = reading.routeKey;
   if (reading.installId) outcome.state.installId = reading.installId;
@@ -735,9 +738,8 @@ export async function tickRoutineWatch(
 ): Promise<RoutineWatchTick> {
   const watch = parseRoutineWatch(routine.watch);
   const previous = parseRoutineWatchState(routine.watchState);
-  const now = new Date();
+  const now = deps.now?.() ?? new Date();
   const attempt: ComputerCheck = {};
-  // Measure the scheduled read separately from claiming or delivering any resulting run.
   function recordCheck(result: string) {
     if (!watch) return;
     const start = now.getTime();
@@ -890,7 +892,8 @@ export async function tickRoutineWatch(
     data: { nextRunAt, watchState: outcome.state },
   });
   if (claimed.count !== 1) return { run: false };
-  if (watch.loud) {
+  await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+  if (watch.loud && !(await isGoalWatch(deps.prisma, routine.id))) {
     await postRoutineWatchMessage(deps, {
       spaceId: routine.spaceId,
       ...target,
@@ -901,7 +904,6 @@ export async function tickRoutineWatch(
           : `${routine.name} routine: no changes`,
     });
   }
-  await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
   return { run: false };
 }
 

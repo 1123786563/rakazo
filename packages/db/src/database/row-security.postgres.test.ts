@@ -1252,4 +1252,378 @@ describePostgres("row-level security (PostgreSQL)", () => {
     const mapped = [...ROW_SECURITY_MODELS].map((name) => models[name]?.dbName ?? name);
     expect(tables).toEqual(mapped.sort());
   });
+
+  const family = {
+    Goal: "goals",
+    GoalSource: "goal_sources",
+    GoalTimer: "goal_timers",
+    GoalBatch: "goal_batches",
+    GoalInbox: "goal_inbox",
+    GoalInboxQuoteSnapshot: "goal_inbox_quote_snapshots",
+    GoalCheckpoint: "goal_checkpoints",
+    GoalPrivateDraft: "goal_private_drafts",
+    GoalDraftPermit: "goal_draft_permits",
+    GoalAction: "goal_actions",
+    GoalBudgetWindow: "goal_budget_windows",
+    GoalReservation: "goal_reservations",
+    GoalOutbox: "goal_outbox",
+    GoalDeliveryAttemptBinding: "goal_delivery_attempt_bindings",
+    GoalJournal: "goal_journal",
+  } as const;
+  const tables = Object.values(family);
+
+  it("matches every goal model, protected table and read policy", async () => {
+    const { models } = (
+      db as unknown as {
+        _runtimeDataModel: { models: Record<string, { dbName: string | null }> };
+      }
+    )._runtimeDataModel;
+    const { rows } = await app.pool.query<{ t: string; enabled: boolean; policies: string[] }>(`
+      SELECT t.tablename::text AS t, t.rowsecurity AS enabled,
+        ARRAY(SELECT p.policyname::text || '/' || p.cmd || '/' || p.permissive
+              FROM pg_policies p WHERE p.schemaname = t.schemaname
+                AND p.tablename = t.tablename
+                AND (t.tablename = 'goal_draft_permits' OR p.cmd IN ('SELECT','ALL'))) AS policies
+      FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename ~ '^goal(s$|_)'`);
+    expect(new Set(tables).size).toBe(15);
+    for (const [name, t] of Object.entries(family)) {
+      expect(models[name]?.dbName, `${t} ${name} client`).toBe(t);
+      expect(ROW_SECURITY_MODELS.has(name), `${t} ${name} registry`).toBe(true);
+      const row = rows.find((r) => r.t === t);
+      expect(row?.enabled, `${t} RLS`).toBe(true);
+      if (t === family.GoalDraftPermit) {
+        expect(row?.policies).toEqual(["goal_draft_permits_system_read/SELECT/PERMISSIVE"]);
+        const grants = await app.pool.query(`
+          SELECT privilege FROM unnest(ARRAY[
+            'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+          ]) AS p(privilege)
+          WHERE has_table_privilege(current_user, 'goal_draft_permits', privilege)
+        `);
+        expect(grants.rows).toEqual([{ privilege: "SELECT" }]);
+        continue;
+      }
+      if (t === family.GoalPrivateDraft || t === family.GoalDeliveryAttemptBinding) {
+        expect(row?.policies).toEqual([`${t}_system/ALL/PERMISSIVE`]);
+        continue;
+      }
+      const expected =
+        t === "goals"
+          ? ["goals_tenant/SELECT/PERMISSIVE", "goals_owner/SELECT/RESTRICTIVE"]
+          : t === family.GoalInboxQuoteSnapshot
+            ? []
+            : [`${t}_read/SELECT/PERMISSIVE`];
+      if (t !== "goal_journal") expected.push(`${t}_system/ALL/PERMISSIVE`);
+      expect(row?.policies.sort(), `${t} read policies`).toEqual(expected.sort());
+    }
+    const names = Object.keys(family).sort();
+    expect(
+      Object.keys(models)
+        .filter((n) => /^Goal/.test(n))
+        .sort(),
+    ).toEqual(names);
+    expect([...ROW_SECURITY_MODELS].filter((n) => /^Goal/.test(n)).sort()).toEqual(names);
+    expect(rows.map((r) => r.t).sort()).toEqual([...tables].sort());
+  });
+
+  it("reads private goal rows only for the original member and preserves legacy reads", async () => {
+    const spaceId = `a14-${suffix}`;
+    const goalId = `g-${suffix}`;
+    const userId = a.userId;
+    const membershipId = `m-${suffix}`;
+    const botId = `bot-${suffix}`;
+    const threadId = `chat-${suffix}`;
+    const startsAt = new Date("2030-01-01T00:00:00Z");
+    const endsAt = new Date("2030-01-02T00:00:00Z");
+    const member = { spaceId, userId, organizationId, role: "owner", createdAt: startsAt };
+    const sourceId = "timer";
+    const batchId = "batch";
+    const actionId = "action";
+    const quoteSnapshotCiphertext = "synthetic-matrix-snapshot";
+    const journal = {
+      goalId,
+      commandKey: "create",
+      revision: 1n,
+      inputHash: "h",
+      actorKind: "user",
+      disposition: "applied",
+    };
+    const writer = owner.prisma;
+    // The budget trigger requires the runtime system context even on writes by the table owner.
+    const seed = createDb(runtimeUrl!, { poolMax: 1 });
+    const pid = await runAsSystem("seed private goal", () =>
+      seed.prisma.$transaction(async (tx) => {
+        await tx.space.create({ data: { id: spaceId, organizationId, name: "Matrix" } });
+        await tx.spaceMember.createMany({
+          data: [
+            { ...member, id: membershipId },
+            { ...member, id: `peer-${suffix}`, userId: b.userId, role: "member" },
+          ],
+        });
+        await tx.bot.create({
+          data: { id: botId, spaceId, userId, name: "Matrix", color: "#000" },
+        });
+        await tx.thread.create({
+          data: { id: threadId, spaceId, userId, memberUserId: userId, memberBotId: botId },
+        });
+        await tx.goal.create({
+          data: {
+            id: goalId,
+            spaceId,
+            ownerId: userId,
+            membershipId,
+            botId,
+            threadId,
+            creationKey: goalId,
+            creationHash: "h",
+            instructionRef: "i",
+            policyRef: "p",
+            nextSeq: 2n,
+            checkpointVersion: 1n,
+          },
+        });
+        const connection = await tx.connection.create({
+          data: {
+            spaceId,
+            userId,
+            connectorId: "mail",
+            provider: "imap",
+            displayName: "Matrix",
+            status: "connected",
+          },
+          select: { id: true },
+        });
+        await tx.goalSource.create({
+          data: { goalId, sourceId, bindingRef: connection.id, mode: "append" },
+        });
+        await tx.goalTimer.create({
+          data: {
+            goalId,
+            timerId: sourceId,
+            version: 1n,
+            dueAt: endsAt,
+            zone: "UTC",
+            state: "armed",
+          },
+        });
+        await tx.goalBatch.create({ data: { goalId, batchId, generation: 1n, state: "open" } });
+        await tx.goalInbox.create({
+          data: {
+            goalId,
+            seq: 1n,
+            sourceId,
+            epoch: 1n,
+            generation: 1n,
+            eventKey: "e",
+            kind: "timer",
+            payloadHash: "h",
+            state: "attached",
+            batchId,
+          },
+        });
+        await tx.goalInboxQuoteSnapshot.create({
+          data: { goalId, seq: 1n, quoteSnapshotCiphertext },
+        });
+        await tx.goalCheckpoint.create({
+          data: { goalId, version: 1n, generation: 1n, batchId, stepKey: "step", progress: {} },
+        });
+        await tx.goalAction.create({
+          data: {
+            goalId,
+            actionId,
+            batchId,
+            requestHash: "h",
+            grantEpoch: 1n,
+            connectionVersion: 1n,
+            expiresAt: endsAt,
+            state: "approved",
+          },
+        });
+        await tx.goalBudgetWindow.create({
+          data: { goalId, startsAt, endsAt, currency: "USD", capMicros: 10n, heldMicros: 1n },
+        });
+        await tx.goalReservation.create({
+          data: {
+            goalId,
+            startsAt,
+            callId: goalId,
+            payerRef: "payer",
+            priceVersion: "v1",
+            upperMicros: 1n,
+            state: "held",
+          },
+        });
+        await tx.goalOutbox.create({
+          data: {
+            goalId,
+            deliveryKey: "result",
+            recipientKey: userId,
+            channel: "external",
+            actionId,
+            generation: 1n,
+            grantEpoch: 1n,
+            payloadHash: "h",
+            notBefore: startsAt,
+            state: "pending",
+          },
+        });
+        const outbound = await tx.messagingOutbound.create({
+          data: { idempotencyKey: goalId, kind: "dm", body: "fixture" },
+        });
+        await tx.goalDeliveryAttemptBinding.create({
+          data: {
+            channelRowId: outbound.id,
+            goalId,
+            deliveryKey: "result",
+            recipientKey: userId,
+            channel: "external",
+            generation: 1n,
+            grantEpoch: 1n,
+            outboxSequence: 1n,
+          },
+        });
+        await tx.goalPrivateDraft.create({
+          data: {
+            goalId,
+            ref: `goal-draft:${goalId}`,
+            stepKey: "step",
+            grantEpoch: 1n,
+            contentCiphertext: "fixture-ciphertext",
+          },
+        });
+        await tx.goalJournal.create({ data: journal });
+        return (await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`)[0]!.pid;
+      }),
+    ).finally(async () => {
+      await seed.prisma.$disconnect();
+      await seed.pool.end();
+    });
+
+    // The runtime can read permits only as system. Provision through the migration role.
+    await writer.$executeRaw`
+      INSERT INTO goal_draft_permits
+        (space_id, member_id, thread_id, bot_id, sources, currency, cap_micros, expires_at, version)
+      VALUES (${spaceId}, ${membershipId}, ${threadId}, ${botId}, ARRAY[${sourceId}]::text[],
+              'USD', 0, ${endsAt}, 1)
+    `;
+    const login = await describeRowSecurity(db);
+    expect(login.enforced).toBe(true);
+    const matrix = async (actor: string, reader?: { spaceId: string; userId: string }) => {
+      const read = async () => {
+        const c = await app.pool.connect();
+        try {
+          const { rows } = await c.query(
+            `
+            SELECT current_user AS login, pg_backend_pid() AS pid,
+              current_setting('app.space_id', true) AS space,
+              current_setting('app.user_id', true) AS uid,
+              r.rolsuper OR r.rolbypassrls OR app_rls_bypass() AS bypass,
+              ARRAY(SELECT relname::text FROM pg_class
+                WHERE relnamespace = 'public'::regnamespace AND relname::text = ANY($1::text[])
+                  AND (pg_has_role(current_user, relowner, 'USAGE') OR NOT row_security_active(oid))
+              ) AS unsafe FROM pg_roles r WHERE r.rolname = current_user`,
+            [[...tables, "threads"]],
+          );
+          expect(rows[0], actor).toMatchObject({
+            login: login.role,
+            bypass: false,
+            unsafe: [],
+            space: reader?.spaceId ?? "",
+            uid: reader?.userId ?? "",
+          });
+          expect(rows[0].pid).not.toBe(pid);
+          for (const t of tables) {
+            if (t === family.GoalDraftPermit) {
+              const permits = await c.query(
+                "SELECT 1 FROM goal_draft_permits WHERE member_id = $1",
+                [membershipId],
+              );
+              expect(permits.rows, `${t} actor=${actor}`).toEqual([]);
+              continue;
+            }
+            const key = t === "goals" ? "id" : "goalId";
+            const result = await c.query(
+              `SELECT "${key}" AS id FROM public."${t}" WHERE "${key}" = $1`,
+              [goalId],
+            );
+            expect(result.rows, `${t} actor=${actor} role=${login.role}`).toEqual(
+              actor === "owner" &&
+                t !== family.GoalInboxQuoteSnapshot &&
+                t !== family.GoalPrivateDraft &&
+                t !== family.GoalDeliveryAttemptBinding
+                ? [{ id: goalId }]
+                : [],
+            );
+          }
+        } finally {
+          c.release();
+        }
+      };
+      return reader ? runAsTenant(reader, read) : read();
+    };
+    const original = { spaceId, userId };
+    await matrix("owner", original);
+    await matrix("peer", { spaceId, userId: b.userId });
+    await matrix("anonymous");
+    await matrix("otherSpace", a);
+    expect(
+      await runAsTenant(a, () =>
+        db.thread.findMany({
+          where: { id: { in: threadIds() } },
+          select: { id: true },
+        }),
+      ),
+    ).toEqual([{ id: a.threadId }]);
+
+    await expect(
+      runAsTenant(original, () =>
+        db.$transaction(async (tx) => {
+          await tx.goalJournal.create({ data: { ...journal, commandKey: "rollback" } });
+          await tx.goalJournal.create({ data: journal });
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "P2002" });
+    await runAsSystem("check rollback and rejoin", async () => {
+      expect(await writer.goalJournal.count({ where: { goalId, commandKey: "rollback" } })).toBe(0);
+      await writer.spaceMember.delete({ where: { id: membershipId } });
+      const joined = await writer.spaceMember.create({
+        data: { ...member, id: `new-${suffix}`, createdAt: endsAt },
+      });
+      expect(joined.id).not.toBe(membershipId);
+      expect(await writer.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+        membershipId,
+        threadId,
+        botId,
+      });
+      expect(await writer.thread.findUniqueOrThrow({ where: { id: threadId } })).toMatchObject({
+        memberUserId: userId,
+        memberBotId: botId,
+      });
+    });
+    await matrix("rejoined", original);
+    await runAsSystem("check retained goal rows", async () => {
+      expect(
+        await db.goalInboxQuoteSnapshot.findUnique({
+          where: { goalId_seq: { goalId, seq: 1n } },
+        }),
+      ).toEqual({ goalId, seq: 1n, quoteSnapshotCiphertext });
+
+      for (const t of tables) {
+        if (t === family.GoalDraftPermit) {
+          expect(
+            await db.goalDraftPermit.findMany({
+              where: { spaceId, memberId: membershipId },
+              select: { memberId: true },
+            }),
+          ).toEqual([{ memberId: membershipId }]);
+          continue;
+        }
+        const key = t === "goals" ? "id" : "goalId";
+        const result = await owner.pool.query(
+          `SELECT "${key}" AS id FROM public."${t}" WHERE "${key}" = $1`,
+          [goalId],
+        );
+        expect(result.rows, `${t} retained`).toEqual([{ id: goalId }]);
+      }
+    });
+  });
 });

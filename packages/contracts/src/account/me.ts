@@ -103,6 +103,8 @@ export type Me = z.infer<typeof MeSchema>;
 
 export const AppBootstrapSchema = z.object({
   me: MeSchema,
+  /** Whether this Space advertises goals for the current account. */
+  goalsEnabled: z.boolean().optional(),
   bots: z.array(ListedBotSchema),
   groups: z.array(GroupSchema),
   botSections: z.array(BotSectionSchema),

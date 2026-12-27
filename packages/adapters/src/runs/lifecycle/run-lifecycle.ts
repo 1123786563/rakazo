@@ -22,6 +22,7 @@ import type { Bot, Prisma, PrismaClient } from "@rakazo/db";
 import {
   appendEventInTransaction,
   databaseOutage,
+  lockGoalAttemptIn,
   retryWhileDatabaseUnavailable,
   spaceTakesWork,
   THREAD_LOCK_TRANSACTION_OPTIONS,
@@ -40,6 +41,8 @@ import {
   releaseComputerExecutionLease,
 } from "../../computers/computer-lifecycle.js";
 import { withComputerScreenAvailability } from "../../computers/screens/computer-screens.js";
+import { createGoalBackups } from "../../goals/backup.js";
+import { observeGoalRuntime } from "../../goals/metrics.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
@@ -53,14 +56,24 @@ import type { RunComputerUseState, RunLeaseState } from "../assembly/run-context
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import type { TakeoverResumeCheckpoint } from "../turn/takeover-resume.js";
 import { continueRunClaimFence, TAKEOVER_RESUME_CHECKPOINTS } from "../turn/takeover-resume.js";
+import { handOffGoalRun } from "../wakeups/run-wakeup.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import {
   claimWaitsForChat,
   isWaitingForFirstChatTurn,
   startRunsWaitingOnChat,
 } from "./chat-wait.js";
+import type { GoalRunClaim } from "./goal-claim.js";
+import {
+  claimGoalRunIn,
+  GOAL_RUN_LEASE_SECONDS,
+  GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
+  goalClaimOf,
+} from "./goal-claim.js";
 import { notifyRun } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
+
+export type { GoalRunClaim };
 
 /**
  * Avoid an expensive remote workspace export when a turn never touched the computer. A failed
@@ -165,6 +178,7 @@ export async function failRunBeforeTurn(
     leaseOwner: lease.workerId,
     leaseFence: lease.fence,
     outcome: "failed",
+    ...(run.trigger === "goal" && { goalSetupFailed: true }),
     error: message,
     // Nothing has run yet, so the reply can start afresh once the sign-in is renewed.
     retryable:
@@ -215,22 +229,59 @@ export async function enqueueSteeringContinuation(
   if (continuationRunId) await wakeRun(deps.jobs, continuationRunId);
 }
 
+/**
+ * Extends the lease `workerId` holds at `fence`, and with it the `goal.recover` backup that
+ * guards a goal run's generation, so the backup lands `marginSeconds` after the new lease ends.
+ * Both move in one transaction on the database clock: a worker that no longer holds the lease
+ * renews nothing, and a protection that cannot be written takes the renewal back with it. False
+ * means the caller lost the lease and stops its local work.
+ */
 export async function renewRunLease(
   deps: ExecutorDeps,
-  runId: string,
+  run: string | { id: string; trigger: string },
   workerId: string,
   fence: number,
+  leaseSeconds: number = GOAL_RUN_LEASE_SECONDS,
+  marginSeconds: number = GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
 ): Promise<boolean> {
-  const renewed = await deps.prisma.run.updateMany({
-    where: {
-      id: runId,
-      status: "running",
-      leaseOwner: workerId,
-      leaseFence: fence,
-    },
-    data: { leaseExpiresAt: new Date(Date.now() + 5 * 60_000) },
-  });
-  return renewed.count === 1;
+  const runId = typeof run === "string" ? run : run.id;
+  const source =
+    typeof run === "string"
+      ? await deps.prisma.run.findUnique({ where: { id: runId }, select: { trigger: true } })
+      : run;
+  if (!source) return false;
+  if (source.trigger !== "goal") {
+    const renewed = await deps.prisma.run.updateMany({
+      where: {
+        id: runId,
+        trigger: { not: "goal" },
+        status: "running",
+        leaseOwner: workerId,
+        leaseFence: fence,
+      },
+      data: { leaseExpiresAt: new Date(Date.now() + leaseSeconds * 1000) },
+    });
+    return renewed.count === 1;
+  }
+  const renewed = await deps.prisma.$transaction(async (tx) => {
+    const attempt = await lockGoalAttemptIn(tx, runId, workerId, fence);
+    if (!attempt) return false;
+    await tx.run.update({
+      where: { id: runId },
+      data: { leaseExpiresAt: new Date(attempt.now.getTime() + leaseSeconds * 1000) },
+    });
+    await createGoalBackups(deps.jobs, () => attempt.now).coverIn(
+      tx,
+      "attempt",
+      runId,
+      attempt.generation.toString(),
+      leaseSeconds,
+      marginSeconds,
+    );
+    return true;
+  }, THREAD_LOCK_TRANSACTION_OPTIONS);
+  observeGoalRuntime("write", 1, renewed ? "applied" : "stale");
+  return renewed;
 }
 
 /** Consecutive setup failures, including this one, after which a run fails instead of retrying. */
@@ -349,7 +400,7 @@ function computerRunRequeueData(
 }
 
 export async function writeComputerRunRequeue(
-  deps: ExecutorDeps,
+  deps: { prisma: Pick<Prisma.TransactionClient, "run"> },
   runId: string,
   workerId: string,
   fence: number,
@@ -484,6 +535,33 @@ export async function requeueInterruptedRun(
 }
 
 /**
+ * A stopping worker hands a run back between two steps of its turn. An ordinary run is queued
+ * at once, or at `retryAt`; a goal run goes through its goal's drain, whose release raises the
+ * fence, so the helpers that still write under the old fence settle first. Returns whether the
+ * run was handed back.
+ */
+export async function handBackRunBetweenSteps(
+  deps: ExecutorDeps,
+  run: { id: string; trigger?: string | null },
+  workerId: string,
+  fence: number,
+  retryAt: Date | undefined,
+  quotaWait:
+    | {
+        threadId: string;
+        bot: Pick<Bot, "id" | "spaceId" | "modelProvider" | "modelId" | "modelCredentialId">;
+      }
+    | undefined,
+  settleHelpers: () => Promise<void>,
+): Promise<boolean> {
+  if (run.trigger !== "goal" || retryAt) {
+    return requeueInterruptedRun(deps, run.id, workerId, fence, retryAt, quotaWait);
+  }
+  await settleHelpers().catch((error) => getLogger().error("settle run helpers", error));
+  return handOffGoalRun(deps, run.id, workerId, fence);
+}
+
+/**
  * `untilReleased` is for a computer another run of the same bot holds: the run waits
  * without a retry timer, and the run releasing the computer starts it.
  */
@@ -513,7 +591,9 @@ export async function requeueComputerRun(
 
 /**
  * Claims a due run for this worker under a new fence and marks it running. Undefined when the
- * run is not due, another worker holds it, or its Space takes no new work.
+ * run is not due, another worker holds it, or its Space takes no new work. A goal run claims only
+ * through its goal's open batch, and its lease carries the key of the `goal.recover` backup
+ * guarding it.
  */
 export async function claimRun(
   deps: ExecutorDeps,
@@ -532,7 +612,16 @@ export async function claimRun(
     createdAt: Date;
   },
   workerId: string,
-) {
+  goal?: GoalRunClaim,
+): Promise<
+  | {
+      fence: number;
+      current: { startedAt: Date | null; lateSince: Date | null };
+      backupKey?: string;
+    }
+  | undefined
+> {
+  const goalClaim = goalClaimOf(goal);
   const fence = nextFence(run.leaseFence);
   // A Space being deleted starts nothing; its runs wait for the deletion to end or be called
   // off. Lock in Space, thread, run order.
@@ -543,15 +632,23 @@ export async function claimRun(
     run.checkpoint === null &&
     run.startedAt === null;
   const waitsForChat = isWaitingForFirstChatTurn(run);
+  // The goal work locks also include a thread lock.
+  const claimsGoal = goalClaim !== undefined || run.trigger === "goal";
   const leaseRun = () =>
     deps.prisma.$transaction(
-      async (tx) => {
+      async (tx): Promise<{ count: number; backupKey?: string; stage?: "claim" | "takeover" }> => {
         if (!(await spaceTakesWork(tx, run.spaceId))) return { count: 0 };
         // A human follow-up is created under the thread lock. Take it before checking the queue
         // so the run sees the committed follow-up, or its own claim is seen by follow-up creation.
         if (waitsForChat) {
           await tx.$queryRaw`SELECT id FROM threads WHERE id = ${run.threadId} FOR NO KEY UPDATE`;
         }
+        // A goal run claims only through its goal's open batch. Lock order: Space (above), then
+        // the goal's work locks (member, chat), goal row, batch row and run row.
+        const goalRun = await claimGoalRunIn(tx, run, workerId, fence, goalClaim, deps.jobs);
+        if (goalRun.kind === "lost") return { count: 0 };
+        if (goalRun.kind === "claimed")
+          return { count: 1, backupKey: goalRun.backupKey, stage: goalRun.stage };
         const now = new Date();
         const claimed = await tx.run.updateMany({
           where: {
@@ -591,10 +688,16 @@ export async function claimRun(
         }
         return claimed;
       },
-      waitsForChat ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
+      waitsForChat || claimsGoal ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
     );
   const leased = await withTransactionRetry(leaseRun);
+  if (claimsGoal) {
+    const stage = leased.stage ?? (run.status === "queued" ? "claim" : "takeover");
+    observeGoalRuntime(stage, 1, leased.count === 1 ? "granted" : "lost");
+    if (leased.backupKey) observeGoalRuntime("cover", 1, "covered");
+  }
   if (leased.count !== 1) return undefined;
+  const backupKey = leased.backupKey;
 
   // A first user turn cannot start without advancing the lease fence checked above.
   // Re-read on retries and takeovers to preserve the original start and lateness.
@@ -606,7 +709,7 @@ export async function claimRun(
           select: { startedAt: true, lateSince: true },
         });
   assertTransition("leased", "running");
-  if (firstChat) return { fence, current };
+  if (firstChat && !backupKey) return { fence, current };
   const started = await deps.prisma.run.updateMany({
     where: {
       id: run.id,
@@ -617,7 +720,7 @@ export async function claimRun(
     data: { status: "running", computerUseStartedAt: null },
   });
   if (started.count !== 1) return undefined;
-  return { fence, current };
+  return { fence, current, ...(backupKey ? { backupKey } : {}) };
 }
 
 /**
@@ -713,32 +816,50 @@ export async function retryRunSetup(
     ? providerOutageRetryDelay(priorFailures)
     : computerRetryDelay(fence);
   // One instant for the run and its wake-up job, so neither runs before the other.
-  const retryAt = new Date(Date.now() + retryDelay);
-  const released = await whileDatabaseDown("run requeue", () =>
+  const requeue = (tx: Pick<Prisma.TransactionClient, "run">, at: Date) =>
     writeComputerRunRequeue(
-      deps,
+      { prisma: tx },
       runId,
       workerId,
       fence,
       resumeCheckpoint,
       heldForTakeover,
       retryForever ? null : "Run setup failed; retrying",
-      retryAt,
-    ),
-  );
-  if (released) {
-    await whileDatabaseDown("run requeue", () =>
-      deps.prisma.attempt.update({
-        where: { id: attempt.id },
-        data: {
-          status: "setup_failed",
-          error: retryForever
-            ? null
-            : truncatePlainText(setupMessage, RUN_SETUP_FAILURE_REASON_MAX),
-          finishedAt: new Date(),
-        },
-      }),
+      at,
     );
+  const failed = (tx: Pick<Prisma.TransactionClient, "attempt">, finishedAt: Date) =>
+    tx.attempt.update({
+      where: { id: attempt.id },
+      data: {
+        status: "setup_failed",
+        error: retryForever ? null : truncatePlainText(setupMessage, RUN_SETUP_FAILURE_REASON_MAX),
+        finishedAt,
+      },
+    });
+  const retryAt = await whileDatabaseDown("run requeue", async () => {
+    if (run.trigger !== "goal") {
+      const at = new Date(Date.now() + retryDelay);
+      if (!(await requeue(deps.prisma, at))) return null;
+      return at;
+    }
+    return deps.prisma.$transaction(async (tx) => {
+      const live = await lockGoalAttemptIn(tx, runId, workerId, fence);
+      if (!live) return null;
+      const at = new Date(live.now.getTime() + retryDelay);
+      if (!(await requeue(tx, at))) return null;
+      await failed(tx, live.now);
+      await createGoalBackups(deps.jobs, () => at).dueNowIn(
+        tx,
+        "attempt",
+        runId,
+        String(live.generation),
+      );
+      return at;
+    }, THREAD_LOCK_TRANSACTION_OPTIONS);
+  });
+  if (retryAt) {
+    if (run.trigger !== "goal")
+      await whileDatabaseDown("run requeue", () => failed(deps.prisma, new Date()));
     if (retryForever || dispatchHandedOff) {
       await wakeRun(deps.jobs, runId, { at: retryAt });
       return;
@@ -821,12 +942,23 @@ export async function finishRunAttempt(
   if (!deps.shutdownSignal?.aborted && !lease.handedBack) {
     await bestEffort("start runs waiting on the chat", startRunsWaitingOnChat(deps, run));
   }
+  let settled = false;
   if (deps.shutdownSignal?.aborted) {
     // A renewal still in flight must not treat this release as a lost lease.
     lease.completed = true;
-    await requeueInterruptedRun(deps, runId, workerId, fence).catch((error) =>
-      getLogger().error("shutdown run requeue", error),
-    );
+    if (run.trigger === "goal" && !lease.handedBack) {
+      // Helpers settle under the fence this worker holds; the drain raises it.
+      await settleHelpers().catch((error) => getLogger().error("settle run helpers", error));
+      settled = true;
+      // The ordinary requeue would clear a lease the drain may have to keep.
+      await handOffGoalRun(deps, runId, workerId, fence).catch((error) =>
+        getLogger().error("shutdown goal run release", error),
+      );
+    } else if (run.trigger !== "goal") {
+      await requeueInterruptedRun(deps, runId, workerId, fence).catch((error) =>
+        getLogger().error("shutdown run requeue", error),
+      );
+    }
   }
   await deps.prisma.attempt
     .updateMany({
@@ -834,7 +966,7 @@ export async function finishRunAttempt(
       data: { status: "interrupted", finishedAt: new Date() },
     })
     .catch(() => undefined);
-  await settleHelpers();
+  if (!settled) await settleHelpers();
 }
 
 /** Whether a run this attempt could not finalize is over for this worker: it

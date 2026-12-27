@@ -1,5 +1,15 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import type {
+  AgentRuntime,
+  JobPublisher,
+  MessagingSurface,
+  NotificationProvider,
+  SandboxProvider,
+  TransactionalEmailProvider,
+} from "@rakazo/adapter-kit";
+import type { ConnectorRegistry, createRunExecutor } from "@rakazo/adapters";
+import type { PrismaClient } from "@rakazo/db";
 
 type UpgradeListener = (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
 
@@ -16,4 +26,17 @@ export interface AppLifecycle {
    * both back at once, even during a drain. Teardown also waits for `connectionsClosed`.
    */
   stop: (options?: { letRunsFinish?: boolean; connectionsClosed?: Promise<void> }) => Promise<void>;
+}
+
+export interface AppServices {
+  prisma: PrismaClient;
+  jobs: JobPublisher;
+  sandbox: SandboxProvider;
+  connectors: ConnectorRegistry;
+  messaging?: MessagingSurface;
+  email?: TransactionalEmailProvider;
+  notifications: NotificationProvider;
+  executor: ReturnType<typeof createRunExecutor>;
+  runtime: AgentRuntime;
+  warmPluginMarketplace: () => Promise<void>;
 }

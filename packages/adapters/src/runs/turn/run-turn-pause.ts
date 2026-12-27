@@ -1,9 +1,27 @@
 import { AGENT_IMPORT_ASK_ACTION_ID, FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
 import { displayName, redactSecrets, TAKEOVER_COMPUTER_PENDING_STATE } from "@rakazo/core";
-import { storedMessageBlocks } from "@rakazo/db";
+import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
+import type { Prisma } from "@rakazo/db";
+import {
+  appendEventInTransaction,
+  createThreadMessageInTransaction,
+  expireComputerExecutionLeases,
+  notifyRealtime,
+  publishSpaceChange,
+  storedMessageBlocks,
+} from "@rakazo/db";
 import { MAX_APPROVAL_DETAIL_LENGTH, truncate } from "../../approvals/approval-ask.js";
+import type { FrozenApprovalRequest } from "../../approvals/goal-preview.js";
+import { buildApprovalPreview } from "../../approvals/goal-preview.js";
 import { scheduleComputerSleep } from "../../computers/computer-idle.js";
 import { holdComputerExecutionLeaseForTakeover } from "../../computers/computer-lifecycle.js";
+import type { WaitClaim } from "../../goals/wait.js";
+import {
+  createDecisionWait,
+  InvalidWaitError,
+  WaitConflictError,
+  WaitStaleError,
+} from "../../goals/wait.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
 import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -29,7 +47,7 @@ export function resumeActions(actions: RuntimeEvent<"ask">["actions"], coordinat
 
 export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">) {
   const { deps, run, runId, bot, thread, workerId, fence } = ctx;
-  if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+  if (!(await renewRunLease(deps, ctx.run, workerId, fence))) return;
   await publishNarrationBeforeAsk(ctx);
   const safeText = redactSecrets(event.text, ctx.secrets);
   // The bot's own words under its question, capped like an approval card's detail.
@@ -81,6 +99,274 @@ export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">
   });
 }
 
+interface TrustedGoalDecision {
+  attachmentEvidence?: { inputRef: string; runId: string; attemptId: string; fence: number };
+  actionId: string;
+  producerCallId: string;
+  kind: "post_to_group";
+  grantEpoch: bigint;
+  connectionVersion: bigint;
+  request: FrozenApprovalRequest & {
+    artifactId: string;
+    artifactFamilyId: string;
+    artifactVersion: number;
+    contentDigest: string;
+    recipient: string;
+    attachment: string;
+    devices: string[];
+    quoteMicros: number;
+    message: string;
+    inputs: string[];
+    connectionBindings: Array<{ sourceId: string; bindingRef: string }>;
+  };
+}
+
+/** Only a server-side goal tool gate with a frozen, authorized proposal may call this. */
+export async function pauseGoalForDecision(
+  deps: Pick<RunContext["deps"], "prisma" | "realtime"> & {
+    jobs: Pick<RunContext["deps"]["jobs"], "enqueueIn" | "cancelIn">;
+  },
+  claim: WaitClaim,
+  decision: TrustedGoalDecision,
+): Promise<{ messageId: string; outcome: "waiting_input" }> {
+  const { request, preview, previewDigest } = buildApprovalPreview(decision.request);
+  const { actionId, producerCallId, kind, grantEpoch, connectionVersion } = decision;
+  const { inputs, connectionBindings } = decision.request;
+  const evidence = decision.attachmentEvidence && { ...decision.attachmentEvidence };
+  const inputCount = new Set(inputs).size;
+  const bindingCount = new Set(connectionBindings.map(({ sourceId }) => sourceId)).size;
+  if (
+    !producerCallId.trim() ||
+    kind !== "post_to_group" ||
+    decision.request.recipient !== preview.destination.id ||
+    decision.request.attachment !== decision.request.artifact ||
+    String(decision.request.quoteMicros) !== preview.amount.micros ||
+    !decision.request.message.trim() ||
+    (evidence
+      ? evidence.inputRef !== `sha256:${decision.request.contentDigest}` ||
+        !inputs.includes(evidence.inputRef) ||
+        evidence.runId !== claim.runId ||
+        evidence.attemptId !== claim.attemptId ||
+        evidence.fence !== claim.leaseFence
+      : !inputs.includes(decision.request.attachment)) ||
+    !connectionBindings.length ||
+    inputCount !== inputs.length ||
+    bindingCount !== connectionBindings.length
+  ) {
+    throw new InvalidWaitError();
+  }
+  const requestHash = goalActionRequestDigest(request);
+  const idempotencyKey = `goal-wait:${goalActionRequestDigest({ goalId: claim.goalId, actionId })}`;
+  const committed = await deps.prisma.$transaction(async (tx) => {
+    let card: { messageId: string; threadId: string; spaceId: string; seq: number } | undefined;
+    const outcome = await createDecisionWait(deps.jobs).waitForDecisionIn(tx, claim, {
+      actionId,
+      previewDigest,
+      intentRef: previewDigest,
+      grantEpoch,
+      connectionVersion,
+      expiresAt: new Date(preview.expiresAt),
+      async stageIn(tx, run) {
+        const { artifactId, artifactFamilyId, artifactVersion, contentDigest } = decision.request;
+        const [group] = await tx.$queryRaw<Array<{ id: string; name: string }>>`
+          SELECT g.id, g.name FROM chat_groups g
+          JOIN chat_group_members m ON m."groupId" = g.id AND m."botId" = ${run.botId}
+          JOIN threads t ON t."groupId" = g.id
+          JOIN bots b ON b.id = m."botId" AND b."archivedAt" IS NULL
+          WHERE g.id = ${preview.destination.id} AND g."spaceId" = ${run.spaceId}
+            AND g."archivedAt" IS NULL AND t.id <> ${run.threadId}
+          FOR SHARE OF g, m, t, b
+        `;
+        const [artifact] = await tx.$queryRaw<
+          Array<{
+            name: string;
+            version: number;
+            runId: string | null;
+            botId: string | null;
+            userId: string;
+          }>
+        >`
+          SELECT name, version, "runId", "botId", "userId" FROM artifacts
+          WHERE id = ${artifactId} AND "spaceId" = ${run.spaceId}
+            AND COALESCE("rootArtifactId", id) = ${artifactFamilyId}
+            AND version = ${artifactVersion} AND hash = ${contentDigest}
+            AND "memberUserId" IS NULL
+            AND ("groupId" = ${preview.destination.id} OR
+              ("groupId" IS NULL AND "userId" = ${run.userId}))
+          FOR SHARE
+        `;
+        if (
+          !group ||
+          group.name !== preview.destination.label ||
+          !artifact ||
+          (evidence &&
+            (artifact.runId !== claim.runId ||
+              artifact.botId !== run.botId ||
+              artifact.userId !== run.userId)) ||
+          `${artifact.name}@${artifact.version}` !== decision.request.artifact
+        )
+          throw new WaitStaleError();
+
+        const sources = await tx.$queryRaw<
+          Array<{ sourceId: string; bindingRef: string; epoch: bigint; connected: boolean }>
+        >`
+          SELECT s."sourceId", s."bindingRef", s.epoch,
+                 (c."spaceId" = ${run.spaceId} AND c."userId" = ${run.userId}
+                  AND c.status = 'connected') AS connected
+          FROM goal_sources s
+          JOIN connections c ON c.id = s."bindingRef"
+          WHERE s."goalId" = ${claim.goalId} AND s.enabled
+          ORDER BY s."sourceId" FOR SHARE OF s, c
+        `;
+        const bindings = new Map(
+          connectionBindings.map(({ sourceId, bindingRef }) => [sourceId, bindingRef]),
+        );
+        if (
+          sources.length !== connectionBindings.length ||
+          sources.some(
+            ({ sourceId, bindingRef, epoch, connected }) =>
+              !connected || bindings.get(sourceId) !== bindingRef || epoch !== connectionVersion,
+          )
+        )
+          throw new WaitStaleError();
+
+        const events = await tx.goalInbox.findMany({
+          where: {
+            goalId: claim.goalId,
+            batchId: claim.batchId,
+            state: "attached",
+            inputRef: { in: inputs },
+          },
+          orderBy: { seq: "asc" },
+          select: {
+            payloadHash: true,
+            inputRef: true,
+            seq: true,
+            sourceId: true,
+            epoch: true,
+            sourceVersion: true,
+          },
+        });
+        if (
+          events.length !== inputs.length ||
+          (evidence &&
+            !events.some(
+              ({ inputRef, payloadHash }) =>
+                inputRef === evidence.inputRef && payloadHash === decision.request.contentDigest,
+            )) ||
+          events.some(
+            ({ inputRef, sourceId, epoch }, index) =>
+              inputRef !== inputs[index] || !bindings.has(sourceId) || epoch !== connectionVersion,
+          )
+        )
+          throw new WaitStaleError();
+
+        const [existing] = await tx.$queryRaw<
+          Array<{
+            id: string;
+            spaceId: string;
+            runId: string;
+            kind: string;
+            status: string;
+          }>
+        >`
+          SELECT id, "spaceId", "runId", kind, status FROM external_effects
+          WHERE "idempotencyKey" = ${idempotencyKey} FOR UPDATE
+        `;
+        const effect = existing
+          ? await tx.externalEffect.findUniqueOrThrow({ where: { id: existing.id } })
+          : await tx.externalEffect.create({
+              data: {
+                idempotencyKey,
+                spaceId: run.spaceId,
+                runId: claim.runId,
+                kind,
+                status: "intended",
+                request: request as Prisma.InputJsonObject,
+              },
+            });
+        if (
+          effect.spaceId !== run.spaceId ||
+          effect.runId !== claim.runId ||
+          effect.kind !== kind ||
+          effect.status !== "intended" ||
+          !effect.request ||
+          typeof effect.request !== "object" ||
+          Array.isArray(effect.request) ||
+          goalActionRequestDigest(effect.request) !== requestHash
+        )
+          throw new WaitConflictError();
+
+        const blocks = [
+          {
+            kind: "ask",
+            text: preview.destination.label,
+            detail: JSON.stringify(preview),
+            detailFormat: "text",
+            status: "pending",
+            approvalEffectId: effect.id,
+            actions: [
+              { id: "allow", label: "Approve" },
+              { id: "deny", label: "Deny" },
+            ],
+          },
+        ] satisfies Parameters<typeof createThreadMessageInTransaction>[1]["blocks"];
+        const message = await createThreadMessageInTransaction(tx, {
+          threadId: run.threadId,
+          role: "bot",
+          blocks,
+          botId: run.botId,
+          runId: claim.runId,
+          lease: { owner: claim.holder, fence: claim.leaseFence },
+        });
+        await appendEventInTransaction(tx, {
+          spaceId: run.spaceId,
+          threadId: run.threadId,
+          botId: run.botId,
+          type: "thread.message.created",
+          runId: claim.runId,
+          payload: { messageId: message.id, role: "bot", blocks },
+        });
+        const waiting = await appendEventInTransaction(tx, {
+          spaceId: run.spaceId,
+          threadId: run.threadId,
+          botId: run.botId,
+          type: "run.waiting_input",
+          runId: claim.runId,
+          payload: { ...(run.userId ? { userId: run.userId } : {}) },
+        });
+        await expireComputerExecutionLeases(tx, { runId: claim.runId });
+        card = {
+          messageId: message.id,
+          threadId: run.threadId,
+          spaceId: run.spaceId,
+          seq: waiting.seq,
+        };
+        return {
+          waitMessageId: message.id,
+          effectId: effect.id,
+          progress: {
+            producerCallId,
+            inputs,
+            connectionBindings,
+            inputRefs: events.map(({ seq, sourceId, epoch, sourceVersion }) => ({
+              sourceId,
+              seq: seq.toString(),
+              epoch: epoch.toString(),
+              sourceVersion: sourceVersion?.toString() ?? null,
+            })),
+          },
+        };
+      },
+    });
+    if (!card) throw new InvalidWaitError();
+    return { ...card, outcome };
+  });
+  await notifyRealtime(deps.realtime, committed.threadId, committed.seq);
+  await publishSpaceChange(deps.realtime, committed.spaceId, "runs");
+  return { messageId: committed.messageId, outcome: committed.outcome };
+}
+
 const IMPORT_ACTION = { id: AGENT_IMPORT_ASK_ACTION_ID, label: "Move from another assistant" };
 
 /** The first question the bot a new account starts with asks, as it introduces itself. */
@@ -100,7 +386,7 @@ async function isFirstBotOpening({ deps, run, bot }: RunContext): Promise<boolea
 export async function pauseForTakeover(ctx: RunContext, event: RuntimeEvent<"takeover">) {
   const { deps, run, runId, bot, thread, workerId, fence } = ctx;
   const { reply } = ctx.state;
-  if (!(await renewRunLease(deps, runId, workerId, fence))) return;
+  if (!(await renewRunLease(deps, ctx.run, workerId, fence))) return;
   // The user takes over the computer's screen, so it must be up before the run waits.
   await ctx.computer.get("takeover");
   const safeReason = redactSecrets(event.reason, ctx.secrets);

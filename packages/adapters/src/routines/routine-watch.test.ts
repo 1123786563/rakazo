@@ -1043,6 +1043,25 @@ describe("tickRoutineWatch on a computer", () => {
     return { deps, routine, findUnique, updateMany, messages, execute, environment };
   }
 
+  it.each([
+    { watch: { kind: "files", paths: ["inbox"] }, stdout: "inbox/note.txt\t3\t1.25\n" },
+    { watch: { kind: "command", command: "ls inbox" }, stdout: "note.txt\n" },
+  ])("rebaselines an ordinary legacy state for $watch.kind", async ({ watch, stdout }) => {
+    const { deps, routine } = setupComputer(watch, { stdout });
+    vi.mocked(provisionComputer).mockResolvedValueOnce({
+      id: "computer-1",
+      kind: "fake",
+      botId: routine.botId,
+      providerRef: "guest",
+    });
+    await expect(
+      checkRoutineWatch(deps, { ...routine, watchState: { fingerprint: "old" } }, scheduledAt),
+    ).resolves.toMatchObject({
+      changed: false,
+      state: { outcome: "baseline", fingerprint: expect.any(String) },
+    });
+  });
+
   it("separates scheduled startup from execution without logging the command or its output", async () => {
     const previous = Logging.getLogger();
     const sink = Logging.createTestSink();

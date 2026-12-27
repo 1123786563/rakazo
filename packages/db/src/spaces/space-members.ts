@@ -563,6 +563,7 @@ async function departSpace(
             select: {
               id: true,
               taskId: true,
+              trigger: true,
               threadId: true,
               botId: true,
               userId: true,

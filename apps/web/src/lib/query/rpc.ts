@@ -33,6 +33,15 @@ export function selectedSpaceId(): string | null {
 /** Fired after the selected Space changes, so per-organization state (billing) can reload. */
 export const SPACE_SELECTED_EVENT = "rakazo:space-selected";
 
+export function subscribeSpaceSelection(changed: () => void) {
+  window.addEventListener(SPACE_SELECTED_EVENT, changed);
+  window.addEventListener("storage", changed);
+  return () => {
+    window.removeEventListener(SPACE_SELECTED_EVENT, changed);
+    window.removeEventListener("storage", changed);
+  };
+}
+
 export function selectSpace(id: string): boolean {
   let selected: boolean;
   try {

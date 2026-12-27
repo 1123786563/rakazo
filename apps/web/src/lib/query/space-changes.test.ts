@@ -1,10 +1,17 @@
-import { deferred } from "@rakazo/core/test-async";
+import type { GoalRefreshScope, GoalRefreshTrigger } from "@rakazo/core";
+import { deferred, flush } from "@rakazo/core/test-async";
+import type { QueryKey } from "@tanstack/react-query";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 
 vi.mock("./query", () => ({ queryClient: new QueryClient() }));
 
-import { isReadChangeKind, refreshOnboardingChecklist, spaceChanged } from "./space-changes";
+import {
+  applyGoalSignal,
+  isReadChangeKind,
+  refreshOnboardingChecklist,
+  spaceChanged,
+} from "./space-changes";
 
 const key = (...procedure: string[]) => [
   ["user:user-1", "space:space-1", ...procedure],
@@ -290,6 +297,335 @@ it("lets an in-flight onboarding checklist read finish without aborting on rapid
     await vi.waitFor(() => expect(client.getQueryData(queryKey)).toEqual(complete));
     expect(signal.aborted).toBe(false);
     expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
+/** A goal read's query key: the identity it belongs to, the procedure and its input. */
+function goalKey(login: string, space: string, procedure: string, input?: Record<string, unknown>) {
+  return [
+    [`user:${login}`, `space:${space}`, "goals", procedure],
+    input ? { type: "query", input } : { type: "query" },
+  ];
+}
+
+const scope: GoalRefreshScope = ["server1", "u1", "s1"];
+const listKey = goalKey("u1", "s1", "list");
+const openKey = goalKey("u1", "s1", "get", { goalId: "g1" });
+
+/** Another read of the same identity in the same Space. */
+const sameScopeKey = (procedure: string[]): QueryKey => [
+  ["user:u1", "space:s1", ...procedure],
+  { type: "query" },
+];
+
+/** A read on screen: an observer that counts every read of `queryKey` and answers with `data`. */
+function showing(client: QueryClient, queryKey: QueryKey, data: unknown) {
+  const read = vi.fn().mockResolvedValue(data);
+  const observer = new QueryObserver(client, { queryKey, queryFn: read });
+  return { client, queryKey, data, read, stop: observer.subscribe(() => {}) };
+}
+
+/** Waits until each read on screen has read once and shows its data. */
+function readOnce(...onScreen: ReturnType<typeof showing>[]) {
+  return Promise.all(
+    onScreen.map(({ client, queryKey, data }) =>
+      vi.waitFor(() => expect(client.getQueryData(queryKey)).toEqual(data)),
+    ),
+  );
+}
+
+it.each(["web", "electron"])(
+  "reads the current login's goal list and the open detail once after a reconnect on %s, then idles",
+  async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const list = showing(client, listKey, [{ id: "g1" }]);
+    const open = showing(client, openKey, { id: "g1" });
+    try {
+      await readOnce(list, open);
+      await expect(applyGoalSignal(client, scope, "g1", "reconnect")).resolves.toEqual([
+        listKey,
+        openKey,
+      ]);
+      await vi.waitFor(() => {
+        expect(list.read).toHaveBeenCalledTimes(2);
+        expect(open.read).toHaveBeenCalledTimes(2);
+      });
+      // Five idle minutes: nothing reads again on a timer.
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(list.read).toHaveBeenCalledTimes(2);
+      expect(open.read).toHaveBeenCalledTimes(2);
+    } finally {
+      list.stop();
+      open.stop();
+      client.clear();
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("refreshes only the current login's goal list and the named goal, whatever else is cached", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const list = showing(client, listKey, [{ id: "g1" }]);
+  const open = showing(client, openKey, { id: "g1" });
+  const otherSpace = showing(client, goalKey("u1", "s2", "list"), []);
+  const otherLogin = showing(client, goalKey("u2", "s1", "list"), []);
+  const runs = showing(client, key("runs", "list"), []);
+  // Other reads of the same identity, including a goal read that is neither list nor detail.
+  const sameScopeRuns = showing(client, sameScopeKey(["runs", "list"]), []);
+  const history = showing(client, sameScopeKey(["goals", "history"]), []);
+  const untouched = [otherSpace, otherLogin, runs, sameScopeRuns, history];
+  const closed = [
+    goalKey("u1", "s1", "get", { goalId: "g2" }),
+    goalKey("u1", "s2", "get", { goalId: "g1" }),
+  ];
+  for (const queryKey of closed) client.setQueryData(queryKey, []);
+  try {
+    await readOnce(list, open);
+    await expect(applyGoalSignal(client, scope, "g1")).resolves.toEqual([listKey, openKey]);
+    await vi.waitFor(() => {
+      expect(list.read).toHaveBeenCalledTimes(2);
+      expect(open.read).toHaveBeenCalledTimes(2);
+    });
+    for (const { read } of untouched) expect(read).toHaveBeenCalledTimes(1);
+    expect(
+      [...closed, ...untouched.map(({ queryKey }) => queryKey)].map(
+        (queryKey) => client.getQueryState(queryKey)?.isInvalidated,
+      ),
+    ).toEqual([...closed, ...untouched].map(() => false));
+  } finally {
+    for (const { stop } of [list, open, ...untouched]) stop();
+    client.clear();
+  }
+});
+
+it("refreshes a detail that is on screen, and leaves a closed or disabled one alone, when no goal is named", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const list = showing(client, listKey, [{ id: "g1" }]);
+  const open = showing(client, openKey, { id: "g1" });
+  const closed = goalKey("u1", "s1", "get", { goalId: "g2" });
+  client.setQueryData(closed, { id: "g2" });
+  const disabled = goalKey("u1", "s1", "get", { goalId: "g3" });
+  const disabledRead = vi.fn().mockResolvedValue({ id: "g3" });
+  const paused = new QueryObserver(client, {
+    queryKey: disabled,
+    queryFn: disabledRead,
+    enabled: false,
+  });
+  const stopPaused = paused.subscribe(() => {});
+  // On screen too, but neither the goal list nor a goal detail.
+  const otherReads = [
+    showing(client, sameScopeKey(["runs", "list"]), []),
+    showing(client, sameScopeKey(["goals", "history"]), []),
+  ];
+  try {
+    await readOnce(list, open);
+    await expect(applyGoalSignal(client, scope, undefined)).resolves.toEqual([listKey, openKey]);
+    await vi.waitFor(() => {
+      expect(list.read).toHaveBeenCalledTimes(2);
+      expect(open.read).toHaveBeenCalledTimes(2);
+    });
+    for (const queryKey of [closed, disabled]) {
+      expect(client.getQueryState(queryKey)?.isInvalidated).toBe(false);
+    }
+    for (const { read } of otherReads) expect(read).toHaveBeenCalledTimes(1);
+    for (const { queryKey } of otherReads) {
+      expect(client.getQueryState(queryKey)?.isInvalidated).toBe(false);
+    }
+    expect(disabledRead).not.toHaveBeenCalled();
+  } finally {
+    stopPaused();
+    for (const { stop } of otherReads) stop();
+    list.stop();
+    open.stop();
+    client.clear();
+  }
+});
+
+it("refreshes only the list when no goal is named and no detail is on screen", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const list = showing(client, listKey, [{ id: "g1" }]);
+  client.setQueryData(openKey, { id: "g1" });
+  try {
+    await readOnce(list);
+    await expect(applyGoalSignal(client, scope, undefined)).resolves.toEqual([listKey]);
+    await vi.waitFor(() => expect(list.read).toHaveBeenCalledTimes(2));
+    expect(client.getQueryState(openKey)?.isInvalidated).toBe(false);
+  } finally {
+    list.stop();
+    client.clear();
+  }
+});
+
+const refusals: Array<{
+  name: string;
+  scope: GoalRefreshScope | null;
+  event?: GoalRefreshTrigger;
+}> = [
+  { name: "no active identity", scope: null },
+  { name: "a scope with an empty part", scope: ["", "u1", "s1"] },
+  {
+    name: "a cause the shared policy does not know",
+    scope,
+    event: "timer" as unknown as GoalRefreshTrigger,
+  },
+];
+
+it.each(refusals)(
+  "reads nothing and invalidates nothing for $name",
+  async ({ scope: active, event }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const list = showing(client, listKey, [{ id: "g1" }]);
+    const open = showing(client, openKey, { id: "g1" });
+    try {
+      await readOnce(list, open);
+      await flush();
+      const announce = vi.fn();
+      const stopAnnouncing = client.getQueryCache().subscribe(announce);
+      await expect(applyGoalSignal(client, active, "g1", event)).resolves.toEqual([]);
+      expect(announce).not.toHaveBeenCalled();
+      expect(client.getQueryState(listKey)?.isInvalidated).toBe(false);
+      expect(client.getQueryState(openKey)?.isInvalidated).toBe(false);
+      expect(list.read).toHaveBeenCalledTimes(1);
+      expect(open.read).toHaveBeenCalledTimes(1);
+      stopAnnouncing();
+    } finally {
+      list.stop();
+      open.stop();
+      client.clear();
+    }
+  },
+);
+
+it("lets a goal list read in flight finish, then reads once more after two triggers during it", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const first = deferred<string[]>();
+  const read = vi
+    .fn()
+    .mockImplementationOnce(() => first.promise)
+    .mockResolvedValue(["g1", "g2"]);
+  const observer = new QueryObserver(client, { queryKey: listKey, queryFn: read });
+  const stop = observer.subscribe(() => {});
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    const signal = read.mock.calls[0]?.[0]?.signal as AbortSignal;
+    const reconnect = applyGoalSignal(client, scope, "g1", "reconnect");
+    const focus = applyGoalSignal(client, scope, "g1", "focus");
+    await flush();
+    first.resolve(["g1"]);
+    await Promise.all([reconnect, focus]);
+    await vi.waitFor(() => expect(client.getQueryData(listKey)).toEqual(["g1", "g2"]));
+    expect(signal.aborted).toBe(false);
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
+it("keeps a Space change and a goal signal apart", async () => {
+  const client = new QueryClient();
+  const goals = [listKey, goalKey("u1", "s1", "list", { status: "active" }), openKey];
+  const runs = key("runs", "list");
+  for (const queryKey of [...goals, runs]) client.setQueryData(queryKey, []);
+  const invalidated = (queryKey: QueryKey) => client.getQueryState(queryKey)?.isInvalidated;
+
+  await spaceChanged("runs", client);
+  expect(goals.map(invalidated)).toEqual([false, false, false]);
+  expect(invalidated(runs)).toBe(true);
+
+  client.setQueryData(runs, []);
+  await expect(applyGoalSignal(client, scope, "g1")).resolves.toEqual(goals);
+  expect(goals.map(invalidated)).toEqual([true, true, true]);
+  expect(invalidated(runs)).toBe(false);
+  client.clear();
+});
+
+it("keeps s2 clean when the user switches Spaces while s1's goal list is being read", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const s2List = goalKey("u1", "s2", "list");
+  const first = deferred<string[]>();
+  const s1Read = vi
+    .fn()
+    .mockImplementationOnce(() => first.promise)
+    .mockResolvedValue(["s1 again"]);
+  const s1 = new QueryObserver(client, { queryKey: listKey, queryFn: s1Read });
+  const stopS1 = s1.subscribe(() => {});
+  const s2Read = vi.fn().mockResolvedValue(["s2 again"]);
+  const s2 = new QueryObserver(client, {
+    queryKey: s2List,
+    queryFn: s2Read,
+    initialData: ["s2 kept"],
+    staleTime: Infinity,
+  });
+  const stopS2 = s2.subscribe(() => {});
+  try {
+    await vi.waitFor(() => expect(s1Read).toHaveBeenCalledTimes(1));
+    const reconnect = applyGoalSignal(client, scope, undefined, "reconnect");
+    // The user switches to s2 while s1's list is still being read; s2 shows the data it already has.
+    stopS1();
+    first.resolve(["s1 goal"]);
+    await reconnect;
+    await vi.waitFor(() => expect(client.getQueryData(listKey)).toEqual(["s1 goal"]));
+    expect(s1Read).toHaveBeenCalledTimes(1);
+    expect(client.getQueryData(s2List)).toEqual(["s2 kept"]);
+    expect(s2Read).not.toHaveBeenCalled();
+
+    // A signal that is late for s1 only marks s1's list stale: nothing shows it, and s2 is not s1.
+    await expect(applyGoalSignal(client, scope, undefined)).resolves.toEqual([listKey]);
+    expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(s1Read).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState(s2List)?.isInvalidated).toBe(false);
+    expect(client.getQueryData(s2List)).toEqual(["s2 kept"]);
+    expect(s2Read).not.toHaveBeenCalled();
+  } finally {
+    stopS1();
+    stopS2();
+    client.clear();
+  }
+});
+
+it("reads nothing and rebuilds nothing for the old identity after sign-out", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const list = showing(client, listKey, [{ id: "g1" }]);
+  const open = showing(client, openKey, { id: "g1" });
+  try {
+    await readOnce(list, open);
+    // Sign-out closes the screens and empties the cache; an event for that identity arrives late.
+    list.stop();
+    open.stop();
+    client.clear();
+    await expect(applyGoalSignal(client, scope, "g1")).resolves.toEqual([]);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(list.read).toHaveBeenCalledTimes(1);
+    expect(open.read).toHaveBeenCalledTimes(1);
+  } finally {
+    client.clear();
+  }
+});
+
+it("reports nothing as stale when sign-out clears the cache while a read is in flight", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const first = deferred<string[]>();
+  const read = vi
+    .fn()
+    .mockImplementationOnce(() => first.promise)
+    .mockResolvedValue(["g1"]);
+  const observer = new QueryObserver(client, { queryKey: listKey, queryFn: read });
+  const stop = observer.subscribe(() => {});
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    const refreshed = applyGoalSignal(client, scope, undefined, "reconnect");
+    // The person signs out while the list is still being read, then the old read lands.
+    stop();
+    client.clear();
+    first.resolve(["g1"]);
+    await expect(refreshed).resolves.toEqual([]);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
   } finally {
     stop();
     client.clear();

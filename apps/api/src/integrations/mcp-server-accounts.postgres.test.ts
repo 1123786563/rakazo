@@ -1177,7 +1177,7 @@ describe.skipIf(!enabled)("MCP server accounts (PostgreSQL)", () => {
             },
           },
         },
-      }) as PrismaClient;
+      }) as unknown as PrismaClient;
       const endpoint = "https://after.example.test/mcp";
       await client(actor, secrets, { prisma: moving }).mcp.servers.update({
         id: parent.id,

@@ -91,6 +91,7 @@ async function cancelInThread(
     select: {
       id: true,
       taskId: true,
+      trigger: true,
       userId: true,
       spaceId: true,
       botId: true,

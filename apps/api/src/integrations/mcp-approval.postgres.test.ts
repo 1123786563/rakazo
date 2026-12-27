@@ -214,7 +214,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const actor = member(askerId);
     await runAsTenant(actor, () =>
       client(actor, { enqueue: vi.fn() }, writer).mcp.assignments.approve({
@@ -252,7 +252,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const actor = member(askerId);
     const events = await runAsTenant(actor, () =>
       writer.$transaction((tx) =>
@@ -293,7 +293,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const events = await runAsSystem("mcp approval fixture", () =>
       withMcpApprovalTransaction(writer, (tx) =>
         removeMcpServersInTransaction(tx, member(askerId), [
@@ -329,7 +329,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     await runAsSystem("mcp approval fixture", () =>
       writer.$transaction((tx) =>
         removeMcpServersInTransaction(
@@ -388,7 +388,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const actor = member(askerId);
     const events = await runAsTenant(actor, () =>
       pruning.$transaction(async (tx) => {
@@ -431,7 +431,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
             },
           },
         },
-      }) as PrismaClient;
+      }) as unknown as PrismaClient;
       const events = await runAsTenant(actor, () =>
         writer.$transaction((tx) =>
           removeMcpServersInTransaction(tx, actor, [
@@ -472,7 +472,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     await runAsTenant(actor, () =>
       withMcpApprovalTransaction(writer, (tx) =>
         removeMcpServersInTransaction(tx, actor, [{ id: parent.serverId, secretId: null }]),
@@ -555,7 +555,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     await runAsTenant(actor, () =>
       client(actor, { enqueue: vi.fn() }, concurrent).mcp.assignments.replace({
         botId,
@@ -598,7 +598,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     await runAsTenant(actor, () =>
       client(actor, { enqueue: vi.fn() }, writer).mcp.assignments.replace({
         botId: chat.botId,
@@ -641,7 +641,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const actor = member(askerId);
     await runAsTenant(actor, () =>
       client(actor, { enqueue: vi.fn() }, concurrent).mcp.assignments.replace({
@@ -678,7 +678,7 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
           },
         },
       },
-    }) as PrismaClient;
+    }) as unknown as PrismaClient;
     const actor = member(askerId);
     const enqueue = vi.fn();
     await expect(

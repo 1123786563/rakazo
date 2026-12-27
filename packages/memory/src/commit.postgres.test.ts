@@ -107,7 +107,7 @@ describePostgres("memory commits (PostgreSQL)", () => {
                 },
               },
             },
-          }) as PrismaClient,
+          }) as unknown as PrismaClient,
         );
 
         const results = await Promise.allSettled([
@@ -168,7 +168,7 @@ describePostgres("memory commits (PostgreSQL)", () => {
                 },
               },
             },
-          }) as PrismaClient,
+          }) as unknown as PrismaClient,
         );
 
         await expect(
@@ -213,7 +213,7 @@ describePostgres("memory commits (PostgreSQL)", () => {
               },
             },
           },
-        }) as PrismaClient,
+        }) as unknown as PrismaClient,
       );
 
       await expect(

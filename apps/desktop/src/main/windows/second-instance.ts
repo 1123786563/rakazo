@@ -1,15 +1,20 @@
 import type { App, BrowserWindow } from "electron";
 import { desktop, POINT_ASK_ARGUMENT } from "../desktop-state.js";
 import { sessionPartitionForServerUrl } from "../setup/setup-config.js";
-import type { ParsedDeepLink, ParsedMcpOAuthLink, ParsedSsoLink } from "./deep-link.js";
+import type {
+  ParsedDeepLink,
+  ParsedMcpOAuthLink,
+  ParsedSsoLink,
+  StartupLink,
+} from "./deep-link.js";
 import {
   extractDeepLinkFromArgv,
   extractMcpOAuthLinkFromArgv,
   extractSsoLinkFromArgv,
   navigateWindowToDeepLink,
-  parseDeepLink,
   parseMcpOAuthLink,
   parseSsoLink,
+  resolveDeepLinkTarget,
 } from "./deep-link.js";
 import { openServerUrls, windowForServer } from "./server-windows.js";
 
@@ -67,7 +72,7 @@ export function registerDeepLinkHandlers(
 
   function applyPending() {
     if (pending === null || !startupReady || desktop.quitting || isOpening()) return;
-    if (pending.pageServer) {
+    if ("pageServer" in pending && pending.pageServer) {
       // A page can select an already-open server, never supply a navigation origin.
       const key = pending.pageServer;
       const url = openServerUrls().find((origin) => sessionPartitionForServerUrl(origin) === key);
@@ -82,6 +87,14 @@ export function registerDeepLinkHandlers(
     }
     const win = secondInstanceWindow(desktop.setupWindow, desktop.mainWindow);
     if (win === null || win === desktop.setupWindow) return;
+    if (
+      "goalAddress" in pending &&
+      desktop.currentTargetUrl &&
+      !resolveDeepLinkTarget(pending, desktop.currentTargetUrl)
+    ) {
+      pending = null;
+      return;
+    }
     if (navigateWindowToDeepLink(win, pending, desktop.currentTargetUrl)) pending = null;
   }
 
@@ -93,9 +106,9 @@ export function registerDeepLinkHandlers(
     return true;
   }
 
-  function receive(link: ParsedDeepLink | null) {
+  function receive(link: StartupLink | null) {
     if (desktop.quitting) return;
-    if (link?.pageServer) {
+    if (link && "pageServer" in link && link.pageServer) {
       pending = link;
       applyPending();
       return;
@@ -138,7 +151,7 @@ export function registerDeepLinkHandlers(
       returnMcpOAuth(mcpOAuth);
       return;
     }
-    const link = parseDeepLink(url);
+    const link = extractDeepLinkFromArgv([url]);
     if (link === null) return;
     event.preventDefault();
     receive(link);

@@ -87,6 +87,7 @@ import {
   BUILTIN_AGENT_TOOL_NAMES,
   devSandboxAvailability,
   dispatchToolName,
+  offerGoalPost,
   offersAgentConnectionTools,
   selectBuiltinToolsForRun,
   unavailableBuiltinToolReasons,
@@ -819,6 +820,7 @@ export async function selectRunTools(
   ]);
   const builtins = [
     ...selectBuiltinToolsForRun({
+      goalGroupProposal: await offerGoalPost(hold, privateMemberUserId, otherGroups.length),
       ticketBoardEnabled,
       macApps,
       calendarEnabled,
