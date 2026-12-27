@@ -160,7 +160,7 @@ export async function CreateGoal(
   const pending = options?.pending ?? null;
   if (
     pending !== null &&
-    pending.draftPermitVersion === draftPermitVersion &&
+    (pending.draftPermitVersion === undefined) === (draftPermitVersion === undefined) &&
     sameScope(pending.scope, s0.scope)
   ) {
     // A pending command that still matches what the person would confirm keeps its number.
@@ -174,7 +174,9 @@ export async function CreateGoal(
         scope: frozenScope(pending.scope),
         intent: pending.intent,
         summary: pending.summary,
-        ...permit,
+        ...(pending.draftPermitVersion === undefined
+          ? {}
+          : { draftPermitVersion: pending.draftPermitVersion }),
         replay: true,
       });
     }

@@ -809,7 +809,7 @@ it("uses the shared summary to bind a private draft retry to its grant deadline"
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
-it("binds a permit version across confirmation and replay even if the scope stays unchanged", async () => {
+it("replays the original permit version across an equivalent refresh but invalidates an open confirmation", async () => {
   signedIn.state.generation = 7;
   const session = { scope, account: 7, grants: { ...grants, capMicros: "0", version: "2" } };
   const draft = nativeDraft(async () => true, { capMicros: "0" });
@@ -817,8 +817,7 @@ it("binds a permit version across confirmation and replay even if the scope stay
   expect(first?.draftPermitVersion).toBe("2");
   session.grants.version = "3";
   const next = await CreateGoal(draft, session, { pending: first, newCommandId: () => secondId });
-  expect(next?.intent.commandId).toBe(secondId);
-  expect(next?.draftPermitVersion).toBe("3");
+  expect(next).toEqual({ ...first, replay: true });
   const revoked = await CreateGoal(
     {
       ...draft,
