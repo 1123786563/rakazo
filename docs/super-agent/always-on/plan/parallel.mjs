@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { hash } from "./plan.mjs";
 
@@ -156,4 +157,18 @@ export function preparationInputs(plan, card) {
 
 export function preparationAncestors(plan, card) {
   return new Set(preparationInputs(plan, card).flatMap((key) => [key, ...plan.ancestors.get(key)]));
+}
+
+export function verifyPlanUnchanged(plan, refreshed, card, preparing) {
+  const message = "测试期间本卡或前置已变 ";
+  const refreshedCard = refreshed.map.get(card.id);
+  assert(refreshedCard, message + card.id);
+  const dependencies = (view, entry) =>
+    preparing ? preparationAncestors(view, entry) : view.ancestors.get(entry.id);
+  const frozen = dependencies(plan, card);
+  assert.deepEqual(dependencies(refreshed, refreshedCard), frozen, message + card.id);
+  for (const key of [card.id, ...frozen]) {
+    const current = refreshed.map.get(key);
+    assert(current && hash(current.text) === hash(plan.map.get(key).text), message + key);
+  }
 }

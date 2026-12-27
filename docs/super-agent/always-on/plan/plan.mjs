@@ -419,6 +419,18 @@ const consumers = new Map([
 // These dependencies connect full implementations. A reviewed module still
 // uses the original, narrower inputs until its integration pass.
 const integrationInputs = new Map([
+  ["packages/adapters/src/goals/model-trial-input.postgres.test.ts", ["D32"]],
+  ["packages/db/src/goals/budget-held-lease.postgres.test.ts", ["D32"]],
+  ["packages/adapters/src/goals/delivery-reconciliation-authority.postgres.test.ts", ["B30"]],
+  ["packages/adapters/src/runs/assembly/goal-delivery-runtime.postgres.test.ts", ["B34"]],
+  ["packages/db/src/goals/approval-read.postgres.test.ts", ["E17"]],
+  ["packages/adapters/src/runs/assembly/open-batch-quote-resume.postgres.test.ts", ["C33"]],
+  ["packages/db/src/goals/delivery-attempt-binding.postgres.test.ts", ["B30"]],
+  ["packages/adapters/src/messaging/messaging-connect-invite.test.ts", ["B23"]],
+  ["apps/api/src/goals/draft-permit.postgres.test.ts", ["B31", "A31"]],
+  ["packages/db/src/goals/read-position-command.postgres.test.ts", ["E20"]],
+  ["packages/core/src/goals/create-summary-entry.test.ts", ["B31"]],
+  ["apps/api/src/goals/trial-bootstrap.postgres.test.ts", ["E21"]],
   ["packages/adapters/src/goals/read-only-outcome.test.ts", ["C18"]],
   ["packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts", ["C24"]],
   ["packages/adapters/src/runs/lifecycle/goal-claim-clock.postgres.test.ts", ["C17"]],
@@ -459,6 +471,7 @@ export function livePlan(plan, readSignalRow) {
   const integration = new Map([
     ["A29", ["B06", "B07"]],
     ["D29", ["D22"]],
+    ["D32", ["D12"]],
     // E19 imports scope and journal, and verifies the history and list projections.
     ["E19", ["A15", "A16", "A20", "A21"]],
   ]);
@@ -468,7 +481,7 @@ export function livePlan(plan, readSignalRow) {
     if (
       extra.test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts"
     ) {
-      integration.set("D32", ["C24"]);
+      integration.set("D32", ["D12", "C24"]);
     }
     for (const key of integrationInputs.get(extra.test) ?? []) {
       const inputs = integration.get(key) ?? [];
@@ -553,6 +566,26 @@ export function livePlan(plan, readSignalRow) {
         text: JSON.stringify({ ...c.spec, neverRemoteAddition: displayTitleRegistry }),
       };
     }
+    if (c.id === "B33") {
+      const test = "packages/adapters/src/goals/replay-page.postgres.test.ts";
+      return {
+        ...c,
+        ...suite(test),
+        files: c.files.map((file) => (file === c.test ? test : file)),
+        text: JSON.stringify({ ...c.spec, test }),
+      };
+    }
+    if (c.extension && c.id === "X0218") {
+      const routerRegression = "apps/api/src/goals/router.postgres.test.ts";
+      const companionSuites = [suite(routerRegression)];
+      return {
+        ...c,
+        companionSuites,
+        scope: [...c.scope, { file: routerRegression, add: false }],
+        files: [...c.files, routerRegression],
+        text: JSON.stringify({ ...c.spec, companionSuites }),
+      };
+    }
     const entry = required.get(c.id);
     const deps = [
       ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
@@ -605,9 +638,13 @@ export function preflight(plan, only, { allowPlannedSource = false } = {}) {
         c.id + " 缺少配套回归文件或前置 " + file,
       );
     for (const { file, add } of c.scope) {
-      const upstream = [...plan.ancestors.get(c.id)].some((d) =>
-        plan.map.get(d).scope.some((s) => s.add && s.file === file),
-      );
+      const upstream = [...plan.ancestors.get(c.id)].some((id) => {
+        const producer = plan.map.get(id);
+        return (
+          producer.scope.some((entry) => entry.add && entry.file === file) ||
+          (producer.test === file && !producer.spec.existingTest)
+        );
+      });
       assert(!add || !upstream, c.id + " 重复新建 " + file);
       assert(
         add || upstream || existsSync(join(root, file)),
