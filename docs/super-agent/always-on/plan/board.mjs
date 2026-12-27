@@ -28,7 +28,7 @@ import {
   validateReview,
   validateSubmission,
 } from "./ledger.mjs";
-import { activePreparation, preparation, preparationAncestors, workCard } from "./parallel.mjs";
+import { activePreparation, preparation, verifyPlanUnchanged, workCard } from "./parallel.mjs";
 import {
   bookPath,
   dir,
@@ -173,8 +173,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     };
     return print(await waitForChange(location, readQueue, id, Number(version ?? 300)));
   }
+  const verifies = ["submit", "accept", "review-local"].includes(op);
   const db = openLedger(
-    op === "take" && id === "--wait" ? refreshPlan : base,
+    verifies || (op === "take" && id === "--wait") ? refreshPlan : base,
     readOnly && !existsSync(location) ? ":memory:" : location,
   );
   try {
@@ -389,7 +390,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       rev = Number(version),
       before = current(state, c.id);
     const request = { op, id: c.id, actor, rev };
-    if (op === "submit" || op === "accept" || op === "review-local") {
+    if (verifies) {
       assert.equal(actor, op === "submit" ? before.owner : before.reviewer, "非本卡指定人员");
       assert(
         before.rev === rev && before.status === (op === "submit" ? "claimed" : "review"),
@@ -423,19 +424,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         assert.equal(request.run.files, committed, "复验前后文件不一致");
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
       }
-      const refreshed = loadPlan();
-      const dependencies = before.preparing
-        ? preparationAncestors(plan, c)
-        : plan.ancestors.get(c.id);
-      for (const key of [c.id, ...dependencies]) {
-        const frozen = live(key);
-        if (!frozen.extension)
-          assert.equal(
-            hash(lookup(refreshed, key).text),
-            hash(frozen.text),
-            "测试期间本卡或前置已变 " + key,
-          );
-      }
+      verifyPlanUnchanged(plan, db.plan(), c, before.preparing);
     } else if (op === "claim" || op === "prepare") {
       request.base = git(root, "rev-parse", "HEAD");
       request.reviewer = arg;

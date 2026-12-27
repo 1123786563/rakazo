@@ -1,0 +1,50 @@
+{
+  "number": 221,
+  "module": "database",
+  "id": "X0221",
+  "lane": "A",
+  "title": "校验原开放批次已提交的有序报价凭据",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    15,
+    15,
+    10,
+    5
+  ],
+  "deps": [
+    "C18",
+    "C10",
+    "X0212",
+    "X0209"
+  ],
+  "symbol": "finalizeRun",
+  "path": "packages/db/src/threads/events.ts",
+  "line": 156,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/db/src/goals/quote-snapshot-entry.ts"
+  ],
+  "test": "packages/db/src/goals/open-batch-quote-proof.postgres.test.ts",
+  "deliver": "在已有受限报价子路径提供原开放批次的有序步身份、已提交收据和直接前驱证明；收据探测在开启密封报价之前。保留既有闭批历史入口。",
+  "good": "新属主接管原批后，证明 p1 已提交且零重读，按稳定步键开放 p2，未齐备前驱不越步。",
+  "bad": "旧租约、fence、错误批次、代、授权版本、来源/epoch 或历史凭据不匹配时零报价开封，不跳过。",
+  "contract": "真实持租 claim → 可复用的原步收据、下一原步或拒绝",
+  "input": {
+    "steps": [
+      "p1",
+      "p2",
+      "p3"
+    ],
+    "completed": [
+      "p1"
+    ]
+  },
+  "expected": "原开放批次内按附着 seq，已落盘前缀在解密前核验，未完成项以同一受限事实读取。",
+  "method": "沿现有锁序在租户事务核对目标、批次、Run、attempt、来源、绑定与数据库截止；复用规范步键，验证收据同批同代及检查点版本和合法草稿证据。真实 checkpointIn 提交，换连接读回；覆盖旧闭批行为。",
+  "mutation": "隔离去掉 batch 或 fence 检查，原批次接管拒绝对照失败，恢复后复跑。",
+  "limit": "无需迁移。不改现有闭批证明，不给普通用户原表读取权限，不开新批或代替 C32 认领，不加测试特有生产路径。",
+  "existingTest": false
+}

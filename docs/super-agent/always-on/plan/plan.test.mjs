@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { hasOriginalReadSignal } from "./claim.mjs";
 import { validateScope } from "./evidence.mjs";
 import { onDisk } from "./extensions.mjs";
-import { preparation } from "./parallel.mjs";
+import { openLedger } from "./ledger.mjs";
+import { preparation, verifyPlanUnchanged } from "./parallel.mjs";
 import { extend, hash, livePlan, loadPlan } from "./plan.mjs";
 
 test("A29 live claims require the backup key definition and package export without changing the published card", () => {
@@ -113,8 +114,12 @@ test("goal tool approval orders the gate, T4, and model assembly without rewriti
   ]) {
     const original = published.map.get(id);
     const current = live.map.get(id);
-    assert.deepEqual(withoutGate.map.get(id).deps, original.deps);
-    assert.deepEqual(current.deps, [...original.deps, dependency]);
+    const baseInputs = id === "D32" ? [...original.deps, "D12"] : original.deps;
+    const modelInput = id === "D32"
+      ? ["X0224", "X0225", "X0229", "X0230"].filter((key) => published.map.has(key))
+      : [];
+    assert.deepEqual(withoutGate.map.get(id).deps, [...baseInputs, ...modelInput]);
+    assert.deepEqual(current.deps, [...baseInputs, dependency, ...modelInput]);
     assert.equal(hash(current.text), hash(original.text));
     assert.deepEqual(current.files, original.files);
     assert.deepEqual(preparation(live, current), preparation(published, original));
@@ -211,7 +216,10 @@ test("quote storage preserves the original B09 suite and orders the private resu
   assert.throws(() => validateScope(storage, storage.files), /配套回归必须保持原样/);
   assert(live.ancestors.get(storage.id).has("A14"));
   const draftStorage = live.map.get("X0208");
-  assert.deepEqual(draftStorage.companionSuites.map(({ test }) => test), [security]);
+  assert.deepEqual(
+    draftStorage.companionSuites.map(({ test }) => test),
+    [security],
+  );
   assert.equal(draftStorage.neverRemoteAddition.column, "goal_private_drafts.contentCiphertext");
   assert(live.ancestors.get(draftStorage.id).has(storage.id));
   assert(live.ancestors.get(draftStorage.id).has("A14"));
@@ -242,7 +250,6 @@ test("the API host owns the signed-byte integration independently of the quote r
   assert(!live.ancestors.get("C18").has(host.id));
 });
 
-
 test("committed tool claims are recovered by the existing attempt host after its original writers", () => {
   const base = loadPlan();
   const published = extend(base, onDisk(base));
@@ -258,7 +265,6 @@ test("committed tool claims are recovered by the existing attempt host after its
   assert.equal(hash(live.map.get("D19").text), hash(published.map.get("D19").text));
   assert.equal(hash(live.map.get("D21").text), hash(published.map.get("D21").text));
 });
-
 
 test("bounded quote history can be implemented alongside ingestion and billing", () => {
   const base = loadPlan();
@@ -287,4 +293,73 @@ test("D24 requires the dispatch entry for formal claims while keeping its publis
   assert.deepEqual(preparation(live, card), preparation(published, original));
   assert(!preparation(live, card).needs.includes("X0213"));
   assert(!live.ancestors.get("X0213").has(card.id));
+});
+
+test("Goal consumer claims take the new inputs without widening preparation", () => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const added = new Set(["X0214", "X0215", "X0216", "X0217", "X0218", "X0226", "X0227"]);
+  const published = extend(base, extensions);
+  const previous = livePlan(
+    extend(
+      base,
+      extensions.filter(({ id }) => !added.has(id)),
+    ),
+  );
+  const live = livePlan(published);
+
+  for (const [consumer, ...inputs] of [
+    ["E20", "X0214"],
+    ["B31", "X0215", "X0218"],
+    ["A31", "X0218"],
+    ["E21", "X0216"],
+    ...(published.map.has("X0226") ? [["B30", "X0226"]] : []),
+    ...(published.map.has("X0227") ? [["B34", "X0227"]] : []),
+  ]) {
+    const original = published.map.get(consumer);
+    const card = live.map.get(consumer);
+    assert.deepEqual(card.deps, [...previous.map.get(consumer).deps, ...inputs]);
+    assert.equal(hash(card.text), hash(original.text));
+    assert.deepEqual(preparation(live, card), preparation(published, original));
+    for (const input of inputs) assert(!live.ancestors.get(input).has(consumer));
+  }
+});
+
+test("verification rereads the B33 live card and rejects card or prerequisite changes", () => {
+  const base = loadPlan();
+  let current = base;
+  const ledger = openLedger(() => current, ":memory:");
+  try {
+    const { plan } = ledger.snapshot();
+    const card = plan.map.get("B33");
+    assert.match(base.map.get("B33").test, /^packages\/testkit\//);
+    assert.match(card.test, /^packages\/adapters\//);
+    assert.doesNotThrow(() => verifyPlanUnchanged(plan, ledger.plan(), card));
+    assert.throws(() => verifyPlanUnchanged(plan, base, card), /前置已变 B33/);
+
+    for (const key of ["B33", "C32"]) {
+      const change = (entry) =>
+        entry.id === key ? { ...entry, text: entry.text + " " } : entry;
+      current = {
+        ...base,
+        cards: base.cards.map(change),
+        map: new Map(base.cards.map((entry) => [entry.id, change(entry)])),
+      };
+      // A live card transform replaces B33 text from its spec, so exercise that
+      // card's live text change at the comparison boundary.
+      const refreshed = ledger.plan();
+      if (key === "B33") refreshed.map.set(key, change(refreshed.map.get(key)));
+      assert.throws(() => verifyPlanUnchanged(plan, refreshed, card), new RegExp("前置已变 " + key));
+    }
+
+    current = base;
+    const refreshed = ledger.plan();
+    refreshed.ancestors.set(
+      card.id,
+      new Set([...refreshed.ancestors.get(card.id)].filter((key) => key !== "C32")),
+    );
+    assert.throws(() => verifyPlanUnchanged(plan, refreshed, card), /前置已变 B33/);
+  } finally {
+    ledger.close();
+  }
 });

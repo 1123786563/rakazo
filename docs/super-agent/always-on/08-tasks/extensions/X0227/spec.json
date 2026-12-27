@@ -1,0 +1,51 @@
+{
+  "number": 227,
+  "module": "runtime",
+  "id": "X0227",
+  "lane": "B",
+  "title": "在执行宿主装配提交和恢复共用的投递启动器",
+  "stage": "G6",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    10,
+    25,
+    20,
+    10,
+    5
+  ],
+  "deps": [
+    "B30",
+    "B23",
+    "C21",
+    "D29",
+    "X0222",
+    "X0226"
+  ],
+  "symbol": "assembleRunTurn",
+  "path": "packages/adapters/src/runs/assembly/run-assembly.ts",
+  "line": 26,
+  "evidence": "delivery",
+  "writes": [
+    "=packages/adapters/src/runs/assembly/run-assembly.ts",
+    "=packages/adapters/src/runs/assembly/run-runtime.ts"
+  ],
+  "test": "packages/adapters/src/runs/assembly/goal-delivery-runtime.postgres.test.ts",
+  "deliver": "在执行宿主将真实 T6 提交后和后台 delivery 分派接至同一受信启动器。使用 B23 与 X0220 同事务登记原渠道行，以 X0226 复验只读查证。",
+  "good": "T6 提交后立即处理新登记投递，恢复沿原键和冻结代接续，渠道执行器持有唯一发送职责。",
+  "bad": "提交失败无启动；旧代只结束旧作业，当前未决作业继续保留；撤权、历史无绑定或不支持查证时零重发。",
+  "contract": "真实 T6 提交后的投递意图或后台原键 → 同一启动器",
+  "input": {
+    "generation": "8",
+    "attempt": "1",
+    "triggers": [
+      "afterCommit",
+      "backup"
+    ]
+  },
+  "expected": "通过真实装配验证提交顺序、不可变渠道关联与后台作业保留。",
+  "method": "沿真实 finalizeRun 的 C21 钩子登记，提交后仅启动新登记项。复用同一实例接后台，保留其他作业处理器。用离线本地渠道验证，另一连接确认提交后可见性、旧代不动新键、未决只查原件。",
+  "mutation": "断开任一宿主入口或将未决作业当作完成，端到端对照必须失败。",
+  "limit": "不修改 B30 原范围，不引入任何真实外部发件、缺省越权开关、额外迁移或通用推送回退。B34 继续负责接收端验收。",
+  "existingTest": false
+}
