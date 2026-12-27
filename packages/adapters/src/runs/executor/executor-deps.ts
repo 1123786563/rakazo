@@ -33,6 +33,7 @@ import type { BrowserEgressRouteIssuer } from "../../computers/browser-egress-ru
 import type { UserDeviceGateway } from "../../computers/host/user-device-protocol.js";
 import type { ApprovedGoalTool, ClaimedToolAdapter } from "../../goals/tool-execution.js";
 import type { GoalGroupApproval } from "../../goals/tool-proposal.js";
+import type { GoalModelTrial } from "../../goals/model-trial-input.js";
 import type { McpEventClient } from "../../mcp/events/event-client.js";
 import type { RemoteTransportDependencies } from "../../mcp/remote-mcp.js";
 import type { MeetingCalendarService } from "../../meetings/calendar/calendar-service.js";
@@ -60,6 +61,8 @@ export interface ExecutorDeps {
     name: string;
     args: Readonly<Record<string, unknown>>;
   }) => Promise<GoalToolBinding | null>;
+  /** Explicit, isolated offline fixture for a single held goal attempt. */
+  goalModelTrial?: GoalModelTrial;
   meetingCalendar?: Pick<MeetingCalendarService, "sync" | "prepareCalendarCleanup">;
   /** The present moment the agent is told; evals move it to a follow-up's due time. */
   now?: () => Date;
