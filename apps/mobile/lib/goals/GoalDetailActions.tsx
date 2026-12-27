@@ -1,7 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
+import { useScopedSave } from "@rakazo/chat-ui/scoped-save";
 import type { GoalAnswer, GoalView, RpcOutput } from "@rakazo/contracts";
 import { newClientId } from "@rakazo/core";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
@@ -208,60 +209,57 @@ export function GoalDetailActions({
 
 function useGoalAction(space: string, refresh: () => void, scope: GoalView | string) {
   const { t } = useLingui();
-  const [busy, setBusy] = useState(false);
   const [identity] = useState(() => ({
     account: currentSessionAccountGeneration(),
     server: currentApiBase(),
     selection: currentSpaceSelectionGeneration(),
   }));
+  const key = useMemo(() => newClientId(), [scope, space]);
   const request = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    setBusy(false);
-    return () => {
+  useLayoutEffect(
+    () => () => {
       request.current?.abort();
       request.current = null;
-    };
-  }, [scope]);
-
-  async function act(
-    send: (options: {
-      requestContext: Awaited<ReturnType<typeof captureApiRequestContext>>;
-      signal: AbortSignal;
-      skipSpaceAuthRecovery: true;
-    }) => Promise<() => void>,
-    failure = t`Could not confirm the goal change`,
-  ) {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    const { signal } = controller;
-    const live = () =>
-      !signal.aborted &&
-      currentForeground() &&
-      currentSessionAccountGeneration() === identity.account &&
-      currentApiBase() === identity.server &&
-      selectedSpaceId() === space &&
-      currentSpaceSelectionGeneration() === identity.selection;
-    setBusy(true);
-    try {
+    },
+    [key],
+  );
+  const live = (signal: AbortSignal) =>
+    !signal.aborted &&
+    currentForeground() &&
+    currentSessionAccountGeneration() === identity.account &&
+    currentApiBase() === identity.server &&
+    selectedSpaceId() === space &&
+    currentSpaceSelectionGeneration() === identity.selection;
+  type Send = (options: {
+    requestContext: Awaited<ReturnType<typeof captureApiRequestContext>>;
+    signal: AbortSignal;
+    skipSpaceAuthRecovery: true;
+  }) => Promise<() => void>;
+  const action = useScopedSave({
+    scopeNow: () => ({ key }),
+    sensitive: true,
+    async save({ send }: { send: Send; failure: string }) {
+      const controller = new AbortController();
+      request.current = controller;
+      const { signal } = controller;
       const requestContext = await captureApiRequestContext(space);
-      if (!live()) return;
+      if (!live(signal)) return;
       const accept = await send({ requestContext, signal, skipSpaceAuthRecovery: true });
-      if (live()) accept();
-    } catch {
-      if (live()) {
-        Alert.alert(failure);
-        refresh();
-      }
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setBusy(false);
-      }
-    }
+      if (live(signal)) accept();
+    },
+    onFailed(_error, { failure }) {
+      const signal = request.current?.signal;
+      if (!signal || !live(signal)) return;
+      Alert.alert(failure);
+      refresh();
+    },
+  });
+
+  function act(send: Send, failure = t`Could not confirm the goal change`) {
+    action.run({ send, failure });
   }
 
-  return { busy, identity, act };
+  return { busy: action.pending, identity, act };
 }
 
 function DeliveryCheck({

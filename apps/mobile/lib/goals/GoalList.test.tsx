@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { GoalView, GoalWait } from "@rakazo/contracts";
+import { deferred } from "@rakazo/core/test-async";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
@@ -739,21 +740,17 @@ it("previews the exact attachment as plain text without marking it read and drop
 });
 
 it("discards a preview arriving after an account change", async () => {
-  let finish!: (reply: { content: string }) => void;
+  const pendingReply = deferred<{ content: string }>();
   activity.rpc
     .mockReset()
     .mockResolvedValueOnce(resultGoal)
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
+    .mockReturnValueOnce(pendingReply.promise);
   await act(async () =>
     root.render(<AuthorizedGoalSheet goalId={resultGoal.id} spaceId="s1" close={vi.fn()} />),
   );
   await act(async () => press(rows().indexOf("Preview attachment")));
   act(() => session.switchTo(8));
-  await act(async () => finish({ content: "Private report" }));
+  await act(async () => pendingReply.resolve({ content: "Private report" }));
   expect(document.body.textContent).not.toContain("Private report");
 });
 
@@ -826,16 +823,12 @@ it("checks two recipients independently and ignores a late response after an acc
       { ...uncertain, actionId: "private-b", recipientNumber: 4 },
     ],
   };
-  let finish!: (reply: { delivery: string }) => void;
+  const pendingReply = deferred<{ delivery: string }>();
   activity.alert.mockClear();
   activity.rpc
     .mockReset()
     .mockResolvedValueOnce(pending)
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    )
+    .mockReturnValueOnce(pendingReply.promise)
     .mockResolvedValueOnce({
       actionId: "private-b",
       resolution: "query",
@@ -864,7 +857,7 @@ it("checks two recipients independently and ignores a late response after an acc
   expect(rows()).toContain(first);
   expect(document.body.querySelectorAll("button")[rows().indexOf(first)]?.disabled).toBe(true);
   act(() => session.switchTo(8));
-  await act(async () => finish({ delivery: "confirmed" }));
+  await act(async () => pendingReply.resolve({ delivery: "confirmed" }));
   expect(activity.alert).toHaveBeenCalledTimes(1);
   expect(activity.rpc).toHaveBeenCalledTimes(4);
 });

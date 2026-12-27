@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { useLatestGate } from "@rakazo/chat-ui/hooks";
 import type { RpcOutput } from "@rakazo/contracts";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert } from "react-native";
@@ -66,9 +67,9 @@ function PrivateDraft({
   const [at, setAt] = useState("09:00");
   const [sources, setSources] = useState<string[]>([]);
   const pending = useRef<CreateGoalPending | null>(null);
-  const edits = useRef(0);
+  const edits = useLatestGate();
   function edited() {
-    edits.current++;
+    edits.invalidate();
     setFailed(false);
   }
   const busy = useRef(false);
@@ -140,13 +141,10 @@ function PrivateDraft({
   const zone = deviceTimeZone() ?? "UTC";
   const valid = instruction.trim() && sources.length && /^([01]\d|2[0-3]):[0-5]\d$/.test(at);
   async function submit() {
-    const revision = edits.current;
-    const allowed = () =>
-      revision === edits.current &&
-      live() &&
-      !signal.aborted &&
-      Date.parse(permit.endsAt) > Date.now();
     if (busy.current || !valid) return;
+    const latest = edits.begin();
+    const allowed = () =>
+      latest() && live() && !signal.aborted && Date.parse(permit.endsAt) > Date.now();
     if (!allowed()) return setReload((n) => n + 1);
     busy.current = true;
     setSending(true);
@@ -167,7 +165,7 @@ function PrivateDraft({
               const deadline = new Date(endsAt).toLocaleString();
               Alert.alert(
                 t`Create private draft?`,
-                t`${instruction}\nRead only: ${names}\nOnly you · 0 ${currency}\nDaily at ${at} (${zone})\nAccess ends ${deadline}`,
+                t`${instruction}\nRead only: ${names}\nOnly you\n0 ${currency}\nDaily at ${at} (${zone})\nAccess ends ${deadline}`,
                 [
                   { text: t`Cancel`, style: "cancel", onPress: () => resolve(false) },
                   { text: t`Create draft`, onPress: () => resolve(true) },

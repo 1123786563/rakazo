@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
+import { Alert } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NativeCreateGoal } from "./NativeCreateGoal";
 
@@ -15,7 +16,6 @@ const env = vi.hoisted(() => ({
   rpc: vi.fn(),
   alert: vi.fn(),
 }));
-vi.mock("react-native", () => ({ Alert: { alert: env.alert } }));
 vi.mock("../api/api", () => ({
   rpc: env.rpc,
   selectedSpaceId: () => "space",
@@ -83,6 +83,7 @@ function click(name: string) {
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  vi.spyOn(Alert, "alert").mockImplementation(env.alert);
   env.version = "1";
   env.account = 1;
   env.foreground = true;
@@ -116,6 +117,7 @@ beforeEach(async () => {
   expect(env.alert).toHaveBeenCalledTimes(1);
 });
 afterEach(() => {
+  vi.mocked(Alert.alert).mockRestore();
   act(() => root.unmount());
   vi.unstubAllGlobals();
 });
