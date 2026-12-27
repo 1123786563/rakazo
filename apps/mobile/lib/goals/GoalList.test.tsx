@@ -632,3 +632,128 @@ it("marks only a tapped result as read and never offers an unsupported delivery 
   await act(async () => press(rows().indexOf("History")));
   expect(document.body.textContent).toContain("Paused");
 });
+
+vi.mock("../../components/native/native-action-button", async () => {
+  const { createElement } = await import("react");
+  return {
+    NativeActionButton: ({
+      label,
+      onPress,
+      busy,
+      disabled,
+    }: {
+      label: string;
+      onPress: () => void;
+      busy: boolean;
+      disabled?: boolean;
+    }) => createElement("button", { onClick: onPress, disabled: busy || disabled }, label),
+  };
+});
+
+const resultGoal = goal("52ddb468-9c0b-4f19-9d52-f3934577a61f", "Summary", "review", {
+  revision: "13",
+  waiting: [uncertain],
+  delivery: "uncertain",
+  allowedCommands: ["review"],
+  latestResult: { version: "4", title: "My report", artifactRef: "a" },
+});
+
+it("previews the exact attachment as plain text without marking it read and drops it when hidden", async () => {
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(resultGoal)
+    .mockResolvedValueOnce({ content: "<b>Private</b>" });
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={resultGoal.id} spaceId="s1" close={vi.fn()} />),
+  );
+  await act(async () => press(rows().indexOf("Preview attachment")));
+  expect(activity.rpc).toHaveBeenLastCalledWith(
+    "goals/preview",
+    { goalId: resultGoal.id, artifactRef: "a", resultVersion: "4" },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(document.body.textContent).toContain("<b>Private</b>");
+  press(rows().indexOf("Hide preview"));
+  expect(document.body.textContent).not.toContain("Private");
+  expect(activity.rpc).toHaveBeenCalledTimes(2);
+});
+
+it("discards a preview arriving after an account change", async () => {
+  let finish!: (reply: { content: string }) => void;
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(resultGoal)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={resultGoal.id} spaceId="s1" close={vi.fn()} />),
+  );
+  await act(async () => press(rows().indexOf("Preview attachment")));
+  act(() => session.switchTo(8));
+  await act(async () => finish({ content: "Private report" }));
+  expect(document.body.textContent).not.toContain("Private report");
+});
+
+it("checks the projected action once and refreshes delivery without resending", async () => {
+  activity.alert.mockClear();
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(resultGoal)
+    .mockResolvedValueOnce({
+      actionId: "action-2",
+      resolution: "query",
+      revision: "14",
+      delivery: "confirmed",
+    })
+    .mockResolvedValueOnce({ ...resultGoal, revision: "14", delivery: "confirmed", waiting: [] });
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={resultGoal.id} spaceId="s1" close={vi.fn()} />),
+  );
+  const check = rows().indexOf("Check delivery");
+  await act(async () => {
+    press(check);
+    press(check);
+  });
+  expect(activity.rpc.mock.calls.map(([op]) => op)).toEqual([
+    "goals/get",
+    "goals/review",
+    "goals/get",
+  ]);
+  expect(activity.rpc).toHaveBeenNthCalledWith(
+    2,
+    "goals/review",
+    {
+      goalId: resultGoal.id,
+      commandId: expect.any(String),
+      expectedRevision: "13",
+      actionId: "action-2",
+      resolution: "query",
+    },
+    expect.objectContaining({ skipSpaceAuthRecovery: true }),
+  );
+  expect(activity.alert).toHaveBeenCalledWith("Delivery confirmed");
+  expect(rows()).not.toContain("Check delivery");
+});
+
+it("refreshes after the attachment grant is refused and never opens a replacement automatically", async () => {
+  activity.alert.mockClear();
+  activity.rpc
+    .mockReset()
+    .mockResolvedValueOnce(resultGoal)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...resultGoal, latestResult: null });
+  await act(async () =>
+    root.render(<AuthorizedGoalSheet goalId={resultGoal.id} spaceId="s1" close={vi.fn()} />),
+  );
+  await act(async () => press(rows().indexOf("Preview attachment")));
+  expect(activity.alert).toHaveBeenCalledWith("Attachment unavailable");
+  expect(activity.rpc.mock.calls.map(([op]) => op)).toEqual([
+    "goals/get",
+    "goals/preview",
+    "goals/get",
+  ]);
+  expect(rows()).not.toContain("Preview attachment");
+});

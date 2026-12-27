@@ -7,16 +7,21 @@ import {
   commitGoalAnswerRunInput,
   contentEncryptionOf,
   createGoalDb,
+  IsolationError,
   publishGoalChangeIn,
+  runAsSystem,
   runAsTenant,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   withTransactionRetry,
 } from "@rakazo/db";
+import { prepareDeliveryDestinationKeys } from "@rakazo/db/goal-delivery-attempt-binding";
+import { checkGoalDeliveryIn } from "@rakazo/db/goal-queries";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import { bestEffort } from "@rakazo/logging";
 import * as z from "zod";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
+import { previewGoalResult } from "../goals/preview.js";
 import { createGoalReads, goalReadPorts } from "../goals/read.js";
 import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import type { RouterContext } from "./context.js";
@@ -52,6 +57,8 @@ function goalView(
     if (writable && approval) allowedCommands.push("answer");
     allowedCommands.push("stop");
   }
+  if (row.delivery === "uncertain" && row.waiting?.some((w) => w.kind === "uncertain"))
+    allowedCommands.push("review");
   return {
     id: row.id,
     revision: String(row.revision),
@@ -59,7 +66,9 @@ function goalView(
     title: row.displayTitle ?? "Read-only goal",
     lastProgress: null,
     upcoming: row.upcoming ?? null,
-    waiting: approval ? [approval] : (row.waiting ?? []),
+    waiting: approval
+      ? [approval, ...(row.waiting ?? []).filter((w) => w.kind !== "approval")]
+      : (row.waiting ?? []),
     latestResult: row.latestResult ?? null,
     delivery: row.delivery ?? null,
     budget: row.budget ?? { unit: "micros", cap: "0", held: "0", spent: "0", unknownCalls: 0 },
@@ -232,6 +241,33 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         if (input.op !== "stop") requireTrial(actor.spaceId);
         const receipt = await controls.command(actor, input);
         return { ...receipt, phase: phaseOf(receipt.phase) };
+      }),
+      preview: authed.goals.preview.handler(({ context: { actor }, input }) =>
+        previewGoalResult(deps, { spaceId: actor.spaceId, userId: actor.userId }, input),
+      ),
+      review: authed.goals.review.handler(async ({ context: { actor }, input }) => {
+        const session = { spaceId: actor.spaceId, userId: actor.userId };
+        const keys = await runAsSystem("prepare receipt destination verification", () =>
+          prepareDeliveryDestinationKeys(deps.prisma, session.spaceId),
+        );
+        try {
+          const delivery = await runAsTenant(session, () =>
+            deps.prisma.$transaction(
+              (tx) => checkGoalDeliveryIn(tx, session, input, keys),
+              THREAD_LOCK_TRANSACTION_OPTIONS,
+            ),
+          );
+          return {
+            actionId: input.actionId,
+            resolution: input.resolution,
+            revision: input.expectedRevision,
+            delivery,
+          };
+        } catch (error) {
+          if (error instanceof IsolationError)
+            throw new ClientError("NOT_FOUND", "Goal not found.");
+          throw error;
+        }
       }),
       markRead: authed.goals.markRead.handler(async ({ context: { actor }, input }) => {
         const { userId, spaceId } = actor;

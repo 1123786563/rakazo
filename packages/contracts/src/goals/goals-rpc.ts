@@ -158,6 +158,10 @@ export const goalWire = {
     input: getInput,
     output: z.union([goalView, z.strictObject({ unchanged: z.literal(true) })]),
   },
+  preview: {
+    input: z.strictObject({ goalId: header.goalId, artifactRef: Id, resultVersion: revision }),
+    output: z.strictObject({ content: z.string().max(262144) }).nullable(),
+  },
   list: {
     input: listInput,
     output: z.strictObject({
@@ -226,9 +230,10 @@ export const goalDraftRpc = {
     .output(goalView),
 };
 
-/** The three reads. None of them takes a command id, so a server never allocates one for them. */
+/** The reads. None of them takes a command id, so a server never allocates one for them. */
 export const goalReadRpc = {
   get: oc.input(goalWire.get.input).output(goalWire.get.output),
+  preview: oc.input(goalWire.preview.input).output(goalWire.preview.output),
   list: oc.input(goalWire.list.input).output(goalWire.list.output),
   history: oc.input(goalWire.history.input).output(goalWire.history.output),
 };
@@ -239,12 +244,27 @@ export const goalWriteRpc = {
   command: oc.input(goalWire.command.input).output(goalWire.command.output),
   revise: oc.input(goalWire.revise.input).output(goalWire.revise.output),
   answer: oc.input(goalWire.answer.input).output(goalWire.answer.output),
-  review: oc.input(goalWire.review.input).output(goalWire.review.output),
+  review: oc
+    .input(
+      z.strictObject({
+        ...header,
+        expectedRevision: revision,
+        actionId: Id,
+        resolution: z.literal("query"),
+      }),
+    )
+    .output(
+      goalWire.review.output.extend({
+        resolution: z.literal("query"),
+        delivery: goalView.shape.delivery,
+      }),
+    ),
   markRead: oc.input(goalWire.markRead.input).output(goalWire.markRead.output),
 };
 
 const goalOperation = z.enum([
   "get",
+  "preview",
   "list",
   "history",
   "create",
@@ -271,7 +291,7 @@ export function goalsRpcFragment(wired: readonly GoalOperation[]): {
   return { goals };
 }
 
-const READ_OPERATIONS: readonly GoalOperation[] = ["get", "list", "history"];
+const READ_OPERATIONS: readonly GoalOperation[] = ["get", "preview", "list", "history"];
 
 /** Reads never change anything; writes do, so only they carry a command id. */
 export function goalOperationKind(op: unknown): "read" | "write" {
@@ -279,6 +299,7 @@ export function goalOperationKind(op: unknown): "read" | "write" {
 }
 
 export type RoutedGoalCall =
+  | { kind: "read"; op: "preview"; input: z.output<typeof goalWire.preview.input> }
   | { kind: "read"; op: "get"; input: z.output<typeof getInput> }
   | { kind: "read"; op: "list"; input: z.output<typeof listInput> }
   | { kind: "read"; op: "history"; input: z.output<typeof historyInput> }
@@ -298,6 +319,8 @@ export type RoutedGoalWrite = Extract<RoutedGoalCall, { kind: "write" }>;
 /** A write keeps the command id its caller chose; none is ever minted here. */
 export function routeGoalCall(op: unknown, input: unknown): RoutedGoalCall {
   switch (goalOperation.parse(op)) {
+    case "preview":
+      return { kind: "read", op: "preview", input: goalWire.preview.input.parse(input) };
     case "get":
       return { kind: "read", op: "get", input: getInput.parse(input) };
     case "list":

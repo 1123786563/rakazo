@@ -10,8 +10,10 @@ import { createDb } from "../database/client.js";
 import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import { provisionMessagingIdentity } from "../messaging/messaging.js";
+import { checkGoalDeliveryIn } from "./check-delivery.js";
 import { recordDeliveryReceiptIn } from "./delivery-receipt.js";
 import { stageDeliveryIn } from "./outbox.js";
+import { readGoal } from "./read.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
@@ -334,6 +336,41 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
       recordDeliveryReceiptIn(tx, fixture.channel.id, proof, fixture.keys),
     );
   }
+
+  it("checks only the owner's current external attempt and never sends or invents a receipt", async () => {
+    const f = await setup();
+    await asSystem(db.prisma).goalOutbox.update({
+      where: outboxWhere(f),
+      data: { state: "uncertain", leaseUntil: null },
+    });
+    const { goalId, actionId } = f.claim;
+    const input = { goalId, actionId, expectedRevision: "4" };
+    const check = (command = input) =>
+      runAsTenant(f.session, () =>
+        db.prisma.$transaction((tx) => checkGoalDeliveryIn(tx, f.session, command, f.keys)),
+      );
+    const snapshot = () =>
+      runAsTenant(f.session, () => db.prisma.$transaction((tx) => readGoal(tx, f.session, goalId)));
+    expect(await snapshot()).toMatchObject({
+      snapshot: { delivery: "uncertain", waiting: [{ kind: "uncertain", actionId }] },
+    });
+    expect(await check()).toBe("uncertain");
+    await expect(check({ ...input, actionId: "earlier" })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    await expect(check({ ...input, expectedRevision: "3" })).rejects.toMatchObject({
+      kind: "CONFLICT",
+    });
+    await persistChannelEvidence(f);
+    expect(await check()).toBe("confirmed");
+    expect(await check()).toBe("confirmed");
+    expect(await snapshot()).toMatchObject({ snapshot: { delivery: "confirmed" } });
+    expect(await read(f)).toMatchObject({
+      attempt: 1n,
+      state: "confirmed",
+      receiptRef: f.channel.id,
+    });
+  });
 
   it("commits acceptance and confirmation on the bound row and keeps receipts monotonic", async () => {
     const fixture = await setup();
