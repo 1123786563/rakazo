@@ -479,6 +479,26 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(response.status).toBe(404);
   });
 
+  it("refuses receipt verification outside the permitted trial", async () => {
+    const cookie = await signup(app, `goal-review-${stamp}@rakazo.test`, "Planner");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const response = await raw(
+      app,
+      cookie,
+      "goals/review",
+      {
+        goalId: randomUUID(),
+        commandId: randomUUID(),
+        actionId: randomUUID(),
+        expectedRevision: "1",
+        resolution: "verify",
+        evidenceRef: randomUUID(),
+      },
+      actor.spaceId,
+    );
+    expect(response.status).toBe(403);
+  });
+
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
       ["goals/create"],
@@ -488,6 +508,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["goals/review"],
       ["goals/get"],
       ["goals/answer"],
+      ["goals/preview"],
+      ["goals/review"],
+      ["goals/draftPermit"],
+      ["goals/createPermittedDraft"],
       ["goals/list"],
       ["goals/history"],
       ["goals/command"],
