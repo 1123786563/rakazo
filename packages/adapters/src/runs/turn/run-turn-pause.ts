@@ -100,6 +100,7 @@ export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">
 }
 
 interface TrustedGoalDecision {
+  attachmentEvidence?: { inputRef: string; runId: string; attemptId: string; fence: number };
   actionId: string;
   producerCallId: string;
   kind: "post_to_group";
@@ -131,6 +132,7 @@ export async function pauseGoalForDecision(
   const { request, preview, previewDigest } = buildApprovalPreview(decision.request);
   const { actionId, producerCallId, kind, grantEpoch, connectionVersion } = decision;
   const { inputs, connectionBindings } = decision.request;
+  const evidence = decision.attachmentEvidence && { ...decision.attachmentEvidence };
   const inputCount = new Set(inputs).size;
   const bindingCount = new Set(connectionBindings.map(({ sourceId }) => sourceId)).size;
   if (
@@ -140,7 +142,13 @@ export async function pauseGoalForDecision(
     decision.request.attachment !== decision.request.artifact ||
     String(decision.request.quoteMicros) !== preview.amount.micros ||
     !decision.request.message.trim() ||
-    !inputs.includes(decision.request.attachment) ||
+    (evidence
+      ? evidence.inputRef !== `sha256:${decision.request.contentDigest}` ||
+        !inputs.includes(evidence.inputRef) ||
+        evidence.runId !== claim.runId ||
+        evidence.attemptId !== claim.attemptId ||
+        evidence.fence !== claim.leaseFence
+      : !inputs.includes(decision.request.attachment)) ||
     !connectionBindings.length ||
     inputCount !== inputs.length ||
     bindingCount !== connectionBindings.length
@@ -169,8 +177,16 @@ export async function pauseGoalForDecision(
             AND g."archivedAt" IS NULL AND t.id <> ${run.threadId}
           FOR SHARE OF g, m, t, b
         `;
-        const [artifact] = await tx.$queryRaw<Array<{ name: string; version: number }>>`
-          SELECT name, version FROM artifacts
+        const [artifact] = await tx.$queryRaw<
+          Array<{
+            name: string;
+            version: number;
+            runId: string | null;
+            botId: string | null;
+            userId: string;
+          }>
+        >`
+          SELECT name, version, "runId", "botId", "userId" FROM artifacts
           WHERE id = ${artifactId} AND "spaceId" = ${run.spaceId}
             AND COALESCE("rootArtifactId", id) = ${artifactFamilyId}
             AND version = ${artifactVersion} AND hash = ${contentDigest}
@@ -183,6 +199,10 @@ export async function pauseGoalForDecision(
           !group ||
           group.name !== preview.destination.label ||
           !artifact ||
+          (evidence &&
+            (artifact.runId !== claim.runId ||
+              artifact.botId !== run.botId ||
+              artifact.userId !== run.userId)) ||
           `${artifact.name}@${artifact.version}` !== decision.request.artifact
         )
           throw new WaitStaleError();
@@ -211,12 +231,29 @@ export async function pauseGoalForDecision(
           throw new WaitStaleError();
 
         const events = await tx.goalInbox.findMany({
-          where: { goalId: claim.goalId, batchId: claim.batchId, inputRef: { in: inputs } },
+          where: {
+            goalId: claim.goalId,
+            batchId: claim.batchId,
+            state: "attached",
+            inputRef: { in: inputs },
+          },
           orderBy: { seq: "asc" },
-          select: { inputRef: true, seq: true, sourceId: true, epoch: true, sourceVersion: true },
+          select: {
+            payloadHash: true,
+            inputRef: true,
+            seq: true,
+            sourceId: true,
+            epoch: true,
+            sourceVersion: true,
+          },
         });
         if (
           events.length !== inputs.length ||
+          (evidence &&
+            !events.some(
+              ({ inputRef, payloadHash }) =>
+                inputRef === evidence.inputRef && payloadHash === decision.request.contentDigest,
+            )) ||
           events.some(
             ({ inputRef, sourceId, epoch }, index) =>
               inputRef !== inputs[index] || !bindings.has(sourceId) || epoch !== connectionVersion,
