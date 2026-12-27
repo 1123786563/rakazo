@@ -6,6 +6,7 @@ import {
   globSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -284,6 +285,7 @@ if (runner === "tsx") {
   assert.deepEqual([command, entry, arg], ["exec", ${JSON.stringify(resolve(import.meta.dirname, "../../packages/testkit/src/cli/harness.ts"))}, "--integration"]);
   assert.equal(process.env.CI_POSTGRES_URL, process.env.RAKAZO_BOARD_POSTGRES_URL);
   assert.match(spec, /^--spec=/);
+  writeFileSync("pg-launch.json", JSON.stringify(["pnpm", ...process.argv.slice(2)]));
   report = process.env.RAKAZO_BOARD_VITEST_REPORT;
   name = resolve(spec.slice("--spec=".length));
 } else {
@@ -325,6 +327,24 @@ test("the shared board verifies a legacy PostgreSQL checkout and its offline com
   const run = verify(card, cwd, "A");
   assert.equal(run.execution.head, head);
   validateRun(card, run, head);
+  const { launch } = run.execution;
+  const board = resolve(dir, "../../../..");
+  assert.equal(launch.boardHead, git(board, "rev-parse", "HEAD"));
+  assert.equal(
+    launch.harnessHash,
+    hash(readFileSync(join(board, "packages/testkit/src/cli/harness.ts"))),
+  );
+  assert.deepEqual(
+    launch.argv.map((arg) => arg.replace("$BOARD_ROOT", board)),
+    JSON.parse(readFileSync(join(cwd, "pg-launch.json"), "utf8")),
+  );
+  assert.equal(run.command, card.command);
+  assert(run.companions.every((entry) => !entry.execution.launch));
+  const stale = { ...launch, argv: run.command.split(" ") };
+  assert.throws(
+    () => validateRun(card, { ...run, execution: { ...run.execution, launch: stale } }, head),
+    /启动参数/,
+  );
   writeFileSync(join(cwd, "console-only"), "");
   assert.throws(() => verify(card, cwd, "A"), /缺少 Vitest JSON 报告/);
 });
