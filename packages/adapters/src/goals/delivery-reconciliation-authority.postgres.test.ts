@@ -1,9 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@rakazo/db";
-import { asSystem, createDb, IsolationError, matchesDeliveryResult, runAsTenant } from "@rakazo/db";
-import { bindDeliveryAttemptIn } from "@rakazo/db/goal-delivery-attempt-binding";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  asSystem,
+  createDb,
+  IsolationError,
+  matchesDeliveryResult,
+  runAsSystem,
+  runAsTenant,
+} from "@rakazo/db";
+import {
+  bindDeliveryAttemptIn,
+  prepareDeliveryDestinationKeys,
+} from "@rakazo/db/goal-delivery-attempt-binding";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { stageOwnerDelivery } from "./delivery.fixture.js";
+import { createStartDelivery } from "./send.js";
 import { authorizeDeliveryLookupIn } from "./send-claim.js";
 
 const url = process.env.DATABASE_URL;
@@ -36,6 +48,9 @@ describePostgres("goal delivery reconciliation authority (PostgreSQL)", () => {
     });
     return {
       claim: {
+        keys: await runAsSystem("prepare delivery verification", () =>
+          prepareDeliveryDestinationKeys(db.prisma, session.spaceId, "write"),
+        ),
         goalId,
         workId: row.workId,
         deliveryKey: row.deliveryKey,
@@ -86,8 +101,13 @@ describePostgres("goal delivery reconciliation authority (PostgreSQL)", () => {
   }
 
   function bind(tx: Prisma.TransactionClient, fixture: Fixture) {
-    return bindDeliveryAttemptIn(tx, fixture.claim, fixture.channel, fixture.destination, () =>
-      enqueue(tx, fixture),
+    return bindDeliveryAttemptIn(
+      tx,
+      fixture.claim,
+      fixture.channel,
+      fixture.destination,
+      () => enqueue(tx, fixture),
+      fixture.claim.keys,
     );
   }
 
@@ -129,6 +149,39 @@ describePostgres("goal delivery reconciliation authority (PostgreSQL)", () => {
       ),
     ).rejects.toBeInstanceOf(IsolationError);
   });
+
+  it.each([null, "rkz1:unreadable"])(
+    "keeps an unverified destination private when the original proof is %s",
+    async (proof) => {
+      const fixture = await setup();
+      const { claim, session } = fixture;
+      await asSystem(db.prisma).$transaction(async (tx) => {
+        const id = await enqueue(tx, fixture);
+        await tx.messagingOutbound.update({ where: { id }, data: { status: "sent" } });
+        await tx.$executeRaw`
+          INSERT INTO goal_delivery_attempt_bindings
+            ("channelRowId", "goalId", "deliveryKey", "recipientKey", channel,
+             generation, "grantEpoch", attempt, "actionId", "actionAttempt", "effectId", "destinationProof")
+          VALUES (${id}, ${claim.goalId}, ${claim.deliveryKey}, ${claim.recipientKey}, ${claim.channel},
+                  ${claim.generation}, ${claim.grantEpoch}, ${claim.attempt}, ${claim.actionId},
+                  ${claim.actionAttempt}, ${claim.effectId}, ${proof})
+        `;
+      });
+      const key = await uncertain(fixture, false);
+      const jobs = new GraphileJobPublisher(db.pool);
+      const lookup = vi.fn(async () => undefined);
+      try {
+        const recover = createStartDelivery(db.prisma, jobs, session.spaceId, undefined, lookup);
+        await expect(recover(key.workId, String(key.generation))).rejects.toMatchObject({
+          held: true,
+        });
+        expect(lookup).not.toHaveBeenCalled();
+        expect(await read(key)).toEqual({ kind: "pending" });
+      } finally {
+        await jobs.close();
+      }
+    },
+  );
 
   it("keeps the original uncertainty when writeback rolls back", async () => {
     const key = await uncertain(await setup());

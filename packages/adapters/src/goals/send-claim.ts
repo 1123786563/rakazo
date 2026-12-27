@@ -278,7 +278,11 @@ async function updateDelivery(
 type ReconciliationKey = Pick<
   Sending,
   "workId" | "generation" | "attempt" | "actionAttempt" | "connectionVersion"
-> & { channelRowId: string; restored?: boolean };
+> & {
+  channelRowId: string;
+  restored?: boolean;
+  keys: Awaited<ReturnType<typeof prepareDeliveryDestinationKeys>>;
+};
 
 const PENDING = { kind: "pending" } as const;
 const STALE = { kind: "stale" } as const;
@@ -300,7 +304,8 @@ export async function authorizeDeliveryLookupIn(
   const current = await lockDelivery(tx, key.workId);
   if (!current) return PENDING;
   const { goal, delivery, action, effect } = current;
-  if (goal.spaceId !== ownerSpace.spaceId || !current.readable) return PENDING;
+  if (goal.spaceId !== ownerSpace.spaceId || key.keys.spaceId !== goal.spaceId || !current.readable)
+    return PENDING;
   if (key.generation < goal.generation || key.generation < delivery.generation) return STALE;
   if (
     delivery.state !== "uncertain" ||
@@ -347,7 +352,8 @@ export async function authorizeDeliveryLookupIn(
     frozen.provider !== destination.provider ||
     frozen.installationId !== destination.installationId ||
     request.audience !== "owner" ||
-    !matchesDeliveryResult(request, delivery)
+    !matchesDeliveryResult(request, delivery) ||
+    !(await matchesDeliveryDestinationIn(tx, key.keys, binding, destination))
   )
     return PENDING;
 

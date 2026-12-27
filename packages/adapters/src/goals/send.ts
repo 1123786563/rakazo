@@ -94,6 +94,7 @@ async function reconcileIn(
     actionAttempt: delivery.action.attempt,
     connectionVersion: delivery.action.connectionVersion,
     channelRowId: row.id,
+    keys,
     restored: !!restoreJobs,
   });
   if (authority.kind !== "authorized") return false;
