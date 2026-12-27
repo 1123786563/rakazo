@@ -43,6 +43,7 @@ import { reconcileComputerUpdates } from "../../computers/computer-update.js";
 import type { ApprovedGroupGrant } from "../../goals/approved-group-grant.js";
 import { approvedGroupGrantFromEnv } from "../../goals/approved-group-grant.js";
 import { createApprovedGroupTool } from "../../goals/approved-group-tool.js";
+import type { GoalDeliveryReceiptLookup } from "../../goals/send.js";
 import { createStartDelivery, startGoalDeliveriesAfterFinalize } from "../../goals/send.js";
 import type { FollowUpWake } from "../../goals/timer.js";
 import { createGoalToolResolver } from "../../goals/tool-service.js";
@@ -334,6 +335,27 @@ type SetByRunRuntime =
   | "messaging"
   | "messagingDelivery";
 
+/** Both the committed run and its durable backup start the same delivery. */
+export function assembleGoalDelivery(
+  { prisma, jobs, events }: Pick<ExecutorDeps, "prisma" | "jobs" | "events">,
+  spaceId: string | undefined,
+  messaging: MessagingDelivery | undefined,
+  lookupReceipt?: GoalDeliveryReceiptLookup,
+) {
+  if (!spaceId) return { events };
+  const startDelivery = createStartDelivery(prisma, jobs, spaceId, messaging, lookupReceipt);
+  return {
+    startDelivery,
+    events: {
+      ...events,
+      finalizeRun: startGoalDeliveriesAfterFinalize(
+        (input) => events.finalizeRun(input),
+        startDelivery,
+      ),
+    },
+  };
+}
+
 /** The run executor and the background job handlers that drive it. */
 export function createRunRuntime(
   env: RunRuntimeEnv,
@@ -348,6 +370,10 @@ export function createRunRuntime(
     goalRecoveryOptions?: GoalRecoveryOptions;
     /** Server-owned configuration for one read-only trial Space. */
     goalTrial?: GoalRunTrial;
+    /** Server-owned opt-in to deliver independently approved intent for this trial Space. */
+    goalTrialDeliverySpaceId?: string;
+    /** Trusted read-only lookup for the enabled delivery channel. */
+    goalDeliveryReceiptLookup?: GoalDeliveryReceiptLookup;
     messaging?: MessagingSurface;
     /** Whether a connected workspace still has its bot installed. */
     isMessagingInstallationActive?: (installationId: string) => Promise<boolean>;
@@ -365,6 +391,8 @@ export function createRunRuntime(
     goalRecoveryEnabled,
     goalRecoveryOptions,
     goalTrial: configuredGoalTrial,
+    goalTrialDeliverySpaceId,
+    goalDeliveryReceiptLookup,
     ...executorDeps
   } = deps;
   const { meetingCalendar } = deps;
@@ -376,7 +404,17 @@ export function createRunRuntime(
       ? env.approvedGroupGrant
       : undefined;
   const approvedGroup = grant ? { grant, tools: createApprovedGroupTool(grant, deps) } : undefined;
-  const goalDeliverySpaceId = legacyRecovery ? goalRecoveryOptions?.spaceId : undefined;
+  const goalTrial = enabledGoalTrial(configuredGoalTrial);
+  const trialDelivery =
+    messaging &&
+    goalTrial &&
+    goalTrial.producersEnabled !== false &&
+    goalTrial.spaceId === goalTrialDeliverySpaceId;
+  const goalDeliverySpaceId = trialDelivery
+    ? goalTrialDeliverySpaceId
+    : legacyRecovery
+      ? goalRecoveryOptions?.spaceId
+      : undefined;
   const messagingDelivery = messaging
     ? new MessagingDelivery({
         goalDeliverySpaceId,
@@ -411,22 +449,31 @@ export function createRunRuntime(
         }),
       })
     : undefined;
-  const goalTrial = enabledGoalTrial(configuredGoalTrial);
-  const startDelivery = goalDeliverySpaceId
-    ? createStartDelivery(deps.prisma, deps.jobs, goalDeliverySpaceId, messagingDelivery)
-    : undefined;
-  const runDeps: GoalTrialDeps = {
+  const { events, startDelivery } = assembleGoalDelivery(
+    deps,
+    goalDeliverySpaceId,
+    messagingDelivery,
+    goalDeliveryReceiptLookup,
+  );
+  // Closing producers keeps stale-key cleanup and optional receipt lookup.
+  // This handler has no channel queue and is never called by finalizeRun.
+  const recoverDelivery =
+    messaging &&
+    goalTrial?.producersEnabled === false &&
+    goalTrial.spaceId === goalTrialDeliverySpaceId
+      ? createStartDelivery(
+          deps.prisma,
+          deps.jobs,
+          goalTrial.spaceId,
+          undefined,
+          goalDeliveryReceiptLookup,
+        )
+      : startDelivery;
+  const runDeps: GoalTrialDeps & { approvedDeliverySpaceId?: string } = {
     ...executorDeps,
+    approvedDeliverySpaceId: trialDelivery ? goalTrialDeliverySpaceId : undefined,
+    events,
     approvedGroup,
-    ...(startDelivery && {
-      events: {
-        ...deps.events,
-        finalizeRun: startGoalDeliveriesAfterFinalize(
-          (input) => deps.events.finalizeRun(input),
-          startDelivery,
-        ),
-      },
-    }),
     // An explicit read-only trial, even a disabled one, cannot fall back to legacy capabilities.
     readOnlyGoal:
       legacyRecovery && goalRecoveryOptions?.spaceId === executorDeps.readOnlyGoal?.spaceId
@@ -599,7 +646,7 @@ export function createRunRuntime(
               recovery?.takeOver ??
               (goalTrial || recovery?.spaceId !== undefined ? takeOverGoalAttempt : undefined),
           },
-          startDelivery,
+          recoverDelivery,
         )
       : undefined;
   const jobHandlers = createBackgroundJobHandlers({
