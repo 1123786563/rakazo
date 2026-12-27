@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Bot, ThreadMessagePage } from "@rakazo/contracts";
+import { deferred } from "@rakazo/core/test-async";
 import type { PauseRunForInput } from "@rakazo/db";
 import { createDb, finalizeRun, pauseRunForInput } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -74,14 +75,6 @@ async function rpc<T>(app: App, cookie: string, proc: string, input: unknown): P
   expect(response.ok, `${proc}: ${JSON.stringify(payload.error)}`).toBe(true);
   expect(payload.error).toBeUndefined();
   return payload.json;
-}
-
-function barrier() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 async function fixture({ app, write, read }: Awaited<ReturnType<typeof boot>>) {
@@ -224,8 +217,8 @@ describe.skipIf(!hasDb)("answer crash: persisted run input", () => {
   it("commits the inserted card and hook write together with the pause", async () => {
     const f = await fixture(app);
     const before = await f.snapshot();
-    const entered = barrier();
-    const release = barrier();
+    const entered = deferred();
+    const release = deferred();
     const marker = "hook recorded the inserted card";
     let observed: { messageId: string; claim: typeof f.claim } | undefined;
     const paused = f.pause({

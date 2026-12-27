@@ -7,6 +7,7 @@ import type { GoalAnswerCommand, GoalAnswerDeps } from "@rakazo/adapters";
 import { submitGoalAnswer } from "@rakazo/adapters";
 import { ClientError } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import { deferred } from "@rakazo/core/test-async";
 import {
   asSystem,
   contentEncryptionOf,
@@ -49,11 +50,10 @@ describePostgres("submitGoalAnswer (PostgreSQL)", () => {
   let barrier: (() => void) | undefined;
 
   async function signals() {
-    const delivered = new Promise<void>((resolve) => {
-      barrier = resolve;
-    });
+    const delivered = deferred();
+    barrier = delivered.resolve;
     await reader.pool.query("SELECT pg_notify('rakazo_events', $1)", [marker]);
-    await delivered;
+    await delivered.promise;
     return received.splice(0);
   }
   const keys: string[] = [];

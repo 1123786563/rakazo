@@ -298,7 +298,10 @@ export async function stageOwnerDelivery(
       where: { goalId_batchId: { goalId, batchId: "b1" } },
       data: { state: "closed" },
     });
-    await tx.run.update({ where: { id: run.id }, data: { status: "completed" } });
+    await tx.run.update({
+      where: { id: run.id, status: "running" },
+      data: { status: "completed" },
+    });
     return staged;
   });
 

@@ -11,6 +11,7 @@ import {
   LocalArtifactStore,
 } from "@rakazo/adapters";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import { deferred } from "@rakazo/core/test-async";
 import type { PrismaClient } from "@rakazo/db";
 import { asSystem, createDb, createThreadEvents, goalChangesTopic } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
@@ -621,11 +622,10 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     };
     async function drainSignals() {
       // The marker follows any notifications committed before the RPC returned.
-      const delivered = new Promise<void>((resolve) => {
-        arrive = resolve;
-      });
+      const delivered = deferred();
+      arrive = delivered.resolve;
       await db.pool.query("select pg_notify('rakazo_events', $1)", [barrier]);
-      await delivered;
+      await delivered.promise;
     }
     listener.on("notification", notified);
     try {
