@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   asSystem,
   createDb,
+  createGoalDb,
   provisionMessagingIdentity,
   runAsSystem,
   runAsTenant,
@@ -142,12 +143,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
             { ...target, payloadHash, eventKey, epoch: BigInt(target.binding.epoch), seq },
             { quoteMicros: quote, currency, quoteVersion: "1" },
           );
-          return openBatchIn(tx, target.goalId, "1");
+          const { generation } = await tx.goal.findUniqueOrThrow({
+            where: { id: target.goalId },
+            select: { generation: true },
+          });
+          return openBatchIn(tx, target.goalId, String(generation));
         }),
       );
       if (batch.code !== "batch") throw new Error("Expected a quote batch");
       const db = asSystem(writer.prisma);
-      await db.goal.update({ where: { id: target.goalId }, data: { phase: "running" } });
+      const { grantEpoch } = await db.goal.update({
+        where: { id: target.goalId },
+        data: { phase: "running" },
+        select: { grantEpoch: true },
+      });
       const fence = 1;
       await db.run.update({
         where: { id: batch.runId },
@@ -172,7 +181,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
         runId: batch.runId,
         seq,
         generation: batch.generation,
-        grantEpoch: 1n,
+        grantEpoch,
         attemptId: attempt.id,
         workerId,
         fence,
@@ -284,6 +293,36 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       await finish(first);
       expect(await prove(await open(target, "150", 2n))).toEqual({ kind: "wait" });
     });
+
+    it.each(["closed", "aborted"] as const)(
+      "starts a new quote history after a %s generation without borrowing its evidence",
+      async (state) => {
+        const target = await fixture();
+        const { goalId, userId, spaceId } = target;
+        const old = await open(target, "150", 1n);
+        if (state === "closed") await finish(old, "150");
+        const db = asSystem(writer.prisma);
+        const { goals } = createGoalDb(writer.prisma);
+        for (const op of ["pause", "resume"] as const) {
+          const { revision } = await db.goal.findUniqueOrThrow({ where: { id: goalId } });
+          await goals.command(
+            { userId, spaceId },
+            { goalId, commandId: randomUUID(), op, expectedRevision: revision },
+          );
+        }
+        const next = await open(target, "150", 2n);
+        expect(next.generation).toBe(old.generation + 2n);
+        expect(await prove(next)).toEqual({ kind: "first" });
+        const where = { goalId_seq: { goalId, seq: 1n } };
+        await db.goalInbox.update({
+          where,
+          data: { state: state === "closed" ? "held" : "applied" },
+        });
+        expect(await prove(next)).toEqual({ kind: "wait" });
+        await db.goalInbox.delete({ where });
+        expect(await prove(next)).toEqual({ kind: "wait" });
+      },
+    );
 
     it("waits for proof when the same source starts a new epoch", async () => {
       const target = await fixture();

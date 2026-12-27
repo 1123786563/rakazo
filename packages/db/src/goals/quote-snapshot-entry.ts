@@ -455,6 +455,8 @@ export async function provePreviousQuoteIn(
   );
 
   if (history.length === 0 && current.seq <= BigInt(QUOTE_HISTORY_LIMIT + 1)) {
+    // Inbox sequence numbers span generations. A retired batch can account for a
+    // sequence number, but cannot supply a quote or a draft to the new grant.
     const prefix = await runAsSystemInTransaction(
       tx,
       "prove a quote source has no predecessor",
@@ -462,10 +464,16 @@ export async function provePreviousQuoteIn(
         tx.$queryRaw<{ seq: bigint }[]>`
         SELECT i.seq FROM goal_inbox i
         JOIN goal_batches b ON b."goalId" = i."goalId" AND b."batchId" = i."batchId"
-          AND b.generation = i.generation AND b.state = 'closed'
+          AND b.generation = i.generation
         WHERE i."goalId" = ${claim.goalId} AND i.seq BETWEEN 1 AND ${current.seq - 1n}
-          AND i."sourceId" <> ${current.sourceId} AND i.generation = ${claim.generation}
-          AND i.state = 'applied'
+          AND (
+            (i.generation = ${claim.generation} AND i."sourceId" <> ${current.sourceId}
+              AND i.state = 'applied' AND b.state = 'closed')
+            OR (i.generation < ${claim.generation} AND (
+              (i.state = 'held' AND b.state = 'aborted')
+              OR (i.state = 'applied' AND b.state = 'closed')
+            ))
+          )
         ORDER BY i.seq
         FOR SHARE OF i,b
       `,
