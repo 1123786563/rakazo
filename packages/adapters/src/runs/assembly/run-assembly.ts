@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import type { Api, Model, Models } from "@earendil-works/pi-ai";
 import { ClientError, withAbort } from "@rakazo/core";
-import type { ClosedBatch } from "@rakazo/db";
+import type { ClosedBatch, GoalBudgetRequest, PrismaClient } from "@rakazo/db";
 import {
   CheckpointLeaseLostError,
+  createGoalBudgetService,
   IsolationError,
   lockGoalForWork,
   Prisma,
@@ -24,6 +27,13 @@ import {
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { createGoalBackups } from "../../goals/backup.js";
 import { createHandoff } from "../../goals/handoff.js";
+import type { GoalModelCallBudget } from "../../goals/model-budget.js";
+import {
+  beforeModelCall,
+  ModelBudgetWaitError,
+  reservationBindingOf,
+  sendPermittedModelCall,
+} from "../../goals/model-budget.js";
 import { validateReadOnlyOutcome } from "../../goals/read-only-outcome.js";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
@@ -47,6 +57,7 @@ import {
   requeueComputerRun,
   requeueInterruptedRun,
 } from "../lifecycle/run-lifecycle.js";
+import { runGoalModelTurn } from "../turn/run-model-turn.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
 import type { AssemblyTiming } from "./assembly-timing.js";
@@ -687,4 +698,161 @@ async function turnMayStillStart(
     return false;
   }
   return true;
+}
+
+interface GoalTurnCandidate {
+  kind: "candidate";
+  summary: string;
+  step: { stepKey: string; digest: string };
+  producerCallId: string;
+}
+
+export type AuthorizedGoalTurn =
+  | { kind: "unchanged" | "unauthorized" }
+  | {
+      kind: "interpret";
+      source: string;
+      stepKey: string;
+      input: string;
+      systemPrompt: string;
+      model: Model<Api>;
+      models: Models;
+      signal: AbortSignal;
+      services: { executorDeps: { prisma: PrismaClient } };
+      budget: GoalBudgetRequest;
+      payers: GoalModelCallBudget["payers"];
+      changedEvents: number;
+      idleHours: number;
+      limits: { maxOutputTokens: number; timeoutMs: number };
+      // Recheck generation and lease when committing the candidate and its receipt.
+      commitCandidate(candidate: GoalTurnCandidate): Promise<void>;
+    };
+
+type GoalTurnWait =
+  | {
+      kind: "wait";
+      reason:
+        | "unchanged"
+        | "unauthorized"
+        | "step_limit"
+        | "no_permit"
+        | "interrupted"
+        | "model_unavailable"
+        | "invalid_candidate";
+    }
+  | {
+      kind: "wait";
+      reason: "budget_wait";
+      budgetReason: ModelBudgetWaitError["reason"];
+      attemptKey?: string;
+    };
+
+export async function runGoalTurn(
+  authorizedContext: AuthorizedGoalTurn,
+  stepLimit: number,
+): Promise<GoalTurnCandidate | GoalTurnWait> {
+  if (authorizedContext.kind !== "interpret") {
+    return { kind: "wait", reason: authorizedContext.kind };
+  }
+  if (!Number.isSafeInteger(stepLimit) || stepLimit < 1) {
+    return { kind: "wait", reason: "step_limit" };
+  }
+
+  const { signal, model, budget, changedEvents, idleHours, payers, stepKey } = authorizedContext;
+  if (signal.aborted) return { kind: "wait", reason: "interrupted" };
+  const { maxOutputTokens, timeoutMs } = authorizedContext.limits ?? {};
+  if (
+    maxOutputTokens === undefined ||
+    !Number.isSafeInteger(maxOutputTokens) ||
+    maxOutputTokens < 1 ||
+    timeoutMs === undefined ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > 2_147_483_647
+  ) {
+    return { kind: "wait", reason: "no_permit" };
+  }
+  const limits = Object.freeze({ maxOutputTokens, timeoutMs });
+  if (model.provider !== budget.provider || model.id !== budget.model) {
+    return { kind: "wait", reason: "budget_wait", budgetReason: "reservation_mismatch" };
+  }
+  if (!payers.includes(budget.fundingSource)) {
+    return { kind: "wait", reason: "budget_wait", budgetReason: "payer_out_of_scope" };
+  }
+  const request = {
+    callId: budget.callId,
+    modelRef: model.id,
+    limitMicros: budget.window.capMicros,
+    heldMicros: 0n,
+    changedEvents,
+    idleHours,
+  };
+  const preflight = beforeModelCall(request, null);
+  if (preflight.kind === "wait" && preflight.reason === "invalid_request") {
+    return { kind: "wait", reason: "budget_wait", budgetReason: preflight.reason };
+  }
+  if (changedEvents === 0) return { kind: "wait", reason: "unchanged" };
+
+  const service = createGoalBudgetService(authorizedContext.services.executorDeps.prisma);
+  const reserved = await service.reserve(budget);
+  if (signal.aborted) return { kind: "wait", reason: "interrupted" };
+  if (reserved.code === "budget_wait") {
+    return {
+      kind: "wait",
+      reason: "budget_wait",
+      budgetReason: "budget_wait",
+      attemptKey: reserved.attemptKey,
+    };
+  }
+  if (reserved.code === "blocked") {
+    return { kind: "wait", reason: "budget_wait", budgetReason: "uncommitted_reservation" };
+  }
+  const decision = beforeModelCall(
+    { ...request, heldMicros: reserved.heldMicros },
+    reserved.replayed ? null : reserved.committedReservation,
+  );
+  if (decision.kind === "wait") {
+    return { kind: "wait", reason: "budget_wait", budgetReason: decision.reason };
+  }
+  if (!payers.includes(decision.payer)) {
+    return { kind: "wait", reason: "budget_wait", budgetReason: "payer_out_of_scope" };
+  }
+
+  let result: Awaited<ReturnType<typeof runGoalModelTurn>> | undefined;
+  try {
+    const dispatched = await sendPermittedModelCall(decision, {
+      async consume(permit) {
+        try {
+          return await service.consume(reservationBindingOf(permit));
+        } catch (error) {
+          if (error instanceof ClientError) throw error;
+          return false;
+        }
+      },
+      // D25 records the call's usage attribution in the reservation transaction.
+      record() {},
+      async send() {
+        if (!signal.aborted) result = await runGoalModelTurn(authorizedContext, limits);
+      },
+    });
+    if (signal.aborted) return { kind: "wait", reason: "interrupted" };
+    if (!dispatched.sent) {
+      return { kind: "wait", reason: "budget_wait", budgetReason: dispatched.reason };
+    }
+  } catch (error) {
+    if (!(error instanceof ModelBudgetWaitError)) throw error;
+    return { kind: "wait", reason: "budget_wait", budgetReason: error.reason };
+  }
+
+  if (!result) return { kind: "wait", reason: "no_permit" };
+  if (result.kind === "wait") return result;
+  const candidate: GoalTurnCandidate = {
+    kind: "candidate",
+    summary: result.summary,
+    step: { stepKey, digest: createHash("sha256").update(result.summary).digest("hex") },
+    producerCallId: decision.callId,
+  };
+  await authorizedContext.commitCandidate(candidate);
+  if (signal.aborted) return { kind: "wait", reason: "interrupted" };
+  return candidate;
 }

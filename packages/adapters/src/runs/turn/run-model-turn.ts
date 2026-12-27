@@ -6,6 +6,8 @@ import {
   containsMeetingTranscript,
   isAppConnectionFollowUp,
   redactSecrets,
+  requestDeadline,
+  withAbort,
 } from "@rakazo/core";
 import {
   codeModeRecorder,
@@ -21,12 +23,13 @@ import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
+import { reliableModelStream } from "../../runtime/pi/stream/pi-runtime-stream.js";
 import { turnMediaLoader } from "../../storage/thread-artifacts.js";
 import { backgroundHelpersAllowed, HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
 import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
 import { promptVersion } from "../assembly/prompt-version.js";
 import { snapshotReply } from "../assembly/reply-snapshot.js";
-import type { AssembledTurn } from "../assembly/run-assembly.js";
+import type { AssembledTurn, AuthorizedGoalTurn } from "../assembly/run-assembly.js";
 import { isFreshChat } from "../assembly/run-assembly-records.js";
 import { handbackSaveTarget } from "../assembly/run-computer.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -59,6 +62,58 @@ import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-complet
 import { toolResultFingerprint } from "./tool-loop.js";
 import { keepToolStepResult } from "./tool-step-calls.js";
 import { turnRouter } from "./turn-routing.js";
+
+// A goal turn needs the Pi stream and output budget, without the agent tool loop.
+export async function runGoalModelTurn(
+  turn: Extract<AuthorizedGoalTurn, { kind: "interpret" }>,
+  limits: Extract<AuthorizedGoalTurn, { kind: "interpret" }>["limits"],
+): Promise<
+  | { kind: "interpreted"; summary: string }
+  | { kind: "wait"; reason: "step_limit" | "model_unavailable" | "invalid_candidate" }
+> {
+  const deadline = requestDeadline(limits.timeoutMs, "Goal model turn timed out.", turn.signal);
+  try {
+    const stream = reliableModelStream(
+      turn.models,
+      turn.model,
+      {
+        systemPrompt: turn.systemPrompt,
+        messages: [{ role: "user", content: turn.input, timestamp: Date.now() }],
+        tools: [],
+      },
+      {
+        signal: deadline.signal,
+        maxRetries: 0,
+        timeoutMs: limits.timeoutMs,
+        fetch: async () => {
+          throw new Error("The goal turn requires an offline model.");
+        },
+      },
+      limits.maxOutputTokens,
+    );
+    const message = await withAbort(stream.result(), deadline.signal);
+    if (
+      message.stopReason === "toolUse" ||
+      message.stopReason === "length" ||
+      message.content.some(({ type }) => type === "toolCall")
+    ) {
+      return { kind: "wait", reason: "step_limit" };
+    }
+    if (message.stopReason !== "stop") return { kind: "wait", reason: "model_unavailable" };
+    const summary = message.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("")
+      .trim();
+    if (!summary || Buffer.byteLength(summary, "utf8") > 4096) {
+      return { kind: "wait", reason: "invalid_candidate" };
+    }
+    return { kind: "interpreted", summary };
+  } catch {
+    return { kind: "wait", reason: deadline.signal.aborted ? "step_limit" : "model_unavailable" };
+  } finally {
+    deadline.dispose();
+  }
+}
 
 export async function runModelTurn(
   services: RunExecutorServices,
