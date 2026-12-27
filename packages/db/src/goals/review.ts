@@ -102,6 +102,17 @@ export async function reviewDeliveryIn(
         FOR SHARE OF d
       `;
       if (!receipt) throw new InvalidDeliveryEvidenceError();
+      const verified = await tx.goalJournal.findFirst({
+        where: {
+          goalId: command.goalId,
+          subjectRef: command.actionId,
+          reason: "verified",
+          ruleVersion: reviewRule,
+        },
+        orderBy: { revision: "asc" },
+        select: { revision: true },
+      });
+      if (verified) return { kind, revision: verified.revision };
     } else if (action.state !== "uncertain") {
       throw new ClientError(
         "CONFLICT",

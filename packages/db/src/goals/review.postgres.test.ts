@@ -454,13 +454,13 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
     await persistChannelEvidence(fixture, { deliveryStatus: "read" });
     expect(await record(fixture)).toBe("applied");
     const goal = await system.goal.findUniqueOrThrow({ where: { id: fixture.claim.goalId } });
-    const review = (expectedRevision: bigint) =>
+    const review = (expectedRevision: bigint, commandId = randomUUID()) =>
       runAsTenant(fixture.session, () =>
         db.prisma.$transaction((tx) =>
           reviewDeliveryIn(tx, fixture.session, {
             goalId: fixture.claim.goalId,
             actionId: fixture.claim.actionId,
-            commandId: randomUUID(),
+            commandId,
             expectedRevision,
             resolution: "verify",
             evidenceRef: fixture.channel.id,
@@ -468,12 +468,25 @@ describePostgres("goal delivery receipts (PostgreSQL)", () => {
         ),
       );
 
-    const reviewed = await review(goal.revision);
+    const commandId = randomUUID();
+    const reviewed = await review(goal.revision, commandId);
     expect(reviewed).toMatchObject({ kind: "verified", revision: goal.revision + 1n });
     expect(await read(fixture)).toMatchObject({
       state: "confirmed",
       receiptRef: fixture.channel.id,
     });
+
+    expect(await review(goal.revision, commandId)).toEqual(reviewed);
+    expect(await review(reviewed.revision)).toEqual(reviewed);
+    expect(
+      await asSystem(second.prisma).goalJournal.count({
+        where: {
+          goalId: fixture.claim.goalId,
+          subjectRef: fixture.claim.actionId,
+          reason: "verified",
+        },
+      }),
+    ).toBe(1);
 
     await system.goalAction.update({
       where: {
