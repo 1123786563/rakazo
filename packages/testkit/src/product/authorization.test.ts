@@ -457,10 +457,33 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(await db.goalJournal.count({ where: { goalId } })).toBe(0);
   });
 
+  it("denies a signed-in goal answer without a trusted runtime", async () => {
+    const cookie = await signup(app, `goal-answer-${stamp}@rakazo.test`, "Planner");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const response = await raw(
+      app,
+      cookie,
+      "goals/answer",
+      {
+        goalId: randomUUID(),
+        runId: randomUUID(),
+        messageId: randomUUID(),
+        actionId: randomUUID(),
+        commandId: randomUUID(),
+        approvalVersion: "1",
+        previewDigest: "untrusted-preview",
+        decision: "approve",
+      },
+      actor.spaceId,
+    );
+    expect(response.status).toBe(404);
+  });
+
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
       ["goals/create"],
       ["goals/get"],
+      ["goals/answer"],
       ["goals/list"],
       ["goals/history"],
       ["goals/command"],

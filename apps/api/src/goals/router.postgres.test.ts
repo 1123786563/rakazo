@@ -114,7 +114,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
         previewDigest: "ap1:stale",
         decision: "approve",
       }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("binds a zero-cost private draft to the permit confirmed by its owner", async () => {

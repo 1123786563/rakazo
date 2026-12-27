@@ -1,24 +1,20 @@
-import { goalJobKey } from "@rakazo/adapter-kit";
 import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalSession } from "@rakazo/db";
 import {
-  commitGoalAnswerRunInput,
-  contentEncryptionOf,
   createGoalDb,
   IsolationError,
   publishGoalChangeIn,
   runAsSystem,
   runAsTenant,
   THREAD_LOCK_TRANSACTION_OPTIONS,
-  withTransactionRetry,
 } from "@rakazo/db";
 import { prepareDeliveryDestinationKeys } from "@rakazo/db/goal-delivery-attempt-binding";
 import { checkGoalDeliveryIn } from "@rakazo/db/goal-queries";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
-import { bestEffort } from "@rakazo/logging";
 import * as z from "zod";
+import { answerGoal } from "../goals/answer.js";
 import { createGoalControls } from "../goals/control.js";
 import { createGoalHandler, trialControlPort, trialCreatePort } from "../goals/create.js";
 import { previewGoalResult } from "../goals/preview.js";
@@ -202,40 +198,19 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         };
       }),
       answer: authed.goals.answer.handler(async ({ context: { actor }, input }) => {
-        requireTrial(actor.spaceId);
         const attempts = deps.goalAttempts;
-        if (!attempts) throw new ClientError("FORBIDDEN", "Goal approvals are unavailable.");
-        const session = { spaceId: actor.spaceId, userId: actor.userId };
-        await contentEncryptionOf(deps.prisma)?.ring.all(actor.spaceId);
-        const { receipt, resume } = await withTransactionRetry(() =>
-          runAsTenant(session, () =>
-            deps.prisma.$transaction(async (tx) => {
-              const result = await commitGoalAnswerRunInput(
-                tx,
-                { ...session, jobs: deps.jobs, goalJobKey },
-                input,
-              );
-              if (result.resume)
-                await publishGoalChangeIn(tx, {
-                  spaceId: session.spaceId,
-                  memberId: result.resume.memberId,
-                });
-              return result;
-            }, THREAD_LOCK_TRANSACTION_OPTIONS),
-          ),
+        if (!attempts) throw new ClientError("NOT_FOUND", "Goal answers are not available.");
+        requireTrial(actor.spaceId);
+        return answerGoal(
+          deps.prisma,
+          deps.jobs,
+          attempts,
+          {
+            spaceId: actor.spaceId,
+            userId: actor.userId,
+          },
+          input,
         );
-        if (resume) {
-          const { runId, batchId, generation, backupKey } = resume;
-          void bestEffort(
-            "resume the answered goal",
-            attempts.startAttempt({ runId, batchId, generation, backupKey }),
-          );
-        }
-        return {
-          runId: receipt.runId,
-          decision: receipt.decision,
-          pendingRevision: receipt.revision,
-        };
       }),
       command: authed.goals.command.handler(async ({ context: { actor }, input }) => {
         if (input.op !== "stop") requireTrial(actor.spaceId);
