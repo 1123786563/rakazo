@@ -138,7 +138,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
           await storeQuoteSnapshotIn(
             keys,
             tx,
-            { ...target, payloadHash, eventKey, epoch: 1n, seq },
+            { ...target, payloadHash, eventKey, epoch: BigInt(target.binding.epoch), seq },
             { quoteMicros: quote, currency, quoteVersion: "1" },
           );
           return openBatchIn(tx, target.goalId, "1");
@@ -267,6 +267,31 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
           where: { goalId: target.goalId },
         }),
       ).toBe(1);
+    });
+
+    it("waits for proof when the same source starts a new epoch", async () => {
+      const target = await fixture();
+      await finish(await open(target, "150", 1n), "150");
+      const { goalId, sourceId, spaceId, userId } = target;
+      await asSystem(writer.prisma).goalSource.update({
+        where: { goalId_sourceId: { goalId, sourceId } },
+        data: { epoch: 2n },
+      });
+      const held = await open(
+        {
+          ...target,
+          binding: { ...target.binding, epoch: "2" },
+          envelope: { ...target.envelope, sourceEpoch: "2" },
+        },
+        "160",
+        2n,
+      );
+      const current = await runAsTenant({ userId, spaceId }, async () => {
+        const keys = await prepareQuoteSnapshotKeys(observer.prisma, spaceId, "read");
+        return observer.prisma.$transaction((tx) => readQuoteSnapshotIn(keys, tx, held));
+      });
+      expect(current).toMatchObject({ kind: "quote", sourceId, epoch: 2n, seq: 2n });
+      expect(await prove(held)).toEqual({ kind: "wait" });
     });
 
     it("proves a source's first quote from a complete prefix of other sources", async () => {
