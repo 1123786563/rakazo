@@ -421,12 +421,17 @@ const consumers = new Map([
 const integrationInputs = new Map([
   ["packages/adapters/src/goals/model-trial-input.postgres.test.ts", ["D32"]],
   ["packages/adapters/src/goals/held-approval-proposal.postgres.test.ts", ["D32"]],
+  ["packages/adapters/src/goals/approval-attachment-binding.postgres.test.ts", ["X0230"]],
   ["packages/db/src/goals/budget-held-lease.postgres.test.ts", ["D32"]],
   ["packages/adapters/src/goals/delivery-reconciliation-authority.postgres.test.ts", ["B30"]],
   ["packages/adapters/src/runs/assembly/goal-delivery-runtime.postgres.test.ts", ["B34"]],
   ["packages/db/src/goals/approval-read.postgres.test.ts", ["E17"]],
   ["packages/adapters/src/runs/assembly/open-batch-quote-resume.postgres.test.ts", ["C33"]],
   ["packages/db/src/goals/delivery-attempt-binding.postgres.test.ts", ["B30"]],
+  ["packages/db/src/goals/delivery-destination-proof.postgres.test.ts", ["X0228"]],
+  ["packages/db/src/goals/delivery-receipt.postgres.test.ts", ["A30", "B30", "B28"]],
+  ["packages/adapters/src/messaging/goal-provider-receipt.postgres.test.ts", ["X0227"]],
+  ["packages/db/src/goals/review-entry.test.ts", ["E18"]],
   ["packages/adapters/src/messaging/messaging-connect-invite.test.ts", ["B23"]],
   ["apps/api/src/goals/draft-permit.postgres.test.ts", ["B31", "A31"]],
   ["packages/db/src/goals/read-position-command.postgres.test.ts", ["E20"]],
@@ -476,6 +481,7 @@ export function livePlan(plan, readSignalRow) {
     // E19 imports scope and journal, and verifies the history and list projections.
     ["E19", ["A15", "A16", "A20", "A21"]],
   ]);
+  if (plan.map.has("X0230")) integration.set("X0230", ["D25", "X0225", "D11"]);
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);

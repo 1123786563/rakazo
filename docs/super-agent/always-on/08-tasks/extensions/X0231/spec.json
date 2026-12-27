@@ -1,0 +1,42 @@
+{
+  "number": 231,
+  "module": "database",
+  "id": "X0231",
+  "lane": "A",
+  "title": "绑定原投递时冻结目的地凭据",
+  "stage": "G6",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    10,
+    20,
+    25,
+    10,
+    5
+  ],
+  "deps": [
+    "X0220"
+  ],
+  "symbol": "MessagingOutbound",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 3558,
+  "evidence": "delivery",
+  "writes": [
+    "=packages/db/src/goals/delivery-attempt-binding.ts",
+    "+packages/db/prisma/migrations/20270330000000_goal_delivery_destination_proof/migration.sql"
+  ],
+  "test": "packages/db/src/goals/delivery-destination-proof.postgres.test.ts",
+  "deliver": "在 X0220 首次绑定的同一事务保存不可变且受系统权限限制的原目的地凭据，并提供受控匹配入口。",
+  "good": "来源与原渠道、标识、安装及地址仍一致时，可证明同一冻结目的地。重放保持凭据原值。",
+  "bad": "重绑安装或地址、错原尝试、缺密钥或旧绑定缺证据时不得确认；旧记录保持未决。",
+  "contract": "已验原目的地与原投递尝试 → 不可变凭据及受控匹配结果",
+  "input": {
+    "rebindInstallation": true,
+    "legacyWithoutProof": true
+  },
+  "expected": "原目的地匹配，安装或地址更换拒绝，历史无凭据不补写。",
+  "method": "复用既有受信保密原语，为规范原目的地元组保存保护凭据，与原渠道行及尝试绑定。扩展系统专用表的兼容可空列。用真实 PostgreSQL 和独立连接验证原绑定、安装或地址重绑、重放、旧行和回滚。",
+  "mutation": "去掉安装或地址比较，重绑反例失败；恢复后复跑。",
+  "limit": "不持久化或返回明文敏感地址。不从当前身份回填历史，不放宽 RLS，不修改 X0228 的写者或验收，不新增发送能力。",
+  "existingTest": false
+}
