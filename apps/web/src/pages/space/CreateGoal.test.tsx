@@ -234,6 +234,23 @@ it("reuses the same command number when a dropped attempt is retried", () => {
   expect(dialog()).toBeNull();
 });
 
+it("blocks retry after source revocation and keeps the original command for restored access", () => {
+  const calls = callbacks();
+  show({}, calls);
+  click("Create goal");
+  const first = sent(calls);
+  const dropped = { kind: "dropped" } as const;
+
+  show({ capabilities: { ...CAPABILITIES, sources: ["p1", "p3"] } }, calls, dropped);
+  expect(control("Create goal").disabled).toBe(true);
+  click("Create goal");
+  expect(calls.onCreate).toHaveBeenCalledTimes(1);
+
+  show({}, calls, dropped);
+  click("Retry");
+  expect(sent(calls, 1)).toEqual(first);
+});
+
 it("sends nothing before confirmation and nothing on cancel", () => {
   const calls = callbacks();
   show({ open: false }, calls);

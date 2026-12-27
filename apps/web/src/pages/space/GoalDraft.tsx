@@ -61,7 +61,7 @@ export function GoalDraft({ bots, ...props }: Props) {
               options={chats.map((chat) => ({ value: chat.id, label: chat.name }))}
             />
             <PermittedDraft
-              key={JSON.stringify([bot.id, bot.threadId])}
+              key={JSON.stringify([props.userId, props.spaceId, bot.id, bot.threadId])}
               {...props}
               bot={bot}
               onCreated={(goalId) => {
@@ -120,14 +120,18 @@ function PermittedDraft({
   const { version, ...grants } = grant;
   return (
     <DraftForm
-      key={JSON.stringify([grant, choices.map((c) => [c.id, c.displayName])])}
+      key={JSON.stringify([
+        { ...grants, sources: [...grants.sources].sort() },
+        choices.map(({ id }) => id).sort(),
+      ])}
       names={Object.fromEntries(choices.map((c) => [c.id, c.displayName]))}
       grants={grants}
+      permitVersion={version}
       onCreated={onCreated}
       {...input}
-      submit={(draft, signal) =>
+      submit={(draft, draftPermitVersion, signal) =>
         createSpaceRpc(spaceId, userId).goals.createPermittedDraft(
-          { draft, draftPermitVersion: version },
+          { draft, draftPermitVersion },
           { signal },
         )
       }
@@ -138,6 +142,7 @@ function PermittedDraft({
 function DraftForm({
   names,
   grants,
+  permitVersion,
   onCreated,
   botId,
   threadId,
@@ -148,7 +153,12 @@ function DraftForm({
   onCreated: Props["onCreated"];
   botId: string;
   threadId: string;
-  submit: (draft: CreateGoalIntent, signal: AbortSignal) => Promise<{ id: string }>;
+  permitVersion: string;
+  submit: (
+    draft: CreateGoalIntent,
+    draftPermitVersion: string,
+    signal: AbortSignal,
+  ) => Promise<{ id: string }>;
 }) {
   const [instruction, setInstruction] = useState("");
   const [at, setAt] = useState("09:00");
@@ -156,6 +166,8 @@ function DraftForm({
   const [confirm, setConfirm] = useState(false);
   const [reply, setReply] = useState<CreateGoalReply | null>(null);
   const [refused, setRefused] = useState(false);
+  // A retry must match the original request even if the same grant gets a new version.
+  const pendingPermit = useRef<{ commandId: string; version: string } | null>(null);
   const request = useRef<AbortController | null>(null);
   const created = useRef<string | null>(null);
   useLayoutEffect(() => () => request.current?.abort(), []);
@@ -168,7 +180,10 @@ function DraftForm({
     const controller = new AbortController();
     request.current = controller;
     try {
-      const result = await submit(draft, controller.signal);
+      if (pendingPermit.current?.commandId !== draft.commandId) {
+        pendingPermit.current = { commandId: draft.commandId, version: permitVersion };
+      }
+      const result = await submit(draft, pendingPermit.current.version, controller.signal);
       if (controller.signal.aborted) return;
       created.current = result.id;
       setReply({ kind: "receipt", commandId: draft.commandId });

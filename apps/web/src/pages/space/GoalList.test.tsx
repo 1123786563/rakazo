@@ -11,7 +11,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { emptyActivityFilters } from "../../lib/activity-list-filters";
-import { QueryUserProvider, queryClient } from "../../lib/query/query";
+import { QueryUserProvider, queryClient, spaceQueries } from "../../lib/query/query";
 import { applyGoalSignal, spaceChanged } from "../../lib/query/space-changes";
 import { SpaceRpcProvider } from "../../lib/query/space-rpc";
 import { useBrowserNotifications } from "../shell/use-browser-notifications";
@@ -929,7 +929,7 @@ it("submits only a reviewed approval and marks the projected result version read
   );
 });
 
-it("creates a private goal from the chosen authorized connection and frozen permit", async () => {
+it("retries a lost draft unchanged after a permit refresh and connection rename", async () => {
   i18n.load("en", {});
   i18n.activate("en");
   transport.bootstrap.mockResolvedValue({
@@ -938,13 +938,14 @@ it("creates a private goal from the chosen authorized connection and frozen perm
     bots: [{ id: "b1", threadId: "t1", conversationMode: "private", name: "Planner" }],
   });
   transport.goals.list.mockResolvedValue({ items: [], nextCursor: null, canCreateDraft: true });
-  transport.goals.draftPermit.mockResolvedValue({
+  const permit = {
     version: "4",
     sources: ["inbox-id"],
     currency: "USD",
     capMicros: "0",
     endsAt: "2099-06-01T00:00:00Z",
-  });
+  };
+  transport.goals.draftPermit.mockResolvedValue(permit);
   transport.connections.list.mockResolvedValue([
     { id: "inbox-id", displayName: "Inbox", status: "connected" },
     { id: "secret-id", displayName: "Secret", status: "connected" },
@@ -952,7 +953,8 @@ it("creates a private goal from the chosen authorized connection and frozen perm
   transport.goals.createPermittedDraft
     .mockRejectedValueOnce(new Error("Connection lost"))
     .mockResolvedValue({ id: "new" });
-  await render(activity(new QueryClient(), "a", "s"));
+  const client = new QueryClient();
+  await render(activity(client, "a", "s"));
   await settled(() => actionButton("New goal"));
   await click(actionButton("New goal"));
   await settled(() => actionButton("Review goal"));
@@ -989,6 +991,25 @@ it("creates a private goal from the chosen authorized connection and frozen perm
   await settled(() => actionButton("Retry"));
   const create = transport.goals.createPermittedDraft;
   const first = structuredClone(create.mock.calls[0]![0]);
+  transport.connections.list.mockResolvedValue([
+    { id: "inbox-id", displayName: "Renamed inbox", status: "connected" },
+    { id: "secret-id", displayName: "Secret", status: "connected" },
+  ]);
+  transport.goals.draftPermit.mockResolvedValue({ ...permit, version: "5" });
+  const queries = spaceQueries("a", "s");
+  const context = { expectedUserId: "a" };
+  const grant = queries.goals.draftPermit.queryOptions({
+    input: { botId: "b1", threadId: "t1" },
+    context,
+  });
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: grant.queryKey });
+    await client.invalidateQueries({
+      queryKey: queries.connections.list.queryOptions({ context }).queryKey,
+    });
+  });
+  expect(client.getQueryData(grant.queryKey)).toMatchObject({ version: "5" });
+  await settled(() => expect(dialog.textContent).toContain("Renamed inbox"));
   await click(actionButton("Retry"));
   await settled(() => expect(create).toHaveBeenCalledTimes(2));
   expect(create.mock.calls[1]![0]).toEqual(first);
