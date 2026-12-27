@@ -376,8 +376,40 @@ describeWithDatabase("API authorization and resource isolation", () => {
     ]);
   });
 
+  it("denies an authenticated goal create outside the enabled trial", async () => {
+    const cookie = await signup(app, `goal-trial-${stamp}@rakazo.test`, "Planner");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const commandId = randomUUID();
+    const response = await raw(
+      app,
+      cookie,
+      "goals/create",
+      {
+        commandId,
+        botId: randomUUID(),
+        threadId: randomUUID(),
+        instruction: "Read the report",
+        sourceSelections: [],
+        policySelection: { mode: "read" },
+        budgetSelection: { capMicros: "10", currency: "USD" },
+        schedule: { zone: "UTC", at: "09:00" },
+      },
+      actor.spaceId,
+    );
+    expect(response.status).toBe(403);
+    expect(await db.goal.count({ where: { spaceId: actor.spaceId, creationKey: commandId } })).toBe(
+      0,
+    );
+  });
+
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
+      ["goals/create"],
+      ["goals/get"],
+      ["goals/list"],
+      ["goals/history"],
+      ["goals/command"],
+      ["goals/revise"],
       ["me"],
       ["feedback/submit", { kind: "feedback", description: "Test" }],
       ["apiKeys/list"],

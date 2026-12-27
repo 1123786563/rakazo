@@ -1,0 +1,232 @@
+import { randomUUID } from "node:crypto";
+import { createRouterClient } from "@orpc/server";
+import { appContract } from "@rakazo/contracts";
+import { asSystem, createDb, createGoalDb } from "@rakazo/db";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { RouterDeps } from "../router.js";
+import { createRouter } from "../router.js";
+
+const url = process.env.DATABASE_URL;
+describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", () => {
+  let writer: ReturnType<typeof createDb>;
+  let reader: ReturnType<typeof createDb>;
+
+  const userId = randomUUID();
+  const spaceId = randomUUID();
+  const organizationId = randomUUID();
+  const actor = { userId, spaceId, email: userId + "@example.test", isDeploymentOwner: false };
+  let botId: string;
+  let threadId: string;
+
+  beforeAll(async () => {
+    writer = createDb(url!, { encryptContent: true });
+    reader = createDb(url!, { encryptContent: true });
+
+    const setup = asSystem(writer.prisma);
+    const createdAt = new Date();
+    await setup.organization.create({
+      data: { id: organizationId, slug: organizationId, name: "Studio", createdAt },
+    });
+    await setup.user.create({
+      data: { id: userId, name: "Planner", email: userId + "@example.test", emailVerified: false },
+    });
+    const member = { organizationId, userId, role: "owner", createdAt };
+    await setup.member.create({ data: { id: randomUUID(), ...member } });
+    await setup.space.create({ data: { id: spaceId, organizationId, name: "Quotes" } });
+    await setup.spaceMember.create({ data: { id: randomUUID(), spaceId, ...member } });
+    const bot = await setup.bot.create({
+      data: { spaceId, userId, name: "Helper", color: "blue", conversationMode: "private" },
+    });
+    botId = bot.id;
+    const thread = await setup.thread.create({
+      data: { spaceId, userId, memberBotId: botId, memberUserId: userId },
+    });
+    threadId = thread.id;
+  });
+
+  afterAll(async () => {
+    try {
+      const setup = asSystem(writer.prisma);
+      await setup.goal.deleteMany({ where: { spaceId } });
+      await setup.organization.deleteMany({ where: { id: organizationId } });
+      await setup.user.deleteMany({ where: { id: userId } });
+    } finally {
+      for (const db of [reader, writer]) {
+        if (!db) continue;
+        await db.prisma.$disconnect();
+        await db.pool.end();
+      }
+    }
+  });
+
+  const current = { supported: [1] };
+  const trial = { spaceId, required: 1, producers: [current], consumers: [current] };
+  function client(
+    db: typeof writer,
+    goalTrial?: RouterDeps["goalTrial"],
+    who: typeof actor | null = actor,
+  ) {
+    const router = createRouter({
+      prisma: db.prisma,
+      goalTrial,
+      env: {
+        defaultProvider: "fake",
+        defaultModel: "example",
+        webOrigin: "http://127.0.0.1:5173",
+        sandboxProvider: "fake",
+      },
+      events: {},
+      jobs: {},
+      dataDir: "/tmp/rakazo-goal-test",
+    } as unknown as RouterDeps);
+    return createRouterClient(router, { context: { actor: who } });
+  }
+  const createInput = () => ({
+    commandId: randomUUID(),
+    botId,
+    threadId,
+    instruction: "Track the studio costs",
+    sourceSelections: [],
+    policySelection: { mode: "read" as const },
+    budgetSelection: { capMicros: "10", currency: "USD" },
+    schedule: { zone: "UTC", at: "09:00" },
+  });
+
+  it("mounts the trial operations and converges across two authenticated clients", async () => {
+    const input = createInput();
+    const web = client(writer, trial);
+    const desktop = client(reader, trial);
+    expect(Object.keys(appContract.goals)).toEqual(
+      expect.arrayContaining(["command", "create", "get", "history", "list", "revise"]),
+    );
+    const [a, b] = await Promise.all([web.goals.create(input), desktop.goals.create(input)]);
+    expect(b).toEqual(a);
+    expect(a).toMatchObject({ revision: "1", phase: "idle" });
+    expect(JSON.stringify(a)).not.toContain(input.instruction);
+    expect(
+      await asSystem(reader.prisma).goal.count({
+        where: { spaceId, creationKey: input.commandId },
+      }),
+    ).toBe(1);
+    const goalId = a.id;
+    expect(await desktop.goals.get({ goalId })).toEqual(a);
+    expect(await web.goals.get({ goalId, revision: "1" })).toEqual({ unchanged: true });
+    expect((await desktop.goals.list({ limit: 10 })).items).toContainEqual(a);
+    const pause = { goalId, op: "pause" as const, commandId: randomUUID(), expectedRevision: "1" };
+    expect(await web.goals.command(pause)).toMatchObject({ phase: "paused", revision: "2" });
+    expect(
+      await desktop.goals.revise({
+        goalId,
+        op: "revise",
+        commandId: randomUUID(),
+        expectedRevision: "2",
+        schedule: null,
+      }),
+    ).toMatchObject({ id: goalId, revision: "3" });
+    expect(await desktop.goals.command(pause)).toEqual({
+      code: "replayed",
+      phase: "paused",
+      revision: "2",
+    });
+    const first = await web.goals.history({ goalId, limit: 1 });
+    expect(first.items.map((i) => i.step)).toEqual(["idle"]);
+    expect(first.nextCursor).toBeTruthy();
+    const next = await desktop.goals.history({ goalId, limit: 2, after: first.nextCursor! });
+    expect(next.items.map((i) => i.step)).toEqual(["paused", "revise"]);
+    expect(next.nextCursor).toBeNull();
+    expect(JSON.stringify(next)).not.toContain("changedSources");
+    await expect(web.goals.history({ goalId, limit: 2, after: "bad" })).rejects.toMatchObject({
+      kind: "BAD_REQUEST",
+    });
+  });
+
+  it("reads the new revision with its authorized sealed title across connections", async () => {
+    const input = createInput();
+    const { id: goalId } = await client(writer, trial).goals.create(input);
+    const scope = { userId, spaceId };
+    const title = "Approved display title";
+    const system = asSystem(reader.prisma);
+    await createGoalDb(writer.prisma).goals.revise(scope, {
+      goalId,
+      commandId: randomUUID(),
+      expectedRevision: 1n,
+      patch: { display: { title } },
+    });
+    const row = await system.goal.findUniqueOrThrow({
+      where: { id: goalId },
+      select: { displayTitleCiphertext: true, instructionRef: true },
+    });
+    expect(row.displayTitleCiphertext).toMatch(/^rkz1:/);
+    expect(row.displayTitleCiphertext).not.toContain(title);
+    expect(row.instructionRef).toMatch(/^rkz1:/);
+    expect(row.instructionRef).not.toContain(input.instruction);
+    expect(await createGoalDb(reader.prisma).goals.get(scope, { goalId })).toMatchObject({
+      unchanged: false,
+      snapshot: { revision: 2n, displayTitle: title },
+    });
+    const desktop = client(reader);
+    expect(await desktop.goals.get({ goalId, revision: "1" })).toMatchObject({
+      revision: "2",
+      title,
+    });
+    expect(await desktop.goals.get({ goalId, revision: "2" })).toEqual({ unchanged: true });
+    expect((await desktop.goals.list({ limit: 10 })).items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: goalId, title })]),
+    );
+    await expect(
+      client(reader, trial, { ...actor, userId: randomUUID() }).goals.get({ goalId }),
+    ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+  });
+
+  it("keeps existing reads, safe stop and chat available when new work closes", async () => {
+    const { id: goalId } = await client(writer, trial).goals.create(createInput());
+    const off = client(reader);
+    const blocked = createInput();
+    await expect(off.goals.create(blocked)).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(
+      client(writer, { ...trial, spaceId: randomUUID() }).goals.create(blocked),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    await expect(
+      client(writer, { ...trial, consumers: [{ supported: [2] }] }).goals.create(blocked),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    expect(
+      await asSystem(reader.prisma).goal.count({ where: { creationKey: blocked.commandId } }),
+    ).toBe(0);
+    const header = { goalId, commandId: randomUUID(), expectedRevision: "1" };
+    await expect(off.goals.command({ ...header, op: "pause" })).rejects.toMatchObject({
+      kind: "FORBIDDEN",
+    });
+    await expect(
+      off.goals.revise({ ...header, op: "revise", schedule: null }),
+    ).rejects.toMatchObject({ kind: "FORBIDDEN" });
+    expect(await off.goals.command({ ...header, op: "stop" })).toMatchObject({
+      phase: "stopped",
+      revision: "2",
+    });
+    expect(await off.goals.get({ goalId })).toMatchObject({
+      id: goalId,
+      phase: "stopped",
+      allowedCommands: [],
+    });
+    expect(await off.threads.head({ botId })).toMatchObject({ threadId });
+    expect(await off.threads.markRead({ botId })).toMatchObject({ ok: true });
+  });
+
+  it("checks the session and membership even on a known revision", async () => {
+    const { id: goalId } = await client(writer, trial).goals.create(createInput());
+    await expect(client(reader, trial, null).goals.get({ goalId })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    const other = client(reader, trial, { ...actor, userId: randomUUID() });
+    await expect(other.goals.get({ goalId, revision: "1" })).rejects.toMatchObject({
+      kind: "NOT_FOUND",
+    });
+    await expect(
+      other.goals.command({ goalId, op: "stop", expectedRevision: "1", commandId: randomUUID() }),
+    ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+    expect(await client(writer).goals.get({ goalId })).toMatchObject({
+      phase: "idle",
+      revision: "1",
+    });
+  });
+});
