@@ -1,6 +1,6 @@
 import { goalJobKey } from "@rakazo/adapter-kit";
 import type { GoalAnswerReceipt, GoalAnswerSession, GoalResumeIntent, Prisma } from "@rakazo/db";
-import { commitGoalAnswerRunInput, withTransactionRetry } from "@rakazo/db";
+import { commitGoalAnswerRunInput, publishGoalChangeIn, withTransactionRetry } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 
 type GoalAttemptStart = Pick<GoalResumeIntent, "runId" | "batchId" | "generation" | "backupKey">;
@@ -40,17 +40,24 @@ export async function submitGoalAnswer(
 ): Promise<GoalAnswerOutcome> {
   await deps.prepareContentKeys(session.spaceId);
   const { receipt, resume } = await withTransactionRetry(() =>
-    deps.transaction(session, (tx) =>
-      commitGoalAnswerRunInput(tx, { ...session, jobs: deps.jobs, goalJobKey }, command),
-    ),
+    deps.transaction(session, async (tx) => {
+      await tx.$executeRaw`SELECT set_config('rakazo.answer_signal_after_commit', ${command.goalId}, true)`;
+      return commitGoalAnswerRunInput(tx, { ...session, jobs: deps.jobs, goalJobKey }, command);
+    }),
   );
-  // The goal change trigger publishes the transactional invalidation at commit.
-  if (resume) await afterAnswerCommit(deps, resume);
+  if (resume) await afterAnswerCommit(deps, session, resume);
   return { receipt };
 }
 
-async function afterAnswerCommit(deps: GoalAnswerDeps, resume: GoalResumeIntent) {
+async function afterAnswerCommit(deps: GoalAnswerDeps, session: Session, resume: GoalResumeIntent) {
   const { runId, batchId, generation, backupKey } = resume;
+  try {
+    await deps.transaction(session, (tx) =>
+      publishGoalChangeIn(tx, { spaceId: resume.spaceId, memberId: resume.memberId }),
+    );
+  } catch (error) {
+    getLogger().error("goal answer notification failed", error, { "run.id": runId });
+  }
   try {
     await deps.startAttempt({ runId, batchId, generation, backupKey });
   } catch (error) {

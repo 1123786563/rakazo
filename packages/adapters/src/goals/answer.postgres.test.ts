@@ -9,7 +9,6 @@ import { ClientError } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import {
   asSystem,
-  commitGoalAnswerRunInput,
   contentEncryptionOf,
   createDb,
   createThreadEvents,
@@ -424,6 +423,35 @@ describePostgres("submitGoalAnswer (PostgreSQL)", () => {
     });
   }
 
+  it("does not silence another goal in the same transaction or a later update", async () => {
+    const first = await fixture();
+    const peer = await fixture();
+    await system.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('rakazo.answer_signal_after_commit', ${first.command.goalId}, true)`;
+      await tx.$executeRaw`UPDATE goals SET revision = revision WHERE id = ${peer.command.goalId}`;
+    });
+    expect(await signals()).toEqual([{ type: "goals" }]);
+    await system.$executeRaw`UPDATE goals SET revision = revision WHERE id = ${first.command.goalId}`;
+    expect(await signals()).toEqual([{ type: "goals" }]);
+  });
+
+  it("wakes the committed run even when the separate notification transaction fails", async () => {
+    const s = await fixture();
+    let transactions = 0;
+    const transaction: GoalAnswerDeps["transaction"] = (session, work) =>
+      s.deps.transaction(session, async (tx) => {
+        const result = await work(tx);
+        if (++transactions === 2) throw new Error("notification rollback");
+        return result;
+      });
+    const { receipt } = await submitGoalAnswer({ ...s.deps, transaction }, tenant, s.command);
+    expect(transactions).toBe(2);
+    expect(receipt.revision).toBe((await s.committed())?.revision.toString());
+    expect(s.answerSignals).toEqual([]);
+    expect(s.wake).toHaveBeenCalledTimes(1);
+    expect(await s.attempts()).toHaveLength(2);
+  });
+
   it("returns the receipt and keeps the committed recovery job when direct start throws", async () => {
     const s = await fixture();
     s.wake.mockRejectedValueOnce(new Error("direct start failed"));
@@ -435,11 +463,15 @@ describePostgres("submitGoalAnswer (PostgreSQL)", () => {
 
   it("recovers the original run once if the submitter stops after T5 commits", async () => {
     const s = await fixture({ readable: true });
-    const result = await s.deps.transaction(tenant, (tx) =>
-      commitGoalAnswerRunInput(tx, { ...tenant, jobs, goalJobKey }, s.command),
+    const transaction: GoalAnswerDeps["transaction"] = async (session, work) => {
+      await s.deps.transaction(session, work);
+      throw new Error("stopped after T5 commit");
+    };
+    await expect(submitGoalAnswer({ ...s.deps, transaction }, tenant, s.command)).rejects.toThrow(
+      "stopped after T5 commit",
     );
-    expect(result.resume?.backupKey).toBe(s.key);
-    expect(await signals()).toEqual([{ type: "goals" }]);
+    expect(await s.committed()).toBeTruthy();
+    expect(await signals()).toEqual([]);
     expect(s.wake).not.toHaveBeenCalled();
     await expectRecoveryBackup(s);
     const [backup] = await s.backups();
