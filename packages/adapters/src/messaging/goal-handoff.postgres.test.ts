@@ -325,6 +325,30 @@ describePostgres("goal delivery handoff", () => {
     expect(receiverEffects).toBe(1);
   });
 
+  it("delivers once after the send surface refuses a paused provider before posting", async () => {
+    const { intent, key, queue, sendToThread, effects } = fixture();
+    const id = await system.$transaction((tx) => queue.handoffIn(tx, key, intent));
+    sendToThread.mockRejectedValueOnce(
+      new MessagingSendError("provider paused before posting", {
+        paused: true,
+        permanent: false,
+        retryAfterMs: null,
+      }),
+    );
+    await queue.sendJob(id);
+    expect(effects.size).toBe(0);
+    await system.messagingOutbound.update({
+      where: { id },
+      data: { updatedAt: new Date(Date.now() - MESSAGING_SEND_STALE_MS - 5_000) },
+    });
+    await queue.sendJob(id);
+    const row = await system.messagingOutbound.findUniqueOrThrow({ where: { id } });
+    expect({
+      effects: effects.size,
+      handle: row.providerHandle,
+      stillClaimed: row.claimedAt !== null,
+    }).toEqual({ effects: 1, handle: "fixture-handle", stillClaimed: false });
+  });
   it("lets ordinary messages advance after an uncertain goal claim expires", async () => {
     const { intent, key, lane, queue, sendToThread } = fixture();
     const id = await system.$transaction((tx) => queue.handoffIn(tx, key, intent));

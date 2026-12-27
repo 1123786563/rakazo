@@ -846,12 +846,8 @@ export class MessagingOutboundQueue {
       // The message is fine; the database is not. Its backup job sends it once that is back,
       // and the outage never gives the message up as failed.
       if (isDatabaseUnavailable(error)) throw error;
-      if (
-        error instanceof MessagingSendError &&
-        error.paused &&
-        !(dispatched && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX))
-      )
-        return { kind: "held" };
+      // A paused surface refused the send before calling the provider.
+      if (error instanceof MessagingSendError && error.paused) return { kind: "held" };
       return { kind: "error", error, attachmentName, dispatched };
     });
     return settleBy(work, deadline, late);
