@@ -18,12 +18,15 @@ import { deferred } from "@rakazo/core/test-async";
 import {
   asSystem,
   createDb,
+  createGoalDb,
   createPool,
   createThreadEvents,
   provisionMessagingIdentity,
   runAsSystem,
+  runAsTenant,
 } from "@rakazo/db";
 import { prepareQuoteSnapshotKeys, storeQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
+import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { expect, it, vi } from "vitest";
 
@@ -167,6 +170,40 @@ await ingest.ingest({ sourceId, events: [{
 throw new Error("Ingest returned without parking at the committed wake");
 `;
 
+async function receiveOnce(
+  prisma: ReturnType<typeof createDb>["prisma"],
+  session: { spaceId: string; userId: string },
+  goalId: string,
+) {
+  const inspect = asSystem(prisma);
+  const result = await createGoalDb(prisma).goals.get(session, { goalId });
+  expect(result).toMatchObject({ unchanged: false, snapshot: { id: goalId, phase: "idle" } });
+  const goal = await inspect.goal.findUniqueOrThrow({ where: { id: goalId } });
+  expect(goal.resultVersion).toBe(1n);
+  expect(await inspect.goalCheckpoint.count({ where: { goalId } })).toBe(1);
+  const commandId = randomUUID();
+  const receive = () =>
+    runAsTenant(session, () =>
+      prisma.$transaction((tx) =>
+        markResultReadIn(tx, { ...session, goalId }, String(goal.resultVersion), commandId),
+      ),
+    );
+  const receipt = await receive();
+  expect(receipt).toMatchObject({ resultVersion: 1n, advanced: true, replayed: false });
+  expect(await receive()).toEqual({ ...receipt, replayed: true });
+  const rows = await inspect.goalJournal.findMany({
+    where: { goalId, disposition: "read" },
+    select: { actorKind: true, subjectRef: true, createdAt: true },
+  });
+  expect(rows).toMatchObject([{ actorKind: "member", subjectRef: "result:1" }]);
+  return {
+    commandId,
+    resultVersion: String(receipt.resultVersion),
+    count: rows.length,
+    confirmedAt: rows[0]!.createdAt,
+  };
+}
+
 async function recoverInbox(env: NodeJS.ProcessEnv) {
   const reader = createDb(env.DATABASE_URL!, { poolMax: 2 });
   const db = asSystem(reader.prisma);
@@ -249,11 +286,13 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
       runId: string;
       batchId: string;
       backupKey: string;
+      inboxRecordedAt: Date;
     })[] = [];
     for (const goalId of goalIds) {
       const batch = await db.goalBatch.findFirstOrThrow({ where: { goalId, state: "open" } });
       expect(batch.generation).toBe(7n);
-      expect(await db.goalInbox.count({ where: { goalId, eventKey: "c35-observation" } })).toBe(1);
+      const inbox = await db.goalInbox.findMany({ where: { goalId, eventKey: "c35-observation" } });
+      expect(inbox).toHaveLength(1);
       const run = await db.run.findUniqueOrThrow({ where: { id: batch.runId! } });
       expect(run).toMatchObject({ status: "queued", leaseOwner: null, leaseExpiresAt: null });
       const backup = goalJobKey({ stage: "attempt", workId: run.id, generation: "7" });
@@ -265,6 +304,7 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
         runId: run.id,
         batchId: batch.batchId,
         backupKey: backup.key,
+        inboxRecordedAt: inbox[0]!.receivedAt,
         ...observed,
       });
     }
@@ -307,7 +347,10 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
     );
     const control = observations.pop()!;
     await jobs.cancel(control.backupKey);
-    const processed = new Map<string, number>();
+    const processed = new Map<
+      string,
+      { recoveredAtMs: number; confirmedAt: Date; appliedCount: number }
+    >();
     const unexpectedJobs: string[] = [];
     const worker = new GraphileJobWorkerHost(reader.pool, { concurrency: 1, pollInterval: 250 });
     try {
@@ -340,7 +383,8 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
           expect(await db.goal.findUniqueOrThrow({ where: { id: sample.goalId } })).toMatchObject({
             resultVersion: 1n,
           });
-          processed.set(sample.runId, claim!.now);
+          const confirmation = await observeAppliedInput(db, sample);
+          processed.set(sample.runId, { recoveredAtMs: claim!.now, ...confirmation });
         },
       });
       const deadline =
@@ -354,7 +398,7 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
         const [clock] = await db.$queryRaw<Array<{ now: number }>>`
           SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now
         `;
-        if (clock!.now >= control.backupRunAtMs!) break;
+        if (clock!.now >= control.backupRunAtMs! + 3000) break;
         await delay(250);
       }
       expect(await db.run.findUniqueOrThrow({ where: { id: control.runId } })).toMatchObject({
@@ -362,10 +406,18 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
         leaseFence: 0,
       });
       expect(await db.goalCheckpoint.count({ where: { goalId: control.goalId } })).toBe(0);
-      const timeline = observations.map((sample) => ({
-        ...sample,
-        recoveredAtMs: processed.get(sample.runId),
-      }));
+      const timeline = [];
+      for (const sample of observations)
+        timeline.push({
+          ...sample,
+          ...processed.get(sample.runId),
+          receipt: await receiveOnce(reader.prisma, { spaceId, userId }, sample.goalId),
+        });
+      expect(
+        await db.goalJournal.count({
+          where: { goalId: control.goalId, disposition: "read" },
+        }),
+      ).toBe(0);
       if (process.env.C35_INBOX_TIMELINE) {
         await writeFile(
           process.env.C35_INBOX_TIMELINE,
@@ -611,6 +663,8 @@ async function crashSample({ api, worker, inspect, jobs, dataDir, env }: Checkpo
       spaceId,
       goalId,
       stepKey: message.stepKey,
+      checkpointRecordedAt: checkpoints[0]!.createdAt,
+      userId: fixture.userId,
       childPid: child.pid,
       fence: run.leaseFence,
       leaseExpiresAt: run.leaseExpiresAt,
@@ -639,6 +693,20 @@ async function recoverCheckpoints(env: NodeJS.ProcessEnv) {
     await Promise.all([api.pool.end(), worker.pool.end()]);
     await rm(dataDir, { recursive: true, force: true });
   }
+}
+
+async function observeAppliedInput(
+  db: ReturnType<typeof createDb>["prisma"],
+  sample: { goalId: string; batchId: string },
+) {
+  const appliedCount = await db.goalInbox.count({
+    where: { goalId: sample.goalId, batchId: sample.batchId, state: "applied" },
+  });
+  expect(appliedCount).toBe(1);
+  const [{ confirmedAt }] = await db.$queryRaw<[{ confirmedAt: Date }]>`
+    SELECT clock_timestamp() AS "confirmedAt"
+  `;
+  return { confirmedAt, appliedCount };
 }
 
 async function recoverCheckpointSamples(fixture: CheckpointFixture) {
@@ -687,10 +755,19 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
     );
     return { sample, realtime, host };
   });
-  const timeline: Array<(typeof samples)[number] & { recoveredAt: Date; newFence: number }> = [];
+  const timeline: Array<
+    (typeof samples)[number] & {
+      recoveredAt: Date;
+      newFence: number;
+      confirmedAt: Date;
+      appliedCount: number;
+    }
+  > = [];
   const unexpectedJobs: string[] = [];
   const goalIds = new Set<string>([...samples, control].map(({ goalId }) => goalId));
   const graphile = new GraphileJobWorkerHost(worker.pool, { concurrency: 1, pollInterval: 250 });
+  let controlCheckedAt: Date | undefined;
+  const committed = [];
   try {
     const fallback = entries[0]!.host.jobHandlers;
     await graphile.start({
@@ -728,7 +805,13 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
         expect(
           await inspect.goal.findUniqueOrThrow({ where: { id: sample.goalId } }),
         ).toMatchObject({ resultVersion: 1n });
-        timeline.push({ ...sample, recoveredAt: row!.now, newFence: run.leaseFence });
+        const confirmation = await observeAppliedInput(inspect, sample);
+        timeline.push({
+          ...sample,
+          recoveredAt: row!.now,
+          newFence: run.leaseFence,
+          ...confirmation,
+        });
       },
     });
     const deadline = Math.max(...samples.map(({ runAt }) => runAt.getTime())) + 45_000;
@@ -737,6 +820,38 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
       if (Date.now() >= deadline) throw new Error("Graphile did not recover every checkpoint");
       await delay(250);
     }
+    const [clock] = (await worker.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now"))
+      .rows;
+    const observeThrough = control.runAt.getTime() + 3000;
+    if (clock!.now.getTime() < observeThrough)
+      await delay(observeThrough - clock!.now.getTime() + 20);
+    const [{ now: checkedAt }] = (
+      await worker.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now")
+    ).rows;
+    controlCheckedAt = checkedAt;
+    expect(checkedAt.getTime()).toBeGreaterThanOrEqual(observeThrough);
+    expect(
+      (
+        await worker.pool.query("SELECT id FROM graphile_worker._private_jobs WHERE key = $1", [
+          control.backupKey,
+        ])
+      ).rows,
+    ).toEqual([]);
+    expect(await inspect.run.findUniqueOrThrow({ where: { id: control.runId } })).toMatchObject({
+      status: "running",
+      leaseFence: control.fence,
+    });
+    expect(await inspect.goalCheckpoint.count({ where: { goalId: control.goalId } })).toBe(1);
+    expect(
+      await inspect.goalJournal.count({
+        where: { goalId: control.goalId, disposition: "read" },
+      }),
+    ).toBe(0);
+    for (const sample of timeline)
+      committed.push({
+        ...sample,
+        receipt: await receiveOnce(worker.prisma, sample, sample.goalId),
+      });
   } finally {
     await graphile.stop();
     for (const { host, realtime } of entries) {
@@ -745,21 +860,6 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
     }
     expect(unexpectedJobs).toEqual([]);
   }
-  const [clock] = (await worker.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now")).rows;
-  if (clock!.now.getTime() < control.runAt.getTime())
-    await delay(control.runAt.getTime() - clock!.now.getTime() + 20);
-  expect(
-    (
-      await worker.pool.query("SELECT id FROM graphile_worker._private_jobs WHERE key = $1", [
-        control.backupKey,
-      ])
-    ).rows,
-  ).toEqual([]);
-  expect(await inspect.run.findUniqueOrThrow({ where: { id: control.runId } })).toMatchObject({
-    status: "running",
-    leaseFence: control.fence,
-  });
-  expect(await inspect.goalCheckpoint.count({ where: { goalId: control.goalId } })).toBe(1);
   const removed = await clearOwnedAttemptBackups(
     inspect,
     jobs,
@@ -773,7 +873,7 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
   if (process.env.C35_CHECKPOINT_TIMELINE)
     await writeFile(
       process.env.C35_CHECKPOINT_TIMELINE,
-      JSON.stringify({ timeline, control }, null, 2),
+      JSON.stringify({ timeline: committed, control, controlCheckedAt }, null, 2),
     );
 }
 
