@@ -38,6 +38,8 @@ test("released host work uses integrated wiring and still requires reviewed inpu
     "X0230",
     "C28",
     "C33",
+    "D33",
+    "E34",
     "E17",
     "E18",
     "X0218",
@@ -56,7 +58,23 @@ test("released host work uses integrated wiring and still requires reviewed inpu
       ]),
     };
     const state = new Map([[id, { op: "release", base: input, status: "ready" }]]);
-    if (["C33", "E17", "E18", "X0218", "B30", "B32", "D32", "E23", "E24", "D31", "E31"].includes(id))
+    if (
+      [
+        "C33",
+        "D33",
+        "E34",
+        "E17",
+        "E18",
+        "X0218",
+        "B30",
+        "B32",
+        "D32",
+        "E23",
+        "E24",
+        "D31",
+        "E31",
+      ].includes(id)
+    )
       state.clear();
     const claim = (head) => {
       state.set("A", { status: "accepted", proof: { head }, cardHash: hash("input") });

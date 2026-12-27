@@ -662,6 +662,16 @@ export function livePlan(plan, readSignalRow) {
     const deps = [
       ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
     ];
+    if (c.id === "C33" && plan.map.has("X0229")) {
+      const test = "packages/adapters/src/goals/takeover.postgres.test.ts";
+      return {
+        ...c,
+        deps,
+        ...suite(test),
+        files: c.files.map((file) => (file === c.test ? test : file)),
+        text: JSON.stringify({ ...c.spec, test }),
+      };
+    }
     if (c.id === "A34" && plan.map.has("X0229")) {
       const file = "packages/db/src/goals/retention.ts";
       const tests = ["apps/web/src/App.test.tsx", "apps/mobile/lib/goals/account-switch.test.tsx"];
