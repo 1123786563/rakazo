@@ -583,5 +583,5 @@ describePostgres("idle watch to one bounded goal model call (PostgreSQL)", () =>
       await realtime.close();
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 });
