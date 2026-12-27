@@ -257,14 +257,24 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal control schedul
         timer: { version: 4n },
         keys: [f.job("4").key],
       });
+      const occurrence = {
+        eventKey: `timer:${f.timerId}:4:${f.due.toISOString()}`,
+        inputRef: null,
+        kind: "timer",
+      };
       await vi.waitFor(
-        async () => expect(await f.state()).toMatchObject({ keys: [], inbox: [{ kind: "timer" }] }),
+        async () =>
+          expect(await f.state()).toMatchObject({
+            timer: { version: 4n, state: "fired" },
+            keys: [],
+            inbox: [occurrence],
+          }),
         { timeout: 5000 },
       );
       await f.fire("2");
       await f.fire("3");
       await f.fire("4");
-      expect((await f.state()).inbox).toHaveLength(1);
+      expect((await f.state()).inbox).toEqual([occurrence]);
     },
   );
   it("moves pause and resume to generations three and four and consumes only the current wake", async () => {
