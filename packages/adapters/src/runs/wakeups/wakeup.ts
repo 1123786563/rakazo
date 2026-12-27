@@ -302,7 +302,7 @@ export function jobQueueLogger(outage: DatabaseOutage): Logger {
   return new Logger((scope) => (level, message, meta) => {
     const failure = (meta as { error?: unknown } | undefined)?.error;
     // A held job did not run; its job.completed line says it is held.
-    if (failure instanceof RetryJobLaterError && failure.held) return;
+    if (jobDeferral(failure) === "held") return;
     const fromDatabaseConnection = !(meta as { failure?: unknown } | undefined)?.failure;
     if (
       (level === "error" || level === "warning") &&
@@ -615,6 +615,8 @@ export class GraphileJobWorkerHost implements JobWorkerHost {
       },
     });
     runner.events.on("job:failed", ({ job, error }) => {
+      // Graphile counts the claim before the handler returns a held job's attempt.
+      if (jobDeferral(error) === "held") return;
       recordJobGaveUp(job, error);
       recordHistoryCompactAttemptsExhausted(job, error);
       recordConnectionCleanupAttemptsExhausted(job, error);

@@ -1413,31 +1413,46 @@ describePostgres("Graphile background jobs (PostgreSQL contract)", () => {
     }
   });
 
-  it("holds a job without using up an attempt", async () => {
-    const publisher = new GraphileJobPublisher(testPool());
-    const host = new GraphileJobWorkerHost(testPool(), { concurrency: 1, pollInterval: 25 });
-    const outboundId = `contract-held-${Date.now()}`;
-    const key = messagingSendJobKey(outboundId);
-    const tried = vi.fn();
-    const target = handlers({
-      "messaging.send": async () => {
-        tried();
-        throw new RetryJobLaterError(10 * 60_000, { held: true });
-      },
-    });
-    try {
-      await host.start(target);
-      await publisher.enqueue(messagingSendJob(outboundId, new Date()));
-      await waitFor(async () => {
-        expect(tried).toHaveBeenCalled();
-        expect(await jobState(key)).toMatchObject({ attempts: 0, locked_at: null });
+  it.each([
+    { outcome: "held", attempts: 0 },
+    { outcome: "deferred", attempts: 1 },
+  ])(
+    "reports exhaustion only if a $outcome job spent its last attempt",
+    async ({ outcome, attempts }) => {
+      const publisher = new GraphileJobPublisher(testPool());
+      const host = new GraphileJobWorkerHost(testPool(), { concurrency: 1, pollInterval: 25 });
+      const outboundId = `contract-${outcome}-${Date.now()}`;
+      const key = messagingSendJobKey(outboundId);
+      const sink = createTestSink();
+      installLogger(createLogger({ service: "rakazo-worker", sinks: [sink] }));
+      const target = handlers({
+        "messaging.send": async () => {
+          throw new RetryJobLaterError(10 * 60_000, { held: outcome === "held" });
+        },
       });
-    } finally {
-      await host.stop();
-      await publisher.cancel(key);
-      await publisher.close();
-    }
-  });
+      try {
+        await host.start(target);
+        await publisher.enqueue({ ...messagingSendJob(outboundId, new Date()), maxAttempts: 1 });
+        await waitFor(async () =>
+          expect(await jobState(key)).toMatchObject({
+            attempts,
+            last_error: expect.any(String),
+            locked_at: null,
+          }),
+        );
+        const delivery = sink.events.filter((event) => event["job.type"] === "messaging.send");
+        expect(delivery).toContainEqual(
+          expect.objectContaining({ message: "job.completed", "job.outcome": outcome }),
+        );
+        expect(delivery.filter((event) => event.message === "job.gave_up")).toHaveLength(attempts);
+      } finally {
+        installLogger(createLogger({ service: "rakazo-worker", level: "off", sinks: [] }));
+        await host.stop();
+        await publisher.cancel(key);
+        await publisher.close();
+      }
+    },
+  );
 
   it("logs a job that asks for a later try as deferred, with what it waits for", async () => {
     const publisher = new GraphileJobPublisher(testPool());
