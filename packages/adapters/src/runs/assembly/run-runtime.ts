@@ -40,6 +40,9 @@ import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js"
 import { browserEgressRouteIssuer } from "../../computers/browser-egress-run.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import type { ApprovedGroupGrant } from "../../goals/approved-group-grant.js";
+import { approvedGroupGrantFromEnv } from "../../goals/approved-group-grant.js";
+import { createApprovedGroupTool } from "../../goals/approved-group-tool.js";
 import { createStartDelivery, startGoalDeliveriesAfterFinalize } from "../../goals/send.js";
 import type { FollowUpWake } from "../../goals/timer.js";
 import { createGoalToolResolver } from "../../goals/tool-service.js";
@@ -118,11 +121,14 @@ import { goalRecoveryHandlers } from "./goal-recovery-handlers.js";
 
 export type { GoalAttemptStart, GoalRecoveryOptions } from "./goal-recovery-handlers.js";
 
+export { approvedGroupGrantFromEnv };
+
 /**
  * Settings the run runtime reads. The API passes its parsed env, so its test overrides apply;
  * the worker passes `runRuntimeEnvFromProcess`.
  */
 export interface RunRuntimeEnv extends PipedreamEnvironmentValues, DigitalOceanEnvironmentValues {
+  approvedGroupGrant?: ApprovedGroupGrant;
   dataDir: string;
   composioApiKey: string | undefined;
   cursorApiKey: string | undefined;
@@ -161,6 +167,7 @@ export function runRuntimeEnvFromProcess(source: NodeJS.ProcessEnv): RunRuntimeE
   // Same resolver the API uses, so both processes agree on provider, model and key.
   const deploymentModel = resolveDeploymentModel(source);
   return {
+    approvedGroupGrant: approvedGroupGrantFromEnv(source),
     dataDir: source.DATA_DIR ?? "./data",
     encryptionKey: resolveEncryptionKey(source),
     composioApiKey: source.COMPOSIO_API_KEY,
@@ -363,6 +370,12 @@ export function createRunRuntime(
   const { meetingCalendar } = deps;
   const runtime = cliModelRuntime(env, deps.runtime, deps);
   const legacyRecovery = configuredGoalTrial === undefined && goalRecoveryEnabled === true;
+  // The approval host never enables the ordinary goal reader, timers or delivery sender.
+  const grant =
+    !configuredGoalTrial && !legacyRecovery && !goalRecoveryOptions && !executorDeps.readOnlyGoal
+      ? env.approvedGroupGrant
+      : undefined;
+  const approvedGroup = grant ? { grant, tools: createApprovedGroupTool(grant, deps) } : undefined;
   const goalDeliverySpaceId = legacyRecovery ? goalRecoveryOptions?.spaceId : undefined;
   const messagingDelivery = messaging
     ? new MessagingDelivery({
@@ -404,6 +417,7 @@ export function createRunRuntime(
     : undefined;
   const runDeps: GoalTrialDeps = {
     ...executorDeps,
+    approvedGroup,
     ...(startDelivery && {
       events: {
         ...deps.events,
@@ -551,7 +565,7 @@ export function createRunRuntime(
     return claimed;
   }
   const startGoalAttempt =
-    goalTrial || runDeps.readOnlyGoal
+    goalTrial || runDeps.readOnlyGoal || approvedGroup
       ? async (input: GoalAttemptStart): Promise<void> => {
           const { runId, batchId, generation, backupKey } = input;
           if (
@@ -567,9 +581,15 @@ export function createRunRuntime(
       : undefined;
   const recovery: GoalRecoveryOptions | undefined = goalTrial
     ? { trial: goalTrial }
-    : goalRecoveryOptions;
+    : approvedGroup
+      ? {
+          spaceId: approvedGroup.grant.spaceId,
+          approvedGrant: approvedGroup.grant,
+          tools: approvedGroup.tools,
+        }
+      : goalRecoveryOptions;
   const goals =
-    goalTrial || legacyRecovery
+    goalTrial || legacyRecovery || approvedGroup
       ? goalRecoveryHandlers(
           deps.prisma,
           deps.jobs,
@@ -583,7 +603,9 @@ export function createRunRuntime(
         )
       : undefined;
   const jobHandlers = createBackgroundJobHandlers({
-    ...goals?.handlers,
+    ...(approvedGroup
+      ? { goalJobHandlers: { attempt: goals?.handlers.goalJobHandlers.attempt } }
+      : goals?.handlers),
     pageRevisionWork: pageRevisions.work,
     executor,
     prisma: deps.prisma,
@@ -622,7 +644,14 @@ export function createRunRuntime(
     messagingDelivery,
     teamChat,
     pageRevisions,
-    ...(startGoalAttempt ? { goal: { startAttempt: startGoalAttempt } } : {}),
+    ...(startGoalAttempt
+      ? {
+          goal: {
+            startAttempt: startGoalAttempt,
+            ...(approvedGroup && { approvalScope: approvedGroup.grant }),
+          },
+        }
+      : {}),
     registerGoalWake: (wake: FollowUpWake) => goals?.registerGoalWake(wake),
     refreshNearestWake: () => goals?.refreshNearestWake() ?? Promise.resolve(),
     disposeGoalWakes: () => goals?.disposeGoalWakes(),

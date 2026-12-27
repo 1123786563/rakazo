@@ -1,13 +1,23 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
 import { appendEventInTransaction } from "../threads/events.js";
+import { changeMessageBlocks } from "../threads/message-blocks.js";
+import type { GoalDecision } from "./answer.js";
 import { bindGoalAnswerEntries } from "./answer.js";
+import {
+  approvedDeliveryBindingsHoldIn,
+  approvedGoalBindingsHoldIn,
+  claimedGoalBindingsHoldIn,
+  hasOnlyDeliveryInput,
+} from "./approval-check.js";
 import { readGoal } from "./read.js";
+import { receiveIn } from "./receive.js";
+import { requireGoalScope } from "./scope.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && url ? describe : describe.skip;
@@ -93,7 +103,26 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     );
   }
 
-  async function seedApproval(fault?: "digest" | "message" | "expired", rollback?: Error) {
+  type Post =
+    | "fingerprint"
+    | "revision"
+    | "upload"
+    | "extra"
+    | "nested"
+    | "family"
+    | "source"
+    | "ordinary";
+  async function seedApproval({
+    fault,
+    rollback,
+    post,
+    policyRef = "policy",
+  }: {
+    fault?: "digest" | "message" | "expired";
+    rollback?: Error;
+    post?: Post;
+    policyRef?: string;
+  } = {}) {
     const goalId = randomUUID();
     const [clock] = await system.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`;
     if (!clock) throw new Error("expected database time");
@@ -112,13 +141,13 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
           creationKey: goalId,
           creationHash: "fixture",
           instructionRef: "instruction",
-          policyRef: "policy",
-          phase: "running",
+          policyRef,
+          phase: post ? "waiting_input" : "running",
           generation,
           checkpointVersion: version,
           grantEpoch,
           revision,
-          nextSeq: 2n,
+          nextSeq: 1n,
         },
       });
       const task = await tx.task.create({
@@ -163,53 +192,65 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
           enabled: true,
         },
       });
-      const attachment = "brief@1";
-      await tx.goalInbox.create({
-        data: {
-          goalId,
-          batchId,
-          generation,
-          sourceId,
-          seq: 1n,
-          epoch: 1n,
-          eventKey: "brief",
-          kind: "change",
-          payloadHash: "hash",
-          inputRef: attachment,
-          state: "attached",
-        },
+      const name = post ? "brief@team.txt" : "brief";
+      const secondVersion = post && post !== "revision";
+      const attachment = `${name}@${secondVersion ? 2 : 1}`;
+      const hash = createHash("sha256").update("brief").digest("hex");
+      const inputRef =
+        !post || post === "revision" || post === "upload" ? attachment : `sha256:${hash}`;
+      const binding = { goalId, sourceId, epoch: "1" };
+      const receipt = await receiveIn(tx, binding, {
+        goalId,
+        sourceId,
+        sourceEpoch: "1",
+        eventKey: "brief",
+        kind: "change",
+        receivedAt: clock.now.toISOString(),
+        stream: { mode: "append" },
+        payloadHash: post === "upload" ? "legacy-event" : hash,
+        payloadRef: inputRef,
+      });
+      if (receipt.code !== "accepted") throw new Error("Expected a received event");
+      await tx.goalInbox.update({
+        where: { goalId_seq: { goalId, seq: receipt.seq } },
+        data: { batchId, state: "attached" },
       });
       const group = await tx.chatGroup.create({
         data: { spaceId, userId, name: "Team", members: { create: { botId } } },
       });
       await tx.thread.create({ data: { spaceId, userId, groupId: group.id } });
-      const artifact = await tx.artifact.create({
-        data: {
-          spaceId,
-          userId,
-          groupId: group.id,
-          name: "brief",
-          mimeType: "text/plain",
-          size: 5,
-          hash: "a".repeat(64),
-          storageKey: "synthetic/brief",
-        },
-      });
+      const file = {
+        spaceId,
+        userId,
+        ...(post === "upload" ? {} : { botId, runId: run.id }),
+        groupId: group.id,
+        name,
+        mimeType: "text/plain",
+        size: 5,
+        hash,
+        storageKey: "synthetic/brief",
+      };
+      const root = await tx.artifact.create({ data: file });
+      const artifact = secondVersion
+        ? await tx.artifact.create({ data: { ...file, rootArtifactId: root.id, version: 2 } })
+        : root;
 
       // Match the committed ask, effect, checkpoint and action written by the C24 staged wait.
       const destination = { id: group.id, label: group.name };
       const deadline = `${expiresAt.toISOString().slice(0, 19)}Z`;
-      const inputs = [attachment];
+      const inputs = post === "extra" ? [inputRef, attachment] : [inputRef];
+      const amountMicros = post ? "0" : "10";
+      const body = "Synthetic update";
       const connectionBindings = [{ sourceId, bindingRef: connection.id }];
       const request = {
         destination,
         artifact: attachment,
         artifactId: artifact.id,
-        artifactFamilyId: artifact.id,
+        artifactFamilyId: post === "family" ? artifact.id : root.id,
         artifactVersion: artifact.version,
         contentDigest: artifact.hash,
-        message: "Synthetic update",
-        amountMicros: "10",
+        message: body,
+        amountMicros,
         currency: "USD",
         reversible: false,
         expiresAt: deadline,
@@ -218,7 +259,13 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         recipient: group.id,
         attachment,
         devices: [],
-        quoteMicros: 10,
+        quoteMicros: Number(amountMicros),
+        ...(post &&
+          post !== "ordinary" && {
+            tool: "post_to_group",
+            args: { group_id: group.id, message: body },
+          }),
+        ...(post === "nested" && { nested: { attachment } }),
       };
       const requestHash = goalActionRequestDigest(request);
       const previewDigest = `ap1:${requestHash}`;
@@ -226,7 +273,7 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         destination,
         impact: { kind: "destination", label: group.name },
         artifact: { name: artifact.name, version: artifact.version },
-        amount: { micros: "10", currency: "USD" },
+        amount: { micros: amountMicros, currency: "USD" },
         expiresAt: deadline,
         reversible: false,
       });
@@ -278,7 +325,12 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
             producerCallId: "fixture-producer",
             inputs,
             connectionBindings,
-            inputRefs: [{ sourceId, seq: "1", epoch: "1", sourceVersion: null }],
+            inputRefs: inputs.map((_, index) => ({
+              sourceId,
+              seq: post === "source" ? "2" : String(receipt.seq + BigInt(index)),
+              epoch: "1",
+              sourceVersion: null,
+            })),
             artifactRef: message.id,
             digest: fault === "digest" ? `ap1:${"0".repeat(64)}` : previewDigest,
           },
@@ -308,6 +360,11 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
         previewDigest,
         expiresAt,
         effectId: effect.id,
+        actionId,
+        approvalVersion: String(grantEpoch),
+        artifactId: artifact.id,
+        request,
+        requestHash,
       };
     });
   }
@@ -316,11 +373,13 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     const db = asSystem(reader.prisma, reason);
     return Promise.all([
       db.goal.findUniqueOrThrow({ where: { id: card.goalId } }),
+      db.goalBatch.findMany({ where: { goalId: card.goalId } }),
       db.goalAction.findMany({ where: { goalId: card.goalId } }),
       db.goalCheckpoint.findMany({ where: { goalId: card.goalId } }),
       db.run.findUniqueOrThrow({ where: { id: card.runId } }),
       db.externalEffect.findUniqueOrThrow({ where: { id: card.effectId } }),
       db.message.findMany({ where: { runId: card.runId }, orderBy: { seq: "asc" } }),
+      db.event.count({ where: { runId: card.runId } }),
       db.goalJournal.count({ where: { goalId: card.goalId } }),
       db.goalOutbox.count({ where: { goalId: card.goalId } }),
     ]);
@@ -356,7 +415,7 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
   });
 
   it.each(["digest", "message", "expired"] as const)("omits the approval for %s", async (fault) => {
-    const card = await seedApproval(fault);
+    const card = await seedApproval({ fault });
     await expectNoApproval(card.goalId);
     if (fault === "expired") await expectNoApproval(card.goalId, revision);
   });
@@ -420,8 +479,264 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
       ]);
     const before = await counts();
     const rollback = new Error("roll back staged approval");
-    await expect(seedApproval(undefined, rollback)).rejects.toBe(rollback);
+    await expect(seedApproval({ rollback })).rejects.toBe(rollback);
     expect(await counts()).toEqual(before);
+  });
+
+  type Card = Awaited<ReturnType<typeof seedApproval>>;
+
+  function answer(
+    card: Omit<GoalDecision, "commandId" | "decision">,
+    decision: "approve" | "deny" = "approve",
+    approvalScope?: Parameters<typeof readGoal>[5],
+    jobs = { enqueueIn: async () => {}, cancelIn: async () => {} },
+  ) {
+    const { goalId, actionId, runId, messageId, previewDigest, approvalVersion } = card;
+    const { commitGoalAnswerRunInput } = bindGoalAnswerEntries(appendEventInTransaction);
+    return runAsTenant(session, () =>
+      reader.prisma.$transaction((tx) =>
+        commitGoalAnswerRunInput(
+          tx,
+          { ...session, approvalScope, goalJobKey, jobs },
+          {
+            goalId,
+            actionId,
+            runId,
+            messageId,
+            previewDigest,
+            approvalVersion,
+            commandId: randomUUID(),
+            decision,
+          },
+        ),
+      ),
+    );
+  }
+
+  async function hostApproval(post: "fingerprint" | "revision" | "upload") {
+    const card = await seedApproval({ post, policyRef: "read" });
+    const grant = {
+      goalId: card.goalId,
+      spaceId,
+      ownerId: userId,
+      membershipId,
+      botId,
+      groupId: card.request.recipient,
+      grantEpoch: card.approvalVersion,
+    };
+    const view = (scope = grant) =>
+      runAsTenant(session, () =>
+        reader.prisma.$transaction((tx) =>
+          readGoal(tx, session, card.goalId, undefined, undefined, scope),
+        ),
+      );
+    return { card, grant, view };
+  }
+
+  it("applies the same host grant to the pending card and to the locked answer", async () => {
+    const { card, grant, view } = await hostApproval("fingerprint");
+    const before = await storedWait(card);
+    for (const change of [
+      { groupId: randomUUID() },
+      { botId: randomUUID() },
+      { membershipId: randomUUID() },
+      { grantEpoch: "99" },
+    ]) {
+      const stale = { ...grant, ...change };
+      expect(await view(stale)).not.toHaveProperty("snapshot.pendingApproval");
+      await expect(answer(card, "approve", stale)).rejects.toMatchObject({ code: "invalidated" });
+    }
+    expect(await storedWait(card)).toEqual(before);
+    expect(await view(grant)).toHaveProperty("snapshot.pendingApproval.actionId", actionId);
+    expect((await answer(card, "approve", grant)).receipt.decision).toBe("approve");
+    expect((await bindings(card)).approved).toBe(true);
+  });
+
+  function bindings({ goalId, runId, effectId, requestHash }: Card) {
+    const binding = { ...session, goalId, batchId, actionId, runId, effectId };
+    return asSystem(reader.prisma, reason).$transaction(async (tx) => {
+      await requireGoalScope(tx, session, goalId);
+      await tx.$queryRaw`
+        SELECT g.id FROM goals g JOIN goal_batches b ON b."goalId" = g.id
+        JOIN runs r ON r.id = b."runId"
+        JOIN goal_actions a ON a."goalId" = g.id AND a."batchId" = b."batchId"
+        JOIN external_effects e ON e.id = a."effectId"
+        WHERE g.id = ${goalId} AND e.id = ${effectId} FOR UPDATE
+      `;
+      return {
+        approved: await approvedGoalBindingsHoldIn(tx, binding),
+        claimed: await claimedGoalBindingsHoldIn(tx, {
+          ...binding,
+          attempt: 1n,
+          requestHash,
+          generation,
+          grantEpoch,
+          memberId: membershipId,
+          threadId,
+          botId,
+        }),
+        delivery: await approvedDeliveryBindingsHoldIn(tx, binding, undefined),
+        stored: await approvedDeliveryBindingsHoldIn(tx, binding, {
+          actionId,
+          generation,
+          grantEpoch,
+        }),
+      };
+    });
+  }
+
+  it("keeps an uploaded revision answerable without granting it dispatch rights", async () => {
+    const card = await seedApproval({ post: "upload" });
+    expect(await read(card.goalId)).toHaveProperty(
+      "snapshot.pendingApproval.preview",
+      card.preview,
+    );
+    expect((await answer(card)).receipt.decision).toBe("approve");
+    expect((await bindings(card)).approved).toBe(false);
+  });
+
+  it("leaves the original upload card pending for denial after a scoped approval fails", async () => {
+    const { card, grant, view } = await hostApproval("upload");
+    const before = await storedWait(card);
+    const pending = await view();
+    expect(pending).toHaveProperty("snapshot.pendingApproval.messageId", card.messageId);
+    const jobs = { cancelIn: vi.fn(async () => {}), enqueueIn: vi.fn(async () => {}) };
+    await expect(answer(card, "approve", grant, jobs)).rejects.toMatchObject({
+      kind: "CONFLICT",
+      code: "invalidated",
+    });
+    expect(jobs.cancelIn).not.toHaveBeenCalled();
+    expect(jobs.enqueueIn).not.toHaveBeenCalled();
+    expect(await storedWait(card)).toEqual(before);
+    expect(await view()).toEqual(pending);
+    await expect(answer(card, "deny", grant)).resolves.toMatchObject({
+      receipt: { decision: "deny", messageId: card.messageId },
+      resume: { runId: card.runId, batchId },
+    });
+    expect(await view()).not.toHaveProperty("snapshot.pendingApproval");
+    expect(
+      await system.externalEffect.findUniqueOrThrow({ where: { id: card.effectId } }),
+    ).toMatchObject({ status: "denied" });
+  });
+
+  it("requires the scoped bot to own the root even when it produced the current version", async () => {
+    const { card, grant } = await hostApproval("fingerprint");
+    await system.artifact.update({
+      where: { id: card.request.artifactFamilyId },
+      data: { botId: null, runId: null },
+    });
+    const before = await storedWait(card);
+    await expect(answer(card, "approve", grant)).rejects.toMatchObject({ code: "invalidated" });
+    expect(await storedWait(card)).toEqual(before);
+  });
+
+  it("allows a scoped revision backed by the original run, bot and inbox digest", async () => {
+    const { card, grant, view } = await hostApproval("revision");
+    expect(await view()).toHaveProperty("snapshot.pendingApproval.messageId", card.messageId);
+    await expect(answer(card, "approve", grant)).resolves.toMatchObject({
+      receipt: { decision: "approve", messageId: card.messageId },
+      resume: { runId: card.runId, batchId },
+    });
+    expect((await bindings(card)).approved).toBe(true);
+  });
+
+  it.each(["fingerprint", "revision"] as const)(
+    "binds the received %s to the same group attachment through approval and claim",
+    async (post) => {
+      const card = await seedApproval({ post });
+      const { goalId, runId, effectId, artifactId, request } = card;
+      const current = await read(goalId);
+      if (current.unchanged || !current.snapshot.pendingApproval)
+        throw new Error("Missing group card");
+      const pending = current.snapshot.pendingApproval;
+      expect(pending).toMatchObject({
+        actionId,
+        runId,
+        messageId: card.messageId,
+        previewDigest: card.previewDigest,
+        preview: card.preview,
+      });
+      if (post === "fingerprint")
+        expect(hasOnlyDeliveryInput(request, request.attachment)).toBe(false);
+      await expect(answer({ goalId, ...pending })).resolves.toMatchObject({
+        receipt: { decision: "approve" },
+        resume: { runId, batchId },
+      });
+      expect(await bindings(card)).toEqual({
+        approved: true,
+        claimed: false,
+        delivery: false,
+        stored: false,
+      });
+      await system.artifact.update({ where: { id: artifactId }, data: { runId: randomUUID() } });
+      expect((await bindings(card)).approved).toBe(false);
+      await system.$transaction(async (tx) => {
+        await tx.artifact.update({ where: { id: artifactId }, data: { runId } });
+        await tx.goalAction.update({
+          where: { goalId_actionId: { goalId, actionId } },
+          data: { state: "sending", attempt: 1n },
+        });
+        await tx.externalEffect.update({ where: { id: effectId }, data: { status: "executing" } });
+      });
+      expect((await bindings(card)).claimed).toBe(true);
+      await system.goalInbox.update({
+        where: { goalId_seq: { goalId, seq: 1n } },
+        data: { payloadHash: "0".repeat(64) },
+      });
+      expect((await bindings(card)).claimed).toBe(false);
+    },
+  );
+
+  async function expectRejected(card: Card) {
+    const before = await storedWait(card);
+    await expectNoApproval(card.goalId);
+    await expect(answer(card)).rejects.toMatchObject({ kind: "CONFLICT", code: "stale" });
+    expect(await storedWait(card)).toEqual(before);
+  }
+
+  it.each(["extra", "nested", "family", "source", "ordinary"] as const)(
+    "refuses a digest with %s input evidence without recording a decision",
+    async (post) => {
+      const card = await seedApproval({ post });
+      await expectRejected(card);
+    },
+  );
+
+  it("refuses an updated hash under the frozen file name, id and version", async () => {
+    const card = await seedApproval({ post: "fingerprint" });
+    await system.artifact.update({
+      where: { id: card.artifactId },
+      data: { hash: createHash("sha256").update("other").digest("hex") },
+    });
+    await expectRejected(card);
+  });
+
+  it("refuses an approved state without the member's decision on the original card", async () => {
+    const card = await seedApproval({ post: "fingerprint" });
+    await system.goalAction.update({
+      where: { goalId_actionId: { goalId: card.goalId, actionId } },
+      data: { state: "approved" },
+    });
+    await system.externalEffect.update({
+      where: { id: card.effectId },
+      data: { status: "approved" },
+    });
+    const message = await system.message.findUniqueOrThrow({ where: { id: card.messageId } });
+    const edited = changeMessageBlocks(message, (block) =>
+      block.kind === "ask"
+        ? { ...block, status: "answered", answer: "allow", selectedIds: ["allow"] }
+        : block,
+    );
+    if (!edited) throw new Error("Missing approval block");
+    await system.message.update({ where: { id: card.messageId }, data: { blocks: edited.stored } });
+    expect((await bindings(card)).approved).toBe(false);
+  });
+
+  it("rejects a second attached event even when it repeats the same bytes", async () => {
+    const card = await seedApproval({ post: "fingerprint" });
+    const event = await system.goalInbox.findFirstOrThrow({ where: { goalId: card.goalId } });
+    await system.goalInbox.create({ data: { ...event, seq: 2n, eventKey: "second" } });
+    await expectRejected(card);
   });
 
   it("accepts the projected grant epoch when submitting a denial", async () => {
@@ -429,34 +744,10 @@ describePostgres("readGoal pending approval (PostgreSQL)", () => {
     const current = await read(card.goalId);
     if (current.unchanged || !current.snapshot.pendingApproval)
       throw new Error("Expected a pending approval");
-    const { actionId, runId, messageId, approvalVersion, previewDigest } =
-      current.snapshot.pendingApproval;
-    expect(approvalVersion).toBe(grantEpoch.toString());
-    expect(approvalVersion).not.toBe(version.toString());
-
-    const { commitGoalAnswerRunInput } = bindGoalAnswerEntries(appendEventInTransaction);
-    const result = await runAsTenant(session, () =>
-      reader.prisma.$transaction((tx) =>
-        commitGoalAnswerRunInput(
-          tx,
-          {
-            ...session,
-            goalJobKey,
-            jobs: { enqueueIn: async () => {}, cancelIn: async () => {} },
-          },
-          {
-            goalId: card.goalId,
-            actionId,
-            runId,
-            messageId,
-            approvalVersion,
-            previewDigest,
-            commandId: randomUUID(),
-            decision: "deny",
-          },
-        ),
-      ),
-    );
+    const pending = current.snapshot.pendingApproval;
+    expect(pending.approvalVersion).toBe(grantEpoch.toString());
+    expect(pending.approvalVersion).not.toBe(version.toString());
+    const result = await answer({ goalId: card.goalId, ...pending }, "deny");
     expect(result.receipt.decision).toBe("deny");
     const after = await read(card.goalId);
     if (after.unchanged) throw new Error("Expected the updated goal");

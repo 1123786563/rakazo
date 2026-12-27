@@ -50,7 +50,7 @@ function goalView(
   const allowedCommands: GoalView["allowedCommands"] = [];
   if (phase !== "stopped") {
     if (writable) allowedCommands.push(phase === "paused" ? "resume" : "pause", "revise");
-    if (writable && approval) allowedCommands.push("answer");
+    if (approval) allowedCommands.push("answer");
     allowedCommands.push("stop");
   }
   if (row.delivery === "uncertain" && row.waiting?.some((w) => w.kind === "uncertain"))
@@ -92,7 +92,7 @@ function historyCursor(goalId: string, token: string | undefined) {
 export function goalsRoutes({ authed, deps }: RouterContext) {
   const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const drafts = createGoalDb(deps.prisma, undefined, "draft-permit").goals;
-  const reads = createGoalReads(goalReadPorts(deps.prisma));
+  const reads = createGoalReads(goalReadPorts(deps.prisma, deps.goalAttempts?.approvalScope));
   const controls = createScheduledGoalControls(
     deps.prisma,
     deps.jobs,
@@ -100,17 +100,25 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
     deps.goalTrial,
   );
   const allowed = (spaceId: string) => goalTrialAllowsSpace(deps.goalTrial, spaceId);
+  const mayAnswer = (spaceId: string, goalId: string, ownerId: string) => {
+    const scope = deps.goalAttempts?.approvalScope;
+    if (!scope) return allowed(spaceId);
+    return scope.spaceId === spaceId && scope.goalId === goalId && scope.ownerId === ownerId;
+  };
   const canDraft = (spaceId: string) => allowed(spaceId) && !deps.goalTrial?.activation;
   function detail(
     row: Extract<Awaited<ReturnType<typeof reads.get>>, { unchanged: false }>["snapshot"],
     spaceId: string,
+    userId: string,
   ) {
-    return goalView(row, allowed(spaceId), deps.goalAttempts ? row.pendingApproval : undefined);
+    const approval =
+      deps.goalAttempts && mayAnswer(spaceId, row.id, userId) ? row.pendingApproval : undefined;
+    return goalView(row, allowed(spaceId), approval);
   }
   async function currentView(session: GoalSession, goalId: string) {
     const result = await reads.get(session, { goalId });
     if (result.unchanged) throw new Error("Expected a goal snapshot");
-    return detail(result.snapshot, session.spaceId);
+    return detail(result.snapshot, session.spaceId, session.userId);
   }
   function requireTrial(spaceId: string) {
     if (!allowed(spaceId))
@@ -161,7 +169,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
         });
         return result.unchanged
           ? { unchanged: true as const }
-          : detail(result.snapshot, actor.spaceId);
+          : detail(result.snapshot, actor.spaceId, actor.userId);
       }),
       list: authed.goals.list.handler(async ({ context: { actor }, input }) => {
         if (input.filter !== undefined)
@@ -202,7 +210,8 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       answer: authed.goals.answer.handler(async ({ context: { actor }, input }) => {
         const attempts = deps.goalAttempts;
         if (!attempts) throw new ClientError("NOT_FOUND", "Goal answers are not available.");
-        requireTrial(actor.spaceId);
+        if (!mayAnswer(actor.spaceId, input.goalId, actor.userId))
+          throw new ClientError("FORBIDDEN", "Goal changes are disabled for this Space.");
         return answerGoal(
           deps.prisma,
           deps.jobs,

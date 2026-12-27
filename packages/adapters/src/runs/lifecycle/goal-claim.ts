@@ -75,6 +75,7 @@ export async function claimGoalRunIn(
   fence: number,
   goal: GoalRunClaim | undefined,
   jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
+  readOnly = false,
 ): Promise<GoalClaimResult> {
   // Goal batch creation sets the run trigger to "goal".
   if (goal === undefined && run.trigger !== "goal") return { kind: "ordinary" };
@@ -95,9 +96,17 @@ export async function claimGoalRunIn(
         FROM "goals" WHERE "id" = ${batch.goalId} FOR UPDATE
       `;
     if (!goalRow) return { kind: "lost" };
+    // Answering a card takes the same goal lock. Only the approval host may finish
+    // that batch, even after dispatch or denial, while a later batch is still readable.
     const [batchRow] = await tx.$queryRaw<BatchRow[]>`
-        SELECT "state", "generation", "runId" FROM "goal_batches"
-        WHERE "goalId" = ${batch.goalId} AND "batchId" = ${batch.batchId} FOR SHARE
+        SELECT b."state", b."generation", b."runId" FROM "goal_batches" b
+        WHERE b."goalId" = ${batch.goalId} AND b."batchId" = ${batch.batchId}
+          AND (NOT ${readOnly} OR NOT EXISTS (
+            SELECT 1 FROM goal_actions a JOIN external_effects e ON e.id = a."effectId"
+            WHERE a."goalId" = b."goalId" AND a."batchId" = b."batchId"
+              AND a."waitMessageId" IS NOT NULL AND a.state <> 'pending' AND e.kind = 'post_to_group'
+          ))
+        FOR SHARE OF b
       `;
     if (!batchRow) return { kind: "lost" };
     if (

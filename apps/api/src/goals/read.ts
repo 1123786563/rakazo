@@ -148,7 +148,10 @@ async function asCallerError<T>(read: () => Promise<T>): Promise<T> {
 }
 
 /** The real reads: each one a short transaction under the signed-in reader's own tenant context. */
-export function goalReadPorts(prisma: PrismaClient): GoalReadPorts {
+export function goalReadPorts(
+  prisma: PrismaClient,
+  approvalScope?: Parameters<typeof readGoal>[5],
+): GoalReadPorts {
   const inTransaction = <T>(
     session: GoalSession,
     query: (tx: GoalQueryTransaction) => Promise<T>,
@@ -160,7 +163,7 @@ export function goalReadPorts(prisma: PrismaClient): GoalReadPorts {
   return {
     get: (session, goalId, knownRevision) =>
       inTransaction(session, (tx) =>
-        readGoal(tx, session, goalId, knownRevision, contentEncryptionOf(prisma)),
+        readGoal(tx, session, goalId, knownRevision, contentEncryptionOf(prisma), approvalScope),
       ),
     list: (session, filter, after, limit) =>
       inTransaction(session, (tx) =>

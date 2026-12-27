@@ -54,7 +54,9 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
 
     function assembleHost(
       db: typeof api,
-      enabled = false,
+      mode:
+        | boolean
+        | NonNullable<Parameters<typeof createRunRuntime>[0]["approvedGroupGrant"]> = false,
       publisher: JobPublisher & JobQueueOrder = jobs,
       goalRecoveryOptions?: GoalRecoveryOptions,
       readOnlyGoal?: Parameters<typeof createRunRuntime>[2]["readOnlyGoal"],
@@ -68,6 +70,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           defaultModel: "example",
           webOrigin: "http://localhost:5173",
           encryptionKey: "test-key",
+          approvedGroupGrant: typeof mode === "object" ? mode : undefined,
         } as Params[0],
         { stack: { connector: {} }, integrationSettings: {} } as unknown as Params[1],
         {
@@ -83,7 +86,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           readOnlyGoal,
           pageRevisionRuntime: {},
           billingEnabled: true,
-          goalRecoveryEnabled: enabled,
+          goalRecoveryEnabled: mode === true,
           goalRecoveryOptions,
         } as unknown as Params[2],
       );
@@ -94,7 +97,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       if (!recover) throw new Error("The runtime must dispatch goal recovery");
       return { ...handlers, "goal.recover": recover };
     }
-    async function fixture(kind: "timer" | "routine" = "timer", offset = -10000) {
+    async function fixture(kind: "timer" | "routine" | "page" = "timer", offset = -10000) {
       const db = asSystem(api.prisma);
       const address = `${randomUUID()}@example.test`;
       const { spaceId, userId, botId, threadId } = await runAsSystem(
@@ -265,6 +268,61 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(await rows()).toHaveLength(0);
       await assemble(worker, true)["goal.recover"](payload);
       expect(await rows()).toHaveLength(1);
+    });
+    function approvalHost(spaceId: string) {
+      return assembleHost(worker, {
+        spaceId,
+        goalId: randomUUID(),
+        ownerId: randomUUID(),
+        botId: randomUUID(),
+        membershipId: randomUUID(),
+        groupId: randomUUID(),
+        grantEpoch: "1",
+      });
+    }
+    it("holds a page backup without a matching Run for its original producer", async () => {
+      const item = await fixture("page");
+      const host = approvalHost(item.spaceId);
+      const recover = host.jobHandlers["goal.recover"];
+      if (!recover || !host.goal) throw new Error("Expected a scoped group approval host");
+      const backup = createGoalBackups(jobs);
+      const page = goalJobKey({ stage: "attempt", workId: item.goalId, generation: "7" });
+      await item.inspect.$transaction((tx) => backup.dueNowIn(tx, "attempt", item.goalId, "7"));
+      try {
+        await expect(recover(page.payload)).rejects.toMatchObject({ held: true });
+        expect(await count(page.key)).toBe(1);
+        expect(await item.rows()).toHaveLength(0);
+      } finally {
+        host.disposeGoalWakes();
+        await item.inspect.$transaction((tx) => backup.releaseIn(tx, "attempt", item.goalId, "7"));
+      }
+    });
+    it("keeps another goal's due timer untouched on a group approval host in the same Space", async () => {
+      const item = await fixture();
+      const host = approvalHost(item.spaceId);
+      const recover = host.jobHandlers["goal.recover"];
+      if (!recover || !host.goal) throw new Error("Expected a scoped group approval host");
+      await expect(recover(item.payload)).rejects.toMatchObject({ held: true });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const before = vi.getTimerCount();
+        await host.refreshNearestWake();
+        expect(vi.getTimerCount()).toBe(before);
+        host.registerGoalWake({
+          goalId: item.goalId,
+          timerId: item.timerId,
+          version: "3",
+          scheduledFor: item.due,
+        });
+        expect(vi.getTimerCount()).toBe(before);
+      } finally {
+        host.disposeGoalWakes();
+        vi.useRealTimers();
+      }
+      expect(await item.rows()).toHaveLength(0);
+      expect(await count(item.key)).toBe(1);
+      await assemble(worker, true)["goal.recover"](item.payload);
+      expect(await item.rows()).toHaveLength(1);
     });
     it("re-reads committed alarms, hands over to the next instant and races a backup safely", async () => {
       const later = await fixture("timer", -5000);

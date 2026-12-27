@@ -23,6 +23,7 @@ export interface GoalAnswerOutcome {
 type Session = Readonly<{ spaceId: string; userId: string }>;
 
 export interface GoalAnswerDeps {
+  readonly approvalScope?: GoalAnswerSession["approvalScope"];
   readonly prepareContentKeys: (spaceId: string) => Promise<void>;
   readonly transaction: <T>(
     session: Session,
@@ -42,7 +43,11 @@ export async function submitGoalAnswer(
   const { receipt, resume } = await withTransactionRetry(() =>
     deps.transaction(session, async (tx) => {
       await tx.$executeRaw`SELECT set_config('rakazo.answer_signal_after_commit', ${command.goalId.toLowerCase()}, true)`;
-      return commitGoalAnswerRunInput(tx, { ...session, jobs: deps.jobs, goalJobKey }, command);
+      return commitGoalAnswerRunInput(
+        tx,
+        { ...session, approvalScope: deps.approvalScope, jobs: deps.jobs, goalJobKey },
+        command,
+      );
     }),
   );
   if (resume) await afterAnswerCommit(deps, session, resume);

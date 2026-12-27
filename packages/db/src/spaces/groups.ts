@@ -8,7 +8,15 @@ import {
 } from "../computers/computers.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
-import { withTransactionRetry } from "../database/transaction-retry.js";
+import {
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  TransactionConflictError,
+  withTransactionRetry,
+} from "../database/transaction-retry.js";
+import {
+  invalidateGroupApprovalsIn,
+  lockGroupApprovalChatsIn,
+} from "../goals/approvals/invalidate-group.js";
 import { pageImageStorageKeys } from "../pages/page-images.js";
 import { cancelRunsInTransaction, conversationRunsWhere } from "../runs/cancel-runs.js";
 import { transientRunEventsWhere } from "../threads/events.js";
@@ -514,7 +522,8 @@ export function createGroupRepos(prisma: PrismaClient) {
       },
     ): Promise<{ group: Group; cancelledRunIds: string[]; computers: RunTeardownTarget[] }> {
       const members = input.botIds ? await assertSpaceBots(prisma, actor, input.botIds) : undefined;
-      const updated = await prisma.$transaction(async (tx) => {
+      let blockedSenders: string[] = [];
+      const update = async (tx: Prisma.TransactionClient) => {
         await lockSpaceGroup(tx, actor, input.groupId);
         const current = await tx.chatGroup.findFirst({
           where: {
@@ -560,6 +569,14 @@ export function createGroupRepos(prisma: PrismaClient) {
         const removedBotIds = current.members
           .map((member) => member.botId)
           .filter((botId) => !nextBotIds.has(botId));
+        if (removedBotIds.length) {
+          const removal = { groupId: input.groupId, botIds: removedBotIds };
+          if (!(await lockGroupApprovalChatsIn(tx, actor.spaceId, removal, "try"))) {
+            blockedSenders = removedBotIds;
+            throw new TransactionConflictError("Group approvals changed. Please try again.");
+          }
+          await invalidateGroupApprovalsIn(tx, actor.spaceId, removal);
+        }
         const activeRuns = removedBotIds.length
           ? await tx.run.findMany({
               where: {
@@ -610,6 +627,17 @@ export function createGroupRepos(prisma: PrismaClient) {
           cancelledRunIds: runIds,
           computers: targets,
         };
+      };
+      const updated = await withTransactionRetry(async () => {
+        if (blockedSenders.length) {
+          const removal = { groupId: input.groupId, botIds: blockedSenders };
+          await prisma.$transaction(
+            (tx) => lockGroupApprovalChatsIn(tx, actor.spaceId, removal, "wait"),
+            THREAD_LOCK_TRANSACTION_OPTIONS,
+          );
+          blockedSenders = [];
+        }
+        return prisma.$transaction(update, THREAD_LOCK_TRANSACTION_OPTIONS);
       });
       if (!updated.group.thread) throw new IsolationError();
       return {

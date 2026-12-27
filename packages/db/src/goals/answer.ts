@@ -13,6 +13,8 @@ import { changeMessageBlocks, pendingAskIn, readMessageBlocks } from "../threads
 import { abortBatchIn } from "./abort-batch.js";
 import type { ApprovalAction } from "./approval-check.js";
 import { databaseNowIn, validateApprovalIn } from "./approval-check.js";
+import type { GroupApprovalScope } from "./approvals/group-card.js";
+import { lockGroupPostFileIn, matchesGroupScope } from "./approvals/group-card.js";
 import { endUnstartedWorkIn } from "./control.js";
 import { IdempotencyConflictError } from "./journal.js";
 import type { GoalSession } from "./scope.js";
@@ -40,6 +42,7 @@ type GoalJob = {
 };
 
 export type GoalAnswerSession = GoalSession & {
+  readonly approvalScope?: GroupApprovalScope;
   readonly jobs: Pick<JobPublisher, "cancelIn"> & {
     enqueueIn(
       tx: Parameters<JobPublisher["enqueueIn"]>[0],
@@ -370,13 +373,27 @@ async function decideGoalAnswerIn(
     )
       conflict("stale");
 
+    const grant = session.approvalScope;
+    if (grant && action.effectId === null) conflict("invalidated");
     if (action.effectId !== null) {
-      const [effect] = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM external_effects
+      const [effect] = await tx.$queryRaw<Array<{ kind: string; request: unknown }>>`
+        SELECT kind, request FROM external_effects
         WHERE id = ${action.effectId} AND "spaceId" = ${spaceId} AND "runId" = ${runId}
         FOR UPDATE
       `;
       if (!effect) conflict("stale");
+      if (
+        grant &&
+        (effect.kind !== "post_to_group" ||
+          !matchesGroupScope(grant, session, scope, action.grantEpoch, effect.request))
+      )
+        conflict("invalidated");
+      if (
+        grant &&
+        command.decision === "approve" &&
+        !(await lockGroupPostFileIn(tx, grant, runId, effect.request))
+      )
+        conflict("invalidated");
     }
 
     const generation = batch.generation.toString();

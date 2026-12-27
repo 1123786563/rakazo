@@ -59,6 +59,7 @@ import {
 import { runGoalModelTurn } from "../turn/run-model-turn.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
+import { runApprovedGroupAttempt } from "./approved-group-attempt.js";
 import type { AssemblyTiming } from "./assembly-timing.js";
 import { assemblyTiming } from "./assembly-timing.js";
 import type { ReadOnlyGoalResult, ReadOnlyReceipt } from "./goal-read.js";
@@ -94,6 +95,10 @@ export function assembleHeldApprovalTurn(
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
   if (hold.run.trigger === "goal" && services.executorDeps?.goalTrial) {
     await runGoalRead(services.executorDeps, hold);
+    return;
+  }
+  if (hold.run.trigger === "goal" && services.executorDeps?.approvedGroup) {
+    await runApprovedGroupAttempt(hold, services.executorDeps.approvedGroup);
     return;
   }
   const startedAt = Date.now();

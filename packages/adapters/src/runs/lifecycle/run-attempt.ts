@@ -33,6 +33,9 @@ import {
 } from "../../computers/computer-lifecycle.js";
 import { runComputerTarget } from "../../computers/member-computers.js";
 import { sandboxAllowanceUsedUp } from "../../computers/sandbox/sandbox-allowance.js";
+import { groupDecisionDeclined, readGroupDecision } from "../../goals/approved-attempt.js";
+import type { ApprovedGroupGrant } from "../../goals/approved-group-grant.js";
+import type { ApprovedGroupTool } from "../../goals/approved-group-tool.js";
 import { lateRoutineRunDueAt } from "../../routines/routine-lateness.js";
 import type {
   RunComputerUseState,
@@ -104,6 +107,7 @@ export interface GoalClaimIdentity {
 
 export type GoalTrialDeps = ExecutorDeps & {
   goalTrial?: GoalRunTrial;
+  approvedGroup?: { grant: ApprovedGroupGrant; tools: ApprovedGroupTool };
   /** Per call and immutable; absent for the wake of a new batch's run. */
   goalClaim?: Readonly<GoalClaimIdentity>;
 };
@@ -177,16 +181,20 @@ export function goalBatchScope(run: GoalInputScope, state: "open" | "closed") {
     AND (g."endsAt" IS NULL OR g."endsAt" > (clock_timestamp() AT TIME ZONE 'UTC'))`;
 }
 
-/**
- * Whether the run's open batch reads as one input: at least one event attached, all from one
- * enabled source over a connected connection. Asked before a lease is taken.
- */
-async function readableGoalBatch(db: Pick<PrismaClient, "$queryRaw">, run: GoalRunRef) {
+/** Count all bound events without reading their content. After closing a card,
+ * a revoked connection must not start the next batch. */
+export async function readableGoalBatch(
+  db: Pick<PrismaClient, "$queryRaw">,
+  run: GoalInputScope,
+  batch: "open" | "closed" = "open",
+) {
+  const events = batch === "open" ? "attached" : "applied";
   const [row] = await db.$queryRaw<Array<{ readable: bigint; total: bigint; bindings: bigint }>>`
-    SELECT count(*) AS "readable", ${goalBatchEventCount("attached")} AS "total",
+    SELECT count(*) AS "readable", ${goalBatchEventCount(events)} AS "total",
       count(DISTINCT (s."sourceId", s."epoch")) AS "bindings"
-    ${goalInputEvents("attached")}
-    ${goalBatchScope(run, "open")} AND g."phase" IN ('ready', 'running')
+    ${goalInputEvents(events)}
+    ${goalBatchScope(run, batch)}
+      AND ${batch === "open" ? Prisma.sql`g.phase IN ('ready', 'running')` : Prisma.sql`g.phase='idle'`}
     GROUP BY g."id", b."batchId"
   `;
   return row !== undefined && row.readable === row.total && row.bindings === 1n;
@@ -205,9 +213,12 @@ export async function goalClaimRefusal(
   const trial = enabledGoalTrial(deps.goalTrial);
   // A configured but incompatible trial must never fall back to the private quote reader.
   const reader = deps.goalTrial === undefined ? deps.readOnlyGoal : undefined;
-  if (!trial && !reader) return "trial";
-  if ((trial ?? reader)?.spaceId !== run.spaceId) return "space";
+  const group = !deps.goalTrial && !reader ? deps.approvedGroup : undefined;
+  if (!trial && !reader && !group) return "trial";
+  if ((trial ?? reader ?? group?.grant)?.spaceId !== run.spaceId) return "space";
   if (run.batch?.goal.policyRef !== "read") return "policy";
+  const decision = group && (await readGroupDecision(deps.prisma, run.id, group.grant));
+  if (group && !decision) return "policy";
   const identity = goalIdentityOf(deps.goalClaim, run.id);
   if (identity) {
     const batch = run.batch;
@@ -220,6 +231,12 @@ export async function goalClaimRefusal(
   }
   // A trial that stopped producing still hands its started work to a new attempt or a backup.
   if (trial?.producersEnabled === false && run.leaseFence === 0) return "producer";
+  // Only close the original Run. A confirmed post is checked against its receipt, never resent.
+  if (
+    decision &&
+    (decision.unsentReason || groupDecisionDeclined(decision) || decision.state === "confirmed")
+  )
+    return undefined;
   if (
     !(await runAsSystem("check a goal run can be read", () => readableGoalBatch(deps.prisma, run)))
   )
@@ -284,7 +301,7 @@ export async function findContinuableRun(
     endRunConnectorState(runId);
     return;
   }
-  // A goal run takes a lease only through a trial that can read its batch now.
+  // Check goal-specific access before taking a lease, including settlement-only work.
   if (run.trigger === "goal" && (await goalClaimRefusal(deps, run))) return;
   // Prove all three admission conditions in one tenant-scoped statement.
   // A miss still needs the individual checks and the cancellation locks below.

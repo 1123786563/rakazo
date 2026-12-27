@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
+import { groupPostInputHoldsIn, isGroupPost, isInputRevision } from "./approvals/group-card.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 
@@ -14,7 +16,7 @@ import { requireGoalScope } from "./scope.js";
  * database holds for it: the effect's request once the action names an effect, otherwise
  * `{ inputs, connectionBindings }` from the server's frozen action, in its original order.
  * The SHA-256 digest over stable JSON covers both inputs and bindings and must equal
- * `requestHash`. A bound request must name exactly the claimed input revisions and carry valid
+ * `requestHash`. A bound request must name exactly the claimed inputs and carry valid
  * top-level `connectionBindings`. Those bindings, the server's frozen action bindings, and the
  * locked enabled sources must map the same sources to the same connections, regardless of order.
  * Missing bindings invalidate approval. A same-epoch rebind invalidates approval even if the
@@ -40,7 +42,7 @@ export interface ApprovalCard {
 
 /** The frozen action binding the answerer names, read from the server's record, never the client. */
 export interface ApprovalAction {
-  /** Frozen input revisions the approval names, each `<id>@<version>` (e.g. `"p1@2"`). */
+  /** Frozen revisions, or the received content reference of one verified group attachment. */
   readonly inputs: readonly string[];
   /** Frozen mapping from source to connection instance, supplied by the server. */
   readonly connectionBindings: readonly {
@@ -167,20 +169,6 @@ function requestDigest(value: unknown): string {
   return createHash("sha256").update(stableJsonValue(value)).digest("hex");
 }
 
-// An input revision names a frozen input and its version: `name@version` (e.g. "p1@2"), read the
-// way the approval preview reads an artifact revision: a non-empty name before the last `@` and a
-// positive whole version within the safe integer range.
-const MAX_SAFE_VERSION = 9007199254740991n;
-
-function isInputRevision(value: string): boolean {
-  const version = value.slice(value.lastIndexOf("@") + 1);
-  return (
-    value.lastIndexOf("@") > 0 &&
-    /^[1-9][0-9]{0,18}$/.test(version) &&
-    BigInt(version) <= MAX_SAFE_VERSION
-  );
-}
-
 // The fields of a frozen request that name its inputs: one revision, or a list of them. What the
 // request carries elsewhere (a recipient's label, a body, an id) is not an input, whatever it
 // looks like.
@@ -239,7 +227,7 @@ export function hasOnlyDeliveryInput(request: unknown, revision: string): boolea
 // holds exactly the claimed input revisions: each claimed revision is one the request names, and
 // its input fields name no other. A claim of only the revisions the request happens to carry is
 // not the frozen set: dropping one the request names makes it another set, so refused. Before an
-// effect is named the frozen content is the claim itself, so the digest is the check.
+// effect is named the digest covers the claimed revisions themselves.
 function frozenContentHolds(
   recordedHash: string,
   content: unknown,
@@ -247,9 +235,9 @@ function frozenContentHolds(
   bound: boolean,
 ): boolean {
   if (requestDigest(content) !== recordedHash) return false;
-  if (!bound) return true;
   const claimed = new Set(inputs);
   if (claimed.size !== inputs.length) return false;
+  if (!bound) return inputs.every(isInputRevision);
   const carried = requestInputs(content);
   if (!carried || carried.size !== claimed.size) return false;
   for (const revision of claimed) if (!carried.has(revision)) return false;
@@ -356,13 +344,14 @@ export function approvedDeliveryBindingsHoldIn(
   binding: GoalEffectBinding,
   stored: { actionId: string | null; generation: bigint; grantEpoch: bigint } | undefined,
 ): Promise<boolean> {
-  if (!stored) return approvedGoalBindingsHoldIn(tx, binding);
+  const delivery = Prisma.sql`${APPROVED} AND e.kind = 'send'`;
+  if (!stored) return goalEffectBindingsHoldIn(tx, binding, delivery);
   // The caller locked this exact recipient, channel and digest. A key alone is not unique.
   if (stored.actionId !== binding.actionId) return Promise.resolve(false);
   return goalEffectBindingsHoldIn(
     tx,
     binding,
-    APPROVED,
+    delivery,
     Prisma.sql`b."state" IN ('open', 'closed')
       AND g."generation" = ${stored.generation} AND g."grantEpoch" = ${stored.grantEpoch}`,
   );
@@ -427,14 +416,19 @@ async function goalEffectBindingsHoldIn(
     typeof request === "object" && request !== null && "connectionBindings" in request
       ? readConnectionBindings(request.connectionBindings)
       : undefined;
-  if (!bindings || !requestInputs(request)?.size) return false;
+  const groupPost = isGroupPost(request);
+  if (!bindings || (!groupPost && !requestInputs(request)?.size)) return false;
 
   const sources = await lockApprovalSources(tx, goalId, userId);
-  return approvalSourcesMatch(
-    sources,
-    new Map(bindings.map(({ sourceId, bindingRef }) => [sourceId, bindingRef])),
-    connectionVersion,
-  );
+  if (
+    !approvalSourcesMatch(
+      sources,
+      new Map(bindings.map(({ sourceId, bindingRef }) => [sourceId, bindingRef])),
+      connectionVersion,
+    )
+  )
+    return false;
+  return !groupPost || groupPostInputHoldsIn(tx, goalId, actionId, request, "dispatch");
 }
 
 export async function validateApprovalIn(
@@ -542,9 +536,13 @@ export async function validateApprovalIn(
         : undefined;
     if (!requestBindings) return invalidated("connection_changed");
   }
-  if (!frozenContentHolds(row.requestHash, frozen, inputs, bound)) {
-    return invalidated("inputs_changed");
-  }
+  const inputsMatch = isGroupPost(frozen)
+    ? bound &&
+      requestDigest(frozen) === row.requestHash &&
+      isDeepStrictEqual(inputs, frozen.inputs) &&
+      (await groupPostInputHoldsIn(tx, goalId, actionId, frozen, "answer"))
+    : frozenContentHolds(row.requestHash, frozen, inputs, bound);
+  if (!inputsMatch) return invalidated("inputs_changed");
   if (generation !== goal.generation || generation !== batch.generation) {
     return invalidated("generation_changed");
   }

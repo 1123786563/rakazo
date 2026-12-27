@@ -9,6 +9,7 @@ import type {
 import {
   absoluteHttpOrigin,
   apnsVoipConfig,
+  approvedGroupGrantFromEnv,
   autoReviewMinConfidence,
   deploymentLabsFromEnv,
   digitalOceanActionGatewayTokenFromEnv,
@@ -109,6 +110,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   dataDir: string;
   /** Opt-in Pi JSONL session recording under DATA_DIR/pi-sessions. Default off. */
   piSessionRecording: boolean;
+  approvedGroupGrant?: ReturnType<typeof approvedGroupGrantFromEnv>;
   /** Labs features this deployment turns on for every account. */
   deploymentLabs: LabFeature[];
   /** USER_DEVICES_ENABLED=false stops users connecting their own computers. Default on. */
@@ -423,6 +425,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     contentEncryption: resolveContentEncryption(source),
     dataDir: source.DATA_DIR ?? "./data",
     piSessionRecording: source.PI_SESSION_RECORDING === "true",
+    approvedGroupGrant: approvedGroupGrantFromEnv(source),
     deploymentLabs: deploymentLabsFromEnv(source),
     userDevicesEnabled: parseEnvFlag("USER_DEVICES_ENABLED", source.USER_DEVICES_ENABLED, true),
     userDeviceForwardOrigin: userDeviceForwardOrigin(source.USER_DEVICE_FORWARD_ORIGIN),

@@ -26,6 +26,9 @@ import {
 } from "../../credential-proxy/credential-proxy-tools.js";
 import { phoneAppUsage } from "../../devices/tools/phone-app-usage.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
+import type { GroupDecision } from "../../goals/approved-attempt.js";
+import type { ApprovedGroupTool } from "../../goals/approved-group-tool.js";
+import type { ApprovedToolResume } from "../../goals/tool-execution.js";
 import { listChatTranscripts, readChatMeeting } from "../../meetings/meeting-chat.js";
 import {
   meetingTranscriptArgs,
@@ -49,6 +52,7 @@ import { EMAIL_ADDRESS_SETUP } from "../../tools/builtin-memory.tool-definition.
 import type { RunContext } from "../assembly/run-context.js";
 import { markReadOutsideContent } from "../assembly/run-context.js";
 import type { GoalToolBinding } from "../executor/executor-deps.js";
+import type { RunHold } from "../lifecycle/run-attempt.js";
 import { isSubagentToolExecution } from "../lifecycle/run-effects.js";
 import { noteComputerTaskStep } from "../lifecycle/run-progress.js";
 import { logToolRefusal } from "../turn/tool-completion-audit.js";
@@ -706,6 +710,7 @@ async function dispatchTimedTool(
             attemptId: ctx.attempt.id,
             workerId: ctx.workerId,
             fence: ctx.fence,
+            signal: ctx.context.signal,
             name: request.name,
             args: request.args,
           }),
@@ -782,4 +787,40 @@ export function isToolError(result: unknown): boolean {
   if (typeof result !== "object" || result === null) return false;
   if ("error" in result) return true;
   return isTerminatingReplyResult(result);
+}
+
+export async function applyApprovedTool(
+  hold: RunHold,
+  service: ApprovedGroupTool,
+  decision: GroupDecision,
+  signal: AbortSignal,
+): Promise<ApprovedToolResume> {
+  const { run, runId, attempt, workerId, fence, deps, lease } = hold;
+  const { actionId, messageId } = decision;
+  if (run.trigger !== "goal" || service.spaceId !== run.spaceId || !lease.valid || signal.aborted)
+    return { kind: "refused", reason: "stale_attempt" };
+  if (!(await service.verifyAttachment(decision, signal)))
+    return { kind: "refused", reason: "attachment_changed" };
+  const { resumeApprovedTool } = await import("../../goals/tool-execution.js");
+  return resumeApprovedTool(runId, messageId, actionId, {
+    claimedAttempt: decision.state === "sending" ? decision.attempt : undefined,
+    liveAttempt: async (id) =>
+      id === runId && lease.valid && !signal.aborted
+        ? {
+            runId,
+            attemptId: attempt.id,
+            workerId,
+            fence,
+            signal,
+            threadId: run.threadId,
+            botId: run.botId,
+          }
+        : null,
+    currentPolicy: (tx, identity) => service.readCurrentPolicy(tx, identity),
+    adapter: {
+      jobs: deps.jobs,
+      transaction: (work) => deps.prisma.$transaction(work),
+      send: (request, signal) => service.send(request, signal),
+    },
+  });
 }

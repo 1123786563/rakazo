@@ -6,6 +6,7 @@ import { READ_ONLY_AGENT_TOOLS } from "../runs/tools/run-tool-selection.js";
 import type { DispatchPolicy } from "./dispatch-permission.js";
 import type { AuthorizeRecoveredTool, ClaimedToolAdapter } from "./tool-execution.js";
 import type { GoalGroupApproval } from "./tool-proposal.js";
+import type { OriginalAction, VerifiedToolReceipt } from "./tool-receipt.js";
 
 /** A host that can both send and recover a tool must supply live policy for its own Space. */
 export interface GoalToolService {
@@ -19,6 +20,8 @@ export interface GoalToolService {
     name: string;
   }): Promise<"read" | "ask" | GoalGroupApproval | null>;
   send: ClaimedToolAdapter["send"];
+  /** Look up the original business key outside the recovery transaction. Never dispatch here. */
+  lookup?(action: OriginalAction): Promise<VerifiedToolReceipt | undefined>;
   authorizeRecovered: AuthorizeRecoveredTool;
   readCurrentPolicy(
     tx: Prisma.TransactionClient,

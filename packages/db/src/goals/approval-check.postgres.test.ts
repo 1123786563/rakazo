@@ -929,6 +929,18 @@ describePostgres("validateApprovalIn (PostgreSQL)", () => {
     );
   });
 
+  it.each([false, true])(
+    "refuses a bare content reference outside a group card (bound: %s)",
+    async (bound) => {
+      const inputs = [`sha256:${sha256("brief")}`];
+      const s = await scenario({
+        storedInputs: inputs,
+        ...(bound && { effectRequest: { inputs } }),
+      });
+      expectInvalid(await s.verify(), "inputs_changed");
+    },
+  );
+
   it("returns invalidated inputs_changed when an input field holds something that is not a revision", async () => {
     const s = await scenario({
       effectRequest: { ...BOUND_REQUEST, attachments: ["p1@2", "draft"] },

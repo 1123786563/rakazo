@@ -7,7 +7,7 @@ import { contentEncryptionOf, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } fro
 export async function answerGoal(
   prisma: PrismaClient,
   jobs: GoalAnswerDeps["jobs"],
-  attempts: Pick<GoalAnswerDeps, "startAttempt">,
+  attempts: Pick<GoalAnswerDeps, "startAttempt" | "approvalScope">,
   session: GoalSession,
   command: GoalAnswerCommand,
 ) {
@@ -21,6 +21,7 @@ export async function answerGoal(
   const { receipt } = await submitGoalAnswer(
     {
       jobs,
+      approvalScope: attempts.approvalScope,
       async prepareContentKeys(spaceId) {
         await contentEncryptionOf(prisma)?.ring.all(spaceId);
       },

@@ -11,7 +11,10 @@ import {
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { DatabaseError } from "pg";
+import { readGroupDecision, settleUnsentGroupIn } from "../../goals/approved-attempt.js";
+import type { ApprovedGroupGrant } from "../../goals/approved-group-grant.js";
 import { createGoalBackups } from "../../goals/backup.js";
+import { claimedToolBackup } from "../../goals/dispatch-permission.js";
 import { createGoalRecovery } from "../../goals/recover.js";
 import { createStartBatch } from "../../goals/start-batch.js";
 import type { FollowUpWake } from "../../goals/timer.js";
@@ -56,6 +59,7 @@ export interface GoalRecoveryOptions {
   trial?: GoalRunTrial;
   tools?: GoalToolService;
   spaceId?: string;
+  approvedGrant?: ApprovedGroupGrant;
   /** A refusal keeps the backup job for another attempt. */
   takeOver?: (expected: Readonly<GoalAttemptStart>) => Promise<boolean>;
 }
@@ -68,8 +72,9 @@ export function goalRecoveryHandlers(
   startDelivery?: (workId: string, generation: string) => Promise<void>,
 ) {
   const trial = options?.trial;
-  // A trial that stopped producing records nothing new and refuses its late producer callbacks.
-  const producing = trial?.producersEnabled !== false;
+  // A scoped approval host only finishes an existing Run. It never owns local timers.
+  const grant = options?.approvedGrant;
+  const producing = !grant && trial?.producersEnabled !== false;
   const stopped = () => new RetryJobLaterError(60_000, { held: true });
   async function requireTrialGoal(db: Prisma.TransactionClient, goalId: string) {
     if (!trial) return;
@@ -269,7 +274,45 @@ export function goalRecoveryHandlers(
     timer: ({ workId, generation }) => fireTimer(workId, generation),
     async attempt(job) {
       const { stage, workId, generation } = job;
-      if (workId.startsWith("claim/") || workId.startsWith("tool/")) {
+      if (grant) {
+        const goalId = await runAsSystem("scope the approved goal recovery", async () => {
+          if (workId.startsWith("claim/") || workId.startsWith("tool/")) {
+            const effectId = workId.slice(workId.indexOf("/") + 1);
+            return (
+              await prisma.goalAction.findUnique({ where: { effectId }, select: { goalId: true } })
+            )?.goalId;
+          }
+          return (
+            await prisma.goalBatch.findUnique({
+              where: { runId: workId },
+              select: { goalId: true },
+            })
+          )?.goalId;
+        });
+        // Page checkpoints share the attempt stage but use a goal ID, not a Run ID.
+        // An unrecognized key must remain available to its producer.
+        if (goalId !== grant.goalId) throw stopped();
+      }
+      if (workId.startsWith("tool/")) {
+        const tools = options?.tools;
+        const spaceId = tools && (options?.spaceId ?? tools.spaceId);
+        const reconcile = (proof?: Parameters<typeof recoverDispatchedTool>[4]) =>
+          runAsSystem("reconcile overdue goal tool dispatch", () =>
+            prisma.$transaction((tx) => recoverDispatchedTool(tx, job, spaceId, tools, proof)),
+          );
+        const pending = await reconcile();
+        if (!pending) return;
+        if (pending === "review" || !tools?.lookup) throw stopped();
+        let receipt: Awaited<ReturnType<typeof tools.lookup>>;
+        try {
+          receipt = await tools.lookup(pending.action);
+        } catch {
+          throw stopped();
+        }
+        if (!receipt || (await reconcile({ ...pending, receipt }))) throw stopped();
+        return;
+      }
+      if (workId.startsWith("claim/")) {
         const tools = options?.tools;
         const effectId = workId.slice(workId.indexOf("/") + 1);
         const action = await runAsSystem("check the active tool attempt's Space", () =>
@@ -280,7 +323,9 @@ export function goalRecoveryHandlers(
               state: "sending",
               effect: { status: "executing" },
             },
-            select: { batch: { select: { goal: { select: { spaceId: true } } } } },
+            select: {
+              batch: { select: { state: true, runId: true, goal: { select: { spaceId: true } } } },
+            },
           }),
         );
         if (!action) return;
@@ -288,9 +333,27 @@ export function goalRecoveryHandlers(
         if (tools?.spaceId !== action.batch.goal.spaceId) {
           throw new RetryJobLaterError(60_000, { held: true });
         }
-        if (workId.startsWith("tool/")) {
-          await runAsSystem("reconcile overdue goal tool dispatch", () =>
-            prisma.$transaction((tx) => recoverDispatchedTool(tx, job, tools.spaceId)),
+        // Only the worker holding this Run may mark and send its approved post.
+        // Keep the cover while that worker reads the file or awaits takeover.
+        if (grant) {
+          const { state, runId } = action.batch;
+          if (state !== "aborted" || !runId) throw stopped();
+          // A stopped goal will never give the old Run another lease. Retire its
+          // unmarked claim without reopening the batch or attempting a send.
+          await runAsSystem("retire an unsent claim for a cancelled goal Run", () =>
+            prisma.$transaction(async (tx) => {
+              const decision = await readGroupDecision(tx, runId, grant, "aborted");
+              if (
+                !decision ||
+                decision.effectId !== effectId ||
+                decision.attempt !== BigInt(generation) ||
+                decision.state !== "sending" ||
+                !decision.unsentReason ||
+                !(await settleUnsentGroupIn(tx, decision, grant, { runId, cancelled: true }))
+              )
+                throw stopped();
+              await jobs.cancelIn(tx, claimedToolBackup(effectId, decision.attempt).key);
+            }),
           );
           return;
         }

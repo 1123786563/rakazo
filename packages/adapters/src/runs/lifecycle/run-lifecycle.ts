@@ -70,6 +70,7 @@ import {
   GOAL_RUN_TAKEOVER_MARGIN_SECONDS,
   goalClaimOf,
 } from "./goal-claim.js";
+import type { GoalTrialDeps } from "./run-attempt.js";
 import { notifyRun } from "./run-notifications.js";
 import { RunOriginUnauthorizedError } from "./run-origin.js";
 
@@ -596,7 +597,7 @@ export async function requeueComputerRun(
  * guarding it.
  */
 export async function claimRun(
-  deps: ExecutorDeps,
+  deps: GoalTrialDeps,
   run: {
     id: string;
     spaceId: string;
@@ -621,7 +622,7 @@ export async function claimRun(
     }
   | undefined
 > {
-  const goalClaim = goalClaimOf(goal);
+  const claim = goalClaimOf(goal);
   const fence = nextFence(run.leaseFence);
   // A Space being deleted starts nothing; its runs wait for the deletion to end or be called
   // off. Lock in Space, thread, run order.
@@ -633,7 +634,7 @@ export async function claimRun(
     run.startedAt === null;
   const waitsForChat = isWaitingForFirstChatTurn(run);
   // The goal work locks also include a thread lock.
-  const claimsGoal = goalClaim !== undefined || run.trigger === "goal";
+  const claimsGoal = claim !== undefined || run.trigger === "goal";
   const leaseRun = () =>
     deps.prisma.$transaction(
       async (tx): Promise<{ count: number; backupKey?: string; stage?: "claim" | "takeover" }> => {
@@ -645,7 +646,8 @@ export async function claimRun(
         }
         // A goal run claims only through its goal's open batch. Lock order: Space (above), then
         // the goal's work locks (member, chat), goal row, batch row and run row.
-        const goalRun = await claimGoalRunIn(tx, run, workerId, fence, goalClaim, deps.jobs);
+        const readOnly = Boolean(deps.goalTrial || deps.readOnlyGoal);
+        const goalRun = await claimGoalRunIn(tx, run, workerId, fence, claim, deps.jobs, readOnly);
         if (goalRun.kind === "lost") return { count: 0 };
         if (goalRun.kind === "claimed")
           return { count: 1, backupKey: goalRun.backupKey, stage: goalRun.stage };
@@ -933,7 +935,9 @@ export async function finishRunAttempt(
     }
     // A stopping process requeues this run instead, and a run handed back after a database
     // outage resumes here; either must keep its turn.
-    if (!deps.shutdownSignal?.aborted && !lease.handedBack) {
+    // A goal that held no computer releases no waiter. Its handoff already woke the next batch.
+    const goalWithoutComputer = run.trigger === "goal" && !computerLease;
+    if (!goalWithoutComputer && !deps.shutdownSignal?.aborted && !lease.handedBack) {
       await startNextWaitingRun(deps, run.botId, runId).catch((error) =>
         getLogger().error("start next waiting run", error),
       );

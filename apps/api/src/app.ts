@@ -18,7 +18,6 @@ import type {
   PluginRepoFetcher,
   PluginTextReader,
   RemoteConnectorDependencies,
-  RunRuntimeEnv,
   UserDeviceGateway,
 } from "@rakazo/adapters";
 import {
@@ -242,7 +241,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     ...envOverrides
   } = overrides;
   const env = withEnvOverrides(loadEnv(process.env), envOverrides);
-  const runtimeEnv: RunRuntimeEnv = { ...env, inboundEmailDomain: env.inboundEmail?.domain };
+  const runtimeEnv = { ...env, inboundEmailDomain: env.inboundEmail?.domain };
+  if (goalTrial) runtimeEnv.approvedGroupGrant = undefined;
   const logger = loggerOverride ?? createServiceLogger({ service: SERVICE_NAMES.api });
   installLogger(logger);
   const { stores, billingProvider } = billingProviders(env, billingOverride);

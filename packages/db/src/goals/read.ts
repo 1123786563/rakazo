@@ -1,11 +1,18 @@
-import { isDeepStrictEqual } from "node:util";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { Prisma } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
 import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption, GoalDisplayTitleSpace } from "../encryption/content-encryption.js";
 import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
-import { readMessageBlocks } from "../threads/message-blocks.js";
+import type { GroupApprovalScope } from "./approvals/group-card.js";
+import {
+  approvalCardPreview,
+  groupPostInputHoldsIn,
+  isGroupPost,
+  isInputRevision,
+  isObject,
+  matchesGroupScope,
+} from "./approvals/group-card.js";
 import type { SourceMode } from "./bind.js";
 import type { GoalActivity } from "./projections/activity.js";
 import { readGoalActivity } from "./projections/activity.js";
@@ -58,6 +65,7 @@ export async function readGoal(
   goalId: string,
   knownRevision?: bigint,
   encryption?: ContentEncryption,
+  approvalScope?: GroupApprovalScope,
 ): Promise<GoalRead> {
   const scope = await requireGoalScope(tx, session, goalId);
 
@@ -89,7 +97,7 @@ export async function readGoal(
   `);
   if (!goal) throw new IsolationError();
 
-  const pendingApproval = await readPendingApproval(tx, session, scope);
+  const pendingApproval = await readPendingApproval(tx, session, scope, approvalScope);
   // Approval availability can change without changing the goal's revision.
   if (
     knownRevision !== undefined &&
@@ -163,6 +171,7 @@ async function readPendingApproval(
   tx: Prisma.TransactionClient,
   session: GoalSession,
   scope: Awaited<ReturnType<typeof requireGoalScope>>,
+  grant?: GroupApprovalScope,
 ): Promise<PendingGoalApproval | undefined> {
   const rows = await tx.$queryRaw<FrozenWait[]>`
     SELECT a."actionId", r.id AS "runId", m.id AS "messageId", e.id AS "effectId",
@@ -217,6 +226,12 @@ async function readPendingApproval(
   const [wait] = rows;
   if (!wait || rows.length !== 1 || !isObject(wait.request)) return;
   if (goalActionRequestDigest(wait.request) !== wait.requestHash) return;
+  if (grant && !matchesGroupScope(grant, session, scope, wait.grantEpoch, wait.request)) return;
+  if (isGroupPost(wait.request)) {
+    if (!(await groupPostInputHoldsIn(tx, scope.goalId, wait.actionId, wait.request, "read")))
+      return;
+  } else if (Array.isArray(wait.request.inputs) && !wait.request.inputs.every(isInputRevision))
+    return;
   const message = await tx.message.findFirst({
     where: {
       id: wait.messageId,
@@ -228,17 +243,8 @@ async function readPendingApproval(
     select: { id: true, blocks: true },
   });
   if (!message) return;
-  const { blocks, intact } = readMessageBlocks(message);
-  if (!intact || blocks.length !== 1) return;
-  const [ask] = blocks;
-  if (
-    ask?.kind !== "ask" ||
-    ask.status !== "pending" ||
-    ask.approvalEffectId !== wait.effectId ||
-    typeof ask.detail !== "string" ||
-    !matchesFrozenPreview(ask.detail, wait.request, wait.expiresAt)
-  )
-    return;
+  const preview = approvalCardPreview(message, wait, wait.request, false);
+  if (!preview) return;
   return {
     kind: "approval",
     actionId: wait.actionId,
@@ -247,55 +253,6 @@ async function readPendingApproval(
     approvalVersion: wait.grantEpoch.toString(),
     previewDigest: `ap1:${wait.requestHash}`,
     expiresAt: wait.expiresAt.toISOString(),
-    preview: ask.detail,
+    preview,
   };
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function previewRecipient(value: unknown) {
-  if (!isObject(value) || typeof value.id !== "string" || typeof value.label !== "string") return;
-  return { id: value.id, label: value.label };
-}
-
-function matchesFrozenPreview(preview: string, request: Record<string, unknown>, expiresAt: Date) {
-  const destination = previewRecipient(request.destination);
-  if (!destination || typeof request.artifact !== "string") return false;
-  const at = request.artifact.lastIndexOf("@");
-  const version = Number(request.artifact.slice(at + 1));
-  if (
-    at < 1 ||
-    !Number.isSafeInteger(version) ||
-    version <= 0 ||
-    typeof request.amountMicros !== "string" ||
-    typeof request.currency !== "string" ||
-    typeof request.reversible !== "boolean" ||
-    typeof request.expiresAt !== "string" ||
-    Date.parse(request.expiresAt) !== expiresAt.getTime()
-  )
-    return false;
-  const recipients = Array.isArray(request.recipients)
-    ? request.recipients.map(previewRecipient)
-    : null;
-  if (
-    recipients?.some((recipient) => !recipient) ||
-    (!recipients && request.recipients !== undefined)
-  )
-    return false;
-  try {
-    return isDeepStrictEqual(JSON.parse(preview), {
-      destination,
-      impact: recipients
-        ? { kind: "recipients", recipients }
-        : { kind: "destination", label: destination.label },
-      artifact: { name: request.artifact.slice(0, at), version },
-      amount: { micros: request.amountMicros, currency: request.currency },
-      expiresAt: request.expiresAt,
-      reversible: request.reversible,
-    });
-  } catch {
-    return false;
-  }
 }
