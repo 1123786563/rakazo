@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareClaim } from "./checkout.mjs";
@@ -8,6 +8,16 @@ import { git } from "./evidence.mjs";
 import { hash } from "./plan.mjs";
 
 test("released host work uses integrated wiring and still requires reviewed inputs", (t) => {
+  // Every fixture command, including those inside prepareClaim, must use the temporary repository.
+  const env = process.env;
+  process.env = {
+    ...Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_"))),
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
+  t.after(() => {
+    process.env = env;
+  });
   const cwd = mkdtempSync(join(tmpdir(), "goal-claim-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const run = (...args) => git(cwd, ...args);
@@ -31,7 +41,20 @@ test("released host work uses integrated wiring and still requires reviewed inpu
   const host = commit("host wiring");
   run("switch", "main");
   const missing = commit("not integrated");
-  for (const id of ["B26", "X0232", "X0230", "C28", "E17", "E18", "X0218", "B30", "B32", "A01"]) {
+  for (const id of [
+    "B26",
+    "X0232",
+    "X0230",
+    "C28",
+    "A31",
+    "E17",
+    "E18",
+    "X0218",
+    "B30",
+    "B32",
+    "B31",
+    "A01",
+  ]) {
     const plan = {
       map: new Map([
         [id, { id, deps: ["A"] }],
@@ -39,7 +62,7 @@ test("released host work uses integrated wiring and still requires reviewed inpu
       ]),
     };
     const state = new Map([[id, { op: "release", base: input, status: "ready" }]]);
-    if (["E17", "E18", "X0218", "B30", "B32"].includes(id)) state.clear();
+    if (["A31", "E17", "E18", "X0218", "B30", "B32"].includes(id)) state.clear();
     const claim = (head) => {
       state.set("A", { status: "accepted", proof: { head }, cardHash: hash("input") });
       return prepareClaim(

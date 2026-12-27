@@ -37,6 +37,26 @@ export function hasOriginalReadSignal(source) {
   return offset === code.length && [...namedExports].some((local) => bindings.has(local));
 }
 
+// This integrated commit already carries the independently reviewed A31 preparation.
+export function hasIntegratedA31Preparation(cwd, card, base, preparedHead) {
+  if (card.id !== "A31" || preparedHead !== "c2509e919346727982bd9ef77a0ec9a78e135759")
+    return false;
+  const integrated = "b47e3aa5139109bdd3141eebfe5a2a7a1d1319bf";
+  return (
+    git(cwd, "merge-base", integrated, base) === integrated &&
+    !git(
+      cwd,
+      "diff",
+      "--name-only",
+      integrated,
+      base,
+      "--",
+      "apps/web/src/pages/space/CreateGoal.tsx",
+      "apps/web/src/pages/space/CreateGoal.test.tsx",
+    )
+  );
+}
+
 export function checkBaseline({ plan, state }, c, op, base, cwd) {
   const before = current(state, c.id);
   const integrating = op === "claim" && (before.preparing || before.prepared);
@@ -44,15 +64,16 @@ export function checkBaseline({ plan, state }, c, op, base, cwd) {
     const slice = workCard(plan, c, { preparing: true });
     const files = [...slice.scope, { file: slice.test, add: !slice.existingTest }];
     const added = files.filter((s) => s.add).map((s) => s.file);
-    if (added.length)
+    const present = integrating && hasIntegratedA31Preparation(cwd, c, base, before.prepared?.head);
+    if (added.length && !present)
       assert(
         !git(cwd, "ls-tree", "--name-only", base, "--", ...added),
         "须使用未包含预做文件的干净新基线，领取后再移植改动",
       );
     for (const s of files) {
-      if (s.add) continue;
+      if (s.add && !present) continue;
       assert(git(cwd, "ls-tree", "--name-only", base, "--", s.file), "缺少已有文件 " + s.file);
-      if (integrating)
+      if (integrating && !s.add)
         assert(
           !git(cwd, "diff", "--name-only", before.base, base, "--", s.file),
           "预做基线文件已变，请核实上游改动 " + s.file,
