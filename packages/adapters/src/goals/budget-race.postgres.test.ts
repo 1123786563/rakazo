@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
+import { createModels, fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import {
   asSystem,
   createDb,
@@ -73,7 +74,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
     }
   });
 
-  async function fixture(endsAt = new Date(8e12)) {
+  async function fixture() {
     const address = `${randomUUID()}@example.test`;
     const { spaceId, userId, botId } = await runAsSystem("seed a private goal trial", () =>
       provisionMessagingIdentity(writer.prisma, { provider: "email", address }),
@@ -182,10 +183,10 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
         payerRef: spaceId,
         fundingSource: "operator" as const,
         priceVersion: "fixture-price",
-        upperMicros: 4n,
+        upperMicros: 7n,
         window: {
           startsAt: new Date(0),
-          endsAt,
+          endsAt: new Date(8e12),
           capMicros: 10n,
           currency: "USD",
         },
@@ -283,47 +284,45 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
     return open("first");
   }
 
-  it("dispatches only one D32 model turn when two hosts wake the same batch", async () => {
+  it("counts the real D32 stream and refuses a changed quote in the same exhausted window", async () => {
     const f = await fixture();
-    await Promise.all([f.run(), f.run()]);
-    expect(await f.usage()).toHaveLength(1);
-    expect(await f.reservations()).toMatchObject([{ state: "unknown", upperMicros: 4n }]);
-    expect(await f.goal()).toMatchObject({ resultVersion: 1n });
+    const offline = fauxProvider({ models: [{ id: "offline-fixture" }] });
+    offline.setResponses([fauxAssistantMessage(summary), fauxAssistantMessage(summary)]);
+    const registry: ReturnType<typeof createModels> = Object.getPrototypeOf(createModels());
+    const register = registry.setProvider;
+    const registration = vi.spyOn(registry, "setProvider").mockImplementation(function (
+      this: typeof registry,
+      provider,
+    ) {
+      const watched =
+        provider.id === offline.provider.id &&
+        provider.getModels().some(({ id }) => id === "offline-fixture");
+      register.call(this, watched ? offline.provider : provider);
+    });
+    try {
+      await Promise.all([f.run(), f.run()]);
+      expect(offline.state.callCount).toBe(1);
+      expect(await f.reservations()).toMatchObject([{ state: "unknown", upperMicros: 7n }]);
+      const changed = await f.open("changed", "24600000");
+      await changed.run();
+      expect(offline.state.callCount).toBe(1);
+      expect(await changed.usage()).toEqual([]);
+      expect(await f.goal()).toMatchObject({ phase: "budget", resultVersion: 1n });
+      expect(
+        await f.inspect.goalJournal.findMany({
+          where: { goalId: f.goalId, subjectRef: changed.runId, reason: "insufficient_budget" },
+        }),
+      ).toMatchObject([{ commandKey: expect.stringMatching(/^budget-denied:goal-offline:/) }]);
+    } finally {
+      registration.mockRestore();
+    }
   });
 
   it("allows one of two independent calls and books a late receipt to the original window", {
-    timeout: 60_000,
+    timeout: 90_000,
   }, async () => {
-    const endsAt = new Date(Date.now() + 25_000);
-    const original = await fixture(endsAt);
+    const f = await fixture();
     const service = createGoalBudgetService(writer.prisma);
-    await Promise.all([original.run(), original.run()]);
-    const firstUsage = await original.usage();
-    expect(firstUsage).toHaveLength(1);
-    const first = firstUsage[0]!;
-    const { callId, provider, model } = first;
-    if (!callId || !provider || !model) throw new Error("missing offline model attribution");
-    // Clear the offline fixture hold through the real settlement path before the race.
-    await runAsTenant(original, async () => {
-      const { payerRef, priceVersion, upperMicros } = original.nextClaim.metering;
-      await service.settle(
-        {
-          callId,
-          goalId: original.goalId,
-          runId: original.runId,
-          spaceId: original.spaceId,
-          userId: original.userId,
-          provider,
-          model,
-          fundingSource: "operator",
-          payerRef,
-          priceVersion,
-          upperMicros,
-        },
-        0n,
-      );
-    });
-    const f = await original.open("changed", "24600000");
     const owner = { spaceId: f.spaceId, userId: f.userId };
     const row = await f.inspect.run.findUniqueOrThrow({ where: { id: f.runId } });
     await runAsTenant(owner, async () => {
@@ -336,6 +335,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
       if (!claim) throw new Error("missing budget run lease");
       await startAttempt(writer.prisma, f.runId, { workerId, fence: claim.fence });
     });
+    const databaseTime = async () => {
+      const { rows } = await reader.pool.query<{ now: number }>(
+        "SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::double precision AS now",
+      );
+      return rows[0]!.now;
+    };
+    const endsAt = new Date((await databaseTime()) + 25_000);
     const window = { ...f.nextClaim.metering.window, endsAt };
     const input = {
       ...owner,
@@ -352,9 +358,52 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
     };
     const calls = [randomUUID(), randomUUID()].map((callId) => ({ ...input, callId }));
     const services = [service, createGoalBudgetService(reader.prisma)];
-    const reservations = await runAsTenant(owner, () =>
-      Promise.all(calls.map((call, index) => services[index]!.reserve(call))),
-    );
+    let pending: Promise<Awaited<ReturnType<typeof service.reserve>>[]> | undefined;
+    try {
+      await runAsSystem("hold the goal until both requests are waiting", () =>
+        writer.prisma.$transaction(
+          async (tx) => {
+            if (!(await lockGoalForWork(tx, f.goalId))) throw new Error("missing goal lock");
+            const locked = await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM goals WHERE id = ${f.goalId} FOR UPDATE
+            `;
+            expect(locked).toEqual([{ id: f.goalId }]);
+            const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
+            pending = runAsTenant(owner, () =>
+              Promise.all(calls.map((call, index) => services[index]!.reserve(call))),
+            );
+            void pending.catch(() => undefined);
+            // A request can also be waiting on a lock already held by its rival.
+            await expect
+              .poll(
+                async () => {
+                  const { rows } = await reader.pool.query<{ count: number }>(
+                    `
+              WITH RECURSIVE waiting(pid) AS (
+                SELECT $1::int
+                UNION
+                SELECT a.pid FROM pg_stat_activity a JOIN waiting w
+                  ON w.pid = ANY(pg_blocking_pids(a.pid))
+              )
+              SELECT count(*)::int - 1 AS count FROM waiting
+            `,
+                    [pid],
+                  );
+                  return rows[0]?.count;
+                },
+                { timeout: 10_000, interval: 50 },
+              )
+              .toBe(2);
+          },
+          { timeout: 15_000 },
+        ),
+      );
+    } catch (error) {
+      await pending?.catch(() => undefined);
+      throw error;
+    }
+    if (!pending) throw new Error("missing concurrent reservation requests");
+    const reservations = await pending;
     expect(reservations.map(({ code }) => code).sort()).toEqual(["budget_wait", "held"]);
     const index = reservations.findIndex(({ code }) => code === "held");
     const deniedIndex = 1 - index;
@@ -365,53 +414,69 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
     const reservation = reservations[index]!;
     const winner = calls[index]!;
     if (reservation.code !== "held" || reservation.replayed) throw new Error("missing first hold");
-    const decision = beforeModelCall(
-      {
-        callId: winner.callId,
-        modelRef: winner.model,
-        limitMicros: 10n,
-        heldMicros: reservation.heldMicros,
-        changedEvents: 1,
-        idleHours: 0,
-      },
-      reservation.committedReservation,
-    );
-    const send = vi.fn();
-    const dispatch: Parameters<typeof sendPermittedModelCall>[1] = {
-      consume: (permit) => service.consume(reservationBindingOf(permit)),
-      record: vi.fn(),
-      send,
-    };
-    const view = () =>
+    const send = vi.fn<(callId: string) => void>();
+    function dispatch(
+      call: typeof winner,
+      hold: Extract<Awaited<ReturnType<typeof service.reserve>>, { replayed: false }> | undefined,
+    ) {
+      const decision = beforeModelCall(
+        {
+          callId: call.callId,
+          modelRef: call.model,
+          limitMicros: 10n,
+          heldMicros: hold?.heldMicros ?? 0n,
+          changedEvents: 1,
+          idleHours: 0,
+        },
+        hold?.committedReservation,
+      );
+      return sendPermittedModelCall(decision, {
+        consume: (permit) => service.consume(reservationBindingOf(permit)),
+        record: () => undefined,
+        send: () => send(call.callId),
+      });
+    }
+    const view = (startsAt = reservation.startsAt) =>
       runAsTenant(owner, () =>
         reader.prisma.$transaction((tx) =>
-          readBudgetView(tx, { ...owner, goalId: f.goalId }, reservation, f.spaceId),
+          readBudgetView(tx, { ...owner, goalId: f.goalId }, { startsAt }, f.spaceId),
         ),
       );
     await runAsTenant(owner, async () => {
-      expect(await sendPermittedModelCall(decision, dispatch)).toEqual({ sent: true });
-      expect(await sendPermittedModelCall(decision, dispatch)).toEqual({
+      const results = await Promise.all(
+        calls.map((call, position) => dispatch(call, position === index ? reservation : undefined)),
+      );
+      expect(results[index]).toEqual({ sent: true });
+      expect(results[deniedIndex]).toMatchObject({ sent: false });
+      expect(await dispatch(winner, reservation)).toEqual({
         sent: false,
         reason: "permit_spent",
       });
       expect(await service.reserve(winner)).toMatchObject({ code: "held", replayed: true });
     });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(dispatch.record).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(winner.callId);
     expect(await view()).toMatchObject({ held: 7n, spent: 0n, unknownCount: 1, available: 3n });
     expect(await f.usage()).toMatchObject([{ callId: winner.callId, costUsd: null }]);
-    await new Promise((resolve) => setTimeout(resolve, Math.max(0, +endsAt - Date.now()) + 25));
+    await expect
+      .poll(databaseTime, { timeout: 35_000, interval: 100 })
+      .toBeGreaterThanOrEqual(+endsAt);
     await runAsTenant(owner, async () => {
-      const next = await service.reserve({
+      const nextCall = {
         ...input,
         callId: randomUUID(),
         window: { ...window, startsAt: endsAt, endsAt: new Date(+endsAt + 60_000) },
-      });
-      expect(next.code).toBe("held");
+      };
+      const next = await service.reserve(nextCall);
+      if (next.code !== "held" || next.replayed) throw new Error("missing next-window hold");
+      expect(await view(next.startsAt)).toMatchObject({ held: 7n, spent: 0n, available: 3n });
       await expect(service.settle({ ...winner, payerRef: "wrong" }, 11n)).rejects.toMatchObject({
         code: "attribution_mismatch",
       });
       expect(await view()).toMatchObject({ held: 7n, spent: 0n, unknownCount: 1 });
+      expect((await f.usage()).find(({ callId }) => callId === winner.callId)).toMatchObject({
+        costUsd: null,
+      });
       for (let receipt = 0; receipt < 3; receipt++) {
         expect(await service.settle(winner, 11n)).toMatchObject({
           actualMicros: 11n,
@@ -419,16 +484,30 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal budget race (Po
           heldMicros: 0n,
         });
       }
-    });
-    expect(await view()).toMatchObject({
-      held: 0n,
-      spent: 11n,
-      available: 0n,
-      unknownCount: 0,
-      estimateDifference: 0n,
-    });
-    expect((await f.usage()).find(({ callId }) => callId === winner.callId)).toMatchObject({
-      costUsd: 0.000011,
+      expect(await view()).toMatchObject({
+        held: 0n,
+        spent: 11n,
+        available: 0n,
+        unknownCount: 0,
+        estimateDifference: 4n,
+      });
+      expect((await f.usage()).find(({ callId }) => callId === winner.callId)).toMatchObject({
+        costUsd: 0.000011,
+      });
+      const retry = { ...nextCall, callId: randomUUID(), upperMicros: 1n };
+      const [fresh, consumed] = await Promise.allSettled([
+        service.reserve(retry),
+        dispatch(nextCall, next),
+      ]);
+      // Both normal entry points must stop cost after the old window overruns.
+      expect(send.mock.calls).toEqual([[winner.callId]]);
+      expect(fresh).toMatchObject({
+        status: "fulfilled",
+        value: { code: expect.stringMatching(/^(budget_wait|blocked)$/) },
+      });
+      expect(consumed).toMatchObject({ status: "fulfilled", value: { sent: false } });
+      expect(await view(next.startsAt)).toMatchObject({ spent: 0n, unknownCount: 0 });
+      expect((await f.usage()).some(({ callId }) => callId === retry.callId)).toBe(false);
     });
   });
 });
