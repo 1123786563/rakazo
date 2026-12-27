@@ -159,7 +159,23 @@ test("board submit rejects invalid proof before running the verification command
   mkdirSync(bin);
   writeFileSync(
     join(bin, "pnpm"),
-    '#!/bin/sh\n: > verify-called\nprintf "Test Files  1 passed (1)\\nTests  2 passed (2)\\n"\n',
+    `#!/usr/bin/env node
+const { writeFileSync } = require("node:fs");
+const prefix = "--outputFile.json=";
+const report = process.argv.find((arg) => arg.startsWith(prefix)).slice(prefix.length);
+writeFileSync("verify-called", "");
+writeFileSync(report, JSON.stringify({
+  success: true,
+  numTotalTests: 2,
+  numPassedTests: 2,
+  testResults: [{
+    name: process.argv[5],
+    status: "passed",
+    assertionResults: ["positive", "negative"].map((fullName) => ({ fullName, status: "passed" })),
+  }],
+}));
+console.log("Test Files  1 passed (1)\\nTests  2 passed (2)");
+`,
     { mode: 0o700 },
   );
   // Use a real Git baseline and scoped files, with a sentinel in place of Vitest.

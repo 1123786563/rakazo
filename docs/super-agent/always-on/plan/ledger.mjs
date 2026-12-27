@@ -21,6 +21,7 @@ import {
   reviewer,
   root,
 } from "./plan.mjs";
+import { executionContext, validateExecution } from "./run-report.mjs";
 import { expansion, initialMembers, matchCards, simulateTeam } from "./team.mjs";
 
 const own = (plan, id) => {
@@ -453,7 +454,7 @@ export function next(plan, state, actor, members = initialMembers()) {
     requires: waitingOn ? missingDependencies(plan, state, waitingOn) : [],
   };
 }
-export function validateRun(card, run) {
+export function validateRun(card, run, head, execution = executionContext(run, head)) {
   assert(
     run &&
       run.command === card.command &&
@@ -464,12 +465,13 @@ export function validateRun(card, run) {
     "必须通过本卡正反例，失败、漏跑、跳过均不能交付",
   );
   assert(digest(run.files) && digest(run.output), "缺少文件或测试输出摘要");
-  if (card.regression) validateRun(card.regressionSuite, run.regression);
+  if (execution) validateExecution(card, run, execution);
+  if (card.regression) validateRun(card.regressionSuite, run.regression, head, execution);
   if (card.companionSuites) {
     assert(Array.isArray(run.companions), "缺少配套回归结果");
     assert.equal(run.companions.length, card.companionSuites.length, "配套回归结果数量不符");
     for (const [index, entry] of card.companionSuites.entries())
-      validateRun(entry, run.companions[index]);
+      validateRun(entry, run.companions[index], head, execution);
   }
 }
 
@@ -667,7 +669,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     case "submit":
       assert.equal(prev.status, "claimed", "需先领取");
       validateSubmission(prev, request);
-      validateRun(card, run);
+      validateRun(card, run, proof.head);
       return {
         ...event,
         status: "review",
@@ -680,7 +682,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     case "review-local":
     case "accept": {
       assert.equal(prev.status, "review", "需先提交复核");
-      validateRun(card, run);
+      validateRun(card, run, proof.head);
       assert.equal(run.files, prev.run.files, "文件已变，退回重验");
       assert.equal(run.passed, prev.run.passed, "复验用例数量变化，退回重验");
       if (card.regression) {
