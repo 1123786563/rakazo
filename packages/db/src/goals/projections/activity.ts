@@ -1,9 +1,9 @@
 import type { GoalView } from "@rakazo/contracts";
 import { deliveryKey } from "@rakazo/core";
-import type { Prisma } from "../database/client.js";
-import { readMessageBlocks } from "../threads/message-blocks.js";
-import { deliveryPayloadHash } from "./outbox.js";
-import type { GoalScope } from "./scope.js";
+import type { Prisma } from "../../database/client.js";
+import { readMessageBlocks } from "../../threads/message-blocks.js";
+import { deliveryPayloadHash } from "../outbox.js";
+import type { GoalScope } from "../scope.js";
 
 export type GoalActivity = Partial<Pick<GoalView, "latestResult" | "waiting" | "delivery">>;
 

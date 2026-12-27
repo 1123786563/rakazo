@@ -4,8 +4,8 @@ import { IsolationError } from "../database/scope.js";
 import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption } from "../encryption/content-encryption.js";
 import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
-import type { GoalOverview, WithOverview } from "./overview.js";
-import { goalOverviewColumns, overviewOf } from "./overview.js";
+import type { GoalOverview, WithOverview } from "./projections/overview.js";
+import { goalOverviewColumns, overviewOf } from "./projections/overview.js";
 import type { GoalSession } from "./scope.js";
 
 /** The list's filters; "all" is the only one today. */

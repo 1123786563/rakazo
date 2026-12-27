@@ -34,6 +34,8 @@ import {
   pruneStaleDeliveryReceipts,
   withGoalReceiptKeys,
 } from "./messaging-delivery-status.js";
+import type { LaneRow, OutboundRow } from "./messaging-outbound-records.js";
+import { LANE_ROW, laneOf, recordOutboundIn } from "./messaging-outbound-records.js";
 import { attachmentLoader, fileArtifactId, goalAttachment } from "./outbound-files.js";
 
 /**
@@ -90,40 +92,10 @@ const SEND_ORDER: Prisma.MessagingOutboundOrderByWithRelationInput[] = [
   { id: "asc" },
 ];
 
-export type OutboundRow = Omit<Prisma.MessagingOutboundCreateManyInput, "createdAt">;
-
 type GoalChannelIntent = {
   body: string;
   sourceMessageId?: string | null;
 } & ({ kind: "dm"; identityId: string } | { kind: "group" | "team"; threadId: string });
-
-type LaneRow = {
-  id: string;
-  idempotencyKey: string;
-  kind: string;
-  identityId: string | null;
-  threadId: string | null;
-  body: string;
-  status: string;
-  providerHandle: string | null;
-  sourceMessageId: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
-
-const LANE_ROW = {
-  id: true,
-  idempotencyKey: true,
-  kind: true,
-  identityId: true,
-  threadId: true,
-  body: true,
-  status: true,
-  providerHandle: true,
-  sourceMessageId: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
 
 export interface MessagingDeliveryDeps {
   prisma: PrismaClient;
@@ -186,28 +158,7 @@ export class MessagingOutboundQueue {
     rows: OutboundRow[],
     options: { replace?: boolean } = {},
   ): Promise<string[]> {
-    if (rows.length === 0) return [];
-    const now = await lockLane(tx, lane);
-    if (options.replace) {
-      await tx.messagingOutbound.deleteMany({
-        where: { idempotencyKey: { in: rows.map((row) => row.idempotencyKey) } },
-      });
-    }
-    const latest = await tx.messagingOutbound.aggregate({
-      _max: { createdAt: true },
-      where: laneWhere(lane),
-    });
-    const base = Math.max(now.getTime(), (latest._max.createdAt?.getTime() ?? 0) + 1);
-    const created = await tx.messagingOutbound.createManyAndReturn({
-      data: rows.map((row, index) => ({ ...row, createdAt: new Date(base + index) })),
-      skipDuplicates: true,
-      select: { id: true },
-    });
-    const backupAt = new Date(Date.now() + MESSAGING_SEND_BACKUP_MS);
-    for (const { id } of created) {
-      await this.deps.jobs.enqueueIn(tx, messagingSendJob(id, backupAt));
-    }
-    return created.map(({ id }) => id);
+    return recordOutboundIn(tx, lane, rows, options, this.deps.jobs, MESSAGING_SEND_BACKUP_MS);
   }
 
   /** Transfers an already authorized delivery to this queue in the caller's transaction. */
@@ -1026,12 +977,6 @@ async function settleBy(
   }
 }
 
-function laneOf(row: { identityId: string | null; threadId: string | null }): OutboundLane | null {
-  if (row.identityId) return { identityId: row.identityId };
-  if (row.threadId) return { identityId: null, threadId: row.threadId };
-  return null;
-}
-
 /** Outbox keys for unsolicited DMs that reply-only platforms keep inside Rakazo. */
 function isUnsolicitedDirectKey(idempotencyKey: string): boolean {
   return (
@@ -1043,5 +988,5 @@ function isUnsolicitedDirectKey(idempotencyKey: string): boolean {
   );
 }
 
-export type { OutboundLane };
+export type { OutboundLane, OutboundRow };
 export { applyMessagingOutboundStatus, lockLane };

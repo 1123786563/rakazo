@@ -6,11 +6,11 @@ import { ContentDecryptionError } from "../encryption/content-crypto.js";
 import type { ContentEncryption, GoalDisplayTitleSpace } from "../encryption/content-encryption.js";
 import { openGoalDisplayTitle } from "../encryption/content-encryption.js";
 import { readMessageBlocks } from "../threads/message-blocks.js";
-import type { GoalActivity } from "./activity.js";
-import { readGoalActivity } from "./activity.js";
 import type { SourceMode } from "./bind.js";
-import type { GoalOverview, WithOverview } from "./overview.js";
-import { goalOverviewColumns, overviewOf } from "./overview.js";
+import type { GoalActivity } from "./projections/activity.js";
+import { readGoalActivity } from "./projections/activity.js";
+import type { GoalOverview, WithOverview } from "./projections/overview.js";
+import { goalOverviewColumns, overviewOf } from "./projections/overview.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 

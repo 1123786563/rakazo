@@ -1,5 +1,5 @@
 import type { GoalView } from "@rakazo/contracts";
-import { Prisma } from "../database/client.js";
+import { Prisma } from "../../database/client.js";
 
 export type GoalOverview = Partial<Pick<GoalView, "upcoming" | "budget">>;
 
