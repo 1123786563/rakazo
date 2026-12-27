@@ -141,6 +141,59 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("draft permit router"
           where: { spaceId, creationKey: draft.commandId },
         }),
       ).toBe(1);
+
+      const approvedDraft = {
+        ...draft,
+        commandId: randomUUID(),
+        budgetSelection: { capMicros: "10", currency: "USD" },
+      };
+      const approveRequest = { draft: approvedDraft, draftPermitVersion: "2" };
+      expect(await owner.draftPermit(selection)).toMatchObject({ capMicros: "0", version: "1" });
+      await expect(
+        owner.createPermittedDraft({ ...approveRequest, draftPermitVersion: "1" }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+      await admin.prisma.$executeRaw`
+        UPDATE goal_draft_permits SET trial_cap_micros = 10, version = 2
+        WHERE space_id = ${spaceId} AND member_id = ${memberId} AND thread_id = ${thread.id}
+      `;
+      expect(await owner.draftPermit(selection)).toMatchObject({ capMicros: "10", version: "2" });
+      await expect(
+        owner.createPermittedDraft({ ...approveRequest, draftPermitVersion: "1" }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(outsider.createPermittedDraft(approveRequest)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+
+      const changed = {
+        ...approveRequest,
+        draft: { ...approvedDraft, budgetSelection: { capMicros: "11", currency: "USD" } },
+      };
+      const other = client(reader, trial).goals;
+      await expect(other.createPermittedDraft(changed)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      const [approved, replayed] = await Promise.all([
+        owner.createPermittedDraft(approveRequest),
+        other.createPermittedDraft(approveRequest),
+      ]);
+      expect(approved).toMatchObject({ phase: "idle", budget: { unit: "USD", cap: "10" } });
+      expect(replayed).toEqual(approved);
+      const page = await other.list({ limit: 10 });
+      expect(page.items.find((item) => item.id === approved.id)?.budget).toEqual(approved.budget);
+      await expect(other.createPermittedDraft(changed)).rejects.toMatchObject({
+        code: "idempotency_conflict",
+      });
+      const observed = asSystem(reader.prisma);
+      expect(
+        await Promise.all([
+          observed.goal.count({ where: { spaceId, creationKey: approvedDraft.commandId } }),
+          observed.run.count({ where: { spaceId } }),
+          observed.goalTimer.count({ where: { goalId: approved.id } }),
+          observed.goalOutbox.count({ where: { goalId: approved.id } }),
+          observed.payment.count({ where: { spaceId } }),
+        ]),
+      ).toEqual([1, 0, 0, 0, 0]);
     } finally {
       await admin.prisma.$disconnect();
       await admin.pool.end();

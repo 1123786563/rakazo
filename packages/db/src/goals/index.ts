@@ -7,7 +7,12 @@ import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.j
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
 import type { ControlGoalCommand, ControlResult } from "./control.js";
 import { controlGoalIn } from "./control.js";
-import type { DraftPermit, DraftPermitSelection, GoalView } from "./create.js";
+import type {
+  DraftPermit,
+  DraftPermitSelection,
+  GoalView,
+  OfflineActivationBudget,
+} from "./create.js";
 import { createGoalIn, readDraftPermitIn } from "./create.js";
 import type { GoalHistoryCursor, GoalHistoryPage } from "./history.js";
 import { readGoalHistory } from "./history.js";
@@ -200,6 +205,7 @@ type GoalDb<C> = {
       tx: Prisma.TransactionClient,
       scope: GoalSession,
       input: CreateGoalIntent,
+      activationBudget?: OfflineActivationBudget,
     ): Promise<GoalView>;
     get(scope: GoalSession, input: { goalId: string; knownRevision?: bigint }): Promise<GoalRead>;
     list(
@@ -331,7 +337,7 @@ export function createGoalDb<C = never>(
         const context = creationContext(scope, input);
         return inTenant(context, (tx) => createGoalIn(tx, context, input));
       },
-      async createIn(tx, scope, input) {
+      async createIn(tx, scope, input, activationBudget) {
         const context = creationContext(scope, input);
         return mapGoalErrors(() => {
           const caller = currentDbContext();
@@ -342,7 +348,7 @@ export function createGoalDb<C = never>(
           ) {
             throw new IsolationError();
           }
-          return createGoalIn(tx, context, input);
+          return createGoalIn(tx, context, input, undefined, activationBudget);
         });
       },
       async get(scope, input) {

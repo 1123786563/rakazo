@@ -47,9 +47,12 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import {
   assertCanChangeBot,
+  ensureMemberThread,
   IsolationError,
   isPrivateBot,
   isRecordNotFound,
+  lockBotForSettings,
+  lockSpaceForContentCreation,
   memberVisibleWhere,
   Prisma,
   routineActorVisibleWhere,
@@ -65,6 +68,7 @@ import {
   pageRoutineTarget,
 } from "../content/page-routine-action.js";
 import { assertEmailTrigger } from "../email/bot-email-address.js";
+import { goalTrialAllowsSpace } from "../goals/trial-access.js";
 import { listRoutineRuns } from "../routines/routine-runs.js";
 import {
   assertRoutineSchedule,
@@ -382,15 +386,73 @@ export function routinesRoutes(ctx: RouterContext) {
         if (endError) throw new ClientError("BAD_REQUEST", endError);
         if (binding && input.watch)
           data.watch = { ...input.watch, ...binding } as Prisma.InputJsonValue;
-        const row = await deps.prisma.routine.create({ data });
+        const actor = context.actor;
+        const trial = deps.goalTrial;
+        const watchUrl = input.watch?.kind === "http" ? input.watch.url : undefined;
+        const quoteRoutine =
+          isPrivateBot(bot) &&
+          watchUrl &&
+          !input.inChat &&
+          !input.notify &&
+          !input.sendToMessagingApp &&
+          !hasRoutineEvents(input) &&
+          goalTrialAllowsSpace(trial, actor.spaceId)
+            ? { spaceId: actor.spaceId, userId: actor.userId, botId: bot.id, url: watchUrl }
+            : null;
+        const row =
+          quoteRoutine && trial?.authorizeQuoteRoutine?.(quoteRoutine)
+            ? await withTransactionRetry(() =>
+                deps.prisma.$transaction(async (tx) => {
+                  await lockSpaceForContentCreation(tx, actor);
+                  const [member] = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT id FROM space_members
+                    WHERE "spaceId" = ${actor.spaceId} AND "userId" = ${actor.userId}
+                    FOR UPDATE
+                  `;
+                  if (!member) throw new IsolationError();
+                  const locked = await lockBotForSettings(tx, actor, bot.id);
+                  await assertCanChangeBot(
+                    tx,
+                    actor,
+                    { id: bot.id, ...locked },
+                    {
+                      ignorePrivateMode: true,
+                    },
+                  );
+                  if (
+                    !isPrivateBot(locked) ||
+                    !(await tx.bot.findFirst({
+                      where: { id: bot.id, spaceId: actor.spaceId, archivedAt: null },
+                      select: { id: true },
+                    }))
+                  )
+                    throw new IsolationError();
+                  const threadId = await ensureMemberThread(tx, quoteRoutine);
+                  const [chat] = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT id FROM threads
+                    WHERE id = ${threadId} AND "spaceId" = ${actor.spaceId}
+                      AND "memberUserId" = ${actor.userId} AND "memberBotId" = ${bot.id}
+                    FOR UPDATE
+                  `;
+                  if (!chat || !trial.authorizeQuoteRoutine?.(quoteRoutine))
+                    throw new IsolationError();
+                  return tx.routine.create({ data: { ...data, threadId, quoteTrialOnly: true } });
+                }, THREAD_LOCK_TRANSACTION_OPTIONS),
+              )
+            : await deps.prisma.routine.create({ data });
         captureRoutineCreated(deps.analytics, context.actor.userId, row, "page");
-        await announceRoutine(context.actor, bot, row);
-        await postRoutineNotice(deps, {
-          ...routineNoticeTarget(row),
-          change: "created",
-          name: row.name,
-          routine: { webhookEnabled: row.webhookEnabled, active: row.active },
-        });
+        await announceRoutine(
+          context.actor,
+          row.quoteTrialOnly ? { ...bot, thread: null } : bot,
+          row,
+        );
+        if (!row.quoteTrialOnly)
+          await postRoutineNotice(deps, {
+            ...routineNoticeTarget(row),
+            change: "created",
+            name: row.name,
+            routine: { webhookEnabled: row.webhookEnabled, active: row.active },
+          });
         return await routineView(deps, context.actor, row, new Map([[bot.id, bot.userId]]));
       }),
       update: authed.routines.update.handler(async ({ context, input }) => {

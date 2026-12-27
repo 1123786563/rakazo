@@ -6,6 +6,9 @@ import type { GoalTrial } from "./trial-access.js";
 
 export type GoalTrialConfig = Omit<GoalTrial, "activation"> & {
   readonly activation?: Pick<TrialActivation, "authorize">;
+  readonly quoteSubscriptionFor?: Parameters<
+    typeof import("@rakazo/adapters").createRunRuntime
+  >[2]["quoteSubscriptionFor"];
 };
 
 /** Only a trial with complete producer and consumer reports can wake or recover work. */
@@ -20,6 +23,7 @@ export function configureGoalTrial(
     webhook,
     runtime: {
       goalRecoveryEnabled: !!enabled,
+      quoteSubscriptionFor: enabled?.quoteSubscriptionFor,
       readOnlyGoal: enabled?.readOnlyGoal
         ? { ...enabled.readOnlyGoal, spaceId: enabled.spaceId }
         : undefined,
@@ -35,7 +39,16 @@ export function configureGoalTrial(
       const { activation } = trial;
       return {
         ...trial,
-        activation: activation && { authorize: activation.authorize.bind(activation), register },
+        authorizeQuoteRoutine: enabled?.quoteSubscriptionFor
+          ? trial.authorizeQuoteRoutine?.bind(trial)
+          : undefined,
+        activation: activation && {
+          async authorize(scope, intent) {
+            const grant = await activation.authorize(scope, intent);
+            return grant?.budget?.quoteSources && !enabled?.quoteSubscriptionFor ? null : grant;
+          },
+          register,
+        },
       };
     },
   };

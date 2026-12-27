@@ -220,7 +220,7 @@ export const goalDraftRpc = {
       .strictObject({
         version: revision,
         sources: z.array(Id),
-        capMicros: z.literal("0"),
+        capMicros: fields.budgetSelection.shape.capMicros,
         currency: fields.budgetSelection.shape.currency,
         endsAt: z.iso.datetime(),
       })

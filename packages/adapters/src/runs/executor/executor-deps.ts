@@ -52,6 +52,7 @@ export type GoalToolBinding = { scope: GoalToolScope } & (
 
 export interface ExecutorDeps {
   quoteSubscriptionFor?: RoutineWatchDeps["quoteSubscriptionFor"];
+  http?: RoutineWatchDeps["http"];
   readOnlyGoal?: import("../assembly/run-assembly.js").ReadOnlyGoalRuntime;
   /** Resolve live, server-held policy for one attempted call. An unconfigured goal cannot run tools. */
   resolveGoalTool?: (attempt: {

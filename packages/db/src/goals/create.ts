@@ -50,12 +50,24 @@ async function sourcesOf(
     .sort((a, b) => (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0));
 }
 
+export interface OfflineActivationBudget {
+  readonly mode: "offline";
+  readonly permitVersion: bigint;
+  readonly payerRef: string;
+  /** Server-approved bindings. Connection IDs still form the public intent. */
+  readonly quoteSources?: readonly {
+    connectionId: string;
+    routineId: string;
+    url: string;
+  }[];
+}
+
 export type DraftPermitSelection = Pick<CreateGoalIntent, "threadId" | "botId">;
 
 export interface DraftPermit {
   readonly sources: readonly string[];
   readonly currency: string;
-  readonly capMicros: "0";
+  readonly capMicros: string;
   readonly endsAt: string;
   readonly version: string;
 }
@@ -92,11 +104,14 @@ async function loadDraftPermitIn(
     Array<{
       sources: string[];
       currency: string;
+      cap_micros: bigint;
+      offline_payer_ref: string | null;
       expires_at: Date;
       version: bigint;
     }>
   >`
-    SELECT sources, currency, expires_at, version FROM goal_draft_permits
+    SELECT sources, currency, coalesce(trial_cap_micros, cap_micros) AS cap_micros,
+      expires_at, version, offline_payer_ref FROM goal_draft_permits
     WHERE space_id = ${scope.spaceId} AND member_id = ${memberId}
       AND thread_id = ${threadId} AND bot_id = ${botId}
       AND revoked_at IS NULL AND expires_at > clock_timestamp()
@@ -121,7 +136,7 @@ export async function readDraftPermitIn(
     return {
       sources: permit.sources,
       currency: permit.currency,
-      capMicros: "0",
+      capMicros: permit.cap_micros.toString(),
       endsAt: permit.expires_at.toISOString(),
       version: permit.version.toString(),
     };
@@ -149,6 +164,7 @@ export async function createGoalIn(
   scope: CreateGoalScope,
   validatedIntent: CreateGoalIntent,
   draftPermitVersion?: bigint,
+  activationBudget?: OfflineActivationBudget,
 ): Promise<GoalView> {
   const { spaceId, userId } = scope;
   const digest = createHash("sha256").update(canonicalGoalIntent(validatedIntent)).digest("hex");
@@ -161,6 +177,71 @@ export async function createGoalIn(
   const write = <T>(fn: () => Promise<T>) =>
     underTenant ? runAsSystemInTransaction(tx, "create a goal", fn) : fn();
   return write(async () => {
+    let activationCap: bigint | undefined;
+    if (activationBudget !== undefined) {
+      const { threadId, botId, budgetSelection, sourceSelections, policySelection } =
+        validatedIntent;
+      await tx.$queryRaw`
+        SELECT 1 AS locked FROM lock_goal_draft_permit(${spaceId}, ${membership.id}, ${threadId}, ${botId})
+      `;
+      const permit = await loadDraftPermitIn(tx, { spaceId, threadId, botId }, membership.id);
+      if (
+        activationBudget.mode !== "offline" ||
+        activationBudget.payerRef !== spaceId ||
+        !permit ||
+        permit.offline_payer_ref !== activationBudget.payerRef ||
+        permit.version !== activationBudget.permitVersion ||
+        permit.currency !== budgetSelection.currency ||
+        BigInt(budgetSelection.capMicros) <= 0n ||
+        policySelection.outbound !== undefined ||
+        sourceSelections.some((ref) => !permit.sources.includes(ref))
+      ) {
+        throw new IsolationError();
+      }
+      activationCap = permit.cap_micros;
+    }
+    const assertActivationCap = () => {
+      if (
+        activationCap !== undefined &&
+        BigInt(validatedIntent.budgetSelection.capMicros) > activationCap
+      )
+        throw new IsolationError();
+    };
+
+    const quoteSources = activationBudget?.quoteSources;
+    if (quoteSources) {
+      const selected = new Set(validatedIntent.sourceSelections);
+      const routineIds = quoteSources.map(({ routineId }) => routineId);
+      if (
+        quoteSources.length !== 3 ||
+        selected.size !== 3 ||
+        new Set(quoteSources.map(({ connectionId }) => connectionId)).size !== 3 ||
+        new Set(routineIds).size !== 3 ||
+        quoteSources.some(({ connectionId }) => !selected.has(connectionId))
+      )
+        throw new IsolationError();
+      // Routine writes can acquire their row before the chat. Refuse a contended row
+      // instead of waiting with the chat and permit locks held.
+      const routines = await tx.$queryRaw<Array<{ id: string; url: string }>>`
+        SELECT id, watch->>'url' AS url FROM routines
+        WHERE id = ANY(${routineIds}::text[]) AND "spaceId" = ${spaceId}
+          AND "userId" = ${userId} AND "threadId" = ${validatedIntent.threadId}
+          AND "botId" = ${validatedIntent.botId}
+          AND ("memberUserId" IS NULL OR "memberUserId" = ${userId})
+          AND active AND "nextRunAt" IS NOT NULL AND watch->>'kind' = 'http'
+          AND NOT notify AND NOT "sendToMessagingApp"
+        ORDER BY id FOR NO KEY UPDATE NOWAIT
+      `;
+      const [connected] = await tx.$queryRaw<Array<{ count: number }>>`
+        SELECT count(*)::int AS count FROM connections
+        WHERE id = ANY(${[...selected]}::text[]) AND "spaceId" = ${spaceId} AND status = 'connected'
+      `;
+      if (connected?.count !== 3) throw new IsolationError();
+      const urls = new Map(routines.map(({ id, url }) => [id, url]));
+      if (quoteSources.some(({ routineId, url }) => !url || urls.get(routineId) !== url))
+        throw new IsolationError();
+    }
+
     const [existing] = await tx.$queryRaw<
       Array<{
         id: string;
@@ -188,6 +269,7 @@ export async function createGoalIn(
       )
         throw new IsolationError();
       if (existing.creationHash !== digest) throw new IdempotencyConflictError();
+      assertActivationCap();
       return {
         id: existing.id,
         revision: existing.revision,
@@ -196,6 +278,7 @@ export async function createGoalIn(
       };
     }
 
+    assertActivationCap();
     if (draftPermitVersion !== undefined) {
       const { threadId, botId, sourceSelections, budgetSelection, policySelection } =
         validatedIntent;
@@ -207,7 +290,7 @@ export async function createGoalIn(
         !permit ||
         permit.version !== draftPermitVersion ||
         permit.currency !== budgetSelection.currency ||
-        budgetSelection.capMicros !== "0" ||
+        BigInt(budgetSelection.capMicros) > permit.cap_micros ||
         policySelection.outbound !== undefined ||
         sourceSelections.some((ref) => !permit.sources.includes(ref))
       ) {
@@ -215,6 +298,11 @@ export async function createGoalIn(
       }
     }
 
+    const { capMicros, currency } = validatedIntent.budgetSelection;
+    const draftTrialBudget =
+      (draftPermitVersion !== undefined || activationBudget !== undefined) && BigInt(capMicros) > 0n
+        ? { draftTrialCapMicros: BigInt(capMicros), draftTrialCurrency: currency }
+        : undefined;
     const goalId = randomUUID();
     const instructionRef = await protectGoalContent(
       { spaceId, ownerId: userId, encryption: scope.encryption },
@@ -232,6 +320,8 @@ export async function createGoalIn(
         creationHash: digest,
         instructionRef,
         policyRef: validatedIntent.policySelection.mode,
+        ...draftTrialBudget,
+        ...(quoteSources && { draftQuotePermitVersion: activationBudget?.permitVersion }),
       },
     });
     const sources = await bindSourceIn(
@@ -242,8 +332,19 @@ export async function createGoalIn(
         threadId: validatedIntent.threadId,
         botId: validatedIntent.botId,
       },
-      validatedIntent.sourceSelections.map((ref) => ({ ref, mode: "append" })),
+      quoteSources
+        ? quoteSources.map(({ routineId, connectionId }) => ({
+            ref: routineId,
+            mode: "append",
+            connection: connectionId,
+          }))
+        : validatedIntent.sourceSelections.map((ref) => ({ ref, mode: "append" })),
     );
+    if (quoteSources)
+      await tx.routine.updateMany({
+        where: { id: { in: quoteSources.map(({ routineId }) => routineId) } },
+        data: { quoteTrialOnly: true },
+      });
     await tx.goalJournal.create({
       data: {
         goalId,

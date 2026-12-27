@@ -541,6 +541,75 @@ describePostgres("confirmed goal activation (PostgreSQL)", () => {
     },
   );
 
+  it("requires a current explicitly provisioned offline payer before positive activation", async () => {
+    const { intent: draftIntent, grantRef } = draft();
+    const intent = { ...draftIntent, budgetSelection: { capMicros: "10", currency: "USD" } };
+    const register = vi.fn<(wake: FollowUpWake) => void>();
+    const scheduledFor = new Date(Date.now() + 3600000);
+    const grant = {
+      grantRef,
+      firstAt: scheduledFor,
+      budget: { mode: "offline" as const, permitVersion: 7n, payerRef: spaceId },
+    };
+    const create = (authorization: typeof grant | null) =>
+      trialCreatePort(writer.prisma, publisher, { authorize: async () => authorization, register });
+    const denied = async (authorization: typeof grant | null, kind: string) => {
+      await expect(create(authorization)(scope, intent)).rejects.toMatchObject({ kind });
+      expect(await readActivation(intent.commandId)).toEqual([]);
+      expect(register).not.toHaveBeenCalled();
+    };
+
+    await denied(null, "FORBIDDEN");
+    await denied(grant, "NOT_FOUND");
+    const admin = createDb(process.env.DATABASE_MIGRATION_URL!);
+    try {
+      await admin.prisma.$executeRaw`
+        INSERT INTO goal_draft_permits
+          (space_id, member_id, thread_id, bot_id, sources, currency, cap_micros,
+           expires_at, version, trial_cap_micros)
+        VALUES (${spaceId}, ${membershipId}, ${threadId}, ${botId}, ${connectionIds}::text[],
+          'USD', 0, clock_timestamp() + interval '1 hour', 6, 10)
+      `;
+      await denied({ ...grant, budget: { ...grant.budget, permitVersion: 6n } }, "NOT_FOUND");
+      await admin.prisma.$executeRaw`
+        UPDATE goal_draft_permits SET version = 7, offline_payer_ref = ${spaceId}
+        WHERE space_id = ${spaceId} AND member_id = ${membershipId} AND thread_id = ${threadId}
+      `;
+    } finally {
+      await admin.prisma.$disconnect();
+      await admin.pool.end();
+    }
+    await denied({ ...grant, budget: { ...grant.budget, payerRef: randomUUID() } }, "NOT_FOUND");
+    await denied({ ...grant, budget: { ...grant.budget, permitVersion: 6n } }, "NOT_FOUND");
+
+    const goal = await create(grant)(scope, intent);
+    const [wake] = register.mock.calls[0]!;
+    const { key } = goalJobKey({
+      stage: "timer",
+      workId: `${goal.id}/${wake.timerId}`,
+      generation: "1",
+    });
+    backupKeys.add(key);
+    expect(register).toHaveBeenCalledExactlyOnceWith({
+      goalId: goal.id,
+      timerId: wake.timerId,
+      version: "1",
+      scheduledFor,
+    });
+    expect(await readBackup(key)).toHaveLength(1);
+    const [stored] = await readActivation(intent.commandId);
+    expect(stored).toMatchObject({
+      id: goal.id,
+      draftTrialCapMicros: 10n,
+      draftTrialCurrency: "USD",
+    });
+    expect(
+      stored?.journals.find(({ commandKey }) => commandKey === `activate:${intent.commandId}`),
+    ).toMatchObject({ subjectRef: JSON.stringify([grantRef, "offline", "7", spaceId]) });
+    expect(await observed.goalBudgetWindow.count({ where: { goalId: goal.id } })).toBe(0);
+    expect(await observed.goalOutbox.count({ where: { goalId: goal.id } })).toBe(0);
+  });
+
   it("registers the committed trial wake and emits one member-only signal", async () => {
     const { intent, grantRef } = draft();
     const register = vi.fn<(wake: FollowUpWake) => void>();

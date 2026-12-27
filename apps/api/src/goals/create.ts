@@ -71,11 +71,16 @@ export async function createGoalHandler<T>(
 type GoalView = Awaited<ReturnType<ReturnType<typeof createGoalDb>["goals"]["create"]>>;
 type GoalCapabilityKind = "read" | "paid" | "wait" | "outbound";
 
+type OfflineActivationBudget = NonNullable<
+  Parameters<ReturnType<typeof createGoalDb>["goals"]["createIn"]>[3]
+>;
+
 interface ValidatedActivationDraft {
   readonly scope: GoalSession;
   readonly intent: CreateGoalIntent;
   readonly firstAt: Date;
   readonly grantRef: string;
+  readonly budget?: OfflineActivationBudget;
 }
 
 interface Activation {
@@ -92,12 +97,12 @@ export function createActivateGoal(
     validatedDraft: ValidatedActivationDraft,
     enabledCapabilities: readonly GoalCapabilityKind[],
   ): Promise<Activation> {
-    const { scope, intent, firstAt, grantRef } = validatedDraft;
+    const { scope, intent, firstAt, grantRef, budget } = validatedDraft;
     if (!isSignedIn(scope)) throw new ClientError("UNAUTHORIZED", "Sign in to create a goal");
     if (
       !enabledCapabilities.includes("read") ||
       intent.policySelection.outbound !== undefined ||
-      BigInt(intent.budgetSelection.capMicros) !== 0n ||
+      (BigInt(intent.budgetSelection.capMicros) !== 0n) !== (budget !== undefined) ||
       grantRef.trim() === ""
     ) {
       throw new ClientError("FORBIDDEN", "Goal activation is disabled", "goal_activation_disabled");
@@ -106,7 +111,24 @@ export function createActivateGoal(
       throw new ClientError("BAD_REQUEST", "The first scheduled time is invalid");
     }
 
-    const goal = await goals.createIn(tx, scope, intent);
+    const goal = budget
+      ? await goals.createIn(tx, scope, intent, budget)
+      : await goals.createIn(tx, scope, intent);
+    const authorizationRef = budget
+      ? JSON.stringify([
+          grantRef,
+          budget.mode,
+          budget.permitVersion.toString(),
+          budget.payerRef,
+          ...(budget.quoteSources
+            ? [
+                budget.quoteSources
+                  .map(({ routineId, connectionId }) => [routineId, connectionId])
+                  .sort(),
+              ]
+            : []),
+        ])
+      : grantRef;
     // The create entry holds the goal and its caller scope through commit.
     return runAsSystemInTransaction(tx, "activate a validated goal", async () => {
       const commandKey = `activate:${intent.commandId}`;
@@ -119,7 +141,7 @@ export function createActivateGoal(
         .sort((left, right) => left.sourceId.localeCompare(right.sourceId))[0];
       const timerId = timerSource?.sourceId;
       if (receipt) {
-        if (receipt.subjectRef !== grantRef || receipt.reason !== registration) {
+        if (receipt.subjectRef !== authorizationRef || receipt.reason !== registration) {
           throw new ClientError("CONFLICT", "This command already has a different activation");
         }
         const timer = timerId
@@ -144,7 +166,11 @@ export function createActivateGoal(
             : null;
         return { goal, wake };
       }
-      if (goal.revision !== 1n || goal.phase !== "idle" || timerId === undefined) {
+      if (
+        goal.revision !== 1n ||
+        goal.phase !== "idle" ||
+        (timerId === undefined && !budget?.quoteSources)
+      ) {
         throw new ClientError("CONFLICT", "The draft cannot be activated in its current state");
       }
       const creation = await tx.goalJournal.findUniqueOrThrow({
@@ -159,10 +185,11 @@ export function createActivateGoal(
           inputHash: creation.inputHash,
           actorKind: "member",
           disposition: "applied",
-          subjectRef: grantRef,
+          subjectRef: authorizationRef,
           reason: registration,
         },
       });
+      if (timerId === undefined) return { goal, wake: null };
       const wake = await timers.armInitialGoalIn(
         tx,
         { goalId: goal.id, timerId, zone: intent.schedule.zone },
@@ -181,6 +208,7 @@ export interface TrialActivation {
   ): Promise<{
     grantRef: string;
     firstAt: Date;
+    budget?: OfflineActivationBudget;
   } | null>;
   register(wake: FollowUpWake): void;
 }
@@ -250,9 +278,17 @@ export function trialCreatePort(
     return runAsTenant(scope, async () => {
       const { goal, wake } = await prisma.$transaction(
         (tx) =>
-          activate(tx, { scope, intent, firstAt: grant.firstAt, grantRef: grant.grantRef }, [
-            "read",
-          ]),
+          activate(
+            tx,
+            {
+              scope,
+              intent,
+              firstAt: grant.firstAt,
+              grantRef: grant.grantRef,
+              budget: grant.budget,
+            },
+            ["read"],
+          ),
         THREAD_LOCK_TRANSACTION_OPTIONS,
       );
       if (wake) await registerWake(prisma, timers, scope, wake);

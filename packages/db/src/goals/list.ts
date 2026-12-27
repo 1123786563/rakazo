@@ -175,6 +175,7 @@ export async function listGoals(
       FROM (
         SELECT g."id", g."revision", g."phase", g."updatedAt", g."ownerId", g."spaceId",
                g."displayTitleCiphertext", g."endsAt", g."grantEpoch",
+               g."draftTrialCapMicros", g."draftTrialCurrency",
                CASE g."phase"
                  WHEN 'waiting_input' THEN 0
                  WHEN 'review' THEN 1

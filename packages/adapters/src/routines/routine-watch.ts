@@ -21,7 +21,7 @@ import {
   redactSecrets,
   watchToolRefusal,
 } from "@rakazo/core";
-import type { ComputerMode, PrismaClient, ThreadEvents } from "@rakazo/db";
+import type { ComputerMode, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
@@ -59,7 +59,6 @@ import { checkRoutineMcpWatch, storedRoutineWatchState } from "./routine-mcp-wat
 import { checkRestockPage, compareRestockObservation } from "./routine-restock-watch.js";
 import { storedRoutineFilter } from "./routine-triggers.js";
 import {
-  ROUTINE_WATCH_NOTE_START,
   routineMcpEventNote,
   routineRestockNote,
   routineWatchNote,
@@ -75,6 +74,7 @@ import {
   watchBinding,
   watchRouteKey,
 } from "./routine-watch-binding.js";
+import { claimQuietWatch, routineWatchClaimWhere } from "./routine-watch-claim.js";
 import {
   RoutineWatchError,
   RoutineWatchRetry,
@@ -100,6 +100,8 @@ import {
   toolResultText,
 } from "./routine-watch-reading.js";
 import { CHECK_TIMEOUT_MS, scheduleWatchSleep } from "./routine-watch-sleep.js";
+
+export { routineTaskInstructions } from "./routine-watch.prompt.js";
 
 export {
   RoutineWatchError,
@@ -686,9 +688,11 @@ function errorText(error: unknown): string {
 
 export type RoutineWatchTickDeps = RoutineWatchDeps & {
   jobs: JobPublisher;
+  verifyQuoteTrialIn?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 
 type TickRoutine = RoutineWatchTarget & {
+  quoteTrialOnly?: boolean;
   name: string;
   threadId?: string | null;
   endsAt?: Date | null;
@@ -704,15 +708,6 @@ export type RoutineWatchTick =
       quoteEvidence?: RoutineQuoteEvidence;
     };
 
-/**
- * The owner's part of a routine run's task prompt, as saved when it fired: the routine's
- * instructions without the change note, whose detail comes from what the watch read.
- */
-export function routineTaskInstructions(taskPrompt: string): string {
-  const note = taskPrompt.indexOf(ROUTINE_WATCH_NOTE_START);
-  return note === -1 ? taskPrompt : taskPrompt.slice(0, note);
-}
-
 /** Schedule another check or pause and notify the owner unless the routine should run now. */
 export async function tickRoutineWatch(
   deps: RoutineWatchTickDeps,
@@ -720,6 +715,7 @@ export async function tickRoutineWatch(
   target: { threadId: string; botId: string; sharedComputerOff?: boolean },
   scheduledAt: Date,
 ): Promise<RoutineWatchTick> {
+  const claimWhere = routineWatchClaimWhere(routine, scheduledAt);
   const watch = parseRoutineWatch(routine.watch);
   const previous = parseRoutineWatchState(routine.watchState);
   const now = deps.now?.() ?? new Date();
@@ -758,6 +754,7 @@ export async function tickRoutineWatch(
     recordCheck(outcome.state.outcome);
   } catch (error) {
     checkQuoteGrant();
+    if (routine.quoteTrialOnly) throw error;
     const oneMoreCheck = error instanceof RoutineWatchToolFailure && previous?.retrying !== true;
     const shouldRetry =
       oneMoreCheck ||
@@ -792,7 +789,7 @@ export async function tickRoutineWatch(
           ? nextRoutineWatchAt(watch, now)
           : new Date(now.getTime() + RETRY_AFTER_MS);
       const deferred = await deps.prisma.routine.updateMany({
-        where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: scheduledAt },
+        where: claimWhere,
         data: {
           nextRunAt: retryAt,
           ...(recorded
@@ -834,7 +831,7 @@ export async function tickRoutineWatch(
         ? error.message
         : String(error);
     const paused = await deps.prisma.routine.updateMany({
-      where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: scheduledAt },
+      where: claimWhere,
       data: {
         active: false,
         nextRunAt: null,
@@ -886,10 +883,12 @@ export async function tickRoutineWatch(
     };
   }
   if (await endWatchPastItsEnd(deps, routine, nextRunAt, scheduledAt)) return { run: false };
-  const claimed = await deps.prisma.routine.updateMany({
-    where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: scheduledAt },
-    data: { nextRunAt, watchState: outcome.state },
-  });
+  const claimed = await claimQuietWatch(
+    deps.prisma,
+    { where: claimWhere, data: { nextRunAt, watchState: outcome.state } },
+    deps.verifyQuoteTrialIn,
+    checkQuoteGrant,
+  );
   if (claimed.count !== 1) return { run: false };
   await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
   if (watch.loud && !(await isGoalWatch(deps.prisma, routine.id))) {

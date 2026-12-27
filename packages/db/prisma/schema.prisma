@@ -1194,6 +1194,9 @@ model Goal {
   creationHash      String
   instructionRef    String
   policyRef         String
+  draftTrialCapMicros BigInt?
+  draftTrialCurrency String?
+  draftQuotePermitVersion BigInt?
   /// Sealed display title bound to this goal, its Space and its owner. Null when unset or cleared.
   displayTitleCiphertext String?
   endsAt            DateTime?
@@ -2195,6 +2198,7 @@ model ExternalEffect {
 }
 
 model Routine {
+  quoteTrialOnly Boolean @default(false)
   id             String    @id @default(cuid())
   spaceId        String
   space          Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -4544,6 +4548,8 @@ model GoalDraftPermit {
   expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
   version   BigInt
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  trialCapMicros BigInt? @map("trial_cap_micros")
+  offlinePayerRef String? @map("offline_payer_ref")
 
   @@id([spaceId, memberId, threadId, botId])
   @@map("goal_draft_permits")

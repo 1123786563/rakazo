@@ -174,21 +174,22 @@ const REQUEST_DRAIN_MS = 20_000;
 export interface AppHandles extends AppLifecycle, AppServices {
   app: Hono;
   composio?: ComposioProvider;
+  wakeOfflineRoutine?: (input: { routineId: string; scheduledFor: string }) => Promise<void>;
 }
 
-// Startup and everything it schedules (pollers, team chat, the in-memory job
-// queue, retries) runs across tenants. Requests start without a context and get
-// one per route: tenant for signed-in procedures, system for auth and webhooks.
+// Startup and background work span tenants. Routes establish their own request context.
 export function createApp(overrides: CreateAppOverrides = {}): Promise<AppHandles> {
   return runAsSystem("api startup and background work", () => buildApp(overrides));
 }
 
 type CreateAppOverrides = Partial<AppEnv> & {
   goalTrial?: GoalTrialConfig;
+  routineHttp?: Parameters<typeof createRunRuntime>[2]["http"];
   prisma?: PrismaClient;
   realtime?: RealtimeFanout;
   sandbox?: SandboxProvider;
   composio?: ComposioProvider;
+  wakeOfflineRoutine?: (input: { routineId: string; scheduledFor: string }) => Promise<void>;
   /** Test-only connector providers registered beside the configured ones. */
   connectors?: ConnectorProvider[];
   pipedream?: ManagedConnectorProvider;
@@ -216,6 +217,7 @@ type CreateAppOverrides = Partial<AppEnv> & {
 async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const {
     goalTrial,
+    routineHttp,
     prisma: prismaOverride,
     realtime: realtimeOverride,
     sandbox: sandboxOverride,
@@ -529,6 +531,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const goals = configureGoalTrial(goalTrial, prisma, jobs);
   const runRuntime = createRunRuntime(runtimeEnv, connectors, {
     ...goals.runtime,
+    http: routineHttp,
     billingEnabled: modelCreditsEnabled,
     phoneCalls: phoneCalls.service,
     analytics,
@@ -946,6 +949,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     executor,
     runtime,
     warmPluginMarketplace: () => pluginMarketplace.warm(),
+    wakeOfflineRoutine: routineHttp ? jobHandlers["routine.wakeup"] : undefined,
     awaitIdle: inMemoryJobs ? () => inMemoryJobs.awaitIdle() : undefined,
     backgroundFailures: inMemoryJobs ? () => inMemoryJobs.failureCounts() : undefined,
     ...phoneHandlers,

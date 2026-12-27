@@ -11,6 +11,12 @@ export interface GoalTrial extends TrialReports {
   readonly readOnlyGoal?: Omit<NonNullable<RuntimeInputs["readOnlyGoal"]>, "spaceId">;
   readonly tools?: GoalRuntimeOptions["tools"];
   readonly activation?: TrialActivation;
+  readonly authorizeQuoteRoutine?: (target: {
+    spaceId: string;
+    userId: string;
+    botId: string;
+    url: string;
+  }) => boolean;
 }
 
 export interface TrialReports {

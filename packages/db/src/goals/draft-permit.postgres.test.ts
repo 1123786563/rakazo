@@ -5,6 +5,7 @@ import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsTenant } from "../database/row-security.js";
 import { createGoalDb } from "./index.js";
+import { IdempotencyConflictError } from "./journal.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -231,6 +232,43 @@ describePostgres("explicit goal draft permits", () => {
       await expect(goals.createPermittedDraft(actor(), fresh, "6")).rejects.toThrow();
       expect(await system.goal.count({ where: { creationKey: fresh.commandId } })).toBe(0);
       await expect(goals.createPermittedDraft(actor(), request, "4")).resolves.toEqual(created);
+      await admin.prisma.$executeRaw`
+        UPDATE goal_draft_permits SET version = 7, trial_cap_micros = 10,
+          revoked_at = NULL, expires_at = clock_timestamp() + interval '1 hour'
+        WHERE member_id = ${ada.membershipId}
+      `;
+      const paid = { ...intent(), budgetSelection: { capMicros: "10", currency: "USD" } };
+      const aboveCap = { ...paid, budgetSelection: { ...paid.budgetSelection, capMicros: "11" } };
+      const independent = createGoalDb(other.prisma, undefined, "draft-permit").goals;
+      await expect(independent.readDraftPermit(actor(), selection())).resolves.toMatchObject({
+        capMicros: "10",
+        version: "7",
+      });
+      await expect(goals.createPermittedDraft(actor(), aboveCap, "7")).rejects.toThrow();
+      await expect(goals.createPermittedDraft(actor(), paid, "6")).rejects.toThrow();
+      await expect(
+        goals.createPermittedDraft({ ...actor(), userId: bea.userId }, paid, "7"),
+      ).rejects.toThrow();
+      expect(await system.goal.count({ where: { creationKey: paid.commandId } })).toBe(0);
+
+      const [first, second] = await Promise.all([
+        goals.createPermittedDraft(actor(), paid, "7"),
+        independent.createPermittedDraft(actor(), paid, "7"),
+      ]);
+      expect(second).toEqual(first);
+      expect(first.phase).toBe("idle");
+      await expect(independent.createPermittedDraft(actor(), aboveCap, "7")).rejects.toThrow(
+        IdempotencyConflictError,
+      );
+      expect(await system.goal.count({ where: { creationKey: paid.commandId } })).toBe(1);
+      expect(
+        await Promise.all([
+          system.run.count({ where: { spaceId: space } }),
+          system.goalTimer.count({ where: { goalId: first.id } }),
+          system.goalOutbox.count({ where: { goalId: first.id } }),
+          system.payment.count({ where: { spaceId: space } }),
+        ]),
+      ).toEqual([0, 0, 0, 0]);
     } finally {
       await Promise.all([admin.prisma.$disconnect(), other.prisma.$disconnect()]);
       await Promise.all([admin.pool.end(), other.pool.end()]);
