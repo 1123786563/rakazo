@@ -1,7 +1,10 @@
+import type { JobPublisher } from "@rakazo/adapter-kit";
+import { createGoalReschedule } from "@rakazo/adapters";
 import type { GoalCommand } from "@rakazo/contracts";
 import { toGoalCommand } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import type { createGoalDb, GoalSession } from "@rakazo/db";
+import type { GoalSession, PrismaClient } from "@rakazo/db";
+import { createGoalDb } from "@rakazo/db";
 import { ZodError } from "zod";
 
 type Caller = GoalSession | null | undefined;
@@ -60,4 +63,15 @@ export function createGoalControls(
       return { revision: String(result.revision), changedSources: result.changedSources };
     },
   };
+}
+
+/** Assemble the control handlers for a host that owns the goal wake runtime. */
+export function createScheduledGoalControls(
+  prisma: PrismaClient,
+  jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
+  refreshNearestWake: () => Promise<void>,
+) {
+  const { rescheduleIn, refreshAfterCommit } = createGoalReschedule(jobs, refreshNearestWake);
+  const { goals } = createGoalDb(prisma, { afterControlIn: rescheduleIn, refreshAfterCommit });
+  return createGoalControls(goals);
 }

@@ -116,6 +116,8 @@ export * from "./email/lifecycle-email.js";
 export { createGoalActivation } from "./goals/activate.js";
 export type { GoalAnswerCommand, GoalAnswerDeps, GoalAnswerOutcome } from "./goals/answer.js";
 export { submitGoalAnswer } from "./goals/answer.js";
+export { createGoalReschedule } from "./goals/reschedule.js";
+
 export type { FollowUpTimer, FollowUpWake } from "./goals/timer.js";
 export * from "./ingress/ingress-factory.js";
 export { isMcpPresetConnected, mcpPresetCatalogItems } from "./integrations/connect-app.js";
