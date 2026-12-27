@@ -850,7 +850,11 @@ async function recoverCheckpointSamples(fixture: CheckpointFixture) {
     for (const sample of timeline)
       committed.push({
         ...sample,
-        receipt: await receiveOnce(worker.prisma, sample, sample.goalId),
+        receipt: await receiveOnce(
+          worker.prisma,
+          { spaceId: sample.spaceId, userId: sample.userId },
+          sample.goalId,
+        ),
       });
   } finally {
     await graphile.stop();
