@@ -117,9 +117,10 @@ test("goal tool approval orders the gate, T4, and model assembly without rewriti
     const original = published.map.get(id);
     const current = live.map.get(id);
     const baseInputs = id === "D32" ? [...original.deps, "D12", "B30"] : original.deps;
-    const modelInput = id === "D32"
-      ? ["X0224", "X0225", "X0229", "X0230"].filter((key) => published.map.has(key))
-      : [];
+    const modelInput =
+      id === "D32"
+        ? ["X0224", "X0225", "X0229", "X0230"].filter((key) => published.map.has(key))
+        : [];
     assert.deepEqual(withoutGate.map.get(id).deps, [...baseInputs, ...modelInput]);
     assert.deepEqual(current.deps, [...baseInputs, dependency, ...modelInput]);
     assert.equal(hash(current.text), hash(original.text));
@@ -320,9 +321,21 @@ test("Goal consumer claims take the new inputs without widening preparation", ()
   ]) {
     const original = published.map.get(consumer);
     const card = live.map.get(consumer);
-    assert.deepEqual(card.deps.filter((id) => !inputs.includes(id)), previous.map.get(consumer).deps);
-    assert.deepEqual(card.deps.filter((id) => inputs.includes(id)), inputs);
-    assert.equal(hash(card.text), hash(previous.map.get(consumer).text));
+    assert.deepEqual(
+      card.deps.filter((id) => !inputs.includes(id)),
+      previous.map.get(consumer).deps,
+    );
+    assert.deepEqual(
+      card.deps.filter((id) => inputs.includes(id)),
+      inputs,
+    );
+    if (consumer === "B31") {
+      const hostTest = "apps/mobile/lib/goals/NativeCreateGoal.test.tsx";
+      assert.equal(card.companionSuites[0].test, hostTest);
+      assert.equal(JSON.parse(card.text).original, previous.map.get(consumer).text);
+      validateScope(card, card.files);
+      assert.throws(() => validateScope(card, original.files), /缺少配套回归/);
+    } else assert.equal(hash(card.text), hash(previous.map.get(consumer).text));
     assert.deepEqual(preparation(live, card), preparation(published, original));
     for (const input of inputs) assert(!live.ancestors.get(input).has(consumer));
   }
@@ -341,8 +354,7 @@ test("verification rereads the B33 live card and rejects card or prerequisite ch
     assert.throws(() => verifyPlanUnchanged(plan, base, card), /前置已变 B33/);
 
     for (const key of ["B33", "C32"]) {
-      const change = (entry) =>
-        entry.id === key ? { ...entry, text: entry.text + " " } : entry;
+      const change = (entry) => (entry.id === key ? { ...entry, text: entry.text + " " } : entry);
       current = {
         ...base,
         cards: base.cards.map(change),
@@ -352,7 +364,10 @@ test("verification rereads the B33 live card and rejects card or prerequisite ch
       // card's live text change at the comparison boundary.
       const refreshed = ledger.plan();
       if (key === "B33") refreshed.map.set(key, change(refreshed.map.get(key)));
-      assert.throws(() => verifyPlanUnchanged(plan, refreshed, card), new RegExp("前置已变 " + key));
+      assert.throws(
+        () => verifyPlanUnchanged(plan, refreshed, card),
+        new RegExp("前置已变 " + key),
+      );
     }
 
     current = base;
@@ -365,4 +380,32 @@ test("verification rereads the B33 live card and rejects card or prerequisite ch
   } finally {
     ledger.close();
   }
+});
+
+test("D29 takes the approved replay and API host after the timer writer", () => {
+  const base = loadPlan();
+  const published = extend(base, onDisk(base));
+  const plan = livePlan(published);
+  const card = plan.map.get("D29");
+  assert(plan.ancestors.get("D29").has("B32"));
+  assert.deepEqual(card.files.slice(-2), [
+    "packages/adapters/src/runs/tools/run-tool-request.ts",
+    "apps/api/src/app.ts",
+  ]);
+  assert.deepEqual(card.files.slice(0, -2), published.map.get("D29").files);
+  assert.throws(
+    () => validateScope(card, [card.test, "apps/api/src/router.ts"]),
+    /实现文件没有改动/,
+  );
+});
+
+test("C33 uses the private host fixture without changing the takeover contract", () => {
+  const base = loadPlan();
+  const published = extend(base, onDisk(base));
+  const card = livePlan(published).map.get("C33");
+  const test = "packages/adapters/src/goals/takeover.postgres.test.ts";
+  assert.deepEqual(card.files, [test]);
+  assert.equal(card.command, "pnpm test:integration --spec=" + test);
+  assert.deepEqual(JSON.parse(card.text), { ...JSON.parse(published.map.get("C33").text), test });
+  assert.deepEqual(card.deps, ["C30", "C32", "C22", "D32", "X0222"]);
 });

@@ -135,9 +135,12 @@ export function validateNeverRemoteAddition(card, before, after) {
   );
 }
 
-export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root) {
+export function verifyChanges(card, { base, preparing, preparedHead }, cwd = root, source) {
   assert(typeof base === "string" && /^[a-f0-9]{40}$/.test(base), "缺少领取时的基线");
-  const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
+  if (source) base = source.base;
+  const changed = source
+    ? source.files.join("\0")
+    : git(cwd, "diff", "--name-only", "--no-renames", "-z", base, "--");
   const added = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--", ...card.files);
   const files = (changed + added).split("\0").filter(Boolean);
   validateScope(card, files);
@@ -180,9 +183,14 @@ export function verifyChanges(card, { base, preparing, preparedHead }, cwd = roo
   );
 }
 
-export function verifyRevision(card, proof, cwd = root) {
+export function verifyRevision(card, proof, cwd = root, source) {
   const { base, head } = proof;
-  assert(/^[a-f0-9]{40}$/.test(base) && /^[a-f0-9]{40}$/.test(head) && base !== head, "提交号无效");
+  assert(
+    /^[a-f0-9]{40}$/.test(base) &&
+      /^[a-f0-9]{40}$/.test(head) &&
+      (base !== head || (source && base === head && source.base !== head)),
+    "提交号无效",
+  );
   assert.equal(git(cwd, "rev-parse", "HEAD"), head, "请在被验收提交上复验");
   assert.equal(
     git(cwd, "status", "--porcelain", "--untracked-files=no"),
@@ -190,9 +198,11 @@ export function verifyRevision(card, proof, cwd = root) {
     "复核时请使用干净的提交",
   );
   assert.equal(git(cwd, "merge-base", base, head), base, "基线不是被验收提交的祖先");
-  const changed = git(cwd, "diff", "--name-only", "--no-renames", "-z", base, head, "--")
-    .split("\0")
-    .filter(Boolean);
+  const changed = source
+    ? source.files
+    : git(cwd, "diff", "--name-only", "--no-renames", "-z", base, head, "--")
+        .split("\0")
+        .filter(Boolean);
   validateScope(card, changed);
   if (card.neverRemoteAddition) {
     const { file } = card.neverRemoteAddition;

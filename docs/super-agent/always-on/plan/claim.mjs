@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { git } from "./evidence.mjs";
+import { hasIntegratedPreparation } from "./integrated-source.mjs";
 import { current, developmentHead } from "./ledger.mjs";
 import { preparationInputs, workCard } from "./parallel.mjs";
 import { hash } from "./plan.mjs";
@@ -37,26 +38,6 @@ export function hasOriginalReadSignal(source) {
   return offset === code.length && [...namedExports].some((local) => bindings.has(local));
 }
 
-// This integrated commit already carries the independently reviewed A31 preparation.
-export function hasIntegratedA31Preparation(cwd, card, base, preparedHead) {
-  if (card.id !== "A31" || preparedHead !== "c2509e919346727982bd9ef77a0ec9a78e135759")
-    return false;
-  const integrated = "b47e3aa5139109bdd3141eebfe5a2a7a1d1319bf";
-  return (
-    git(cwd, "merge-base", integrated, base) === integrated &&
-    !git(
-      cwd,
-      "diff",
-      "--name-only",
-      integrated,
-      base,
-      "--",
-      "apps/web/src/pages/space/CreateGoal.tsx",
-      "apps/web/src/pages/space/CreateGoal.test.tsx",
-    )
-  );
-}
-
 export function checkBaseline({ plan, state }, c, op, base, cwd) {
   const before = current(state, c.id);
   const integrating = op === "claim" && (before.preparing || before.prepared);
@@ -64,7 +45,8 @@ export function checkBaseline({ plan, state }, c, op, base, cwd) {
     const slice = workCard(plan, c, { preparing: true });
     const files = [...slice.scope, { file: slice.test, add: !slice.existingTest }];
     const added = files.filter((s) => s.add).map((s) => s.file);
-    const present = integrating && hasIntegratedA31Preparation(cwd, c, base, before.prepared?.head);
+    const present =
+      integrating && hasIntegratedPreparation(cwd, slice, base, before.prepared?.head);
     if (added.length && !present)
       assert(
         !git(cwd, "ls-tree", "--name-only", base, "--", ...added),
