@@ -1,8 +1,12 @@
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { createModels, fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import type { GoalBudgetRequest, PrismaClient } from "@rakazo/db";
-import { IsolationError, runAsSystemInTransaction, runAsTenant } from "@rakazo/db";
+import {
+  createGoalBudgetService,
+  IsolationError,
+  runAsSystemInTransaction,
+  runAsTenant,
+} from "@rakazo/db";
 import { readPrivateGoalDraft } from "@rakazo/db/goal-private-draft";
 import {
   prepareQuoteSnapshotKeys,
@@ -43,6 +47,10 @@ export type GoalModelTrial = {
 type GoalOfflineMetering = ReadonlyMap<string, Metering>;
 
 export type GoalOfflineHost = {
+  /** The server may authorize a single fence before startAttempt assigns its database id. */
+  readonly nextClaim?: Omit<GoalModelTrial, "scope"> & { scope: Omit<TrialScope, "attemptId"> };
+  /** Trial permission to request a decision only. Ordinary tool execution remains disabled. */
+  readonly resolveApproval?: ExecutorDeps["resolveGoalTool"];
   readonly currentOfflineMetering: GoalOfflineMetering;
   readonly limits: { readonly maxOutputTokens: number; readonly timeoutMs: number };
 };
@@ -118,9 +126,7 @@ export async function prepareGoalModelTrialInput(
     timeoutMs > 2_147_483_647
   )
     return;
-  const callId = `goal-offline:${createHash("sha256")
-    .update(JSON.stringify([runId, attemptId, source.stepKey]))
-    .digest("hex")}`;
+  const callId = createGoalBudgetService(prisma).offlineCallId(runId, attemptId, source.stepKey);
   const fixture = fauxProvider({ models: [{ id: "offline-fixture" }] });
   fixture.setResponses([fauxAssistantMessage(fixtureResponse)]);
   const models = createModels();

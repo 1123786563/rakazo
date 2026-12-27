@@ -22,6 +22,7 @@ export function bindHeldApprovalBudget(
   hold: RunHold,
   quote: Omit<HeldQuote, "runId" | "attemptId" | "workerId" | "fence" | "spaceId" | "userId">,
   budget: GoalModelCallBudget,
+  assertDispatch?: () => void,
 ) {
   const configured = hold.deps.heldApprovalProposal;
   if (
@@ -48,7 +49,8 @@ export function bindHeldApprovalBudget(
     gate: (call) => budget.gate(call),
     async consume(permit) {
       if (!hold.lease.valid || permit.goalId !== proposal.goalId) return false;
-      if (!(await service.consume(reservationBindingOf(permit), heldQuote))) return false;
+      if (!(await service.consume(reservationBindingOf(permit), heldQuote, assertDispatch)))
+        return false;
       consumed.add(permit.callId);
       return true;
     },
@@ -66,7 +68,11 @@ export function bindHeldApprovalBudget(
   };
 }
 
-export function heldApprovalTurn(hold: RunHold, budget: GoalModelCallBudget) {
+export function heldApprovalTurn(
+  hold: RunHold,
+  budget: GoalModelCallBudget,
+  assertDispatch?: () => void,
+) {
   const { goalModelTrial: trial, resolveGoalTool } = hold.deps;
   if (hold.run.trigger !== "goal" || !trial || !resolveGoalTool || !hold.lease.valid) return;
   const { scope } = trial;
@@ -90,6 +96,7 @@ export function heldApprovalTurn(hold: RunHold, budget: GoalModelCallBudget) {
       ...scope.source,
     },
     budget,
+    assertDispatch,
   );
   if (!binding) return;
   // A tool dispatch has no model-call identifier. Never guess between multiple calls.

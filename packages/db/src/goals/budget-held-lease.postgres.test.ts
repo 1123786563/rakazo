@@ -205,6 +205,36 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       expect(await snapshot()).toEqual(committed);
     });
 
+    it.each(["held", "consumed", "taken"] as const)(
+      "releases only the original unspent hold once (%s)",
+      async (mode) => {
+        const { input, hold, service, meter, snapshot, db } = await funded();
+        const initial = await meter(() => service.reserve(input, hold));
+        if (initial.code !== "held" || initial.replayed || !initial.releaseUnconsumed)
+          throw new Error("missing original hold");
+        const release = initial.releaseUnconsumed;
+        expect(await meter(() => service.reserve(input, hold))).not.toHaveProperty(
+          "releaseUnconsumed",
+        );
+        if (mode === "consumed") expect(await meter(() => service.consume(input, hold))).toBe(true);
+        if (mode === "taken")
+          await db.run.update({ where: { id: input.runId }, data: { leaseFence: hold.fence + 1 } });
+        hold.fence++;
+        input.upperMicros = 9n;
+        expect(await meter(release)).toBe(mode === "held");
+        expect(await meter(release)).toBe(false);
+        const [windows, reservations, usage] = await snapshot();
+        expect(windows).toMatchObject([{ spentMicros: 0n, heldMicros: mode === "held" ? 0n : 4n }]);
+        expect(reservations).toMatchObject([
+          {
+            state: mode === "held" ? "released" : mode === "consumed" ? "unknown" : "held",
+            actualMicros: null,
+          },
+        ]);
+        expect(usage).toMatchObject([{ callId: input.callId, costUsd: null }]);
+      },
+    );
+
     it("rolls back an unauthorized reservation and leaves no window, hold or usage", async () => {
       const { input, hold, service, meter, snapshot } = await funded();
       await expect(
@@ -239,54 +269,69 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       },
     );
 
-    it("rejects a lease that expires while the consumer waits on the reservation row", async () => {
-      const { run, hold, input, service, meter, snapshot, db } = await funded();
-      await meter(() => service.reserve(input, hold));
-      const original = await snapshot();
-      const locked = deferred<number>();
-      const release = deferred<boolean>();
-      const holder = db.$transaction(
-        async (tx) => {
-          await tx.$queryRaw`SELECT "callId" FROM goal_reservations WHERE "callId" = ${input.callId} FOR UPDATE`;
-          const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
-          locked.resolve(pid);
-          if (await release.promise)
-            await tx.$executeRaw`
+    it.each(["lease", "host"] as const)(
+      "rejects withdrawn %s authority while the consumer waits on the reservation row",
+      async (mode) => {
+        const { run, hold, input, service, meter, snapshot, db } = await funded();
+        const reservation = await meter(() => service.reserve(input, hold));
+        if (reservation.code !== "held" || reservation.replayed || !reservation.releaseUnconsumed)
+          throw new Error("missing hold");
+        const controller = new AbortController();
+        const original = await snapshot();
+        const locked = deferred<number>();
+        const release = deferred<boolean>();
+        const holder = db.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT "callId" FROM goal_reservations WHERE "callId" = ${input.callId} FOR UPDATE`;
+            const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
+            locked.resolve(pid);
+            if (await release.promise)
+              await tx.$executeRaw`
             UPDATE runs SET "leaseExpiresAt" = (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 second'
             WHERE id = ${run.id}
           `;
-        },
-        { timeout: 12_000 },
-      );
-      const pid = await Promise.race([
-        locked.promise,
-        holder.then(() => {
-          throw new Error("Reservation lock not held");
-        }),
-      ]);
-      const pending = meter(() => service.consume(input, hold)).then(
-        (value) => ({ value }),
-        (error: unknown) => ({ error }),
-      );
-      try {
-        await vi.waitFor(
-          async () => {
-            const [waiter] = await db.$queryRaw<[{ blocked: boolean }]>`
+          },
+          { timeout: 12_000 },
+        );
+        const pid = await Promise.race([
+          locked.promise,
+          holder.then(() => {
+            throw new Error("Reservation lock not held");
+          }),
+        ]);
+        const pending = meter(() =>
+          service.consume(input, hold, () => controller.signal.throwIfAborted()),
+        ).then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        );
+        try {
+          await vi.waitFor(
+            async () => {
+              const [waiter] = await db.$queryRaw<[{ blocked: boolean }]>`
             SELECT EXISTS (SELECT 1 FROM pg_stat_activity
                            WHERE ${pid}::int = ANY(pg_blocking_pids(pid))) AS blocked
           `;
-            expect(waiter.blocked).toBe(true);
-          },
-          { timeout: 5_000 },
-        );
-        release.resolve(true);
-        expect(await pending).toMatchObject({ error: { code: "stale" } });
-      } finally {
-        release.resolve(false);
-        await holder;
-        await pending;
-      }
-      expect(await snapshot()).toEqual(original);
-    });
+              expect(waiter.blocked).toBe(true);
+            },
+            { timeout: 5_000 },
+          );
+          if (mode === "host") controller.abort(new Error("host cancelled"));
+          release.resolve(mode === "lease");
+          expect(await pending).toMatchObject({
+            error: mode === "lease" ? { code: "stale" } : { message: "host cancelled" },
+          });
+        } finally {
+          release.resolve(false);
+          await holder;
+          await pending;
+        }
+        expect(await snapshot()).toEqual(original);
+        if (mode === "host") {
+          expect(await meter(reservation.releaseUnconsumed)).toBe(true);
+          expect((await snapshot())[0]).toMatchObject([{ heldMicros: 0n, spentMicros: 0n }]);
+        }
+      },
+    );
   },
 );

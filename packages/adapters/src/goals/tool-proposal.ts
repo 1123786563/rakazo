@@ -54,8 +54,11 @@ export interface GoalGroupApproval {
 }
 
 export async function handOffGoalGroupApproval(
-  ctx: RunContext,
-  request: ToolRequest,
+  ctx: Pick<RunContext, "run" | "deps" | "context" | "attempt" | "fence" | "secrets">,
+  request: Pick<
+    ToolRequest,
+    "name" | "args" | "goalApproval" | "approvedEffectKey" | "nextApprovedTool"
+  >,
   plan: string,
   binding?: GoalGroupApproval,
 ): Promise<boolean> {

@@ -6,6 +6,8 @@ import {
   containsMeetingTranscript,
   isAppConnectionFollowUp,
   redactSecrets,
+  requestDeadline,
+  withAbort,
 } from "@rakazo/core";
 import {
   codeModeRecorder,
@@ -17,10 +19,12 @@ import {
 import { bestEffort, getLogger } from "@rakazo/logging";
 import type { GoalModelCallBudget } from "../../goals/model-budget.js";
 import { budgetedRunModel } from "../../goals/model-budget.js";
+import type { prepareGoalModelTrialInput } from "../../goals/model-trial-input.js";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
+import { reliableModelStream } from "../../runtime/pi/stream/pi-runtime-stream.js";
 import { turnMediaLoader } from "../../storage/thread-artifacts.js";
 import { backgroundHelpersAllowed, HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
 import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
@@ -59,6 +63,54 @@ import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-complet
 import { toolResultFingerprint } from "./tool-loop.js";
 import { keepToolStepResult } from "./tool-step-calls.js";
 import { turnRouter } from "./turn-routing.js";
+
+/** One offline interpretation. Neither tool calls nor truncated answers can produce a candidate. */
+export async function runGoalModelTurn(
+  turn: Pick<
+    NonNullable<Awaited<ReturnType<typeof prepareGoalModelTrialInput>>>,
+    "model" | "models" | "input" | "limits"
+  >,
+  signal: AbortSignal,
+) {
+  const { maxOutputTokens, timeoutMs } = turn.limits;
+  const deadline = requestDeadline(timeoutMs, "Goal model turn timed out.", signal);
+  try {
+    const stream = reliableModelStream(
+      turn.models,
+      turn.model,
+      { messages: [{ role: "user", content: turn.input, timestamp: Date.now() }], tools: [] },
+      {
+        signal: deadline.signal,
+        maxRetries: 0,
+        timeoutMs,
+        fetch: async () => {
+          throw new Error("Offline goal models cannot fetch");
+        },
+      },
+      maxOutputTokens,
+    );
+    const response = await withAbort(stream.result(), deadline.signal);
+    if (
+      response.stopReason !== "stop" ||
+      response.content.some((block) => block.type === "toolCall") ||
+      response.usage.output > maxOutputTokens
+    )
+      return;
+    const summary = response.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("")
+      .trim();
+    if (!summary || Buffer.byteLength(summary, "utf8") > 4096) return;
+    return {
+      summary,
+      usage: { inputTokens: response.usage.input, outputTokens: response.usage.output },
+    };
+  } catch {
+    return;
+  } finally {
+    deadline.dispose();
+  }
+}
 
 export async function runModelTurn(
   services: RunExecutorServices,
