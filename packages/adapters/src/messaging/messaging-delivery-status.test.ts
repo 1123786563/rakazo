@@ -332,6 +332,46 @@ describe("verified delivery receipts", () => {
     expect(seen).toEqual([null, "state", "state", "state"]);
   });
 
+  it("folds one delivery while preserving read position across historical and duplicate receipts", () => {
+    const start = record({ state: null, readVersion: "9" });
+    const cases = [
+      { event: receipt({ state: "accepted" }), state: "accepted", notify: false, ignored: null },
+      {
+        event: receipt({ state: "confirmed", attempt: "1" }),
+        state: "accepted",
+        notify: false,
+        ignored: "attempt",
+      },
+      {
+        event: receipt({ state: "confirmed", recipient: "u2" }),
+        state: "accepted",
+        notify: false,
+        ignored: "recipient",
+      },
+      { event: receipt({ state: "confirmed" }), state: "confirmed", notify: true, ignored: null },
+      {
+        event: receipt({ state: "accepted" }),
+        state: "confirmed",
+        notify: false,
+        ignored: "state",
+      },
+      { event: receipt({ state: "failed" }), state: "confirmed", notify: false, ignored: "state" },
+      {
+        event: receipt({ state: "confirmed" }),
+        state: "confirmed",
+        notify: false,
+        ignored: "state",
+      },
+    ] as const;
+
+    let current = start;
+    for (const { event, state, notify, ignored } of cases) {
+      const actual = mergeDeliveryStatus(current, event);
+      expect(actual).toEqual({ record: { ...start, state }, notify, ignored });
+      current = actual.record;
+    }
+  });
+
   it("does not move the record or its read position for another recipient or a forged older attempt", () => {
     // The card's control: keep the key, name u2, then a forged older attempt.
     const before = record({ readVersion: "3" });
