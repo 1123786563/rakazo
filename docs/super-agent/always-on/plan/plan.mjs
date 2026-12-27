@@ -481,7 +481,8 @@ export function livePlan(plan, readSignalRow) {
     // E19 imports scope and journal, and verifies the history and list projections.
     ["E19", ["A15", "A16", "A20", "A21"]],
   ]);
-  if (plan.map.has("X0230")) integration.set("X0230", ["D25", "X0225", "D11"]);
+  if (plan.map.has("X0230")) integration.set("X0230", ["D25", "X0225", "D11", "C32", "X0229"]);
+  if (plan.map.has("X0233")) integration.set("X0233", ["B23"]);
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
@@ -591,6 +592,26 @@ export function livePlan(plan, readSignalRow) {
         scope: [...c.scope, { file: routerRegression, add: false }],
         files: [...c.files, routerRegression],
         text: JSON.stringify({ ...c.spec, companionSuites }),
+      };
+    }
+    if (c.extension && c.id === "X0230") {
+      const file = "packages/adapters/src/runs/assembly/run-assembly.ts";
+      return {
+        ...c,
+        deps: [...new Set([...c.deps, ...integration.get(c.id)])],
+        scope: [...c.scope, { file, add: false }],
+        files: [...c.files, file],
+        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, "=" + file] }),
+      };
+    }
+    if (c.extension && c.id === "X0233") {
+      const file = "packages/adapters/src/messaging/messaging-outbound-queue.ts";
+      return {
+        ...c,
+        deps: [...new Set([...c.deps, ...integration.get(c.id)])],
+        scope: [...c.scope, { file, add: false }],
+        files: [...c.files, file],
+        text: JSON.stringify({ ...c.spec, writes: [...c.spec.writes, "=" + file] }),
       };
     }
     const entry = required.get(c.id);

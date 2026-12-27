@@ -48,7 +48,10 @@
     "path": "packages/adapters/src/messaging/messaging-delivery.ts",
     "line": 82,
     "evidence": "delivery",
-    "writes": ["=packages/adapters/src/messaging/messaging-delivery.ts"],
+    "writes": [
+      "=packages/adapters/src/messaging/messaging-delivery.ts",
+      "+packages/adapters/src/messaging/goal-mirror.ts"
+    ],
     "test": "packages/adapters/src/messaging/goal-mirror.test.ts",
     "deliver": "目标所属 Run 的常规完工镜像让位给专属交付。普通用户消息保持原流程。",
     "good": "目标完成并创建发件行时，常规镜像调用零次，专属路径一次。",

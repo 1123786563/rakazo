@@ -36,11 +36,13 @@ test("A25 claims require the title storage and read handoffs without changing ex
   );
   assert(storage);
   assert(read);
-  const live = livePlan(extend(base, extensions));
+  // Compare at publication time. Later receipt writers independently retire B24 preparation.
+  const atPublication = extensions.filter((spec) => spec.number <= read.number);
+  const live = livePlan(extend(base, atPublication));
   const published = livePlan(
     extend(
       base,
-      extensions.filter(
+      atPublication.filter(
         ({ id }) => id !== storage.id && id !== read.id && !live.ancestors.get(id).has(storage.id),
       ),
     ),
@@ -103,7 +105,7 @@ test("goal tool approval orders the gate, T4, and model assembly without rewriti
   const withoutGate = livePlan(
     extend(
       base,
-      extensions.filter((spec) => spec !== gate),
+      extensions.filter((spec) => spec !== gate && !spec.deps.includes(gate.id)),
     ),
   );
   const live = livePlan(published);
@@ -318,7 +320,8 @@ test("Goal consumer claims take the new inputs without widening preparation", ()
   ]) {
     const original = published.map.get(consumer);
     const card = live.map.get(consumer);
-    assert.deepEqual(card.deps, [...previous.map.get(consumer).deps, ...inputs]);
+    assert.deepEqual(card.deps.filter((id) => !inputs.includes(id)), previous.map.get(consumer).deps);
+    assert.deepEqual(card.deps.filter((id) => inputs.includes(id)), inputs);
     assert.equal(hash(card.text), hash(original.text));
     assert.deepEqual(preparation(live, card), preparation(published, original));
     for (const input of inputs) assert(!live.ancestors.get(input).has(consumer));
