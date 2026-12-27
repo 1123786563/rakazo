@@ -805,7 +805,7 @@ test("a change submitted before rejection stays in scope on the next attempt", (
   db.apply(request("claim", 0, { base: review.base }));
   db.apply(submit(1));
   db.apply(request("reject", 2, { actor: reviewer.A, note }));
-  const retry = db.apply(request("claim", 3, { base: review.head }));
+  const retry = db.apply(request("claim", 3, { base: review.base }));
   assert.equal(retry.base, review.base);
   db.apply(submit(4));
   assert.throws(
@@ -1254,7 +1254,11 @@ test("return and resume keep the implementation with its author until an explici
   db.apply(request("reject", 2, { actor: sent.reviewer, note }));
   assert.equal(handoff(db.snapshot(), "A").suggested, "A01");
   assert.throws(() => db.apply(request("claim", 3, { actor: "G" })), /非当前就绪卡/);
-  const retry = db.apply(request("claim", 3, { base: review.head }));
+  assert.throws(
+    () => db.apply(request("claim", 3, { base: review.head })),
+    /请先交还再刷新领取基线/,
+  );
+  const retry = db.apply(request("claim", 3, { base: review.base }));
   assert.equal(retry.base, review.base);
   db.apply(request("block", 4, { note }));
   db.apply(request("resume", 5, { note }));
@@ -1477,7 +1481,7 @@ test("a stale in-flight branch is never forecast as successful after its input c
   db.apply(request("claim", 0, { id: "A02", actor: "G", base: review.head }));
   db.apply(request("reject", 3, { actor: reviewer.A, note }));
   assert(remainingWork(db.snapshot()).stops.includes("A02"));
-  db.apply(request("claim", 4, { base: review.head }));
+  db.apply(request("claim", 4, { base: review.base }));
   db.apply(submit(5));
   local(6, "3".repeat(40));
   assert(remainingWork(db.snapshot()).stops.includes("A02"));
