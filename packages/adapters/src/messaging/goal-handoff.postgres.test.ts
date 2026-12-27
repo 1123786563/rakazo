@@ -9,6 +9,7 @@ import { unwrapJobPayload } from "@rakazo/logging";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { MessagingSendError } from "./chat-sdk-surface.js";
 import { MESSAGING_SEND_STALE_MS, MessagingOutboundQueue } from "./messaging-outbound-queue.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
@@ -177,6 +178,63 @@ describePostgres("goal delivery handoff", () => {
     await queue.sendJob(id);
     expect(openDirectThread).toHaveBeenCalledTimes(2);
     expect(sendToThread).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { paused: true, permanent: false, status: "retry", sends: 1 },
+    { paused: false, permanent: true, status: "failed", sends: 0 },
+  ])("settles a late goal DM lookup as $status", async ({ paused, permanent, status, sends }) => {
+    const { intent, key, openDirectThread, queue, sendToThread } = fixture();
+    const spaceId = randomUUID();
+    const { id: identityId } = await system.$transaction(async (tx) => {
+      await tx.organization.create({
+        data: { id: spaceId, slug: spaceId, name: "Fixture", createdAt: new Date() },
+      });
+      await tx.space.create({ data: { id: spaceId, organizationId: spaceId, name: "Fixture" } });
+      return tx.messagingIdentity.create({
+        data: { provider: "fixture", address: spaceId, spaceId, userId: spaceId, botId: spaceId },
+      });
+    });
+
+    const lookup = deferred<string>();
+    openDirectThread.mockImplementationOnce(() => lookup.promise);
+    openDirectThread.mockResolvedValue(intent.threadId);
+    const id = await system.$transaction((tx) =>
+      queue.handoffIn(tx, key, { kind: "dm", identityId, body: intent.body }),
+    );
+
+    const realSetTimeout = globalThis.setTimeout;
+    const timer = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((...[fn, ms, ...args]: Parameters<typeof setTimeout>) =>
+        realSetTimeout(
+          fn,
+          ms !== undefined && ms > 105_000 && ms <= 110_000 ? 25 : ms,
+          ...args,
+        )) as typeof setTimeout);
+    try {
+      await queue.sendJob(id);
+    } finally {
+      timer.mockRestore();
+    }
+    expect(openDirectThread).toHaveBeenCalledTimes(1);
+    expect(sendToThread).toHaveBeenCalledTimes(0);
+    lookup.reject(
+      new MessagingSendError("destination lookup rejected", {
+        permanent,
+        retryAfterMs: null,
+        paused,
+      }),
+    );
+    await vi.waitFor(async () => {
+      expect(await system.messagingOutbound.findUnique({ where: { id } })).toMatchObject({
+        status,
+        claimedAt: null,
+      });
+    });
+
+    await queue.sendJob(id);
+    expect(sendToThread).toHaveBeenCalledTimes(sends);
   });
 
   it("rolls back the channel row, its mapping and the backup together", async () => {

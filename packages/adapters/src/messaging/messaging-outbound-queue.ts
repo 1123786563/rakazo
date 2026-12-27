@@ -444,8 +444,6 @@ export class MessagingOutboundQueue {
         const failure = outcome.error instanceof MessagingSendError ? outcome.error : null;
         const attempt = own ? job?.attempt : undefined;
         const last = attempt !== undefined && attempt.number >= attempt.max;
-        // A goal send may have reached its recipient before the response was lost.
-        // Keep its claim for reconciliation instead of making the row dispatchable again.
         if (
           !failure?.permanent &&
           outcome.dispatched &&
@@ -492,9 +490,10 @@ export class MessagingOutboundQueue {
     }
   }
 
-  /** Settle a late success or release a goal that never reached the send call. */
   private async settleLate(row: LaneRow, claimedAt: Date, late: SendOutcome, lane: OutboundLane) {
     try {
+      if (late.kind === "held" && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX))
+        await this.retryLater(row, claimedAt, DM_CAP_RECHECK_MS, false, undefined);
       if (
         late.kind === "error" &&
         !late.dispatched &&
@@ -552,7 +551,6 @@ export class MessagingOutboundQueue {
       });
       if (inFlight) {
         const staleAt = inFlight.updatedAt.getTime() + MESSAGING_SEND_STALE_MS;
-        // A stale one's backup job sends the rows behind it once it settles it.
         const retryAt = staleAt > now ? staleAt + 5_000 : now + MESSAGING_SEND_BACKUP_MS;
         return { kind: "blocked" as const, retryAt: new Date(retryAt) };
       }
@@ -848,7 +846,12 @@ export class MessagingOutboundQueue {
       // The message is fine; the database is not. Its backup job sends it once that is back,
       // and the outage never gives the message up as failed.
       if (isDatabaseUnavailable(error)) throw error;
-      if (error instanceof MessagingSendError && error.paused) return { kind: "held" };
+      if (
+        error instanceof MessagingSendError &&
+        error.paused &&
+        !(dispatched && row.idempotencyKey.startsWith(GOAL_DELIVERY_KEY_PREFIX))
+      )
+        return { kind: "held" };
       return { kind: "error", error, attachmentName, dispatched };
     });
     return settleBy(work, deadline, late);
