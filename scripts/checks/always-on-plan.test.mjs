@@ -29,6 +29,7 @@ import {
   countPassed,
   git,
   validateScope,
+  verify,
   workspaceFiles,
 } from "../../docs/super-agent/always-on/plan/evidence.mjs";
 import { onDisk } from "../../docs/super-agent/always-on/plan/extensions.mjs";
@@ -263,18 +264,33 @@ test("manual claim requires updated inputs in the original baseline until releas
   assert.deepEqual(fresh.inputs, { A01: updated });
 });
 
-function submissionFixture(t, branch) {
-  const cwd = gitFixture(t, branch);
-  const fixturePlan = installBoard(cwd);
+function installTestRunner(cwd) {
   const bin = join(cwd, "bin");
   mkdirSync(bin);
   writeFileSync(
     join(bin, "pnpm"),
     `#!/usr/bin/env node
+const assert = require("node:assert/strict");
 const { existsSync, writeFileSync } = require("node:fs");
 const { execFileSync } = require("node:child_process");
+const { resolve } = require("node:path");
+const [command, runner, entry, arg, spec] = process.argv.slice(2);
+console.log("Test Files  1 passed (1)\\nTests  2 passed (2)");
+// The checkout's old package script succeeds but never forwards the report path.
+if (command === "test:integration" || existsSync("console-only")) process.exit(0);
 const prefix = "--outputFile.json=";
-const report = process.argv.find((arg) => arg.startsWith(prefix)).slice(prefix.length);
+let report, name;
+if (runner === "tsx") {
+  assert.deepEqual([command, entry, arg], ["exec", ${JSON.stringify(resolve(import.meta.dirname, "../../packages/testkit/src/cli/harness.ts"))}, "--integration"]);
+  assert.equal(process.env.CI_POSTGRES_URL, process.env.RAKAZO_BOARD_POSTGRES_URL);
+  assert.match(spec, /^--spec=/);
+  report = process.env.RAKAZO_BOARD_VITEST_REPORT;
+  name = resolve(spec.slice("--spec=".length));
+} else {
+  assert.deepEqual([command, runner, entry], ["exec", "vitest", "run"]);
+  report = process.argv.find((arg) => arg.startsWith(prefix)).slice(prefix.length);
+  name = arg;
+}
 writeFileSync("verify-called", "");
 if (existsSync("switch-branch")) execFileSync("git", ["switch", "-q", "other"]);
 writeFileSync(report, JSON.stringify({
@@ -282,15 +298,41 @@ writeFileSync(report, JSON.stringify({
   numTotalTests: 2,
   numPassedTests: 2,
   testResults: [{
-    name: process.argv[5],
+    name,
     status: "passed",
     assertionResults: ["positive", "negative"].map((fullName) => ({ fullName, status: "passed" })),
   }],
 }));
-console.log("Test Files  1 passed (1)\\nTests  2 passed (2)");
 `,
     { mode: 0o700 },
   );
+  return bin;
+}
+
+test("the shared board verifies a legacy PostgreSQL checkout and its offline companions", (t) => {
+  const cwd = realpathSync(gitFixture(t));
+  const bin = installTestRunner(cwd);
+  process.env.PATH = bin + ":" + process.env.PATH;
+  process.env.RAKAZO_BOARD_POSTGRES_URL = "postgres://127.0.0.1:5541/" + temporaryDatabase("A");
+  const card = livePlan(extend(plan, onDisk(plan))).map.get("A34");
+  for (const file of card.files) {
+    mkdirSync(dirname(join(cwd, file)), { recursive: true });
+    writeFileSync(join(cwd, file), "export {};\n");
+  }
+  git(cwd, "add", "--", ...card.files);
+  git(cwd, "commit", "-q", "--no-gpg-sign", "-m", "Legacy checkout");
+  const head = git(cwd, "rev-parse", "HEAD");
+  const run = verify(card, cwd, "A");
+  assert.equal(run.execution.head, head);
+  validateRun(card, run, head);
+  writeFileSync(join(cwd, "console-only"), "");
+  assert.throws(() => verify(card, cwd, "A"), /缺少 Vitest JSON 报告/);
+});
+
+function submissionFixture(t, branch) {
+  const cwd = gitFixture(t, branch);
+  const fixturePlan = installBoard(cwd);
+  const bin = installTestRunner(cwd);
   // Use a real Git baseline and scoped files, with a sentinel in place of Vitest.
   git(cwd, "commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "Fixture");
   const base = git(cwd, "rev-parse", "HEAD");

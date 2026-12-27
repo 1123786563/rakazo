@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -13,11 +13,12 @@ import {
   violations,
 } from "../../../../scripts/checks/ratchets.mjs";
 import { validateDatabase } from "./agents/pg.mjs";
-import { hash, root } from "./plan.mjs";
+import { dir, hash, root } from "./plan.mjs";
 
 import { countReportedTests } from "./run-report.mjs";
 
 const [sizeRule] = await loadRules(undefined, "max-file-lines");
+const integrationHarness = join(dir, "../../../../packages/testkit/src/cli/harness.ts");
 
 function snapshot(card, read) {
   return hash(JSON.stringify(card.files.map((file) => [file, hash(read(file))])));
@@ -85,7 +86,11 @@ function runSuite(card, cwd, args, postgresUrl) {
   try {
     const report = join(directory, "vitest.json");
     const reporters = ["--reporter=default", "--reporter=json", `--outputFile.json=${report}`];
-    const result = spawnSync("pnpm", card.pg ? args : [...args, ...reporters], {
+    // Older checkouts lack JSON reporting. Use the board's harness with the checkout's cwd.
+    const command = card.pg
+      ? ["exec", "tsx", integrationHarness, "--integration", ...args.slice(1)]
+      : [...args, ...reporters];
+    const result = spawnSync("pnpm", command, {
       cwd,
       env: {
         ...process.env,
@@ -104,6 +109,7 @@ function runSuite(card, cwd, args, postgresUrl) {
       process.stderr.write((result.stdout + result.stderr).slice(-3000));
       throw Error("自测未通过，保留原领取状态");
     }
+    assert(existsSync(report), "缺少 Vitest JSON 报告");
     return { result, raw: readFileSync(report, "utf8") };
   } finally {
     rmSync(directory, { recursive: true, force: true });
