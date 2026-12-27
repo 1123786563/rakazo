@@ -498,9 +498,13 @@ export function validateSubmission(prev, { proof, asyncReview }) {
   );
 }
 
-export function validateReview(card, review, local = false) {
+export function validateReview(card, review, local = false, source) {
   assert(
-    review && commit(review.base) && commit(review.head) && review.base !== review.head,
+    review &&
+      commit(review.base) &&
+      commit(review.head) &&
+      (review.base !== review.head ||
+        (source && review.sourceHead === source.head && source.base !== review.head)),
     "提供不同的基线与被验收提交",
   );
   assert(detail(review.observed), "缺少复验观察");
@@ -700,7 +704,7 @@ export function transition(plan, state, request, members = initialMembers()) {
         );
       });
       const local = op === "review-local";
-      validateReview(card, proof, local);
+      validateReview(card, proof, local, prev.proof.source);
       if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
       const head = prev.local?.head ?? prev.proof.head;
       if (head) assert.equal(proof.head, head, "复核提交与送验不符");

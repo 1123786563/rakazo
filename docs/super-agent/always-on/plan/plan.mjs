@@ -662,6 +662,52 @@ export function livePlan(plan, readSignalRow) {
     const deps = [
       ...new Set([...c.deps, ...(entry ? [entry] : []), ...(integration.get(c.id) ?? [])]),
     ];
+    if (c.id === "D28" && plan.map.has("X0229")) {
+      const paths = [
+        "goals/webhook-entry.ts",
+        "routines/routine-http-watch.ts",
+        "routines/routine-watch-reading.ts",
+        "routines/routine-watch.ts",
+        "runs/assembly/run-routines.ts",
+        "runs/executor/executor-deps.ts",
+      ].map((file) => "packages/adapters/src/" + file);
+      const test = "packages/adapters/src/routines/routine-http-watch.test.ts";
+      const companionSuites = [suite(test)];
+      return {
+        ...c,
+        deps,
+        scope: [...c.scope, ...paths.map((file) => ({ file, add: false }))],
+        files: [...c.files, ...paths, test],
+        companionSuites,
+        text: JSON.stringify({ original: c.text, paths, companionSuites }),
+      };
+    }
+    if (c.id === "D29" && plan.map.has("X0230")) {
+      if (!deps.includes("B32")) deps.push("B32");
+      const host = ["packages/adapters/src/runs/tools/run-tool-request.ts", "apps/api/src/app.ts"];
+      return {
+        ...c,
+        deps,
+        ...(entry ? { entry } : {}),
+        scope: [...c.scope, ...host.map((file) => ({ file, add: false }))],
+        files: [...c.files, ...host],
+        text: JSON.stringify({ original: c.text, host }),
+      };
+    }
+    if (c.id === "B31" && plan.map.has("X0218")) {
+      const host = "apps/mobile/lib/goals/NativeCreateGoal.tsx";
+      const test = "apps/mobile/lib/goals/NativeCreateGoal.test.tsx";
+      const companionSuites = [suite(test)];
+      return {
+        ...c,
+        ...(entry ? { entry } : {}),
+        deps,
+        scope: [...c.scope, { file: host, add: false }],
+        files: [...c.files, host, test],
+        companionSuites,
+        text: JSON.stringify({ original: c.text, host, companionSuites }),
+      };
+    }
     return deps.length === c.deps.length ? c : { ...c, ...(entry ? { entry } : {}), deps };
   });
   const live = graph(cards, plan.preparations);

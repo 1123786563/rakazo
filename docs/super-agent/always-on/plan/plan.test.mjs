@@ -322,7 +322,13 @@ test("Goal consumer claims take the new inputs without widening preparation", ()
     const card = live.map.get(consumer);
     assert.deepEqual(card.deps.filter((id) => !inputs.includes(id)), previous.map.get(consumer).deps);
     assert.deepEqual(card.deps.filter((id) => inputs.includes(id)), inputs);
-    assert.equal(hash(card.text), hash(previous.map.get(consumer).text));
+    if (consumer === "B31") {
+      const hostTest = "apps/mobile/lib/goals/NativeCreateGoal.test.tsx";
+      assert.equal(card.companionSuites[0].test, hostTest);
+      assert.equal(JSON.parse(card.text).original, previous.map.get(consumer).text);
+      validateScope(card, card.files);
+      assert.throws(() => validateScope(card, original.files), /缺少配套回归/);
+    } else assert.equal(hash(card.text), hash(previous.map.get(consumer).text));
     assert.deepEqual(preparation(live, card), preparation(published, original));
     for (const input of inputs) assert(!live.ancestors.get(input).has(consumer));
   }
@@ -365,4 +371,18 @@ test("verification rereads the B33 live card and rejects card or prerequisite ch
   } finally {
     ledger.close();
   }
+});
+
+test("D29 takes the approved replay and API host after the timer writer", () => {
+  const base = loadPlan();
+  const published = extend(base, onDisk(base));
+  const plan = livePlan(published);
+  const card = plan.map.get("D29");
+  assert(plan.ancestors.get("D29").has("B32"));
+  assert.deepEqual(card.files.slice(-2), [
+    "packages/adapters/src/runs/tools/run-tool-request.ts",
+    "apps/api/src/app.ts",
+  ]);
+  assert.deepEqual(card.files.slice(0, -2), published.map.get("D29").files);
+  assert.throws(() => validateScope(card, [card.test, "apps/api/src/router.ts"]), /实现文件没有改动/);
 });
