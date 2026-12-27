@@ -13,6 +13,7 @@ import {
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import type { PrismaClient } from "@rakazo/db";
 import { asSystem, createDb, createThreadEvents, goalChangesTopic } from "@rakazo/db";
+import { unwrapJobPayload } from "@rakazo/logging";
 import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mountRpcRoute } from "../http/rpc-route.js";
@@ -523,6 +524,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       enqueueIn,
       expectAttempt,
       startAttempt,
+      queuedJobs,
+      runtime,
       intent: { runId, batchId, generation: "3", backupKey: key },
       client: (goalTrial: RouterDeps["goalTrial"]) =>
         createRouterClient(router(goalTrial, runtime.goal), {
@@ -572,6 +575,30 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     expect(output.pendingRevision).not.toBe(before.checkpointVersion.toString());
     expect(output.pendingRevision).not.toBe(before.resultVersion.toString());
     expect(f.startAttempt).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(true);
+  });
+
+  it("recovers the original run after a failed post-commit direct start", async () => {
+    const f = await fixture();
+    const direct = f.startAttempt!;
+    direct.mockRejectedValueOnce(new Error("injected direct launch failure"));
+    const result = await f.client(trial).goals.answer(f.command);
+    expect(result.pendingRevision).toBe((await f.committed()).revision.toString());
+    expect(direct).toHaveBeenCalledExactlyOnceWith(f.intent);
+    await f.expectAttempt(false);
+    const rows = await f.queuedJobs();
+    expect(rows).toHaveLength(1);
+    const backup = rows[0]!;
+    expect(backup.identifier).toBe("goal.recover");
+    const recover = f.runtime.jobHandlers["goal.recover"]!;
+    const { payload } = goalJobKey({
+      stage: "attempt",
+      workId: f.intent.runId,
+      generation: f.intent.generation,
+    });
+    expect(unwrapJobPayload(backup.payload).payload).toStrictEqual(payload);
+    await recover(payload);
+    await recover(payload);
     await f.expectAttempt(true);
   });
 

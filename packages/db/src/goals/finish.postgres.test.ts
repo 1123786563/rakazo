@@ -6,6 +6,8 @@ import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { asSystem, runAsSystemInTransaction, runAsTenant } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { spaceChangesTopic } from "../spaces/space-changes.js";
+import { threadTopic } from "../threads/event-stream.js";
 import {
   appendEventInTransaction,
   finalizeGoalRun,
@@ -505,8 +507,13 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         blocks: [],
       }) satisfies ThreadFinishInput;
 
-    const finishThread = (input: ThreadFinishInput) =>
-      runAsTenant({ spaceId: space, userId }, () => finalizeThreadRun(runtime.prisma, input));
+    const finishThread = (
+      input: ThreadFinishInput,
+      fanout?: Parameters<typeof finalizeThreadRun>[2],
+    ) =>
+      runAsTenant({ spaceId: space, userId }, () =>
+        finalizeThreadRun(runtime.prisma, input, fanout),
+      );
 
     const stageThread = async (name: string) => {
       const staged = await stage(name);
@@ -573,7 +580,26 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
       const input = { ...inputFor(staged), goalReceipt: resultReceipt };
       expect(await goalState(staged.goalId)).toMatchObject({ phase: "running", resultVersion: 0n });
 
-      expect(await finishThread(input)).not.toBe(false);
+      const observed: Array<Promise<{ topic: string; run: string; batch: string }>> = [];
+      const fanout = {
+        describe: vi.fn(),
+        subscribe: vi.fn(),
+        close: vi.fn(),
+        async publish(topic: string) {
+          const snapshot = Promise.all([
+            runState(staged.batch.runId),
+            batchState(staged.goalId, staged.batch.batchId),
+          ]).then(([run, batch]) => ({ topic, run: run.status, batch: batch.state }));
+          observed.push(snapshot);
+          await snapshot;
+        },
+      };
+      expect(await finishThread(input, fanout)).not.toBe(false);
+      const signals = await Promise.all(observed);
+      expect(signals).toHaveLength(2);
+      for (const topic of [threadTopic(threadId), spaceChangesTopic(space)]) {
+        expect(signals).toContainEqual({ topic, run: "completed", batch: "closed" });
+      }
 
       await expectTerminal(input, "completed");
       await expectPublished(staged);
@@ -638,13 +664,26 @@ describePostgres("finalizeRun closing a batch (PostgreSQL)", () => {
         },
       } satisfies ThreadFinishInput;
 
-      const refused = await finishThread(input).then(
+      const fanout = {
+        describe: vi.fn(),
+        publish: vi.fn(async () => {}),
+        subscribe: vi.fn(),
+        close: vi.fn(),
+      };
+      const refused = await finishThread(input, fanout).then(
         () => undefined,
         (error: unknown) => error,
       );
       expect(refused).toBe(fault);
       expect(seen).toHaveLength(1);
       await expectThreadUntouched(staged, input, before);
+      expect(fanout.publish).not.toHaveBeenCalled();
+      expect(
+        await finishThread({ ...inputFor(staged), goalReceipt: resultReceipt }, fanout),
+      ).not.toBe(false);
+      await expectTerminal(input, "completed");
+      await expectPublished(staged);
+      expect(fanout.publish).toHaveBeenCalledTimes(2);
     });
 
     it("refuses a paused Space's goal run before it waits on the thread", async () => {

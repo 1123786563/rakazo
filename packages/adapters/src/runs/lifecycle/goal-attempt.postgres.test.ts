@@ -10,7 +10,13 @@ import {
   finalizeRun,
   provisionMessagingIdentity,
   runAsSystem,
+  runAsTenant,
 } from "@rakazo/db";
+import {
+  persistPrivateGoalDraftIn,
+  preparePrivateGoalDraftKeys,
+  readPrivateGoalDraft,
+} from "@rakazo/db/goal-private-draft";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GraphileJobPublisher } from "../wakeups/wakeup.js";
 import type { GoalTrialDeps } from "./run-attempt.js";
@@ -32,7 +38,7 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
   const backupKeys = new Set<string>();
 
   beforeAll(async () => {
-    writer = createDb(url!);
+    writer = createDb(url!, { encryptContent: true });
     // Reads go through their own connection, never one that took part in a write.
     reader = createDb(url!, { poolMax: 1 });
     system = asSystem(writer.prisma);
@@ -179,7 +185,64 @@ describePostgres("goal Run attempt registration (PostgreSQL)", () => {
         generation: goal.generation.toString(),
       }).key,
     );
+    return goal;
   }
+
+  it("seals one real C10 receipt after production claims and replays after takeover", async () => {
+    const run = await runWithLease({
+      status: "queued",
+      leaseOwner: null,
+      leaseFence: 0,
+      leaseExpiresAt: null,
+    });
+    const goal = await bindGoal(run.id);
+    const tenant = { userId: identity.userId, spaceId: identity.spaceId };
+    const prepared = await preparePrivateGoalDraftKeys(writer.contentKeys, tenant.spaceId);
+    const draft = {
+      stepKey: "seal-first",
+      draftDigest: "fixture-proof",
+      content: "bounded result",
+    };
+    async function claim(workerId: string) {
+      const candidate = await findContinuableRun(deps, () => {}, run.id);
+      if (!candidate) throw new Error("Expected a runnable goal");
+      const result = await claimRunAttempt(deps, candidate, workerId);
+      if (!result || result.setupFailure) throw new Error("Expected a goal attempt");
+      return {
+        goalId: goal.id,
+        batchId: "b1",
+        runId: run.id,
+        attemptId: result.attempt.id,
+        generation: goal.generation,
+        grantEpoch: goal.grantEpoch,
+        holder: workerId,
+        fence: result.fence,
+      };
+    }
+    const write = (lease: Awaited<ReturnType<typeof claim>>) =>
+      runAsTenant(tenant, () =>
+        writer.prisma.$transaction((tx) =>
+          persistPrivateGoalDraftIn(tx, lease, 0n, draft, prepared),
+        ),
+      );
+    const old = await claim("first-draft-worker");
+    const first = await write(old);
+    await system.run.update({ where: { id: run.id }, data: { leaseExpiresAt: new Date(0) } });
+    const next = await claim("second-draft-worker");
+    expect(next.fence).toBe(old.fence + 1);
+    await expect(write(old)).rejects.toBeInstanceOf(CheckpointLeaseLostError);
+    await expect(write(next)).resolves.toEqual(first);
+    expect(await readback.goalPrivateDraft.count({ where: { goalId: goal.id } })).toBe(1);
+    expect(await readback.goalCheckpoint.count({ where: { goalId: goal.id } })).toBe(1);
+    await expect(
+      runAsTenant(tenant, () =>
+        readPrivateGoalDraft(reader.prisma, reader.contentKeys, tenant, {
+          goalId: goal.id,
+          ref: first.receipt.artifactRef,
+        }),
+      ),
+    ).resolves.toBe(draft.content);
+  });
 
   it("recovers a leased goal Run through the executor entry and rejects a late completion", async () => {
     const run = await runWithLease({

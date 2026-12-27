@@ -932,6 +932,68 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     expect(await reader.message.count({ where: { runId: scene.runId } })).toBe(0);
   });
 
+  it.each(["UTC", "America/Los_Angeles", "Asia/Shanghai"])(
+    "judges the wait lease against the same instant in PostgreSQL %s",
+    async (zone) => {
+      const url = new URL(databaseUrl!);
+      url.searchParams.set("options", `-c TimeZone=${zone}`);
+      const db = createDb(url.href);
+      try {
+        const prisma = asSystem(db.prisma);
+        const [session] = await prisma.$queryRaw<Array<{ zone: string }>>`
+          SELECT current_setting('TimeZone') AS zone
+        `;
+        expect(session?.zone).toBe(zone);
+        const { scene, decision } = await prepareTargetPause(
+          `lease-clock-${zone.split("/").at(-1)}`,
+        );
+        const key = backupKeyOf(scene.runId);
+        const snapshot = () =>
+          Promise.all([
+            readRun(scene.runId),
+            readAttempt(scene.claim.attemptId),
+            readGoal(scene.goalId),
+            readBatch(scene.goalId),
+            readActions(scene.goalId),
+            readCheckpoints(scene.goalId),
+            reader.message.count({ where: { runId: scene.runId } }),
+            reader.externalEffect.count({ where: { runId: scene.runId } }),
+            reader.event.count({ where: { runId: scene.runId } }),
+            rowsByKey(key),
+          ]);
+        const now = await dbNow();
+        await system.run.update({
+          where: { id: scene.runId },
+          data: { leaseExpiresAt: new Date(now.getTime() - 60_000) },
+        });
+        const before = await snapshot();
+        await expect(
+          pauseGoalForDecision({ prisma, jobs: publisher }, scene.claim, decision),
+        ).rejects.toBeInstanceOf(WaitLeaseLostError);
+        expect(await snapshot()).toEqual(before);
+
+        await system.run.update({
+          where: { id: scene.runId },
+          data: { leaseExpiresAt: new Date(now.getTime() + 60_000) },
+        });
+        await pauseGoalForDecision({ prisma, jobs: publisher }, scene.claim, decision);
+        expect(await readRun(scene.runId)).toMatchObject({
+          status: "waiting_input",
+          leaseOwner: null,
+          leaseExpiresAt: null,
+        });
+        expect(await readActions(scene.goalId)).toHaveLength(1);
+        expect(await readCheckpoints(scene.goalId)).toHaveLength(1);
+        expect((await rowsByKey(key)).map(({ runAt }) => runAt)).toEqual([
+          new Date(decision.request.expiresAt),
+        ]);
+      } finally {
+        await db.prisma.$disconnect();
+        await db.pool.end();
+      }
+    },
+  );
+
   it("refuses stopped and expired goals even when the run still holds its lease", async () => {
     const { scene, decision } = await prepareTargetPause("target-ended");
     const deps = { prisma: system, jobs: publisher };

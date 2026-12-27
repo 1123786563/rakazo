@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { JobPublisher, SecretStore } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import { GraphileJobPublisher } from "@rakazo/adapters";
+import { createGoalWebhookReceiver } from "@rakazo/adapters/goal-webhook";
 
 import {
   asSystem,
@@ -28,7 +29,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       users: string[] = [],
       addresses: string[] = [];
     beforeAll(() => {
-      api = createDb(url!);
+      api = createDb(url!, { encryptContent: true });
       inspector = createDb(url!);
       jobs = new GraphileJobPublisher(api.pool);
     });
@@ -50,7 +51,10 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       }
     });
 
-    async function fixture(bound = true) {
+    async function fixture(bound = true, quote = false) {
+      const wireBody = quote
+        ? '{"protocol":"synthetic-quote-v1","version":"2","amountMinor":"2450","currency":"USD"}'
+        : signedBody;
       const sourceId = randomUUID();
       const db = asSystem(api.prisma);
       const address = `${randomUUID()}@example.test`;
@@ -167,23 +171,33 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
             },
           },
           jobs: publisher,
-          goalWebhook: goalWebhookForTrial(
-            enabled
-              ? {
-                  spaceId: trialSpace,
-                  required: 1,
-                  producers: [{ supported: [1] }],
-                  consumers: { api: [{ supported: [1] }], worker: [{ supported: [1] }] },
-                }
-              : undefined,
-            api.prisma,
-            publisher,
-          ),
+          goalWebhook:
+            quote && enabled && trialSpace === spaceId
+              ? createGoalWebhookReceiver(api.prisma, publisher, (binding) =>
+                  binding.spaceId === spaceId &&
+                  binding.goalId === goalId &&
+                  binding.bindingRef === connection.id &&
+                  binding.sourceId === sourceId
+                    ? { protocol: "synthetic-quote-v1", currency: "USD", minorDigits: 2 }
+                    : undefined,
+                )
+              : goalWebhookForTrial(
+                  enabled
+                    ? {
+                        spaceId: trialSpace,
+                        required: 1,
+                        producers: [{ supported: [1] }],
+                        consumers: { api: [{ supported: [1] }], worker: [{ supported: [1] }] },
+                      }
+                    : undefined,
+                  api.prisma,
+                  publisher,
+                ),
         });
         const timestamp = String(Math.floor(Date.now() / 1000));
-        return (key = token, alias = "request-a", body = signedBody) => {
+        return (key = token, alias = "request-a", body = wireBody) => {
           const signature = createHmac("sha256", key)
-            .update(`k7.${timestamp}.${signedBody}`)
+            .update(`k7.${timestamp}.${wireBody}`)
             .digest("base64");
           return app.request(`/api/v1/bots/${botId}/webhook`, {
             method: "POST",
@@ -250,6 +264,30 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       const receipt = await f.readback.goalInbox.findFirstOrThrow({ where: { goalId: f.goalId } });
       const digest = createHash("sha256").update(signedBody).digest("hex");
       expect(receipt).toMatchObject({ payloadHash: digest, inputRef: `sha256:${digest}` });
+      expect(f.ordinary()).toBe(0);
+    });
+    it("seals a signed quote only once through the mounted HTTP receiver", async () => {
+      const f = await fixture(true, true);
+      const send = f.mount();
+      expect((await send("wrong-test-key")).status).toBe(401);
+      expect((await send(token, "request-a", signedBody)).status).toBe(401);
+      expect(await f.readback.goalInboxQuoteSnapshot.count({ where: { goalId: f.goalId } })).toBe(
+        0,
+      );
+      const first = await send();
+      expect(first.status).toBe(200);
+      const receipt = await first.json();
+      const stored = await f.readback.goalInboxQuoteSnapshot.findFirstOrThrow({
+        where: { goalId: f.goalId },
+      });
+      expect(stored.quoteSnapshotCiphertext).toMatch(/^rkz1:/);
+      const replay = await send(token, "request-b");
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toEqual(receipt);
+      expect(
+        await f.readback.goalInboxQuoteSnapshot.findMany({ where: { goalId: f.goalId } }),
+      ).toEqual([stored]);
+      expect(await f.state()).toEqual({ inbox: 1, batches: 1 });
       expect(f.ordinary()).toBe(0);
     });
     it("does not acknowledge a rolled-back receipt or send it down the legacy path", async () => {
