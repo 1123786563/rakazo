@@ -2,7 +2,12 @@ import { createResumeReplay } from "@rakazo/adapters/goal-replay";
 import type { GoalView } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalSession } from "@rakazo/db";
-import { publishGoalChangeIn, runAsTenant, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
+import {
+  createGoalDb,
+  publishGoalChangeIn,
+  runAsTenant,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import * as z from "zod";
 import { createGoalControls } from "../goals/control.js";
@@ -75,6 +80,7 @@ function historyCursor(goalId: string, token: string | undefined) {
 export function goalsRoutes({ authed, deps }: RouterContext) {
   const goals = trialControlPort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
   const create = trialCreatePort(deps.prisma, deps.jobs, deps.goalTrial?.activation);
+  const drafts = createGoalDb(deps.prisma, undefined, "draft-permit").goals;
   const reads = createGoalReads(goalReadPorts(deps.prisma));
   const controls = createGoalControls(
     goals,
@@ -83,6 +89,7 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
       : undefined,
   );
   const allowed = (spaceId: string) => goalTrialAllowsSpace(deps.goalTrial, spaceId);
+  const canDraft = (spaceId: string) => allowed(spaceId) && !deps.goalTrial?.activation;
   async function currentView(session: GoalSession, goalId: string) {
     const result = await reads.get(session, { goalId });
     if (result.unchanged) throw new Error("Expected a goal snapshot");
@@ -94,6 +101,30 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
   }
   return {
     goals: {
+      draftPermit: authed.goals.draftPermit.handler(async ({ context: { actor }, input }) => {
+        if (!canDraft(actor.spaceId)) return null;
+        try {
+          const permit = await drafts.readDraftPermit(
+            { userId: actor.userId, spaceId: actor.spaceId },
+            input,
+          );
+          return permit && { ...permit, sources: [...permit.sources] };
+        } catch (error) {
+          if (error instanceof ClientError && error.kind === "NOT_FOUND") return null;
+          throw error;
+        }
+      }),
+      createPermittedDraft: authed.goals.createPermittedDraft.handler(
+        async ({ context: { actor }, input }) => {
+          if (!canDraft(actor.spaceId)) throw new ClientError("FORBIDDEN", "Drafts are disabled.");
+          const goal = await createGoalHandler(
+            { userId: actor.userId, spaceId: actor.spaceId },
+            input.draft,
+            (scope, intent) => drafts.createPermittedDraft(scope, intent, input.draftPermitVersion),
+          );
+          return currentView(actor, goal.id);
+        },
+      ),
       create: authed.goals.create.handler(async ({ context: { actor }, input }) => {
         requireTrial(actor.spaceId);
         const goal = await createGoalHandler(

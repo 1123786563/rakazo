@@ -15,6 +15,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
   const userId = randomUUID();
   const spaceId = randomUUID();
   const organizationId = randomUUID();
+  const memberId = randomUUID();
   const actor = { userId, spaceId, email: userId + "@example.test", isDeploymentOwner: false };
   let botId: string;
   let threadId: string;
@@ -34,7 +35,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     const member = { organizationId, userId, role: "owner", createdAt };
     await setup.member.create({ data: { id: randomUUID(), ...member } });
     await setup.space.create({ data: { id: spaceId, organizationId, name: "Quotes" } });
-    await setup.spaceMember.create({ data: { id: randomUUID(), spaceId, ...member } });
+    await setup.spaceMember.create({ data: { id: memberId, spaceId, ...member } });
     const bot = await setup.bot.create({
       data: { spaceId, userId, name: "Helper", color: "blue", conversationMode: "private" },
     });
@@ -96,6 +97,52 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("trial goal router", 
     policySelection: { mode: "read" as const },
     budgetSelection: { capMicros: "10", currency: "USD" },
     schedule: { zone: "UTC", at: "09:00" },
+  });
+
+  it("binds a zero-cost private draft to the permit confirmed by its owner", async () => {
+    const admin = createDb(process.env.DATABASE_MIGRATION_URL!);
+    const owner = client(writer, trial).goals;
+    const selection = { botId, threadId };
+    const draft = { ...createInput(), budgetSelection: { capMicros: "0", currency: "USD" } };
+    const request = { draft, draftPermitVersion: "1" };
+    try {
+      await admin.prisma.$executeRaw`
+        INSERT INTO goal_draft_permits VALUES (
+          ${spaceId}, ${memberId}, ${threadId}, ${botId}, ARRAY[]::text[],
+          'USD', 0, clock_timestamp() + interval '1 hour', 2, NULL
+        )
+      `;
+      expect(await client(reader).goals.draftPermit(selection)).toBeNull();
+      expect(await owner.draftPermit({ ...selection, threadId: randomUUID() })).toBeNull();
+      expect(await owner.draftPermit(selection)).toEqual({
+        version: "2",
+        sources: [],
+        capMicros: "0",
+        currency: "USD",
+        endsAt: expect.any(String),
+      });
+      await expect(owner.createPermittedDraft(request)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      const confirmed = { draft, draftPermitVersion: "2" };
+      await expect(client(reader).goals.createPermittedDraft(confirmed)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      const activating = client(reader, {
+        ...trial,
+        activation: { authorize: async () => null, register: () => {} },
+      }).goals;
+      expect(await activating.draftPermit(selection)).toBeNull();
+      await expect(activating.createPermittedDraft(confirmed)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      const goal = await owner.createPermittedDraft(confirmed);
+      expect(goal.phase).toBe("idle");
+      expect(await client(reader, trial).goals.createPermittedDraft(confirmed)).toEqual(goal);
+    } finally {
+      await admin.prisma.$disconnect();
+      await admin.pool.end();
+    }
   });
 
   it("reads only the active budget on another client even for a matching control revision", async () => {

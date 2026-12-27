@@ -205,6 +205,23 @@ export const goalWire = {
   markRead: { input: markReadInput, output: z.strictObject({ resultVersion: revision }) },
 };
 
+export const goalDraftRpc = {
+  draftPermit: oc.input(CreateGoalInputSchema.pick({ botId: true, threadId: true })).output(
+    z
+      .strictObject({
+        version: revision,
+        sources: z.array(Id),
+        capMicros: z.literal("0"),
+        currency: fields.budgetSelection.shape.currency,
+        endsAt: z.iso.datetime(),
+      })
+      .nullable(),
+  ),
+  createPermittedDraft: oc
+    .input(z.strictObject({ draft: CreateGoalInputSchema, draftPermitVersion: revision }))
+    .output(goalView),
+};
+
 /** The three reads. None of them takes a command id, so a server never allocates one for them. */
 export const goalReadRpc = {
   get: oc.input(goalWire.get.input).output(goalWire.get.output),
