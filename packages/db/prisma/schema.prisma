@@ -1226,6 +1226,8 @@ model Goal {
   /// Deliveries of the goal's results, one row per result, recipient and channel.
   outbox GoalOutbox[]
 
+  privateDrafts GoalPrivateDraft[]
+
   @@unique([spaceId, ownerId, creationKey])
   @@index([spaceId, ownerId, updatedAt(sort: Desc), id])
   @@map("goals")
@@ -4526,6 +4528,21 @@ model GoalBatch {
   @@map("goal_batches")
 }
 
+/// A system-only sealed result. The checkpoint records its opaque reference.
+model GoalPrivateDraft {
+  ref               String @id
+  goalId            String
+  stepKey           String
+  grantEpoch        BigInt
+  contentCiphertext String
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, stepKey])
+  @@map("goal_private_drafts")
+}
+
+
 /// One finished step of a goal: a receipt appended under a new version and never rewritten. A
 /// correction is a new row with a later version. A checkpoint names a real batch of its own
 /// goal, and one step of a goal has one receipt, so an attempt that repeats a finished step
@@ -4620,6 +4637,8 @@ model GoalInbox {
   source GoalSource  @relation(fields: [goalId, sourceId], references: [goalId, sourceId], onDelete: Cascade, onUpdate: Cascade)
   batch  GoalBatch?  @relation(fields: [goalId, batchId], references: [goalId, batchId], onDelete: NoAction, onUpdate: Cascade)
 
+  quoteSnapshot GoalInboxQuoteSnapshot? @ignore
+
   @@id([goalId, seq])
   @@unique([goalId, sourceId, epoch, eventKey])
   // CHECKs goal_inbox_generation_check (generation > 0), goal_inbox_eventKey_check (octet_length(eventKey)
@@ -4630,6 +4649,16 @@ model GoalInbox {
   // partial unique index goal_inbox_version_event_idx (goalId, sourceId, epoch, sourceVersion)
   // WHERE sourceVersion IS NOT NULL AND state NOT IN ('quarantined', 'obsolete').
   @@map("goal_inbox")
+}
+
+model GoalInboxQuoteSnapshot {
+  goalId     String
+  seq        BigInt
+  quoteSnapshotCiphertext String
+  event      GoalInbox @relation(fields: [goalId, seq], references: [goalId, seq], onDelete: Cascade, onUpdate: Cascade, map: "goal_inbox_quote_snapshots_event_fkey")
+
+  @@id([goalId, seq])
+  @@map("goal_inbox_quote_snapshots")
 }
 
 /// A budget window of a goal, [startsAt, endsAt): an instant at a shared endpoint belongs only to

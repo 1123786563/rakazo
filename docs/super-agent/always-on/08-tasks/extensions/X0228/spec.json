@@ -1,0 +1,46 @@
+{
+  "number": 228,
+  "module": "database",
+  "id": "X0228",
+  "lane": "A",
+  "title": "把已验证的渠道回执写入原目标投递",
+  "stage": "G6",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    10,
+    20,
+    20,
+    10,
+    5
+  ],
+  "deps": [
+    "X0220"
+  ],
+  "symbol": "AuditEvent",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 1263,
+  "evidence": "delivery",
+  "writes": [
+    "+packages/db/src/goals/delivery-receipt.ts"
+  ],
+  "test": "packages/db/src/goals/delivery-receipt.postgres.test.ts",
+  "deliver": "提供系统事务内部的 GoalOutbox 回执写者，按 X0220 原渠道行绑定把经渠道验证的受理或送达证据写入原目的地。",
+  "good": "同一渠道、完整目的地、冻结代和原投递尝试匹配时，原行可从独立连接读到 accepted 或 confirmed 及原回执引用。重复与乱序保持单调。",
+  "bad": "旧代、旧尝试、错目的地、无绑定或无可验证回执都不能写入当前目标出站。滚回事务不留回执。",
+  "contract": "原渠道行与经验证的回执 → 原 GoalOutbox 行的单调回执归并",
+  "input": {
+    "statuses": [
+      "confirmed",
+      "accepted",
+      "confirmed"
+    ],
+    "generation": "8",
+    "attempt": "1"
+  },
+  "expected": "只更新匹配的原行，重复确认不退级、无额外发送或已读变动。",
+  "method": "以 B20 真实登记和 X0220 持久绑定构造 PostgreSQL 正例。沿目标、动作和 outbox 锁序重验原绑定、完整目的地、冻结代、投递与动作尝试、证据来源和合法状态。由系统内部调用，独立连接回读并验证旧尝试与回滚反例。A30 可在真实 T5 链中调用该数据库写者；B30 负责实际宿主调用与备份所有权。",
+  "mutation": "移除完整目的地或原尝试围栏，错目的地或旧尝试用例失败。恢复后复跑。",
+  "limit": "不加迁移、不改包根、不直接发送、不接生产渠道宿主、不接受客户端回执、不替代 B24 渠道归并或 B30 接线。不改 A30 原验收。",
+  "existingTest": false
+}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { negotiateGoalSignal } from "@rakazo/contracts";
 import { deferred } from "@rakazo/core/test-async";
+import { publishGoalChangeIn } from "@rakazo/db";
 import type { PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "../database/client.js";
@@ -9,7 +10,11 @@ import { asSystem, runAsSystem, runAsTenant } from "../database/row-security.js"
 import { spaceChangesTopic } from "../spaces/space-changes.js";
 import type { GoalSession } from "./scope.js";
 import type { GoalMembership } from "./signal.js";
-import { currentGoalMembership, goalChangesTopic, publishGoalChangeIn } from "./signal.js";
+import {
+  currentGoalMembership,
+  goalChangesTopic,
+  publishGoalChangeIn as sourcePublishGoalChangeIn,
+} from "./signal.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -28,6 +33,10 @@ const goalChangeOn = (topic: string): Envelope => ({
 });
 
 describePostgres("goal change signals (PostgreSQL)", () => {
+  it("exports the source publisher from the database package root", () => {
+    expect(publishGoalChangeIn).toBe(sourcePublishGoalChangeIn);
+  });
+
   const suffix = randomUUID();
   const organization = `goal-signal-org-${suffix}`;
   const space = `goal-signal-space-${suffix}`;

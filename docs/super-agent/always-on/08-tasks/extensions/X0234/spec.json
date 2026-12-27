@@ -1,0 +1,41 @@
+{
+  "number": 234,
+  "module": "database",
+  "id": "X0234",
+  "lane": "B",
+  "title": "为目标回执人工核对提供受控子路径",
+  "stage": "G6",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    5,
+    10,
+    15,
+    5,
+    5
+  ],
+  "deps": [
+    "B28",
+    "X0233"
+  ],
+  "symbol": "AuditEvent",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 1263,
+  "evidence": "delivery",
+  "writes": [
+    "=packages/db/package.json"
+  ],
+  "test": "packages/db/src/goals/review-entry.test.ts",
+  "deliver": "通过具名包子路径向 E18 提供 B28 的原 reviewDeliveryIn 入口。",
+  "good": "服务端子路径加载 B28 同一真实函数，导出面仅包含该入口。",
+  "bad": "引用错误、根路径暴露特权写者或新增其他运行时导出均失败。",
+  "contract": "@rakazo/db/goal-delivery-review → 原 B28 reviewDeliveryIn",
+  "input": {
+    "entry": "goal-delivery-review"
+  },
+  "expected": "正式 E18 可引用受控子路径，原数据库授权和绑定复核保留。",
+  "method": "依现有同类子路径声明导出。直接验证包解析、函数恒等与唯一运行时导出。E18 用真实回执和受权路由验证，保留无绑定拒绝。",
+  "mutation": "移除或指错子路径，真实导入反例失败。",
+  "limit": "不改变 B28 逻辑、数据库包根、E18 路由、权限和验收。",
+  "existingTest": false
+}

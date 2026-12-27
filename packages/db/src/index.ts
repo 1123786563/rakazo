@@ -64,6 +64,10 @@ export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
 export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
 export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
+export type { GoalBudgetCall, GoalBudgetRequest } from "./goals/budget-service.js";
+export { createGoalBudgetService } from "./goals/budget-service.js";
+export type { BudgetView, BudgetViewScope, BudgetViewWindow } from "./goals/budget-view.js";
+export { readBudgetView } from "./goals/budget-view.js";
 export type { CheckpointBatch, StepReceipt } from "./goals/checkpoint.js";
 export { CheckpointLeaseLostError, checkpointIn } from "./goals/checkpoint.js";
 export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
@@ -88,8 +92,20 @@ export type {
   SourceEnvelope,
 } from "./goals/receive.js";
 export { receiveIn } from "./goals/receive.js";
+export type { GoalRetainedRefs, GoalRetentionPolicy } from "./goals/retention.js";
+export { purgeGoalIn } from "./goals/retention.js";
 export * from "./goals/scope.js";
 export { currentGoalMembership, goalChangesTopic, publishGoalChangeIn } from "./goals/signal.js";
+export type {
+  GoalTrace,
+  GoalTraceDelivery,
+  GoalTraceFact,
+  GoalTraceReason,
+  GoalTraceScope,
+  GoalTraceStart,
+  GoalTraceStep,
+} from "./goals/trace.js";
+export { traceGoal } from "./goals/trace.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";

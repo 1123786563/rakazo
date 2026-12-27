@@ -1,0 +1,43 @@
+{
+  "number": 232,
+  "module": "runtime",
+  "id": "X0232",
+  "lane": "C",
+  "title": "区分原收件引用与冻结分享工件",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    10,
+    25,
+    25,
+    10,
+    5
+  ],
+  "deps": [
+    "C24",
+    "X0199"
+  ],
+  "symbol": "ExecutorDeps",
+  "path": "packages/adapters/src/runs/executor/executor-deps.ts",
+  "line": 42,
+  "evidence": "isolation",
+  "writes": [
+    "=packages/adapters/src/runs/turn/run-turn-pause.ts",
+    "=packages/adapters/src/goals/tool-proposal.ts"
+  ],
+  "test": "packages/adapters/src/goals/approval-attachment-binding.postgres.test.ts",
+  "deliver": "让 C24 通过独立受信的冻结工件绑定与真实同批来源引用完成审批交接。",
+  "good": "真实规范化收件保留 sha256 引用，已授权分享工件通过精确工件、版本和内容核对后建立一份待答动作。",
+  "bad": "缺少受信关联、来自另一批或尝试、错工件、改版本或换来源时拒绝，零动作、effect 和待答。",
+  "contract": "原批次收件引用与受控宿主的已授权工件绑定 → 原 C24 提案冻结或等待",
+  "input": {
+    "normalizedInboxRef": "sha256:fixture",
+    "separateAttachment": true
+  },
+  "expected": "真实收件引用与工件显示标识各自保留；原 C24 锁内校验继续成立。",
+  "method": "从真实 normalize 和 receiveIn 取同批原引用，重验来源与绑定。由受信宿主固定已获准分享工件及其与原批次的关联，在既有 C24 事务锁内核对工件版本、目标、群组、字节摘要和连接。用真实 PG 与仓库工件存储验证正反例及旧用法兼容。",
+  "mutation": "去掉任一原批次与工件归属围栏，错批或换工件反例失败。",
+  "limit": "不重写 Inbox 历史，不信任模型、客户端给出的附件关联，不允许私有成果外发或削弱 C24 的原授权。保留 X0230 的同次真实消费校验。",
+  "existingTest": false
+}

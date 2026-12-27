@@ -1,0 +1,48 @@
+{
+  "number": 233,
+  "module": "sync",
+  "id": "X0233",
+  "lane": "B",
+  "title": "从真实渠道回调归并目标回执并通知一次",
+  "stage": "G6",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    10,
+    25,
+    25,
+    10,
+    5
+  ],
+  "deps": [
+    "B24",
+    "X0228",
+    "X0220"
+  ],
+  "symbol": "applyMessagingOutboundStatus",
+  "path": "packages/adapters/src/messaging/messaging-delivery-status.ts",
+  "line": 93,
+  "evidence": "delivery",
+  "writes": [
+    "=packages/adapters/src/messaging/messaging-delivery-status.ts",
+    "=packages/db/package.json"
+  ],
+  "test": "packages/adapters/src/messaging/goal-provider-receipt.postgres.test.ts",
+  "deliver": "在现有已验证渠道状态回调接入 X0228 的受控事务写者，只有目标首次确认提交才产生一条目标通知。",
+  "good": "真实渠道入站回调经过既有处理器，原 GoalOutbox 单调更新并可从独立连接回读；乱序、重复及并发回执只通知一次。",
+  "bad": "错渠道或目的地、旧尝试、无原绑定或回滚均无目标通知；普通渠道回执与已读行为保持。",
+  "contract": "已验证的渠道状态事件 → 原渠道记录和目标回执的事务归并",
+  "input": {
+    "events": [
+      "confirmed",
+      "accepted",
+      "confirmed"
+    ],
+    "concurrent": true
+  },
+  "expected": "同一原投递一次确认、一次通知、零普通镜像副作用。",
+  "method": "复用 applyMessagingOutboundStatus 和原渠道行关联，添加 DB 具名受控子路径。与 X0228 同事务按已验证原身份写目标回执，用锁内首次确认事实驱动现有事务通知；避免轮询或重发。回归调用现有真实异步状态入口，真实 PostgreSQL 独立连接验证落盘和通知次数，保留先到事件兼容。",
+  "mutation": "去掉首次确认围栏，重复或并发事件的通知计数失败；恢复后复跑。",
+  "limit": "不增加发送路径、回调端点或公开根导出。不放宽 X0228 目的地、代、尝试及证据校验。B24 原验收不变。",
+  "existingTest": false
+}
