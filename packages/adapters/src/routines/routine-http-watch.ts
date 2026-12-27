@@ -1,6 +1,8 @@
 import type { RoutineWatch } from "@rakazo/contracts";
 import { isBlockedHostname, isRoutineWatchHttpsUrl } from "@rakazo/contracts";
 import { getLogger } from "@rakazo/logging";
+import type { QuoteSubscription } from "../goals/webhook-entry.js";
+import { parseQuoteSnapshot } from "../goals/webhook-entry.js";
 import { isEgressRefused } from "../network/network-address.js";
 import { fetchSafeHttpRequest } from "../web/web-ssrf.js";
 import type { RoutineWatchDeps } from "./routine-watch.js";
@@ -15,6 +17,7 @@ export async function readHttp(
   deps: RoutineWatchDeps,
   watch: RoutineWatch,
   routineId: string,
+  subscription?: QuoteSubscription,
 ): Promise<Reading> {
   let response: Awaited<ReturnType<typeof fetchSafeHttpRequest>>;
   try {
@@ -44,7 +47,10 @@ export async function readHttp(
     throw new RoutineWatchError(`HTTPS check returned status ${response.status}.`);
   if (response.truncated) throw new RoutineWatchError("HTTPS check response is too large.");
   const text = new TextDecoder().decode(response.body);
-  return httpReading(text, watch);
+  const reading = httpReading(text, watch);
+  return subscription
+    ? { ...reading, quoteEvidence: parseQuoteSnapshot(text, subscription) }
+    : reading;
 }
 
 function httpReading(text: string, watch: RoutineWatch): Reading {

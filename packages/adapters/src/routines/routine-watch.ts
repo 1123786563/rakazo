@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   AdapterContext,
   AgentHomeStore,
@@ -10,17 +11,7 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import { routineJobKey, routineWakeupJob } from "@rakazo/adapter-kit";
-import type {
-  RoutineWatch,
-  RoutineWatchState,
-  StoredRoutineWatchState,
-  WatchBinding,
-} from "@rakazo/contracts";
-import {
-  ROUTINE_WATCH_MIN_MINUTES,
-  RoutineWatchSchema,
-  RoutineWatchStateSchema,
-} from "@rakazo/contracts";
+import type { RoutineWatch, StoredRoutineWatchState, WatchBinding } from "@rakazo/contracts";
 import type { ActionApprovalRule } from "@rakazo/core";
 import {
   connectorKindFromToolName,
@@ -34,6 +25,7 @@ import type { ComputerMode, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
+  IsolationError,
   isPrivateBot,
   JsonColumnMismatchError,
   listApprovalRules,
@@ -88,10 +80,21 @@ import {
   RoutineWatchRetry,
   RoutineWatchToolFailure,
 } from "./routine-watch-errors.js";
-import type { Reading } from "./routine-watch-reading.js";
+import type {
+  QuoteWatchAuthorization,
+  QuoteWatchResolver,
+  Reading,
+  RoutineQuoteEvidence,
+} from "./routine-watch-reading.js";
 import {
+  authorizedQuoteEvidence,
+  describeRoutineWatch,
   MAX_TRACKED_ENTRIES,
+  nextRoutineWatchAt,
+  parseRoutineWatch,
+  parseRoutineWatchState,
   readItems,
+  readQuoteWatchAuthorization,
   sha256,
   stableStringify,
   toolResultText,
@@ -125,6 +128,16 @@ const MAX_CHECK_OUTPUT_MIB = 16;
 const PROVISION_TIMEOUT_MS = 5 * 60_000;
 /** A busy or still-booting computer is tried again this soon, not counted as a failure. */
 const RETRY_AFTER_MS = 60_000;
+
+export {
+  describeRoutineWatch,
+  firstWatchCheck,
+  nextRoutineWatchAt,
+  parseRoutineWatch,
+  parseRoutineWatchState,
+  watchWithInterval,
+} from "./routine-watch-reading.js";
+
 const MAX_DETAIL = 1_500;
 
 export type RoutineWatchDeps = {
@@ -144,6 +157,8 @@ export type RoutineWatchDeps = {
   paymentWallet?: PaymentWalletProvider | null;
   /** HTTP transport and DNS boundary; destination checks and limits always stay enabled. */
   http?: Pick<SafeWebFetchOptions, "fetch" | "resolveHostname">;
+  /** Server-owned authorization for the exact HTTP watch. Absent by default. */
+  quoteSubscriptionFor?: QuoteWatchResolver;
 };
 
 export type RoutineWatchTarget = {
@@ -165,58 +180,12 @@ export type RoutineWatchOutcome = {
   /** True when the routine should run now. */
   changed: boolean;
   batch?: RoutineMcpEventBatch;
+  quoteEvidence?: RoutineQuoteEvidence;
   delayMs?: number;
 };
 
-export function parseRoutineWatch(value: unknown): RoutineWatch | null {
-  if (value == null) return null;
-  const parsed = RoutineWatchSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function parseRoutineWatchState(value: unknown): RoutineWatchState | null {
-  if (value == null) return null;
-  const parsed = RoutineWatchStateSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-/** A new or re-armed watch takes its first reading a moment from now. */
-export function firstWatchCheck(): Date {
-  return new Date(Date.now() + 2_000);
-}
-
-/** A watch with a new check interval, held to the same bounds as the routine's settings. */
-export function watchWithInterval(
-  watch: RoutineWatch | null,
-  everyMinutes: unknown,
-): { watch: RoutineWatch } | { error: string } {
-  if (!watch) return { error: "everyMinutes is only for a routine that watches for changes." };
-  const parsed = RoutineWatchSchema.safeParse({ ...watch, everyMinutes });
-  if (!parsed.success) {
-    return {
-      error: `everyMinutes must be a whole number from ${ROUTINE_WATCH_MIN_MINUTES} to 1440.`,
-    };
-  }
-  return { watch: parsed.data };
-}
-
-export function nextRoutineWatchAt(watch: Pick<RoutineWatch, "everyMinutes">, from: Date): Date {
-  return new Date(from.getTime() + watch.everyMinutes * 60_000);
-}
-
-/** What a watch looks at, in a few words, for messages and the routine list. */
-export function describeRoutineWatch(watch: RoutineWatch): string {
-  if (watch.kind === "mcp") return "MCP event";
-  if (watch.kind === "files") return (watch.paths ?? []).join(", ");
-  if (watch.kind === "command") return `\`${watch.command ?? ""}\``;
-  // A status URL can contain an access token, so do not copy it into messages.
-  if (watch.kind === "http") return "HTTPS endpoint";
-  if (watch.kind === "restock")
-    return watch.variant ? `product restock (${watch.variant})` : "product restock";
-  return watch.tool ?? "";
-}
-
-type ComputerCheck = {
+type WatchAttempt = {
+  quote?: QuoteWatchAuthorization;
   watchProfile?: ReturnType<typeof computerWatchProfile>;
   started?: boolean;
   dispatchedAt?: number;
@@ -227,7 +196,7 @@ export async function checkRoutineWatch(
   routine: RoutineWatchTarget,
   now: Date = new Date(),
   scheduledAt?: Date,
-  attempt?: ComputerCheck,
+  attempt?: WatchAttempt,
 ): Promise<RoutineWatchOutcome> {
   const watch = parseRoutineWatch(routine.watch);
   if (!watch) throw new RoutineWatchError("The change trigger's settings are not valid.");
@@ -243,9 +212,11 @@ export async function checkRoutineWatch(
     );
   const binding = watch.kind === "tool" ? watchBinding(routine) : {};
   const baseline = withWatchBinding(routine.watchState, binding);
+  const subscription = readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch);
+  if (attempt && subscription) attempt.quote = subscription;
   const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
-      ? readHttp(deps, watch, routine.id)
+      ? readHttp(deps, watch, routine.id, subscription)
       : watch.kind === "tool"
         ? readTool(deps, routine, watch, now, scheduledAt)
         : readComputer(deps, routine, watch, scheduledAt, attempt),
@@ -253,7 +224,14 @@ export async function checkRoutineWatch(
   if (!outcome.changed) await reading.onQuiet?.();
   if (reading.routeKey) outcome.state.routeKey = reading.routeKey;
   if (reading.installId) outcome.state.installId = reading.installId;
-  return outcome;
+  const quoteEvidence = authorizedQuoteEvidence(
+    outcome.changed,
+    reading,
+    subscription,
+    routine,
+    scheduledAt,
+  );
+  return quoteEvidence ? { ...outcome, quoteEvidence } : outcome;
 }
 
 /** The watch's condition; one that cannot be read pauses the routine rather than being skipped. */
@@ -329,7 +307,7 @@ async function readComputer(
   routine: RoutineWatchTarget,
   watch: RoutineWatch,
   scheduledAt?: Date,
-  attempt?: ComputerCheck,
+  attempt?: WatchAttempt,
 ): Promise<WatchReading> {
   const linked = await deps.prisma.bot.findUnique({
     where: { id: routine.botId },
@@ -718,7 +696,13 @@ type TickRoutine = RoutineWatchTarget & {
 
 export type RoutineWatchTick =
   | { run: false }
-  | { run: true; state: StoredRoutineWatchState; nextRunAt: Date; note: string };
+  | {
+      run: true;
+      state: StoredRoutineWatchState;
+      nextRunAt: Date;
+      note: string;
+      quoteEvidence?: RoutineQuoteEvidence;
+    };
 
 /**
  * The owner's part of a routine run's task prompt, as saved when it fired: the routine's
@@ -739,7 +723,19 @@ export async function tickRoutineWatch(
   const watch = parseRoutineWatch(routine.watch);
   const previous = parseRoutineWatchState(routine.watchState);
   const now = deps.now?.() ?? new Date();
-  const attempt: ComputerCheck = {};
+  const attempt: WatchAttempt = {};
+  // A changed grant also invalidates a quiet, malformed or failed response. Check
+  // before the ordinary outcome paths can pause the watch or advance its schedule.
+  function checkQuoteGrant() {
+    if (
+      attempt.quote &&
+      !isDeepStrictEqual(
+        attempt.quote,
+        readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch),
+      )
+    )
+      throw new IsolationError();
+  }
   function recordCheck(result: string) {
     if (!watch) return;
     const start = now.getTime();
@@ -761,6 +757,7 @@ export async function tickRoutineWatch(
     outcome = await checkRoutineWatch(deps, routine, now, scheduledAt, attempt);
     recordCheck(outcome.state.outcome);
   } catch (error) {
+    checkQuoteGrant();
     const oneMoreCheck = error instanceof RoutineWatchToolFailure && previous?.retrying !== true;
     const shouldRetry =
       oneMoreCheck ||
@@ -865,6 +862,7 @@ export async function tickRoutineWatch(
     }
     return { run: false };
   }
+  checkQuoteGrant();
   // A backlog still runs at the owner's interval. A server can ask us to slow down.
   const base = Math.max(now.getTime(), scheduledAt.getTime());
   const interval = watch.everyMinutes * 60_000;
@@ -875,6 +873,7 @@ export async function tickRoutineWatch(
       run: true,
       state: outcome.state,
       nextRunAt,
+      ...(outcome.quoteEvidence ? { quoteEvidence: outcome.quoteEvidence } : {}),
       note: outcome.batch
         ? routineMcpEventNote(outcome.batch)
         : watch.kind === "restock"

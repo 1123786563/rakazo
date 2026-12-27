@@ -1,13 +1,23 @@
 import { createHash } from "node:crypto";
-import type { RoutineEventFilter, RoutineWatchState } from "@rakazo/contracts";
+import type { RoutineEventFilter, RoutineWatch, RoutineWatchState } from "@rakazo/contracts";
+import {
+  ROUTINE_WATCH_MIN_MINUTES,
+  RoutineWatchSchema,
+  RoutineWatchStateSchema,
+} from "@rakazo/contracts";
 import { eventPassesFilter, jsonRoutineEvent, redactSecrets } from "@rakazo/core";
+import { z } from "zod";
+import type { parseQuoteSnapshot } from "../goals/webhook-entry.js";
 import { RoutineWatchError } from "./routine-watch-errors.js";
 
 /** Above this, a watch keeps only the fingerprint and reports a count. */
 export const MAX_TRACKED_ENTRIES = 2_000;
 const MAX_LISTED = 20;
 
+type QuoteEvidence = Readonly<ReturnType<typeof parseQuoteSnapshot>>;
+
 export type Reading = {
+  quoteEvidence?: QuoteEvidence;
   fingerprint: string;
   entries?: Record<string, string>;
   /** Shown when the reading differs from the last one. */
@@ -349,4 +359,139 @@ function toolResultTextParts(data: unknown): string[] {
       .map((part) => part.text);
   }
   return [];
+}
+
+const quoteAuthorization = z.object({
+  protocol: z.literal("synthetic-quote-v1"),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  minorDigits: z.number().int().min(0).max(6),
+  goalId: z.string().min(1),
+  sourceId: z.string().min(1),
+  bindingRef: z.string().min(1),
+  epoch: z.int64().positive(),
+  quoteVersion: z.string().refine((v) => /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) < 2n ** 63n),
+});
+
+export type QuoteWatchAuthorization = Readonly<z.infer<typeof quoteAuthorization>>;
+type QuoteWatchOwner = { spaceId: string; userId: string; botId: string };
+export type QuoteWatchResolver = (
+  target: QuoteWatchOwner & { routineId: string; url: string },
+) => QuoteWatchAuthorization | undefined;
+
+/** Snapshot the host's grant before the request and again while holding the source lock. */
+export function readQuoteWatchAuthorization(
+  resolve: QuoteWatchResolver | undefined,
+  routine: QuoteWatchOwner & { id: string },
+  watch: RoutineWatch | null,
+): QuoteWatchAuthorization | undefined {
+  if (!resolve || watch?.kind !== "http") return;
+  const { id: routineId, spaceId, userId, botId } = routine;
+  try {
+    const grant = resolve({ routineId, spaceId, userId, botId, url: watch.url! });
+    return grant === undefined ? undefined : quoteAuthorization.parse(grant);
+  } catch {
+    // A host error can contain the entire endpoint URL, including its credentials.
+    throw new RoutineWatchError("Could not verify the HTTPS quote subscription.");
+  }
+}
+
+export type RoutineQuoteEvidence = Readonly<
+  Omit<QuoteWatchAuthorization, "currency" | "quoteVersion"> & {
+    routineId: string;
+    scheduledFor: string;
+    spaceId: string;
+    userId: string;
+    quote: QuoteEvidence;
+  }
+>;
+
+export function quoteAuthorizationMatches(
+  evidence: RoutineQuoteEvidence,
+  current: QuoteWatchAuthorization | undefined,
+): boolean {
+  return (
+    current !== undefined &&
+    current.goalId === evidence.goalId &&
+    current.sourceId === evidence.sourceId &&
+    current.bindingRef === evidence.bindingRef &&
+    current.epoch === evidence.epoch &&
+    current.protocol === evidence.protocol &&
+    current.currency === evidence.quote.currency &&
+    current.minorDigits === evidence.minorDigits &&
+    current.quoteVersion === evidence.quote.quoteVersion
+  );
+}
+
+export function authorizedQuoteEvidence(
+  changed: boolean,
+  reading: Reading,
+  subscription: QuoteWatchAuthorization | undefined,
+  routine: { id: string; spaceId: string; userId: string },
+  scheduledAt?: Date,
+): RoutineQuoteEvidence | undefined {
+  if (!changed || !reading.quoteEvidence || !subscription || !scheduledAt) return;
+  const { goalId, sourceId, bindingRef, epoch, quoteVersion, protocol, minorDigits } = subscription;
+  if (reading.quoteEvidence.quoteVersion !== quoteVersion)
+    throw new RoutineWatchError("The HTTPS quote version was not authorized.");
+  return {
+    routineId: routine.id,
+    scheduledFor: scheduledAt.toISOString(),
+    spaceId: routine.spaceId,
+    userId: routine.userId,
+    goalId,
+    sourceId,
+    bindingRef,
+    epoch,
+    protocol,
+    minorDigits,
+    quote: reading.quoteEvidence,
+  };
+}
+
+/** A new or re-armed watch takes its first reading a moment from now. */
+export function firstWatchCheck(): Date {
+  return new Date(Date.now() + 2_000);
+}
+
+/** A watch with a new check interval, held to the same bounds as the routine's settings. */
+export function watchWithInterval(
+  watch: RoutineWatch | null,
+  everyMinutes: unknown,
+): { watch: RoutineWatch } | { error: string } {
+  if (!watch) return { error: "everyMinutes is only for a routine that watches for changes." };
+  const parsed = RoutineWatchSchema.safeParse({ ...watch, everyMinutes });
+  if (!parsed.success) {
+    return {
+      error: `everyMinutes must be a whole number from ${ROUTINE_WATCH_MIN_MINUTES} to 1440.`,
+    };
+  }
+  return { watch: parsed.data };
+}
+
+export function nextRoutineWatchAt(watch: Pick<RoutineWatch, "everyMinutes">, from: Date): Date {
+  return new Date(from.getTime() + watch.everyMinutes * 60_000);
+}
+
+/** What a watch looks at, in a few words, for messages and the routine list. */
+export function describeRoutineWatch(watch: RoutineWatch): string {
+  if (watch.kind === "mcp") return "MCP event";
+  if (watch.kind === "files") return (watch.paths ?? []).join(", ");
+  if (watch.kind === "command") return `\`${watch.command ?? ""}\``;
+  // A status URL can contain an access token, so do not copy it into messages.
+  if (watch.kind === "http") return "HTTPS endpoint";
+  if (watch.kind === "restock")
+    return watch.variant ? `product restock (${watch.variant})` : "product restock";
+  return watch.tool ?? "";
+}
+
+export function parseRoutineWatch(value: unknown): RoutineWatch | null {
+  if (value == null) return null;
+  const parsed = RoutineWatchSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseRoutineWatchState(value: unknown): RoutineWatchState | null {
+  if (value == null) return null;
+  const parsed = RoutineWatchStateSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
