@@ -42,7 +42,11 @@ import {
   OwnerChatMovedError,
 } from "../threads/linked-chat-thread.js";
 import { loadBotMessageContext } from "./bot-messages.js";
-import type { OutboundLane, OutboundRow } from "./messaging-outbound-queue.js";
+import type {
+  MessagingDeliveryDeps,
+  OutboundLane,
+  OutboundRow,
+} from "./messaging-outbound-queue.js";
 import { lockLane, MessagingOutboundQueue } from "./messaging-outbound-queue.js";
 import { attributedReply, splitOutboundBody } from "./messaging-platforms.js";
 import type { TeamChatReply } from "./team-chat/team-chat-delivery.js";
@@ -69,22 +73,27 @@ type PageLinker = (page: { id: string; title: string }) => string;
 
 const TERMINAL_RUN = ["completed", "failed", "cancelled"];
 
-/** One reply's rows: its text, split into message-sized parts, and its files. */
 type ReplyRows = { parts: OutboundRow[]; files: OutboundRow[] };
+type CommittedHandoff = (runId: string, batchId: string) => Promise<boolean>;
 
-/** The outbound queue, plus turning what a run said into replies where its turn came from. */
 export class MessagingDelivery extends MessagingOutboundQueue {
-  /**
-   * Records and sends what a run said where its turn came from: a 1:1 chat or group, the
-   * team-chat thread that started it, or the thread a delegation chain started in. `progress`
-   * sends a running 1:1 run's interim messages; everything else waits for the run to pause or end.
-   */
-  async deliverRun(runId: string, options: { progress?: boolean } = {}): Promise<void> {
-    await runAsSystem("deliver what a run said", async () => {
+  constructor(
+    deps: MessagingDeliveryDeps,
+    private readonly handoff?: CommittedHandoff,
+  ) {
+    super(deps);
+  }
+
+  async deliverRun(
+    runId: string,
+    routing: { progress?: boolean; channelEnabled?: boolean } = {},
+  ): Promise<"dedicated" | "ordinary"> {
+    return runAsSystem("deliver what a run said", async () => {
       const run = await this.deps.prisma.run.findUnique({
         where: { id: runId },
         include: {
           sourceMessage: true,
+          batch: { select: { batchId: true } },
           bot: { select: { name: true, conversationMode: true } },
           thread: {
             select: { memberUserId: true, externalConversation: { select: { botId: true } } },
@@ -92,8 +101,11 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           externalMessage: { include: { externalConversation: true } },
         },
       });
-      if (!run) return;
+      if (!run) return "ordinary";
       const terminal = TERMINAL_RUN.includes(run.status);
+      if (run.batch && terminal && routing.channelEnabled === true && !routing.progress) {
+        if ((await this.handoff?.(runId, run.batch.batchId)) === true) return "dedicated";
+      }
       const lanes: OutboundLane[] = [];
       if (run.trigger === "helper_result") {
         const origin = await loadRunOrigin(this.deps.prisma, run);
@@ -105,7 +117,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
               select: { id: true, payload: true },
             })
           : [];
-        if (origin && !options.progress && steering.every(steeringAllowsExternalDelivery)) {
+        if (origin && !routing.progress && steering.every(steeringAllowsExternalDelivery)) {
           if (origin.thread.externalConversationId) {
             if (terminal) {
               const external = await this.deps.prisma.externalMessage.findUnique({
@@ -154,7 +166,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
       } else if (run.externalMessage) {
         // Team chat answers once, when the run ends, and says what the run waits on in the app
         // while it waits; nothing of it goes to a linked 1:1 chat.
-        if (!options.progress) {
+        if (!routing.progress) {
           const teamRun = { ...run, externalMessage: run.externalMessage };
           const lane = terminal
             ? await this.recordTeamChatReply(teamRun)
@@ -163,7 +175,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
         }
       } else if (run.trigger === "routine") {
         if (
-          !options.progress &&
+          !routing.progress &&
           run.status === "completed" &&
           run.routineReplyMessageId &&
           run.routineReplyIdentityId &&
@@ -179,17 +191,17 @@ export class MessagingDelivery extends MessagingOutboundQueue {
             block.kind === "channel_message",
         );
         if (channelBlock) {
-          if (!options.progress) {
+          if (!routing.progress) {
             const lane = await this.recordChannelRun(run, channelBlock);
             if (lane) lanes.push(lane);
           }
         } else if (source?.intact !== false) {
           // A source that lost entries may have lost its channel marker, so a group reply could
           // land in the owner's direct chat: that one stays in the app.
-          const lane = await this.recordDirectRun(run, options.progress ?? false);
+          const lane = await this.recordDirectRun(run, routing.progress ?? false);
           if (lane) lanes.push(lane);
         }
-      } else if (run.trigger === BACKGROUND_HELPER_TRIGGER && !terminal && !options.progress) {
+      } else if (run.trigger === BACKGROUND_HELPER_TRIGGER && !terminal && !routing.progress) {
         // A helper a team-chat run started waits on the owner in that conversation too.
         const origin = await loadRunOrigin(this.deps.prisma, run);
         const external =
@@ -202,15 +214,11 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           const lane = await this.recordTeamChatAsks({ ...run, externalMessage: external });
           if (lane) lanes.push(lane);
         }
-      } else if (run.trigger === "bot_message" && !options.progress) {
-        // A delegated run answers its owner's 1:1 chat. A run in a team-chat conversation's own
-        // thread, by its bot, answers in the team-chat thread the delegation started in once it
-        // ends, and like team chat sends its 1:1 chat only a question it waits on. Only that run
-        // runs with the shared chat's privacy: a continuation in the bot's private thread may
-        // have read its owner's memory and stays in the app.
-        // The chat app has no quiet message, so it gets what the app marks unread: a failure or
-        // an answer to this bot's own request. Other bot-to-bot talk sends only a question the
-        // run waits on the owner for.
+      } else if (run.trigger === "bot_message" && !routing.progress) {
+        // Only a run in the shared thread can answer the originating team chat. Private
+        // continuations may have read the owner's memory and stay in the app. A linked DM
+        // gets a private run's failure or requested reply, since it has no quiet messages.
+        // Other delegated talk reaches the DM only as a question for the owner.
         const inTeamChat = run.thread.externalConversation?.botId === run.botId;
         const news =
           !inTeamChat &&
@@ -224,7 +232,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           if (delegated) lanes.push(delegated);
         }
       }
-      if (!options.progress) {
+      if (!routing.progress) {
         if (run.trigger === "messaging" || run.trigger === "helper_result") {
           await this.deps.prisma.run.updateMany({
             where: { id: runId },
@@ -242,6 +250,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           await this.deps.jobs.cancel(messagingReplyJobKey(runId));
       }
       await this.send(lanes);
+      return "ordinary";
     });
   }
 
