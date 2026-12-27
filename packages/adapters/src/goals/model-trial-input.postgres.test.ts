@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { createGoalWebhookReceiver } from "@rakazo/adapters/goal-webhook";
 import {
@@ -8,15 +8,25 @@ import {
   runAsSystem,
   runAsTenant,
 } from "@rakazo/db";
-import { prepareQuoteSnapshotKeys, readQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
+import {
+  persistPrivateGoalDraftIn,
+  preparePrivateGoalDraftKeys,
+  readPrivateGoalDraft,
+} from "@rakazo/db/goal-private-draft";
+import {
+  prepareQuoteSnapshotKeys,
+  provePreviousQuoteIn,
+  readQuoteSnapshotIn,
+} from "@rakazo/db/goal-quote-snapshot";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readOnlyDraftContent } from "../runs/assembly/goal-read.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { startAttempt } from "../runs/lifecycle/run-attempt.js";
 import { claimRun } from "../runs/lifecycle/run-lifecycle.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import type { GoalModelTrial, HeldGoalInterpretation } from "./model-trial-input.js";
-import { prepareGoalModelTrialInput } from "./model-trial-input.js";
+import { offlineMeteringKey, prepareGoalModelTrialInput } from "./model-trial-input.js";
 
 const url = process.env.DATABASE_URL;
 describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
@@ -167,7 +177,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       return { fence: claimed.fence, attemptId: attempt.id, grantEpoch };
     }
 
-    async function heldFixture() {
+    async function heldFixture(withPrevious = false, amountMinor = "2450") {
       const target = await fixture();
       const publisher: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancelIn"> = {
         async enqueue() {},
@@ -188,21 +198,76 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           ? { protocol: "synthetic-quote-v1", currency: "USD", minorDigits: 2 }
           : undefined,
       );
-      await receiver.receive({
-        ...target.delivery,
-        body: JSON.stringify({
-          protocol: "synthetic-quote-v1",
-          version: "2",
-          amountMinor: "2450",
-          currency: "USD",
-        }),
-      });
-      const batch = await target.readback.goalBatch.findFirstOrThrow({
-        where: { goalId: target.goalId },
-      });
+      const workerId = "goal-model-test-worker";
+      const deliver = async (eventId: string, amountMinor: string) => {
+        await receiver.receive({
+          ...target.delivery,
+          eventId,
+          body: JSON.stringify({
+            protocol: "synthetic-quote-v1",
+            version: eventId === "first" ? "1" : "2",
+            amountMinor,
+            currency: "USD",
+          }),
+        });
+        return target.readback.goalBatch.findFirstOrThrow({
+          where: { goalId: target.goalId, state: "open" },
+        });
+      };
+      const first = await deliver("first", withPrevious ? "2450" : amountMinor);
+      if (withPrevious) {
+        if (!first.runId) throw new Error("Missing first run");
+        const execution = await claimQuoteRun(
+          target,
+          first.runId,
+          first.batchId,
+          first.generation,
+          workerId,
+        );
+        const stepKey = JSON.stringify([target.sourceId, "1", "1"]);
+        const content = readOnlyDraftContent(target.goalId, stepKey, "24500000");
+        const draftDigest = createHash("sha256").update(content).digest("hex");
+        const keys = await preparePrivateGoalDraftKeys(api.contentKeys, spaceId);
+        await runAsTenant({ spaceId, userId }, () =>
+          api.prisma.$transaction((tx) =>
+            persistPrivateGoalDraftIn(
+              tx,
+              {
+                goalId: target.goalId,
+                batchId: first.batchId,
+                runId: first.runId!,
+
+                generation: first.generation,
+                memberId: target.membershipId,
+                holder: workerId,
+                ...execution,
+              },
+              0n,
+              { stepKey, content, draftDigest },
+              keys,
+            ),
+          ),
+        );
+        // Model the persisted C19 completion state, as in the DB quote-history proof fixture.
+        await target.db.$transaction(async (tx) => {
+          await tx.goalInbox.updateMany({
+            where: { goalId: target.goalId, batchId: first.batchId },
+            data: { state: "applied" },
+          });
+          await tx.goalBatch.updateMany({
+            where: { goalId: target.goalId, batchId: first.batchId },
+            data: { state: "closed" },
+          });
+          await tx.attempt.update({
+            where: { id: execution.attemptId },
+            data: { status: "completed" },
+          });
+          await tx.goal.update({ where: { id: target.goalId }, data: { phase: "idle" } });
+        });
+      }
+      const batch = withPrevious ? await deliver("next", amountMinor) : first;
       if (!batch.runId) throw new Error("Quote was not attached to a run");
       const runId = batch.runId;
-      const workerId = "goal-model-test-worker";
       const execution = await claimQuoteRun(
         target,
         runId,
@@ -256,6 +321,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         scope: structuredClone(scope),
         metering: structuredClone(metering),
         fixtureResponse: "An offline summary",
+        quoteDraftKeys: api.contentKeys,
       };
       const held: HeldGoalInterpretation = {
         scope,
@@ -263,10 +329,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         leaseExpiresAt,
         decision: { kind: "interpret", input: quote.quoteMicros },
       };
+      const key = offlineMeteringKey(spaceId, target.goalId);
+      const currentOfflineMetering = new Map([[key, structuredClone(metering)]]);
       const signal = new AbortController().signal;
       const prepare = (grant: GoalModelTrial | undefined, facts = held) =>
         prepareGoalModelTrialInput(
-          { prisma: inspector.prisma, goalModelTrial: grant },
+          { prisma: inspector.prisma, goalModelTrial: grant, currentOfflineMetering },
           facts,
           signal,
         );
@@ -274,7 +342,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         target.readback.goalReservation.count({
           where: { goalId: target.goalId },
         });
-      return { claim, held, prepare, reservations, target, trial };
+      return { claim, held, prepare, reservations, target, trial, currentOfflineMetering, key };
     }
 
     it("prepares the separate offline model for the original live claim without reserving", async () => {
@@ -311,6 +379,16 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       expect(await reservations()).toBe(0);
     });
 
+    it("rejects frozen A after the independent host policy changes to B or is removed", async () => {
+      const { prepare, reservations, trial, currentOfflineMetering, key } = await heldFixture();
+      expect((await prepare(trial))?.budget.payerRef).toBe(trial.metering.payerRef);
+      currentOfflineMetering.set(key, { ...trial.metering, payerRef: "operator-b" });
+      expect(await prepare(trial)).toBeUndefined();
+      currentOfflineMetering.delete(key);
+      expect(await prepare(trial)).toBeUndefined();
+      expect(await reservations()).toBe(0);
+    });
+
     it("rechecks member and frozen source even when both supplied scopes agree", async () => {
       const { held, prepare, reservations, trial } = await heldFixture();
       for (const scope of [
@@ -319,6 +397,45 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
       ]) {
         expect(await prepare({ ...trial, scope }, { ...held, scope })).toBeUndefined();
       }
+      expect(await reservations()).toBe(0);
+    });
+
+    it.each([
+      { amount: "2450", changed: false },
+      { amount: "2600", changed: true },
+    ])(
+      "uses the original draft anchor for a subsequent quote (changed=$changed)",
+      async ({ amount, changed }) => {
+        const { claim, held, prepare, reservations, trial } = await heldFixture(true, amount);
+        const { spaceId, userId, goalId } = claim;
+        await runAsTenant({ spaceId, userId }, async () => {
+          const keys = await prepareQuoteSnapshotKeys(inspector.prisma, spaceId, "read");
+          const proof = await inspector.prisma.$transaction((tx) =>
+            provePreviousQuoteIn(keys, tx, { ...claim, seq: held.scope.source.seq }),
+          );
+          if (proof.kind !== "proved") throw new Error("Missing the original quote anchor");
+          expect(
+            await readPrivateGoalDraft(
+              inspector.prisma,
+              api.contentKeys,
+              { spaceId, userId },
+              {
+                goalId,
+                ref: proof.anchor.artifactRef,
+              },
+            ),
+          ).toBe(readOnlyDraftContent(goalId, proof.anchor.stepKey, "24500000"));
+        });
+        expect(Boolean(await prepare(trial))).toBe(changed);
+        expect(await reservations()).toBe(0);
+      },
+    );
+
+    it("rejects substituted model input even when the frozen source identity matches", async () => {
+      const { held, prepare, reservations, trial } = await heldFixture();
+      expect(
+        await prepare(trial, { ...held, decision: { kind: "interpret", input: "1" } }),
+      ).toBeUndefined();
       expect(await reservations()).toBe(0);
     });
 

@@ -2,8 +2,14 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { createModels, fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import type { GoalBudgetRequest, PrismaClient } from "@rakazo/db";
-import { runAsSystemInTransaction, runAsTenant } from "@rakazo/db";
-import { prepareQuoteSnapshotKeys, readQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
+import { IsolationError, runAsSystemInTransaction, runAsTenant } from "@rakazo/db";
+import { readPrivateGoalDraft } from "@rakazo/db/goal-private-draft";
+import {
+  prepareQuoteSnapshotKeys,
+  provePreviousQuoteIn,
+  readQuoteSnapshotIn,
+} from "@rakazo/db/goal-quote-snapshot";
+import { readOnlyPreviousFromDraft } from "../runs/assembly/goal-read.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 
 type TrialScope = {
@@ -30,8 +36,15 @@ export type GoalModelTrial = {
   readonly kind: "offline";
   readonly scope: TrialScope;
   readonly metering: Metering;
+  readonly quoteDraftKeys?: Parameters<typeof readPrivateGoalDraft>[1];
   readonly fixtureResponse: string;
 };
+
+type GoalOfflineMetering = ReadonlyMap<string, Metering>;
+
+export function offlineMeteringKey(spaceId: string, goalId: string) {
+  return JSON.stringify([spaceId, goalId, "offline-fixture"]);
+}
 
 export type HeldGoalInterpretation = {
   scope: TrialScope;
@@ -42,7 +55,13 @@ export type HeldGoalInterpretation = {
 
 /** The held facts must come from the locked source, lease and payer read in the executor. */
 export async function prepareGoalModelTrialInput(
-  { prisma, goalModelTrial: trial }: Pick<ExecutorDeps, "prisma" | "goalModelTrial">,
+  {
+    prisma,
+    goalModelTrial: trial,
+    currentOfflineMetering,
+  }: Pick<ExecutorDeps, "prisma" | "goalModelTrial"> & {
+    currentOfflineMetering?: GoalOfflineMetering;
+  },
   held: HeldGoalInterpretation,
   signal: AbortSignal,
 ) {
@@ -72,13 +91,17 @@ export async function prepareGoalModelTrialInput(
   const { input } = held.decision;
   const { fixtureResponse } = trial;
   if (
-    !(await verifyGoalModelTrialScope(prisma, scope)) ||
+    !(await verifyGoalModelTrialScope(prisma, scope, input, trial.quoteDraftKeys)) ||
     signal.aborted ||
     leaseEndsAt <= Date.now()
   )
     return;
 
   const { goalId, runId, spaceId, userId, attemptId, source } = scope;
+  if (
+    !isDeepStrictEqual(currentOfflineMetering?.get(offlineMeteringKey(spaceId, goalId)), metering)
+  )
+    return;
   const callId = `goal-offline:${createHash("sha256")
     .update(JSON.stringify([runId, attemptId, source.stepKey]))
     .digest("hex")}`;
@@ -108,31 +131,63 @@ export async function prepareGoalModelTrialInput(
 }
 
 /** Reuse the claim-bound snapshot read to recheck live authority and the frozen input. */
-async function verifyGoalModelTrialScope(prisma: PrismaClient, scope: TrialScope) {
+async function verifyGoalModelTrialScope(
+  prisma: PrismaClient,
+  scope: TrialScope,
+  input: string,
+  draftKeys: GoalModelTrial["quoteDraftKeys"],
+) {
   const { spaceId, userId, memberId, source, ...claim } = scope;
-  return runAsTenant({ spaceId, userId }, async () => {
+  const owner = { spaceId, userId };
+  const quoteClaim = { ...claim, ...owner, seq: source.seq };
+  return runAsTenant(owner, async () => {
     const keys = await prepareQuoteSnapshotKeys(prisma, spaceId, "read");
-    return prisma.$transaction(async (tx) => {
-      const quote = await readQuoteSnapshotIn(keys, tx, {
-        ...claim,
-        spaceId,
-        userId,
-        seq: source.seq,
+    const read = () =>
+      prisma.$transaction(async (tx) => {
+        const quote = await readQuoteSnapshotIn(keys, tx, quoteClaim);
+        if (
+          quote.kind !== "quote" ||
+          quote.payloadHash !== source.payloadHash ||
+          quote.quoteMicros !== input ||
+          quote.stepKey !== source.stepKey
+        )
+          return;
+        const memberMatches = await runAsSystemInTransaction(
+          tx,
+          "check the held offline model member",
+          async () => {
+            const goal = await tx.goal.findUnique({
+              where: { id: claim.goalId },
+              select: { membershipId: true },
+            });
+            return goal?.membershipId === memberId;
+          },
+        );
+        if (!memberMatches) return;
+        const proof = await provePreviousQuoteIn(keys, tx, quoteClaim);
+        if (proof.kind !== "wait") return { quote, proof };
       });
-      if (
-        quote.kind !== "quote" ||
-        quote.payloadHash !== source.payloadHash ||
-        quote.stepKey !== source.stepKey
-      ) {
-        return false;
-      }
-      return runAsSystemInTransaction(tx, "check the held offline model member", async () => {
-        const goal = await tx.goal.findUnique({
-          where: { id: claim.goalId },
-          select: { membershipId: true },
-        });
-        return goal?.membershipId === memberId;
+    const current = await read();
+    if (!current) return false;
+    if (current.proof.kind === "first") return true;
+    if (!draftKeys) return false;
+
+    const { anchor } = current.proof;
+    let content: string;
+    try {
+      content = await readPrivateGoalDraft(prisma, draftKeys, owner, {
+        goalId: claim.goalId,
+        ref: anchor.artifactRef,
       });
-    });
+    } catch (error) {
+      if (error instanceof IsolationError) return false;
+      throw error;
+    }
+    const previous = readOnlyPreviousFromDraft(claim.goalId, anchor, content);
+    return (
+      previous !== undefined &&
+      previous.quoteMicros !== current.quote.quoteMicros &&
+      isDeepStrictEqual(current, await read())
+    );
   });
 }
