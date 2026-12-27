@@ -515,6 +515,7 @@ describePostgres("submitGoalAnswer (PostgreSQL)", () => {
       );
       try {
         const recover = runtime.jobHandlers["goal.recover"];
+        if (!recover) throw new Error("Missing goal.recover handler");
         await recover(payload);
         await recover(payload);
         expect(await s.attempts()).toEqual([
