@@ -1,4 +1,4 @@
-import { ACTIVE_RUN_STATUSES, ClientError } from "@rakazo/core";
+import { ACTIVE_RUN_STATUSES, ClientError, isRecord } from "@rakazo/core";
 import { Prisma } from "../database/client.js";
 import { currentDbContext } from "../database/row-security.js";
 import { publishGoalChangeIn } from "./signal.js";
@@ -34,6 +34,56 @@ type LockedGoal = {
   phase: string;
 };
 
+async function eraseMessageEvents(
+  tx: Prisma.TransactionClient,
+  goal: LockedGoal,
+  refs: { id: string }[],
+) {
+  if (goal.threadId === null || !refs.length) return;
+  const messageIds = new Set(refs.map(({ id }) => id));
+  // An event can predate the message's run. Read the same sealed payload as replay:
+  // the plaintext messageId alongside it is only a query hint.
+  const pageSize = 200;
+  let after = -1;
+  for (;;) {
+    const events = await tx.event.findMany({
+      where: {
+        spaceId: goal.spaceId,
+        threadId: goal.threadId,
+        seq: { gt: after },
+        type: {
+          in: [
+            "thread.message.created",
+            "thread.message.updated",
+            "thread.cloud_agent",
+            "thread.call.ended",
+            "group.handoff",
+          ],
+        },
+      },
+      select: { id: true, seq: true, payload: true },
+      orderBy: { seq: "asc" },
+      take: pageSize,
+    });
+    const ids = events.flatMap(({ id, payload }) =>
+      isRecord(payload) &&
+      typeof payload.messageId === "string" &&
+      messageIds.has(payload.messageId)
+        ? [id]
+        : [],
+    );
+    if (ids.length) {
+      await tx.$executeRaw`
+        UPDATE events SET payload = '{}'::jsonb
+        WHERE "spaceId" = ${goal.spaceId} AND "threadId" = ${goal.threadId}
+          AND id = ANY(${ids}::text[])
+      `;
+    }
+    if (events.length < pageSize) return;
+    after = events.at(-1)!.seq;
+  }
+}
+
 async function eraseRunContent(tx: Prisma.TransactionClient, goal: LockedGoal): Promise<void> {
   const runs = await tx.$queryRaw<{ id: string; taskId: string }[]>`
     SELECT r.id, r."taskId" FROM goal_batches b JOIN runs r ON r.id = b."runId"
@@ -44,27 +94,35 @@ async function eraseRunContent(tx: Prisma.TransactionClient, goal: LockedGoal): 
   const runMatch = runs.length
     ? Prisma.sql`m."runId" IN (${Prisma.join(runs.map(({ id }) => id))})`
     : Prisma.sql`false`;
-  await tx.$executeRaw`
+  // An empty message can still have earlier copies in the log. History pruning
+  // can also remove the entire row before a newer edit, leaving only the goal's ref.
+  const eventRefs = await tx.$queryRaw<{ id: string }[]>`
     WITH refs AS (
       SELECT progress->>'artifactRef' AS id FROM goal_checkpoints WHERE "goalId" = ${goal.id}
       UNION ALL SELECT "inputRef" FROM goal_inbox WHERE "goalId" = ${goal.id}
       UNION ALL SELECT "intentRef" FROM goal_actions WHERE "goalId" = ${goal.id}
       UNION ALL SELECT "waitMessageId" FROM goal_actions WHERE "goalId" = ${goal.id}
       UNION ALL SELECT "bodyRef" FROM goal_outbox WHERE "goalId" = ${goal.id}
+    ), targets AS (
+      SELECT m.id FROM messages m JOIN threads t ON m."threadId" = t.id
+      WHERE t.id = ${goal.threadId} AND t."spaceId" = ${goal.spaceId}
+        AND (${runMatch} OR m.id IN (SELECT id FROM refs))
+    ), erased AS (
+      UPDATE messages m
+      SET blocks = '[{"kind":"text","text":""}]'::jsonb, "searchTokens" = '{}',
+          "toolHistory" = NULL, "replyQuote" = NULL, "replyQuotes" = NULL,
+          "cartedAt" = NULL, "cartEntries" = '[]'::jsonb, "pinnedAt" = NULL
+      WHERE m.id IN (SELECT id FROM targets)
+        AND (m.blocks IS DISTINCT FROM '[{"kind":"text","text":""}]'::jsonb
+          OR m."searchTokens" IS DISTINCT FROM '{}'::integer[]
+          OR m."toolHistory" IS NOT NULL OR m."replyQuote" IS NOT NULL
+          OR m."replyQuotes" IS NOT NULL OR m."cartedAt" IS NOT NULL
+          OR m."cartEntries" IS DISTINCT FROM '[]'::jsonb OR m."pinnedAt" IS NOT NULL)
     )
-    UPDATE messages m
-    SET blocks = '[{"kind":"text","text":""}]'::jsonb, "searchTokens" = '{}',
-        "toolHistory" = NULL, "replyQuote" = NULL, "replyQuotes" = NULL,
-        "cartedAt" = NULL, "cartEntries" = '[]'::jsonb, "pinnedAt" = NULL
-    FROM threads t
-    WHERE m."threadId" = t.id AND t.id = ${goal.threadId} AND t."spaceId" = ${goal.spaceId}
-      AND (${runMatch} OR m.id IN (SELECT id FROM refs))
-      AND (m.blocks IS DISTINCT FROM '[{"kind":"text","text":""}]'::jsonb
-        OR m."searchTokens" IS DISTINCT FROM '{}'::integer[]
-        OR m."toolHistory" IS NOT NULL OR m."replyQuote" IS NOT NULL
-        OR m."replyQuotes" IS NOT NULL OR m."cartedAt" IS NOT NULL
-        OR m."cartEntries" IS DISTINCT FROM '[]'::jsonb OR m."pinnedAt" IS NOT NULL)
+    SELECT id FROM targets
+    UNION SELECT id FROM refs WHERE id IS NOT NULL
   `;
+  await eraseMessageEvents(tx, goal, eventRefs);
   if (runs.length === 0) return;
 
   const runIds = Prisma.join(runs.map(({ id }) => id));
@@ -72,7 +130,8 @@ async function eraseRunContent(tx: Prisma.TransactionClient, goal: LockedGoal): 
   const prompt = `goal:${goal.id}`;
   await tx.$executeRaw`
     UPDATE events SET payload = '{}'::jsonb
-    WHERE "runId" IN (${runIds}) AND payload IS DISTINCT FROM '{}'::jsonb
+    WHERE "spaceId" = ${goal.spaceId} AND "threadId" = ${goal.threadId}
+      AND "runId" IN (${runIds}) AND payload IS DISTINCT FROM '{}'::jsonb
   `;
   await tx.$executeRaw`
     UPDATE tasks SET prompt = ${prompt}, "routineScript" = NULL, "codeModeActivity" = NULL
@@ -111,6 +170,13 @@ export async function purgeGoalIn(
     throw new ClientError("BAD_REQUEST", "Invalid retention cutoff", "invalid_as_of");
   }
 
+  // Take the chat before the goal, so event appends cannot race the paged replay scan.
+  if (policy.removeBody) {
+    await tx.$queryRaw`
+      SELECT t.id FROM threads t JOIN goals g ON g."threadId" = t.id AND g."spaceId" = t."spaceId"
+      WHERE g.id = ${goalId} FOR NO KEY UPDATE OF t
+    `;
+  }
   const [goal] = await tx.$queryRaw<LockedGoal[]>`
     SELECT id, "spaceId", "ownerId", "membershipId", "botId", "threadId", phase
     FROM goals WHERE id = ${goalId} FOR UPDATE
@@ -173,7 +239,7 @@ export async function purgeGoalIn(
         SET "historyCompactionSummary" = NULL, "historyCompactedUpToSeq" = NULL,
           "historyCompactionRetryAfterSeq" = NULL,
           "historyCompactionGeneration" = "historyCompactionGeneration" + 1
-        WHERE id = ${goal.threadId}
+        WHERE id = ${goal.threadId} AND "spaceId" = ${goal.spaceId}
       `;
       await tx.$executeRaw`UPDATE goals SET "threadId" = NULL WHERE id = ${goalId}`;
       await publishGoalChangeIn(tx, {
