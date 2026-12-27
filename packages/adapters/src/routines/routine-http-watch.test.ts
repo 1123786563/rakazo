@@ -8,7 +8,9 @@ import {
   describeRoutineWatch,
   RoutineWatchError,
   RoutineWatchRetry,
+  tickRoutineWatch,
 } from "./routine-watch.js";
+import { quoteAuthorizationMatches } from "./routine-watch-reading.js";
 
 vi.mock("../computers/computer-lifecycle.js", async (original) => ({
   ...(await original()),
@@ -72,7 +74,7 @@ describe("computer-free HTTP watches", () => {
     const body = (version: string, amountMinor: string) =>
       JSON.stringify({ protocol: "synthetic-quote-v1", currency: "USD", version, amountMinor });
     const { deps, routine, fetch } = setup(body("1", "2450"));
-    const authorize = vi.fn(() => ({
+    const grant = {
       protocol: "synthetic-quote-v1" as const,
       currency: "USD",
       minorDigits: 2,
@@ -81,13 +83,17 @@ describe("computer-free HTTP watches", () => {
       bindingRef: "connection-1",
       epoch: 2n,
       quoteVersion: "2",
-    }));
+    };
+    const authorize = vi.fn(() => grant);
     const trusted = { ...deps, quoteSubscriptionFor: authorize };
     const baseline = await checkRoutineWatch(trusted, routine, now, now);
     expect(baseline.quoteEvidence).toBeUndefined();
     const next = { ...routine, watchState: baseline.state };
     expect((await checkRoutineWatch(trusted, next, now, now)).quoteEvidence).toBeUndefined();
-    fetch.mockImplementation(async () => new Response(body("2", "2600")));
+    fetch.mockImplementation(async () => {
+      grant.minorDigits = 3;
+      return new Response(body("2", "2600"));
+    });
     const changed = await checkRoutineWatch(trusted, next, now, now);
     expect(changed.quoteEvidence).toEqual({
       routineId: routine.id,
@@ -98,8 +104,25 @@ describe("computer-free HTTP watches", () => {
       sourceId: "source-1",
       bindingRef: "connection-1",
       epoch: 2n,
+      protocol: "synthetic-quote-v1",
+      minorDigits: 2,
       quote: { quoteMicros: "26000000", currency: "USD", quoteVersion: "2" },
     });
+    const evidence = changed.quoteEvidence!;
+    const original = { ...grant, minorDigits: 2 };
+    expect(quoteAuthorizationMatches(evidence, original)).toBe(true);
+    for (const replacement of [
+      undefined,
+      grant,
+      { ...original, goalId: "goal-2" },
+      { ...original, sourceId: "source-2" },
+      { ...original, bindingRef: "connection-2" },
+      { ...original, epoch: 3n },
+      { ...original, currency: "EUR" },
+      { ...original, quoteVersion: "3" },
+    ]) {
+      expect(quoteAuthorizationMatches(evidence, replacement)).toBe(false);
+    }
     expect(authorize).toHaveBeenLastCalledWith({
       routineId: routine.id,
       spaceId: routine.spaceId,
@@ -201,6 +224,26 @@ describe("computer-free HTTP watches", () => {
       /^Could not check the HTTPS endpoint\.$/,
     );
   });
+
+  it("refuses a malformed host grant before reading even a matching response", async () => {
+    const { deps, routine, fetch } = setup(
+      '{"protocol":"other-v1","currency":"USD","amountMinor":"1","version":"1"}',
+    );
+    deps.quoteSubscriptionFor = () => ({
+      protocol: "other-v1" as "synthetic-quote-v1",
+      currency: "USD",
+      minorDigits: 2,
+      goalId: "goal-1",
+      sourceId: "source-1",
+      bindingRef: "connection-1",
+      epoch: 2n,
+      quoteVersion: "1",
+    });
+    await expect(checkRoutineWatch(deps, routine, now, now)).rejects.toThrow(
+      new RoutineWatchError("Could not verify the HTTPS quote subscription."),
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 it.each([408, 429, 500, 503])("retries temporary HTTP status %s", async (status) => {
@@ -259,6 +302,56 @@ describe("HTTP watch transport diagnostics", () => {
   beforeEach(() => {
     sink = createTestSink();
     installLogger(createLogger({ service: "rakazo-worker", sinks: [sink] }));
+  });
+
+  it("keeps an authorization exception out of watch state, chat, events and logs", async () => {
+    const { deps, routine, fetch } = setup();
+    routine.watch = { kind: "http", url: "https://example.com/status/fake-token" };
+    deps.quoteSubscriptionFor = ({ url }) => {
+      throw new Error(`host-secret ${url}`);
+    };
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    const message = vi.fn(async () => ({ id: "message-1" }));
+    const event = vi.fn(async () => ({ seq: 1 }));
+    const tx = {
+      $queryRaw: async () => [],
+      $executeRaw: async () => 0,
+      thread: { update: async () => ({ nextMessageSeq: 1, nextEventSeq: 1 }) },
+      message: { create: message },
+      event: { create: event },
+    };
+    const tickDeps = {
+      ...deps,
+      prisma: {
+        routine: { updateMany },
+        $transaction: async (write: (client: typeof tx) => unknown) => write(tx),
+      },
+      jobs: { cancel: async () => undefined },
+      events: { notify: async () => undefined },
+    } as unknown as RoutineWatchDeps;
+    expect(
+      await tickRoutineWatch(
+        tickDeps,
+        { ...routine, name: "Report" },
+        { threadId: "thread-1", botId: routine.botId },
+        now,
+      ),
+    ).toEqual({ run: false });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ active: false, nextRunAt: null }),
+      }),
+    );
+    for (const write of [updateMany, message, event]) {
+      expect(write).toHaveBeenCalledOnce();
+      expect(JSON.stringify(write.mock.calls)).toContain(
+        "Could not verify the HTTPS quote subscription.",
+      );
+    }
+    expect(
+      JSON.stringify([updateMany.mock.calls, message.mock.calls, event.mock.calls, sink.events]),
+    ).not.toMatch(/host-secret|fake-token|https:\/\//);
   });
 
   it.each([

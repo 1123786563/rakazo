@@ -48,7 +48,14 @@ import {
   parseRoutineWatch,
   tickRoutineWatch,
 } from "../../routines/routine-watch.js";
-import type { RoutineQuoteEvidence } from "../../routines/routine-watch-reading.js";
+import type {
+  QuoteWatchAuthorization,
+  RoutineQuoteEvidence,
+} from "../../routines/routine-watch-reading.js";
+import {
+  quoteAuthorizationMatches,
+  readQuoteWatchAuthorization,
+} from "../../routines/routine-watch-reading.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { enqueueCurrentRoutineWake } from "../wakeups/routine-wakeup.js";
@@ -186,6 +193,7 @@ async function receiveRoutineOccurrenceIn(
   source: RoutineGoalBinding,
   prepared?: {
     evidence: RoutineQuoteEvidence;
+    currentAuthorization: () => QuoteWatchAuthorization | undefined;
     keys: Awaited<ReturnType<typeof prepareQuoteSnapshotKeys>>;
   },
 ): Promise<ReceiveResult> {
@@ -249,6 +257,9 @@ async function receiveRoutineOccurrenceIn(
         evidence.userId !== routine.userId)
     )
       throw new TransactionConflictError("The observed quote binding changed");
+    // A host revocation must reject this response even if the database binding did not change.
+    if (prepared && !quoteAuthorizationMatches(prepared.evidence, prepared.currentAuthorization()))
+      throw new IsolationError();
     const digest = createHash("sha256").update(eventKey, "utf8");
     if (evidence) {
       const { quoteMicros, currency, quoteVersion } = evidence.quote;
@@ -375,7 +386,8 @@ export async function wakeRoutine(
   const homeThreadId = await routineHomeThreadId(deps.prisma, routine, bot);
   if (!homeThreadId) return skipOccurrence();
   const thread = { id: homeThreadId };
-  const mcpEvent = parseRoutineWatch(routine.watch)?.mcpEvent;
+  const watch = parseRoutineWatch(routine.watch);
+  const mcpEvent = watch?.mcpEvent;
   // A change trigger checks first, without a model; only news becomes a run.
   const watchTick =
     routine.watch == null
@@ -403,6 +415,8 @@ export async function wakeRoutine(
     throw new IsolationError();
   const prepared = evidence && {
     evidence,
+    currentAuthorization: () =>
+      readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch),
     keys: await runAsSystem("prepare authorized routine quote keys", () =>
       prepareQuoteSnapshotKeys(deps.prisma, routine.spaceId, "write"),
     ),
@@ -434,6 +448,11 @@ export async function wakeRoutine(
         nextRunAt: scheduledAt,
         endsAt: routine.endsAt,
         bot: { archivedAt: null },
+        ...(prepared && {
+          spaceId: routine.spaceId,
+          botId: routine.botId,
+          watch: { equals: routine.watch as Prisma.InputJsonObject },
+        }),
       },
       data: {
         lastRunAt: new Date(),

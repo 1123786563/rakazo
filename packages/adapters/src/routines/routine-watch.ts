@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   AdapterContext,
   AgentHomeStore,
@@ -24,6 +25,7 @@ import type { ComputerMode, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
+  IsolationError,
   isPrivateBot,
   JsonColumnMismatchError,
   listApprovalRules,
@@ -80,6 +82,7 @@ import {
 } from "./routine-watch-errors.js";
 import type {
   QuoteWatchAuthorization,
+  QuoteWatchResolver,
   Reading,
   RoutineQuoteEvidence,
 } from "./routine-watch-reading.js";
@@ -91,6 +94,7 @@ import {
   parseRoutineWatch,
   parseRoutineWatchState,
   readItems,
+  readQuoteWatchAuthorization,
   sha256,
   stableStringify,
   toolResultText,
@@ -154,13 +158,7 @@ export type RoutineWatchDeps = {
   /** HTTP transport and DNS boundary; destination checks and limits always stay enabled. */
   http?: Pick<SafeWebFetchOptions, "fetch" | "resolveHostname">;
   /** Server-owned authorization for the exact HTTP watch. Absent by default. */
-  quoteSubscriptionFor?: (target: {
-    routineId: string;
-    spaceId: string;
-    userId: string;
-    botId: string;
-    url: string;
-  }) => QuoteWatchAuthorization | undefined;
+  quoteSubscriptionFor?: QuoteWatchResolver;
 };
 
 export type RoutineWatchTarget = {
@@ -186,7 +184,8 @@ export type RoutineWatchOutcome = {
   delayMs?: number;
 };
 
-type ComputerCheck = {
+type WatchAttempt = {
+  quote?: QuoteWatchAuthorization;
   watchProfile?: ReturnType<typeof computerWatchProfile>;
   started?: boolean;
   dispatchedAt?: number;
@@ -197,7 +196,7 @@ export async function checkRoutineWatch(
   routine: RoutineWatchTarget,
   now: Date = new Date(),
   scheduledAt?: Date,
-  attempt?: ComputerCheck,
+  attempt?: WatchAttempt,
 ): Promise<RoutineWatchOutcome> {
   const watch = parseRoutineWatch(routine.watch);
   if (!watch) throw new RoutineWatchError("The change trigger's settings are not valid.");
@@ -213,16 +212,8 @@ export async function checkRoutineWatch(
     );
   const binding = watch.kind === "tool" ? watchBinding(routine) : {};
   const baseline = withWatchBinding(routine.watchState, binding);
-  const configured =
-    watch.kind === "http" &&
-    deps.quoteSubscriptionFor?.({
-      routineId: routine.id,
-      spaceId: routine.spaceId,
-      userId: routine.userId,
-      botId: routine.botId,
-      url: watch.url!,
-    });
-  const subscription = configured ? { ...configured } : undefined;
+  const subscription = readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch);
+  if (attempt && subscription) attempt.quote = subscription;
   const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
       ? readHttp(deps, watch, routine.id, subscription)
@@ -316,7 +307,7 @@ async function readComputer(
   routine: RoutineWatchTarget,
   watch: RoutineWatch,
   scheduledAt?: Date,
-  attempt?: ComputerCheck,
+  attempt?: WatchAttempt,
 ): Promise<WatchReading> {
   const linked = await deps.prisma.bot.findUnique({
     where: { id: routine.botId },
@@ -732,7 +723,19 @@ export async function tickRoutineWatch(
   const watch = parseRoutineWatch(routine.watch);
   const previous = parseRoutineWatchState(routine.watchState);
   const now = deps.now?.() ?? new Date();
-  const attempt: ComputerCheck = {};
+  const attempt: WatchAttempt = {};
+  // A changed grant also invalidates a quiet, malformed or failed response. Check
+  // before the ordinary outcome paths can pause the watch or advance its schedule.
+  function checkQuoteGrant() {
+    if (
+      attempt.quote &&
+      !isDeepStrictEqual(
+        attempt.quote,
+        readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch),
+      )
+    )
+      throw new IsolationError();
+  }
   function recordCheck(result: string) {
     if (!watch) return;
     const start = now.getTime();
@@ -754,6 +757,7 @@ export async function tickRoutineWatch(
     outcome = await checkRoutineWatch(deps, routine, now, scheduledAt, attempt);
     recordCheck(outcome.state.outcome);
   } catch (error) {
+    checkQuoteGrant();
     const oneMoreCheck = error instanceof RoutineWatchToolFailure && previous?.retrying !== true;
     const shouldRetry =
       oneMoreCheck ||
@@ -858,6 +862,7 @@ export async function tickRoutineWatch(
     }
     return { run: false };
   }
+  checkQuoteGrant();
   // A backlog still runs at the owner's interval. A server can ask us to slow down.
   const base = Math.max(now.getTime(), scheduledAt.getTime());
   const interval = watch.everyMinutes * 60_000;

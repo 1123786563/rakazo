@@ -6,13 +6,13 @@ import {
   RoutineWatchStateSchema,
 } from "@rakazo/contracts";
 import { eventPassesFilter, jsonRoutineEvent, redactSecrets } from "@rakazo/core";
+import { z } from "zod";
+import type { parseQuoteSnapshot } from "../goals/webhook-entry.js";
 import { RoutineWatchError } from "./routine-watch-errors.js";
 
 /** Above this, a watch keeps only the fingerprint and reports a count. */
 export const MAX_TRACKED_ENTRIES = 2_000;
 const MAX_LISTED = 20;
-
-import type { parseQuoteSnapshot, QuoteSubscription } from "../goals/webhook-entry.js";
 
 type QuoteEvidence = Readonly<ReturnType<typeof parseQuoteSnapshot>>;
 
@@ -361,16 +361,42 @@ function toolResultTextParts(data: unknown): string[] {
   return [];
 }
 
-export type QuoteWatchAuthorization = QuoteSubscription & {
-  readonly goalId: string;
-  readonly sourceId: string;
-  readonly bindingRef: string;
-  readonly epoch: bigint;
-  readonly quoteVersion: string;
-};
+const quoteAuthorization = z.object({
+  protocol: z.literal("synthetic-quote-v1"),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  minorDigits: z.number().int().min(0).max(6),
+  goalId: z.string().min(1),
+  sourceId: z.string().min(1),
+  bindingRef: z.string().min(1),
+  epoch: z.int64().positive(),
+  quoteVersion: z.string().refine((v) => /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) < 2n ** 63n),
+});
+
+export type QuoteWatchAuthorization = Readonly<z.infer<typeof quoteAuthorization>>;
+type QuoteWatchOwner = { spaceId: string; userId: string; botId: string };
+export type QuoteWatchResolver = (
+  target: QuoteWatchOwner & { routineId: string; url: string },
+) => QuoteWatchAuthorization | undefined;
+
+/** Snapshot the host's grant before the request and again while holding the source lock. */
+export function readQuoteWatchAuthorization(
+  resolve: QuoteWatchResolver | undefined,
+  routine: QuoteWatchOwner & { id: string },
+  watch: RoutineWatch | null,
+): QuoteWatchAuthorization | undefined {
+  if (!resolve || watch?.kind !== "http") return;
+  const { id: routineId, spaceId, userId, botId } = routine;
+  try {
+    const grant = resolve({ routineId, spaceId, userId, botId, url: watch.url! });
+    return grant === undefined ? undefined : quoteAuthorization.parse(grant);
+  } catch {
+    // A host error can contain the entire endpoint URL, including its credentials.
+    throw new RoutineWatchError("Could not verify the HTTPS quote subscription.");
+  }
+}
 
 export type RoutineQuoteEvidence = Readonly<
-  Pick<QuoteWatchAuthorization, "goalId" | "sourceId" | "bindingRef" | "epoch"> & {
+  Omit<QuoteWatchAuthorization, "currency" | "quoteVersion"> & {
     routineId: string;
     scheduledFor: string;
     spaceId: string;
@@ -378,6 +404,23 @@ export type RoutineQuoteEvidence = Readonly<
     quote: QuoteEvidence;
   }
 >;
+
+export function quoteAuthorizationMatches(
+  evidence: RoutineQuoteEvidence,
+  current: QuoteWatchAuthorization | undefined,
+): boolean {
+  return (
+    current !== undefined &&
+    current.goalId === evidence.goalId &&
+    current.sourceId === evidence.sourceId &&
+    current.bindingRef === evidence.bindingRef &&
+    current.epoch === evidence.epoch &&
+    current.protocol === evidence.protocol &&
+    current.currency === evidence.quote.currency &&
+    current.minorDigits === evidence.minorDigits &&
+    current.quoteVersion === evidence.quote.quoteVersion
+  );
+}
 
 export function authorizedQuoteEvidence(
   changed: boolean,
@@ -387,7 +430,7 @@ export function authorizedQuoteEvidence(
   scheduledAt?: Date,
 ): RoutineQuoteEvidence | undefined {
   if (!changed || !reading.quoteEvidence || !subscription || !scheduledAt) return;
-  const { goalId, sourceId, bindingRef, epoch, quoteVersion } = subscription;
+  const { goalId, sourceId, bindingRef, epoch, quoteVersion, protocol, minorDigits } = subscription;
   if (reading.quoteEvidence.quoteVersion !== quoteVersion)
     throw new RoutineWatchError("The HTTPS quote version was not authorized.");
   return {
@@ -399,6 +442,8 @@ export function authorizedQuoteEvidence(
     sourceId,
     bindingRef,
     epoch,
+    protocol,
+    minorDigits,
     quote: reading.quoteEvidence,
   };
 }
