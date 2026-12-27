@@ -4,7 +4,14 @@ import { goalJobKey } from "@rakazo/adapter-kit";
 import { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";
 import { deferred } from "@rakazo/core/test-async";
 import type { Prisma } from "@rakazo/db";
-import { asSystem, createDb, createGoalDb, createThreadEvents, runAsSystem } from "@rakazo/db";
+import {
+  asSystem,
+  createDb,
+  createGoalDb,
+  createThreadEvents,
+  runAsSystem,
+  runAsTenant,
+} from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -756,7 +763,7 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     expect((await rowsByKey(backupKeyOf(runId))).map((row) => row.runAt)).toEqual([endsAt]);
   });
 
-  it("persists the frozen effect, real card and wait through the X0199 gate", async () => {
+  it("protects the tool gate’s frozen effect, card and deadline from a legacy approval", async () => {
     const { scene, decision, bytes, run } = await prepareTargetPause("target-entry");
     await system.goal.update({ where: { id: scene.goalId }, data: { phase: "running" } });
     const attempt = await system.attempt.findUniqueOrThrow({
@@ -874,9 +881,8 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
     });
     expect(action.requestHash).toBe(goalActionRequestDigest(effect.request as Prisma.JsonObject));
     expect(action.intentRef).toBe(`ap1:${action.requestHash}`);
-    expect((await rowsByKey(backupKeyOf(scene.runId))).map(({ runAt }) => runAt)).toEqual([
-      new Date(decision.request.expiresAt),
-    ]);
+    const deadline = await rowsByKey(backupKeyOf(scene.runId));
+    expect(deadline.map(({ runAt }) => runAt)).toEqual([new Date(decision.request.expiresAt)]);
     expect(card.blocks).toEqual([expect.objectContaining({ approvalEffectId: effect.id })]);
     expect(checkpoint.progress).toMatchObject({
       artifactRef: card.id,
@@ -885,11 +891,38 @@ describePostgres("freezing a goal wait on its decision card (PostgreSQL)", () =>
       producerCallId: binding.producerCallId,
     });
     expect(await reader.message.count({ where: { thread: { groupId: binding.groupId } } })).toBe(0);
-    expect(await reader.run.findUnique({ where: { id: scene.runId } })).toMatchObject({
+    const pendingRun = await readRun(scene.runId);
+    expect(pendingRun).toMatchObject({
       status: "waiting_input",
       leaseOwner: null,
       leaseExpiresAt: null,
     });
+
+    const publish = vi.fn(async () => {});
+    const events = createThreadEvents(runtime.prisma, {
+      describe: vi.fn(),
+      subscribe: vi.fn(),
+      close: vi.fn(),
+      publish,
+    });
+    await expect(
+      runAsTenant({ spaceId: space, userId: scene.userId }, () =>
+        events.answerRunInput({
+          spaceId: space,
+          threadId: scene.threadId,
+          runId: scene.runId,
+          messageId: card.id,
+          answeredByUserId: scene.userId,
+          answer: "allow",
+        }),
+      ),
+    ).rejects.toMatchObject({ kind: "CONFLICT", code: "goal_card_answer" });
+    expect(await reader.externalEffect.findUnique({ where: { id: effect.id } })).toEqual(effect);
+    expect(await reader.goalAction.findFirst({ where: { goalId: scene.goalId } })).toEqual(action);
+    expect(await reader.message.findUnique({ where: { id: card.id } })).toEqual(card);
+    expect(await readRun(scene.runId)).toEqual(pendingRun);
+    expect(await rowsByKey(backupKeyOf(scene.runId))).toEqual(deadline);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("rolls the target effect and its card back when deadline protection fails", async () => {

@@ -612,19 +612,46 @@ postgres("purgeGoalIn (PostgreSQL)", () => {
     });
   });
 
-  it.each([true, false])(
-    "applies removeBody=%s to title and quote snapshots",
-    async (removeBody) => {
+  it.each([
+    { removeBody: false, previouslyPurged: false },
+    { removeBody: true, previouslyPurged: false },
+    { removeBody: true, previouslyPurged: true },
+  ])(
+    "applies removeBody=$removeBody only to the selected title and quotes (legacy purge=$previouslyPurged)",
+    async ({ removeBody, previouslyPurged }) => {
       const { goalId, siblingId, w, r } = f;
+      const { sourceId } = d;
+      await w.goalSource.create({
+        data: { goalId: siblingId, sourceId, bindingRef: sourceId, mode: "delta" },
+      });
+      await w.goalInbox.create({
+        data: {
+          goalId: siblingId,
+          seq: 1n,
+          sourceId,
+          epoch: 1n,
+          generation: 1n,
+          eventKey: "sibling",
+          kind: "change",
+          payloadHash: "h",
+          sourceVersion: 1n,
+          state: "ready",
+        },
+      });
       await w.$executeRaw`
-      UPDATE goals SET "displayTitleCiphertext" = 'sealed-title'
-      WHERE id IN (${goalId}, ${siblingId})
-    `;
-      await w.$executeRaw`
-      INSERT INTO goal_inbox_quote_snapshots ("goalId", seq, "quoteSnapshotCiphertext")
-      VALUES (${goalId}, 1, 'sealed-quote')
-    `;
+        UPDATE goals SET "displayTitleCiphertext" = 'sealed-title'
+        WHERE id IN (${goalId}, ${siblingId})
+      `;
+      await w.goalInboxQuoteSnapshot.createMany({
+        data: [
+          { goalId, seq: 1n, quoteSnapshotCiphertext: "sealed-quote" },
+          { goalId: siblingId, seq: 1n, quoteSnapshotCiphertext: "sibling-quote" },
+        ],
+      });
       await stop();
+      if (previouslyPurged) {
+        await w.goal.update({ where: { id: goalId }, data: { instructionRef: "purged:v1" } });
+      }
       await purge({ ...policy, removeBody });
 
       expect(await r.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
@@ -633,11 +660,15 @@ postgres("purgeGoalIn (PostgreSQL)", () => {
       expect(await r.goal.findUniqueOrThrow({ where: { id: siblingId } })).toMatchObject({
         displayTitleCiphertext: "sealed-title",
       });
-      expect(
-        await r.$queryRaw`
-      SELECT "quoteSnapshotCiphertext" FROM goal_inbox_quote_snapshots WHERE "goalId" = ${goalId}
-    `,
-      ).toEqual(removeBody ? [] : [{ quoteSnapshotCiphertext: "sealed-quote" }]);
+      const quote = (id: string) =>
+        r.goalInboxQuoteSnapshot.findUnique({
+          where: { goalId_seq: { goalId: id, seq: 1n } },
+          select: { quoteSnapshotCiphertext: true },
+        });
+      expect(await quote(goalId)).toEqual(
+        removeBody ? null : { quoteSnapshotCiphertext: "sealed-quote" },
+      );
+      expect(await quote(siblingId)).toEqual({ quoteSnapshotCiphertext: "sibling-quote" });
       expect(
         await r.goalInbox.findUniqueOrThrow({
           where: { goalId_seq: { goalId, seq: 1n } },

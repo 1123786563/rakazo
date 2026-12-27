@@ -287,8 +287,8 @@ describePostgres("repairing missing goal attempt cover", () => {
   });
 
   // Start repairs behind a real writer. A second waiter can queue behind the first tuple lock.
-  async function race(gap: Scene, action: "pause" | "reopen") {
-    const count = action === "pause" ? 1 : 2;
+  async function race(gap: Scene, action: "pause" | "reopen" | "expire" | { threadId: string }) {
+    const count = action === "reopen" ? 2 : 1;
     const pending: ReturnType<typeof repairMissingCover>[] = [];
     let releaseTime = 0;
     try {
@@ -311,18 +311,27 @@ describePostgres("repairing missing goal attempt cover", () => {
             },
             { timeout: 5000, interval: 50 },
           );
-          await tx.goal.update({
-            where: { id: gap.candidate.goal },
-            data:
-              action === "pause"
-                ? { phase: "paused", generation: { increment: 1n } }
-                : { phase: "ready" },
-          });
-          if (action === "reopen") {
-            await tx.goalBatch.update({
-              where: { runId: gap.runId },
-              data: { generation: BigInt(gap.candidate.generation) },
+          if (typeof action === "object") {
+            await tx.run.update({ where: { id: gap.runId }, data: action });
+          } else if (action === "expire") {
+            await tx.goal.update({
+              where: { id: gap.candidate.goal },
+              data: { endsAt: new Date(0) },
             });
+          } else {
+            await tx.goal.update({
+              where: { id: gap.candidate.goal },
+              data:
+                action === "pause"
+                  ? { phase: "paused", generation: { increment: 1n } }
+                  : { phase: "ready" },
+            });
+            if (action === "reopen") {
+              await tx.goalBatch.update({
+                where: { runId: gap.runId },
+                data: { generation: BigInt(gap.candidate.generation) },
+              });
+            }
           }
           releaseTime = await now();
         },
@@ -334,17 +343,78 @@ describePostgres("repairing missing goal attempt cover", () => {
     return { results: await Promise.all(pending), releaseTime };
   }
 
-  it("skips a scanned gap when the user commits a pause before the repair gets its lock", async () => {
+  const scan = createRecoveryGapReader(system);
+  const gaps = () => runAsSystem("observe missing goal covers", async () => (await scan()).refs);
+
+  async function scannedGap() {
     const gap = await scene();
-    const report = await runAsSystem("observe original gap", () =>
-      createRecoveryGapReader(system)(),
-    );
-    expect(report.refs).toEqual([expect.objectContaining(gap.candidate)]);
+    const refs = await gaps();
+    expect(refs).toEqual([expect.objectContaining(gap.candidate)]);
+    return { ...gap, candidate: refs[0]! };
+  }
+
+  it("repairs a missing cover once across two reconciliation passes without waking the run", async () => {
+    const gap = await scannedGap();
+    const before = await snapshot();
+    async function reconcile() {
+      const reconciler = createJobReconciler({ prisma: system, jobs: publisher });
+      try {
+        await reconciler.reconcileOnce();
+      } finally {
+        await reconciler.stop();
+      }
+    }
+    await reconcile();
+    const after = await snapshot();
+    expectCover(after.jobs, gap);
+    expect(after.jobs.filter((job) => job.key !== gap.key)).toEqual(before.jobs);
+    expect(after.work).toEqual(before.work);
+    expect(await gaps()).toEqual([]);
+    await reconcile();
+    expect(await snapshot()).toEqual(after);
+  });
+
+  const replacementBot = () =>
+    system.bot.create({ data: { spaceId, userId, name: "Replacement", color: "blue" } });
+
+  async function replacementThread() {
+    const other = await replacementBot();
+    const thread = await system.thread.create({
+      data: { spaceId, userId, memberUserId: userId, memberBotId: other.id },
+    });
+    return { threadId: thread.id };
+  }
+
+  it.each(["pause", "expire", "rebind"] as const)(
+    "skips a scanned gap when the holder changes the goal or run before repair (%s)",
+    async (action) => {
+      const gap = await scannedGap();
+      const before = await jobs();
+      const change = action === "rebind" ? await replacementThread() : action;
+      const { results } = await race(gap, change);
+      expect(results).toEqual(["skipped"]);
+      if (action === "pause") {
+        expect((await work()).goals).toMatchObject([{ phase: "paused", generation: 4n }]);
+      }
+      expect(await jobs()).toEqual(before);
+      expect(await gaps()).toEqual([]);
+    },
+  );
+
+  it("does not repair a scanned gap when its private chat no longer belongs to the goal bot", async () => {
+    const gap = await scannedGap();
+    const replacement = await replacementBot();
     const before = await jobs();
-    const { results } = await race({ ...gap, candidate: report.refs[0]! }, "pause");
-    expect(results).toEqual(["skipped"]);
-    expect((await work()).goals).toMatchObject([{ phase: "paused", generation: 4n }]);
-    expect(await jobs()).toEqual(before);
+    try {
+      await system.thread.update({
+        where: { id: threadId },
+        data: { memberBotId: replacement.id },
+      });
+      await expect(repairMissingCover(gap.candidate)).resolves.toBe("skipped");
+      expect(await jobs()).toEqual(before);
+    } finally {
+      await system.thread.update({ where: { id: threadId }, data: { memberBotId: botId } });
+    }
   });
 
   it("leaves one current key when two repairs wait for reopening", async () => {

@@ -105,35 +105,46 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
         enabled: true,
       },
     });
-    let clock = scheduledAt;
     let response = new Response("ready");
     const enqueued: BackgroundJob[] = [];
     const notify = async () => undefined;
-    const publisher = new GraphileJobPublisher(db.pool);
     let failBackup = false;
-    const executor = createRunExecutor({
-      prisma: system,
-      jobs: {
-        enqueue: async (job: BackgroundJob) => {
-          enqueued.push(job);
+    let signals = 0;
+    const signal = async () => {
+      signals++;
+    };
+    function worker(client: ReturnType<typeof createDb>) {
+      let clock = scheduledAt;
+      const publisher = new GraphileJobPublisher(client.pool);
+      const executor = createRunExecutor({
+        prisma: asSystem(client.prisma),
+        jobs: {
+          enqueue: async (job: BackgroundJob) => {
+            enqueued.push(job);
+          },
+          enqueueIn: async (...args: Parameters<JobPublisher["enqueueIn"]>) => {
+            await publisher.enqueueIn(...args);
+            if (failBackup) throw new Error("wakeup rollback");
+            enqueued.push(args[1]);
+          },
+          cancelIn: publisher.cancelIn.bind(publisher),
+          cancel: notify,
+          close: notify,
         },
-        enqueueIn: async (...args: Parameters<JobPublisher["enqueueIn"]>) => {
-          await publisher.enqueueIn(...args);
-          if (failBackup) throw new Error("wakeup rollback");
-          enqueued.push(args[1]);
+        events: { notify: signal, publishSpaceChange: signal },
+        now: () => clock,
+        http: {
+          fetch: async () => response.clone(),
+          resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
         },
-        cancelIn: publisher.cancelIn.bind(publisher),
-        cancel: notify,
-        close: notify,
-      },
-      events: { notify, publishSpaceChange: notify },
-      now: () => clock,
-      http: {
-        fetch: async () => response.clone(),
-        resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
-      },
-    } as unknown as Parameters<typeof createRunExecutor>[0]);
+      } as unknown as Parameters<typeof createRunExecutor>[0]);
+      return async (instant: Date) => {
+        clock = new Date(instant.getTime() + 1_000);
+        return executor.wakeRoutine(id, instant.toISOString());
+      };
+    }
     const stored = async () => ({
+      signals,
       routine: await system.routine.findUniqueOrThrow({ where: { id } }),
       inbox: await system.goalInbox.findMany({ where: { goalId } }),
       batches: await system.goalBatch.count({ where: { goalId } }),
@@ -141,10 +152,6 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
       runs: await system.run.count({ where: { spaceId } }),
       tasks: await system.task.count({ where: { spaceId } }),
     });
-    async function wake(instant: Date) {
-      clock = new Date(instant.getTime() + 1_000);
-      return executor.wakeRoutine(id, instant.toISOString());
-    }
     return {
       id,
       goalId,
@@ -153,7 +160,7 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
       failBackup: (fail: boolean) => {
         failBackup = fail;
       },
-      wake,
+      worker,
       respond: (body: string, status = 200) => {
         response = new Response(body, { status });
       },
@@ -171,30 +178,54 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
     return new Date(instant.getTime() + 1_000).toISOString();
   }
 
-  it("keeps 168 hourly checks silent and commits the first change with its wakeup", async () => {
+  it("keeps 168 hourly checks silent across a worker restart and commits the first change with its wakeup", async () => {
     const test = await fixture();
-    await expect(test.wake(scheduledAt)).resolves.toBeUndefined();
-    const baseline = await test.stored();
-    const quiet = { inbox: [], batches: 0, runs: 0, tasks: 0, usage: 0 };
-    expect(baseline).toMatchObject({
+    const quiet = { inbox: [], batches: 0, runs: 0, tasks: 0, usage: 0, signals: 0 };
+    const wakeups: BackgroundJob[] = [];
+    let equalAt = scheduledAt;
+    async function advance(wake: ReturnType<typeof test.worker>) {
+      for (let hour = 0; hour < 84; hour++) {
+        equalAt = next(equalAt);
+        await expect(wake(equalAt)).resolves.toBeUndefined();
+        wakeups.push(routineWakeupJob(test.id, next(equalAt)));
+      }
+    }
+    const first = createDb(url!);
+    try {
+      const wake = test.worker(first);
+      await expect(wake(scheduledAt)).resolves.toBeUndefined();
+      const baseline = await test.stored();
+      expect(baseline).toMatchObject({
+        ...quiet,
+        routine: {
+          nextRunAt: next(scheduledAt),
+          watchState: {
+            outcome: "baseline",
+            fingerprint: sha256("ready"),
+            checkedAt: checked(scheduledAt),
+          },
+        },
+      });
+      wakeups.push(routineWakeupJob(test.id, baseline.routine.nextRunAt!));
+      await advance(wake);
+    } finally {
+      await first.prisma.$disconnect();
+      await first.pool.end();
+    }
+    const midway = await test.stored();
+    expect(midway).toMatchObject({
       ...quiet,
       routine: {
-        nextRunAt: next(scheduledAt),
+        nextRunAt: next(equalAt),
         watchState: {
-          outcome: "baseline",
+          outcome: "unchanged",
           fingerprint: sha256("ready"),
-          checkedAt: checked(scheduledAt),
+          checkedAt: checked(equalAt),
         },
       },
     });
-
-    const wakeups = [routineWakeupJob(test.id, baseline.routine.nextRunAt!)];
-    let equalAt = scheduledAt;
-    for (let hour = 0; hour < 168; hour++) {
-      equalAt = next(equalAt);
-      await expect(test.wake(equalAt)).resolves.toBeUndefined();
-      wakeups.push(routineWakeupJob(test.id, next(equalAt)));
-    }
+    const wake = test.worker(db);
+    await advance(wake);
     const equal = await test.stored();
     expect(equal).toMatchObject({
       ...quiet,
@@ -218,11 +249,11 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
         )
       ).rows;
     test.failBackup(true);
-    await expect(test.wake(changeAt)).rejects.toThrow("wakeup rollback");
+    await expect(wake(changeAt)).rejects.toThrow("wakeup rollback");
     expect(await test.stored()).toEqual(equal);
     expect(await backup()).toEqual([]);
     test.failBackup(false);
-    await expect(test.wake(changeAt)).resolves.toMatchObject({
+    await expect(wake(changeAt)).resolves.toMatchObject({
       nextRunAt: next(changeAt),
       receipt: { code: "accepted", seq: 1n, start: true },
     });
@@ -248,7 +279,7 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
         },
       ],
     });
-    await expect(test.wake(changeAt)).resolves.toBeUndefined();
+    await expect(wake(changeAt)).resolves.toBeUndefined();
     expect(await test.stored()).toEqual(changed);
     expect(await backup()).toEqual([{ run_at: next(changeAt) }]);
     expect(test.enqueued).toEqual([
@@ -259,11 +290,12 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
 
   it("preserves the last valid fingerprint across refusal and an equal read after resumption", async () => {
     const test = await fixture();
-    await test.wake(scheduledAt);
+    const wake = test.worker(db);
+    await wake(scheduledAt);
     const baseline = await test.stored();
     const refusalAt = baseline.routine.nextRunAt!;
     test.respond("forbidden", 403);
-    await expect(test.wake(refusalAt)).resolves.toBeUndefined();
+    await expect(wake(refusalAt)).resolves.toBeUndefined();
     const quiet = { inbox: [], batches: 0, runs: 0, tasks: 0, usage: 0 };
     expect(await test.stored()).toMatchObject({
       ...quiet,
@@ -284,7 +316,7 @@ describePostgres("goal-bound HTTP watches (PostgreSQL)", () => {
     const recoveryAt = next(refusalAt);
     await test.resume(recoveryAt);
     test.respond("ready");
-    await expect(test.wake(recoveryAt)).resolves.toBeUndefined();
+    await expect(wake(recoveryAt)).resolves.toBeUndefined();
     expect(await test.stored()).toMatchObject({
       ...quiet,
       routine: {
