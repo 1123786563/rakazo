@@ -1,0 +1,52 @@
+{
+  "number": 283,
+  "module": "backend",
+  "id": "X0283",
+  "lane": "C",
+  "title": "为国内业务保留独立能力入口",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J11",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "D02",
+    "E02"
+  ],
+  "symbol": "BillingService",
+  "path": "apps/api/src/billing/billing-service.ts",
+  "line": 12,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/billing-service.ts"
+  ],
+  "test": "",
+  "deliver": "为国内业务保留独立能力入口。保留原 BillingService 的商店和历史读取签名，补中立的受管计费接口。按能力提供可选服务。",
+  "good": "关新购的部署保留报价、存量支付查证及退款",
+  "bad": "未配置 Stripe 不应触发免费模型或要求伪造 customerId",
+  "contract": "BillingService → access、checkout、recovery 能力投影",
+  "input": {
+    "managed": true,
+    "checkout": false,
+    "recover": true,
+    "stripe": false
+  },
+  "expected": "当前组合只允许已核的受管使用与存量查证，不提供新购",
+  "method": "拆分已配置服务、是否可创建订单与能否恢复历史交易，逐个用旧调用方做静态检查。保留原 BillingService 的商店和历史读取签名，补中立的受管计费接口。按能力提供可选服务。",
+  "mutation": "将 checkout 改为 false，C19 启动测试仍要找到已验通知入口",
+  "limit": "只调整本卡声明与所列映射。未实现的处理器禁止挂入全局 RPC。不得为静态类型另建无业务行为的测试",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 4,
+  "scope": "人民币按量",
+  "legacyId": "S01-C",
+  "tests": [],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm --filter @rakazo/api check"
+}

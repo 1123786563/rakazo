@@ -1,0 +1,56 @@
+{
+  "number": 317,
+  "module": "runtime",
+  "id": "X0317",
+  "lane": "B",
+  "title": "让重试与断线沿用已登记的调用身份",
+  "stage": "M1",
+  "mechanism": "W04",
+  "journey": "J06",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "X0307",
+    "B23",
+    "B27"
+  ],
+  "symbol": "observedPiStream",
+  "path": "packages/adapters/src/runtime/pi/usage/pi-usage.ts",
+  "line": 403,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/runtime/pi/usage/pi-usage.ts"
+  ],
+  "test": "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts",
+  "deliver": "让重试与断线沿用已登记的调用身份。区分服务端登记的业务调用身份与传输重试。已派发未知时读取原引用，下一独立步骤才申请新的调用。",
+  "good": "重连同一步骤不会新建调用或再次请求，独立下一步有独立调用号并共用根预算",
+  "bad": "本地新生成的随机标识不能单独证明这是新业务步骤",
+  "contract": "业务步骤键 + 发送阶段 → 原授权或独立新调用",
+  "input": {
+    "action": "a1",
+    "call": "c1",
+    "step": 1,
+    "dispatch": "sent",
+    "resume": "after-crash"
+  },
+  "expected": "a1 第一步仍查 c1，补查期间新增推理次数为零",
+  "method": "从已发送、响应丢失的步骤恢复，在原上下文重建查证请求。对比独立新步骤的派发编号。区分服务端登记的业务调用身份与传输重试。已派发未知时读取原引用，下一独立步骤才申请新的调用。",
+  "mutation": "将执行进程重建后再次收到原步骤，断言未产生第二个上游请求",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 35,
+  "scope": "人民币按量",
+  "legacyId": "S08-B",
+  "tests": [
+    "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"
+}

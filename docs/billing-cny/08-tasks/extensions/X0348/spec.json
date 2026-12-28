@@ -1,0 +1,56 @@
+{
+  "number": 348,
+  "module": "backend",
+  "id": "X0348",
+  "lane": "C",
+  "title": "核对支付宝协议状态与原商户归属",
+  "stage": "M3",
+  "mechanism": "W12",
+  "journey": "J16",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "C53",
+    "C54"
+  ],
+  "symbol": "configuredBillingProviders",
+  "path": "packages/adapters/src/providers/billing/configured.ts",
+  "line": 11,
+  "evidence": "payments",
+  "writes": [
+    "packages/adapters/src/providers/billing/alipay/agreement.ts",
+    "packages/adapters/src/providers/billing/alipay/notice.ts"
+  ],
+  "test": "packages/adapters/src/providers/billing/alipay/agreement.test.ts",
+  "deliver": "核对支付宝协议状态与原商户归属。核实授权产品的应用、商户、原协议和版本，将签约与付款事件映射到不同处理入口。",
+  "good": "匹配协议可更新状态，无实付不延长服务期",
+  "bad": "停扣后的旧协议成功、跨商户回执或错误协议引用均不解锁",
+  "contract": "已验协议通知 + 原协议查询 → 状态修订",
+  "input": {
+    "app": "demo",
+    "seller": "M",
+    "agreement": "ct-demo",
+    "payment": null,
+    "action": "sign"
+  },
+  "expected": "确认签约但无实收时只更新授权，新增已付服务期为零",
+  "method": "核准应用、卖家和原协议后分别处理签约与解约消息，再独立检查是否存在对应实收。核实授权产品的应用、商户、原协议和版本，将签约与付款事件映射到不同处理入口。",
+  "mutation": "将已签约回执送入付款分支，验收应发现缺少实付证据且权益不变",
+  "limit": "只在所列提供方适配器内验证当前场景，保持离线。不修改真实渠道配置、密钥、钱包或订阅",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 68,
+  "scope": "支付宝代扣",
+  "legacyId": "S14-C",
+  "tests": [
+    "packages/adapters/src/providers/billing/alipay/agreement.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/alipay/agreement.test.ts"
+}

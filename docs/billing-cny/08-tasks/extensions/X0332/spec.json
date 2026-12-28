@@ -1,0 +1,56 @@
+{
+  "number": 332,
+  "module": "integration",
+  "id": "X0332",
+  "lane": "B",
+  "title": "从运行入口验证已派发未知时不再发起推理",
+  "stage": "M1",
+  "mechanism": "W04",
+  "journey": "J06",
+  "costs": [
+    15,
+    25,
+    40,
+    25,
+    10
+  ],
+  "deps": [
+    "X0317",
+    "X0327",
+    "B35",
+    "B37",
+    "B38"
+  ],
+  "symbol": "recordModelCreditReceipt",
+  "path": "packages/db/src/billing/model-credits.ts",
+  "line": 372,
+  "evidence": "gateway",
+  "writes": [],
+  "test": "packages/adapters/src/models/credits/cny-restart.postgres.test.ts",
+  "deliver": "从运行入口验证已派发未知时不再发起推理。借用离线模型与实际运行装配。模拟响应丢失、重启及迟到子记录，按调用号比对真实外发次数。",
+  "good": "原调用只派发一次，已证实交付的成功子记录按 P1 结算，没找到证据则按原时钟处理",
+  "bad": "不能靠重放聊天请求补取用量，缺证据不能采用最新 P2",
+  "contract": "重启原步骤 → 同一原单补查与一次交付",
+  "input": {
+    "callsBefore": 1,
+    "response": "lost",
+    "snapshot": "P1",
+    "latest": "P2",
+    "log": "late-child-success"
+  },
+  "expected": "实际推理仍为一次。有有效交付且证据完整才按 P1 结算，否则待核或按故障规则释放",
+  "method": "从已发且响应丢失的运行实例重新进入，保持原授权，延迟提供可核子请求。分别测试有交付证明与没有证明。借用离线模型与实际运行装配。模拟响应丢失、重启及迟到子记录，按调用号比对真实外发次数。",
+  "mutation": "让恢复路径失去原授权引用，必须停在待核，监控原上游请求数仍为一",
+  "limit": "只扩展表内行为测试。不得修改业务实现、已有迁移或共享环境来让断言通过",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 49,
+  "scope": "人民币按量",
+  "legacyId": "S11-B",
+  "tests": [
+    "packages/adapters/src/models/credits/cny-restart.postgres.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/adapters/src/models/credits/cny-restart.postgres.test.ts"
+}

@@ -1,0 +1,51 @@
+{
+  "number": 282,
+  "module": "backend",
+  "id": "X0282",
+  "lane": "B",
+  "title": "补齐模型调用与回执双方可读的单位",
+  "stage": "M1",
+  "mechanism": "W04",
+  "journey": "J05",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "B03"
+  ],
+  "symbol": "ModelCallObserver",
+  "path": "packages/adapter-kit/src/agent-runtime.ts",
+  "line": 408,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapter-kit/src/agent-runtime.ts"
+  ],
+  "test": "",
+  "deliver": "补齐模型调用与回执双方可读的单位。在旧协议旁定义可辨识的计量来源、明确上界和回执状态。美元字段继续保留原语义。",
+  "good": "旧调用方可以不带新增字段，受管调用能携带四桶计量和独立证据",
+  "bad": "没有上界的估算值不得冒充可执行预算，null 不等于零",
+  "contract": "ModelCallObserver.beforeCall / AgentUsage → 上界、派发证据与计量来源",
+  "input": {
+    "callId": "c1",
+    "costUsd": null,
+    "boundMicros": "70200",
+    "usage": "unknown"
+  },
+  "expected": "c1 有 70200 微元上界，但用量仍未知，不能写零元终态",
+  "method": "对照携带估算的旧调用与含可验证上界的新调用，注明单位、来源和不可用分支。在旧协议旁定义可辨识的计量来源、明确上界和回执状态。美元字段继续保留原语义。",
+  "mutation": "用只有 inputTokensEstimate 的旧调用替换已核上界，后续 B20 必须拒绝受管派发",
+  "limit": "只调整本卡声明与所列映射。未实现的处理器禁止挂入全局 RPC。不得为静态类型另建无业务行为的测试",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 4,
+  "scope": "人民币按量",
+  "legacyId": "S01-B",
+  "tests": [],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm --filter @rakazo/adapter-kit check"
+}

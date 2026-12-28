@@ -1,0 +1,55 @@
+{
+  "number": 312,
+  "module": "runtime",
+  "id": "X0312",
+  "lane": "B",
+  "title": "分开平台审核和用户授权的辅助调用",
+  "stage": "M1",
+  "mechanism": "W04",
+  "journey": "J05",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "B18",
+    "B23"
+  ],
+  "symbol": "operatorReviewObserver",
+  "path": "packages/adapters/src/approvals/operator-review-usage.ts",
+  "line": 8,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/approvals/operator-review-usage.ts",
+    "packages/adapters/src/approvals/auto-review.ts"
+  ],
+  "test": "packages/adapters/src/approvals/operator-review-usage.test.ts",
+  "deliver": "分开平台审核和用户授权的辅助调用。沿用审核调用已有观察器，明确记录实际出资方，不以同一任务 ID 推断应扣客户款。",
+  "good": "包含的审核产生成本证据，原钱包和任务预算都不变",
+  "bad": "用户选择的付费辅助调用不能以审核名义漏记费用，个人撤权不能转用共享密钥",
+  "contract": "operatorReviewObserver → operator evidence only",
+  "input": {
+    "operation": "review",
+    "payer": "operator",
+    "run": "r1",
+    "walletBefore": "10000000"
+  },
+  "expected": "平台审核保留独立成本证据，用户余额仍为 10000000 微元",
+  "method": "在审核入口记录平台计量和用户钱包两侧的前后值，切换用户授权的普通判断作为对照。沿用审核调用已有观察器，明确记录实际出资方，不以同一任务 ID 推断应扣客户款。",
+  "mutation": "同一任务下切换审核与用户授权的辅助模型，核对只有后者新增客户分录",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 30,
+  "scope": "人民币按量",
+  "legacyId": "S07-B",
+  "tests": [
+    "packages/adapters/src/approvals/operator-review-usage.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/approvals/operator-review-usage.test.ts"
+}

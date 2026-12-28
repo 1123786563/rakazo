@@ -1,0 +1,57 @@
+{
+  "number": 330,
+  "module": "backend",
+  "id": "X0330",
+  "lane": "E",
+  "title": "用真实账户路由公开受限流水查询",
+  "stage": "M1",
+  "mechanism": "W10",
+  "journey": "J02",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0315",
+    "X0325",
+    "C32",
+    "C34"
+  ],
+  "symbol": "accountRoutes",
+  "path": "apps/api/src/routes/account.ts",
+  "line": 121,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/api/src/routes/account.ts",
+    "packages/contracts/src/billing/billing-rpc.ts"
+  ],
+  "test": "apps/api/src/billing/credit-history.postgres.test.ts",
+  "deliver": "用真实账户路由公开受限流水查询。把契约和受限数据库读取接到既有账户路由。按每次请求的认证上下文重算范围，无权限时不返回管理余额。仅将本卡已有实现与对应的 RPC 声明一起挂载。",
+  "good": "普通成员仅见本人消费，所有者可见组织充值、退款及冻结原因",
+  "bad": "客户端不能请求任意组织，游标不能扩大原范围或暴露采购字段",
+  "contract": "billing.ledger(actor,input) → 已授权流水投影",
+  "input": {
+    "role": "member",
+    "target": "self",
+    "limit": 2,
+    "cursor": null
+  },
+  "expected": "只返回当前成员获准的至多两项及必要游标，越权请求不返回流水",
+  "method": "通过实际账户路由请求本人流水，再把目标改为其他成员或别的组织。前后页分别复核当前权限。把契约和受限数据库读取接到既有账户路由。按每次请求的认证上下文重算范围，无权限时不返回管理余额。仅将本卡已有实现与对应的 RPC 声明一起挂载。",
+  "mutation": "在第二页请求前变更所属组织，原游标应不可用并且前一组织没有新读取结果",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 44,
+  "scope": "人民币按量",
+  "legacyId": "S10-E",
+  "tests": [
+    "apps/api/src/billing/credit-history.postgres.test.ts"
+  ],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/credit-history.postgres.test.ts"
+}

@@ -1,0 +1,60 @@
+{
+  "number": 328,
+  "module": "backend",
+  "id": "X0328",
+  "lane": "C",
+  "title": "将试运营商品写成不可变的可发布版本",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J07",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "C02",
+    "C08",
+    "X0291",
+    "C31",
+    "C32"
+  ],
+  "symbol": "creditAmountsFor",
+  "path": "apps/api/src/billing/credit-amounts.ts",
+  "line": 43,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/domestic-products.ts",
+    "apps/api/src/billing/cny-products.ts",
+    "packages/db/src/billing/billing-orders.ts"
+  ],
+  "test": "apps/api/src/billing/domestic-products.postgres.test.ts",
+  "deliver": "将试运营商品写成不可变的可发布版本。沿用已有商品版本表和数据库入口。只开放四档已批准的充值产品，历史订单沿用原版本。模型售价仍以 Bifrost 为准。",
+  "good": "重复发布内容相同只产生一个版本，停用后旧单能继续恢复",
+  "bad": "同版改金额、无效期限或给充值附赠额均拒绝",
+  "contract": "publishProductVersion(sku,revision,terms) → 新版或幂等复用",
+  "input": {
+    "kind": "topup",
+    "sku": "topup50",
+    "revision": "3",
+    "amountFen": "5000",
+    "principalMicros": "50000000"
+  },
+  "expected": "topup50 第 3 版始终对应 5000 分及 50000000 微元，旧单可回读",
+  "method": "把试点档位写成带有效期和条款的不可变发布记录。先重投相同修订，再以同修订变更金额。沿用已有商品版本表和数据库入口。只开放四档已批准的充值产品，历史订单沿用原版本。模型售价仍以 Bifrost 为准。",
+  "mutation": "把已成交版本的价格改为 6000 分重发，确认拒绝且原单仍为 5000 分",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 44,
+  "scope": "人民币按量",
+  "legacyId": "S10-C",
+  "tests": [
+    "apps/api/src/billing/domestic-products.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/domestic-products.postgres.test.ts"
+}

@@ -1,0 +1,53 @@
+{
+  "number": 311,
+  "module": "database",
+  "id": "X0311",
+  "lane": "A",
+  "title": "让人民币批次拒绝旧式自动补账",
+  "stage": "M1",
+  "mechanism": "W08",
+  "journey": "J10",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0301",
+    "A22"
+  ],
+  "symbol": "prepareCreditLots",
+  "path": "packages/db/src/billing/model-credit-lots.ts",
+  "line": 41,
+  "evidence": "payments",
+  "writes": [
+    "packages/db/src/billing/model-credit-lots.ts"
+  ],
+  "test": "packages/db/src/billing/model-credit-lots.postgres.test.ts",
+  "deliver": "让人民币批次拒绝旧式自动补账。在读取币种后区分历史兼容和新账本。发现新分录无批次或来源矛盾时返回受控异常并保留原值。",
+  "good": "旧账户可继续兼容，新交易要求分录、原单、批次三方一致",
+  "bad": "不能通过自动建永久批次掩盖漏写、到期或在途冻结",
+  "contract": "prepareCreditLots(tx,org) → 有明确来源的批次或挂账",
+  "input": {
+    "cnyAccount": "o1",
+    "missingLot": "purchase:order:O",
+    "entryMicros": "100000000"
+  },
+  "expected": "o1 被隔离，不能自动生成 100 元永久可花批次",
+  "method": "将缺批次的人民币样本送入原有余额准备逻辑，再对照已明确标为美元的旧账户补齐行为。在读取币种后区分历史兼容和新账本。发现新分录无批次或来源矛盾时返回受控异常并保留原值。",
+  "mutation": "在隔离测试数据中缺少对应批次，核对预占失败且不会创建永久余额",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 30,
+  "scope": "人民币按量",
+  "legacyId": "S07-A",
+  "tests": [
+    "packages/db/src/billing/model-credit-lots.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/model-credit-lots.postgres.test.ts"
+}

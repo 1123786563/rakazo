@@ -1,0 +1,55 @@
+{
+  "number": 326,
+  "module": "database",
+  "id": "X0326",
+  "lane": "A",
+  "title": "验证退款与模型冻结并存时余额守恒",
+  "stage": "M1",
+  "mechanism": "W02",
+  "journey": "J10",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0316",
+    "A28",
+    "A34"
+  ],
+  "symbol": "reconcileCreditPurchase",
+  "path": "packages/db/src/billing/model-credits.ts",
+  "line": 109,
+  "evidence": "payments",
+  "writes": [
+    "packages/db/src/billing/billing-refunds.ts"
+  ],
+  "test": "packages/db/src/billing/billing-refunds.postgres.test.ts",
+  "deliver": "验证退款与模型冻结并存时余额守恒。在新事务中分别核对分录投影、批次未用额和在途退款，沿用预占已减余额规则，退款冻结只减一次可用。",
+  "good": "两类占用后可用 81 元，退款成功仍可用 81 元，确认退款失败则为 93 元",
+  "bad": "24 小时只释放无证据的模型占用，不能把退款冻结提前恢复",
+  "contract": "readAvailable(account) → spendable、heldModel、heldRefund",
+  "input": {
+    "balanceBefore": "100000000",
+    "modelHold": "7000000",
+    "refundHold": "12000000",
+    "refundResult": "success"
+  },
+  "expected": "退款前后可用均为 81000000 微元，退款确认后仅保留 7000000 微元调用预占",
+  "method": "同一账户先留 7 元调用预占和 12 元退款冻结，再确认退款，逐步验算账面余额与可用余额。在新事务中分别核对分录投影、批次未用额和在途退款，沿用预占已减余额规则，退款冻结只减一次可用。",
+  "mutation": "将模型释放和退款终态互换顺序，确认两条路径最终可用均为 88 元且原单只冲减一次",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 44,
+  "scope": "人民币按量",
+  "legacyId": "S10-A",
+  "tests": [
+    "packages/db/src/billing/billing-refunds.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/billing-refunds.postgres.test.ts"
+}

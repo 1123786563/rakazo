@@ -1,0 +1,54 @@
+{
+  "number": 287,
+  "module": "runtime",
+  "id": "X0287",
+  "lane": "B",
+  "title": "给公开报价生成稳定的版本比对值",
+  "stage": "M1",
+  "mechanism": "W03",
+  "journey": "J04",
+  "costs": [
+    15,
+    35,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "B04",
+    "B05"
+  ],
+  "symbol": "modelCreditOfferings",
+  "path": "packages/adapters/src/model-credits/offerings.ts",
+  "line": 53,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/providers/model-gateway/bifrost/revision.ts"
+  ],
+  "test": "packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts",
+  "deliver": "给公开报价生成稳定的版本比对值。按批准字段规范化十进制、排序和限定模型身份，使用仓库现有摘要工具。忽略无关日志元数据。",
+  "good": "18.72 与 18.7200 的业务值相同。变更单价、路由组或上限能检测到变更",
+  "bad": "同一版本的实质内容变动不可覆盖旧报价快照",
+  "contract": "canonicalQuote(fields) → {revision,digest}",
+  "input": {
+    "rev": "P1",
+    "sku": "daily",
+    "rate": "18.7200",
+    "routeGroup": "same-price"
+  },
+  "expected": "同价 18.72 与 18.7200 生成同一规范值，跨价格或路由的改变可检测",
+  "method": "固定字段顺序并按同一精度规范化金额。分别只替换展示顺序、销售值与路由组，再比较结果。按批准字段规范化十进制、排序和限定模型身份，使用仓库现有摘要工具。忽略无关日志元数据。",
+  "mutation": "只改变路由组并保留版本，断言目录读取拒绝同版冲突",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 7,
+  "scope": "人民币按量",
+  "legacyId": "S02-B",
+  "tests": [
+    "packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts"
+}

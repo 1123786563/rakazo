@@ -1,0 +1,52 @@
+{
+  "number": 290,
+  "module": "backend",
+  "id": "X0290",
+  "lane": "E",
+  "title": "统一消费、冻结和支付状态的可见字段",
+  "stage": "M1",
+  "mechanism": "W10",
+  "journey": "J02",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "E02",
+    "E04"
+  ],
+  "symbol": "BillingStatusSchema",
+  "path": "packages/contracts/src/billing/billing.ts",
+  "line": 173,
+  "evidence": "money-ledger",
+  "writes": [
+    "packages/contracts/src/billing/billing.ts"
+  ],
+  "test": "",
+  "deliver": "统一消费、冻结和支付状态的可见字段。约定 available 已扣除两类不可用额。组织成员看不到管理字段时返回无权限投影。",
+  "good": "管理者可见 80 元可用和两种冻结，普通成员仅见其获准用量",
+  "bad": "不得将无权读取等同余额为零，不能二次减去 20 元",
+  "contract": "BillView → 金额单位、可见性、冻结种类、版本",
+  "input": {
+    "availableMicros": "80000000",
+    "modelHeld": "16000000",
+    "refundHeld": "4000000",
+    "read": "manager"
+  },
+  "expected": "管理者读到可用 80 元、模型预占 16 元、退款冻结 4 元。可用值无需再次减 20 元",
+  "method": "对管理者与受限成员构造同一版本投影，比较可用数、模型在途、退款冻结及字段可见性。约定 available 已扣除两类不可用额。组织成员看不到管理字段时返回无权限投影。",
+  "mutation": "切换到 member 后再加载同一组织，E08 应隐藏管理字段并清除旧值",
+  "limit": "只调整本卡声明与所列映射。未实现的处理器禁止挂入全局 RPC。不得为静态类型另建无业务行为的测试",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 7,
+  "scope": "人民币按量",
+  "legacyId": "S02-E",
+  "tests": [],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm --filter @rakazo/contracts check"
+}

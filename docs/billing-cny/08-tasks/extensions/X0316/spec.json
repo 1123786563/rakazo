@@ -1,0 +1,56 @@
+{
+  "number": 316,
+  "module": "database",
+  "id": "X0316",
+  "lane": "A",
+  "title": "把未履约的第二笔实付原路退回",
+  "stage": "M1",
+  "mechanism": "W08",
+  "journey": "J07",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "C15",
+    "C25",
+    "C27"
+  ],
+  "symbol": "BillingInvoiceRefund",
+  "path": "packages/adapter-kit/src/billing.ts",
+  "line": 48,
+  "evidence": "payments",
+  "writes": [
+    "packages/db/src/billing/billing-refunds.ts"
+  ],
+  "test": "packages/db/src/billing/billing-refunds.postgres.test.ts",
+  "deliver": "把未履约的第二笔实付原路退回。锁第二笔已核实的未履约交易，按其自身剩余实付创建唯一退款义务。不占获胜批次，不借用普通本金退款路径。",
+  "good": "原单实收两笔，退第二笔一次，原钱包保留 100 元且无平台尾差",
+  "bad": "未核实的通知或已履约交易不得以此方式退回，重复退款不能冲掉首笔",
+  "contract": "refundUnfulfilled(tx,transactionId) → 无钱包冲减的退回义务",
+  "input": {
+    "winner": "wx1",
+    "extra": "ali2",
+    "paidFen": "10000",
+    "winningLotMicros": "100000000",
+    "extraGranted": "0"
+  },
+  "expected": "ali2 原路处理 10000 分，wx1 的 100000000 微元本金不变",
+  "method": "锁定未履约交易并核对获胜标记，按多余实收创建原路退款义务，不能从获胜流水反推应冲钱包金额。锁第二笔已核实的未履约交易，按其自身剩余实付创建唯一退款义务。不占获胜批次，不借用普通本金退款路径。",
+  "mutation": "重放第二笔成功通知再重放退款确认，核第二笔净实收为零且原批次金额未变",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 35,
+  "scope": "人民币按量",
+  "legacyId": "S08-A",
+  "tests": [
+    "packages/db/src/billing/billing-refunds.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/billing-refunds.postgres.test.ts"
+}

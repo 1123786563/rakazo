@@ -1,0 +1,60 @@
+{
+  "number": 300,
+  "module": "frontend",
+  "id": "X0300",
+  "lane": "E",
+  "title": "在角色选项中区分自带与组织出资",
+  "stage": "M1",
+  "mechanism": "W10",
+  "journey": "J04",
+  "costs": [
+    15,
+    40,
+    30,
+    20,
+    10
+  ],
+  "deps": [
+    "X0285",
+    "B10",
+    "E12"
+  ],
+  "symbol": "RoleModelPicker",
+  "path": "apps/web/src/pages/model-settings/role-model-picker.tsx",
+  "line": 54,
+  "evidence": "gateway",
+  "writes": [
+    "apps/web/src/pages/model-settings/role-model-picker.tsx"
+  ],
+  "test": "apps/web/src/pages/model-settings/role-model-picker.test.tsx",
+  "deliver": "在角色选项中区分自带与组织出资。沿用现有选择器。仅在组织选项可用时显示人民币单价和资金来源，提交服务端公开标识。",
+  "good": "同名模型可明确选自带密钥或平台出资，输入输出单位可区分",
+  "bad": "撤权或换组织后不继续显示旧价，界面无原始网关标识",
+  "contract": "RoleModelPicker → 资金类型、报价、动作",
+  "input": {
+    "label": "示例文本",
+    "choices": [
+      "personal",
+      "managed"
+    ],
+    "rates": [
+      "20.16",
+      "100.80"
+    ]
+  },
+  "expected": "个人与组织两个选项可辨，平台项展示 20.16 与 100.80 的计量口径",
+  "method": "在相同展示名下切换两个来源，逐一确认所选项的出资者、计量单位和版本，撤掉失效选项。沿用现有选择器。仅在组织选项可用时显示人民币单价和资金来源，提交服务端公开标识。",
+  "mutation": "将旧组织目录响应延迟至切换之后，确认选项和已选资金来源均未被旧结果覆盖",
+  "limit": "限表内 Web 组件和行为测试。Electron 复用 Web，不在浏览器直接发放额度或改计费规则",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 16,
+  "scope": "人民币按量",
+  "legacyId": "S04-E",
+  "tests": [
+    "apps/web/src/pages/model-settings/role-model-picker.test.tsx"
+  ],
+  "reviewer": "B",
+  "priority": "P1",
+  "verify": "pnpm exec vitest run apps/web/src/pages/model-settings/role-model-picker.test.tsx"
+}

@@ -1,0 +1,56 @@
+{
+  "number": 323,
+  "module": "recovery",
+  "id": "X0323",
+  "lane": "C",
+  "title": "在删除账户和组织前保护未清资金",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0316",
+    "C30",
+    "C31"
+  ],
+  "symbol": "deleteOrganization",
+  "path": "apps/api/src/account/account-deletion.ts",
+  "line": 290,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/account/account-deletion.ts"
+  ],
+  "test": "apps/api/src/account/account-deletion-billing.postgres.test.ts",
+  "deliver": "在删除账户和组织前保护未清资金。接入现有删除协调入口。先停止产生新操作，在组织锁内检查余额、在途付款退款与待核模型调用，保留历史证据。",
+  "good": "未结事实得到受限处置单，清结后可按现有删除路径继续，原始审计可回查",
+  "bad": "不能通过级联删除清空有余额的账户，不可因用户失效再发起新付款",
+  "contract": "deleteAccountContent / deleteOrganization → 允许、等待或人工处理",
+  "input": {
+    "org": "o1",
+    "activeAttempt": true,
+    "refundHeld": "10000",
+    "unresolvedCall": "c1",
+    "agreement": false
+  },
+  "expected": "有未清义务时保护证据和后续查证。成员离开不能删除 o1 的财务记录",
+  "method": "分别走成员离开、删除账号、注销整个组织三条路径，清点待付、冻结、代扣和晚到流水的保留位置。接入现有删除协调入口。先停止产生新操作，在组织锁内检查余额、在途付款退款与待核模型调用，保留历史证据。",
+  "mutation": "删除申请与原单确认并发，用独立连接验证付款要么可正常履约要么有明确待处理事实",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 40,
+  "scope": "人民币按量",
+  "legacyId": "S09-C",
+  "tests": [
+    "apps/api/src/account/account-deletion-billing.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/account/account-deletion-billing.postgres.test.ts"
+}

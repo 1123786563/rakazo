@@ -1,0 +1,56 @@
+{
+  "number": 347,
+  "module": "backend",
+  "id": "X0347",
+  "lane": "B",
+  "title": "接通微信已签协议查证与撤销结果",
+  "stage": "M3",
+  "mechanism": "W12",
+  "journey": "J16",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "B53",
+    "B54"
+  ],
+  "symbol": "configuredBillingProviders",
+  "path": "packages/adapters/src/providers/billing/configured.ts",
+  "line": 11,
+  "evidence": "payments",
+  "writes": [
+    "packages/adapters/src/providers/billing/wechat-pay/agreement.ts",
+    "packages/adapters/src/providers/billing/wechat-pay/notice.ts"
+  ],
+  "test": "packages/adapters/src/providers/billing/wechat-pay/agreement.test.ts",
+  "deliver": "接通微信已签协议查证与撤销结果。仅按已核准的微信协议产品组装签约、查询及解约处理，区分代次，旧通知只能补事实。",
+  "good": "撤销先到时后续旧签约通知不能重开，当前代确认只登记一次",
+  "bad": "普通 Native 的支付通知不能被解释为签约成功",
+  "contract": "微信已验协议回执 → 当前协议代次和状态",
+  "input": {
+    "merchant": "M",
+    "operation": "cancel",
+    "contract": "ct-demo",
+    "eventGeneration": 3,
+    "currentGeneration": 4
+  },
+  "expected": "第 3 代回执只能归档到原代，第 4 代状态不能被改写",
+  "method": "输入旧代取消回执，关联原微信合同，再以当前代查询结果对照，检查旧消息不得覆盖后续授权。仅按已核准的微信协议产品组装签约、查询及解约处理，区分代次，旧通知只能补事实。",
+  "mutation": "先确认停扣再送上代签约通知，核对新申请次数仍为零",
+  "limit": "只在所列提供方适配器内验证当前场景，保持离线。不修改真实渠道配置、密钥、钱包或订阅",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 68,
+  "scope": "微信代扣",
+  "legacyId": "S14-B",
+  "tests": [
+    "packages/adapters/src/providers/billing/wechat-pay/agreement.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/wechat-pay/agreement.test.ts"
+}

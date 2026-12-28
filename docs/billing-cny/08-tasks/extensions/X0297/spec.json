@@ -1,0 +1,57 @@
+{
+  "number": 297,
+  "module": "database",
+  "id": "X0297",
+  "lane": "B",
+  "title": "交付轮换后历史绑定的只读查询",
+  "stage": "M1",
+  "mechanism": "W03",
+  "journey": "J04",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "C08",
+    "A10",
+    "B12"
+  ],
+  "symbol": "availableModelCreditOfferings",
+  "path": "packages/adapters/src/model-credits/routing.ts",
+  "line": 169,
+  "evidence": "gateway",
+  "writes": [
+    "packages/db/src/billing/gateway-bindings.ts",
+    "packages/db/src/index.ts"
+  ],
+  "test": "packages/db/src/billing/gateway-bindings.postgres.test.ts",
+  "deliver": "交付轮换后历史绑定的只读查询。按组织、实例和原代次查询归属证据，沿用 B12 产出的状态。仅公开核账投影。",
+  "good": "旧代可核已发生请求，当前代才允许新派发",
+  "bad": "历史查询不能恢复旧密钥、跨组织读或给出推理凭据",
+  "contract": "bindingAt(org,gateway,generation) → 非密历史关联",
+  "input": {
+    "org": "o1",
+    "gateway": "g1",
+    "old": 2,
+    "current": 3,
+    "purpose": "reconcile"
+  },
+  "expected": "第 2 代仅能追原执行，第 3 代才能发出新调用",
+  "method": "在历史调用上保留旧代引用，轮换后分别以查证和新派发目的解析，比较可用操作。按组织、实例和原代次查询归属证据，沿用 B12 产出的状态。仅公开核账投影。",
+  "mutation": "以另一组织查同一网关代次，断言无结果且未读取推理秘密",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 16,
+  "scope": "人民币按量",
+  "legacyId": "S04-B",
+  "tests": [
+    "packages/db/src/billing/gateway-bindings.postgres.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/gateway-bindings.postgres.test.ts"
+}

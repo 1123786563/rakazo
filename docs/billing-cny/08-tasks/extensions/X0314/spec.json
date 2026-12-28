@@ -1,0 +1,53 @@
+{
+  "number": 314,
+  "module": "integration",
+  "id": "X0314",
+  "lane": "D",
+  "title": "让已注册的 Graphile 宿主在下单进程中断后接管",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    25,
+    40,
+    25,
+    10
+  ],
+  "deps": [
+    "X0306",
+    "C23"
+  ],
+  "symbol": "startSeatWorker",
+  "path": "apps/api/src/billing/seat-count.ts",
+  "line": 132,
+  "evidence": "payments",
+  "writes": [],
+  "test": "apps/api/src/billing/order-recovery.postgres.test.ts",
+  "deliver": "让已注册的 Graphile 宿主在下单进程中断后接管。用仓库测试库显式启动真实 Graphile 宿主。通过下单入口留下备份，终止模拟调用者，推进到期并读取查证记录。",
+  "good": "独立处理器通过原商户单号恢复一笔本金，成功后备份完成",
+  "bad": "只调用处理函数或使用内存队列不能通过。失去租约的调用者回写不成功",
+  "contract": "已提交订单 + 实际任务宿主 → 一次原单查证",
+  "input": {
+    "intent": "i1",
+    "attempt": "w1",
+    "key": "order:w1",
+    "notification": "lost",
+    "caller": "stopped"
+  },
+  "expected": "启用时 w1 被核对一次，移除宿主时最终到账断言无法满足",
+  "method": "让已注册宿主在下单进程失联后消费原业务事务产生的恢复键。禁用其注册复跑同一夹具。用仓库测试库显式启动真实 Graphile 宿主。通过下单入口留下备份，终止模拟调用者，推进到期并读取查证记录。",
+  "mutation": "撤掉该处理表注册，要求恢复到账断言失败，再恢复注册验证通过",
+  "limit": "只扩展表内行为测试。不得修改业务实现、已有迁移或共享环境来让断言通过",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 30,
+  "scope": "人民币按量",
+  "legacyId": "S07-D",
+  "tests": [
+    "apps/api/src/billing/order-recovery.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/order-recovery.postgres.test.ts"
+}

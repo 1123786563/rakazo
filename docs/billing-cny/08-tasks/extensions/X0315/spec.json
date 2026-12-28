@@ -1,0 +1,56 @@
+{
+  "number": 315,
+  "module": "backend",
+  "id": "X0315",
+  "lane": "E",
+  "title": "补账户流水身份和稳定游标契约",
+  "stage": "M1",
+  "mechanism": "W10",
+  "journey": "J12",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "E20",
+    "C22"
+  ],
+  "symbol": "billingRpc",
+  "path": "packages/contracts/src/billing/billing-rpc.ts",
+  "line": 34,
+  "evidence": "source-map",
+  "writes": [
+    "packages/contracts/src/billing/billing-rpc.ts",
+    "packages/contracts/src/billing/usage.ts"
+  ],
+  "test": "",
+  "deliver": "补账户流水身份和稳定游标契约。定义带币种的有符号微元、资金来源、关联任务和冻结目的。排序键含时间与稳定次键，游标绑定查询范围。",
+  "good": "同一时刻两条记录可跨页完整读取，普通成员只收到自己的消费摘要",
+  "bad": "不允许客户端选择其他组织或获得采购价、渠道原始内容",
+  "contract": "ledgerPage(actor,period,cursor) → entries,nextCursor",
+  "input": {
+    "at": "2027-01-01T00:00:00Z",
+    "ids": [
+      "e1",
+      "e2"
+    ],
+    "limit": 1,
+    "scope": "self"
+  },
+  "expected": "第一页一条，下一页取得另一条，原游标不能跨查看范围使用",
+  "method": "以同一时间的 e1 和 e2 构造两页，游标同时保存稳定次序与授权范围，替换查看者重读。定义带币种的有符号微元、资金来源、关联任务和冻结目的。排序键含时间与稳定次键，游标绑定查询范围。",
+  "mutation": "第一页后改变组织再提交旧游标，消费查询集成卡必须拒绝",
+  "limit": "只调整本卡声明与所列映射。未实现的处理器禁止挂入全局 RPC。不得为静态类型另建无业务行为的测试",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 30,
+  "scope": "人民币按量",
+  "legacyId": "S07-E",
+  "tests": [],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm --filter @rakazo/contracts check"
+}

@@ -1,0 +1,51 @@
+{
+  "number": 289,
+  "module": "integration",
+  "id": "X0289",
+  "lane": "D",
+  "title": "建立旧版迁移与新建库的区别验证",
+  "stage": "M1",
+  "mechanism": "W00",
+  "journey": "J01",
+  "costs": [
+    15,
+    25,
+    40,
+    25,
+    10
+  ],
+  "deps": [
+    "A05"
+  ],
+  "symbol": "db:migrate",
+  "path": "packages/testkit/src/cli/harness.ts",
+  "line": 135,
+  "evidence": "money-ledger",
+  "writes": [],
+  "test": "packages/db/src/database/cny-upgrade.postgres.test.ts",
+  "deliver": "建立旧版迁移与新建库的区别验证。参考仓库迁移测试，在专用临时库按边界应用旧迁移，插入旧行后再走增量，另以完整新库作对照。固定迁移清单。",
+  "good": "旧行及历史审计保持美元，新增钱包可显式使用人民币，记录两个库的真实迁移终点",
+  "bad": "只在已升级库插一行伪旧数据不能证明升级安全，无法独占临时库时阻塞",
+  "contract": "旧版迁移集合 + 旧行 → 升级后读回与全新库对照",
+  "input": {
+    "legacyOrg": "old",
+    "balanceMicros": "34567",
+    "freshOrg": "new",
+    "currency": "usd"
+  },
+  "expected": "旧组织保留 34567 微美元，国内新组织明确建零余额人民币账户。缺旧库起点证据不能通过",
+  "method": "用目标迁移前的清单单独构建旧库并写入合成旧行，再只追加新迁移。另建空库运行完整清单，比较读取。参考仓库迁移测试，在专用临时库按边界应用旧迁移，插入旧行后再走增量，另以完整新库作对照。固定迁移清单。",
+  "mutation": "离线演练省略最终触发器更新，预期人民币审计断言失败，再在完整库复核",
+  "limit": "只扩展表内行为测试。不得修改业务实现、已有迁移或共享环境来让断言通过",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 7,
+  "scope": "人民币按量",
+  "legacyId": "S02-D",
+  "tests": [
+    "packages/db/src/database/cny-upgrade.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/database/cny-upgrade.postgres.test.ts"
+}

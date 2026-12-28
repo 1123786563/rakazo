@@ -1,0 +1,59 @@
+{
+  "number": 341,
+  "module": "sync",
+  "id": "X0341",
+  "lane": "A",
+  "title": "注册服务月补发并测试进程重启",
+  "stage": "M2",
+  "mechanism": "W11",
+  "journey": "J13",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0329",
+    "C35",
+    "D38",
+    "C44",
+    "A45",
+    "A46"
+  ],
+  "symbol": "startSeatWorker",
+  "path": "apps/api/src/billing/seat-count.ts",
+  "line": 132,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/api/src/billing/billing-job-host.ts",
+    "apps/api/src/app.ts"
+  ],
+  "test": "apps/api/src/billing/period-recovery.postgres.test.ts",
+  "deliver": "注册服务月补发并测试进程重启。从会员成交入口等待已登记的真实到期备份。用已核时钟模拟月界和进程重启，处理器复用读取补发函数。",
+  "good": "同一月份只发一份，主动读取早于任务也不双发",
+  "bad": "已失效月槽不能在重启后变成本金，失去代次不再写",
+  "contract": "periodDue(contract,slot,generation) → 原月权益或到期审计",
+  "input": {
+    "period": "2028-02",
+    "kind": "pro",
+    "duplicate": 2,
+    "previousMonth": "expired"
+  },
+  "expected": "二月 Pro 只增加一份当期权益，上月重放不增加当前可用",
+  "method": "用真实服务月宿主在两次读取之间模拟重启，同一个月同时执行读时补偿。再重放上一失效月份。从会员成交入口等待已登记的真实到期备份。用已核时钟模拟月界和进程重启，处理器复用读取补发函数。",
+  "mutation": "移除服务期处理接线，先不触发读补偿，要求到期自动生成的权益断言失败",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 59,
+  "scope": "固定会员",
+  "legacyId": "S13-A",
+  "tests": [
+    "apps/api/src/billing/period-recovery.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/period-recovery.postgres.test.ts"
+}

@@ -1,0 +1,61 @@
+{
+  "number": 310,
+  "module": "backend",
+  "id": "X0310",
+  "lane": "E",
+  "title": "约束支付宝主动查询的响应归属",
+  "stage": "M1",
+  "mechanism": "W07",
+  "journey": "J09",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "D07",
+    "D13",
+    "D15",
+    "D17",
+    "D19"
+  ],
+  "symbol": "BillingCreditCheckoutRequest",
+  "path": "packages/adapter-kit/src/billing.ts",
+  "line": 64,
+  "evidence": "payments",
+  "writes": [
+    "packages/adapters/src/providers/billing/alipay/response.ts",
+    "packages/adapters/src/providers/billing/alipay/query.ts",
+    "packages/adapters/src/providers/billing/alipay/checkout.ts"
+  ],
+  "test": "packages/adapters/src/providers/billing/alipay/response.test.ts",
+  "deliver": "约束支付宝主动查询的响应归属。用已批准 SDK 验证查询结果及商户环境、应用、原交易、金额与业务终态，区分通信成功与支付终态。",
+  "good": "合法原单成功进入统一付款核对，暂未支付保留未决",
+  "bad": "仅收到网关成功码或缺业务状态不得履约",
+  "contract": "verifyAliResponse(request,response) → 已核实的原单状态",
+  "input": {
+    "app": "demo",
+    "seller": "seller-demo",
+    "order": "O",
+    "total": "100.00",
+    "code": "10000",
+    "tradeStatus": "TRADE_SUCCESS"
+  },
+  "expected": "100.00 元对应 10000 分，成功码和可核实的交易成功状态共同进入付款核对",
+  "method": "核对渠道响应中的业务状态和原请求身份，缺失商户归属证据按该接口可核字段补查。用已批准 SDK 验证查询结果及商户环境、应用、原交易、金额与业务终态，区分通信成功与支付终态。",
+  "mutation": "保留 10000 并改成等待付款，验证只读回未决且没有本金批次",
+  "limit": "只在所列提供方适配器内验证当前场景，保持离线。不修改真实渠道配置、密钥、钱包或订阅",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 25,
+  "scope": "人民币按量",
+  "legacyId": "S06-E",
+  "tests": [
+    "packages/adapters/src/providers/billing/alipay/response.test.ts"
+  ],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/alipay/response.test.ts"
+}

@@ -1,0 +1,54 @@
+{
+  "number": 296,
+  "module": "database",
+  "id": "X0296",
+  "lane": "A",
+  "title": "阻止旧同步覆盖人民币订单",
+  "stage": "M1",
+  "mechanism": "W02",
+  "journey": "J01",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0291",
+    "A12"
+  ],
+  "symbol": "syncCreditPurchases",
+  "path": "packages/db/src/billing/model-credits.ts",
+  "line": 414,
+  "evidence": "money-ledger",
+  "writes": [
+    "packages/db/src/billing/model-credits.ts"
+  ],
+  "test": "packages/db/src/billing/model-credits.postgres.test.ts",
+  "deliver": "阻止旧同步覆盖人民币订单。在写锁内校验账务来源及币种，区分旧渠道历史查证与国内订单。避免快照全量拉取覆盖本地事实。",
+  "good": "原 USD 快照能继续善后，CNY 订单不通过旧购买入口入账",
+  "bad": "旧空快照、旧兑换 grant 和延迟同步都不能抹去或新增 CNY 本金",
+  "contract": "reconcileCreditPurchase / syncCreditPurchases → 原来源限定结果",
+  "input": {
+    "source": "legacy",
+    "order": "O",
+    "wallet": "cny",
+    "netCents": 5000
+  },
+  "expected": "旧渠道给出的 5000 分不能替换国内本金或覆盖退款",
+  "method": "先写一笔国内已核交易，再导入同号旧渠道净额，比较来源、原购买、退款修订及余额。在写锁内校验账务来源及币种，区分旧渠道历史查证与国内订单。避免快照全量拉取覆盖本地事实。",
+  "mutation": "先登记人民币本金后送入空的美元客户快照，回读原单及批次不变",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 16,
+  "scope": "人民币按量",
+  "legacyId": "S04-A",
+  "tests": [
+    "packages/db/src/billing/model-credits.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/model-credits.postgres.test.ts"
+}

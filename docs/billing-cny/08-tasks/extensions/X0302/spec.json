@@ -1,0 +1,56 @@
+{
+  "number": 302,
+  "module": "runtime",
+  "id": "X0302",
+  "lane": "B",
+  "title": "在保存模型角色时复查组织与报价",
+  "stage": "M1",
+  "mechanism": "W03",
+  "journey": "J04",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0285",
+    "B13",
+    "B14"
+  ],
+  "symbol": "modelsRoutes",
+  "path": "apps/api/src/routes/models.ts",
+  "line": 112,
+  "evidence": "gateway",
+  "writes": [
+    "apps/api/src/routes/models.ts"
+  ],
+  "test": "apps/api/src/routes/models.postgres.test.ts",
+  "deliver": "在保存模型角色时复查组织与报价。在实际路由按当前成员、资金来源和组织重读报价。只保存原业务选择，调用报价另入快照。",
+  "good": "原组织当前商品可保存，读回仍能区分自带与平台",
+  "bad": "手工提交已撤商品、别组 SKU 或改价旧版本均拒绝",
+  "contract": "saveRoleSelection(actor,sku,rev,funding) → 已保存选择",
+  "input": {
+    "space": "s1",
+    "sku": "daily",
+    "offeredRev": "R3",
+    "currentRev": "R3",
+    "funding": "wallet"
+  },
+  "expected": "R3 当前有效时保存限定 SKU 和组织出资，旧版本提交不覆盖有效值",
+  "method": "用当前会话保存角色选择，再在写入前切换权限或报价。比较原选择与最终落库来源。在实际路由按当前成员、资金来源和组织重读报价。只保存原业务选择，调用报价另入快照。",
+  "mutation": "列表返回后切换组织再提交旧选择，验证没有旧组织选择写入新组织",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 21,
+  "scope": "人民币按量",
+  "legacyId": "S05-B",
+  "tests": [
+    "apps/api/src/routes/models.postgres.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/routes/models.postgres.test.ts"
+}

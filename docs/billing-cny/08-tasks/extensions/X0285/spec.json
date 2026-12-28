@@ -1,0 +1,54 @@
+{
+  "number": 285,
+  "module": "backend",
+  "id": "X0285",
+  "lane": "E",
+  "title": "给模型选择传递公开报价版本",
+  "stage": "M1",
+  "mechanism": "W03",
+  "journey": "J04",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "B01",
+    "E02"
+  ],
+  "symbol": "ModelRoleSchema",
+  "path": "packages/contracts/src/models/model-roles.ts",
+  "line": 9,
+  "evidence": "gateway",
+  "writes": [
+    "packages/contracts/src/models/model-roles.ts",
+    "packages/contracts/src/models/model-connections.ts",
+    "packages/contracts/src/models/model-backups.ts"
+  ],
+  "test": "",
+  "deliver": "给模型选择传递公开报价版本。对照账户和空间两种选择，明确允许返回的价格、公开标识和资金来源，服务器重新验证选择。",
+  "good": "同模型的自带密钥和组织付款可以同时存在并能区分",
+  "bad": "组织虚拟密钥、供应商成本和目标地址不在客户端对象中",
+  "contract": "公开商品投影 → offeringId、revision、basis、rates、funding",
+  "input": {
+    "sku": "demo",
+    "rev": "p3",
+    "basis": "CNY/1M",
+    "funding": "wallet"
+  },
+  "expected": "对外可见 demo 的 p3 版人民币报价及组织出资类型，无 VK 和内部成本",
+  "method": "对主模型、角色与备选逐一比对同一 SKU 的公开字段，核对旧状态仍能解码。对照账户和空间两种选择，明确允许返回的价格、公开标识和资金来源，服务器重新验证选择。",
+  "mutation": "在服务器样本带一个内部连接引用，B10 读取结果仍无此字段",
+  "limit": "只调整本卡声明与所列映射。未实现的处理器禁止挂入全局 RPC。不得为静态类型另建无业务行为的测试",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 4,
+  "scope": "人民币按量",
+  "legacyId": "S01-E",
+  "tests": [],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm --filter @rakazo/contracts check"
+}

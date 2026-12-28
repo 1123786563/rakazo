@@ -1,0 +1,56 @@
+{
+  "number": 301,
+  "module": "database",
+  "id": "X0301",
+  "lane": "A",
+  "title": "分离退款冻结与调用预占",
+  "stage": "M1",
+  "mechanism": "W08",
+  "journey": "J10",
+  "costs": [
+    15,
+    35,
+    35,
+    20,
+    10
+  ],
+  "deps": [
+    "A09",
+    "A13"
+  ],
+  "symbol": "ModelCreditLot",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 3890,
+  "evidence": "payments",
+  "writes": [
+    "packages/db/prisma/schema.prisma",
+    "packages/db/prisma/migrations/<序号>_refund_hold/migration.sql"
+  ],
+  "test": "packages/db/src/billing/cny-migration.postgres.test.ts",
+  "deliver": "分离退款冻结与调用预占。在退款行记录申请与冻结目的，绑定原交易和批次。退款冻结为批次不可用约束，不写第二条永久消费。",
+  "good": "相同退款键只有一份有效冻结，最后补差小于一分且有原支付上限",
+  "bad": "错误商户、跨单批次、负差额或同时存在两份退清均拒绝",
+  "contract": "BillingRefund → reservedMicros、appliedMicros、platformDifferenceMicros",
+  "input": {
+    "originalFen": "1000",
+    "remaining": "9996544",
+    "frozen": "9996544",
+    "refundFen": "1000",
+    "difference": "3456"
+  },
+  "expected": "9996544 微元受限，3456 微元单列补差，确认前客户消费增量仍为零",
+  "method": "在退款申请独立记录预留、实退应冲和平台补差，回读原批次冻结与不可用额，核对约束。在退款行记录申请与冻结目的，绑定原交易和批次。退款冻结为批次不可用约束，不写第二条永久消费。",
+  "mutation": "构造同一原单两笔退清竞争，只有一次可占用尾差",
+  "limit": "只追加本卡增量。<序号> 按实际合并时的迁移顺序分配。禁止覆盖历史迁移、破坏上一版写者或重标旧钱",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 21,
+  "scope": "人民币按量",
+  "legacyId": "S05-A",
+  "tests": [
+    "packages/db/src/billing/cny-migration.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-migration.postgres.test.ts"
+}

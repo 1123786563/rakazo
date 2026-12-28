@@ -1,0 +1,51 @@
+{
+  "number": 284,
+  "module": "backend",
+  "id": "X0284",
+  "lane": "D",
+  "title": "独立准备微信支付依赖",
+  "stage": "M1",
+  "mechanism": "W06",
+  "journey": "J08",
+  "costs": [
+    15,
+    30,
+    25,
+    15,
+    10
+  ],
+  "deps": [
+    "D03"
+  ],
+  "symbol": "configuredBillingProviders",
+  "path": "packages/adapters/src/providers/billing/configured.ts",
+  "line": 11,
+  "evidence": "payments",
+  "writes": [
+    "packages/adapters/package.json",
+    "pnpm-lock.yaml"
+  ],
+  "test": "",
+  "deliver": "独立准备微信支付依赖。仅在适配器包引入已核准且确有必要的依赖，核对锁文件与延迟加载路径。若现有依赖满足要求，只交版本证据。",
+  "good": "未配置渠道时无需加载支付库，选定版本能处理实验向量",
+  "bad": "依赖未经核准或缺解密能力时记阻塞，禁止自写密码算法或引入真实商户密钥",
+  "contract": "微信库加载约定 → 原文验签与资源解密入口",
+  "input": {
+    "platform": "node",
+    "vector": "wx-v3-demo",
+    "live": false
+  },
+  "expected": "禁用时启动不要求商户配置。准入证据缺失就阻塞真实接入",
+  "method": "核对 D03 评估的目标库在适配器包中能解析，列明离线验签和资源解密入口，记录版本差异。仅在适配器包引入已核准且确有必要的依赖，核对锁文件与延迟加载路径。若现有依赖满足要求，只交版本证据。",
+  "mutation": "换成不支持通知资源的版本说明，选型记录应明确阻塞 D06",
+  "limit": "限定在列出的适配器包和锁文件。仅采用已核准且确有必要的库，不登录商户端，不在此实现收单",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 4,
+  "scope": "人民币按量",
+  "legacyId": "S01-D",
+  "tests": [],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm --filter @rakazo/adapters check"
+}

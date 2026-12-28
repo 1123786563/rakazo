@@ -1,0 +1,62 @@
+{
+  "number": 346,
+  "module": "backend",
+  "id": "X0346",
+  "lane": "A",
+  "title": "让签约同意经授权路由绑定到当前合同",
+  "stage": "M3",
+  "mechanism": "W12",
+  "journey": "J16",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "A50",
+    "A51",
+    "E51",
+    "A54"
+  ],
+  "symbol": "configuredBillingProviders",
+  "path": "packages/adapters/src/providers/billing/configured.ts",
+  "line": 11,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/agreement-intent.ts",
+    "apps/api/src/routes/account.ts",
+    "packages/contracts/src/billing/billing-rpc.ts"
+  ],
+  "test": "apps/api/src/billing/agreement-intent.postgres.test.ts",
+  "deliver": "让签约同意经授权路由绑定到当前合同。为启用的协议产品核对资格、明示同意与合同版本，创建有期限的签约意图。只保存授权范围，不自动发放会员。仅将本卡已有实现与对应的 RPC 声明一起挂载。",
+  "good": "同意与合同一致才返回渠道动作，签约待确认不能延长服务期",
+  "bad": "过时条款、已解约版本和他人组织不能创建扣款授权",
+  "contract": "startAgreement(actor,sku,termsVersion) → intentRef、action",
+  "input": {
+    "product": "recurring-demo",
+    "consent": true,
+    "revision": 2,
+    "terms": "v2",
+    "period": "m1"
+  },
+  "expected": "仅同意第 2 版才能取得该版签约动作，不能据此增加服务期",
+  "method": "用已批准条款与已认证操作者创建签约意图，重新检查当前协议和组织。切换条款后旧同意失效。为启用的协议产品核对资格、明示同意与合同版本，创建有期限的签约意图。只保存授权范围，不自动发放会员。仅将本卡已有实现与对应的 RPC 声明一起挂载。",
+  "mutation": "保持套餐和金额一致仅替换同意版本，断言没有向签约渠道提交新的动作",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [
+    "B50",
+    "C50"
+  ],
+  "batch": 68,
+  "scope": "代扣共用",
+  "legacyId": "S14-A",
+  "tests": [
+    "apps/api/src/billing/agreement-intent.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/agreement-intent.postgres.test.ts"
+}
