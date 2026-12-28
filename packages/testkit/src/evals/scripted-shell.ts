@@ -25,6 +25,25 @@ export interface ComputerScript {
   screen: { title: string; dark: boolean };
 }
 
+/** Only remove a closing group marker followed by zero or more redirects. */
+function ungroup(part: string): string {
+  if (part.startsWith("(")) part = part.slice(1).trimStart();
+  const close = part.lastIndexOf(")");
+  if (close < 0) return part;
+  const tail = part.slice(close + 1);
+  const redirect = /[0-9&]?>&?\s*\S+/y;
+  for (let i = 0; i < tail.length; ) {
+    if (/\s/.test(tail[i]!)) {
+      i++;
+      continue;
+    }
+    redirect.lastIndex = i;
+    if (!redirect.test(tail)) return part;
+    i = redirect.lastIndex;
+  }
+  return part.slice(0, close).trimEnd() + tail;
+}
+
 /** Shell syntax this script cannot follow command by command (loops, substitutions, scripts). */
 const COMPOUND =
   /\b(?:for|while|until|if|case|function)\b|\$\(|`|\b(?:python3?|node|perl|awk|sh|bash)\b/;
@@ -68,14 +87,8 @@ export function scriptedShell(
     );
     return { stdout: out.join("\n"), stderr: err.join("\n"), code: codes.at(-1)! };
   }
-  // Subshell parentheses only group a list here; `cd` changes nothing the checks answer.
   const parts = splitOutsideQuotes(command, /^(?:&&|\|\||;|\n)/).map((part, index) =>
-    index % 2
-      ? part
-      : part
-          .trim()
-          .replace(/^\(\s*/, "")
-          .replace(/\s*\)((?:\s*[0-9&]?>&?\s*\S+)*)\s*$/, "$1"),
+    index % 2 ? part : ungroup(part.trim()),
   );
   let code = 0;
   // `cd` changes nothing a check answers, except what a bare file name after it means.

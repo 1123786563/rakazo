@@ -89,6 +89,34 @@ describe("inferScript save_page", () => {
   });
 });
 
+describe("scripted fleet fields", () => {
+  it("keeps multiword names and separators inside the last field", () => {
+    expect(
+      inferScript("create a group named Morning Crew with Rose, Mint and Thyme.")[0]?.toolCalls,
+    ).toEqual([
+      {
+        name: "create_group",
+        args: { name: "Morning Crew", bot_names: ["Rose", "Mint", "Thyme"] },
+      },
+    ]);
+    expect(
+      inferScript("rename the group named Morning Crew to Coast to Coast!")[0]?.toolCalls,
+    ).toEqual([
+      { name: "update_group", args: { group_name: "Morning Crew", name: "Coast to Coast" } },
+    ]);
+  });
+
+  it("keeps timing words in the routine instructions", () => {
+    const call = inferScript(
+      "schedule bot one routine Daily Check every 2 hours saying review every invoice.",
+    )[0]?.toolCalls;
+    expect(call?.[0]).toMatchObject({
+      name: "create_child_routine",
+      args: { name: "Daily Check", every: 2, unit: "hours", prompt: "review every invoice" },
+    });
+  });
+});
+
 describe("inferScript message_bot", () => {
   const messageBotScript = (confirmName: string, message: string) => [
     {
