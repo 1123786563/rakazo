@@ -1,0 +1,56 @@
+{
+  "number": 331,
+  "module": "integration",
+  "id": "X0331",
+  "lane": "A",
+  "title": "验证旧检查点和退款修订不会重复过账",
+  "stage": "M1",
+  "mechanism": "W02",
+  "journey": "J02",
+  "costs": [
+    15,
+    25,
+    40,
+    25,
+    10
+  ],
+  "deps": [
+    "X0321",
+    "X0326",
+    "D35",
+    "A38"
+  ],
+  "symbol": "reconcileCreditPurchase",
+  "path": "packages/db/src/billing/model-credits.ts",
+  "line": 109,
+  "evidence": "money-ledger",
+  "writes": [],
+  "test": "packages/db/src/billing/cny-ledger-invariants.postgres.test.ts",
+  "deliver": "验证旧检查点和退款修订不会重复过账。调用原注册路径写入一笔有计量纠错和部分退款的测试订单，分别读分录、审计和批次。独立核对恒等式。",
+  "good": "三方得到 87628176 微元，旧检查点后再重放数值不变",
+  "bad": "含旧币种的审计或相同修订重放不能改变余额",
+  "contract": "真实付款与冲正入口 → 三方独立重放",
+  "input": {
+    "start": "0",
+    "principal": "100000000",
+    "charge": "37440",
+    "correction": "5616",
+    "refund": "12340000",
+    "end": "87628176"
+  },
+  "expected": "100000000 − 37440 + 5616 − 12340000 = 87628176 微元，重复回放不再变化",
+  "method": "独立从业务余额、来源批次和审计序列核算。加入修订后重复读取旧、新检查点并与全量结果比较。调用原注册路径写入一笔有计量纠错和部分退款的测试订单，分别读分录、审计和批次。独立核对恒等式。",
+  "mutation": "在隔离场景故意重复计入 5616 微元或遗漏退款，要求核对结果精确定位差额",
+  "limit": "只扩展表内行为测试。不得修改业务实现、已有迁移或共享环境来让断言通过",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 49,
+  "scope": "人民币按量",
+  "legacyId": "S11-A",
+  "tests": [
+    "packages/db/src/billing/cny-ledger-invariants.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-ledger-invariants.postgres.test.ts"
+}

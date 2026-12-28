@@ -1,0 +1,55 @@
+{
+  "number": 291,
+  "module": "database",
+  "id": "X0291",
+  "lane": "A",
+  "title": "显式开户并处理并发首读",
+  "stage": "M1",
+  "mechanism": "W02",
+  "journey": "J01",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0286",
+    "X0289",
+    "A09"
+  ],
+  "symbol": "creditAccount",
+  "path": "packages/db/src/billing/model-credits.ts",
+  "line": 26,
+  "evidence": "money-ledger",
+  "writes": [
+    "packages/db/src/billing/model-credits.ts"
+  ],
+  "test": "packages/db/src/billing/model-credits.postgres.test.ts",
+  "deliver": "显式开户并处理并发首读。复用现有 upsert 和冲突重读路径，在写入和重读时核准账户币种。旧组织不在原地重新贴标。",
+  "good": "两次并发首读只建一个 CNY 零余额钱包",
+  "bad": "已存在 USD 钱包即使余额为零也不能直接改币，历史留存要单独核查",
+  "contract": "creditAccount(org,mode) → 已验证的单币种账户",
+  "input": {
+    "org": "o1",
+    "requests": 2,
+    "deployment": "cny",
+    "balance": "0"
+  },
+  "expected": "两个请求得到同一 CNY 账户，仅一行，初始余额、余数与序号均为零",
+  "method": "从两个请求同时读一个未开户组织，提交后用第三个读者按组织查总行数和账户币种。复用现有 upsert 和冲突重读路径，在写入和重读时核准账户币种。旧组织不在原地重新贴标。",
+  "mutation": "让第二个读者拿到同组织 USD 旧行，应拒绝使用它创建人民币预占",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 12,
+  "scope": "人民币按量",
+  "legacyId": "S03-A",
+  "tests": [
+    "packages/db/src/billing/model-credits.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/model-credits.postgres.test.ts"
+}

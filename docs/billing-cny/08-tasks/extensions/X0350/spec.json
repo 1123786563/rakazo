@@ -1,0 +1,60 @@
+{
+  "number": 350,
+  "module": "frontend",
+  "id": "X0350",
+  "lane": "E",
+  "title": "验证手机网页支付入口和跨端回读",
+  "stage": "M3",
+  "mechanism": "W13",
+  "journey": "J17",
+  "costs": [
+    15,
+    40,
+    30,
+    20,
+    10
+  ],
+  "deps": [
+    "E48"
+  ],
+  "symbol": "SubscriptionGate",
+  "path": "apps/web/src/components/billing/SubscriptionGate.tsx",
+  "line": 56,
+  "evidence": "payments",
+  "writes": [
+    "apps/web/src/components/billing/CheckoutAction.tsx"
+  ],
+  "test": "apps/web/src/components/billing/CheckoutAction.test.tsx",
+  "deliver": "验证手机网页支付入口和跨端回读。只对已选的手机网页渠道测试跨端返回、关闭后重入与账号切换。原生商店包继续使用各自分发规则。",
+  "good": "返回先显示待查，已验服务端投影才能变为已付",
+  "bad": "缺网页资格、错误应用或已换组织时不复用原动作",
+  "contract": "获准动作 + 原组织 + 返回状态 → 已核订单",
+  "input": {
+    "surface": "mobile-web",
+    "allowed": [
+      "approved-web-channel"
+    ],
+    "returned": true,
+    "evidence": "pending"
+  },
+  "expected": "回跳初始为待查，核实后才变已付，身份改变时原页面不再展示或执行旧动作",
+  "method": "对选定的网页动作分别模拟回跳、关窗重进和切换账号。旧结果迟到时重新核对当前组织和订单。只对已选的手机网页渠道测试跨端返回、关闭后重入与账号切换。原生商店包继续使用各自分发规则。",
+  "mutation": "在回跳前切换登录身份，检查无原订单信息且不会执行外部动作",
+  "limit": "限表内 Web 组件和行为测试。Electron 复用 Web，不在浏览器直接发放额度或改计费规则",
+  "existingTest": false,
+  "conditionalDeps": [
+    "D50",
+    "E50",
+    "D51",
+    "E52"
+  ],
+  "batch": 68,
+  "scope": "网页回读",
+  "legacyId": "S14-E",
+  "tests": [
+    "apps/web/src/components/billing/CheckoutAction.test.tsx"
+  ],
+  "reviewer": "B",
+  "priority": "P1",
+  "verify": "pnpm exec vitest run apps/web/src/components/billing/CheckoutAction.test.tsx"
+}

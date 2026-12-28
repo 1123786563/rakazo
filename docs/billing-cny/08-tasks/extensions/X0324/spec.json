@@ -1,0 +1,55 @@
+{
+  "number": 324,
+  "module": "recovery",
+  "id": "X0324",
+  "lane": "D",
+  "title": "在生产处理表注册退款与账单复查",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0306",
+    "C30",
+    "D31"
+  ],
+  "symbol": "startSeatWorker",
+  "path": "apps/api/src/billing/seat-count.ts",
+  "line": 132,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/billing-job-host.ts"
+  ],
+  "test": "apps/api/src/billing/billing-job-host.postgres.test.ts",
+  "deliver": "在生产处理表注册退款与账单复查。只接入两项已实现的处理函数，报警与旧单处理保留在只允许恢复的 API 实例。用真实宿主取回已登记的任务。",
+  "good": "重启后按原退款号落一次终态，账单重放保留同一版本",
+  "bad": "通用 Worker 无商户配置时不得领取，旧处理者不能提交新代结果",
+  "contract": "billingRecoveryHandlers → refund.lookup、bill.import",
+  "input": {
+    "refundNo": "rf1",
+    "merchant": "M",
+    "billDay": "2027-01-01",
+    "createEnabled": false
+  },
+  "expected": "rf1 仍可查证，M 的指定账日只留一份当前导入，旧商户权限不外借",
+  "method": "把退款查证和账日导入注册到同一获准 API 宿主，停新售后从真实请求建立恢复任务并观察处理。只接入两项已实现的处理函数，报警与旧单处理保留在只允许恢复的 API 实例。用真实宿主取回已登记的任务。",
+  "mutation": "分别删除退款和导入映射，核对对应终态或差异记录断言失败",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 40,
+  "scope": "人民币按量",
+  "legacyId": "S09-D",
+  "tests": [
+    "apps/api/src/billing/billing-job-host.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/billing-job-host.postgres.test.ts"
+}

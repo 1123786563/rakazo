@@ -1,0 +1,62 @@
+{
+  "number": 306,
+  "module": "recovery",
+  "id": "X0306",
+  "lane": "A",
+  "title": "把恢复宿主接到 API 启动与停机",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0283",
+    "X0304",
+    "C18",
+    "C19",
+    "D19"
+  ],
+  "symbol": "startSeatWorker",
+  "path": "apps/api/src/billing/seat-count.ts",
+  "line": 132,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/billing-job-host.ts",
+    "apps/api/src/app.ts",
+    "apps/api/src/billing/billing-service.ts"
+  ],
+  "test": "apps/api/src/billing/billing-job-host.postgres.test.ts",
+  "deliver": "把恢复宿主接到 API 启动与停机。调用已有宿主抽象，注册上轮接口和 C18 创建的处理函数，使用既有监听及停机回收方式。",
+  "good": "无 Stripe、停止新购时仍可接收原渠道查证，关闭后释放监听资源",
+  "bad": "缺任务接线时恢复检查应失败，不能依赖席位任务开关",
+  "contract": "API 启动 → 注册订单任务、监听并受控退出",
+  "input": {
+    "stripe": false,
+    "recover": [
+      "wx",
+      "ali"
+    ],
+    "newOrders": false,
+    "runtime": "api"
+  },
+  "expected": "API 在不依赖 Stripe 的条件下识别两家原单查证，停机后不再领取后续任务",
+  "method": "在原 API 启动与退出生命周期注册和停止消费，验证已关闭新单仍可接管原单，退出不丢在途凭据。调用已有宿主抽象，注册上轮接口和 C18 创建的处理函数，使用既有监听及停机回收方式。",
+  "mutation": "只在隔离调用中撤掉注册函数，检测原单始终未被接管，再恢复",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 25,
+  "scope": "人民币按量",
+  "legacyId": "S06-A",
+  "tests": [
+    "apps/api/src/billing/billing-job-host.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/billing-job-host.postgres.test.ts"
+}

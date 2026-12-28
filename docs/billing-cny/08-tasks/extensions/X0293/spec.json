@@ -1,0 +1,54 @@
+{
+  "number": 293,
+  "module": "database",
+  "id": "X0293",
+  "lane": "C",
+  "title": "让清单奖励遵守试运营资格",
+  "stage": "M1",
+  "mechanism": "W02",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "A05",
+    "X0286"
+  ],
+  "symbol": "grantOnboardingReward",
+  "path": "packages/db/src/billing/onboarding-reward.ts",
+  "line": 30,
+  "evidence": "payments",
+  "writes": [
+    "packages/db/src/billing/onboarding-reward.ts"
+  ],
+  "test": "packages/db/src/billing/onboarding-reward.postgres.test.ts",
+  "deliver": "让清单奖励遵守试运营资格。在既有发放事务中核实模式及活动来源，保留旧部署资格与历史领取记录。",
+  "good": "CNY 完成新手清单不自动生成分录，非资金完成状态可保留",
+  "bad": "直接调用发奖函数也不能产生无活动的模型额度",
+  "contract": "grantOnboardingReward → ineligible 或旧部署结果",
+  "input": {
+    "currency": "cny",
+    "checklist": "first-action",
+    "rewardCents": 100,
+    "campaign": false
+  },
+  "expected": "完成记录可见，不发 100 分旧奖励，也不解锁 ¥200 首充档",
+  "method": "由真实清单完成入口触发奖励函数，分别检查完成记录、奖励分录和首购判断。在既有发放事务中核实模式及活动来源，保留旧部署资格与历史领取记录。",
+  "mutation": "跳过界面直接执行两次发放，检查钱包、分录、批次均没有增长",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 12,
+  "scope": "人民币按量",
+  "legacyId": "S03-C",
+  "tests": [
+    "packages/db/src/billing/onboarding-reward.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/onboarding-reward.postgres.test.ts"
+}

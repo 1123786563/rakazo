@@ -1,0 +1,57 @@
+{
+  "number": 303,
+  "module": "backend",
+  "id": "X0303",
+  "lane": "C",
+  "title": "关闭国内旧充值、月充与调额写入口",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0283",
+    "C06",
+    "C11",
+    "X0296"
+  ],
+  "symbol": "changeMonthlyCreditAmount",
+  "path": "apps/api/src/billing/monthly-credits.ts",
+  "line": 17,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/monthly-credits.ts",
+    "apps/api/src/billing/billing.ts"
+  ],
+  "test": "apps/api/src/billing/billing.postgres.test.ts",
+  "deliver": "关闭国内旧充值、月充与调额写入口。在旧 RPC 对应服务入口识别来源，阻止国内新建 Stripe 或自动月充。保留旧商户原单查证。",
+  "good": "人民币部署只允许新商品意图，旧部署按原状态处理",
+  "bad": "旧客户端直接调用也不能建立新美元销售或自动扣款",
+  "contract": "旧 purchaseCredits / setMonthlyCredits → 明确不可售",
+  "input": {
+    "deployment": "cny",
+    "amountCents": 5000,
+    "monthly": true,
+    "legacyClient": true
+  },
+  "expected": "国内请求中的 5000 旧分值不产生订单、自动充值或其他渠道请求",
+  "method": "沿旧客户端的购买、月充和调额路径逐一送入原金额字段，核对渠道动作、交易和会员记录。在旧 RPC 对应服务入口识别来源，阻止国内新建 Stripe 或自动月充。保留旧商户原单查证。",
+  "mutation": "不经过界面调用旧月充写入，检查渠道下单次数和期末扣款预约均为零",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 21,
+  "scope": "人民币按量",
+  "legacyId": "S05-C",
+  "tests": [
+    "apps/api/src/billing/billing.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/billing.postgres.test.ts"
+}

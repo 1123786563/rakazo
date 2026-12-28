@@ -1,0 +1,54 @@
+{
+  "number": 304,
+  "module": "recovery",
+  "id": "X0304",
+  "lane": "D",
+  "title": "声明 API 内的支付恢复任务表与处理器签名",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "X0283",
+    "C11"
+  ],
+  "symbol": "startSeatWorker",
+  "path": "apps/api/src/billing/seat-count.ts",
+  "line": 132,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/billing-job-host.ts"
+  ],
+  "test": "apps/api/src/billing/billing-job-host.test.ts",
+  "deliver": "声明 API 内的支付恢复任务表与处理器签名。定义任务名、输入和受限处理器映射，只接通已有订单查证签名，支付执行和实际监听留给 X0306。",
+  "good": "关闭创建时原单查证仍可注册，通用执行进程无需持有收款凭据",
+  "bad": "未知任务名、错商户或缺已授权恢复配置不能发起新收款",
+  "contract": "billingRecoveryHandlers(capabilities) → 原单查证和恢复入口",
+  "input": {
+    "createEnabled": false,
+    "recoverEnabled": true,
+    "active": "payments",
+    "job": "order.lookup"
+  },
+  "expected": "停止新购时 order.lookup 仍有接收者，未授权的操作不能分派",
+  "method": "按能力装配订单查证映射，给未授权的任务名和原单查证分别执行一次分派。定义任务名、输入和受限处理器映射，只接通已有订单查证签名，支付执行和实际监听留给 X0306。",
+  "mutation": "把处理表移除原单查询项，对照测试必须报告无法恢复",
+  "limit": "改动以表内文件为限，保留既有对外契约及未配置时的降级行为。不连接真实渠道或改部署配置",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 21,
+  "scope": "人民币按量",
+  "legacyId": "S05-D",
+  "tests": [
+    "apps/api/src/billing/billing-job-host.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run apps/api/src/billing/billing-job-host.test.ts"
+}

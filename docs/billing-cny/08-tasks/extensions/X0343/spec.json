@@ -1,0 +1,65 @@
+{
+  "number": 343,
+  "module": "backend",
+  "id": "X0343",
+  "lane": "C",
+  "title": "在组织路由公开试用、手动续购与换档意图",
+  "stage": "M2",
+  "mechanism": "W11",
+  "journey": "J13",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0306",
+    "X0330",
+    "C38",
+    "C43",
+    "B44",
+    "C45",
+    "A46",
+    "C46"
+  ],
+  "symbol": "accountRoutes",
+  "path": "apps/api/src/routes/account.ts",
+  "line": 121,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/api/src/routes/account.ts",
+    "packages/contracts/src/billing/billing-rpc.ts",
+    "apps/api/src/billing/billing-service.ts"
+  ],
+  "test": "apps/api/src/billing/period-routes.postgres.test.ts",
+  "deliver": "在组织路由公开试用、手动续购与换档意图。将已实现的固定会员动作、任务内本金授权设置接入服务端，校验当前用户和范围并持久化同意版本。相同旧意图不能改条款。仅将本卡已有实现与对应的 RPC 声明一起挂载。",
+  "good": "合法操作只创建所需的一份试用、续购意图或期末预约",
+  "bad": "代扣功能未开时不得走签约路径，旧版本请求不能提前改档",
+  "contract": "固定期限动作 → 受限报价、已领试用或期末预约",
+  "input": {
+    "organization": "o1",
+    "action": "changeAtEnd",
+    "tier": "standard",
+    "expectedVersion": "v2",
+    "task": "task-1",
+    "fundingRevision": "7",
+    "allowPrincipal": false
+  },
+  "expected": "合同版本 v2 的预约只影响下一期，任务资金同意独立保存，不立即修改本期权益",
+  "method": "核对商品版本、角色和已付服务段，按原合同版本发起期末预约。另用独立任务的授权版本提交本金使用同意，二者不共用版本。将已实现的固定会员动作、任务内本金授权设置接入服务端，校验当前用户和范围并持久化同意版本。相同旧意图不能改条款。仅将本卡已有实现与对应的 RPC 声明一起挂载。",
+  "mutation": "在确认前切换为商店来源，断言国内预约被拒且原已付合同仍有效",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 59,
+  "scope": "固定会员",
+  "legacyId": "S13-C",
+  "tests": [
+    "apps/api/src/billing/period-routes.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/period-routes.postgres.test.ts"
+}

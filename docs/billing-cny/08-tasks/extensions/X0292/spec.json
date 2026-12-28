@@ -1,0 +1,56 @@
+{
+  "number": 292,
+  "module": "runtime",
+  "id": "X0292",
+  "lane": "B",
+  "title": "把受管目录装配到适配器公共入口",
+  "stage": "M1",
+  "mechanism": "W03",
+  "journey": "J04",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "B05",
+    "B06",
+    "B09"
+  ],
+  "symbol": "modelCreditOfferings",
+  "path": "packages/adapters/src/model-credits/offerings.ts",
+  "line": 53,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/model-credits/gateway.ts",
+    "packages/adapters/src/index.ts"
+  ],
+  "test": "packages/adapters/src/model-credits/gateway.test.ts",
+  "deliver": "把受管目录装配到适配器公共入口。通过已有连接描述符挑选实现并按需加载。只导出中立工厂，保留提供商私有实现及离线夹具在包内。",
+  "good": "调用方通过统一入口得到当前组织可见目录，不依赖进程 JSON",
+  "bad": "未配置时不强制加载或要求外部网关，受管模式失败不可退到旧凭据",
+  "contract": "受管连接描述符 → 中立目录读取器",
+  "input": {
+    "family": "model-gateway",
+    "enabled": true,
+    "scope": "tenant-a",
+    "configured": true
+  },
+  "expected": "仅 tenant-a 获准连接可读受管目录。未配置时不加载网关实现",
+  "method": "从公共描述符发现连接，载入已配置能力并移除当前组织权限。对照旧模型部署入口。通过已有连接描述符挑选实现并按需加载。只导出中立工厂，保留提供商私有实现及离线夹具在包内。",
+  "mutation": "只撤销已选连接，断言读取失败且不向旧目录发出请求",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 12,
+  "scope": "人民币按量",
+  "legacyId": "S03-B",
+  "tests": [
+    "packages/adapters/src/model-credits/gateway.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/model-credits/gateway.test.ts"
+}

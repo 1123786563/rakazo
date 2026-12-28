@@ -1,0 +1,55 @@
+{
+  "number": 336,
+  "module": "database",
+  "id": "X0336",
+  "lane": "A",
+  "title": "固化试用来源与服务期发放键",
+  "stage": "M2",
+  "mechanism": "W11",
+  "journey": "J13",
+  "costs": [
+    15,
+    35,
+    35,
+    20,
+    10
+  ],
+  "deps": [
+    "A41",
+    "A42"
+  ],
+  "symbol": "BillingAccount",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 817,
+  "evidence": "money-ledger",
+  "writes": [
+    "packages/db/prisma/schema.prisma",
+    "packages/db/prisma/migrations/<序号>_member_entitlement/migration.sql"
+  ],
+  "test": "packages/db/src/billing/cny-migration.postgres.test.ts",
+  "deliver": "固化试用来源与服务期发放键。复用所有者试用历史，补充明确的国内来源、合同月和商品条款引用。月度批次以合同、期初及权益类别唯一。",
+  "good": "更换组织不能重领，同合同新服务期可单独发放",
+  "bad": "不因删除或迁移组织丢失已领约束，付费记录不得依赖伪造客户号",
+  "contract": "ownerTrial + periodGrant → 唯一领取和唯一月度权益",
+  "input": {
+    "owner": "u1",
+    "contract": "ct1",
+    "start": "2027-01-31T10:00:00+08:00",
+    "kind": "included-model"
+  },
+  "expected": "同一所有者一次试用，同一 ct1 当月一次权益，下一合法服务月使用独立键",
+  "method": "将所有者首次试用键与合同、服务月、权益种类的发放键分开。并发申请试用和重复补发分别检查。复用所有者试用历史，补充明确的国内来源、合同月和商品条款引用。月度批次以合同、期初及权益类别唯一。",
+  "mutation": "用不同订单号提交同一合同期并更换领取组织，两个唯一性断言各自生效",
+  "limit": "只追加本卡增量。<序号> 按实际合并时的迁移顺序分配。禁止覆盖历史迁移、破坏上一版写者或重标旧钱",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 54,
+  "scope": "固定会员",
+  "legacyId": "S12-A",
+  "tests": [
+    "packages/db/src/billing/cny-migration.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-migration.postgres.test.ts"
+}

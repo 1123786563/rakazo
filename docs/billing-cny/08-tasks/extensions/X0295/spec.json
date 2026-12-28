@@ -1,0 +1,53 @@
+{
+  "number": 295,
+  "module": "backend",
+  "id": "X0295",
+  "lane": "E",
+  "title": "在清单读取处去掉未开放的领款动作",
+  "stage": "M1",
+  "mechanism": "W10",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "E02",
+    "X0286"
+  ],
+  "symbol": "getOnboardingChecklist",
+  "path": "apps/api/src/account/onboarding-checklist.ts",
+  "line": 28,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/account/onboarding-checklist.ts"
+  ],
+  "test": "apps/api/src/account/onboarding-checklist.postgres.test.ts",
+  "deliver": "在清单读取处去掉未开放的领款动作。复用清单进度。按已声明能力返回领取入口，不依靠旧的计费布尔值。",
+  "good": "国内用户能正常完成清单，页面没有自动赠额或重复领取动作",
+  "bad": "会员、充值和新注册均不能单独触发领取",
+  "contract": "onboardingChecklist → 完成进度与可领资格",
+  "input": {
+    "checklistComplete": true,
+    "mode": "cny",
+    "campaign": false
+  },
+  "expected": "可以显示已完成，领取奖励动作与旧奖励金额都不可见",
+  "method": "从清单投影取完成状态与下一步动作，切换到未配置活动的国内账号后核对渲染所需字段。复用清单进度。按已声明能力返回领取入口，不依靠旧的计费布尔值。",
+  "mutation": "只改变 credit 开关而不配置活动，检查清单不再增加可领奖励",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 12,
+  "scope": "人民币按量",
+  "legacyId": "S03-E",
+  "tests": [
+    "apps/api/src/account/onboarding-checklist.postgres.test.ts"
+  ],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/account/onboarding-checklist.postgres.test.ts"
+}

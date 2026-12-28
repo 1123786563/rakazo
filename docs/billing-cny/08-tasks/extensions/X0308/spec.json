@@ -1,0 +1,59 @@
+{
+  "number": 308,
+  "module": "backend",
+  "id": "X0308",
+  "lane": "C",
+  "title": "把换渠道与超时重试归入同一购买意图",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J07",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "C09",
+    "C15",
+    "C16",
+    "C18"
+  ],
+  "symbol": "withCheckoutLease",
+  "path": "apps/api/src/billing/checkout-lease.ts",
+  "line": 30,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/checkout-lease.ts",
+    "apps/api/src/billing/order-attempt.ts"
+  ],
+  "test": "apps/api/src/billing/billing-checkout.postgres.test.ts",
+  "deliver": "把换渠道与超时重试归入同一购买意图。在已锁订单判断显式切换、原渠道重试与已付款。核对旧尝试状态，复用原意图占位。",
+  "good": "同渠道重试同商户号，换渠道使用新尝试，日占位仍为 500 元",
+  "bad": "旧意图改金额、前一代回退或已完成订单再创建尝试均拒绝",
+  "contract": "resumeAttempt(intent,previousVersion,channel) → 复用或新尝试",
+  "input": {
+    "org": "o1",
+    "paidFen": "40000",
+    "intent": "i1",
+    "amountFen": "10000",
+    "from": "wx",
+    "to": "ali"
+  },
+  "expected": "切换后仍只占 100 元，当日合计 500 元，旧尝试继续可查",
+  "method": "先在已付 400 元的组织创建 100 元意图，再从微信切支付宝。逐次比较尝试数量与日占额。在已锁订单判断显式切换、原渠道重试与已付款。核对旧尝试状态，复用原意图占位。",
+  "mutation": "让微信查单计时与支付宝切换并发，确认一个订单、一个占位、两个不同尝试",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 25,
+  "scope": "人民币按量",
+  "legacyId": "S06-C",
+  "tests": [
+    "apps/api/src/billing/billing-checkout.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/billing-checkout.postgres.test.ts"
+}

@@ -1,0 +1,57 @@
+{
+  "number": 294,
+  "module": "backend",
+  "id": "X0294",
+  "lane": "D",
+  "title": "隔离旧推荐奖励与外部分佣",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "D02",
+    "X0283",
+    "X0286"
+  ],
+  "symbol": "createReferrals",
+  "path": "apps/api/src/billing/referrals.ts",
+  "line": 26,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/referrals.ts",
+    "apps/api/src/billing/partner-sales.ts"
+  ],
+  "test": "apps/api/src/billing/referrals.postgres.test.ts",
+  "deliver": "隔离旧推荐奖励与外部分佣。在来源入口排除试运营订单的历史赠送及分佣副作用，保留旧渠道已出账冲回。",
+  "good": "国内充值和会员不触发历史赠送或向外报销售",
+  "bad": "即使存在旧邀请关系也不能形成额外本金或续期",
+  "contract": "原推荐回调 → 仅允许批准的原渠道产品",
+  "input": {
+    "order": "o1",
+    "currency": "cny",
+    "sku": "topup50",
+    "partnerProgram": true
+  },
+  "expected": "同一 o1 付款在两条旧路径均不新增分佣、赠额或外部动作",
+  "method": "固定国内充值订单，同时送入推荐模块与合作方销售入口，比较两个渠道的记录数。在来源入口排除试运营订单的历史赠送及分佣副作用，保留旧渠道已出账冲回。",
+  "mutation": "复用旧邀请身份提交同一个国内已付事件，观察赠额与外部销售次数均为零",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 12,
+  "scope": "人民币按量",
+  "legacyId": "S03-D",
+  "tests": [
+    "apps/api/src/billing/partner-sales.postgres.test.ts",
+    "apps/api/src/billing/referrals.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/partner-sales.postgres.test.ts\npnpm test:integration --spec=apps/api/src/billing/referrals.postgres.test.ts"
+}

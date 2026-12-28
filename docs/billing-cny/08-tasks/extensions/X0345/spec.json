@@ -1,0 +1,56 @@
+{
+  "number": 345,
+  "module": "frontend",
+  "id": "X0345",
+  "lane": "E",
+  "title": "明确选择用完权益后是否继续扣本金",
+  "stage": "M2",
+  "mechanism": "W10",
+  "journey": "J13",
+  "costs": [
+    15,
+    40,
+    30,
+    20,
+    10
+  ],
+  "deps": [
+    "E43",
+    "B44",
+    "E45",
+    "A46"
+  ],
+  "symbol": "ModelCreditsSettings",
+  "path": "apps/web/src/components/billing/ModelCredits.tsx",
+  "line": 119,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/web/src/components/billing/ModelCredits.tsx"
+  ],
+  "test": "apps/web/src/components/billing/ModelCredits.test.tsx",
+  "deliver": "明确选择用完权益后是否继续扣本金。在现有资金选择中只在需要使用本金时显示确认项。按原任务范围与限额提交，服务端回读前不切换出资方。沿用已确认的资金设置接口。",
+  "good": "不同意就停在原任务，确认后仅本次授权范围可用本金",
+  "bad": "不能把有余额、关掉弹窗、旧版本或其他成员同意当作本次授权",
+  "contract": "fundingConsent(scope,version,allowPrincipal) → 服务端确认的选择",
+  "input": {
+    "scope": "task-1",
+    "allowPrincipal": false,
+    "remaining": "0",
+    "principal": "50000000"
+  },
+  "expected": "未同意时继续暂停，只有服务端返回当前任务已获准才可使用本金",
+  "method": "设定权益已耗尽、旧本金仍有 50 元。先取消确认，再提交一次有范围的同意，并在确认前撤销授权。在现有资金选择中只在需要使用本金时显示确认项。按原任务范围与限额提交，服务端回读前不切换出资方。沿用已确认的资金设置接口。",
+  "mutation": "把提交版本设为过期，确认不更新界面为已授权，余额和任务状态不动",
+  "limit": "限表内 Web 组件和行为测试。Electron 复用 Web，不在浏览器直接发放额度或改计费规则",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 59,
+  "scope": "固定会员",
+  "legacyId": "S13-E",
+  "tests": [
+    "apps/web/src/components/billing/ModelCredits.test.tsx"
+  ],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run apps/web/src/components/billing/ModelCredits.test.tsx"
+}

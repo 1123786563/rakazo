@@ -1,0 +1,60 @@
+{
+  "number": 309,
+  "module": "backend",
+  "id": "X0309",
+  "lane": "D",
+  "title": "核对微信主动响应与原请求归属",
+  "stage": "M1",
+  "mechanism": "W06",
+  "journey": "J08",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "D06",
+    "D12",
+    "D14",
+    "D16",
+    "D19"
+  ],
+  "symbol": "BillingCreditCheckoutRequest",
+  "path": "packages/adapter-kit/src/billing.ts",
+  "line": 64,
+  "evidence": "payments",
+  "writes": [
+    "packages/adapters/src/providers/billing/wechat-pay/response.ts",
+    "packages/adapters/src/providers/billing/wechat-pay/query.ts",
+    "packages/adapters/src/providers/billing/wechat-pay/checkout.ts"
+  ],
+  "test": "packages/adapters/src/providers/billing/wechat-pay/response.test.ts",
+  "deliver": "核对微信主动响应与原请求归属。调用获准 SDK 的应答核验入口，将验签和原商户、原单与总额核对串联。复用统一查单路径。",
+  "good": "可信响应能落到原单，查关单与后续退款复用该结果边界",
+  "bad": "无法验证来源、错金额或超时不可写成功，保留补查",
+  "contract": "verifyWechatResponse(context,response) → 已核验事实或未决",
+  "input": {
+    "merchant": "M",
+    "order": "O",
+    "amountFen": "10000",
+    "verified": true,
+    "request": "g1"
+  },
+  "expected": "原请求 g1 可追到 M 与 O。只有已核实原订单的金额及实付终态才可交给履约",
+  "method": "按接口核验响应签名和请求归属，创建响应缺核心事实时只接受动作，查证时再核支付状态。调用获准 SDK 的应答核验入口，将验签和原商户、原单与总额核对串联。复用统一查单路径。",
+  "mutation": "用另一个测试商户的合格样本替换原响应，期望同一订单保持未决",
+  "limit": "只在所列提供方适配器内验证当前场景，保持离线。不修改真实渠道配置、密钥、钱包或订阅",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 25,
+  "scope": "人民币按量",
+  "legacyId": "S06-D",
+  "tests": [
+    "packages/adapters/src/providers/billing/wechat-pay/response.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/wechat-pay/response.test.ts"
+}

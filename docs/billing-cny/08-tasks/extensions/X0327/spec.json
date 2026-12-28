@@ -1,0 +1,56 @@
+{
+  "number": 327,
+  "module": "recovery",
+  "id": "X0327",
+  "lane": "B",
+  "title": "从后台注册表接入模型待核时钟",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J06",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "A32",
+    "A34",
+    "B34"
+  ],
+  "symbol": "createBackgroundJobHandlers",
+  "path": "packages/adapters/src/runs/wakeups/background-job-handlers.ts",
+  "line": 121,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/runs/wakeups/background-job-handlers.ts",
+    "packages/db/src/billing/model-credit-deadlines.ts"
+  ],
+  "test": "packages/adapters/src/runs/wakeups/credit-deadlines.postgres.test.ts",
+  "deliver": "从后台注册表接入模型待核时钟。复用现有登记点并补足注册映射，核对实际业务入口创建的待核键。使用已注册宿主验证慢扫描停用时仍能接管。",
+  "good": "服务重启或重试用尽仍在两个时点触发一次，已有证据走原价结算",
+  "bad": "假时钟不能重置首次待核时间，释放后旧结果不可重新扣款",
+  "contract": "createBackgroundJobHandlers → reviewDue / releaseDue",
+  "input": {
+    "pendingAt": "2027-01-01T00:00:00Z",
+    "reviewAt": "+15m",
+    "releaseAt": "+24h",
+    "attemptsExhausted": true
+  },
+  "expected": "15 分钟后留一项人工核查，24 小时仍无证据只释放一次，起点保持不变",
+  "method": "从实际调度表分派复核与释放两类任务，停止请求重试和慢扫描。用相同起点分别推进至两期限。复用现有登记点并补足注册映射，核对实际业务入口创建的待核键。使用已注册宿主验证慢扫描停用时仍能接管。",
+  "mutation": "移除注册项后从原预占走到期限，检查由生产入口创建的任务未落实而失败",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 44,
+  "scope": "人民币按量",
+  "legacyId": "S10-B",
+  "tests": [
+    "packages/adapters/src/runs/wakeups/credit-deadlines.postgres.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/adapters/src/runs/wakeups/credit-deadlines.postgres.test.ts"
+}

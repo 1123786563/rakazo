@@ -1,0 +1,52 @@
+{
+  "number": 288,
+  "module": "backend",
+  "id": "X0288",
+  "lane": "C",
+  "title": "阻断未分类的旧兑换写入",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "C05"
+  ],
+  "symbol": "applyAccessGrants",
+  "path": "apps/api/src/auth/access-grants.ts",
+  "line": 94,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/auth/access-grants.ts"
+  ],
+  "test": "apps/api/src/auth/access-grants.postgres.test.ts",
+  "deliver": "阻断未分类的旧兑换写入。在既有授权应用处先根据部署和来源分流，再判断活动范围。非资金授权按原流程处理。",
+  "good": "旧 USD 组织仍可接原授权，CNY 组织没有误发本金或 BYOK 天数",
+  "bad": "邮件验证完成或组织切换不能让旧美元授权生效为人民币",
+  "contract": "applyAccessGrants(context) → 已分类授权或跳过",
+  "input": {
+    "wallet": "cny",
+    "legacyCreditCents": 200,
+    "approvedCampaign": false
+  },
+  "expected": "国内账户增加 0 微元，旧码没有被误消耗，未批准的赠额不产生批次",
+  "method": "在仍能领取旧码的样本上只切换钱包币种，分别检查资格写入、余额和原兑换记录。在既有授权应用处先根据部署和来源分流，再判断活动范围。非资金授权按原流程处理。",
+  "mutation": "重复执行同一已验证身份的旧兑换记录，断言人民币余额、批次与领取标记均不动",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 7,
+  "scope": "人民币按量",
+  "legacyId": "S02-C",
+  "tests": [
+    "apps/api/src/auth/access-grants.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/auth/access-grants.postgres.test.ts"
+}

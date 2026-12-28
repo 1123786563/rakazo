@@ -1,0 +1,55 @@
+{
+  "number": 340,
+  "module": "frontend",
+  "id": "X0340",
+  "lane": "E",
+  "title": "移动端提交经授权的成员月预算",
+  "stage": "M2",
+  "mechanism": "W10",
+  "journey": "J03",
+  "costs": [
+    15,
+    40,
+    30,
+    20,
+    10
+  ],
+  "deps": [
+    "E07",
+    "E18",
+    "E36"
+  ],
+  "symbol": "OrganizationMembersScreen",
+  "path": "apps/mobile/app/(settings)/organization/members.tsx",
+  "line": 40,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/mobile/app/(settings)/organization/members.tsx"
+  ],
+  "test": "apps/mobile/lib/spaces/organization-members.test.tsx",
+  "deliver": "移动端提交经授权的成员月预算。沿用原生编辑和共享金额解析，分开零、明确授权与未授权，保存时提交当前版本。",
+  "good": "所有者设置 12.34 元后重读为 12340000 微元，其他端恢复一致",
+  "bad": "普通成员无权修改，旧版本冲突不能清空限制",
+  "contract": "原生成员编辑 → 带版本的预算更新",
+  "input": {
+    "role": "owner",
+    "currency": "CNY",
+    "value": "12.34",
+    "expectedVersion": "7"
+  },
+  "expected": "12.34 元提交为 1234 分，持久额度 12340000 微元，版本 7 不能重复覆盖",
+  "method": "从原生编辑入口修改本组织预算，携带预期版本提交，切换角色或版本后重读。核对单位与错误态。沿用原生编辑和共享金额解析，分开零、明确授权与未授权，保存时提交当前版本。",
+  "mutation": "打开编辑器后撤销所有者权限，确认被拒且最新预算不变",
+  "limit": "只调整表内原生交互与测试。共享金额、资格和验证归公共实现，禁止用外部收款入口绕开分发限制",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 54,
+  "scope": "固定会员",
+  "legacyId": "S12-E",
+  "tests": [
+    "apps/mobile/lib/spaces/organization-members.test.tsx"
+  ],
+  "reviewer": "B",
+  "priority": "P1",
+  "verify": "pnpm exec vitest run apps/mobile/lib/spaces/organization-members.test.tsx"
+}

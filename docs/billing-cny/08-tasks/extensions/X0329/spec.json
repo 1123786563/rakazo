@@ -1,0 +1,57 @@
+{
+  "number": 329,
+  "module": "recovery",
+  "id": "X0329",
+  "lane": "D",
+  "title": "补上已验签持久化后的中断恢复",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "C17",
+    "C30",
+    "X0324"
+  ],
+  "symbol": "mountBillingRoutes",
+  "path": "apps/api/src/billing/billing-webhook.ts",
+  "line": 15,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/notice-recovery.ts",
+    "apps/api/src/billing/billing-job-host.ts",
+    "apps/api/src/billing/billing-webhook.ts"
+  ],
+  "test": "apps/api/src/billing/notice-recovery.postgres.test.ts",
+  "deliver": "补上已验签持久化后的中断恢复。对需异步查证的已核通知，在同一事务保存最小收件记录与恢复键。提交后直接查证，中断从原键继续。",
+  "good": "只保存收件未履约时进程退出，重启能补查且仅入一次本金",
+  "bad": "未验签或未持久时不返回受理成功，重复通知不得被去重后永久搁置",
+  "contract": "acceptVerifiedNotice → receipt + durable recovery",
+  "input": {
+    "notifyId": "N1",
+    "payment": "p1",
+    "confirmed": true,
+    "crashAfter": "inbox-commit"
+  },
+  "expected": "N1 留存一条，p1 被唯一履约。删除恢复注册的负例不能产生该履约",
+  "method": "先只提交已验证通知及其恢复凭据，模拟确认后进程退出。由已注册入口恢复，检查与随后主动查单合并。对需异步查证的已核通知，在同一事务保存最小收件记录与恢复键。提交后直接查证，中断从原键继续。",
+  "mutation": "在入站记录提交后切断处理进程，恢复任务若没有登记应在查证次数上失败",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 44,
+  "scope": "人民币按量",
+  "legacyId": "S10-D",
+  "tests": [
+    "apps/api/src/billing/notice-recovery.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/notice-recovery.postgres.test.ts"
+}

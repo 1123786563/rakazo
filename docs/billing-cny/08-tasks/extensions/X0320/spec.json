@@ -1,0 +1,56 @@
+{
+  "number": 320,
+  "module": "backend",
+  "id": "X0320",
+  "lane": "E",
+  "title": "按业务终态确认支付宝退款",
+  "stage": "M1",
+  "mechanism": "W07",
+  "journey": "J09",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "X0310",
+    "D22",
+    "D24"
+  ],
+  "symbol": "BillingInvoiceRefund",
+  "path": "packages/adapter-kit/src/billing.ts",
+  "line": 48,
+  "evidence": "payments",
+  "writes": [
+    "packages/adapters/src/providers/billing/alipay/refund.ts"
+  ],
+  "test": "packages/adapters/src/providers/billing/alipay/refund.test.ts",
+  "deliver": "按业务终态确认支付宝退款。校验查询归属与请求金额，读取合同版本定义的退款成功状态。查询成功但无终态保留待查。",
+  "good": "同一请求明确 REFUND_SUCCESS 且金额相符才确认，重投原号可复读",
+  "bad": "只有 10000、缺少业务状态或误用另一笔部分退款号不可冲本金",
+  "contract": "refundQuery(tradeNo,outRequestNo) → 终态、待查或差异",
+  "input": {
+    "trade": "t1",
+    "request": "r2",
+    "code": "10000",
+    "refundStatus": null,
+    "fen": "1234"
+  },
+  "expected": "10000 且无退款状态不能冲账，确认 r2 成功且 1234 分相符才核销",
+  "method": "让同一申请分别得到通信成功、状态缺失与业务成功结果，逐项核对原交易、申请和金额。校验查询归属与请求金额，读取合同版本定义的退款成功状态。查询成功但无终态保留待查。",
+  "mutation": "先删除退款状态再补回，检查第一次冻结不动，第二次只确认一次",
+  "limit": "只在所列提供方适配器内验证当前场景，保持离线。不修改真实渠道配置、密钥、钱包或订阅",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 35,
+  "scope": "人民币按量",
+  "legacyId": "S08-E",
+  "tests": [
+    "packages/adapters/src/providers/billing/alipay/refund.test.ts"
+  ],
+  "reviewer": "B",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/alipay/refund.test.ts"
+}

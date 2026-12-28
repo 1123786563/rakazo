@@ -1,0 +1,56 @@
+{
+  "number": 334,
+  "module": "integration",
+  "id": "X0334",
+  "lane": "D",
+  "title": "验证停止销售后仍能查单、退款和告警",
+  "stage": "M1",
+  "mechanism": "W09",
+  "journey": "J11",
+  "costs": [
+    15,
+    25,
+    40,
+    25,
+    10
+  ],
+  "deps": [
+    "X0324",
+    "D34",
+    "X0329",
+    "C35",
+    "D37"
+  ],
+  "symbol": "createApp",
+  "path": "apps/api/src/app.ts",
+  "line": 193,
+  "evidence": "payments",
+  "writes": [],
+  "test": "apps/api/src/billing/cny-shutdown.postgres.test.ts",
+  "deliver": "验证停止销售后仍能查单、退款和告警。通过隔离服务启动配置切换销售能力，对一笔旧单送入付款事实并查退款。校验不一致形成受限告警。",
+  "good": "旧单可完成，拒绝新售，已有本金仍按量收费。差一分有可定位的异常记录",
+  "bad": "停开时不得丢注册处理器，不得把计费禁用解释为免费",
+  "contract": "停开新购 → 存量清算与异常通知",
+  "input": {
+    "oldOrder": "O",
+    "orderState": "awaiting",
+    "newSales": false,
+    "modelBilling": true,
+    "discrepancyFen": "1"
+  },
+  "expected": "新购为零，旧单仍查证，原消费继续按已授权计量，一分差异可跟踪",
+  "method": "停新售前建立原单并登记备份，停新售后触发原通知、退款和一分差异。分别验证消费授权与恢复入口。通过隔离服务启动配置切换销售能力，对一笔旧单送入付款事实并查退款。校验不一致形成受限告警。",
+  "mutation": "移除恢复注册后对照原单未完成的断言，再恢复检查告警去重",
+  "limit": "只扩展表内行为测试。不得修改业务实现、已有迁移或共享环境来让断言通过",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 49,
+  "scope": "人民币按量",
+  "legacyId": "S11-D",
+  "tests": [
+    "apps/api/src/billing/cny-shutdown.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/cny-shutdown.postgres.test.ts"
+}

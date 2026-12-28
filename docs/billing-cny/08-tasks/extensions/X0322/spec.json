@@ -1,0 +1,55 @@
+{
+  "number": 322,
+  "module": "runtime",
+  "id": "X0322",
+  "lane": "B",
+  "title": "限制网关日志回读的数据范围",
+  "stage": "M1",
+  "mechanism": "W04",
+  "journey": "J06",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "X0297",
+    "B31"
+  ],
+  "symbol": "createModelCreditReconciler",
+  "path": "packages/adapters/src/models/credits/model-credit-reconciler.ts",
+  "line": 187,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/providers/model-gateway/bifrost/logs.ts"
+  ],
+  "test": "packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts",
+  "deliver": "限制网关日志回读的数据范围。仅从授权只读接口按原请求号取允许字段，限制分页总量、重复页和关联深度。丢弃正文与认证数据。",
+  "good": "能恢复唯一同域成功子调用，正常回读不需要在执行器持有管理令牌",
+  "bad": "超出界限、重复游标、跨组织来源或正文不得进入客户回执",
+  "contract": "readExecution(ref,scope) → 有限计量证据",
+  "input": {
+    "gateway": "gw1",
+    "generation": 3,
+    "root": "req1",
+    "page": 1,
+    "next": "p2"
+  },
+  "expected": "首项未齐时保留 p2，禁止把其他组织的同名子项当作本次计量",
+  "method": "构造一页未齐和下一页跨组织的响应，按原绑定过滤并限制字段，记录完整性与下一页状态。仅从授权只读接口按原请求号取允许字段，限制分页总量、重复页和关联深度。丢弃正文与认证数据。",
+  "mutation": "构造第二页返回同一游标，检查终止补查并记录原因，不截断成唯一成功",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 40,
+  "scope": "人民币按量",
+  "legacyId": "S09-B",
+  "tests": [
+    "packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts"
+}

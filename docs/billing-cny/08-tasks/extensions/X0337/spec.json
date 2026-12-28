@@ -1,0 +1,55 @@
+{
+  "number": 337,
+  "module": "backend",
+  "id": "X0337",
+  "lane": "B",
+  "title": "对齐启动、同意和执行时的出资资格",
+  "stage": "M2",
+  "mechanism": "W11",
+  "journey": "J13",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "C36",
+    "B42"
+  ],
+  "symbol": "deploymentModelAccess",
+  "path": "apps/api/src/routes/shared.ts",
+  "line": 151,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/api/src/routes/shared.ts",
+    "apps/api/src/account/ai-consent.ts"
+  ],
+  "test": "apps/api/src/routes/cny-access.test.ts",
+  "deliver": "对齐启动、同意和执行时的出资资格。用同一服务投影更新轻量访问判断，个人授权、会员权益、模型本金分开判断。",
+  "good": "试用结束仍可授权平台模型，只有本金不宣称 BYOK 可用",
+  "bad": "成员刚被撤权时，旧客户端同意记录不能继续放行",
+  "contract": "bootstrap / consent → 当前可用资金来源",
+  "input": {
+    "byok": "expired",
+    "paidBalance": "10000000",
+    "memberAllowed": true,
+    "modelReady": true
+  },
+  "expected": "允许已授权的 10 元本金用于平台调用，BYOK 到期维持受限，不自动换来源",
+  "method": "依次比对启动投影、同意页面与执行前判断。样本保留本金但没有有效个人连接会员资格。用同一服务投影更新轻量访问判断，个人授权、会员权益、模型本金分开判断。",
+  "mutation": "保持旧界面快照只撤销成员资格，再次读取和派发都要拒绝",
+  "limit": "改动以表内文件为限，保留既有对外契约及未配置时的降级行为。不连接真实渠道或改部署配置",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 54,
+  "scope": "固定会员",
+  "legacyId": "S12-B",
+  "tests": [
+    "apps/api/src/routes/cny-access.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run apps/api/src/routes/cny-access.test.ts"
+}

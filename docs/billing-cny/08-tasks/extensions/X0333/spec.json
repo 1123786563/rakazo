@@ -1,0 +1,58 @@
+{
+  "number": 333,
+  "module": "backend",
+  "id": "X0333",
+  "lane": "C",
+  "title": "从管理入口发布或停用人民币商品",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J07",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "D34",
+    "E34",
+    "X0328",
+    "C36"
+  ],
+  "symbol": "billingRefundCommand",
+  "path": "apps/api/src/cli/admin/billing-commands.ts",
+  "line": 26,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/cli/admin/billing-commands.ts",
+    "apps/api/src/cli/admin/commands.ts"
+  ],
+  "test": "apps/api/src/cli/admin/cny-products.postgres.test.ts",
+  "deliver": "从管理入口发布或停用人民币商品。将已完成的商品版本写入接上授权命令，保留动作原因和操作者。停用只阻止新购买，不更改旧条款。",
+  "good": "授权人员发布后普通查询可见，停用后原订单仍可恢复",
+  "bad": "普通组织管理员不能发布，不能借此命令配置模型价格",
+  "contract": "受限商品命令 → 不可变版本和可售状态",
+  "input": {
+    "sku": "topup50",
+    "rev": 3,
+    "role": "operator",
+    "effective": "2027-01-01T00:00:00Z",
+    "action": "publish"
+  },
+  "expected": "可追溯版本、操作者与生效时刻，停售不修改旧交易快照",
+  "method": "用获准的管理入口提交第 3 版商品，再停售并对照原订单。重复发布同版本不同条款需返回冲突。将已完成的商品版本写入接上授权命令，保留动作原因和操作者。停用只阻止新购买，不更改旧条款。",
+  "mutation": "以普通组织角色重复同一发布意图，断言商品版本数和状态不变",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 49,
+  "scope": "人民币按量",
+  "legacyId": "S11-C",
+  "tests": [
+    "apps/api/src/cli/admin/cny-products.postgres.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/cli/admin/cny-products.postgres.test.ts"
+}

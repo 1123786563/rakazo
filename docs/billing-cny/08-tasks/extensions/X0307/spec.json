@@ -1,0 +1,55 @@
+{
+  "number": 307,
+  "module": "runtime",
+  "id": "X0307",
+  "lane": "B",
+  "title": "从真实传输层关联网关请求",
+  "stage": "M1",
+  "mechanism": "W04",
+  "journey": "J05",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "X0282",
+    "B17",
+    "B18"
+  ],
+  "symbol": "usageReportingFetch",
+  "path": "packages/adapters/src/runtime/pi/usage/pi-usage.ts",
+  "line": 285,
+  "evidence": "gateway",
+  "writes": [
+    "packages/adapters/src/runtime/pi/usage/pi-usage.ts"
+  ],
+  "test": "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts",
+  "deliver": "从真实传输层关联网关请求。仅对已批准协议把服务端关联键传入实际传输封装，分别读取响应头与响应体标识。观察真实离线请求。",
+  "good": "同一业务调用产生一个受管派发关联，BYOK 传输保持原样",
+  "bad": "客户端传入的路由元数据不能替换关联标识，缺回显时仍可按原号查证",
+  "contract": "受管 fetch → 服务端请求号、网关回显、上游生成号",
+  "input": {
+    "callId": "c1",
+    "gatewayRequestId": "g1",
+    "responseId": "mock-r1",
+    "providerRequestId": "p1"
+  },
+  "expected": "c1、g1、mock-r1 与 p1 能对应同一次调用，四类标识没有互相覆盖",
+  "method": "沿一个真实受管传输记录发送前、收到响应头和读完响应三处身份，确保每层含义独立。仅对已批准协议把服务端关联键传入实际传输封装，分别读取响应头与响应体标识。观察真实离线请求。",
+  "mutation": "让网关响应体标识与请求号不同，核原根记录不被覆盖",
+  "limit": "不改变真实 Bifrost 配置、平台售价或组织凭据。不得以未授权的全局目录、上游估价替代受管结果",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 25,
+  "scope": "人民币按量",
+  "legacyId": "S06-B",
+  "tests": [
+    "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"
+  ],
+  "reviewer": "D",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"
+}

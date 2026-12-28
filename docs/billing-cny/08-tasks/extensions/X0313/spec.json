@@ -1,0 +1,60 @@
+{
+  "number": 313,
+  "module": "backend",
+  "id": "X0313",
+  "lane": "C",
+  "title": "限制电脑网站结账页的动作来源",
+  "stage": "M1",
+  "mechanism": "W07",
+  "journey": "J09",
+  "costs": [
+    15,
+    40,
+    30,
+    15,
+    10
+  ],
+  "deps": [
+    "D13",
+    "C17",
+    "X0306",
+    "X0310",
+    "C20"
+  ],
+  "symbol": "BillingCreditCheckoutRequest",
+  "path": "packages/adapter-kit/src/billing.ts",
+  "line": 64,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/checkout-page.ts",
+    "apps/api/src/billing/billing-webhook.ts",
+    "apps/api/src/app.ts"
+  ],
+  "test": "apps/api/src/billing/checkout-page.test.ts",
+  "deliver": "限制电脑网站结账页的动作来源。把经过授权的短期尝试引用交给服务端，读取签约网关的已批准提交动作。客户端只打开受控地址，页面不携带凭据。",
+  "good": "同组织有效尝试可进入原结账，返回只触发重读",
+  "bad": "跨账号、已关闭订单和过期动作均不得签发新表单。不执行客户端给出的地址",
+  "contract": "redeemCheckout(actor,attemptRef) → 同源受控跳转或过期",
+  "input": {
+    "order": "O",
+    "version": 2,
+    "actor": "u1",
+    "expiresAt": "2027-01-01T00:15:00Z",
+    "now": "2027-01-01T00:10:00Z"
+  },
+  "expected": "00:10 的 u1 可取第 2 版动作，00:15 起拒绝，不把地址当成付款确认",
+  "method": "把取动作、身份复核、尝试失效和受控跳转分开观察。令同一链接在到期点前后各访问一次。把经过授权的短期尝试引用交给服务端，读取签约网关的已批准提交动作。客户端只打开受控地址，页面不携带凭据。",
+  "mutation": "让浏览器切到另一组织再打开旧引用，确认没有订单信息或支付动作返回",
+  "limit": "只在所列提供方适配器内验证当前场景，保持离线。不修改真实渠道配置、密钥、钱包或订阅",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 30,
+  "scope": "人民币按量",
+  "legacyId": "S07-C",
+  "tests": [
+    "apps/api/src/billing/checkout-page.test.ts"
+  ],
+  "reviewer": "E",
+  "priority": "P0",
+  "verify": "pnpm exec vitest run apps/api/src/billing/checkout-page.test.ts"
+}

@@ -1,0 +1,53 @@
+{
+  "number": 299,
+  "module": "backend",
+  "id": "X0299",
+  "lane": "D",
+  "title": "隔离旧 BYOK 激活赠额",
+  "stage": "M1",
+  "mechanism": "W05",
+  "journey": "J11",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "X0293",
+    "X0294"
+  ],
+  "symbol": "activateByokPlan",
+  "path": "apps/api/src/billing/activate-byok-plan.ts",
+  "line": 7,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/activate-byok-plan.ts"
+  ],
+  "test": "apps/api/src/billing/byok-plan.postgres.test.ts",
+  "deliver": "隔离旧 BYOK 激活赠额。保留旧激活逻辑，仅给原渠道有效合同。国内试用和月卡均走独立权益入口。",
+  "good": "国内同一意图不再产生旧款一次性 grant，旧渠道历史行为留存",
+  "bad": "邀请 14 天和老的美元礼包不能随新试用恢复",
+  "contract": "activateByokPlan → 国内资格只读或历史激活",
+  "input": {
+    "source": "domestic",
+    "trialDays": 7,
+    "legacyGrant": true
+  },
+  "expected": "国内试用最多 7 天，原激活流程未再发放赠额或拉长资格",
+  "method": "用相同所有者尝试国内新购与旧激活，核对领取记录和原订阅来源，不触发未授权分佣。保留旧激活逻辑，仅给原渠道有效合同。国内试用和月卡均走独立权益入口。",
+  "mutation": "构造相同所有者具备旧邀请资格的试用，确认没有额外额度或试用天数",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 16,
+  "scope": "人民币按量",
+  "legacyId": "S04-D",
+  "tests": [
+    "apps/api/src/billing/byok-plan.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/byok-plan.postgres.test.ts"
+}

@@ -1,0 +1,55 @@
+{
+  "number": 286,
+  "module": "database",
+  "id": "X0286",
+  "lane": "A",
+  "title": "固化计费模式与生效代次",
+  "stage": "M1",
+  "mechanism": "W02",
+  "journey": "J01",
+  "costs": [
+    15,
+    35,
+    35,
+    20,
+    10
+  ],
+  "deps": [
+    "X0281",
+    "A05"
+  ],
+  "symbol": "DeploymentSettings",
+  "path": "packages/db/prisma/schema.prisma",
+  "line": 1217,
+  "evidence": "money-ledger",
+  "writes": [
+    "packages/db/prisma/schema.prisma",
+    "packages/db/prisma/migrations/<序号>_billing_epoch/migration.sql"
+  ],
+  "test": "packages/db/src/billing/cny-migration.postgres.test.ts",
+  "deliver": "固化计费模式与生效代次。新增与旧布尔字段并存的显式部署模式和代次。保留旧部署默认行为，人民币需主动选择。",
+  "good": "新读者看到 CNY 模式及代次 3。旧读者写回原标志不改显式模式",
+  "bad": "过期启动实例不能降低已生效代次，不允许缺配置自动启用 CNY",
+  "contract": "DeploymentSettings → walletCurrency、billingMode、generation",
+  "input": {
+    "oldFlag": true,
+    "mode": "cny",
+    "generation": "3",
+    "candidate": "2"
+  },
+  "expected": "第 3 代 CNY 模式保留，落后的第 2 代没有切换资格",
+  "method": "分别写入测试代次 3 与旧候选 2，模拟旧进程只更新旧开关。复核持久化模式与允许动作。新增与旧布尔字段并存的显式部署模式和代次。保留旧部署默认行为，人民币需主动选择。",
+  "mutation": "将旧布尔字段写回 false，核对新读者仍按代次 3 执行限额",
+  "limit": "只追加本卡增量。<序号> 按实际合并时的迁移顺序分配。禁止覆盖历史迁移、破坏上一版写者或重标旧钱",
+  "existingTest": false,
+  "conditionalDeps": [],
+  "batch": 7,
+  "scope": "人民币按量",
+  "legacyId": "S02-A",
+  "tests": [
+    "packages/db/src/billing/cny-migration.postgres.test.ts"
+  ],
+  "reviewer": "C",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-migration.postgres.test.ts"
+}

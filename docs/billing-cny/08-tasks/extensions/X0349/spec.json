@@ -1,0 +1,63 @@
+{
+  "number": 349,
+  "module": "backend",
+  "id": "X0349",
+  "lane": "D",
+  "title": "在已授权宿主装配提醒、扣款与解约恢复",
+  "stage": "M3",
+  "mechanism": "W12",
+  "journey": "J16",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "D29",
+    "X0341",
+    "D52",
+    "D53",
+    "D54"
+  ],
+  "symbol": "startSeatWorker",
+  "path": "apps/api/src/billing/seat-count.ts",
+  "line": 132,
+  "evidence": "payments",
+  "writes": [
+    "apps/api/src/billing/billing-job-host.ts",
+    "packages/adapters/src/providers/billing/configured.ts"
+  ],
+  "test": "apps/api/src/billing/renewal-host.postgres.test.ts",
+  "deliver": "在已授权宿主装配提醒、扣款与解约恢复。按已开通渠道装配到期处理器，停开新扣款也保留在途查询和解约，使用已有原单处理函数。",
+  "good": "已登记任务可从真实宿主取回，停扣后只查旧单和解约",
+  "bad": "被撤销授权或没有提醒证明的下一期不得创建新扣款",
+  "contract": "renewalHandlers(selectedCapabilities) → 到期任务映射",
+  "input": {
+    "channels": [
+      "approved"
+    ],
+    "renewals": false,
+    "outstanding": "old-payment",
+    "cancelPending": true
+  },
+  "expected": "新代扣申请为零，old-payment 可补查，原解约仍可核实",
+  "method": "按所选渠道建立提醒、扣款、停扣与未决查证映射。关闭新申请后模拟宿主重启，检查已发交易和解约。按已开通渠道装配到期处理器，停开新扣款也保留在途查询和解约，使用已有原单处理函数。",
+  "mutation": "清空授权后重新投递旧周期任务，确认外发扣款次数为零而旧单可查",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": false,
+  "conditionalDeps": [
+    "B54",
+    "C54"
+  ],
+  "batch": 68,
+  "scope": "代扣共用",
+  "legacyId": "S14-D",
+  "tests": [
+    "apps/api/src/billing/renewal-host.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/renewal-host.postgres.test.ts"
+}

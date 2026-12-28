@@ -1,0 +1,54 @@
+{
+  "number": 339,
+  "module": "sync",
+  "id": "X0339",
+  "lane": "D",
+  "title": "让电脑保留策略识别已付人民币服务期",
+  "stage": "M2",
+  "mechanism": "W11",
+  "journey": "J14",
+  "costs": [
+    15,
+    40,
+    35,
+    15,
+    10
+  ],
+  "deps": [
+    "A41",
+    "D42"
+  ],
+  "symbol": "homeDeletionDue",
+  "path": "apps/api/src/computers/home-retention.ts",
+  "line": 55,
+  "evidence": "money-ledger",
+  "writes": [
+    "apps/api/src/computers/home-retention.ts"
+  ],
+  "test": "apps/api/src/computers/home-retention.postgres.test.ts",
+  "deliver": "让电脑保留策略识别已付人民币服务期。沿用电脑保留期限，新增生效国内服务期作为受保护条件。仅在测试库使用只读候选查询，模拟清理前的最后复核。",
+  "good": "有效人民币电脑权益不会因旧账户为空被标过期，到期走已核准的原保留策略",
+  "bad": "仅本金、账户旧值或过期服务期不能凭空生成新电脑运行权",
+  "contract": "homeDeletionDue(account,lastUsed,now) → 保留或按既有规则判断",
+  "input": {
+    "domesticPeriod": "active",
+    "legacyBilling": null,
+    "creditsMicros": "0",
+    "home": "demo"
+  },
+  "expected": "当前 home 不应进入待清理集合，余额为零不取消当期保护",
+  "method": "在有效国内服务期、无旧会员记录的情况下运行只读候选查询。让服务期失效后再按原保留规则重算。沿用电脑保留期限，新增生效国内服务期作为受保护条件。仅在测试库使用只读候选查询，模拟清理前的最后复核。",
+  "mutation": "在筛选候选后补齐有效续费，第二次检查必须排除该候选，实际删除次数为零",
+  "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
+  "existingTest": true,
+  "conditionalDeps": [],
+  "batch": 54,
+  "scope": "固定会员",
+  "legacyId": "S12-D",
+  "tests": [
+    "apps/api/src/computers/home-retention.postgres.test.ts"
+  ],
+  "reviewer": "A",
+  "priority": "P0",
+  "verify": "pnpm test:integration --spec=apps/api/src/computers/home-retention.postgres.test.ts"
+}
