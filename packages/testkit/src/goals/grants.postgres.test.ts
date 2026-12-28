@@ -457,6 +457,20 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
     it("rejects an answer after a goal lock holds it past the deadline", async () => {
       const f = await waiting(12_000);
       const submit = submitter(f);
+      const readDecisionState = async () => ({
+        action: await f.inspect.goalAction.findUniqueOrThrow({
+          where: { goalId_actionId: { goalId: f.goalId, actionId: f.command.actionId } },
+        }),
+        run: await f.inspect.run.findUniqueOrThrow({ where: { id: f.runId } }),
+        attempts: await f.inspect.attempt.findMany({ where: { runId: f.runId } }),
+        backups: (
+          await observer.pool.query(
+            "SELECT id, run_at, attempts, payload FROM graphile_worker._private_jobs WHERE key=$1",
+            [f.backupKey],
+          )
+        ).rows,
+      });
+      const before = await readDecisionState();
       let result: Promise<unknown> | undefined;
       await runAsSystem("hold the approval goal row", () =>
         observer.prisma.$transaction(
@@ -488,6 +502,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
         ),
       );
       expect(await result).toMatchObject({ error: { code: "expired" } });
+      expect(await readDecisionState()).toEqual(before);
       expect(await f.inspect.message.count({ where: { threadId: f.groupThread } })).toBe(0);
     }, 90000);
 
@@ -569,10 +584,12 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
             }
           }
         };
-        const startAttempt = async (...args: Parameters<typeof runtime.goal.startAttempt>) => {
-          if (position === "beforeClaim") await mutate();
-          await runtime.goal!.startAttempt(...args);
-        };
+        const startAttempt = vi.fn(
+          async (...args: Parameters<typeof runtime.goal.startAttempt>) => {
+            await mutate();
+            await runtime.goal!.startAttempt(...args);
+          },
+        );
         const submit = () =>
           submitGoalAnswer(
             {
@@ -590,9 +607,17 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)(
           );
         if (position === "waiting") {
           await mutate();
-          await expect(submit()).rejects.toThrow();
+          await expect(submit()).rejects.toMatchObject({
+            code: expect.stringMatching(/^(not_found|invalidated|stale)$/),
+          });
+          expect(startAttempt).not.toHaveBeenCalled();
         } else {
           await expect(submit()).resolves.toMatchObject({ receipt: { decision: "approve" } });
+          expect(startAttempt).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ runId: f.runId, batchId: f.batchId }),
+          );
+          // The answer service catches kickoff errors. Observe the original promise here.
+          await expect(startAttempt.mock.results[0]!.value).resolves.toBeUndefined();
         }
         expect(await f.inspect.message.findMany({ where: { threadId: f.groupThread } })).toEqual(
           [],
