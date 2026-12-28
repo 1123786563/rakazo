@@ -1,13 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import {
-  closeSync,
-  existsSync,
-  openSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { books, comparable, renderCard, writeBook } from "./books.mjs";
 import { manualClaimBase, verifyCheckout, workspace } from "./checkout.mjs";
@@ -180,8 +172,13 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
   );
   try {
     if (op === "integrate") {
-      assert((!actor || actor === "--apply") && !id, "integrate [--apply]");
-      return print(integrate(db.snapshot(), actor === "--apply"));
+      const snapshot = db.snapshot();
+      const only = actor && actor !== "--apply" ? lookup(snapshot.plan, actor).id : undefined;
+      assert(
+        (!id || (only && id === "--apply")) && !version && !arg && !extra.length,
+        "integrate [卡号] [--apply]",
+      );
+      return print(integrate(snapshot, (only ? id : actor) === "--apply", { only }));
     }
     if (op === "take") {
       assert(
@@ -476,20 +473,9 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       git(root, "branch", "--list", "always-on/integration")
     ) {
       try {
-        integration = integrate(db.snapshot(), true, false);
-        const log = openSync(resolve(location, "../always-on-cleanup.log"), "a", 0o600);
-        try {
-          const child = spawn(process.execPath, [join(dir, "board.mjs"), "integrate", "--apply"], {
-            cwd: resolve(dir, "../../../.."),
-            detached: true,
-            stdio: ["ignore", log, log],
-          });
-          child.unref();
-        } finally {
-          closeSync(log);
-        }
+        integration = integrate(db.snapshot(), true, { only: c.id });
       } catch (error) {
-        integration = { retry: "integrate --apply", error: error.message };
+        integration = { retry: `integrate ${c.id} --apply`, error: error.message };
       }
     }
     print({

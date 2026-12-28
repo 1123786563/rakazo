@@ -291,6 +291,6 @@ node docs/super-agent/always-on/plan/live-board.mjs
 
 ### 本地归集与清理
 
-在主工作区创建一次 `git branch always-on/integration main`，保持集成分支未检出。所有成员使用主工作区的 `board.mjs`。完整卡通过独立审核或正式验收后，台账先保存，再按依赖顺序从送审基线归集差异。预做不触发归集。查看返回的 `integration.conflicts` 和 `cleanup.errors`，有冲突时保留原提交，其他独立卡继续。归集不代表 CI 通过。
+在主工作区创建一次 `git branch always-on/integration main`，保持集成分支未检出。所有成员使用主工作区的 `board.mjs`。完整卡通过独立审核或正式验收后，台账先保存，再检查前置并仅归集本卡差异，保留分支与工作树。预做不触发归集。查看返回的 `integration.conflicts`，有冲突时保留原提交，其他独立卡继续。用 `node docs/super-agent/always-on/plan/board.mjs integrate 卡号` 预览单卡，追加 `--apply` 仅重试该卡。归集不代表 CI 通过。
 
 运行 `node docs/super-agent/always-on/plan/board.mjs integrate` 预览，追加 `--apply` 补跑。仅删除指向已归集过审提交且未检出的同名任务分支。主工作树保留，切走旧分支后下轮回收。相邻 rakazo-worktrees 目录下按卡号命名的独立审核工作树，过审一小时后检查干净状态、锁和忽略文件，先将 .tmp 留存于 Git 公共目录的 always-on-review-archive，再无强制参数移除。其他临时目录留给作者核实。

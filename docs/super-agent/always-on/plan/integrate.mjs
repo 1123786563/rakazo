@@ -8,16 +8,16 @@ import { root } from "./plan.mjs";
 
 const main = "refs/heads/main";
 const ref = "refs/heads/always-on/integration";
-function git(...args) {
+function gitAt(cwd, ...args) {
   return execFileSync("git", args, {
-    cwd: root,
+    cwd,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     stdio: "pipe",
   }).trim();
 }
 
-function branchRefs(...patterns) {
+function branchRefs(git, ...patterns) {
   return git(
     "for-each-ref",
     "--format=%(objectname) %(refname) %(symref) %(if)%(worktreepath)%(then)occupied%(end)",
@@ -88,7 +88,7 @@ function operationInProgress(dir, occupied) {
   );
 }
 
-function worktreeUsage() {
+function worktreeUsage(git) {
   const common = git("rev-parse", "--path-format=absolute", "--git-common-dir");
   const linked = join(common, "worktrees");
   const dirs = [common];
@@ -103,7 +103,7 @@ function worktreeUsage() {
   const idle = new Set();
   for (const dir of dirs) if (!operationInProgress(dir, occupied) && dir !== common) idle.add(dir);
   if (occupied.size) {
-    const pending = branchRefs(...occupied);
+    const pending = branchRefs(git, ...occupied);
     for (const name of [...occupied]) {
       const branch = pending.find((entry) => entry.name === name);
       if (!branch) throw Error("无法确认工作树占用状态");
@@ -119,19 +119,26 @@ function worktreeUsage() {
   return { common, occupied, detached, idle };
 }
 
-function integrationHead() {
-  const branches = branchRefs(main, ref);
+function integrationHead(git) {
+  const branches = branchRefs(git, main, ref);
   const branch = branches.find(({ name }) => name === ref);
   if (!branch) throw Error("集成分支不存在");
   if (branch.target) throw Error("集成分支不能是符号引用");
   if (branches.some(({ name, target }) => name === main && target === ref))
     throw Error("main 是指向集成分支的符号引用");
-  if (branch.occupied || worktreeUsage().occupied.has(ref)) throw Error("集成分支正在使用");
+  if (branch.occupied || worktreeUsage(git).occupied.has(ref)) throw Error("集成分支正在使用");
   return branch.head;
 }
 
-export function integrate({ plan, state }, apply = false, includeTrees = true) {
-  const previous = integrationHead();
+export function integrate({ plan, state }, apply = false, options = {}) {
+  // The original third argument lets branch-only callers skip worktrees.
+  const {
+    only,
+    cwd = root,
+    includeTrees = true,
+  } = typeof options === "boolean" ? { includeTrees: options } : options;
+  const git = gitAt.bind(null, cwd);
+  const previous = integrationHead(git);
   let tip = previous;
   const merged = [];
   const conflicts = [];
@@ -139,21 +146,27 @@ export function integrate({ plan, state }, apply = false, includeTrees = true) {
   const stale = new Set();
   const covered = new Set(git("rev-list", tip).split("\n"));
   // Published order predates live dependencies. Check even already-covered sources first.
+  const prerequisites = only === undefined ? undefined : new Set(plan.ancestors.get(only));
   const eligible = plan.ordered.filter(
-    (c) => developmentHead(state.get(c.id)) && !missingDependencies(plan, state, c).length,
+    (c) =>
+      (!prerequisites || c.id === only || prerequisites.has(c.id)) &&
+      developmentHead(state.get(c.id)) &&
+      !missingDependencies(plan, state, c).length,
   );
   for (const card of eligible) {
     const row = state.get(card.id);
     const head = developmentHead(row);
     if (row.proof?.source) {
       try {
-        verifySourceTip(root, row, row.proof.source.files, tip);
+        verifySourceTip(cwd, row, row.proof.source.files, tip);
       } catch (error) {
         conflicts.push([card.id, error.message]);
         stale.add(card.id);
         continue;
       }
     }
+    // Check previously collected sources without collecting a prerequisite for this review.
+    if (only !== undefined && card.id !== only) continue;
     if (!covered.has(head)) {
       if (
         [...plan.ancestors.get(card.id)].some(
@@ -185,12 +198,14 @@ export function integrate({ plan, state }, apply = false, includeTrees = true) {
     reviewed.push(card);
   }
   if (apply && tip !== previous) {
-    if (integrationHead() !== previous) throw Error("集成分支已变化");
+    if (integrationHead(git) !== previous) throw Error("集成分支已变化");
     git("update-ref", "--no-deref", ref, tip, previous);
   }
   const result = { tip, merged, conflicts, count: reviewed.length };
+  if (only !== undefined)
+    return { ...result, cleanup: { branches: [], worktrees: [], errors: [] } };
   if (!apply || !includeTrees)
-    return { ...result, cleanup: cleanup(reviewed, state, apply, includeTrees) };
+    return { ...result, cleanup: cleanup(cwd, reviewed, state, apply, includeTrees) };
   // A separate lock keeps slow worktree removal off the ledger's write path.
   const lock = new DatabaseSync(
     join(
@@ -205,13 +220,14 @@ export function integrate({ plan, state }, apply = false, includeTrees = true) {
       if (error.errcode === 5) return { ...result, cleanup: "running" };
       throw error;
     }
-    return { ...result, cleanup: cleanup(reviewed, state, true, true) };
+    return { ...result, cleanup: cleanup(cwd, reviewed, state, true, true) };
   } finally {
     lock.close();
   }
 }
 
-function cleanup(reviewed, state, apply, includeTrees) {
+function cleanup(cwd, reviewed, state, apply, includeTrees) {
+  const git = gitAt.bind(null, cwd);
   const claims = new Map();
   const heads = new Map();
   for (const card of reviewed) {
@@ -226,11 +242,10 @@ function cleanup(reviewed, state, apply, includeTrees) {
   const branches = [],
     worktrees = [],
     errors = [];
-  const { common, occupied: inUse, detached, idle } = worktreeUsage();
+  const { common, occupied: inUse, detached, idle } = worktreeUsage(git);
   for (const [path, head] of includeTrees ? detached : []) {
     const card = heads.get(head);
-    if (!card || [root, process.cwd()].some((p) => p === path || p.startsWith(`${path}/`)))
-      continue;
+    if (!card || [cwd, process.cwd()].some((p) => p === path || p.startsWith(`${path}/`))) continue;
     const match = basename(path).match(/^(?:[a-j]-)?review-([a-e]\d{2}|x\d{4})(?:-r\d+)?$/i);
     if (
       !match ||
@@ -274,7 +289,7 @@ function cleanup(reviewed, state, apply, includeTrees) {
           });
         }
         if (git("-C", path, "rev-parse", "HEAD") !== head) continue;
-        const current = worktreeUsage();
+        const current = worktreeUsage(git);
         if (current.detached.get(path) !== head || !current.idle.has(dir)) continue;
         git("worktree", "remove", path);
       }
@@ -283,7 +298,7 @@ function cleanup(reviewed, state, apply, includeTrees) {
       errors.push(error.message);
     }
   }
-  const refs = branchRefs("refs/heads");
+  const refs = branchRefs(git, "refs/heads");
   const protectedNames = new Set([main, ref, refs.find(({ name }) => name === main)?.target]);
   for (const { head, name, target, occupied } of refs) {
     if (target || occupied || protectedNames.has(name) || inUse.has(name)) continue;
@@ -311,7 +326,7 @@ function cleanup(reviewed, state, apply, includeTrees) {
     }
     try {
       if (apply) {
-        if (worktreeUsage().occupied.has(name)) continue;
+        if (worktreeUsage(git).occupied.has(name)) continue;
         git("update-ref", "--no-deref", "-d", name, head);
       }
       branches.push(name);

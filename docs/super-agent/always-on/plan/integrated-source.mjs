@@ -6,6 +6,31 @@ import { developmentHead } from "./ledger.mjs";
 // to the reviewer but are never credited as work on this card.
 const sources = new Map([
   [
+    "B35",
+    [
+      "5c4f24cf8ea6f92d4601225f95445dc826f986b4",
+      "783f721dc4b1e6241a861ae2340ea45a21d9937554842a2c66096578932015b8",
+      "e9ec8df5b7dde8efcc86d0dcff54fd978524bb49",
+      "01cce6328b81cdc0094f30e5eb2f6bcc9a8b2306",
+    ],
+  ],
+  [
+    "D29",
+    [
+      "22c160dfcd6e02aecf35db1585eea1d4ee5ec69b",
+      "3c3a2f4905f623a929f878f8df67e21e6840edf3a063d36c6d2d43f1b21b195d",
+      "68b8bd9a7edfe27e24844a9538f23193fa0b1151",
+    ],
+  ],
+  [
+    "D33",
+    [
+      "1a7ad81278179a5b72355319bc27abde78f4574b",
+      "82f907a9ce67dcfa72aa0695e6cd159e619f4767c6ce2c9213f347fd270ef8c0",
+      "513df8365a7a17e9167651712ff23310cc9eb914",
+    ],
+  ],
+  [
     "E31",
     [
       "1665d1bbba56d319a6053a65270d6145b26f94d2",
