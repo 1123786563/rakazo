@@ -3,6 +3,7 @@ import type { RealtimeFanout } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installSecurityEventStore } from "../account/security-events.js";
+import { createRepos } from "../bots/bot-repository.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { provisionRuntimeRole } from "../database/database-access.js";
@@ -91,7 +92,7 @@ describePostgres("legacy answers to goal cards (PostgreSQL)", () => {
     const membership = { organizationId, spaceId, userId, role: "owner", createdAt: new Date() };
     await system.spaceMember.create({ data: { ...membership, id: membershipId } });
     const { id: botId } = await system.bot.create({
-      data: { spaceId, userId, name: "Planner", color: "blue" },
+      data: { spaceId, userId, name: "Planner", color: "blue", conversationMode: "private" },
     });
     const { id: threadId } = await system.thread.create({
       data: { spaceId, userId, memberBotId: botId, memberUserId: userId },
@@ -369,6 +370,28 @@ describePostgres("legacy answers to goal cards (PostgreSQL)", () => {
     });
     return c;
   }
+
+  it("keeps a hidden goal out of bot previews while showing an ordinary approval", async () => {
+    const repos = createRepos(runtime.prisma);
+    const previews = (spaceId: string) => {
+      const actor = { userId, spaceId, email: `${userId}@example.test`, isDeploymentOwner: false };
+      return runAsTenant(actor, async () => {
+        const current = await repos.listBots(actor);
+        const across = await repos.listSpaceBotsForSpaces([spaceId], userId);
+        return [current[0]?.preview, across[0]?.preview];
+      });
+    };
+    const ordinary = await claim("approval");
+    const title = "Book the trip?";
+    expect(await previews(ordinary.input.spaceId)).toEqual([title, title]);
+    const hidden = await claimHiddenGoal();
+    const labels = await previews(hidden.input.spaceId);
+    for (const label of labels) {
+      expect(label).toBeTruthy();
+      expect.soft(label).not.toContain(title);
+    }
+    await hidden.unchanged();
+  });
 
   it("refuses a visible card even after a new membership hides the goal", async () => {
     const c = await claimHiddenGoal();

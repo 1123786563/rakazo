@@ -227,4 +227,109 @@ describePostgres("space search with CONTENT_ENCRYPTION on and off (PostgreSQL)",
       // Check the actual tail without assuming every pair fits in a diverse long message.
       expect(await messageIds(on.prisma, "999部署API")).toEqual([target.id]);
     }));
+
+  it("keeps ordinary matches behind a full window of bound goal cards", () =>
+    system(async () => {
+      // Start in a space that has never had content keys, then enable encryption.
+      const { id: spaceId } = await off.prisma.space.create({
+        data: { id: crypto.randomUUID(), organizationId, name: "Requests" },
+      });
+      const viewer = { ...actor, spaceId };
+      const createdAt = new Date();
+      await off.prisma.member.create({
+        data: { organizationId, userId, role: "owner", createdAt, id: crypto.randomUUID() },
+      });
+      const member = await off.prisma.spaceMember.create({
+        data: {
+          id: crypto.randomUUID(),
+          spaceId,
+          organizationId,
+          userId,
+          role: "owner",
+          createdAt,
+        },
+      });
+      const bot = await off.prisma.bot.create({
+        data: { spaceId, userId, name: "Organizer", color: "ink", conversationMode: "private" },
+      });
+      const chat = await off.prisma.thread.create({
+        data: { spaceId, userId, memberUserId: userId, memberBotId: bot.id },
+      });
+      const goalId = crypto.randomUUID();
+      await off.prisma.goal.create({
+        data: {
+          id: goalId,
+          spaceId,
+          ownerId: userId,
+          membershipId: member.id,
+          threadId: chat.id,
+          botId: bot.id,
+          creationKey: goalId,
+          creationHash: "request",
+          instructionRef: "brief",
+          policyRef: "read",
+        },
+      });
+      const batchId = "review";
+      await off.prisma.goalBatch.create({
+        data: { goalId, batchId, generation: 1n, state: "closed" },
+      });
+      let seq = 0;
+      for (const { prisma, text, count, queries } of [
+        { prisma: off.prisma, text: "quokkaplan", count: 25, queries: ["quokkaplan"] },
+        {
+          prisma: on.prisma,
+          text: "ibexbrief 整理箱",
+          count: 500,
+          queries: ["ibexbrief", "整理箱", "整"],
+        },
+      ]) {
+        const message = { threadId: chat.id, role: "bot", botId: bot.id };
+        const ask = { kind: "ask", text, status: "pending" };
+        // Tied timestamps cross page boundaries. An unbound lookalike remains searchable.
+        const visible = Array.from({ length: 26 }, (_, index) => ({
+          ...message,
+          id: `${goalId}-${count}-${String(index).padStart(2, "0")}`,
+          seq: ++seq,
+          blocks: [index === 25 ? ask : { kind: "text", text }],
+          createdAt,
+        }));
+        await prisma.message.createMany({ data: visible });
+        const cards = Array.from({ length: count }, () => ({
+          ...message,
+          id: crypto.randomUUID(),
+          seq: ++seq,
+          blocks: [ask],
+          createdAt: new Date(createdAt.getTime() + 1),
+        }));
+        await prisma.message.createMany({ data: cards });
+        await prisma.goalAction.createMany({
+          data: cards.map(({ id }) => ({
+            goalId,
+            batchId,
+            actionId: id,
+            waitMessageId: id,
+            requestHash: "request",
+            grantEpoch: 1n,
+            connectionVersion: 1n,
+            expiresAt: createdAt,
+            state: "denied",
+          })),
+        });
+        if (prisma === off.prisma) expect(await off.contentKeys.allFresh(spaceId)).toHaveLength(0);
+        const expected = visible
+          .map((row) => row.id)
+          .reverse()
+          .slice(0, 25);
+        for (const query of queries) {
+          const hits = await runAsTenant(viewer, () => querySpaceSearch(prisma, viewer, query));
+          expect
+            .soft(
+              hits.flatMap((hit) => (hit.kind === "message" ? [hit.messageId] : [])),
+              query,
+            )
+            .toEqual(expected);
+        }
+      }
+    }));
 });

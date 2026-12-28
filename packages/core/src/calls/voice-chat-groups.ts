@@ -43,7 +43,7 @@ export function groupVoiceChats<T extends VoiceChatMessage>(messages: T[]): Thre
   return groupMessages(messages, true);
 }
 
-/** `liftCards` pulls a pending input card out of the group to stand alone; the group stays open. */
+/** `liftCards` keeps input cards and goal notices outside the transcript; the group stays open. */
 function groupMessages<T extends VoiceChatMessage>(
   messages: T[],
   liftCards: boolean,
@@ -64,7 +64,7 @@ function groupMessages<T extends VoiceChatMessage>(
     if (callId && message.runId && message.blocks[0]?.kind !== "call_request") {
       openRunIds.add(message.runId);
     }
-    if (!callId || (liftCards && holdsPendingInputCard(message))) {
+    if (!callId || (liftCards && standsOutsideCall(message))) {
       items.push({ kind: "message", message });
       continue;
     }
@@ -113,14 +113,15 @@ export function latestSpokenCallReply<T extends VoiceChatMessage>(
 }
 
 /**
- * A bot message carrying an approval ask, MCP approval or tool question still waiting on
- * the person. A plain question ask stays in the call: it is spoken and answered by voice.
+ * Pending input cards stand alone. A goal notice stays with its localized result even
+ * after the decision. Ordinary questions are spoken and answered by voice.
  */
-function holdsPendingInputCard(message: VoiceChatMessage): boolean {
+function standsOutsideCall(message: VoiceChatMessage): boolean {
   if (message.role !== "bot") return false;
   return message.blocks.some(
     (block) =>
-      (block.kind === "ask" && block.status !== "answered" && isApprovalAskBlock(block)) ||
+      (block.kind === "ask" &&
+        (block.answerInGoal || (block.status !== "answered" && isApprovalAskBlock(block)))) ||
       (block.kind === "mcp_approval" && (block.status ?? "pending") === "pending") ||
       (block.kind === "tool_question" && block.status === "pending"),
   );

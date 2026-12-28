@@ -359,7 +359,10 @@ describe("thread stream authorization", () => {
         queued.push(event);
       }
     };
+    const lookup = vi.fn(async () => [{ waitMessageId: "goal-ask" }]);
+    const request = new AbortController();
     const prisma = {
+      goalAction: { findMany: lookup },
       bot: {
         findFirst: vi.fn().mockResolvedValue({
           id: "bot-1",
@@ -385,10 +388,98 @@ describe("thread stream authorization", () => {
     } satisfies Actor;
     const stillAuthorized = vi.fn().mockResolvedValue(true);
     const client = createRouterClient(createRouter(deps), {
-      context: { actor, stillAuthorized },
+      context: { actor, stillAuthorized, signal: request.signal },
     });
-    return { client, emit, follow, stillAuthorized };
+    return { client, emit, follow, stillAuthorized, request, lookup };
   }
+
+  it("distinguishes goal outcomes for clients that only show or speak the fallback text", async () => {
+    const { client, emit } = threadStream();
+    const stream = await client.threads.subscribe({ botId: "bot-1", cursor: -1 });
+    const titles = new Set<string>();
+    try {
+      for (const [index, outcome] of [
+        { answer: "allow" },
+        { answer: "deny" },
+        { expired: true },
+        { answer: "private-value" },
+      ].entries()) {
+        emit(index + 1, "", {
+          type: "thread.message.updated",
+          payload: {
+            messageId: "goal-ask",
+            blocks: [{ kind: "ask", status: "answered", text: "private-title", ...outcome }],
+          },
+        });
+        const frame = await stream.next();
+        if (frame.done) throw new Error("Missing decision");
+        expect(frame.value.payload.blocks).toMatchObject([
+          { kind: "ask", answerInGoal: true, status: "answered", text: expect.any(String) },
+        ]);
+        expect(JSON.stringify(frame.value.payload.blocks)).not.toContain("private-");
+        const [block] = frame.value.payload.blocks as { text: string }[];
+        titles.add(block!.text);
+      }
+      expect(titles.size).toBe(4);
+    } finally {
+      await stream.return?.();
+    }
+  });
+
+  it("hides the goal title in a replayed reply while keeping other selected quotes", async () => {
+    const { client, emit } = threadStream();
+    const stream = await client.threads.subscribe({ botId: "bot-1", cursor: -1 });
+    const ordinary = { messageId: "other", quote: "Keep this" };
+    const title = "Original destination";
+    emit(1, "", {
+      payload: {
+        messageId: "reply",
+        blocks: [{ kind: "text", text: "Checking" }],
+        replyToMessageId: "goal-ask",
+        replyQuote: title,
+        replyPreview: { role: "bot", text: title },
+        replyQuotes: [{ messageId: "goal-ask", quote: title, comment: "Checking" }, ordinary],
+      },
+    });
+    try {
+      const frame = await stream.next();
+      if (frame.done) throw new Error("Missing reply");
+      expect(JSON.stringify(frame.value.payload)).not.toContain(title);
+      expect(frame.value.payload).toMatchObject({
+        replyToMessageId: "goal-ask",
+        replyPreview: { role: "bot", text: expect.any(String) },
+        replyQuotes: [{ messageId: "goal-ask", comment: "Checking" }, ordinary],
+      });
+    } finally {
+      await stream.return?.();
+    }
+  });
+
+  it.each(["abort", "revoke"])("stops a goal card during its binding lookup (%s)", async (end) => {
+    const { client, emit, lookup, stillAuthorized, request, follow } = threadStream();
+    const stream = await client.threads.subscribe({ botId: "bot-1", cursor: -1 });
+    const read = deferred<{ waitMessageId: string }[]>();
+    lookup.mockReturnValueOnce(read.promise);
+    emit(1, "", {
+      payload: {
+        messageId: "goal-ask",
+        blocks: [{ kind: "ask", text: "Review", status: "pending" }],
+      },
+    });
+    const pending = stream.next();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(stillAuthorized).not.toHaveBeenCalled();
+    if (end === "abort") request.abort();
+    else {
+      stillAuthorized.mockResolvedValue(false);
+      vi.setSystemTime(Date.now() + SESSION_RECHECK_MS);
+    }
+    read.resolve([{ waitMessageId: "goal-ask" }]);
+    if (end === "abort") await expect(pending).resolves.toMatchObject({ done: true });
+    else await expect(pending).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(follow.return).toHaveBeenCalled();
+  });
 
   it("only streams personal card creation and updates to the requester", async () => {
     const { client, emit } = threadStream();

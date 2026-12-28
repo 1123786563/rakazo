@@ -12,6 +12,7 @@ export function isSecretAskBlock(block: {
 export function isQuestionAskBlock(block: MessageBlock): boolean {
   return (
     block.kind === "ask" &&
+    !block.answerInGoal &&
     !isSecretAskBlock(block) &&
     !block.approvalEffectId &&
     !block.instructionUpdate

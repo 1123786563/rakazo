@@ -4,7 +4,13 @@ type AskSnapshot = {
   messages: readonly {
     id: string;
     runId?: string | null;
-    blocks: readonly { kind: string; status?: string; input?: string; approvalEffectId?: string }[];
+    blocks: readonly {
+      kind: string;
+      status?: string;
+      input?: string;
+      approvalEffectId?: string;
+      answerInGoal?: boolean;
+    }[];
   }[];
   run?: { id: string; status: string; userId?: string } | null;
   activeRuns?: readonly { id: string; status: string; userId?: string }[];
@@ -28,7 +34,9 @@ export function answerableAskMessageIds(
   for (const message of snapshot.messages) {
     if (!message.runId) continue;
     const pending = (kind: string, open: (status?: string) => boolean) =>
-      message.blocks.some((block) => block.kind === kind && open(block.status));
+      message.blocks.some(
+        (block) => block.kind === kind && !block.answerInGoal && open(block.status),
+      );
     if (
       (userId &&
         takeoverRunIds.has(message.runId) &&

@@ -1,5 +1,6 @@
 import type { MessageBlock } from "@rakazo/contracts";
 import { isRunWorking } from "../runs/run-state.js";
+import type { GoalNotice } from "./speech-text.js";
 import { speechFromBlocks } from "./speech-text.js";
 
 export type AutoSpeakMessage = {
@@ -26,6 +27,7 @@ export function nextAutoSpeakAction(input: {
   runStatus?: string | null;
   activeRuns?: ReadonlyArray<{ status: string }>;
   messages: ReadonlyArray<AutoSpeakMessage>;
+  goalNotice?: GoalNotice;
 }): AutoSpeakDecision {
   if (!input.snapshotReady) return { action: "wait" };
   const lastBot = input.messages.findLast(
@@ -51,7 +53,7 @@ export function nextAutoSpeakAction(input: {
     return { action: "wait" };
   }
   if (!lastBot || lastBot.id === input.lastSpokenMessageId) return { action: "wait" };
-  const text = speechFromBlocks(lastBot.blocks).trim();
+  const text = speechFromBlocks(lastBot.blocks, input.goalNotice).trim();
   if (!text) return { action: "seed", messageId: lastBot.id };
   return { action: "speak", messageId: lastBot.id, text };
 }

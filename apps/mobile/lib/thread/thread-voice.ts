@@ -7,6 +7,7 @@ import {
   resolvePersonaColorDef,
   speechFromBlocks,
 } from "@rakazo/core";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import { cloudDefaultLabel } from "@rakazo/i18n/voice";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
@@ -45,7 +46,7 @@ import { speakQueue, speakText } from "../voice/voice";
 import { speakerColorFor } from "./thread-message-text";
 
 function speakableMessageText(message: MobileMessage): string {
-  return speechFromBlocks(message.blocks);
+  return speechFromBlocks(message.blocks, goalChatNotice);
 }
 
 /**
@@ -83,6 +84,7 @@ export function useAutoSpeakReply({
       runStatus: snap?.run?.status,
       activeRuns: snap?.activeRuns,
       messages: snap?.messages ?? [],
+      goalNotice: goalChatNotice,
     });
     if (decision.action === "seed") {
       autoSpokenBotId.current = currentBot.id;

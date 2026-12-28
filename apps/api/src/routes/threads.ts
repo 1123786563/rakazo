@@ -27,6 +27,8 @@ import {
   canViewBot,
   createExternalConversationRepos,
   createThreadMessageInTransaction,
+  goalChatEvent,
+  goalChatMessages,
   IsolationError,
   isUniqueViolation,
   loadMessageAuthor,
@@ -338,7 +340,7 @@ export function threadsRoutes(ctx: RouterContext) {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input, {
           includeArchived: true,
         });
-        return loadMessagePage(
+        const page = await loadMessagePage(
           deps.prisma,
           target.threadId,
           input.before,
@@ -347,6 +349,7 @@ export function threadsRoutes(ctx: RouterContext) {
           input.includePeerRuns,
           input.includePeerReceipts,
         );
+        return { ...page, messages: await goalChatMessages(deps.prisma, page.messages) };
       }),
       exportMarkdown: authed.threads.exportMarkdown.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input, {
@@ -383,6 +386,7 @@ export function threadsRoutes(ctx: RouterContext) {
                 return true;
             }
           },
+          (event) => goalChatEvent(deps.prisma, event),
         );
         for await (const event of events) {
           if (event === HEARTBEAT) {
@@ -919,7 +923,8 @@ export function threadsRoutes(ctx: RouterContext) {
           context.actor,
           input.externalConversationId,
         );
-        return { title, messages: await loadWaitingAskMessages(deps.prisma, threadId) };
+        const messages = await loadWaitingAskMessages(deps.prisma, threadId);
+        return { title, messages: await goalChatMessages(deps.prisma, messages) };
       }),
       answer: authed.externalConversations.answer.handler(async ({ context, input }) => {
         const { threadId } = await createExternalConversationRepos(deps.prisma).ownThread(

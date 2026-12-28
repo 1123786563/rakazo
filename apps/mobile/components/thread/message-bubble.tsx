@@ -12,6 +12,7 @@ import {
   productOffset,
   userMentionTargets,
 } from "@rakazo/core";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import { fontWeight, typeScale } from "@rakazo/ui-tokens";
 import type { ComponentProps, ReactNode } from "react";
 import { memo, useMemo, useState } from "react";
@@ -336,6 +337,14 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
     (block): block is Extract<MessageBlock, { kind: "mcp_approval" }> =>
       block.kind === "mcp_approval",
   );
+  const goalCard = message.blocks.find((block) => block.kind === "ask" && block.answerInGoal);
+  if (goalCard?.kind === "ask") {
+    return (
+      <Text {...actionProps} style={{ color: tokens.foreground, ...typeScale.body }}>
+        {goalChatNotice(goalCard)}
+      </Text>
+    );
+  }
   const undoBlock = message.blocks.find(isUndoableChange);
   if (undoBlock?.kind === "ask") return <ChangeUndo block={undoBlock} />;
   const ask = message.blocks.find(

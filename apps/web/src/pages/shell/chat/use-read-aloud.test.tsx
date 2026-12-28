@@ -2,6 +2,7 @@
 
 import type { Bot, ThreadMessage, ThreadSnapshot } from "@rakazo/contracts";
 import { deferred } from "@rakazo/core/test-async";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -177,6 +178,24 @@ it("does not restart a manual read when its hidden reply gets a send receipt", (
   expect(speak).toHaveBeenCalledTimes(1);
   rerenderRead({ snapshot: finished, sentRunIds: new Set(["local-run"]) });
   expect(speak).toHaveBeenCalledTimes(1);
+});
+
+it("reads expiry instead of a fallback title after a goal request closes", () => {
+  const block = {
+    kind: "ask",
+    status: "answered",
+    answerInGoal: true,
+    text: "Fallback",
+    expired: true,
+  } as const;
+  const expired = message("m2", "");
+  expired.blocks = [block];
+  renderRead({ snapshot: snapshot([]) });
+  rerenderRead({ snapshot: snapshot([expired]) });
+  expect(speak).toHaveBeenCalledWith(goalChatNotice(block), expect.anything());
+  act(() => latest.speakMessage(expired));
+  expect(speak).toHaveBeenCalledTimes(2);
+  expect(speak).toHaveBeenLastCalledWith(goalChatNotice(block), expect.anything());
 });
 
 it("does not start a manual read while a call is active", () => {

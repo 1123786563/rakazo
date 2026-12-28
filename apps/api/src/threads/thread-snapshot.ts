@@ -10,6 +10,7 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import {
   botRunStatuses,
+  goalChatMessages,
   isPrivateBot,
   memberComputerScopeKey,
   Prisma,
@@ -170,7 +171,10 @@ export async function threadSnapshot(
       botId: target.botId,
       threadId: target.threadId,
       cursor: core.last?.seq ?? -1,
-      messages: messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+      messages: await goalChatMessages(
+        deps.prisma,
+        messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+      ),
       olderCursor: core.messagePage.olderCursor,
       run: core.run,
       activeRuns: core.activeRuns.map(mapRun),
@@ -266,7 +270,10 @@ export async function threadSnapshot(
     })),
     threadId: target.threadId,
     cursor: core.last?.seq ?? -1,
-    messages: messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+    messages: await goalChatMessages(
+      deps.prisma,
+      messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+    ),
     olderCursor: core.messagePage.olderCursor,
     run: groupRunHeadline(primaryActiveRuns, core.failedRun),
     latestTerminal: core.latestTerminal,

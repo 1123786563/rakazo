@@ -19,11 +19,7 @@ import type {
   ReplyPreview,
   ReplyQuoteInput,
 } from "@rakazo/contracts";
-import {
-  FIRST_BOT_SPAWN_KEY,
-  MessageBlock as MessageBlockSchema,
-  messageTextFits,
-} from "@rakazo/contracts";
+import { FIRST_BOT_SPAWN_KEY, messageTextFits } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
@@ -50,6 +46,7 @@ import {
   findTextAnswerableAsks,
   IsolationError,
   loadMessageAuthor,
+  replyParentBlocks,
   retireWaitingQuestionInTransaction,
   runHoldsChat,
   SpaceDeletionInProgressError,
@@ -309,12 +306,12 @@ export async function sendThreadMessage(
         } else {
           replyToMessageId = replyToMessageIdInput;
           if (reply.role === "bot" && reply.botId) repliedBotId = reply.botId;
-          const parsed = MessageBlockSchema.array().safeParse(reply.blocks);
+          const parent = await replyParentBlocks(tx, reply);
           replyPreview = null;
-          if (parsed.success) {
+          if (parent) {
             if (
               reply.role === "bot" &&
-              parsed.data.some(
+              parent.some(
                 (block) =>
                   block.kind === "ask" && isQuestionAskBlock(block) && block.status !== "answered",
               )
@@ -322,7 +319,7 @@ export async function sendThreadMessage(
               repliedQuestionRunId = reply.runId ?? undefined;
             }
             replyPreview = messageReplyPreview(
-              parsed.data,
+              parent,
               reply.role as ReplyPreview["role"],
               reply.botId ?? undefined,
               await loadMessageAuthor(tx, reply.authorUserId),
@@ -341,8 +338,8 @@ export async function sendThreadMessage(
           // mismatch or a derivation failure still sends a plain reply so
           // quote verification cannot lose a message.
           if (picked) replyQuote = picked.quotes[0]?.quote;
-          else if (requestedReplyQuote && parsed.success) {
-            replyQuote = verifiedQuote(parsed.data, reply.role, requestedReplyQuote);
+          else if (requestedReplyQuote && parent) {
+            replyQuote = verifiedQuote(parent, reply.role, requestedReplyQuote);
           }
         }
       }

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ThreadMessage, ThreadSnapshot } from "@rakazo/contracts";
 import {
   answerableAskMessageIds,
@@ -5,7 +6,10 @@ import {
   isActive,
   isApprovalAskBlock,
   isRunWorking,
+  isSecretAskBlock,
+  speechFromBlocks,
 } from "@rakazo/core";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import type { CallApproval } from "./call-state.js";
 
 export function pendingApproval(
@@ -48,6 +52,24 @@ export function replyFinished(thread: ThreadSnapshot | null, message: ThreadMess
   if (!run) return true;
   if (message.runId && message.runId !== run.id) return true;
   return !isRunWorking(run.status);
+}
+
+/** A goal notice directs the listener to Goals. Only a chat question invites a spoken reply. */
+export function spokenCallReply(message: ThreadMessage) {
+  const text = speechFromBlocks(message.blocks, goalChatNotice);
+  const ask = message.blocks.find(
+    (block) => block.kind === "ask" && !block.answerInGoal && block.status !== "answered",
+  );
+  const secretAsk = ask && isSecretAskBlock(ask);
+  const approvalAsk = ask && isApprovalAskBlock(ask);
+  const instruction = secretAsk
+    ? t`Hang up first, then enter the code on screen.`
+    : approvalAsk
+      ? t`Approve or deny it on screen.`
+      : ask
+        ? t`Say yes or no, or answer in a sentence.`
+        : "";
+  return { text, approvalAsk, instruction };
 }
 
 /** One sentence after another, with a full stop only where the first has no ending of its own. */

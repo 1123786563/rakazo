@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Bot, ThreadMessage, ThreadSnapshot } from "@rakazo/contracts";
 import { speechFromBlocks } from "@rakazo/core";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import { toast } from "@rakazo/ui-web";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -91,7 +92,7 @@ export function useReadAloud({
     }
     if (snapshot.run && ["running", "queued", "leased"].includes(snapshot.run.status)) return;
     if (!lastBot || lastBot.id === autoSpoken.current) return;
-    const text = speechFromBlocks(lastBot.blocks);
+    const text = speechFromBlocks(lastBot.blocks, goalChatNotice);
     if (!text) return;
     const sentHere = lastBot.runId && sentRunIds.current.has(lastBot.runId);
     const hidden =
@@ -127,7 +128,7 @@ export function useReadAloud({
     }
     // An active call owns the speaker; a manual read must not cut into it.
     if (callBotIdRef.current !== undefined) return;
-    const text = speechFromBlocks(message.blocks);
+    const text = speechFromBlocks(message.blocks, goalChatNotice);
     const id = message.botId ?? activeBotId.current;
     if (!text || !id) return;
     // A manual read consumes the pending reply even if stopped before the receipt arrives.

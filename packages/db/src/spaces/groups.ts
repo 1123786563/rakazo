@@ -20,6 +20,7 @@ import {
 import { pageImageStorageKeys } from "../pages/page-images.js";
 import { cancelRunsInTransaction, conversationRunsWhere } from "../runs/cancel-runs.js";
 import { transientRunEventsWhere } from "../threads/events.js";
+import { goalPreviewRows } from "../threads/goal-chat.js";
 import { withNewestThreadMessages } from "../threads/preview-messages.js";
 import {
   activeRunSelection,
@@ -349,7 +350,8 @@ async function attachNewestGroupMessage<T extends { thread: { id: string } | nul
     orderBy: { seq: "desc" },
     take: 1,
   });
-  return { ...group, thread: { ...group.thread, messages } };
+  const visible = await goalPreviewRows(client, messages);
+  return { ...group, thread: { ...group.thread, messages: visible } };
 }
 
 export function createGroupRepos(prisma: PrismaClient) {

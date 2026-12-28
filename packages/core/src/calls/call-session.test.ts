@@ -116,6 +116,24 @@ describe("call turn", () => {
     },
   );
 
+  it("keeps a goal decision on screen even when its chat notice has no actions", () => {
+    const visible: MessageBlock = {
+      kind: "ask",
+      text: "Review in Goals",
+      status: "pending",
+      answerInGoal: true,
+    };
+    expect(callTurn(waiting([visible]), "yes")).toEqual({
+      kind: "approve_on_screen",
+      messageId: "ask",
+      runId: "run-1",
+      answerInGoal: true,
+    });
+    expect(
+      callTurn(waiting([{ ...visible, status: "answered", answer: "deny" }]), "hello"),
+    ).toEqual({ kind: "send" });
+  });
+
   it("sends approvals and codes to the screen instead of answering them by voice", () => {
     expect(callTurn(waiting([approval]), "yes")).toEqual({
       kind: "approve_on_screen",

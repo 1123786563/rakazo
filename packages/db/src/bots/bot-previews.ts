@@ -3,6 +3,7 @@ import { BACKGROUND_RUN_TRIGGERS, isBackgroundRunTrigger, userVisibleMessages } 
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
+import { goalPreviewRows } from "../threads/goal-chat.js";
 import { storedMessageBlocks } from "../threads/message-blocks.js";
 import { previewFromBlocks } from "../threads/thread-listing.js";
 
@@ -69,7 +70,7 @@ async function messageOutlines(
   const visibilityRows = rows.filter((row) => row.blocks !== null);
   await contentEncryptionOf(prisma)?.openRows("Message", visibilityRows);
   const byThread = new Map<string, ScannedMessage[]>();
-  for (const row of rows) {
+  for (const row of await goalPreviewRows(prisma, rows)) {
     const message: ScannedMessage = {
       id: row.id,
       threadId: row.threadId,
@@ -165,7 +166,8 @@ export async function botThreadPreviews(prisma: PrismaClient, threadIds: string[
         where: { id: { in: [...unloaded.keys()] } },
         select: { id: true, blocks: true },
       });
-      const blocksById = new Map(loaded.map((row) => [row.id, storedMessageBlocks(row)]));
+      const visible = await goalPreviewRows(prisma, loaded);
+      const blocksById = new Map(visible.map((row) => [row.id, storedMessageBlocks(row)]));
       for (const message of unloaded.values()) {
         // A message deleted since the outline read has nothing to preview.
         message.blocks = blocksById.get(message.id) ?? [];

@@ -161,6 +161,13 @@ export {
   observeThreadChanges,
 } from "./threads/event-stream.js";
 export * from "./threads/events.js";
+export {
+  goalChatEvent,
+  goalChatMessages,
+  goalPreviewRows,
+  replyParentBlocks,
+  withoutGoalCards,
+} from "./threads/goal-chat.js";
 export * from "./threads/message-blocks.js";
 export * from "./threads/messages.js";
 export * from "./threads/thread-ask.js";

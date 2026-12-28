@@ -1,6 +1,6 @@
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
-import type { GoalView, GoalWait } from "@rakazo/contracts";
+import type { GoalView, GoalWait, MessageBlock } from "@rakazo/contracts";
 import { readGoalApprovalPreview } from "@rakazo/contracts";
 
 // Compare visible names without changing joined scripts or emoji in the text the person sees.
@@ -106,4 +106,17 @@ export function goalDetailLines(goal: GoalView): string[] {
       ].filter((text): text is string => Boolean(text)),
     ),
   );
+}
+
+export function pendingGoalChatNotice() {
+  return t`Review this request in Goals.`;
+}
+
+/** Chat has no authority to approve a goal action. */
+export function goalChatNotice(ask: Extract<MessageBlock, { kind: "ask" }>) {
+  if (ask.status !== "answered") return pendingGoalChatNotice();
+  if (ask.expired) return t`This goal request expired.`;
+  if (ask.answer === "allow") return t`Approved in Goals`;
+  if (ask.answer === "deny") return t`Declined in Goals`;
+  return t`This goal request is closed.`;
 }

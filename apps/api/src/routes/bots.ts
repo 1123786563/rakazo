@@ -62,6 +62,7 @@ import {
   deploymentModelChangesScope,
   distributeBot,
   getBotAccess,
+  goalChatMessages,
   IsolationError,
   isRecordNotFound,
   recordAuditEvent,
@@ -771,16 +772,15 @@ export function botsRoutes(ctx: RouterContext) {
       ),
       get: authed.groups.get.handler(async ({ context, input }) => {
         const group = await groupRepos.getGroup(context.actor, input.groupId);
+        const page = await loadMessagePage(
+          deps.prisma,
+          group.thread!.id,
+          undefined,
+          THREAD_MESSAGE_PAGE_SIZE,
+        );
         return {
           ...groupRepos.mapGroup(group),
-          messages: (
-            await loadMessagePage(
-              deps.prisma,
-              group.thread!.id,
-              undefined,
-              THREAD_MESSAGE_PAGE_SIZE,
-            )
-          ).messages,
+          messages: await goalChatMessages(deps.prisma, page.messages),
         };
       }),
       duplicate: authed.groups.duplicate.handler(async ({ context, input }) => {

@@ -12,14 +12,15 @@ import {
 } from "@rakazo/adapters";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
 import { deferred } from "@rakazo/core/test-async";
-import type { PrismaClient } from "@rakazo/db";
-import { asSystem, createDb, createThreadEvents, goalChangesTopic } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
+import { asSystem, createDb, createThreadEvents, goalChangesTopic, runAsTenant } from "@rakazo/db";
 import { unwrapJobPayload } from "@rakazo/logging";
 import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mountRpcRoute } from "../http/rpc-route.js";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
+import { checkGoalReply } from "./goal-chat.test-support.js";
 
 const url = process.env.DATABASE_URL;
 type RuntimeParams = Parameters<typeof createRunRuntime>;
@@ -58,12 +59,13 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
       goalTrial,
       goalAttempts,
       env: {
+        agentRuntime: "scripted",
         defaultProvider: "fake",
         defaultModel: "example",
         webOrigin: "http://127.0.0.1:5173",
         sandboxProvider: "fake",
       },
-      events: {},
+      events: createThreadEvents(db.prisma),
       jobs,
       dataDir: "/tmp/rakazo-goal-answer-test",
     } as unknown as RouterDeps);
@@ -300,7 +302,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     return runtime;
   }
 
-  async function fixture({ withTrial = true, producersEnabled = true } = {}) {
+  async function fixture({ withTrial = true, producersEnabled = true, pause = false } = {}) {
     const goalId = randomUUID();
     const runId = randomUUID();
     const batchId = "batch";
@@ -320,36 +322,34 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
         ...binding,
         id: runId,
         taskId,
-        status: "waiting_input",
+        status: pause ? "running" : "waiting_input",
+        ...(pause
+          ? { leaseOwner: "worker", leaseFence: 1, leaseExpiresAt: new Date(Date.now() + 60_000) }
+          : {}),
         trigger: "goal",
         checkpoint: "original checkpoint",
       },
     });
-    const { id: messageId } = await system.message.create({
-      data: {
-        threadId,
-        botId,
-        runId,
-        role: "bot",
-        seq: 1,
-        blocks: [
-          {
-            kind: "ask",
-            text: "Send the brief?",
-            status: "pending",
-            actions: [
-              { id: "allow", label: "Approve" },
-              { id: "deny", label: "Deny" },
-            ],
-          },
-        ],
-      },
-    });
+    const ask = {
+      kind: "ask" as const,
+      text: pause ? "Review team" : "Send the brief?",
+      status: "pending" as const,
+      ...(pause
+        ? {
+            detail: JSON.stringify({ destination: { id: randomUUID(), label: "Review team" } }),
+            detailFormat: "text" as const,
+          }
+        : {}),
+      actions: [
+        { id: "allow", label: "Approve" },
+        { id: "deny", label: "Deny" },
+      ],
+    };
     const { key, payload } = goalJobKey({ stage: "attempt", workId: runId, generation: "3" });
     const expiresAt = new Date(Date.now() + 60_000);
     const connectionBindings = [{ sourceId: "mail", bindingRef: connectionId }];
     keys.push(key, runJobKey(runId));
-    await system.$transaction(async (tx) => {
+    async function bind(tx: Prisma.TransactionClient, messageId: string) {
       await tx.goal.create({
         data: {
           id: goalId,
@@ -435,7 +435,33 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
         replaceKey: key,
         availableAt: expiresAt,
       });
-    });
+    }
+    let messageId: string;
+    if (pause) {
+      const attempt = await system.attempt.create({ data: { runId, fence: 1, status: "running" } });
+      await createThreadEvents(system).pauseRunForInput({
+        spaceId,
+        threadId,
+        botId,
+        runId,
+        attemptId: attempt.id,
+        leaseOwner: "worker",
+        leaseFence: 1,
+        blocks: [ask],
+        afterMessageInsert: (tx, card) => bind(tx, card.messageId),
+      });
+      const action = await system.goalAction.findUniqueOrThrow({
+        where: { goalId_actionId: { goalId, actionId } },
+      });
+      if (!action.waitMessageId) throw new Error("No card after pausing");
+      messageId = action.waitMessageId;
+    } else {
+      const message = await system.message.create({
+        data: { threadId, botId, runId, role: "bot", seq: 1, blocks: [ask] },
+      });
+      messageId = message.id;
+      await system.$transaction((tx) => bind(tx, messageId));
+    }
 
     const command = {
       goalId,
@@ -517,6 +543,7 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
     }
     return {
       command,
+      ask,
       goal,
       journal,
       snapshot,
@@ -534,6 +561,136 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && url)("goal answer router",
         }),
     };
   }
+
+  it("keeps a goal destination out of new replies and stored reply history", async () => {
+    const f = await fixture({ pause: true });
+    const { id, botId, threadId } = (await f.snapshot()).message;
+    if (!botId) throw new Error("Missing test bot");
+    const client = f.client(trial);
+    const input = { botId, text: "Checking", replyToMessageId: id };
+    await expect(client.threads.send(input)).rejects.toMatchObject({ code: "goal_card_answer" });
+    await client.goals.answer({ ...f.command, decision: "deny" });
+    const { seq, runId } = await client.threads.send(input);
+    if (runId) keys.push(runJobKey(runId));
+    await checkGoalReply(client, system, { botId, threadId, seq, id, title: f.ask.text });
+  });
+
+  it("exports the visible goal notice even after a member returns", async () => {
+    const f = await fixture({ pause: true });
+    const { id, botId } = (await f.snapshot()).message;
+    if (!botId) throw new Error("Missing test bot");
+    const client = f.client(trial);
+    const capture = async () => {
+      const page = await client.threads.messages({ botId, around: { messageId: id } });
+      const block = page.messages.find((item) => item.id === id)?.blocks[0];
+      if (block?.kind !== "ask") throw new Error("Missing goal notice");
+      const { markdown } = await client.threads.exportMarkdown({ botId });
+      return { markdown, text: block.text };
+    };
+    const pending = await capture();
+    await client.goals.answer({ ...f.command, decision: "deny" });
+    const decided = await capture();
+    const rejoined = randomUUID();
+    await system.spaceMember.update({ where: { id: membershipId }, data: { id: rejoined } });
+    try {
+      expect(await capture()).toEqual(decided);
+    } finally {
+      await system.spaceMember.update({ where: { id: rejoined }, data: { id: membershipId } });
+    }
+    for (const { markdown, text } of [pending, decided]) {
+      expect(markdown).not.toContain(f.ask.text);
+      expect(markdown).toContain(text);
+    }
+    expect(decided.text).not.toBe(pending.text);
+    expect(decided.markdown).not.toContain("> deny");
+  });
+
+  it("keeps the original goal approval read-only in chat without hiding an ordinary lookalike", async () => {
+    const f = await fixture({ pause: true });
+    const { message } = await f.snapshot();
+    const { botId, threadId, runId } = message;
+    if (!botId || !runId) throw new Error("Missing test message");
+    const ordinary = await system.message.create({
+      data: { threadId, botId, runId, role: "bot", seq: message.seq + 1, blocks: [f.ask] },
+    });
+    await createThreadEvents(system).append({
+      spaceId,
+      threadId,
+      botId,
+      runId,
+      type: "thread.message.created",
+      payload: { role: "bot", messageId: ordinary.id, blocks: [f.ask] },
+    });
+    const before = await f.snapshot();
+    const client = f.client(trial);
+    const page = await client.threads.messages({ botId, around: { messageId: message.id } });
+    const card = page.messages.find((row) => row.id === message.id);
+    expect(card?.blocks).toMatchObject([{ kind: "ask", status: "pending", answerInGoal: true }]);
+    expect(card?.blocks[0]).not.toHaveProperty("detail");
+    expect(card?.blocks[0]).not.toHaveProperty("actions");
+    expect(page.messages.find((row) => row.id === ordinary.id)?.blocks).toEqual([f.ask]);
+    const snapshot = await client.threads.get({ botId });
+    expect(snapshot.messages.find((row) => row.id === message.id)?.blocks).toEqual(card?.blocks);
+    const stream = await client.threads.subscribe({ botId, cursor: -1 });
+    try {
+      const created = await stream.next();
+      expect(created.value).toMatchObject({
+        type: "thread.message.created",
+        payload: { messageId: message.id, blocks: card?.blocks },
+      });
+      expect((await stream.next()).value).toMatchObject({ type: "run.waiting_input" });
+      const normal = (await stream.next()).value;
+      expect(normal).toMatchObject({
+        type: "thread.message.created",
+        payload: { messageId: ordinary.id, blocks: [f.ask] },
+      });
+      expect(await f.snapshot()).toEqual(before);
+      await client.goals.answer({ ...f.command, decision: "deny" });
+      const result = await stream.next();
+      if (result.done) throw new Error("Stream closed before the goal decision");
+      const update = result.value;
+      expect(update).toMatchObject({
+        type: "thread.message.updated",
+        payload: { messageId: message.id },
+      });
+      expect(update.payload.blocks).toEqual([
+        {
+          kind: "ask",
+          text: expect.any(String),
+          status: "answered",
+          answerInGoal: true,
+          answer: "deny",
+        },
+      ]);
+      // Rejoining restores the chat but the original goal is bound to the old membership.
+      const rejoined = randomUUID();
+      await system.spaceMember.update({ where: { id: membershipId }, data: { id: rejoined } });
+      try {
+        expect(
+          await runAsTenant(tenant, () =>
+            db.prisma.goalAction.findFirst({ where: { waitMessageId: message.id } }),
+          ),
+        ).toBeNull();
+        const replay = await client.threads.subscribe({ botId, cursor: -1 });
+        try {
+          expect((await replay.next()).value).toEqual(created.value);
+          expect((await replay.next()).value).toMatchObject({ type: "run.waiting_input" });
+          expect((await replay.next()).value).toEqual(normal);
+          expect((await replay.next()).value).toEqual(update);
+        } finally {
+          await replay.return?.();
+        }
+        const older = await client.threads.messages({ botId, before: ordinary.seq });
+        expect(older.messages.find((row) => row.id === message.id)?.blocks).toEqual(
+          update.payload.blocks,
+        );
+      } finally {
+        await system.spaceMember.update({ where: { id: rejoined }, data: { id: membershipId } });
+      }
+    } finally {
+      await stream.return?.();
+    }
+  });
 
   it.each([
     {

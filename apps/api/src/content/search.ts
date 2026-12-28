@@ -11,6 +11,7 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import {
   contentEncryptionOf,
+  goalPreviewRows,
   INDEXED_MESSAGE,
   isSpaceOwner,
   LISTED_ARTIFACT,
@@ -21,6 +22,7 @@ import {
   UNINDEXED_MESSAGE,
   visibleBotSql,
   visibleBotWhere,
+  withoutGoalCards,
 } from "@rakazo/db";
 
 const SEARCH_LIMIT = 25;
@@ -104,34 +106,60 @@ async function* messagePages(
   const encryption = contentEncryptionOf(prisma);
   const open = async (rows: SearchMessage[]) =>
     (await encryption?.openRows("Message", rows)) ?? rows;
+  const budget = match.limit * match.pages;
+
+  // A raw match in a goal card is hidden even when the viewer can no longer read
+  // the goal. Fill each window from visible candidates, keeping the tenant filter on every read.
+  async function* candidates<T extends { id: string }>(
+    columns: Prisma.Sql,
+    predicate: Prisma.Sql,
+    size: number,
+  ) {
+    let remaining = budget;
+    let before = Prisma.empty;
+    while (remaining > 0) {
+      signal?.throwIfAborted();
+      const rows = await prisma.$queryRaw<
+        Array<T & { createdAt: Date; onlyAsks: boolean }>
+      >(Prisma.sql`
+        ${columns}, m."createdAt",
+        (m.blocks @> '[{"kind":"ask"}]'::jsonb AND NOT (m.blocks @? '$[*] ? (@.kind != "ask")')) AS "onlyAsks"
+        ${scope.from} AND ${predicate} ${before} ${order} LIMIT ${size}`);
+      signal?.throwIfAborted();
+      const visible = await withoutGoalCards(prisma, rows);
+      signal?.throwIfAborted();
+      if (visible.length) yield visible.slice(0, remaining);
+      remaining -= visible.length;
+      const last = rows.at(-1);
+      if (!last || rows.length < size) return;
+      before = Prisma.sql`AND (m."createdAt", m.id) < (${last.createdAt}, ${last.id})`;
+    }
+  }
+
   if (!match.pairs) {
-    for (let page = 0; page < match.pages; page++) {
-      signal?.throwIfAborted();
-      const rows = await prisma.$queryRaw<SearchMessage[]>(Prisma.sql`
-        ${select} ${scope.from} AND ${match.sql} ${order}
-        LIMIT ${match.limit} OFFSET ${page * match.limit}`);
-      signal?.throwIfAborted();
+    for await (const rows of candidates<SearchMessage>(select, match.sql, match.limit)) {
       yield await open(rows);
-      if (rows.length < match.limit) break;
     }
     return;
   }
 
-  // Limit both predicates independently, then deduplicate the selected IDs.
-  // A match can be outside the prefix window and inside the pair window.
-  signal?.throwIfAborted();
-  const budget = match.limit * match.pages;
-  const window = (predicate: Prisma.Sql) => Prisma.sql`
-    (SELECT m.id, m."createdAt" ${scope.from} AND ${predicate} ${order} LIMIT ${budget})`;
-  const candidates = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-    SELECT id FROM (${window(match.sql)} UNION ${window(match.pairs)}) candidates
-    ORDER BY "createdAt" DESC, id DESC`);
-  for (let offset = 0; offset < candidates.length; offset += match.limit) {
+  // One predicate can miss a match that falls inside the other's window.
+  const ids = new Set<string>();
+  for (const predicate of [match.sql, match.pairs]) {
+    for await (const rows of candidates<{ id: string }>(
+      Prisma.sql`SELECT m.id`,
+      predicate,
+      budget,
+    )) {
+      for (const row of rows) ids.add(row.id);
+    }
+  }
+  const selected = [...ids];
+  for (let offset = 0; offset < selected.length; offset += match.limit) {
     signal?.throwIfAborted();
-    const ids = candidates.slice(offset, offset + match.limit).map(({ id }) => id);
     const rows = await prisma.$queryRaw<SearchMessage[]>(Prisma.sql`
-      ${select} ${scope.from} AND m.id = ANY(${ids}::text[])
-      ORDER BY array_position(${ids}::text[], m.id)`);
+      ${select} ${scope.from} AND m.id = ANY(${selected}::text[])
+      ${order} LIMIT ${match.limit} OFFSET ${offset}`);
     signal?.throwIfAborted();
     yield await open(rows);
   }
@@ -429,8 +457,15 @@ export async function querySpaceSearch(
   ];
   for (const scope of scopes) {
     for await (const rows of messagePages(prisma, match, scope, signal)) {
-      for (const row of rows) {
-        pushMessageHits(storedMessageBlocks(row), {
+      // A stored card can match a word in its hidden details. Only visible content can be a hit.
+      const visible = await goalPreviewRows(prisma, rows);
+      signal?.throwIfAborted();
+      for (const row of visible) {
+        const blocks = storedMessageBlocks(row).filter(
+          (block) => block.kind !== "ask" || !block.answerInGoal,
+        );
+        if (!blocks.length) continue;
+        pushMessageHits(blocks, {
           botId: row.botId,
           botName: row.botName,
           groupId: row.groupId,

@@ -1068,6 +1068,32 @@ describe("thread cards", () => {
     },
   );
 
+  it("presents a goal-only request without a generic approval action or transport fields", () => {
+    i18n.load("en", {});
+    i18n.activate("en");
+    const ask = {
+      kind: "ask" as const,
+      text: "Original card",
+      status: "pending" as const,
+      answerInGoal: true as const,
+      approvalEffectId: "approval-1",
+      actions: [
+        { id: "allow", label: "Approve" },
+        { id: "deny", label: "Deny" },
+      ],
+      detail: JSON.stringify({ destination: { id: "internal-only" } }),
+    };
+    renderAsk(ask, true);
+    const pending = container.textContent;
+    expect(pending).toBeTruthy();
+    expect(pending).not.toContain("internal-only");
+    expect(container.querySelector('[role="button"],button,input')).toBeNull();
+    renderAsk({ ...ask, status: "answered", answer: "deny" }, true);
+    expect(container.textContent).toBeTruthy();
+    expect(container.textContent).not.toBe(pending);
+    expect(container.textContent).not.toContain("internal-only");
+  });
+
   it("opens the previous instructions on a routine approval", () => {
     i18n.load("en", {});
     i18n.activate("en");

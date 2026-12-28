@@ -18,6 +18,7 @@ import {
   WAITING_ON_USER_RUN_STATUSES,
   withBotSpeech,
 } from "@rakazo/core";
+import { pendingGoalChatNotice } from "@rakazo/i18n/goal-detail";
 import { callFailureSpeech } from "@rakazo/i18n/voice";
 import { useSyncExternalStore } from "react";
 import { configureSessionEndHangUp } from "../api/api-server";
@@ -589,7 +590,9 @@ async function handleTranscript(raw: string): Promise<void> {
     callRunId = next.runId;
     if (closing) ending.callerSaidGoodbye(false);
     void listen();
-    set({ caption: t`Approve or deny it on screen.` });
+    set({
+      caption: next.answerInGoal ? pendingGoalChatNotice() : t`Approve or deny it on screen.`,
+    });
     return;
   }
   const { botId } = state;

@@ -23,7 +23,7 @@ function waitingRequests(messages: ThreadMessage[]) {
       (block) => block.kind === "ask" && block.status !== "answered",
     );
     const block = message.blocks[index];
-    return block?.kind === "ask" && !block.expired
+    return block?.kind === "ask" && !block.expired && !block.answerInGoal
       ? [{ id: blockRowId(message.id, index), messageId: message.id, runId: message.runId, block }]
       : [];
   });
