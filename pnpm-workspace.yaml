@@ -86,8 +86,13 @@ overrides:
   engine.io@>=6 <6.6.13: 6.6.13
   # Consumers that still use tar 7 streams are patched to use the tar 8 API.
   tar@>=7 <8.0.3: 8.0.3
+  parse5@<8.1.1: 8.1.1
+  domutils@<4.1.2: 4.1.2
+  es-toolkit@<1.53.1: 1.53.1
 
 patchedDependencies:
+  # css-select 5 and 6 use domutils as their adapter and expect its isTag re-export.
+  domutils@4.1.2: patches/domutils@4.1.2.patch
   "eas-cli@27.5.0": patches/eas-cli@27.5.0.patch
   "@electron/asar@3.4.1": patches/@electron__asar@3.4.1.patch
   "rimraf@2.6.3": patches/rimraf@2.6.3.patch
