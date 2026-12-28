@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W09",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0316",
-    "C30",
-    "C31"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0316", "C30", "C31"],
   "symbol": "deleteOrganization",
   "path": "apps/api/src/account/account-deletion.ts",
   "line": 290,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/account/account-deletion.ts"
-  ],
+  "writes": ["apps/api/src/account/account-deletion.ts"],
   "test": "apps/api/src/account/account-deletion-billing.postgres.test.ts",
   "deliver": "在删除账户和组织前保护未清资金。接入现有删除协调入口。先停止产生新操作，在组织锁内检查余额、在途付款退款与待核模型调用，保留历史证据。",
   "good": "未结事实得到受限处置单，清结后可按现有删除路径继续，原始审计可回查",
@@ -47,9 +35,7 @@
   "batch": 40,
   "scope": "人民币按量",
   "legacyId": "S09-C",
-  "tests": [
-    "apps/api/src/account/account-deletion-billing.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/account/account-deletion-billing.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/account/account-deletion-billing.postgres.test.ts"

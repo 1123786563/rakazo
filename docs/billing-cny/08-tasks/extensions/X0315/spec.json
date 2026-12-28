@@ -7,17 +7,8 @@
   "stage": "M1",
   "mechanism": "W10",
   "journey": "J12",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "E20",
-    "C22"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["E20", "C22"],
   "symbol": "billingRpc",
   "path": "packages/contracts/src/billing/billing-rpc.ts",
   "line": 34,
@@ -33,10 +24,7 @@
   "contract": "ledgerPage(actor,period,cursor) → entries,nextCursor",
   "input": {
     "at": "2027-01-01T00:00:00Z",
-    "ids": [
-      "e1",
-      "e2"
-    ],
+    "ids": ["e1", "e2"],
     "limit": 1,
     "scope": "self"
   },

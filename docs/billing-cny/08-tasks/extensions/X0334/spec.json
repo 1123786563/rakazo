@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W09",
   "journey": "J11",
-  "costs": [
-    15,
-    25,
-    40,
-    25,
-    10
-  ],
-  "deps": [
-    "X0324",
-    "D34",
-    "X0329",
-    "C35",
-    "D37"
-  ],
+  "costs": [15, 25, 40, 25, 10],
+  "deps": ["X0324", "D34", "X0329", "C35", "D37"],
   "symbol": "createApp",
   "path": "apps/api/src/app.ts",
   "line": 193,
@@ -47,9 +35,7 @@
   "batch": 49,
   "scope": "人民币按量",
   "legacyId": "S11-D",
-  "tests": [
-    "apps/api/src/billing/cny-shutdown.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/cny-shutdown.postgres.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/cny-shutdown.postgres.test.ts"

@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J02",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "B22",
-    "A23",
-    "A24",
-    "A27",
-    "A29"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["B22", "A23", "A24", "A27", "A29"],
   "symbol": "settleModelCreditsTx",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 304,
@@ -49,9 +37,7 @@
   "batch": 40,
   "scope": "人民币按量",
   "legacyId": "S09-A",
-  "tests": [
-    "packages/db/src/billing/credit-corrections.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/credit-corrections.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/credit-corrections.postgres.test.ts"

@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "X0293",
-    "X0294"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["X0293", "X0294"],
   "symbol": "createLifecycleEmailSender",
   "path": "packages/adapters/src/email/lifecycle-email.ts",
   "line": 120,
   "evidence": "payments",
-  "writes": [
-    "packages/adapters/src/email/lifecycle-email.ts"
-  ],
+  "writes": ["packages/adapters/src/email/lifecycle-email.ts"],
   "test": "packages/adapters/src/email/lifecycle-email.test.ts",
   "deliver": "隔离生命周期邮件中的旧发放行为。将旧试用营销触发与人民币权益资格分开，保留既有消息键和本地化占位。",
   "good": "投递或重投邮件不会发人民币本金或额外试用",
@@ -45,9 +34,7 @@
   "batch": 16,
   "scope": "人民币按量",
   "legacyId": "S04-C",
-  "tests": [
-    "packages/adapters/src/email/lifecycle-email.test.ts"
-  ],
+  "tests": ["packages/adapters/src/email/lifecycle-email.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/email/lifecycle-email.test.ts"

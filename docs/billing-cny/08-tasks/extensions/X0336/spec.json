@@ -7,17 +7,8 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J13",
-  "costs": [
-    15,
-    35,
-    35,
-    20,
-    10
-  ],
-  "deps": [
-    "A41",
-    "A42"
-  ],
+  "costs": [15, 35, 35, 20, 10],
+  "deps": ["A41", "A42"],
   "symbol": "BillingAccount",
   "path": "packages/db/prisma/schema.prisma",
   "line": 817,
@@ -46,9 +37,7 @@
   "batch": 54,
   "scope": "固定会员",
   "legacyId": "S12-A",
-  "tests": [
-    "packages/db/src/billing/cny-migration.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/cny-migration.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-migration.postgres.test.ts"

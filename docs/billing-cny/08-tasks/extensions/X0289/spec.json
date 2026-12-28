@@ -7,16 +7,8 @@
   "stage": "M1",
   "mechanism": "W00",
   "journey": "J01",
-  "costs": [
-    15,
-    25,
-    40,
-    25,
-    10
-  ],
-  "deps": [
-    "A05"
-  ],
+  "costs": [15, 25, 40, 25, 10],
+  "deps": ["A05"],
   "symbol": "db:migrate",
   "path": "packages/testkit/src/cli/harness.ts",
   "line": 135,
@@ -42,9 +34,7 @@
   "batch": 7,
   "scope": "人民币按量",
   "legacyId": "S02-D",
-  "tests": [
-    "packages/db/src/database/cny-upgrade.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/database/cny-upgrade.postgres.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/database/cny-upgrade.postgres.test.ts"

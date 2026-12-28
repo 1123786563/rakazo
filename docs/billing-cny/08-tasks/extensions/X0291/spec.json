@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J01",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0286",
-    "X0289",
-    "A09"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0286", "X0289", "A09"],
   "symbol": "creditAccount",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 26,
   "evidence": "money-ledger",
-  "writes": [
-    "packages/db/src/billing/model-credits.ts"
-  ],
+  "writes": ["packages/db/src/billing/model-credits.ts"],
   "test": "packages/db/src/billing/model-credits.postgres.test.ts",
   "deliver": "显式开户并处理并发首读。复用现有 upsert 和冲突重读路径，在写入和重读时核准账户币种。旧组织不在原地重新贴标。",
   "good": "两次并发首读只建一个 CNY 零余额钱包",
@@ -46,9 +34,7 @@
   "batch": 12,
   "scope": "人民币按量",
   "legacyId": "S03-A",
-  "tests": [
-    "packages/db/src/billing/model-credits.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/model-credits.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/model-credits.postgres.test.ts"

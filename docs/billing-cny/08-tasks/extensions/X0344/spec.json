@@ -7,19 +7,8 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J14",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0339",
-    "D44",
-    "D45",
-    "D46"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0339", "D44", "D45", "D46"],
   "symbol": "hostedMediaWithinAllowance",
   "path": "packages/adapters/src/media/media-usage.ts",
   "line": 102,

@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W04",
   "journey": "J06",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "X0307",
-    "B23",
-    "B27"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["X0307", "B23", "B27"],
   "symbol": "observedPiStream",
   "path": "packages/adapters/src/runtime/pi/usage/pi-usage.ts",
   "line": 403,
   "evidence": "gateway",
-  "writes": [
-    "packages/adapters/src/runtime/pi/usage/pi-usage.ts"
-  ],
+  "writes": ["packages/adapters/src/runtime/pi/usage/pi-usage.ts"],
   "test": "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts",
   "deliver": "让重试与断线沿用已登记的调用身份。区分服务端登记的业务调用身份与传输重试。已派发未知时读取原引用，下一独立步骤才申请新的调用。",
   "good": "重连同一步骤不会新建调用或再次请求，独立下一步有独立调用号并共用根预算",
@@ -47,9 +35,7 @@
   "batch": 35,
   "scope": "人民币按量",
   "legacyId": "S08-B",
-  "tests": [
-    "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"
-  ],
+  "tests": ["packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"

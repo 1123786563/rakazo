@@ -7,27 +7,13 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J13",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "A34",
-    "A39",
-    "B44",
-    "A45",
-    "A46"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["A34", "A39", "B44", "A45", "A46"],
   "symbol": "monthlyCreditUsage",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 78,
   "evidence": "money-ledger",
-  "writes": [
-    "packages/db/src/billing/model-credits.ts"
-  ],
+  "writes": ["packages/db/src/billing/model-credits.ts"],
   "test": "packages/db/src/billing/model-credits.postgres.test.ts",
   "deliver": "区分 Pro 当月额度与更晚到期赠额。以已付服务期与权益类型识别月额度，不按所有批次的最晚过期时间猜测月卡。读取时排除已终止期。",
   "good": "当月 50 元权益与 2 元赠额分别显示，永久本金独立",
@@ -48,9 +34,7 @@
   "batch": 59,
   "scope": "固定会员",
   "legacyId": "S13-B",
-  "tests": [
-    "packages/db/src/billing/model-credits.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/model-credits.postgres.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/model-credits.postgres.test.ts"

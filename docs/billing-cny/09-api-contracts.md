@@ -4,22 +4,22 @@
 
 沿用 `packages/contracts/src/billing/billing-rpc.ts`、`apps/api/src/routes/account.ts` 和现有模型目录 RPC。下表为建议的业务契约，命名供实施时与现有作用域合并。身份、组织及权限由认证上下文导出，不接受前端声明的收费主体。组织切换后旧页面的订单、目录和缓存不可继承。
 
-| 业务操作 | 输入 | 返回最小字段 | 权限与条件 |
-|---|---|---|---|
-| 现有模型目录扩展 | 当前 Space、角色、资金选择 | publicOfferingId、label、能力、四项售价、单位、报价版本 | 参与者按组织和成员资格过滤，隐藏成本、连接、VK、上游路由 |
-| `billing.status` | 当前组织上下文 | currency、availableMicros、modelHeldMicros、refundHeldMicros、过期摘要、plan、access、actions、version | 区分成员可见权益与管理者余额。无权限不返回财务字段 |
-| `billing.products` | 客户端、期望类型 | sku、version、priceFen、周期、权益、可用渠道、条款版本 | 结合部署、地区、客户端、首购和已持有权益，不信任前端自行选择渠道能力 |
-| `billing.createOrder` | sku、version、渠道、intentKey、客户端、可选报价或续费意图 | orderRef、state、action、expiresAt、amountFen、currency | 组织所有者或授权管理员。意图键绑定业务摘要。同键换商品拒绝，明确换渠道只新建支付尝试。变价须重新确认 |
-| `billing.order` | orderRef | 已核实付款、履约状态、可执行操作、退款汇总 | 组织及订单归属复核。返回本地投影，不能每次读取都触发渠道查询 |
-| 任务预算读取及确认 | 任务引用、授权版本、申请的新上限 | limitMicros、spentMicros、heldMicros、所需额、状态、版本 | 默认 ¥5。只可调整本人有权管理的任务，不能覆盖组织或成员上限。重复确认不重复派发 |
-| `billing.ledger` | 时间范围、游标、类型 | 生效时刻、分类、有符号微元、待确认标记、余额变化、可解释来源 | 管理员或自己的用量视图。分页按稳定排序，不返回原始渠道通知 |
-| `billing.quoteChange` / `confirmChange` | 目标套餐、原权益版本 / quoteRef、intentKey | 差价、时段、权益变化 / 订单或预约结果 | 报价限时并绑定组织、旧订阅和发放版本；确认时再验证 |
-| `billing.startAgreement` / `stopRenewal` | 产品、同意版本 / agreementRef、expectedVersion | 签约动作或停止新扣款状态、当前权益到期日 | 仅已准入渠道。撤销立即阻止后续意图，单独显示渠道解约进度 |
-| `billing.requestRefund` | orderRef、部分退款的 amountFen 或明确退清模式、reasonCode、intentKey | refundRef、可退额、已冻结额、平台补差、处理状态 | 组织按权限申请，服务端算尾差。拒绝赠额、越权和重复新号。审批和执行分开 |
-| `billing.refund` | refundRef、原单作用域 | 申请、审批、渠道确认、退回现金与例外进度 | 限原组织可读对象。查询只读投影，不重新提交退款 |
-| 任务出资选择 | 任务引用、是否允许使用本金、预期授权版本 | 当前选择、作用域、限额、同意版本 | 只能管理本人获准的范围。每次派发核对版本，撤销后不可新增扣款 |
-| 运营退款审批 | 申请引用、决定、预期版本、操作键、原因 | 冻结、待执行或需复核 | 只在受限管理入口，申请权限不包含审批。外部已退以渠道事实为准 |
-| 运营受限查询 | 账日、渠道、异常类型、游标 | 实收、实退、未核成本、已核成本、待处理差异、证据引用 | 仅系统/财务角色。不能以组织管理员身份查询采购价 |
+| 业务操作                                 | 输入                                                                 | 返回最小字段                                                                                           | 权限与条件                                                                                           |
+| ---------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| 现有模型目录扩展                         | 当前 Space、角色、资金选择                                           | publicOfferingId、label、能力、四项售价、单位、报价版本                                                | 参与者按组织和成员资格过滤，隐藏成本、连接、VK、上游路由                                             |
+| `billing.status`                         | 当前组织上下文                                                       | currency、availableMicros、modelHeldMicros、refundHeldMicros、过期摘要、plan、access、actions、version | 区分成员可见权益与管理者余额。无权限不返回财务字段                                                   |
+| `billing.products`                       | 客户端、期望类型                                                     | sku、version、priceFen、周期、权益、可用渠道、条款版本                                                 | 结合部署、地区、客户端、首购和已持有权益，不信任前端自行选择渠道能力                                 |
+| `billing.createOrder`                    | sku、version、渠道、intentKey、客户端、可选报价或续费意图            | orderRef、state、action、expiresAt、amountFen、currency                                                | 组织所有者或授权管理员。意图键绑定业务摘要。同键换商品拒绝，明确换渠道只新建支付尝试。变价须重新确认 |
+| `billing.order`                          | orderRef                                                             | 已核实付款、履约状态、可执行操作、退款汇总                                                             | 组织及订单归属复核。返回本地投影，不能每次读取都触发渠道查询                                         |
+| 任务预算读取及确认                       | 任务引用、授权版本、申请的新上限                                     | limitMicros、spentMicros、heldMicros、所需额、状态、版本                                               | 默认 ¥5。只可调整本人有权管理的任务，不能覆盖组织或成员上限。重复确认不重复派发                      |
+| `billing.ledger`                         | 时间范围、游标、类型                                                 | 生效时刻、分类、有符号微元、待确认标记、余额变化、可解释来源                                           | 管理员或自己的用量视图。分页按稳定排序，不返回原始渠道通知                                           |
+| `billing.quoteChange` / `confirmChange`  | 目标套餐、原权益版本 / quoteRef、intentKey                           | 差价、时段、权益变化 / 订单或预约结果                                                                  | 报价限时并绑定组织、旧订阅和发放版本；确认时再验证                                                   |
+| `billing.startAgreement` / `stopRenewal` | 产品、同意版本 / agreementRef、expectedVersion                       | 签约动作或停止新扣款状态、当前权益到期日                                                               | 仅已准入渠道。撤销立即阻止后续意图，单独显示渠道解约进度                                             |
+| `billing.requestRefund`                  | orderRef、部分退款的 amountFen 或明确退清模式、reasonCode、intentKey | refundRef、可退额、已冻结额、平台补差、处理状态                                                        | 组织按权限申请，服务端算尾差。拒绝赠额、越权和重复新号。审批和执行分开                               |
+| `billing.refund`                         | refundRef、原单作用域                                                | 申请、审批、渠道确认、退回现金与例外进度                                                               | 限原组织可读对象。查询只读投影，不重新提交退款                                                       |
+| 任务出资选择                             | 任务引用、是否允许使用本金、预期授权版本                             | 当前选择、作用域、限额、同意版本                                                                       | 只能管理本人获准的范围。每次派发核对版本，撤销后不可新增扣款                                         |
+| 运营退款审批                             | 申请引用、决定、预期版本、操作键、原因                               | 冻结、待执行或需复核                                                                                   | 只在受限管理入口，申请权限不包含审批。外部已退以渠道事实为准                                         |
+| 运营受限查询                             | 账日、渠道、异常类型、游标                                           | 实收、实退、未核成本、已核成本、待处理差异、证据引用                                                   | 仅系统/财务角色。不能以组织管理员身份查询采购价                                                      |
 
 ### 试运营行为 D01–D12
 
@@ -61,14 +61,13 @@
 
 订单首次读取后订阅按订单或组织收窄的 `notifications.subscribe` 信号，只推送“需重读”，没有金额、付款身份或订单内容。订阅建立时处理读订阅间的竞态，可在建立后补读一次版本。提交后发布信号，新旧序号乱序不回退。重连、获得焦点、移动端回前台时补读；客户端不轮询支付结果。现有 `packages/db/src/spaces/organization-changes.ts:20` 可用于组织权益失效，订单明细需专门授权。
 
-| 表面 | 要改的入口 | 验收 |
-|---|---|---|
-| Web / Electron | `ModelCredits.tsx:87,157`、`PlanUsage.tsx:38,161`、`CreditChoice.tsx:187`、`SubscriptionGate.tsx:147` | 同一业务状态。展示元/分、过期批次与预占；桌面浏览器换账号不改变订单归属 |
-| Expo | `apps/mobile/app/(settings)/billing.tsx:107,410`、`apps/mobile/lib/billing/billing.ts` | 原生商店状态与后端权益分开，恢复购买、回前台更新；没有可用支付方式时不暴露非法入口 |
-| 共享契约 | `packages/contracts/src/billing/billing.ts:173,284`、`usage.ts:17`、`packages/i18n/src/billing.ts:47` | 收费货币来自服务器，locale 只影响格式，微元字符串避免精度损失。余额常规 2 位，可查看 6 位，非零极小扣费不能误显免费 |
-| Exact alpha | `apps/exact/logic/billing/billing.ts:47,194` | 不扩展支付功能。旧客户端无法表达 CNY 时隐藏购买、禁止错误报价；确需兼容才做最小改动 |
-| CLI、邮件、后台 | `apps/api/src/cli/admin/billing-commands.ts:200`、`model-credit-cap.ts:42`、`apps/api/src/billing/plan-start-emails.ts:26` | 明确单位与币种，旧美元参数停止写入 CNY。邮件仅传现有 key 和经过格式化的占位符，按渠道区分手动到期与自动扣款 |
-
+| 表面            | 要改的入口                                                                                                                 | 验收                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Web / Electron  | `ModelCredits.tsx:87,157`、`PlanUsage.tsx:38,161`、`CreditChoice.tsx:187`、`SubscriptionGate.tsx:147`                      | 同一业务状态。展示元/分、过期批次与预占；桌面浏览器换账号不改变订单归属                                             |
+| Expo            | `apps/mobile/app/(settings)/billing.tsx:107,410`、`apps/mobile/lib/billing/billing.ts`                                     | 原生商店状态与后端权益分开，恢复购买、回前台更新；没有可用支付方式时不暴露非法入口                                  |
+| 共享契约        | `packages/contracts/src/billing/billing.ts:173,284`、`usage.ts:17`、`packages/i18n/src/billing.ts:47`                      | 收费货币来自服务器，locale 只影响格式，微元字符串避免精度损失。余额常规 2 位，可查看 6 位，非零极小扣费不能误显免费 |
+| Exact alpha     | `apps/exact/logic/billing/billing.ts:47,194`                                                                               | 不扩展支付功能。旧客户端无法表达 CNY 时隐藏购买、禁止错误报价；确需兼容才做最小改动                                 |
+| CLI、邮件、后台 | `apps/api/src/cli/admin/billing-commands.ts:200`、`model-credit-cap.ts:42`、`apps/api/src/billing/plan-start-emails.ts:26` | 明确单位与币种，旧美元参数停止写入 CNY。邮件仅传现有 key 和经过格式化的占位符，按渠道区分手动到期与自动扣款         |
 
 ## 接口交付和撤销顺序
 

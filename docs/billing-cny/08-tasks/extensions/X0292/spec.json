@@ -7,26 +7,13 @@
   "stage": "M1",
   "mechanism": "W03",
   "journey": "J04",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "B05",
-    "B06",
-    "B09"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["B05", "B06", "B09"],
   "symbol": "modelCreditOfferings",
   "path": "packages/adapters/src/model-credits/offerings.ts",
   "line": 53,
   "evidence": "gateway",
-  "writes": [
-    "packages/adapters/src/model-credits/gateway.ts",
-    "packages/adapters/src/index.ts"
-  ],
+  "writes": ["packages/adapters/src/model-credits/gateway.ts", "packages/adapters/src/index.ts"],
   "test": "packages/adapters/src/model-credits/gateway.test.ts",
   "deliver": "把受管目录装配到适配器公共入口。通过已有连接描述符挑选实现并按需加载。只导出中立工厂，保留提供商私有实现及离线夹具在包内。",
   "good": "调用方通过统一入口得到当前组织可见目录，不依赖进程 JSON",
@@ -47,9 +34,7 @@
   "batch": 12,
   "scope": "人民币按量",
   "legacyId": "S03-B",
-  "tests": [
-    "packages/adapters/src/model-credits/gateway.test.ts"
-  ],
+  "tests": ["packages/adapters/src/model-credits/gateway.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/model-credits/gateway.test.ts"

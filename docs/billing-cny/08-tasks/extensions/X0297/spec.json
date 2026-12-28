@@ -7,26 +7,13 @@
   "stage": "M1",
   "mechanism": "W03",
   "journey": "J04",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "C08",
-    "A10",
-    "B12"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["C08", "A10", "B12"],
   "symbol": "availableModelCreditOfferings",
   "path": "packages/adapters/src/model-credits/routing.ts",
   "line": 169,
   "evidence": "gateway",
-  "writes": [
-    "packages/db/src/billing/gateway-bindings.ts",
-    "packages/db/src/index.ts"
-  ],
+  "writes": ["packages/db/src/billing/gateway-bindings.ts", "packages/db/src/index.ts"],
   "test": "packages/db/src/billing/gateway-bindings.postgres.test.ts",
   "deliver": "交付轮换后历史绑定的只读查询。按组织、实例和原代次查询归属证据，沿用 B12 产出的状态。仅公开核账投影。",
   "good": "旧代可核已发生请求，当前代才允许新派发",
@@ -48,9 +35,7 @@
   "batch": 16,
   "scope": "人民币按量",
   "legacyId": "S04-B",
-  "tests": [
-    "packages/db/src/billing/gateway-bindings.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/gateway-bindings.postgres.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/gateway-bindings.postgres.test.ts"

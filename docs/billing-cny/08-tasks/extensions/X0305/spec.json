@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W10",
   "journey": "J04",
-  "costs": [
-    15,
-    40,
-    30,
-    20,
-    10
-  ],
-  "deps": [
-    "X0285",
-    "B13",
-    "E16"
-  ],
+  "costs": [15, 40, 30, 20, 10],
+  "deps": ["X0285", "B13", "E16"],
   "symbol": "ModelRoleSettings",
   "path": "apps/mobile/components/models/model-role-settings.tsx",
   "line": 87,
   "evidence": "gateway",
-  "writes": [
-    "apps/mobile/components/models/model-role-settings.tsx"
-  ],
+  "writes": ["apps/mobile/components/models/model-role-settings.tsx"],
   "test": "apps/mobile/lib/models/managed-role.test.tsx",
   "deliver": "移动端识别同名模型的付款来源。复用原生选择控件与组织目录，允许已有授权使用，按分发权限隐藏购买动作。",
   "good": "同名两项有不同出资来源，已购用户可查看有效报价",
@@ -33,10 +21,7 @@
   "contract": "原生角色选择 → 受管身份或自带密钥",
   "input": {
     "model": "demo",
-    "funding": [
-      "personal",
-      "wallet"
-    ],
+    "funding": ["personal", "wallet"],
     "allowPurchase": false
   },
   "expected": "两个出资选项可以区分。当前分发端不出现额外购买动作",
@@ -48,9 +33,7 @@
   "batch": 21,
   "scope": "人民币按量",
   "legacyId": "S05-E",
-  "tests": [
-    "apps/mobile/lib/models/managed-role.test.tsx"
-  ],
+  "tests": ["apps/mobile/lib/models/managed-role.test.tsx"],
   "reviewer": "B",
   "priority": "P1",
   "verify": "pnpm exec vitest run apps/mobile/lib/models/managed-role.test.tsx"

@@ -4,14 +4,14 @@
 
 2026-12-28 在临时目录运行独立样本，仓库仅保留 Markdown。网关和数据库容器无外网、无宿主端口，模拟上游与网关共享隔离的回环网络。外部访问只用于查证公开资料、核验文档链接和获取依赖。未连接现有业务数据库、真实模型或支付账户。实验以参考版本为准，不把最新在线文档的功能倒推到该版本。
 
-| 项目 | 参考环境与可核对标识 |
-|---|---|
-| Rakazo | `27b867fdb1691b2fffa8e71cfcd0d85a8368d05f`；集成差异 `edb82de8e063ae2b6e870c7ab3c3a4b1b153b115` |
-| Bifrost OSS | `maximhq/bifrost:v2.4.0`，镜像摘要 `sha256:a1c90607dcfd13c1fb2f9476ceb3bb24407a50ade7fdf3e61a59fb42b09e5c57`。容器 `GET /api/version` 返回 `v2.4.0` |
-| 源码 | [transports/v2.4.0](https://github.com/maximhq/bifrost/tree/transports/v2.4.0/transports)，[配置 Schema](https://raw.githubusercontent.com/maximhq/bifrost/refs/tags/transports/v2.4.0/transports/config.schema.json) SHA-256 `ddba31b734b4427a25f73340ae9abd3516cf4035bbe48eaa97c49b48d0825844`，与 Go 模块包内副本相符 |
-| 依赖版本 | 参考 [go.mod](https://raw.githubusercontent.com/maximhq/bifrost/refs/tags/transports/v2.4.0/transports/go.mod)，core v1.14.1、framework v1.11.1、logging 和 governance v1.11.1 |
-| 数据库 | PostgreSQL 18.7，`postgres:18-alpine`，镜像摘要 `sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5`。psql、pgbench，独立临时库 |
-| 执行环境 | Linux arm64 容器，模拟上游 Node 24.24.0，离线 SDK 实验 Node 26.13.1、Go 1.27.4，数值实验 Python 3.14.10，摘取的纯函数在 Bun 1.5.0 下运行 |
+| 项目        | 参考环境与可核对标识                                                                                                                                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rakazo      | `27b867fdb1691b2fffa8e71cfcd0d85a8368d05f`；集成差异 `edb82de8e063ae2b6e870c7ab3c3a4b1b153b115`                                                                                                                                                                                                                          |
+| Bifrost OSS | `maximhq/bifrost:v2.4.0`，镜像摘要 `sha256:a1c90607dcfd13c1fb2f9476ceb3bb24407a50ade7fdf3e61a59fb42b09e5c57`。容器 `GET /api/version` 返回 `v2.4.0`                                                                                                                                                                      |
+| 源码        | [transports/v2.4.0](https://github.com/maximhq/bifrost/tree/transports/v2.4.0/transports)，[配置 Schema](https://raw.githubusercontent.com/maximhq/bifrost/refs/tags/transports/v2.4.0/transports/config.schema.json) SHA-256 `ddba31b734b4427a25f73340ae9abd3516cf4035bbe48eaa97c49b48d0825844`，与 Go 模块包内副本相符 |
+| 依赖版本    | 参考 [go.mod](https://raw.githubusercontent.com/maximhq/bifrost/refs/tags/transports/v2.4.0/transports/go.mod)，core v1.14.1、framework v1.11.1、logging 和 governance v1.11.1                                                                                                                                           |
+| 数据库      | PostgreSQL 18.7，`postgres:18-alpine`，镜像摘要 `sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5`。psql、pgbench，独立临时库                                                                                                                                                                     |
+| 执行环境    | Linux arm64 容器，模拟上游 Node 24.24.0，离线 SDK 实验 Node 26.13.1、Go 1.27.4，数值实验 Python 3.14.10，摘取的纯函数在 Bun 1.5.0 下运行                                                                                                                                                                                 |
 
 ## 如何复查
 

@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J01",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0291",
-    "A12"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0291", "A12"],
   "symbol": "syncCreditPurchases",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 414,
   "evidence": "money-ledger",
-  "writes": [
-    "packages/db/src/billing/model-credits.ts"
-  ],
+  "writes": ["packages/db/src/billing/model-credits.ts"],
   "test": "packages/db/src/billing/model-credits.postgres.test.ts",
   "deliver": "阻止旧同步覆盖人民币订单。在写锁内校验账务来源及币种，区分旧渠道历史查证与国内订单。避免快照全量拉取覆盖本地事实。",
   "good": "原 USD 快照能继续善后，CNY 订单不通过旧购买入口入账",
@@ -45,9 +34,7 @@
   "batch": 16,
   "scope": "人民币按量",
   "legacyId": "S04-A",
-  "tests": [
-    "packages/db/src/billing/model-credits.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/model-credits.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/model-credits.postgres.test.ts"

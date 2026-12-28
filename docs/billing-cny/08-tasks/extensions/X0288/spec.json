@@ -7,23 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "C05"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["C05"],
   "symbol": "applyAccessGrants",
   "path": "apps/api/src/auth/access-grants.ts",
   "line": 94,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/auth/access-grants.ts"
-  ],
+  "writes": ["apps/api/src/auth/access-grants.ts"],
   "test": "apps/api/src/auth/access-grants.postgres.test.ts",
   "deliver": "阻断未分类的旧兑换写入。在既有授权应用处先根据部署和来源分流，再判断活动范围。非资金授权按原流程处理。",
   "good": "旧 USD 组织仍可接原授权，CNY 组织没有误发本金或 BYOK 天数",
@@ -43,9 +33,7 @@
   "batch": 7,
   "scope": "人民币按量",
   "legacyId": "S02-C",
-  "tests": [
-    "apps/api/src/auth/access-grants.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/auth/access-grants.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/auth/access-grants.postgres.test.ts"

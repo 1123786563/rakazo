@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J10",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0316",
-    "A28",
-    "A34"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0316", "A28", "A34"],
   "symbol": "reconcileCreditPurchase",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 109,
   "evidence": "payments",
-  "writes": [
-    "packages/db/src/billing/billing-refunds.ts"
-  ],
+  "writes": ["packages/db/src/billing/billing-refunds.ts"],
   "test": "packages/db/src/billing/billing-refunds.postgres.test.ts",
   "deliver": "验证退款与模型冻结并存时余额守恒。在新事务中分别核对分录投影、批次未用额和在途退款，沿用预占已减余额规则，退款冻结只减一次可用。",
   "good": "两类占用后可用 81 元，退款成功仍可用 81 元，确认退款失败则为 93 元",
@@ -46,9 +34,7 @@
   "batch": 44,
   "scope": "人民币按量",
   "legacyId": "S10-A",
-  "tests": [
-    "packages/db/src/billing/billing-refunds.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/billing-refunds.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/billing-refunds.postgres.test.ts"

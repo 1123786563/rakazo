@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W06",
   "journey": "J08",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "D03"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["D03"],
   "symbol": "configuredBillingProviders",
   "path": "packages/adapters/src/providers/billing/configured.ts",
   "line": 11,
   "evidence": "payments",
-  "writes": [
-    "packages/adapters/package.json",
-    "pnpm-lock.yaml"
-  ],
+  "writes": ["packages/adapters/package.json", "pnpm-lock.yaml"],
   "test": "",
   "deliver": "独立准备微信支付依赖。仅在适配器包引入已核准且确有必要的依赖，核对锁文件与延迟加载路径。若现有依赖满足要求，只交版本证据。",
   "good": "未配置渠道时无需加载支付库，选定版本能处理实验向量",

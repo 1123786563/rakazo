@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W08",
   "journey": "J07",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "C15",
-    "C25",
-    "C27"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["C15", "C25", "C27"],
   "symbol": "BillingInvoiceRefund",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 48,
   "evidence": "payments",
-  "writes": [
-    "packages/db/src/billing/billing-refunds.ts"
-  ],
+  "writes": ["packages/db/src/billing/billing-refunds.ts"],
   "test": "packages/db/src/billing/billing-refunds.postgres.test.ts",
   "deliver": "把未履约的第二笔实付原路退回。锁第二笔已核实的未履约交易，按其自身剩余实付创建唯一退款义务。不占获胜批次，不借用普通本金退款路径。",
   "good": "原单实收两笔，退第二笔一次，原钱包保留 100 元且无平台尾差",
@@ -47,9 +35,7 @@
   "batch": 35,
   "scope": "人民币按量",
   "legacyId": "S08-A",
-  "tests": [
-    "packages/db/src/billing/billing-refunds.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/billing-refunds.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/billing-refunds.postgres.test.ts"

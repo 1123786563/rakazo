@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W07",
   "journey": "J09",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "X0310",
-    "D22",
-    "D24"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["X0310", "D22", "D24"],
   "symbol": "BillingInvoiceRefund",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 48,
   "evidence": "payments",
-  "writes": [
-    "packages/adapters/src/providers/billing/alipay/refund.ts"
-  ],
+  "writes": ["packages/adapters/src/providers/billing/alipay/refund.ts"],
   "test": "packages/adapters/src/providers/billing/alipay/refund.test.ts",
   "deliver": "按业务终态确认支付宝退款。校验查询归属与请求金额，读取合同版本定义的退款成功状态。查询成功但无终态保留待查。",
   "good": "同一请求明确 REFUND_SUCCESS 且金额相符才确认，重投原号可复读",
@@ -47,9 +35,7 @@
   "batch": 35,
   "scope": "人民币按量",
   "legacyId": "S08-E",
-  "tests": [
-    "packages/adapters/src/providers/billing/alipay/refund.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/billing/alipay/refund.test.ts"],
   "reviewer": "B",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/alipay/refund.test.ts"

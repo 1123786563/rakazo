@@ -7,27 +7,13 @@
   "stage": "M1",
   "mechanism": "W10",
   "journey": "J02",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0315",
-    "E29",
-    "D30",
-    "E31"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0315", "E29", "D30", "E31"],
   "symbol": "accountRoutes",
   "path": "apps/api/src/routes/account.ts",
   "line": 121,
   "evidence": "money-ledger",
-  "writes": [
-    "packages/db/src/billing/credit-history.ts",
-    "packages/db/src/index.ts"
-  ],
+  "writes": ["packages/db/src/billing/credit-history.ts", "packages/db/src/index.ts"],
   "test": "packages/db/src/billing/credit-history.postgres.test.ts",
   "deliver": "按组织和时间稳定分页读取钱包流水。沿用已有分录与审计投影，按授权、时间和稳定事件键读取。公共出口接入流水查询与 X0321 的受限冲正入口，保留原来源，不向普通成员暴露财务凭据。",
   "good": "同一时刻三条事件两页各见一次，可用变动与实扣不重复求和",
@@ -37,11 +23,7 @@
     "org": "o1",
     "member": "u1",
     "at": "2027-01-01T00:00:00Z",
-    "events": [
-      "hold",
-      "settle",
-      "refund"
-    ],
+    "events": ["hold", "settle", "refund"],
     "limit": 2
   },
   "expected": "三项事件按两条和一条返回，拼接后无重复，受限成员不可读其他主体",
@@ -53,9 +35,7 @@
   "batch": 40,
   "scope": "人民币按量",
   "legacyId": "S09-E",
-  "tests": [
-    "packages/db/src/billing/credit-history.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/credit-history.postgres.test.ts"],
   "reviewer": "B",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/credit-history.postgres.test.ts"

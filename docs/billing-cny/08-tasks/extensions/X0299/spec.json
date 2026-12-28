@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0293",
-    "X0294"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0293", "X0294"],
   "symbol": "activateByokPlan",
   "path": "apps/api/src/billing/activate-byok-plan.ts",
   "line": 7,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/billing/activate-byok-plan.ts"
-  ],
+  "writes": ["apps/api/src/billing/activate-byok-plan.ts"],
   "test": "apps/api/src/billing/byok-plan.postgres.test.ts",
   "deliver": "隔离旧 BYOK 激活赠额。保留旧激活逻辑，仅给原渠道有效合同。国内试用和月卡均走独立权益入口。",
   "good": "国内同一意图不再产生旧款一次性 grant，旧渠道历史行为留存",
@@ -44,9 +33,7 @@
   "batch": 16,
   "scope": "人民币按量",
   "legacyId": "S04-D",
-  "tests": [
-    "apps/api/src/billing/byok-plan.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/byok-plan.postgres.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/byok-plan.postgres.test.ts"

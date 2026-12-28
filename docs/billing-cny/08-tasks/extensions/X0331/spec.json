@@ -7,19 +7,8 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J02",
-  "costs": [
-    15,
-    25,
-    40,
-    25,
-    10
-  ],
-  "deps": [
-    "X0321",
-    "X0326",
-    "D35",
-    "A38"
-  ],
+  "costs": [15, 25, 40, 25, 10],
+  "deps": ["X0321", "X0326", "D35", "A38"],
   "symbol": "reconcileCreditPurchase",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 109,
@@ -47,9 +36,7 @@
   "batch": 49,
   "scope": "人民币按量",
   "legacyId": "S11-A",
-  "tests": [
-    "packages/db/src/billing/cny-ledger-invariants.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/cny-ledger-invariants.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-ledger-invariants.postgres.test.ts"

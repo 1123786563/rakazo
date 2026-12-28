@@ -7,23 +7,8 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J13",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0306",
-    "X0330",
-    "C38",
-    "C43",
-    "B44",
-    "C45",
-    "A46",
-    "C46"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0306", "X0330", "C38", "C43", "B44", "C45", "A46", "C46"],
   "symbol": "accountRoutes",
   "path": "apps/api/src/routes/account.ts",
   "line": 121,
@@ -56,9 +41,7 @@
   "batch": 59,
   "scope": "固定会员",
   "legacyId": "S13-C",
-  "tests": [
-    "apps/api/src/billing/period-routes.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/period-routes.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/period-routes.postgres.test.ts"

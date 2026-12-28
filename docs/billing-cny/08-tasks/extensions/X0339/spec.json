@@ -7,24 +7,13 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J14",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "A41",
-    "D42"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["A41", "D42"],
   "symbol": "homeDeletionDue",
   "path": "apps/api/src/computers/home-retention.ts",
   "line": 55,
   "evidence": "money-ledger",
-  "writes": [
-    "apps/api/src/computers/home-retention.ts"
-  ],
+  "writes": ["apps/api/src/computers/home-retention.ts"],
   "test": "apps/api/src/computers/home-retention.postgres.test.ts",
   "deliver": "让电脑保留策略识别已付人民币服务期。沿用电脑保留期限，新增生效国内服务期作为受保护条件。仅在测试库使用只读候选查询，模拟清理前的最后复核。",
   "good": "有效人民币电脑权益不会因旧账户为空被标过期，到期走已核准的原保留策略",
@@ -45,9 +34,7 @@
   "batch": 54,
   "scope": "固定会员",
   "legacyId": "S12-D",
-  "tests": [
-    "apps/api/src/computers/home-retention.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/computers/home-retention.postgres.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/computers/home-retention.postgres.test.ts"

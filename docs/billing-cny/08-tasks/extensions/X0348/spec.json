@@ -7,17 +7,8 @@
   "stage": "M3",
   "mechanism": "W12",
   "journey": "J16",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "C53",
-    "C54"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["C53", "C54"],
   "symbol": "configuredBillingProviders",
   "path": "packages/adapters/src/providers/billing/configured.ts",
   "line": 11,
@@ -47,9 +38,7 @@
   "batch": 68,
   "scope": "支付宝代扣",
   "legacyId": "S14-C",
-  "tests": [
-    "packages/adapters/src/providers/billing/alipay/agreement.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/billing/alipay/agreement.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/alipay/agreement.test.ts"

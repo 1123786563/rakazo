@@ -7,17 +7,8 @@
   "stage": "M3",
   "mechanism": "W12",
   "journey": "J16",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "B53",
-    "B54"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["B53", "B54"],
   "symbol": "configuredBillingProviders",
   "path": "packages/adapters/src/providers/billing/configured.ts",
   "line": 11,
@@ -47,9 +38,7 @@
   "batch": 68,
   "scope": "微信代扣",
   "legacyId": "S14-B",
-  "tests": [
-    "packages/adapters/src/providers/billing/wechat-pay/agreement.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/billing/wechat-pay/agreement.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/wechat-pay/agreement.test.ts"

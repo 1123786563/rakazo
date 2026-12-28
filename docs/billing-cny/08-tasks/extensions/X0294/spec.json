@@ -7,26 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "D02",
-    "X0283",
-    "X0286"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["D02", "X0283", "X0286"],
   "symbol": "createReferrals",
   "path": "apps/api/src/billing/referrals.ts",
   "line": 26,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/billing/referrals.ts",
-    "apps/api/src/billing/partner-sales.ts"
-  ],
+  "writes": ["apps/api/src/billing/referrals.ts", "apps/api/src/billing/partner-sales.ts"],
   "test": "apps/api/src/billing/referrals.postgres.test.ts",
   "deliver": "隔离旧推荐奖励与外部分佣。在来源入口排除试运营订单的历史赠送及分佣副作用，保留旧渠道已出账冲回。",
   "good": "国内充值和会员不触发历史赠送或向外报销售",

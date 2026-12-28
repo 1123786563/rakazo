@@ -7,25 +7,13 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J13",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "C36",
-    "B42"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["C36", "B42"],
   "symbol": "deploymentModelAccess",
   "path": "apps/api/src/routes/shared.ts",
   "line": 151,
   "evidence": "money-ledger",
-  "writes": [
-    "apps/api/src/routes/shared.ts",
-    "apps/api/src/account/ai-consent.ts"
-  ],
+  "writes": ["apps/api/src/routes/shared.ts", "apps/api/src/account/ai-consent.ts"],
   "test": "apps/api/src/routes/cny-access.test.ts",
   "deliver": "对齐启动、同意和执行时的出资资格。用同一服务投影更新轻量访问判断，个人授权、会员权益、模型本金分开判断。",
   "good": "试用结束仍可授权平台模型，只有本金不宣称 BYOK 可用",
@@ -46,9 +34,7 @@
   "batch": 54,
   "scope": "固定会员",
   "legacyId": "S12-B",
-  "tests": [
-    "apps/api/src/routes/cny-access.test.ts"
-  ],
+  "tests": ["apps/api/src/routes/cny-access.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run apps/api/src/routes/cny-access.test.ts"

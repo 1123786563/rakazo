@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W06",
   "journey": "J08",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "D20",
-    "D23"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["D20", "D23"],
   "symbol": "BillingInvoiceRefund",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 48,
   "evidence": "payments",
-  "writes": [
-    "packages/adapters/src/providers/billing/wechat-pay/refund.ts"
-  ],
+  "writes": ["packages/adapters/src/providers/billing/wechat-pay/refund.ts"],
   "test": "packages/adapters/src/providers/billing/wechat-pay/refund.test.ts",
   "deliver": "检查原路退款窗口与异常状态。按已核准产品的支付成功时间、已用次数、间隔和终态分类。超期及异常转人工，明确关闭才按失败处理。",
   "good": "正常范围能按原号退，短间隔推迟，超过 365 天或已满 50 次部分退款不能直接再发",
@@ -45,9 +34,7 @@
   "batch": 35,
   "scope": "人民币按量",
   "legacyId": "S08-D",
-  "tests": [
-    "packages/adapters/src/providers/billing/wechat-pay/refund.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/billing/wechat-pay/refund.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/wechat-pay/refund.test.ts"
