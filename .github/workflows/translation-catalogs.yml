@@ -8,6 +8,7 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/translation-catalogs.yml
       - apps/web/src/**
       - apps/mobile/app/**
       - apps/mobile/components/**
@@ -121,7 +122,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Update catalog PR
+    name: Validate catalog patch and update PR
     needs: translate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -129,6 +130,7 @@ jobs:
       contents: read
     env:
       BRANCH: i18n/catalog-sync
+      CAN_PUBLISH: ${{ secrets.GH_DEPENDENCY_UPDATES_PAT != '' }}
       CHANGED: ${{ needs.translate.outputs.changed }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -139,12 +141,45 @@ jobs:
         with:
           name: translated-catalogs
           path: ${{ runner.temp }}/translation-catalogs
+      - name: Validate the extracted patch without write credentials
+        if: needs.translate.outputs.changed == 'true'
+        env:
+          PATCH_DIR: ${{ runner.temp }}/translation-catalogs
+        run: |
+          set -euo pipefail
+          shopt -s dotglob nullglob
+          files=("$PATCH_DIR"/*)
+          [ "${#files[@]}" -eq 1 ]
+          [ "${files[0]}" = "$PATCH_DIR/translated.patch" ]
+          [ -f "$PATCH_DIR/translated.patch" ] && [ ! -L "$PATCH_DIR/translated.patch" ]
+          git apply --index --include='packages/i18n/locales/*' "$PATCH_DIR/translated.patch"
+          # Only edits to catalogs that already exist may be published: no renames, additions,
+          # deletions, mode changes or other paths. Rename detection is off so every path a
+          # change touches is listed, and paths are NUL-delimited so none can be forged.
+          changed=0
+          while IFS= read -r -d '' meta && IFS= read -r -d '' file; do
+            read -r old_mode new_mode _ _ status <<<"${meta#:}"
+            if [ "$status" != M ] || [ "$old_mode" != 100644 ] || [ "$new_mode" != 100644 ] ||
+              ! [[ "$file" =~ ^packages/i18n/locales/[A-Za-z-]+/messages\.po$ ]]; then
+              echo "::error::Refusing catalog change: $status $old_mode $new_mode $file"
+              exit 1
+            fi
+            changed=$((changed + 1))
+          done < <(git diff --cached --no-renames --raw -z)
+          [ "$changed" -gt 0 ]
+          git diff --cached --binary -- packages/i18n/locales | cmp - "$PATCH_DIR/translated.patch"
+      - name: Report manual catalog handoff
+        if: env.CAN_PUBLISH != 'true'
+        run: |
+          echo "::warning::GH_DEPENDENCY_UPDATES_PAT is not configured. No catalog branch or PR was changed."
+          if [ "$CHANGED" = "true" ]; then
+            echo 'Download the validated patch from the `translated-catalogs` artifact to apply it manually.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Push branch and open, or close, the PR
+        if: env.CAN_PUBLISH == 'true'
         env:
           # The workflow token can neither open PRs nor start CI on what it pushes.
           GH_TOKEN: ${{ secrets.GH_DEPENDENCY_UPDATES_PAT }}
-          # The runner context exists only at step level.
-          PATCH_DIR: ${{ runner.temp }}/translation-catalogs
         run: |
           set -euo pipefail
           pr="$(gh pr list --state open --head "$BRANCH" --json number,isCrossRepository \
@@ -177,26 +212,6 @@ jobs:
             fi
             exit 0
           fi
-          shopt -s dotglob nullglob
-          files=("$PATCH_DIR"/*)
-          [ "${#files[@]}" -eq 1 ]
-          [ "${files[0]}" = "$PATCH_DIR/translated.patch" ]
-          [ -f "$PATCH_DIR/translated.patch" ] && [ ! -L "$PATCH_DIR/translated.patch" ]
-          git apply --index --include='packages/i18n/locales/*' "$PATCH_DIR/translated.patch"
-          # Only edits to catalogs that already exist may be published: no renames, additions,
-          # deletions, mode changes or other paths. Rename detection is off so every path a
-          # change touches is listed, and paths are NUL-delimited so none can be forged.
-          changed=0
-          while IFS= read -r -d '' meta && IFS= read -r -d '' file; do
-            read -r old_mode new_mode _ _ status <<<"${meta#:}"
-            if [ "$status" != M ] || [ "$old_mode" != 100644 ] || [ "$new_mode" != 100644 ] ||
-              ! [[ "$file" =~ ^packages/i18n/locales/[A-Za-z-]+/messages\.po$ ]]; then
-              echo "::error::Refusing catalog change: $status $old_mode $new_mode $file"
-              exit 1
-            fi
-            changed=$((changed + 1))
-          done < <(git diff --cached --no-renames --raw -z)
-          [ "$changed" -gt 0 ]
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git commit -m "Update translation catalogs"
