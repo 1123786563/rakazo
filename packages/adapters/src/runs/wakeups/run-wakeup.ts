@@ -583,7 +583,7 @@ export class RunWorkerHost implements JobWorkerHost {
                  AS "oldestRunId"
         FROM runs
         JOIN bots bot ON bot.id = runs."botId"
-        WHERE runs.status = 'queued' AND runs.trigger NOT IN ('routine', 'reaction')
+        WHERE runs.status = 'queued' AND runs.trigger NOT IN ('routine', 'reaction', 'goal')
           AND runs."updatedAt" <= ${cutoff}
           AND (runs."wakeAt" IS NULL OR runs."wakeAt" <= ${cutoff})
           AND NOT EXISTS (
