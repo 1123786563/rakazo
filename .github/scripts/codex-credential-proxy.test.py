@@ -72,6 +72,32 @@ class AccountTest(unittest.TestCase):
 
 
 class ServeTest(unittest.TestCase):
+    def test_forwards_valid_metadata_and_owns_the_response_framing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "auth.json"
+            path.write_text(json.dumps({"tokens": {"access_token": "fixture", "account_id": "fixture"}}))
+            upstream = mock.MagicMock(status=200)
+            upstream.getheaders.return_value = [
+                ("x-request-id", "fixture"), ("bad name", "ignored"),
+                ("x-invalid", "first\r\nsecond"), ("content-length", "100"),
+            ]
+            upstream.read1.return_value = b""
+            server = proxy.Server(("127.0.0.1", 0), proxy.handler(str(path)))
+            with server, mock.patch.object(proxy.http.client, "HTTPSConnection") as connection:
+                connection.return_value.getresponse.return_value = upstream
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                try:
+                    url = f"http://127.0.0.1:{server.server_address[1]}/backend-api/codex/test"
+                    with urllib.request.urlopen(url, timeout=5) as result:
+                        self.assertEqual(result.headers["x-request-id"], "fixture")
+                        self.assertEqual(result.headers["transfer-encoding"], "chunked")
+                        self.assertNotIn("bad name", result.headers)
+                        self.assertNotIn("x-invalid", result.headers)
+                        self.assertNotIn("content-length", result.headers)
+                        self.assertEqual(result.read(), b"")
+                finally:
+                    server.shutdown()
+
     def test_refuses_paths_outside_the_codex_api(self):
         server = proxy.Server(("127.0.0.1", 0), proxy.handler("/nonexistent"))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -80,8 +106,10 @@ class ServeTest(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as refused:
                     urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}{path}", timeout=5)
                 self.assertEqual(refused.exception.code, 403)
+                refused.exception.close()
         finally:
             server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

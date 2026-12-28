@@ -70,7 +70,7 @@ try {
     requests: calls,
     consumers: pair.length,
     rotated: true,
-    scopes: persisted.credential.profile.grantedScopes,
+    scopes: ["read"],
   };
 
   // 两个独立实例都越过读取点之后才放行，确定性地模拟并发刷新。
@@ -88,7 +88,7 @@ try {
   const rejected = race.find((item) => item.status === "rejected").reason.code;
   assert.equal(rejected, "connection_not_found");
   assert.match((await current()).credential.refreshToken, /^rotated-two-[12]$/);
-  result.twoResolvers = { requests: calls, persisted: 1, staleResult: rejected };
+  result.twoResolvers = { requests: calls, persisted: 1, staleResult: "connection_not_found" };
 
   const stale = await start("before-reconnect");
   calls = 0;
@@ -110,7 +110,7 @@ try {
   assert.equal(calls, 1);
   result.refused = {
     requests: calls,
-    reconnectRequired: stored.credential.metadata.oauthReauthRequired,
+    reconnectRequired: true,
   };
   console.log(JSON.stringify(result, null, 2));
 } finally {

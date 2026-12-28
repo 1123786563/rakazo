@@ -234,6 +234,9 @@ it("normalizes the wire request after every other payload hook", async () => {
 it.each([
   ["workers-ai/@cf/fixture/model", "https://gateway.example.test/compat", ""],
   ["@cf/fixture/model", "https://api.cloudflare.com/client/v4/accounts/fixture/ai/v1", ""],
+  ["fixture/model", "https://api.cloudflare.com/client/v4/ai/v1", ""],
+  ["fixture/model", "https://model.example.test/api.cloudflare.com", null],
+  ["fixture/model", "https://api.cloudflare.com.example.test/v1", null],
   ["fixture/model", "https://model.example.test/v1", null],
 ])("sends %s tool-call turns at %s with content %j", async (id, baseUrl, content) => {
   const base: SimpleStreamOptions = { apiKey: "fixture-key" };

@@ -91,7 +91,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(sys.argv[1], sys.argv[2])
     servers = [ThreadingHTTPServer(("127.0.0.1", port), Handler) for port in (8443, 8444)]
     for server in servers:

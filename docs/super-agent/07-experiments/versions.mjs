@@ -29,7 +29,7 @@ const pins = {
 const rows = [];
 for (const [name, version] of Object.entries(pins)) {
   assert.match(version, /^\d+\.\d+\.\d+$/);
-  const registry = "https://registry.npmjs.org/" + name.replace("/", "%2F");
+  const registry = "https://registry.npmjs.org/" + name.replaceAll("/", "%2F");
   const doc = JSON.parse(
     execFileSync("curl", ["-fsSL", "--compressed", "--retry", "2", "--max-time", "90", registry], {
       maxBuffer: 100_000_000,

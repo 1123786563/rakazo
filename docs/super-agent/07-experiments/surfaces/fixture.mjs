@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,6 +6,18 @@ import notes from "./sources.json" with { type: "json" };
 
 // Local, single-report fixture only. No accounts, external destinations or production API.
 export async function fixture(port = 0, record = () => {}) {
+  // Serve only regular files found in the built fixture. The request never supplies a disk path.
+  const files = new Map();
+  const index = resolve("dist", "index.html");
+  if (lstatSync(index, { throwIfNoEntry: false })?.isFile()) files.set("/", index);
+  const assets = resolve("dist", "assets");
+  if (lstatSync(assets, { throwIfNoEntry: false })?.isDirectory()) {
+    for (const entry of readdirSync(assets, { withFileTypes: true })) {
+      if (entry.isFile() && /^[\w.-]+\.(js|css|woff2?)$/.test(entry.name)) {
+        files.set("/assets/" + entry.name, resolve(assets, entry.name));
+      }
+    }
+  }
   const clients = new Set();
   const receipts = [];
   let allowed = true;
@@ -65,9 +77,8 @@ export async function fixture(port = 0, record = () => {}) {
       return;
     }
     if (path === "/favicon.ico") return res.writeHead(204).end();
-    if (path !== "/" && !/^\/assets\/[\w.-]+\.(js|css|woff2?)$/.test(path)) return output(404);
-    const file = resolve("dist", path === "/" ? "index.html" : path.slice(1));
-    if (!existsSync(file)) return output(404);
+    const file = files.get(path);
+    if (!file) return output(404);
     const mime = {
       ".js": "text/javascript",
       ".css": "text/css",

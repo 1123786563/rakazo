@@ -14,7 +14,7 @@ for (const name of [
   "@ag-ui/client",
   "@ag-ui/encoder",
 ]) {
-  const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}`;
+  const url = `https://registry.npmjs.org/${name.replaceAll("/", "%2f")}`;
   const doc = JSON.parse(
     execFileSync("curl", ["-fsSL", "--compressed", "--retry", "2", "--max-time", "90", url], {
       maxBuffer: 100000000,
