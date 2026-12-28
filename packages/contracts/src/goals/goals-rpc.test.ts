@@ -198,6 +198,31 @@ describe("declaring the goals RPC operations", () => {
     expect(() => routeGoalCall("create", noCreateId)).toThrow(z.ZodError);
   });
 
+  it("replays a routed write with reordered object keys but conflicts on reordered array items", () => {
+    const first = write("create", create);
+    if (first.op !== "create") throw new Error("expected a create route");
+
+    const { capMicros, currency } = first.input.budgetSelection;
+    const shuffled = {
+      ...first,
+      input: { ...first.input, budgetSelection: { currency, capMicros } },
+    };
+    expect(classifyGoalRetry(first, shuffled)).toBe("replay");
+    expect(
+      classifyGoalRetry(first, write("create", { ...create, sourceSelections: ["s2", "s1"] })),
+    ).toBe("conflict");
+  });
+
+  it("replays undefined optional changes but conflicts on an explicit schedule removal", () => {
+    const first = write("revise", revise);
+    expect(classifyGoalRetry(first, write("revise", { ...revise, schedule: undefined }))).toBe(
+      "replay",
+    );
+    expect(classifyGoalRetry(first, write("revise", { ...revise, schedule: null }))).toBe(
+      "conflict",
+    );
+  });
+
   it("keeps an answer, a check and a read receipt out of the command branch and apart from each other", () => {
     expect(() => routeGoalCall("command", answer)).toThrow(z.ZodError);
     expect(() => routeGoalCall("command", { ...pause, op: "answer" })).toThrow(z.ZodError);
