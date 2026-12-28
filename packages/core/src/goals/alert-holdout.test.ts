@@ -242,6 +242,12 @@ describe("evaluateAlertHoldout", () => {
           ],
         },
         {
+          id: "holdout-normal-5",
+          group: "normal",
+          wanted: true,
+          notice: [subscribed, expired, "7", quiet, fresh, afternoon],
+        },
+        {
           id: "holdout-urgent-3",
           group: "urgent",
           wanted: false,
@@ -258,12 +264,12 @@ describe("evaluateAlertHoldout", () => {
     );
 
     expect(report.normal.shadow).toMatchObject({
-      samples: 4,
+      samples: 5,
       tp: 1,
       fp: 1,
-      fn: 2,
+      fn: 3,
       tn: 0,
-      refused: 0,
+      refused: 1,
       unauthorized: 0,
     });
     expect(report.urgent.shadow).toMatchObject({
@@ -276,13 +282,13 @@ describe("evaluateAlertHoldout", () => {
       unauthorized: 0,
     });
     expect(report.normal.unfiltered).toMatchObject({
-      samples: 4,
-      tp: 3,
+      samples: 5,
+      tp: 4,
       fp: 1,
       fn: 0,
       tn: 0,
-      refused: 0,
-      unauthorized: 0,
+      refused: 1,
+      unauthorized: 1,
     });
     expect(report.urgent.unfiltered).toMatchObject({
       samples: 4,
