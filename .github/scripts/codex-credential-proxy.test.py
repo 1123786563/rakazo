@@ -79,6 +79,7 @@ class ServeTest(unittest.TestCase):
             upstream = mock.MagicMock(status=200)
             upstream.getheaders.return_value = [
                 ("x-request-id", "fixture"), ("bad name", "ignored"),
+                ("x-invalid:name", "ignored"), ("x-bad\nfield", "ignored"),
                 ("x-invalid", "first\r\nsecond"), ("content-length", "100"),
             ]
             upstream.read1.return_value = b""
@@ -92,6 +93,8 @@ class ServeTest(unittest.TestCase):
                         self.assertEqual(result.headers["x-request-id"], "fixture")
                         self.assertEqual(result.headers["transfer-encoding"], "chunked")
                         self.assertNotIn("bad name", result.headers)
+                        self.assertNotIn("x-invalidname", result.headers)
+                        self.assertNotIn("x-badfield", result.headers)
                         self.assertNotIn("x-invalid", result.headers)
                         self.assertNotIn("content-length", result.headers)
                         self.assertEqual(result.read(), b"")

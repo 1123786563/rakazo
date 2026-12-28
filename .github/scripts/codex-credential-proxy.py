@@ -116,7 +116,13 @@ def handler(path: str):
             upstream.request(self.command, self.path, body=body, headers=headers)
             response = upstream.getresponse()
             self.send_response(response.status)
-            for name, value in response.getheaders():
+            for key, raw in response.getheaders():
+                # BaseHTTPRequestHandler emits fields verbatim. Drop the entire field if
+                # removing HTTP delimiters would change its name or fold two lines together.
+                name = key.replace("\n", "").replace("\r", "").replace(":", "")
+                value = raw.replace("\n", "").replace("\r", "")
+                if name != key or value != raw:
+                    continue
                 if name.lower() in ("connection", "content-length", "transfer-encoding"):
                     continue
                 if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
