@@ -593,6 +593,13 @@ class ControlArgvTest(unittest.TestCase):
             with self.subTest(inner=inner):
                 self.assertFalse(control.allowed_control_argv(argv, ":1"))
 
+    def test_fallback_rechecks_program_and_destination_before_starting_a_child(self):
+        for args in (["unknown"], ["xterm", "-option"], ["rakazo-focus-or-launch", "xterm", "-option"]):
+            with self.subTest(args=args), patch.object(control.subprocess, "Popen") as spawn:
+                with self.assertRaisesRegex(RuntimeError, "unsupported computer action"):
+                    control.run_control_argv(["env", "DISPLAY=:1", *args], ":1")
+                spawn.assert_not_called()
+
     def test_rejects_bad_arity_and_a_browser_profile_on_other_launchers(self):
         for argv in (
             ["env", "DISPLAY=:1", "rakazo-focus-or-launch"],
@@ -628,7 +635,8 @@ class ControlArgvTest(unittest.TestCase):
             control.subprocess, "run", return_value=subprocess.CompletedProcess(argv, 0)
         ) as run:
             control.run_control_argv(argv, ":1")
-        self.assertEqual(run.call_args.args[0], argv)
+        self.assertEqual(run.call_args.args[0], ["rakazo-focus-or-launch", "rakazo-browser"])
+        self.assertEqual(run.call_args.kwargs["env"]["RAKAZO_BROWSER_PROFILE"], PROFILE)
         self.assertEqual(run.call_args.kwargs["timeout"], control.FOCUS_COMPLETION_SEC)
         self.assertGreater(control.FOCUS_COMPLETION_SEC, control.LAUNCH_SPAWN_POLL_SEC)
 
@@ -1109,7 +1117,7 @@ class IsolatedHelperTest(unittest.TestCase):
             # The control server would listen on 7070; holding the port makes it exit at once.
             held = socket.socket()
             try:
-                held.bind(("0.0.0.0", 7070))
+                held.bind(("127.0.0.1", 7070))
             except OSError:
                 pass  # Already taken, so the server exits all the same.
             try:
@@ -1161,7 +1169,7 @@ class IsolatedHelperTest(unittest.TestCase):
                 fake = Path(local_bin) / name
                 fake.write_text(f"#!/bin/sh\necho ran >> {shlex.quote(str(marker))}\nexit 0\n")
                 fake.chmod(0o755)
-            argv = ["env", "DISPLAY=:1", "xdotool", "key", "a"]
+            argv = ["env", "DISPLAY=:1", "xdotool", "key", "--clearmodifiers", "a"]
             with patch.dict(os.environ, {"PATH": f"{local_bin}{os.pathsep}{control.CHILD_PATH}",
                                          "RAKAZO_COMPUTER_CONTROL_TOKEN": "secret-token"}):
                 with patch.object(control.subprocess, "run",
@@ -1173,7 +1181,7 @@ class IsolatedHelperTest(unittest.TestCase):
                 self.assertNotIn("RAKAZO_COMPUTER_CONTROL_TOKEN", child)
                 try:
                     control.run_control_argv(argv, ":1")
-                except RuntimeError:
+                except (RuntimeError, FileNotFoundError):
                     pass  # No xdotool where the test runs; the planted one must not stand in.
             self.assertFalse(marker.exists())
 

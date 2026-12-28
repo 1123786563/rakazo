@@ -49,7 +49,7 @@ import {
   shouldSkipPortableWorkspaceFile,
 } from "../../../storage/workspace-save-policy.js";
 import type { NativeProcessTree } from "./desktop-process-tree.js";
-import { spawnOwnedCommand } from "./desktop-process-tree.js";
+import { directCommandArgv, resolveExecuteCwd, spawnOwnedCommand } from "./desktop-process-tree.js";
 import type { Win32FileHandle } from "./desktop-sandbox-win32-path.js";
 import {
   createExclusiveChildViaDirectoryFdWin32,
@@ -886,25 +886,6 @@ async function* walkDesktopWorkspace(
   }
 }
 
-function resolveExecuteCwd(requestCwd: string | undefined, home: string) {
-  if (!requestCwd || requestCwd === "/home/rakazo" || requestCwd === "/home/user") return home;
-  return path.resolve(home, requestCwd);
-}
-
-/** Batch files require cmd.exe and cannot be executed directly. */
-const WINDOWS_SHELL_SCRIPT = /\.(?:bat|cmd)$/i;
-
-/**
- * Argv for `spawn` with `shell: false`. Punctuation in paths and arguments is literal.
- */
-function directCommandArgv(argv: readonly string[]): string[] | undefined {
-  if (!Array.isArray(argv) || argv.length === 0) return undefined;
-  if (argv.some((arg) => typeof arg !== "string" || arg.includes("\0"))) return undefined;
-  const command = argv[0];
-  if (!command || WINDOWS_SHELL_SCRIPT.test(command)) return undefined;
-  return [...argv];
-}
-
 async function* streamLocalCommand(
   argv: string[],
   cwd: string,
@@ -918,10 +899,17 @@ async function* streamLocalCommand(
     yield* abortedCommandEvents();
     return;
   }
-  const direct = directCommandArgv(argv);
-  if (!direct) {
-    yield { type: "stderr", data: "command rejected\n" };
+  let direct: string[];
+  try {
+    direct = await directCommandArgv(argv, cwd);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "command rejected";
+    yield { type: "stderr", data: message + "\n" };
     yield { type: "exit", code: 1 };
+    return;
+  }
+  if (signal.aborted) {
+    yield* abortedCommandEvents();
     return;
   }
   const { child, tree } = spawnOwnedCommand(direct, cwd, hostCommandEnvironment(request));
@@ -941,7 +929,7 @@ async function* streamLocalCommand(
     settled = true;
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
-    if (stderrLine) push({ type: "stderr", data: appendLine("", stderrLine) });
+    if (stderrLine) push({ type: "stderr", data: stderrLine + "\n" });
     push({ type: "exit", code });
     ended = true;
     const notify = wake;
@@ -1006,8 +994,4 @@ async function* streamLocalCommand(
     }
     sweep();
   }
-}
-
-function appendLine(existing: string, message: string) {
-  return `${existing}${existing && !existing.endsWith("\n") ? "\n" : ""}${message}\n`;
 }

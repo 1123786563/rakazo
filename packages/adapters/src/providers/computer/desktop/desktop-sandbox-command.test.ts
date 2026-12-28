@@ -240,6 +240,15 @@ describe("desktop command execution", () => {
     const nul = await collect(desktop.execute(computer, { argv: [process.execPath, "a\0b"] }, ctx));
     expect(nul).toMatchObject({ code: 1, stderr: "command rejected\n" });
 
+    if (process.platform !== "win32") {
+      for (const name of ["-i", "SETTING=value"]) {
+        const result = await collect(
+          desktop.execute(computer, { argv: [name, "echo", "hello"] }, ctx),
+        );
+        expect(result).toEqual({ code: 1, stdout: "", stderr: "command rejected\n" });
+      }
+    }
+
     const batch = await collect(
       desktop.execute(computer, { argv: ["tool.cmd", "/c", payload] }, ctx),
     );

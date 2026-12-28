@@ -1,5 +1,8 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawn } from "node:child_process";
+import { constants } from "node:fs";
+import { access } from "node:fs/promises";
+import path from "node:path";
 import koffi from "koffi";
 
 export interface NativeProcessTree {
@@ -97,6 +100,28 @@ function windowsProcessTree(pid: number): NativeProcessTree {
   };
 }
 
+export function resolveExecuteCwd(requestCwd: string | undefined, home: string) {
+  if (!requestCwd || requestCwd === "/home/rakazo" || requestCwd === "/home/user") return home;
+  return path.resolve(home, requestCwd);
+}
+
+/** Check a private copy before launch. The remaining arguments stay literal. */
+export async function directCommandArgv(input: readonly string[], cwd: string): Promise<string[]> {
+  if (!Array.isArray(input)) throw new Error("command rejected");
+  const argv = [...input];
+  if (argv.some((arg) => typeof arg !== "string" || arg.includes("\0")))
+    throw new Error("command rejected");
+  const command = argv[0];
+  // Batch files need cmd.exe. On POSIX env still parses assignments after its option terminator.
+  if (!command || /\.(?:bat|cmd)$/i.test(command)) throw new Error("command rejected");
+  if (process.platform !== "win32") {
+    if (command.startsWith("-") || command.includes("=")) throw new Error("command rejected");
+    // Keep the direct-spawn launch error for a missing or non-executable explicit path.
+    if (command.includes("/")) await access(path.resolve(cwd, command), constants.X_OK);
+  }
+  return argv;
+}
+
 // The wrapper waits on a private pipe until the parent assigns its Windows Job. Commands and
 // credentials go through that pipe, never the command line. Descendants inherit the Job.
 // Keep console applications attached; our Job owns descendants across wrapper exit.
@@ -122,12 +147,15 @@ export function spawnOwnedCommand(
   tree: NativeProcessTree;
 } {
   const windows = process.platform === "win32";
+  // Use a fixed executable on both platforms. POSIX env replaces itself with the
+  // requested program, so the process group and signals still belong to the caller.
   const child = spawn(
-    windows ? process.execPath : argv[0]!,
-    windows ? ["-e", WINDOWS_COMMAND_WRAPPER] : argv.slice(1),
+    windows ? process.execPath : "/usr/bin/env",
+    windows ? ["-e", WINDOWS_COMMAND_WRAPPER] : ["--", ...argv],
     {
       cwd,
-      env: windows ? { ...env, ELECTRON_RUN_AS_NODE: "1" } : env,
+      // The wrapper must join its Job before it receives any caller-supplied environment.
+      env: windows ? { SystemRoot: process.env.SystemRoot, ELECTRON_RUN_AS_NODE: "1" } : env,
       detached: !windows,
       shell: false,
       windowsHide: true,
