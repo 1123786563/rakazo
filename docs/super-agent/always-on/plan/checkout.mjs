@@ -154,8 +154,17 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
       "E24",
       "D31",
       "E31",
+      "E33",
+      "X0227",
+      "D34",
+      "B35",
+      "A35",
+      "D35",
+      "E35",
+      "X0198",
     ].includes(id) ||
-      (row.op === "release" && ["X0230", "X0232", "B26", "A34", "B31", "C28"].includes(id)));
+      (row.op === "release" &&
+        ["X0230", "X0232", "B26", "A33", "A34", "B31", "C28", "D29", "C34", "C35"].includes(id)));
   const base = retry
     ? sha(row.base)
     : needsHost

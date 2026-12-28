@@ -200,10 +200,47 @@ const bulkQueue = {
   activity: "批量验证",
 };
 
+// These suites keep separate API, worker, and observation pools open across process restarts.
+// Share the existing bulk permits to reduce pressure on ordinary Postgres connections.
+const multiPoolSuites = [
+  ["packages/adapters/src/goals/takeover.postgres.test.ts", "C33", "TASK-0155"],
+  ["packages/testkit/src/goals/takeover.postgres.test.ts"], // Before X0229.
+  ["packages/testkit/src/goals/stopped.postgres.test.ts", "C34", "TASK-0167"],
+  ["packages/testkit/src/goals/timed-recovery.postgres.test.ts", "C35", "TASK-0159"],
+  ["packages/testkit/src/goals/answer-crash.postgres.test.ts", "E33", "TASK-0165"],
+  [
+    "packages/testkit/src/goals/rollback.postgres.test.ts",
+    "E35",
+    "TASK-0175",
+    "X0198",
+    "TASK-0198",
+  ],
+];
+
+function usesMultiplePools(executable, args) {
+  const script = args[0] === "run" ? 1 : 0;
+  if (executable === "pnpm" && args[script] === "test:integration") {
+    // The integration harness treats each --spec as a substring and no filters as the full suite.
+    const filters = args
+      .slice(script + 1)
+      .filter((arg) => arg.startsWith("--spec="))
+      .map((arg) => arg.slice(7));
+    return (
+      !filters.length || multiPoolSuites.some(([file]) => filters.some((s) => file.includes(s)))
+    );
+  }
+  if (executable !== "node" || basename(args[0] ?? "") !== "board.mjs") return false;
+  const op = args[1];
+  const card =
+    op === "verify" ? args[2] : ["submit", "review-local", "accept"].includes(op) ? args[3] : null;
+  return Boolean(card && multiPoolSuites.some(([, ...ids]) => ids.includes(card)));
+}
+
 export function isBulkRun(command, args, env, jobs) {
   if (jobs !== defaultPgJobs) return false;
   if (env.RAKAZO_BOARD_PG_BULK === "1") return true;
   const executable = basename(command);
+  if (usesMultiplePools(executable, args)) return true;
   const script = args[0];
   const scriptRunner = /^(?:node|bun|python[23]?|bash|sh|zsh)$/.test(executable);
   const name = scriptRunner && script && !script.startsWith("-") ? basename(script) : executable;

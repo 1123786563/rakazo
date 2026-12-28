@@ -6,16 +6,17 @@ import { developmentHead, missingDependencies } from "./ledger.mjs";
 import { root } from "./plan.mjs";
 
 const ref = "refs/heads/always-on/integration";
-function git(...args) {
+function gitAt(cwd, ...args) {
   return execFileSync("git", args, {
-    cwd: root,
+    cwd,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     stdio: "pipe",
   }).trim();
 }
 
-export function integrate({ plan, state }, apply = false, includeTrees = true) {
+export function integrate({ plan, state }, apply = false, { only, cwd = root } = {}) {
+  const git = gitAt.bind(null, cwd);
   const previous = git("rev-parse", ref);
   if (git("worktree", "list", "--porcelain").split("\n").includes(`branch ${ref}`))
     throw Error("集成分支正在使用");
@@ -25,7 +26,10 @@ export function integrate({ plan, state }, apply = false, includeTrees = true) {
   const heads = new Map();
   const covered = new Set(git("rev-list", tip).split("\n"));
   const eligible = plan.order.filter(
-    (c) => developmentHead(state.get(c.id)) && !missingDependencies(plan, state, c).length,
+    (c) =>
+      (only === undefined || c.id === only) &&
+      developmentHead(state.get(c.id)) &&
+      !missingDependencies(plan, state, c).length,
   );
   for (const card of eligible) {
     const head = developmentHead(state.get(card.id));
@@ -62,8 +66,10 @@ export function integrate({ plan, state }, apply = false, includeTrees = true) {
   }
   if (apply && tip !== previous) git("update-ref", ref, tip, previous);
   const result = { tip, merged, conflicts, count: heads.size };
-  if (!apply || !includeTrees)
-    return { ...result, cleanup: cleanup(heads, state, apply, includeTrees) };
+  // A review grants permission to collect one card, never to retire other checkouts.
+  if (only !== undefined)
+    return { ...result, cleanup: { branches: [], worktrees: [], errors: [] } };
+  if (!apply) return { ...result, cleanup: cleanup(heads, state, false, cwd) };
   // A separate lock keeps slow worktree removal off the ledger's write path.
   const lock = new DatabaseSync(
     join(
@@ -78,19 +84,20 @@ export function integrate({ plan, state }, apply = false, includeTrees = true) {
       if (error.errcode === 5) return { ...result, cleanup: "running" };
       throw error;
     }
-    return { ...result, cleanup: cleanup(heads, state, true, true) };
+    return { ...result, cleanup: cleanup(heads, state, true, cwd) };
   } finally {
     lock.close();
   }
 }
 
-function cleanup(heads, state, apply, includeTrees) {
+function cleanup(heads, state, apply, cwd) {
+  const git = gitAt.bind(null, cwd);
   const branches = [],
     worktrees = [],
     errors = [];
   const common = git("rev-parse", "--path-format=absolute", "--git-common-dir");
   const records = git("worktree", "list", "--porcelain").split("\n\n");
-  for (const record of includeTrees ? records : []) {
+  for (const record of records) {
     const [pathLine, headLine, mode, ...flags] = record.split("\n");
     const path = pathLine.slice(9),
       head = headLine?.slice(5),
@@ -99,7 +106,7 @@ function cleanup(heads, state, apply, includeTrees) {
       !card ||
       mode !== "detached" ||
       flags.length ||
-      [root, process.cwd()].some((p) => p === path || p.startsWith(`${path}/`))
+      [cwd, process.cwd()].some((p) => p === path || p.startsWith(`${path}/`))
     )
       continue;
     const match = basename(path).match(/^(?:[a-j]-)?review-([a-e]\d{2}|x\d{4})(?:-r\d+)?$/i);

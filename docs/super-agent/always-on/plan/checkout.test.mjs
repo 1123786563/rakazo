@@ -33,7 +33,11 @@ test("released host work uses integrated wiring and still requires reviewed inpu
   const missing = commit("not integrated");
   for (const id of [
     "B26",
+    "A33",
     "A34",
+    "D29",
+    "C34",
+    "C35",
     "X0232",
     "X0230",
     "C28",
@@ -50,6 +54,14 @@ test("released host work uses integrated wiring and still requires reviewed inpu
     "E24",
     "D31",
     "E31",
+    "E33",
+    "X0227",
+    "D34",
+    "B35",
+    "A35",
+    "D35",
+    "E35",
+    "X0198",
   ]) {
     const plan = {
       map: new Map([
@@ -73,6 +85,14 @@ test("released host work uses integrated wiring and still requires reviewed inpu
         "E24",
         "D31",
         "E31",
+        "E33",
+        "X0227",
+        "D34",
+        "B35",
+        "A35",
+        "D35",
+        "E35",
+        "X0198",
       ].includes(id)
     )
       state.clear();
