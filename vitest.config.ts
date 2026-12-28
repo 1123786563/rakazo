@@ -148,7 +148,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 60_000,
     projects: [
-      { extends: true, test: { name: "processes", include: processes } },
+      { extends: true, test: { name: "processes", include: processes, exclude: skippedSuites } },
       { extends: true, test: { name: "isolated", include: isolated } },
       {
         extends: true,

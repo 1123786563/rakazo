@@ -458,25 +458,33 @@ describe("restoring a snapshot before a delivery receipt", () => {
   let liveUrl: string;
 
   beforeAll(async () => {
-    const wrapper = new URL(process.env.RAKAZO_BOARD_POSTGRES_URL ?? "");
+    const board = process.env.RAKAZO_BOARD_POSTGRES_URL;
+    const template = new URL(board ?? process.env.CI_POSTGRES_URL?.trim() ?? "");
     const owner = new URL(process.env.DATABASE_MIGRATION_URL ?? "");
     const runtime = new URL(process.env.DATABASE_URL ?? "");
-    const base = wrapper.pathname.slice(1);
+    const base = template.pathname.slice(1);
     const source = owner.pathname.slice(1);
+    // The board allocates a private database. GitHub Actions shares a template across files,
+    // so only use the per-file copy created by pin-test-env.ts, never the CI template itself.
+    const isolated = board
+      ? template.host === "127.0.0.1:5541" &&
+        /^rakazo_(?:[a-j]_[a-f0-9]{32}|x[a-f0-9]{12}_[a-f0-9]{20})$/.test(base) &&
+        (source === base || new RegExp(`^${base}_[a-f0-9]{21,32}$`).test(source))
+      : process.env.GITHUB_ACTIONS === "true" &&
+        process.env.COPY_TEST_DATABASE === "1" &&
+        template.host === "127.0.0.1:5432" &&
+        base === "rakazo" &&
+        /^rakazo_[a-f0-9]{32}$/.test(source);
     if (
       process.env.VERIFY_DATABASE !== "1" ||
-      wrapper.protocol !== "postgres:" ||
-      wrapper.host !== "127.0.0.1:5541" ||
-      wrapper.search !== "" ||
-      wrapper.hash !== "" ||
-      !/^rakazo_(?:[a-j]_[a-f0-9]{32}|x[a-f0-9]{12}_[a-f0-9]{20})$/.test(base) ||
-      ![owner, runtime].every(
-        (url) => url.host === wrapper.host && url.protocol === wrapper.protocol,
+      !isolated ||
+      ![template, owner, runtime].every(
+        (url) =>
+          url.protocol === "postgres:" && url.host === template.host && !url.search && !url.hash,
       ) ||
-      runtime.pathname !== owner.pathname ||
-      (source !== base && !source.match(new RegExp(`^${base}_[a-f0-9]{21,32}$`)))
+      runtime.pathname !== owner.pathname
     ) {
-      throw new Error("A35 必须由 pg.mjs 提供独立临时数据库");
+      throw new Error("A35 requires an isolated board database or a per-file CI database copy");
     }
     const sourceDb = connect(runtime.href);
     try {
