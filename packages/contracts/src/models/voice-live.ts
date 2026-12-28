@@ -1,5 +1,3 @@
-import { trimEndChars } from "../text/trim-chars.js";
-
 /** WebSocket path for in-app live speech-to-speech voice sessions. */
 export const VOICE_LIVE_WS_PATH = "/api/voice/live";
 
@@ -42,7 +40,10 @@ export function buildLiveVoiceWsUrl(params: {
   screen?: boolean;
   resume?: LiveVoiceResume;
 }): string {
-  const base = trimEndChars(params.baseUrl, "/");
+  // Vite also loads this contract directly in Node, before relative TS imports are resolved.
+  let end = params.baseUrl.length;
+  while (end > 0 && params.baseUrl[end - 1] === "/") end--;
+  const base = params.baseUrl.slice(0, end);
   const wsBase = base.startsWith("https://")
     ? `wss://${base.slice("https://".length)}`
     : base.startsWith("http://")
