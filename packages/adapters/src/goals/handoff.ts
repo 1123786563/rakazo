@@ -56,6 +56,7 @@ export function createHandoff(
     async closeAndHandoffIn(
       tx: Prisma.TransactionClient,
       closingBatch: ClosedBatch,
+      options?: { singleRead: true },
     ): Promise<string | undefined> {
       const { goalId, batchId } = closingBatch;
       // Keep the closing batch's generation even if the goal has since moved on.
@@ -73,7 +74,10 @@ export function createHandoff(
           }),
       );
       const generation = closed.generation.toString();
-      const next = await openBatchIn(tx, goalId, generation, { separateQuotes: true });
+      const next = await openBatchIn(tx, goalId, generation, {
+        separateQuotes: true,
+        ...(options?.singleRead && { singleReadAfter: batchId }),
+      });
       if (next.code === "noWork") return undefined;
       await backups.coverIn(tx, "attempt", next.runId, generation, 300, 30);
       return next.runId;

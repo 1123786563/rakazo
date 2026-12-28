@@ -76,7 +76,7 @@ export { advanceCursorIn } from "./goals/cursor.js";
 export type { AppliedGoalChange } from "./goals/index.js";
 export { createGoalDb } from "./goals/index.js";
 export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
-export { lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
+export { GoalHandoffConflictError, lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
 export type {
   ActionRef,
   DeliveryAudience,

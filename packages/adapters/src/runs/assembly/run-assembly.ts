@@ -4,6 +4,7 @@ import { ClientError, withAbort } from "@rakazo/core";
 import type { ClosedBatch } from "@rakazo/db";
 import {
   CheckpointLeaseLostError,
+  GoalHandoffConflictError,
   lockGoalAttemptIn,
   Prisma,
   RunHistoryWriteError,
@@ -494,7 +495,7 @@ async function runGoalRead(
                 data: { revision: { increment: 1n } },
               });
             await backups.releaseIn(tx, "attempt", runId, String(generation));
-            nextRunId = await handoff.closeAndHandoffIn(tx, closed);
+            nextRunId = await handoff.closeAndHandoffIn(tx, closed, { singleRead: true });
           }),
       });
       if (!finalized) return;
@@ -504,7 +505,7 @@ async function runGoalRead(
     }
     throw new GoalReadRefusedError(`${result.kind}: ${result.reason}`);
   } catch (error) {
-    if (lostToAnotherAttempt(error)) return;
+    if (lostToAnotherAttempt(error) || error instanceof GoalHandoffConflictError) return;
     if (
       error instanceof OwnerResultAuthorizationLost ||
       (result?.kind === "approved" &&

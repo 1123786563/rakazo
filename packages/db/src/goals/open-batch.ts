@@ -2,6 +2,7 @@ import { selectBatch } from "@rakazo/core";
 import { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import { IsolationError } from "../database/scope.js";
+import { TransactionConflictError } from "../database/transaction-retry.js";
 import { spaceTakesWork } from "../spaces/spaces.js";
 
 /**
@@ -134,6 +135,46 @@ export async function lockGoalForWork(
   });
 }
 
+/** The finalizer must retry selection, then leave the Run to its backup. */
+export class GoalHandoffConflictError extends TransactionConflictError {
+  constructor() {
+    super("A goal connection changed during handoff.");
+    this.name = "GoalHandoffConflictError";
+  }
+}
+
+/** Taking the goal lock serializes source binding changes. A disconnect
+ * locks only the connection, so hold the two bindings the handoff uses. */
+async function lockHandoffSources(
+  tx: Prisma.TransactionClient,
+  goalId: string,
+  spaceId: string,
+  generation: bigint,
+  batchId: string,
+  first: bigint,
+) {
+  const locked = await tx.$queryRaw<Array<{ original: boolean; successor: boolean }>>`
+    SELECT needed.original, needed.successor
+    FROM (
+      SELECT "sourceId", epoch, bool_or(state = 'applied') AS original,
+             bool_or(state = 'ready') AS successor
+      FROM goal_inbox
+      WHERE "goalId" = ${goalId} AND generation = ${generation}
+        AND ((state = 'ready' AND seq = ${first}) OR (state = 'applied' AND "batchId" = ${batchId}))
+      GROUP BY "sourceId", epoch
+    ) needed
+    JOIN goal_sources s ON s."goalId" = ${goalId} AND s."sourceId" = needed."sourceId"
+      AND s.epoch = needed.epoch AND s.enabled
+    JOIN connections c ON c.id = s."bindingRef" AND c."spaceId" = ${spaceId} AND c.status = 'connected'
+    ORDER BY c.id, s."sourceId" FOR SHARE OF s, c SKIP LOCKED
+  `;
+  // Both batches read one binding each. A busy or changed binding means
+  // finalizeRun must recheck the original batch and reselect before writing.
+  if (!locked.some((row) => row.original) || !locked.some((row) => row.successor)) {
+    throw new GoalHandoffConflictError();
+  }
+}
+
 /**
  * Opens the next batch of a goal in the caller's transaction: one Task, one queued Run of the
  * goal's own private chat and one open batch, with the events the batch consists of bound to it.
@@ -158,7 +199,7 @@ export async function openBatchIn(
   tx: Prisma.TransactionClient,
   goalId: string,
   generation: string,
-  options?: { separateQuotes: boolean },
+  options?: { separateQuotes: boolean; singleReadAfter?: string },
 ): Promise<OpenBatchResult> {
   const id = goalIdOf(goalId);
   if (typeof generation !== "string" || !WHOLE_NUMBER.test(generation)) {
@@ -210,6 +251,7 @@ export async function openBatchIn(
     // A delta is eligible only once every earlier version is available. Its place across
     // streams is the arrival of the last prerequisite, with version order breaking ties.
     // Bound the rows returned even when a single source has a large backlog.
+    const singleReadAfter = options?.singleReadAfter;
     const waiting = await tx.$queryRaw<Array<{ seq: bigint; sourceId: string; quote: boolean }>>`
       WITH positions AS (
         SELECT i.seq, i."sourceId", i.state,
@@ -217,6 +259,13 @@ export async function openBatchIn(
         FROM goal_inbox i
         JOIN goal_sources s ON s."goalId"=i."goalId" AND s."sourceId"=i."sourceId"
           AND s.enabled AND s.epoch=i.epoch
+        ${
+          singleReadAfter === undefined
+            ? Prisma.empty
+            : Prisma.sql`
+          JOIN connections c ON c.id = s."bindingRef" AND c."spaceId" = ${goal.spaceId}
+            AND c.status = 'connected'`
+        }
         WHERE i."goalId"=${id} AND i.generation=${current} AND i.state IN ('ready','gap')
       ), streams AS (
         SELECT *, bool_or(state='gap') OVER source AS blocked, max(seq) OVER source AS available
@@ -233,8 +282,15 @@ export async function openBatchIn(
     // can checkpoint several quotes in the same batch and resume at the next receipt.
     const quote = options?.separateQuotes ? waiting.findIndex((row) => row.quote) : -1;
     const prefix = quote < 0 ? waiting : waiting.slice(0, Math.max(1, quote));
+    // One read can claim just one binding. End at the first different live
+    // source so later inputs from the first source cannot jump the queue.
+    const otherSource =
+      singleReadAfter === undefined
+        ? -1
+        : prefix.findIndex((row) => row.sourceId !== prefix[0]?.sourceId);
+    const batch = otherSource < 0 ? prefix : prefix.slice(0, otherSource);
     const { selected } = selectBatch(
-      prefix.map((row) => ({
+      batch.map((row) => ({
         seq: row.seq.toString(),
         source: row.sourceId,
         generation,
@@ -246,6 +302,9 @@ export async function openBatchIn(
     );
     if (selected.length === 0) return noWork("nothing_ready");
     const events = selected.map((event) => BigInt(event.seq));
+    if (singleReadAfter !== undefined) {
+      await lockHandoffSources(tx, id, goal.spaceId, current, singleReadAfter, events[0]!);
+    }
 
     const task = await tx.task.create({
       data: {

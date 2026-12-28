@@ -1,5 +1,5 @@
 import type { ClosedBatch, Prisma } from "@rakazo/db";
-import { runAsSystemInTransaction } from "@rakazo/db";
+import { GoalHandoffConflictError, runAsSystemInTransaction } from "@rakazo/db";
 import type { GroupDecision } from "../../goals/approved-attempt.js";
 import {
   groupDecisionDeclined,
@@ -146,7 +146,7 @@ export async function runApprovedGroupAttempt(
         await createGoalBackups(deps.jobs).releaseIn(tx, "attempt", runId, String(generation));
         // Revoking a post does not revoke unrelated work. Losing the source does.
         nextRunId = (await readableGoalBatch(tx, run, "closed"))
-          ? await createHandoff(deps.jobs).closeAndHandoffIn(tx, closed)
+          ? await createHandoff(deps.jobs).closeAndHandoffIn(tx, closed, { singleRead: true })
           : undefined;
         // The room check and job removal can wait on locks past this worker's lease.
         const [live] = await tx.$queryRaw<{ id: string }[]>`
@@ -157,8 +157,9 @@ export async function runApprovedGroupAttempt(
       }),
   });
   const finalized = await finishing.catch((error: unknown) => {
-    // Roll back a stale decision without consuming a setup retry.
-    if (error === changed) return false;
+    // Leave the original backup in charge after a stale decision or exhausted
+    // handoff retries. Neither is a failure to set up the Run.
+    if (error === changed || error instanceof GoalHandoffConflictError) return false;
     throw error;
   });
   if (!finalized) return;

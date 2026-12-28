@@ -38,7 +38,7 @@ import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { startAttempt } from "../runs/lifecycle/run-attempt.js";
 import { claimRun } from "../runs/lifecycle/run-lifecycle.js";
 import { pauseGoalForDecision } from "../runs/turn/run-turn-pause.js";
-import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { GraphileJobPublisher, GraphileJobWorkerHost } from "../runs/wakeups/wakeup.js";
 import { LocalArtifactStore } from "../storage/artifacts.js";
 import type { GoalAnswerCommand, GoalAnswerDeps } from "./answer.js";
 import { submitGoalAnswer } from "./answer.js";
@@ -621,6 +621,7 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
       claimJob,
       toolJob,
       runJob,
+      backups,
       runBackups: () => backups(backupKey),
       toolBackups: () => backups(claimJob.key, toolJob.key),
       markers,
@@ -636,11 +637,12 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
 
   type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-  async function expireLease(tx: JobTransaction, runId: string) {
+  async function expireLease(tx: JobTransaction, runId: string, fence = 2) {
     const expiredRows = await tx.$executeRawUnsafe(
-      `UPDATE runs SET "leaseExpiresAt" = '1970-01-01' WHERE id=$1 AND "leaseFence"=2
+      `UPDATE runs SET "leaseExpiresAt" = '1970-01-01' WHERE id=$1 AND "leaseFence"=$2
        AND status='running' AND "leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')`,
       runId,
+      fence,
     );
     expect(expiredRows).toBe(1);
   }
@@ -1340,13 +1342,13 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
       enqueue.mock.calls.flatMap(([job]) =>
         job.name === "run.continue" ? [job.payload.runId] : [],
       );
-    async function expectHandoff(status: "connected" | "revoked") {
+    async function expectHandoff(status: "connected" | "revoked", ...later: string[]) {
       const batches = await read.goalBatch.findMany({ where: { goalId } });
       const next = batches.find((batch) => batch.state === "open");
       const events = await read.goalInbox.findMany({ where: { goalId }, orderBy: { seq: "asc" } });
       const applied = { state: "applied", batchId };
       const { eventKey } = followUp;
-      if (status === "revoked") {
+      if (status === "revoked" && later.length === 0) {
         expect(next).toBeUndefined();
         expect(wakes()).toEqual([]);
         expect(events).toMatchObject([applied, { state: "ready", batchId: null, eventKey }]);
@@ -1362,9 +1364,15 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
       expect(batches).toHaveLength(2);
       expect(next.runId).not.toBe(runId);
       expect(wakes()).toEqual([next.runId]);
+      const attached = { state: "attached", batchId: next.batchId };
+      const ready = { state: "ready", batchId: null };
       expect(events).toMatchObject([
         applied,
-        { state: "attached", batchId: next.batchId, eventKey },
+        { eventKey, ...(status === "connected" ? attached : ready) },
+        ...later.map((key, index) => ({
+          eventKey: key,
+          ...(status === "revoked" && index === 0 ? attached : ready),
+        })),
       ]);
       const armed = await read.$queryRaw<{ key: string }[]>`
         SELECT key FROM graphile_worker._private_jobs
@@ -1373,7 +1381,35 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
       expect(armed.map((job) => job.key).sort()).toEqual([backup.key, wake].sort());
       return backup.payload;
     }
-    return { expectHandoff };
+    return { expectHandoff, wakes };
+  }
+
+  function readHost(f: Fixture) {
+    const quote = vi.fn(async () => ({ quoteMicros: "12345" }));
+    const reader = createRunRuntime(
+      runRuntimeEnvFromProcess({ NODE_ENV: "test", DATA_DIR: dir }),
+      { stack: { connector: {} }, integrationSettings: {} } as unknown as RuntimeParams[1],
+      {
+        ...f.deps,
+        prisma: observer.prisma,
+        events: createThreadEvents(observer.prisma, realtime),
+        billingEnabled: true,
+        runtime: { run: f.model },
+        pageRevisionRuntime: {},
+        goalTrial: {
+          spaceId: f.tenant.spaceId,
+          producer: 1,
+          api: 1,
+          worker: 1,
+          allowedTools: ["read"],
+          read: quote,
+        },
+      } as unknown as RuntimeParams[2],
+    );
+    onTestFinished(() => reader.disposeGoalWakes());
+    const recover = reader.jobHandlers["goal.recover"];
+    if (!recover || !reader.goal) throw new Error("Missing read trial recovery");
+    return { recover, quote };
   }
 
   it.each(["before claim", "after claim"] as const)(
@@ -1384,30 +1420,7 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
       const before = when === "before claim";
       const { getBounded } = before ? await interruptBeforeClaim(f) : await interruptAfterClaim(f);
       if (!before) await expireLease(db, runId);
-      const quote = vi.fn(async () => ({ quoteMicros: "12345" }));
-      const reader = createRunRuntime(
-        runRuntimeEnvFromProcess({ NODE_ENV: "test", DATA_DIR: dir }),
-        { stack: { connector: {} }, integrationSettings: {} } as unknown as RuntimeParams[1],
-        {
-          ...f.deps,
-          prisma: observer.prisma,
-          events: createThreadEvents(observer.prisma, realtime),
-          billingEnabled: true,
-          runtime: { run: f.model },
-          pageRevisionRuntime: {},
-          goalTrial: {
-            spaceId: f.tenant.spaceId,
-            producer: 1,
-            api: 1,
-            worker: 1,
-            allowedTools: ["read"],
-            read: quote,
-          },
-        } as unknown as RuntimeParams[2],
-      );
-      onTestFinished(() => reader.disposeGoalWakes());
-      const recover = reader.jobHandlers["goal.recover"];
-      if (!recover || !reader.goal) throw new Error("Missing read trial recovery");
+      const { quote, recover } = readHost(f);
       const backups = await f.runBackups();
       expect(backups).toEqual([f.runJob]);
       const { payload } = backups[0]!;
@@ -1725,6 +1738,248 @@ describePostgres("approved group posts through the goal runtime (PostgreSQL)", (
 
   it("closes only the confirmed post after sender removal and source revocation", () =>
     recoverCommittedPost("remove and revoke"));
+
+  it("holds the source connection until the confirmed post and its handoff commit", async () => {
+    const { f, peers, setMembers } = await teamFixture(losePostNotification);
+    const { posts, backups } = await interruptCommittedPost(f);
+    const followUp = await queueFollowUp(f);
+    await f.recover(backups[0]!.payload);
+    await setMembers(...peers);
+    await expireLease(db, f.runId);
+
+    // Race a real status update on another connection after the successor is
+    // selected but before commit. Skip a held row so neither side waits on the other.
+    let revoked: number | undefined;
+    const finalize = f.deps.events.finalizeRun.bind(f.deps.events);
+    const closing = vi.spyOn(f.deps.events, "finalizeRun").mockImplementationOnce((input) =>
+      finalize({
+        ...input,
+        async onGoalClosedIn(tx, closed) {
+          await input.onGoalClosedIn!(tx, closed);
+          revoked = await read.$executeRaw`
+            UPDATE connections SET status = 'revoked'
+            WHERE id IN (SELECT id FROM connections WHERE id = ${f.bindingRef}
+              AND status = 'connected' FOR NO KEY UPDATE SKIP LOCKED)
+          `;
+        },
+      }),
+    );
+    onTestFinished(() => {
+      closing.mockRestore();
+    });
+    await recoverRun(f);
+    await followUp.expectHandoff("connected");
+    expect(await f.posts()).toEqual(posts);
+    expect(revoked).toBe(0);
+    await revokeSource(f);
+  });
+
+  async function withOtherInbox() {
+    const f = await fixture({ afterPost: losePostNotification });
+    const { posts, backups } = await interruptCommittedPost(f);
+    await f.recover(backups[0]!.payload);
+    const { id: bindingRef } = await db.connection.create({
+      data: {
+        ...f.tenant,
+        connectorId: "mail",
+        provider: "imap",
+        displayName: "Other inbox",
+        status: "connected",
+      },
+    });
+    const other = { ...f.binding, sourceId: "other" };
+    await db.goalSource.create({
+      data: {
+        goalId: f.goalId,
+        bindingRef,
+        sourceId: other.sourceId,
+        mode: "append",
+        epoch: connectionVersion,
+      },
+    });
+    return { f, posts, bindingRef, other };
+  }
+
+  async function queueLater(binding: Fixture["binding"], id = "later") {
+    const input = normalize(
+      { ...binding, verified: true, mode: "append" },
+      { id, body: "Another update" },
+    );
+    await db.$transaction(async (tx) => {
+      await lockGoalForWork(tx, binding.goalId);
+      expect(await receiveIn(tx, binding, input)).toMatchObject({ state: "ready" });
+    });
+    return input.eventKey;
+  }
+
+  async function readSuccessors(f: Fixture, wakes: () => string[], bindings: string[]) {
+    const { recover, quote } = readHost(f);
+    const seen: string[] = [];
+    const where = { goalId: f.goalId };
+    for (const [index, bindingRef] of bindings.entries()) {
+      const { runId, batchId } = await read.goalBatch.findFirstOrThrow({
+        where: { ...where, state: "open" },
+      });
+      if (!runId) throw new Error("Missing Run for the next read");
+      const backup = goalJobKey({ stage: "attempt", workId: runId, generation });
+      const wake = runJobKey(runId);
+      onTestFinished(async () => {
+        await jobs.cancelIn(db, backup.key);
+        await jobs.cancelIn(db, wake);
+      });
+      seen.push(runId);
+      expect(wakes()).toEqual(seen);
+      const seq = index + 2;
+      expect(
+        await read.goalInbox.findMany({ where: { ...where, state: "attached" } }),
+      ).toMatchObject([{ batchId, seq: BigInt(seq) }]);
+      const jobsForRun = await f.backups(backup.key);
+      expect(jobsForRun).toEqual([backup]);
+      await recover(jobsForRun[0]!.payload);
+      expect(quote).toHaveBeenNthCalledWith(
+        index + 1,
+        expect.objectContaining({ bindingRef, stepKey: `read:${seq}` }),
+      );
+      expect(await read.run.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+        status: "completed",
+      });
+    }
+    expect(wakes()).toEqual(seen);
+    expect(quote).toHaveBeenCalledTimes(bindings.length);
+    expect(await read.goalBatch.count({ where: { ...where, state: "open" } })).toBe(0);
+    expect(await read.goalInbox.count({ where: { ...where, state: "applied" } })).toBe(
+      bindings.length + 1,
+    );
+    expect(f.model).not.toHaveBeenCalled();
+  }
+
+  it.each([
+    { status: "revoked", later: false },
+    { status: "revoked", later: true },
+    { status: "connected", later: true },
+  ] as const)(
+    "hands off one live source after a confirmed post (other source $status, later input $later)",
+    async ({ status, later }) => {
+      const { f, posts, bindingRef, other } = await withOtherInbox();
+      const followUp = await queueFollowUp({ ...f, binding: other });
+      if (status === "revoked") {
+        await db.connection.update({ where: { id: bindingRef }, data: { status } });
+      }
+      const rest = later ? [await queueLater(f.binding)] : [];
+      // Two inputs from one live source cannot jump over another live source.
+      if (status === "connected") rest.push(await queueLater(other, "last"));
+      await expireLease(db, f.runId);
+      await recoverRun(f);
+      expect(await f.posts()).toEqual(posts);
+      await completedPost(f, 2, { successor: later });
+      await followUp.expectHandoff(status, ...rest);
+      if (status === "connected") {
+        await readSuccessors(f, followUp.wakes, [bindingRef, f.bindingRef, bindingRef]);
+        expect(await f.posts()).toEqual(posts);
+      }
+    },
+  );
+
+  it.each(["first", "last"] as const)(
+    "reselects only if the disconnect in progress affects the chosen input (disconnect %s)",
+    async (position) => {
+      const { f, posts, bindingRef, other } = await withOtherInbox();
+      const chosen = position === "first";
+      const followUp = await queueFollowUp({ ...f, binding: chosen ? other : f.binding });
+      const laterKey = await queueLater(chosen ? f.binding : other);
+      await expireLease(db, f.runId);
+      let attempts = 0;
+      const finalize = f.deps.events.finalizeRun.bind(f.deps.events);
+      const closing = vi.spyOn(f.deps.events, "finalizeRun").mockImplementationOnce((input) =>
+        finalize({
+          ...input,
+          async onGoalClosedIn(tx, closed) {
+            attempts++;
+            if (attempts > 1) return input.onGoalClosedIn!(tx, closed);
+            // Commit the disconnect before the real finalizer retries. A blocking
+            // handoff would wait on this transaction instead of finishing or retrying.
+            await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
+            let retry: unknown;
+            await read.$transaction(async (concurrent) => {
+              await concurrent.connection.update({
+                where: { id: bindingRef },
+                data: { status: "revoked" },
+              });
+              try {
+                await input.onGoalClosedIn!(tx, closed);
+              } catch (error) {
+                retry = error;
+              }
+            });
+            if (retry) throw retry;
+          },
+        }),
+      );
+      onTestFinished(() => {
+        closing.mockRestore();
+      });
+      await recoverRun(f);
+      expect(attempts).toBe(chosen ? 2 : 1);
+      await followUp.expectHandoff(chosen ? "revoked" : "connected", laterKey);
+      expect(await f.posts()).toEqual(posts);
+    },
+  );
+
+  it("retains a confirmed post for takeover if its connection stays busy through every retry", async () => {
+    const f = await fixture({ afterPost: losePostNotification });
+    const { posts, backups } = await interruptCommittedPost(f);
+    const followUp = await queueFollowUp(f);
+    await f.recover(backups[0]!.payload);
+    const actions = await f.actions();
+    // Run the persisted backup under Graphile's lock. Only advance its due
+    // time, then wait for Graphile to acknowledge that specific queue row.
+    const worker = new GraphileJobWorkerHost(writer.pool, { concurrency: 1, pollInterval: 50 });
+    onTestFinished(() => worker.stop());
+    await worker.start({ "goal.recover": f.recover });
+    async function runBackup() {
+      const [job] = await db.$queryRaw<{ id: bigint }[]>`
+        UPDATE graphile_worker._private_jobs SET run_at = clock_timestamp()
+        WHERE key = ${f.runJob.key} AND locked_at IS NULL AND attempts < max_attempts
+        RETURNING id
+      `;
+      if (!job) throw new Error("No claimable backup for the original Run");
+      await expect
+        .poll(
+          () => db.$queryRaw`
+        SELECT id FROM graphile_worker._private_jobs WHERE id = ${job.id}
+      `,
+          { timeout: 4_000 },
+        )
+        .toEqual([]);
+      return job.id;
+    }
+    await expireLease(db, f.runId);
+    const previous = await read.$transaction(async (other) => {
+      const held = await other.$queryRaw`
+        SELECT id FROM connections WHERE id = ${f.bindingRef} FOR NO KEY UPDATE
+      `;
+      expect(held).toHaveLength(1);
+      return runBackup();
+    });
+    expect((await f.attempts()).at(-1)).toMatchObject({ fence: 3, status: "interrupted" });
+    expect(await f.runBackups()).toEqual([f.runJob]);
+    const [replacement] = await read.$queryRaw<{ id: bigint }[]>`
+      SELECT j.id FROM graphile_worker._private_jobs j JOIN runs r ON r.id = ${f.runId}
+      WHERE j.key = ${f.runJob.key} AND j.id <> ${previous} AND j.locked_at IS NULL
+        AND j.attempts < j.max_attempts AND j.run_at > (r."leaseExpiresAt" AT TIME ZONE 'UTC')
+    `;
+    if (!replacement) throw new Error("Lost the replacement backup after contention");
+    expect(await read.goalBatch.findMany({ where: { goalId: f.goalId } })).toMatchObject([
+      { batchId: f.batchId, state: "open" },
+    ]);
+    await expireLease(db, f.runId, 3);
+    expect(await runBackup()).toBe(replacement.id);
+    expect((await f.attempts()).at(-1)).toMatchObject({ fence: 4, status: "completed" });
+    expect(await f.runBackups()).toEqual([]);
+    await followUp.expectHandoff("connected");
+    expect(await f.actions()).toEqual(actions);
+    expect(await f.posts()).toEqual(posts);
+  });
 
   it("preserves a newly confirmed post when its room closes before this attempt finishes", async () => {
     const { f } = await teamFixture();
