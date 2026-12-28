@@ -13,7 +13,7 @@ import { recordDecisionIn } from "./journal.js";
 import type { GoalListPage } from "./list.js";
 import { listGoals as sourceList } from "./list.js";
 import type { GoalRead } from "./read.js";
-import { readGoal as sourceRead } from "./read.js";
+import { hasPendingGoalApproval as sourcePendingApproval, readGoal as sourceRead } from "./read.js";
 import type { GoalSession } from "./scope.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -185,8 +185,14 @@ describePostgres("@rakazo/db/goal-queries (PostgreSQL)", () => {
     }
   });
 
-  it("hands out the three source functions and nothing else", () => {
-    expect(Object.keys(goalQueries).sort()).toEqual(["listGoals", "readGoal", "readGoalHistory"]);
+  it("exposes only the public goal query functions", () => {
+    expect(Object.keys(goalQueries).sort()).toEqual([
+      "hasPendingGoalApproval",
+      "listGoals",
+      "readGoal",
+      "readGoalHistory",
+    ]);
+    expect(goalQueries.hasPendingGoalApproval).toBe(sourcePendingApproval);
     expect(readGoal).toBe(sourceRead);
     expect(listGoals).toBe(sourceList);
     expect(readGoalHistory).toBe(sourceHistory);
