@@ -31,8 +31,26 @@ export function titleProblems(title) {
     : [];
 }
 
+// Comments and code samples cannot supply required sections. Keep a separator so
+// two visible fragments cannot combine into a new delimiter or heading.
+function visibleBody(body) {
+  const visible = [];
+  const opening = /<!--|```/g;
+  let start = 0;
+  for (let match = opening.exec(body); match; match = opening.exec(body)) {
+    visible.push(body.slice(start, match.index));
+    const close = match[0] === "<!--" ? "-->" : "```";
+    const end = body.indexOf(close, opening.lastIndex);
+    if (end < 0) return visible.join(" ");
+    start = end + close.length;
+    opening.lastIndex = start;
+  }
+  visible.push(body.slice(start));
+  return visible.join(" ");
+}
+
 export function bodyProblems(body) {
-  const text = body.replace(/<!--[\s\S]*?-->/g, "").replace(/```[\s\S]*?```/g, "");
+  const text = visibleBody(body);
   const found = sections(text);
   const names = found.map((section) => section.name);
   const missing = REQUIRED_SECTIONS.filter((name) => !names.includes(name));

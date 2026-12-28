@@ -45,6 +45,18 @@ test("rejects a description without the sections, out of order or left empty", (
   assert.match(bodyProblems(body.replace("Unit tests.", "")).join(), /fill in the ## Tested/);
 });
 
+test("only visible headings count, including around comments and code samples", () => {
+  for (const replacement of [
+    "<!--\n## Tested\n-->",
+    "```\n## Tested\n```",
+    "## Test<!---->ed",
+    "<!--\n## Tested",
+  ]) {
+    assert.match(bodyProblems(body.replace("## Tested", replacement)).join(), /add the ## Tested/);
+  }
+  assert.deepEqual(bodyProblems("<!-- ``` -->\n" + body), []);
+});
+
 test("rejects local paths and real email addresses but not placeholders", () => {
   assert.equal(privacyProblems("see /Users/someone/project/file.ts").length, 1);
   assert.equal(privacyProblems("mail someone@company.io").length, 1);

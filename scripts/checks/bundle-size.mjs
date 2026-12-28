@@ -16,10 +16,11 @@ const LARGEST_SHOWN = 8;
 function webStartupFiles(dist) {
   const html = readFileSync(path.join(dist, "index.html"), "utf8");
   const files = new Set();
-  for (const [tag, name] of html.matchAll(/<(script|link)\b[^>]*>/g)) {
-    const attribute = (key) => tag.match(new RegExp(`\\s${key}="([^"]*)"`))?.[1];
-    const url = name === "script" ? attribute("src") : attribute("href");
-    const loads = name === "script" || /^(modulepreload|stylesheet)$/.test(attribute("rel") ?? "");
+  for (const [tag, name] of html.matchAll(/<(script|link)\b[^>]*>/gi)) {
+    const attribute = (key) => tag.match(new RegExp(`\\s${key}="([^"]*)"`, "i"))?.[1];
+    const script = name.toLowerCase() === "script";
+    const url = script ? attribute("src") : attribute("href");
+    const loads = script || /^(modulepreload|stylesheet)$/i.test(attribute("rel") ?? "");
     if (loads && url?.startsWith("/") && !url.startsWith("//")) files.add(url.slice(1));
   }
   return [...files];

@@ -27,7 +27,7 @@ function fakeBuild(t, sizes = {}) {
   <head>
     <link rel="icon" href="/favicon.ico" />
     <script src="/theme.js"></script>
-    <script type="module" crossorigin src="/assets/index-a1b2c3.js"></script>
+    <SCRIPT type="module" crossorigin SRC="/assets/index-a1b2c3.js"></SCRIPT>
     <link rel="modulepreload" crossorigin href="/assets/vendor-d4e5f6.js">
     <link rel="stylesheet" crossorigin href="/assets/index-g7h8i9.css">
   </head>
