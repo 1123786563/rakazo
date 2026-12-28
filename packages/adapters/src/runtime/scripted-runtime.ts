@@ -273,10 +273,10 @@ export function inferScript(
   }
   if (lower.includes("message the bot named") || lower.includes("message bot named")) {
     const name = namedBot(prompt) ?? "Peer";
-    const message =
-      /named\s+[A-Za-z0-9][A-Za-z0-9_-]{0,39}\s+(?:saying|with|:)([\s\S]+)$/i
-        .exec(prompt)?.[1]
-        ?.trim() ?? `Please help with: ${prompt}`;
+    const header = /named\s+[A-Za-z0-9][A-Za-z0-9_-]{0,39}\s+(?:saying|with|:)/i.exec(prompt);
+    const message = header
+      ? prompt.slice(header.index + header[0].length).trim()
+      : "Please help with: " + prompt;
     return [
       {
         assistant: "messaging that bot now.",
@@ -903,7 +903,7 @@ function fleetCall(prompt: string): { name: string; args: Record<string, unknown
   if (reset) return { name: "set_child_bot_model", args: { bot_id: reset[1], clear: true } };
   const schedule = /schedule bot\s+([A-Za-z0-9_-]+)\s+routine\s+([^\n<&]+)/i.exec(prompt);
   const routine = splitPhrase(schedule?.[2], /\severy\s/i);
-  const timing = routine && /^(\d+)\s+(minutes|hours|days)\s+saying\s+(.+)$/i.exec(routine[1]);
+  const timing = routine && /^(\d+)\s+(minutes|hours|days)\s+saying\s/i.exec(routine[1]);
   if (schedule && routine && timing) {
     return {
       name: "create_child_routine",
@@ -912,7 +912,7 @@ function fleetCall(prompt: string): { name: string; args: Record<string, unknown
         name: clean(routine[0]),
         every: Number(timing[1]),
         unit: timing[2]!.toLowerCase(),
-        prompt: clean(timing[3]!),
+        prompt: clean(routine[1].slice(timing[0].length)),
         inChat: false,
       },
     };

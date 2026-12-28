@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { Refusal, requireThat } from "./fakes.ts";
 import { valid } from "./fixtures.ts";
-import type { Code, Input, Operation, Output, Reply } from "./interfaces.ts";
+import type { Code, Input, Operation, Output, Reply, Services } from "./interfaces.ts";
 import { failure, services } from "./interfaces.ts";
 import type { Scenario } from "./scenario.ts";
 import { scenario } from "./scenario.ts";
@@ -68,7 +68,7 @@ async function readRequest(req: IncomingMessage) {
 }
 
 function dispatcher(world: Scenario) {
-  const handlers = new Map(Object.entries(world.handlers));
+  const handlers = Object.entries(world.handlers);
   const receipts = new Map<string, { input: unknown; value: unknown }>();
   const pending = new Set<string>();
   return async function dispatch<K extends Operation>(
@@ -87,9 +87,9 @@ function dispatcher(world: Scenario) {
 
     // K 同时选定了解码器、业务键和处理器。动态索引后只在这里恢复三者的对应关系。
     const input = parsed.data as Input<K>;
-    const handler = handlers.get(operation);
-    requireThat(typeof handler === "function", "NOT_VISIBLE");
-    const execute = handler as (value: Input<K>, signal: AbortSignal) => Promise<Output<K>>;
+    const route = handlers.find(([name]) => name === operation);
+    requireThat(route && typeof route[1] === "function", "NOT_VISIBLE");
+    const execute = route[1] as Services[K];
     const validate = (value: unknown) => spec.output.parse(value) as Output<K>;
     if (spec.kind === "read") {
       return { ok: true, value: validate(await execute(input, signal)), replayed: false };
