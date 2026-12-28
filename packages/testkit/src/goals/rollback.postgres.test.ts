@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MessagingSurface } from "@rakazo/adapter-kit";
-import { goalJobKey, parseBackgroundJob, routineJobKey } from "@rakazo/adapter-kit";
+import { goalJobKey, parseBackgroundJob, routineJobKey, runJobKey } from "@rakazo/adapter-kit";
 import {
   BillingEmulator,
   createRunRuntime,
@@ -192,15 +192,24 @@ it.skipIf(!databaseUrl).each(["disabled", "incompatible"] as const)(
       const task = await inspect.task.create({
         data: { ...binding, prompt: "Prior work", status: "running" },
       });
+      const now = async () =>
+        (await observer.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now")).rows[0]!.now;
+      const expiresAt = new Date(+(await now()) + 300_000);
       const run = await inspect.run.create({
-        data: { ...binding, taskId: task.id, status: "running", trigger: "goal" },
+        data: {
+          ...binding,
+          taskId: task.id,
+          status: "running",
+          trigger: "goal",
+          leaseOwner: "live-owner",
+          leaseFence: 4,
+          leaseExpiresAt: expiresAt,
+        },
       });
       const { generation } = await inspect.goal.findUniqueOrThrow({ where: { id: goalId } });
       await inspect.goalBatch.create({
         data: { goalId, batchId: run.id, runId: run.id, generation, state: "open" },
       });
-      const now = async () =>
-        (await observer.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now")).rows[0]!.now;
       const endsAt = new Date(+(await now()) + 5_000);
       const owner = { spaceId, userId };
       const call = {
@@ -243,22 +252,33 @@ it.skipIf(!databaseUrl).each(["disabled", "incompatible"] as const)(
       });
       const before = await production();
       expect(before.backups.length).toBeGreaterThan(0);
+      const closedTrial = {
+        ...trial,
+        producers: mode === "disabled" ? [] : [current],
+        consumers: {
+          api: [current],
+          worker: mode === "incompatible" ? [{ supported: [2] }] : [current],
+        },
+      };
       const previousGoal = await reconcileAcrossClosure(binding, rpc, async (lookupReceipt) => {
         await handles.stop();
         handles = await createApp({
           ...config,
-          goalTrial: {
-            ...trial,
-            producers: mode === "disabled" ? [] : [current],
-            consumers: {
-              api: [current],
-              worker: mode === "incompatible" ? [{ supported: [2] }] : [current],
-            },
-            receiptLookup: lookupReceipt,
-          },
+          goalTrial: { ...closedTrial, receiptLookup: lookupReceipt },
         });
         await rpc("goals/create", { ...input, commandId: randomUUID() }, 403);
         expect(await production()).toEqual(before);
+      });
+      await verifyLiveCover(observer, run.id, generation, expiresAt, mode, {
+        spaceId: closedTrial.spaceId,
+        producer: closedTrial.required,
+        api: closedTrial.consumers.api[0]!.supported[0]!,
+        worker: closedTrial.consumers.worker[0]!.supported[0]!,
+        producersEnabled: closedTrial.producers.length > 0,
+        allowedTools: ["read"],
+        read: async () => {
+          throw new Error("Unexpected attempt read");
+        },
       });
       const preserved = await rpc("goals/get", { goalId });
       expect(preserved.id).toBe(goalId);
@@ -373,6 +393,111 @@ it.skipIf(!databaseUrl).each(["disabled", "incompatible"] as const)(
   },
   120_000,
 );
+
+/** The compatible reader rearms existing work. An incompatible reader must hold it untouched. */
+async function verifyLiveCover(
+  observer: ReturnType<typeof createDb>,
+  runId: string,
+  generation: bigint,
+  expiresAt: Date,
+  mode: "disabled" | "incompatible",
+  goalTrial: NonNullable<Parameters<typeof createRunRuntime>[2]["goalTrial"]>,
+) {
+  type Host = Parameters<typeof createRunRuntime>;
+  const { key, payload } = goalJobKey({
+    stage: "attempt",
+    workId: runId,
+    generation: String(generation),
+  });
+  // A premature continuation can sit in either queue without starting the executor.
+  const read = async () => {
+    const { rows } = await observer.pool.query<{ name: string; run_at: Date; payload: unknown }>(
+      `SELECT j.*, j.xmin::text AS version, t.identifier AS name,
+              (j.locked_at IS NULL AND j.attempts < j.max_attempts) AS runnable
+         FROM graphile_worker._private_jobs j
+         JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+        WHERE j.key IN ($1, $2)
+           OR coalesce(j.payload->>'runId', j.payload->'payload'->>'runId') = $3`,
+      [key, runJobKey(runId), runId],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ key, name: "goal.recover", runnable: true });
+    return rows[0]!;
+  };
+  for (const zone of ["UTC", "Asia/Shanghai"]) {
+    const url = new URL(databaseUrl!);
+    url.searchParams.set("options", `-c timezone=${zone}`);
+    const worker = createDb(url.toString(), { poolMax: 1 });
+    const jobs = new GraphileJobPublisher(worker.pool);
+    const execute = vi.fn();
+    const session = async () =>
+      (
+        await worker.pool.query<{ zone: string; pid: number }>(
+          "SELECT current_setting('TimeZone') AS zone, pg_backend_pid() AS pid",
+        )
+      ).rows[0]!;
+    try {
+      const identity = await session();
+      expect(identity.zone).toBe(zone);
+      const host = createRunRuntime(
+        {
+          defaultProvider: "fake",
+          defaultModel: "fixture",
+          webOrigin: origin,
+          encryptionKey: "test-key",
+        } as Host[0],
+        { stack: { connector: {} }, integrationSettings: {} } as unknown as Host[1],
+        {
+          prisma: worker.prisma,
+          jobs,
+          events: {},
+          runtime: { run: execute },
+          pageRevisionRuntime: {},
+          goalTrial,
+        } as unknown as Host[2],
+      );
+      try {
+        await jobs.enqueue({ name: "goal.recover", payload, replaceKey: key });
+        const early = await read();
+        expect(early.run_at.getTime()).toBeLessThan(expiresAt.getTime());
+        const job = parseBackgroundJob(early.name, unwrapJobPayload(early.payload).payload);
+        if (job.name !== "goal.recover") throw new Error("Missing attempt backup");
+        expect(job.payload).toEqual(payload);
+        const recover = host.jobHandlers[job.name]!;
+        for (const pass of ["first", "replay"]) {
+          if (mode === "incompatible") {
+            await expect(recover(job.payload)).rejects.toMatchObject({
+              name: "RetryJobLaterError",
+              held: true,
+            });
+            expect(await read()).toEqual(early);
+          } else {
+            await recover(job.payload);
+            const stored = await read();
+            expect(unwrapJobPayload(stored.payload).payload).toEqual(payload);
+            expect(stored.run_at.getTime() - expiresAt.getTime(), `${zone} ${pass}`).toBe(30_000);
+          }
+          expect(execute).not.toHaveBeenCalled();
+          expect(
+            await asSystem(observer.prisma).run.findUniqueOrThrow({ where: { id: runId } }),
+          ).toMatchObject({
+            status: "running",
+            leaseOwner: "live-owner",
+            leaseFence: 4,
+            leaseExpiresAt: expiresAt,
+          });
+        }
+        expect(await session()).toEqual(identity);
+      } finally {
+        host.disposeGoalWakes();
+      }
+    } finally {
+      await jobs.close();
+      await worker.prisma.$disconnect();
+      await worker.pool.end();
+    }
+  }
+}
 
 type Owner = { spaceId: string; userId: string; botId: string; threadId: string };
 /** Complete a second Goal belonging to the signed-in member before closing the same Space. */
