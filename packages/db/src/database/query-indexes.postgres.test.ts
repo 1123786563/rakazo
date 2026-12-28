@@ -57,15 +57,22 @@ const hotQueries = [
   {
     name: "a bot thread's latest run",
     index: "runs_threadId_createdAt_id_idx",
-    sql: `SELECT id FROM runs WHERE "threadId" = $1 AND trigger NOT IN ('bot_message', 'tickets')
+    sql: `SELECT id FROM runs WHERE "threadId" = $1 AND trigger NOT IN ('bot_message', 'tickets', 'goal')
       ORDER BY "createdAt" DESC, id DESC LIMIT 1`,
+  },
+  {
+    name: "a thread's latest foreground terminal run",
+    index: "runs_thread_terminal_foreground_idx",
+    sql: `SELECT id FROM runs WHERE "threadId" = $1 AND trigger NOT IN ('bot_message', 'tickets', 'goal')
+      AND status IN ('failed', 'completed', 'cancelled')
+      ORDER BY COALESCE("completedAt", "createdAt") DESC, "createdAt" DESC, id DESC LIMIT 1`,
   },
   {
     name: "a user's latest finished run in a Space",
     index: "runs_recent_activity_idx",
     sql: `SELECT "completedAt" FROM runs WHERE "spaceId" = $1 AND "userId" = $1
       AND status IN ('completed', 'failed', 'cancelled')
-      AND trigger NOT IN ('tickets', 'helper', 'helper_result')
+      AND trigger NOT IN ('tickets', 'goal', 'helper', 'helper_result')
       AND "completedAt" IS NOT NULL ORDER BY "completedAt" DESC LIMIT 1`,
   },
   {

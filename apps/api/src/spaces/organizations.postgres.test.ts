@@ -255,7 +255,7 @@ describePostgres("organizations (PostgreSQL)", () => {
     ]);
   });
 
-  it("opens where the user last worked, not where a background helper finished later", async () => {
+  it("opens the organization with the latest foreground activity", async () => {
     const ada = await signup();
     const work = await client(ada).organizations.create({ name: "Work" });
     const finishedRun = async (spaceId: string, trigger: string, completedAt: Date) => {
@@ -290,16 +290,17 @@ describePostgres("organizations (PostgreSQL)", () => {
     };
     const start = Date.now();
     await finishedRun(ada.spaceId, "user", new Date(start));
-    // A helper started in Work and the turn relaying its result finish after the user moved on.
+    // Background work in Work finishes after the user has moved on.
     await finishedRun(work.id, "helper", new Date(start + 1_000));
     await finishedRun(work.id, "helper_result", new Date(start + 2_000));
+    await finishedRun(work.id, "goal", new Date(start + 3_000));
     await expect(
       requireMembership(system, { id: ada.userId, email: ada.email }),
     ).resolves.toMatchObject({
       spaceId: ada.spaceId,
     });
 
-    await finishedRun(work.id, "user", new Date(start + 3_000));
+    await finishedRun(work.id, "user", new Date(start + 4_000));
     await expect(
       requireMembership(system, { id: ada.userId, email: ada.email }),
     ).resolves.toMatchObject({

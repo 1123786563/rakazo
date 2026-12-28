@@ -733,7 +733,7 @@ export function reconcileRefreshedThread<
   return { snapshot, computer };
 }
 
-// Matches runs_thread_terminal_idx. A sweep may publish an older end last.
+// Matches runs_thread_terminal_foreground_idx. A sweep may publish an older end last.
 function newerRun(
   candidate: Pick<LiveThreadRun, "id" | "createdAt" | "completedAt">,
   previous: Pick<LiveThreadRun, "id" | "createdAt" | "completedAt">,

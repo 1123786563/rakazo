@@ -6,14 +6,18 @@ import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   appendEventInTransaction,
   asSystem,
+  botRunStatuses,
   createDb,
   createGroupRepos,
   createRepos,
+  lockGoalForWork,
+  openBatchIn,
   provisionMessagingIdentity,
+  receiveIn,
   runAsSystem,
   runAsTenant,
 } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, assert, beforeAll, describe, expect, it } from "vitest";
 import { threadSnapshot } from "./thread-snapshot.js";
 import type { ThreadTarget } from "./thread-target.js";
 import { resolveThreadTarget } from "./thread-target.js";
@@ -226,7 +230,7 @@ describe.skipIf(!enabled)("thread snapshot matches its cursor (PostgreSQL)", () 
     expect(finished.snapshot.activeRuns).toEqual([]);
   }, 20_000);
 
-  it("ranks group failures by end time across late writes, missing end times and hidden peers", async () => {
+  it("ranks group failures by end time across late writes, missing end times and hidden runs", async () => {
     const target = await groupTarget();
     const scope = { spaceId, userId, botId, threadId: target.threadId };
     const task = await system.task.create({
@@ -253,14 +257,14 @@ describe.skipIf(!enabled)("thread snapshot matches its cursor (PostgreSQL)", () 
         updatedAt: time(5),
       })),
     });
-    await system.run.create({
-      data: {
+    await system.run.createMany({
+      data: ["bot_message", "goal"].map((trigger) => ({
         ...base,
         status: "completed",
-        trigger: "bot_message",
+        trigger,
         createdAt: time(6),
         completedAt: time(7),
-      },
+      })),
     });
     expect((await read()).run?.id).toBe(failure.id);
     const cancelled = await system.run.create({
@@ -288,6 +292,109 @@ describe.skipIf(!enabled)("thread snapshot matches its cursor (PostgreSQL)", () 
       data: { ...base, status: "completed", createdAt: time(3), completedAt: time(9) },
     });
     expect((await read()).run).toBeNull();
+  });
+
+  it("keeps background goal runs out of the chat headline unless they are waiting", async () => {
+    const bot = await runAsTenant(actor, () =>
+      createRepos(prisma).createBot(actor, {
+        name: "Goal reader",
+        description: "",
+        instructions: "",
+        notifyOnFinish: true,
+        conversationMode: "private",
+      }),
+    );
+    const target = await runAsTenant(actor, () =>
+      resolveThreadTarget(prisma, actor, { botId: bot.id }),
+    );
+    const scope = { spaceId, userId, botId: bot.id, threadId: target.threadId };
+    const read = () => runAsTenant(actor, () => threadSnapshot({ prisma }, target, userId));
+    const membership = await system.spaceMember.findFirstOrThrow({ where: { spaceId, userId } });
+    const connection = await system.connection.create({
+      data: {
+        spaceId,
+        userId,
+        connectorId: "mail",
+        provider: "imap",
+        displayName: "Sample inbox",
+        status: "connected",
+      },
+    });
+    const goalId = randomUUID();
+    const sourceId = "feed";
+    await system.goal.create({
+      data: {
+        id: goalId,
+        spaceId,
+        ownerId: userId,
+        membershipId: membership.id,
+        botId: bot.id,
+        threadId: target.threadId,
+        creationKey: goalId,
+        creationHash: "sample",
+        instructionRef: "sample-instruction",
+        policyRef: "sample-policy",
+      },
+    });
+    await system.goalSource.create({
+      data: { goalId, sourceId, bindingRef: connection.id, mode: "append" },
+    });
+
+    const earlier = new Date("2026-01-15T09:00:00.000Z");
+    const task = await system.task.create({
+      data: { ...scope, prompt: "Read the sample message", status: "running" },
+    });
+    const chatRun = await system.run.create({
+      data: { ...scope, taskId: task.id, status: "running", trigger: "user", createdAt: earlier },
+    });
+    const batch = await system.$transaction(async (tx) => {
+      expect(await lockGoalForWork(tx, goalId)).toBe(target.threadId);
+      const receipt = await receiveIn(
+        tx,
+        { goalId, sourceId, epoch: "1" },
+        {
+          goalId,
+          sourceId,
+          sourceEpoch: "1",
+          eventKey: "sample-change",
+          kind: "change",
+          receivedAt: earlier.toISOString(),
+          payloadRef: "sha256:sample",
+          payloadHash: "sample",
+          stream: { mode: "append" },
+        },
+      );
+      expect(receipt).toMatchObject({ code: "accepted", state: "ready", start: true });
+      return openBatchIn(tx, goalId, "1");
+    });
+    assert(batch.code === "batch", "the accepted event opened a goal batch");
+
+    // Feed lifecycle statuses to the reader on the run that the batch entry point created.
+    await system.run.update({ where: { id: batch.runId }, data: { status: "running" } });
+    expect.soft(await read()).toMatchObject({
+      run: { id: chatRun.id, status: "running" },
+      activeRuns: [{ id: chatRun.id, status: "running" }],
+    });
+
+    await system.run.update({
+      where: { id: chatRun.id },
+      data: { status: "completed", completedAt: earlier },
+    });
+    expect.soft(await read()).toMatchObject({ run: null, activeRuns: [] });
+    const statuses = await runAsTenant(actor, () => botRunStatuses(prisma, [bot.id]));
+    expect.soft(statuses.get(bot.id)).toBe("idle");
+
+    await system.run.update({ where: { id: batch.runId }, data: { status: "waiting_input" } });
+    expect.soft(await read()).toMatchObject({
+      run: { id: batch.runId, status: "waiting_input" },
+      activeRuns: [{ id: batch.runId, status: "waiting_input" }],
+    });
+
+    await system.run.update({
+      where: { id: batch.runId },
+      data: { status: "failed", error: "Sample goal failed", completedAt: new Date() },
+    });
+    expect(await read()).toMatchObject({ run: null, activeRuns: [] });
   });
 
   it("shows a takeover request made after the bot was resolved", async () => {

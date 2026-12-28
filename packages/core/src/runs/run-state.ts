@@ -67,11 +67,8 @@ const NON_CONVERSATIONAL_RUN_TRIGGERS = new Set([
  * their steps/text. Ticket work reports through board comments and its status.
  * Existing ask and approval cards can still request user input.
  */
-export const BACKGROUND_RUN_TRIGGERS = ["tickets"] as const;
-// A delegated goal is background too, though nothing starts one yet. It stays off this list
-// until the SQL literal catalogs that hide background runs gain goal alongside an index
-// migration.
-const BACKGROUND_RUN_TRIGGER_SET = new Set<string>([...BACKGROUND_RUN_TRIGGERS, "goal"]);
+export const BACKGROUND_RUN_TRIGGERS = ["tickets", "goal"] as const;
+const BACKGROUND_RUN_TRIGGER_SET = new Set<string>(BACKGROUND_RUN_TRIGGERS);
 
 export function isBackgroundRunTrigger(trigger: string | null | undefined): boolean {
   return BACKGROUND_RUN_TRIGGER_SET.has(trigger ?? "");

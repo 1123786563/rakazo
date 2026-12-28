@@ -35,7 +35,6 @@ const RECENT_LIMIT = 20;
 // its goal view alone: its title, preview and asks stay out of the activity and its counts.
 const ACTIVITY_HIDDEN_TRIGGERS = [
   ...BACKGROUND_RUN_TRIGGERS,
-  "goal",
   BACKGROUND_HELPER_TRIGGER,
   HELPER_RESULT_TRIGGER,
 ] as const;
