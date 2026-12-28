@@ -17,7 +17,7 @@
 
 [按键记录](../07-experiments/computer/evidence/control.json)中，89,999 ms 时原持有人能输入，90,000 ms 时旧票失效，接手者只能使用新票。有效按键为 a、b、c、e。原试验还拒绝了错误工作目录、跨空间和过小的读取上限。销毁后不能再通过旧连接观察或输入。
 
-在仓库根执行 `node --import tsx docs/super-agent/07-experiments/computer/check-control.mjs`。[离线重判](../07-experiments/computer/check-control.mjs)复用项目的控制时长和持有人判断，逐帧核对租约、有效输入与文件摘要。它不重新创建实例或建立流。对照断线自动交权、同人旧票、过期输入和漏查空间的观察来自协议替身。真实 Linux KVM、网络隔离和生产数据库仲裁仍须分别验收。
+在仓库根先执行 `pnpm db:generate` 生成 Prisma 客户端，再执行 `node --import tsx docs/super-agent/07-experiments/computer/check-control.mjs`。[离线重判](../07-experiments/computer/check-control.mjs)复用项目的控制时长和持有人判断，逐帧核对租约、有效输入与文件摘要。它不重新创建实例或建立流。对照断线自动交权、同人旧票、过期输入和漏查空间的观察来自协议替身。真实 Linux KVM、网络隔离和生产数据库仲裁仍须分别验收。
 
 ## 执行和取舍
 

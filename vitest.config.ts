@@ -69,6 +69,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^react-native$/,
+        replacement: fileURLToPath(
+          new URL("./apps/mobile/node_modules/react-native-web/dist/cjs/index.js", import.meta.url),
+        ),
+      },
+      {
         // Importing Electron under Node can download its binary in every worker.
         // Tests that exercise native APIs supply their own vi.mock("electron").
         find: /^electron$/,

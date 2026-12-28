@@ -7,24 +7,13 @@
   "stage": "G3",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    10,
-    20,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "C10",
-    "C13"
-  ],
+  "costs": [10, 20, 25, 15, 10],
+  "deps": ["C10", "C13"],
   "symbol": "saveRunTurnCheckpoint",
   "path": "packages/db/src/runs/run-turn-checkpoint.ts",
   "line": 87,
   "evidence": "races",
-  "writes": [
-    "+packages/db/src/goals/private-result.ts"
-  ],
+  "writes": ["+packages/db/src/goals/private-result.ts"],
   "test": "packages/db/src/goals/private-result.postgres.test.ts",
   "deliver": "在数据库包内部用既有 C10 写者绑定服务端已确认的私有 Artifact 固定版本行。锁内重验原授权、精确 Run、Attempt、批次、代数及 fence。重复同一步凭据返回原引用与原版本。",
   "good": "独立连接读到唯一的私有 Artifact 引用和步骤凭据。两个连接并发提交同一步只写一次，并取得同一凭据。原批和尝试保持活动。",

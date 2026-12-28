@@ -99,6 +99,7 @@ python3 -B "$u/inventory.py"
 node "$u/verify.mjs" --quick
 node "$u/verify.mjs"
 node docs/super-agent/always-on/plan/measure-pool.mjs
+pnpm db:generate
 python3 -B docs/super-agent/10-acceptance/verify.py --fixtures
 ```
 

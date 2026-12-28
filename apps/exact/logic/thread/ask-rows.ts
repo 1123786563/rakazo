@@ -131,6 +131,7 @@ export function askRow(
     options: [],
     fields: [],
   };
+  if (block.answerInGoal) return { ...base, code: false, state: "closed" };
   if (block.expired) return { ...base, state: "closed", note: "Expired" };
   if (isSecretAskBlock(block)) return secretRow(block, answerable, dismissable);
   if (isApprovalAskBlock(block) || block.instructionUpdate) {

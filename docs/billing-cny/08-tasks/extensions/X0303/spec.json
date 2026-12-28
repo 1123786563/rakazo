@@ -7,27 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0283",
-    "C06",
-    "C11",
-    "X0296"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0283", "C06", "C11", "X0296"],
   "symbol": "changeMonthlyCreditAmount",
   "path": "apps/api/src/billing/monthly-credits.ts",
   "line": 17,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/billing/monthly-credits.ts",
-    "apps/api/src/billing/billing.ts"
-  ],
+  "writes": ["apps/api/src/billing/monthly-credits.ts", "apps/api/src/billing/billing.ts"],
   "test": "apps/api/src/billing/billing.postgres.test.ts",
   "deliver": "关闭国内旧充值、月充与调额写入口。在旧 RPC 对应服务入口识别来源，阻止国内新建 Stripe 或自动月充。保留旧商户原单查证。",
   "good": "人民币部署只允许新商品意图，旧部署按原状态处理",
@@ -48,9 +34,7 @@
   "batch": 21,
   "scope": "人民币按量",
   "legacyId": "S05-C",
-  "tests": [
-    "apps/api/src/billing/billing.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/billing.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/billing.postgres.test.ts"

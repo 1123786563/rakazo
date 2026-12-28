@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W04",
   "journey": "J05",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "X0282",
-    "B17",
-    "B18"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["X0282", "B17", "B18"],
   "symbol": "usageReportingFetch",
   "path": "packages/adapters/src/runtime/pi/usage/pi-usage.ts",
   "line": 285,
   "evidence": "gateway",
-  "writes": [
-    "packages/adapters/src/runtime/pi/usage/pi-usage.ts"
-  ],
+  "writes": ["packages/adapters/src/runtime/pi/usage/pi-usage.ts"],
   "test": "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts",
   "deliver": "从真实传输层关联网关请求。仅对已批准协议把服务端关联键传入实际传输封装，分别读取响应头与响应体标识。观察真实离线请求。",
   "good": "同一业务调用产生一个受管派发关联，BYOK 传输保持原样",
@@ -46,9 +34,7 @@
   "batch": 25,
   "scope": "人民币按量",
   "legacyId": "S06-B",
-  "tests": [
-    "packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"
-  ],
+  "tests": ["packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/runtime/pi/usage/pi-usage.test.ts"

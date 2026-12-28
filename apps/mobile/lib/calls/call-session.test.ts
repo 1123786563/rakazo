@@ -753,6 +753,30 @@ describe("mobile call session", () => {
       expect(fake.spoken).toEqual([expect.stringContaining("credits")]);
     });
 
+    it("keeps a spoken reply away from a goal decision and the send route", async () => {
+      const fake = fakes();
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.thread(
+        waitingOn([
+          {
+            kind: "ask",
+            text: "Review this request in Goals.",
+            status: "pending",
+            answerInGoal: true,
+          },
+        ]),
+      );
+      fake.say("yes");
+      await flush();
+      expect(fake.answer).not.toHaveBeenCalled();
+      expect(fake.send).not.toHaveBeenCalled();
+      expect(getSnapshot()).toMatchObject({
+        phase: "listening",
+        caption: expect.stringContaining("Goals"),
+      });
+    });
+
     it("sends an approval to the screen and keeps listening", async () => {
       const fake = fakes();
       startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);

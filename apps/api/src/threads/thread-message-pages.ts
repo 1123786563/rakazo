@@ -14,6 +14,7 @@ import { messageReplyPreview } from "@rakazo/core/message-quote";
 import type { PrismaClient } from "@rakazo/db";
 import {
   currentDbContext,
+  goalChatMessages,
   loadMessageAuthors,
   Prisma,
   storedMessageBlocks,
@@ -217,7 +218,9 @@ export async function* exportMessagePages(
       signal?.throwIfAborted();
       const messages = await toThreadMessages(prisma, visible, signal);
       signal?.throwIfAborted();
-      yield messages;
+      const projected = await goalChatMessages(prisma, messages);
+      signal?.throwIfAborted();
+      yield projected;
     }
     if (page.length < pageSize) return;
     before = page.at(-1)!.seq;

@@ -28,7 +28,10 @@ import {
   filterActivityRuns,
 } from "../../lib/activity-list-filters";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
-import { useSpaceQueries } from "../../lib/query/query";
+import { useQueryUserId, useSpaceQueries } from "../../lib/query/query";
+import { selectedSpaceId } from "../../lib/query/rpc";
+import { useBoundSpaceId } from "../../lib/query/space-rpc";
+import { ActivityGoals } from "./GoalList";
 
 export function statusTone(status: RunActivityRow["status"]): string {
   if (status === "failed") return "text-destructive";
@@ -70,6 +73,9 @@ export function ActivityList({
 }: ActivityListProps) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
+  const userId = useQueryUserId();
+  const boundSpaceId = useBoundSpaceId();
+  const spaceId = boundSpaceId === undefined ? selectedSpaceId() : boundSpaceId;
   const live = { refetchOnWindowFocus: "always" } as const;
   const statusFilter = filters.status === "all" ? {} : { status: filters.status };
   const active = useQuery(
@@ -162,6 +168,10 @@ export function ActivityList({
         <p className="px-2.5 py-2 text-body-sm text-muted-foreground/80" role="status">
           <Trans>No runs yet</Trans>
         </p>
+      ) : null}
+
+      {userId ? (
+        <ActivityGoals key={JSON.stringify([userId, spaceId])} userId={userId} spaceId={spaceId} />
       ) : null}
 
       {sections.attention.length > 0 ? (

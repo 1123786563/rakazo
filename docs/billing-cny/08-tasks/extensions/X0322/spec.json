@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W04",
   "journey": "J06",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "X0297",
-    "B31"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["X0297", "B31"],
   "symbol": "createModelCreditReconciler",
   "path": "packages/adapters/src/models/credits/model-credit-reconciler.ts",
   "line": 187,
   "evidence": "gateway",
-  "writes": [
-    "packages/adapters/src/providers/model-gateway/bifrost/logs.ts"
-  ],
+  "writes": ["packages/adapters/src/providers/model-gateway/bifrost/logs.ts"],
   "test": "packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts",
   "deliver": "限制网关日志回读的数据范围。仅从授权只读接口按原请求号取允许字段，限制分页总量、重复页和关联深度。丢弃正文与认证数据。",
   "good": "能恢复唯一同域成功子调用，正常回读不需要在执行器持有管理令牌",
@@ -46,9 +35,7 @@
   "batch": 40,
   "scope": "人民币按量",
   "legacyId": "S09-B",
-  "tests": [
-    "packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/model-gateway/bifrost/logs.test.ts"

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { checkBaseline } from "./claim.mjs";
 import { git, validateScope } from "./evidence.mjs";
 import { hasIntegratedPreparation } from "./integrated-source.mjs";
-import { current } from "./ledger.mjs";
+import { current, poolBranch } from "./ledger.mjs";
 import { workCard } from "./parallel.mjs";
 import { hash } from "./plan.mjs";
 
@@ -94,6 +94,28 @@ export function assemble(cwd, heads) {
     .reduce((left, right) => combine(cwd, left, right, "Prepare reviewed task inputs"));
 }
 
+function isRetry(row, op) {
+  const integrating = op === "claim" && (row.prepared || row.preparing);
+  return row.base && row.op !== "release" && !integrating;
+}
+
+function verifyRetry(cwd, row, work, start) {
+  assert.equal(git(cwd, "merge-base", sha(row.base), sha(start)), row.base, "返工缺少原基线");
+  const changed = diffFiles(cwd, row.base, start);
+  assert(
+    changed.every((file) => work.files.includes(file)),
+    "返工提交含卡外文件",
+  );
+}
+
+export function manualClaimBase(cwd, plan, card, row, op) {
+  const start = git(cwd, "rev-parse", "HEAD");
+  if (!isRetry(row, op) || start === row.base) return start;
+  // In-place progress belongs to the patch. Its prerequisites must already be in the old base.
+  verifyRetry(cwd, row, workCard(plan, card, row), start);
+  return row.base;
+}
+
 function retryStart(cwd, history, row, work) {
   const attempt = history.findLast((r) => r.op === "claim" || r.op === "prepare");
   let start;
@@ -110,12 +132,7 @@ function retryStart(cwd, history, row, work) {
     );
     start = row.base;
   }
-  assert.equal(git(cwd, "merge-base", sha(row.base), sha(start)), row.base, "返工缺少原基线");
-  const changed = diffFiles(cwd, row.base, start);
-  assert(
-    changed.every((file) => work.files.includes(file)),
-    "返工提交含卡外文件",
-  );
+  verifyRetry(cwd, row, work, start);
   return start;
 }
 
@@ -131,10 +148,9 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
   const { plan, state } = snapshot;
   const card = plan.map.get(id);
   const row = current(state, id);
-  const branch = "always-on/pool-" + actor + "-" + id + "-r" + (rev + 1);
+  const branch = poolBranch(actor, id, rev + 1);
   assert(!branchHead(cwd, branch), "目标分支已存在，请核实 " + branch);
-  const integrating = op === "claim" && (row.prepared || row.preparing);
-  const retry = row.base && row.op !== "release" && !integrating;
+  const retry = isRetry(row, op);
   // The deployed routes and delivery host also have writers outside the card graph.
   // Use their integrated tree for full claims, then verify each required head below.
   const needsHost =
@@ -182,7 +198,7 @@ export function prepareClaim(cwd, db, snapshot, actor, offer, op, tree) {
     const head = sha(row.prepared.head);
     validateScope(slice, diffFiles(cwd, row.base, head));
     // Transfer only the reviewed patch, never the old slice's entire parent history.
-    if (!hasIntegratedPreparation(cwd, card, base, head)) {
+    if (!hasIntegratedPreparation(cwd, slice, base, head)) {
       start = combine(cwd, base, head, "Carry reviewed work for " + id, row.base);
       validateScope(slice, diffFiles(cwd, base, start));
       assert(

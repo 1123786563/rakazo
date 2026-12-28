@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   AdapterContext,
   AgentHomeStore,
@@ -10,17 +11,7 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import { routineJobKey, routineWakeupJob } from "@rakazo/adapter-kit";
-import type {
-  RoutineWatch,
-  RoutineWatchState,
-  StoredRoutineWatchState,
-  WatchBinding,
-} from "@rakazo/contracts";
-import {
-  ROUTINE_WATCH_MIN_MINUTES,
-  RoutineWatchSchema,
-  RoutineWatchStateSchema,
-} from "@rakazo/contracts";
+import type { RoutineWatch, StoredRoutineWatchState, WatchBinding } from "@rakazo/contracts";
 import type { ActionApprovalRule } from "@rakazo/core";
 import {
   connectorKindFromToolName,
@@ -30,10 +21,11 @@ import {
   redactSecrets,
   watchToolRefusal,
 } from "@rakazo/core";
-import type { ComputerMode, PrismaClient, ThreadEvents } from "@rakazo/db";
+import type { ComputerMode, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
+  IsolationError,
   isPrivateBot,
   JsonColumnMismatchError,
   listApprovalRules,
@@ -59,6 +51,7 @@ import {
 } from "../secrets/bot-secrets.js";
 import { recordVaultItemUse } from "../secrets/vault/vault-activity.js";
 import type { SafeWebFetchOptions } from "../web/web-ssrf.js";
+import { isGoalWatch, judgeRoutineWatch, withWatchBinding } from "./goal-watch.js";
 import { endWatchPastItsEnd } from "./routine-end.js";
 import { computerWatchProfile, observeHttpReading, readHttp } from "./routine-http-watch.js";
 import type { RoutineMcpEventBatch, RoutineMcpEvents } from "./routine-mcp-watch.js";
@@ -66,7 +59,6 @@ import { checkRoutineMcpWatch, storedRoutineWatchState } from "./routine-mcp-wat
 import { checkRestockPage, compareRestockObservation } from "./routine-restock-watch.js";
 import { storedRoutineFilter } from "./routine-triggers.js";
 import {
-  ROUTINE_WATCH_NOTE_START,
   routineMcpEventNote,
   routineRestockNote,
   routineWatchNote,
@@ -82,21 +74,34 @@ import {
   watchBinding,
   watchRouteKey,
 } from "./routine-watch-binding.js";
+import { claimQuietWatch, routineWatchClaimWhere } from "./routine-watch-claim.js";
 import {
   RoutineWatchError,
   RoutineWatchRetry,
   RoutineWatchToolFailure,
 } from "./routine-watch-errors.js";
-import type { Reading } from "./routine-watch-reading.js";
+import type {
+  QuoteWatchAuthorization,
+  QuoteWatchResolver,
+  Reading,
+  RoutineQuoteEvidence,
+} from "./routine-watch-reading.js";
 import {
-  compareReading,
+  authorizedQuoteEvidence,
+  describeRoutineWatch,
   MAX_TRACKED_ENTRIES,
+  nextRoutineWatchAt,
+  parseRoutineWatch,
+  parseRoutineWatchState,
   readItems,
+  readQuoteWatchAuthorization,
   sha256,
   stableStringify,
   toolResultText,
 } from "./routine-watch-reading.js";
 import { CHECK_TIMEOUT_MS, scheduleWatchSleep } from "./routine-watch-sleep.js";
+
+export { routineTaskInstructions } from "./routine-watch.prompt.js";
 
 export {
   RoutineWatchError,
@@ -125,6 +130,16 @@ const MAX_CHECK_OUTPUT_MIB = 16;
 const PROVISION_TIMEOUT_MS = 5 * 60_000;
 /** A busy or still-booting computer is tried again this soon, not counted as a failure. */
 const RETRY_AFTER_MS = 60_000;
+
+export {
+  describeRoutineWatch,
+  firstWatchCheck,
+  nextRoutineWatchAt,
+  parseRoutineWatch,
+  parseRoutineWatchState,
+  watchWithInterval,
+} from "./routine-watch-reading.js";
+
 const MAX_DETAIL = 1_500;
 
 export type RoutineWatchDeps = {
@@ -134,6 +149,7 @@ export type RoutineWatchDeps = {
   jobs: JobPublisher;
   events: ThreadEvents;
   dataDir?: string;
+  now?: () => Date;
   connector?: ConnectorProvider;
   mcpEvents?: RoutineMcpEvents;
   /** The shell tool's desktop-protection guard: why a command is refused on a graphical computer. */
@@ -143,6 +159,8 @@ export type RoutineWatchDeps = {
   paymentWallet?: PaymentWalletProvider | null;
   /** HTTP transport and DNS boundary; destination checks and limits always stay enabled. */
   http?: Pick<SafeWebFetchOptions, "fetch" | "resolveHostname">;
+  /** Server-owned authorization for the exact HTTP watch. Absent by default. */
+  quoteSubscriptionFor?: QuoteWatchResolver;
 };
 
 export type RoutineWatchTarget = {
@@ -164,58 +182,12 @@ export type RoutineWatchOutcome = {
   /** True when the routine should run now. */
   changed: boolean;
   batch?: RoutineMcpEventBatch;
+  quoteEvidence?: RoutineQuoteEvidence;
   delayMs?: number;
 };
 
-export function parseRoutineWatch(value: unknown): RoutineWatch | null {
-  if (value == null) return null;
-  const parsed = RoutineWatchSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function parseRoutineWatchState(value: unknown): RoutineWatchState | null {
-  if (value == null) return null;
-  const parsed = RoutineWatchStateSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-/** A new or re-armed watch takes its first reading a moment from now. */
-export function firstWatchCheck(): Date {
-  return new Date(Date.now() + 2_000);
-}
-
-/** A watch with a new check interval, held to the same bounds as the routine's settings. */
-export function watchWithInterval(
-  watch: RoutineWatch | null,
-  everyMinutes: unknown,
-): { watch: RoutineWatch } | { error: string } {
-  if (!watch) return { error: "everyMinutes is only for a routine that watches for changes." };
-  const parsed = RoutineWatchSchema.safeParse({ ...watch, everyMinutes });
-  if (!parsed.success) {
-    return {
-      error: `everyMinutes must be a whole number from ${ROUTINE_WATCH_MIN_MINUTES} to 1440.`,
-    };
-  }
-  return { watch: parsed.data };
-}
-
-export function nextRoutineWatchAt(watch: Pick<RoutineWatch, "everyMinutes">, from: Date): Date {
-  return new Date(from.getTime() + watch.everyMinutes * 60_000);
-}
-
-/** What a watch looks at, in a few words, for messages and the routine list. */
-export function describeRoutineWatch(watch: RoutineWatch): string {
-  if (watch.kind === "mcp") return "MCP event";
-  if (watch.kind === "files") return (watch.paths ?? []).join(", ");
-  if (watch.kind === "command") return `\`${watch.command ?? ""}\``;
-  // A status URL can contain an access token, so do not copy it into messages.
-  if (watch.kind === "http") return "HTTPS endpoint";
-  if (watch.kind === "restock")
-    return watch.variant ? `product restock (${watch.variant})` : "product restock";
-  return watch.tool ?? "";
-}
-
-type ComputerCheck = {
+type WatchAttempt = {
+  quote?: QuoteWatchAuthorization;
   watchProfile?: ReturnType<typeof computerWatchProfile>;
   started?: boolean;
   dispatchedAt?: number;
@@ -226,7 +198,7 @@ export async function checkRoutineWatch(
   routine: RoutineWatchTarget,
   now: Date = new Date(),
   scheduledAt?: Date,
-  attempt?: ComputerCheck,
+  attempt?: WatchAttempt,
 ): Promise<RoutineWatchOutcome> {
   const watch = parseRoutineWatch(routine.watch);
   if (!watch) throw new RoutineWatchError("The change trigger's settings are not valid.");
@@ -240,17 +212,28 @@ export async function checkRoutineWatch(
       await checkRestockPage(deps.http, watch, routine.id),
       now,
     );
-  const reading: WatchReading & WatchBinding =
+  const binding = watch.kind === "tool" ? watchBinding(routine) : {};
+  const baseline = withWatchBinding(routine.watchState, binding);
+  const subscription = readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch);
+  if (attempt && subscription) attempt.quote = subscription;
+  const { outcome, reading } = await judgeRoutineWatch(baseline, now, filter, () =>
     watch.kind === "http"
-      ? await readHttp(deps, watch, routine.id)
+      ? readHttp(deps, watch, routine.id, subscription)
       : watch.kind === "tool"
-        ? await readTool(deps, routine, watch, now, scheduledAt)
-        : await readComputer(deps, routine, watch, scheduledAt, attempt);
-  const outcome: RoutineWatchOutcome = compareReading(previous, reading, now, filter);
+        ? readTool(deps, routine, watch, now, scheduledAt)
+        : readComputer(deps, routine, watch, scheduledAt, attempt),
+  );
   if (!outcome.changed) await reading.onQuiet?.();
   if (reading.routeKey) outcome.state.routeKey = reading.routeKey;
   if (reading.installId) outcome.state.installId = reading.installId;
-  return outcome;
+  const quoteEvidence = authorizedQuoteEvidence(
+    outcome.changed,
+    reading,
+    subscription,
+    routine,
+    scheduledAt,
+  );
+  return quoteEvidence ? { ...outcome, quoteEvidence } : outcome;
 }
 
 /** The watch's condition; one that cannot be read pauses the routine rather than being skipped. */
@@ -326,7 +309,7 @@ async function readComputer(
   routine: RoutineWatchTarget,
   watch: RoutineWatch,
   scheduledAt?: Date,
-  attempt?: ComputerCheck,
+  attempt?: WatchAttempt,
 ): Promise<WatchReading> {
   const linked = await deps.prisma.bot.findUnique({
     where: { id: routine.botId },
@@ -705,9 +688,11 @@ function errorText(error: unknown): string {
 
 export type RoutineWatchTickDeps = RoutineWatchDeps & {
   jobs: JobPublisher;
+  verifyQuoteTrialIn?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 
 type TickRoutine = RoutineWatchTarget & {
+  quoteTrialOnly?: boolean;
   name: string;
   threadId?: string | null;
   endsAt?: Date | null;
@@ -715,16 +700,13 @@ type TickRoutine = RoutineWatchTarget & {
 
 export type RoutineWatchTick =
   | { run: false }
-  | { run: true; state: StoredRoutineWatchState; nextRunAt: Date; note: string };
-
-/**
- * The owner's part of a routine run's task prompt, as saved when it fired: the routine's
- * instructions without the change note, whose detail comes from what the watch read.
- */
-export function routineTaskInstructions(taskPrompt: string): string {
-  const note = taskPrompt.indexOf(ROUTINE_WATCH_NOTE_START);
-  return note === -1 ? taskPrompt : taskPrompt.slice(0, note);
-}
+  | {
+      run: true;
+      state: StoredRoutineWatchState;
+      nextRunAt: Date;
+      note: string;
+      quoteEvidence?: RoutineQuoteEvidence;
+    };
 
 /** Schedule another check or pause and notify the owner unless the routine should run now. */
 export async function tickRoutineWatch(
@@ -733,11 +715,23 @@ export async function tickRoutineWatch(
   target: { threadId: string; botId: string; sharedComputerOff?: boolean },
   scheduledAt: Date,
 ): Promise<RoutineWatchTick> {
+  const claimWhere = routineWatchClaimWhere(routine, scheduledAt);
   const watch = parseRoutineWatch(routine.watch);
   const previous = parseRoutineWatchState(routine.watchState);
-  const now = new Date();
-  const attempt: ComputerCheck = {};
-  // Measure the scheduled read separately from claiming or delivering any resulting run.
+  const now = deps.now?.() ?? new Date();
+  const attempt: WatchAttempt = {};
+  // A changed grant also invalidates a quiet, malformed or failed response. Check
+  // before the ordinary outcome paths can pause the watch or advance its schedule.
+  function checkQuoteGrant() {
+    if (
+      attempt.quote &&
+      !isDeepStrictEqual(
+        attempt.quote,
+        readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch),
+      )
+    )
+      throw new IsolationError();
+  }
   function recordCheck(result: string) {
     if (!watch) return;
     const start = now.getTime();
@@ -759,6 +753,8 @@ export async function tickRoutineWatch(
     outcome = await checkRoutineWatch(deps, routine, now, scheduledAt, attempt);
     recordCheck(outcome.state.outcome);
   } catch (error) {
+    checkQuoteGrant();
+    if (routine.quoteTrialOnly) throw error;
     const oneMoreCheck = error instanceof RoutineWatchToolFailure && previous?.retrying !== true;
     const shouldRetry =
       oneMoreCheck ||
@@ -793,7 +789,7 @@ export async function tickRoutineWatch(
           ? nextRoutineWatchAt(watch, now)
           : new Date(now.getTime() + RETRY_AFTER_MS);
       const deferred = await deps.prisma.routine.updateMany({
-        where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: scheduledAt },
+        where: claimWhere,
         data: {
           nextRunAt: retryAt,
           ...(recorded
@@ -835,7 +831,7 @@ export async function tickRoutineWatch(
         ? error.message
         : String(error);
     const paused = await deps.prisma.routine.updateMany({
-      where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: scheduledAt },
+      where: claimWhere,
       data: {
         active: false,
         nextRunAt: null,
@@ -863,6 +859,7 @@ export async function tickRoutineWatch(
     }
     return { run: false };
   }
+  checkQuoteGrant();
   // A backlog still runs at the owner's interval. A server can ask us to slow down.
   const base = Math.max(now.getTime(), scheduledAt.getTime());
   const interval = watch.everyMinutes * 60_000;
@@ -873,6 +870,7 @@ export async function tickRoutineWatch(
       run: true,
       state: outcome.state,
       nextRunAt,
+      ...(outcome.quoteEvidence ? { quoteEvidence: outcome.quoteEvidence } : {}),
       note: outcome.batch
         ? routineMcpEventNote(outcome.batch)
         : watch.kind === "restock"
@@ -885,12 +883,15 @@ export async function tickRoutineWatch(
     };
   }
   if (await endWatchPastItsEnd(deps, routine, nextRunAt, scheduledAt)) return { run: false };
-  const claimed = await deps.prisma.routine.updateMany({
-    where: { id: routine.id, userId: routine.userId, active: true, nextRunAt: scheduledAt },
-    data: { nextRunAt, watchState: outcome.state },
-  });
+  const claimed = await claimQuietWatch(
+    deps.prisma,
+    { where: claimWhere, data: { nextRunAt, watchState: outcome.state } },
+    deps.verifyQuoteTrialIn,
+    checkQuoteGrant,
+  );
   if (claimed.count !== 1) return { run: false };
-  if (watch.loud) {
+  await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+  if (watch.loud && !(await isGoalWatch(deps.prisma, routine.id))) {
     await postRoutineWatchMessage(deps, {
       spaceId: routine.spaceId,
       ...target,
@@ -901,7 +902,6 @@ export async function tickRoutineWatch(
           : `${routine.name} routine: no changes`,
     });
   }
-  await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
   return { run: false };
 }
 

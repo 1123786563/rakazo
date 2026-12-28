@@ -47,3 +47,12 @@ export function restockDetail(restock: RestockObservation): string {
   if (restock.seller) lines.push(`Seller: ${restock.seller}`);
   return lines.join("\n");
 }
+
+/**
+ * The owner's part of a routine run's task prompt, as saved when it fired: the routine's
+ * instructions without the change note, whose detail comes from what the watch read.
+ */
+export function routineTaskInstructions(taskPrompt: string): string {
+  const note = taskPrompt.indexOf(ROUTINE_WATCH_NOTE_START);
+  return note === -1 ? taskPrompt : taskPrompt.slice(0, note);
+}

@@ -7,21 +7,8 @@
   "stage": "G6",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    10,
-    25,
-    20,
-    10,
-    5
-  ],
-  "deps": [
-    "B30",
-    "B23",
-    "C21",
-    "D29",
-    "X0222",
-    "X0226"
-  ],
+  "costs": [10, 25, 20, 10, 5],
+  "deps": ["B30", "B23", "C21", "D29", "X0222", "X0226"],
   "symbol": "assembleRunTurn",
   "path": "packages/adapters/src/runs/assembly/run-assembly.ts",
   "line": 26,
@@ -38,10 +25,7 @@
   "input": {
     "generation": "8",
     "attempt": "1",
-    "triggers": [
-      "afterCommit",
-      "backup"
-    ]
+    "triggers": ["afterCommit", "backup"]
   },
   "expected": "通过真实装配验证提交顺序、不可变渠道关联与后台作业保留。",
   "method": "沿真实 finalizeRun 的 C21 钩子登记，提交后仅启动新登记项。复用同一实例接后台，保留其他作业处理器。用离线本地渠道验证，另一连接确认提交后可见性、旧代不动新键、未决只查原件。",

@@ -394,6 +394,25 @@ describe("call input cards", () => {
       blocks: [{ kind: "voice_call", callId: "call-1", title: "Testing", farewell: "" }],
     });
 
+  it.each(["pending", "answered"] as const)(
+    "keeps a %s goal notice on its own card while the call continues",
+    (status) => {
+      const asked = turn();
+      const card = message({
+        role: "bot",
+        runId: "run-1",
+        blocks: [{ kind: "ask", answerInGoal: true, text: "Fallback", status }],
+      });
+      const reply = message({ role: "bot", runId: "run-1" });
+      expect(latestSpokenCallReply([asked, card], "call-1")).toBe(card);
+      expect(groupVoiceChats([asked, card, reply])).toMatchObject([
+        { kind: "voiceChat", messages: [asked] },
+        { kind: "message", message: card },
+        { kind: "voiceChat", messages: [reply] },
+      ]);
+    },
+  );
+
   it("keeps a spoken approval actionable and its follow-up after it", () => {
     const asked = turn();
     const card = approval();

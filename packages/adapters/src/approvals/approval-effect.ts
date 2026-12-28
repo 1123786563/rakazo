@@ -2,6 +2,7 @@ import type { AgentToolExecutionResult } from "@rakazo/adapter-kit";
 import { ModelOutputError } from "@rakazo/adapter-kit";
 import { FLEET_WRITE_TOOL_NAMES } from "@rakazo/contracts";
 import { APPROVED_ACTION_NOT_RUN_ERROR } from "@rakazo/core";
+import type { Prisma } from "@rakazo/db";
 import { APPROVAL_EXPIRED_RESULT } from "@rakazo/db";
 import { argumentGiven } from "../bots/update-bot-patch.js";
 
@@ -453,10 +454,24 @@ function isExpiredResult(result: unknown): boolean {
   );
 }
 
+type RecordedEffect = { status: string; result?: unknown };
+
 export function resolveDuplicateEffectGate(
-  effect: { status: string; result?: unknown },
+  action: DuplicateActionRecord,
+  evidence: DuplicateActionEvidence,
+): DuplicateActionGate;
+export function resolveDuplicateEffectGate(
+  effect: RecordedEffect,
   toolName: string,
-): DuplicateEffectGate {
+): DuplicateEffectGate;
+export function resolveDuplicateEffectGate(
+  effect: RecordedEffect | DuplicateActionRecord,
+  toolName: string | DuplicateActionEvidence,
+): DuplicateEffectGate | DuplicateActionGate {
+  if ("actionId" in effect && typeof toolName !== "string")
+    return resolveDuplicateActionGate(effect, toolName);
+  if (!("status" in effect) || typeof toolName !== "string")
+    throw new TypeError("Mismatched duplicate effect evidence");
   if (effect.status === "completed") {
     return { action: "return", result: effect.result ?? { duplicate: true } };
   }
@@ -482,6 +497,122 @@ export function resolveDuplicateEffectGate(
     return { action: "paused" };
   }
   return { action: "uncertain", toolName };
+}
+
+/** The earlier attempt of one goal action, as its stored record says it ended. */
+type DuplicateActionBinding = {
+  readonly requestHash: string;
+  readonly grantEpoch: bigint;
+  readonly connectionVersion: bigint;
+};
+
+export type DuplicateActionRecord = DuplicateActionBinding & {
+  readonly actionId: string;
+  /**
+   * confirmed: the effect is known to have happened; not_started: a pre-dispatch state;
+   * timeout: dispatch may have happened and there is no confirmed effect.
+   */
+  readonly state: "confirmed" | "not_started" | "timeout";
+  /** The receipt the action recorded when it confirmed; blank proves nothing. */
+  readonly receipt?: string | null;
+};
+
+/** What this attempt brings to prove the earlier one: a receipt and what else is known. */
+export type DuplicateActionEvidence = DuplicateActionBinding & {
+  /** The receipt a sender or lookup returned; a blank or missing receipt proves nothing. */
+  readonly receipt?: string | null;
+  /** Positive proof the earlier attempt never left: only `true` is proof. */
+  readonly notStarted?: boolean;
+  /** The earlier run has finished: it says nothing about whether the effect happened. */
+  readonly runFinished?: boolean;
+};
+
+export type DuplicateActionReviewReason =
+  | "request_mismatch"
+  | "authorization_stale"
+  | "missing_receipt"
+  | "receipt_mismatch"
+  | "receipt_conflict"
+  | "not_started_unproven"
+  | "outcome_unknown";
+
+/** What to do about a repeated goal action: reuse its receipt, retry under the same key, or review. */
+export type DuplicateActionGate =
+  | { readonly action: "reuse"; readonly receipt: string }
+  | { readonly action: "retry"; readonly actionId: string }
+  | {
+      readonly action: "review";
+      readonly actionId: string;
+      readonly reason: DuplicateActionReviewReason;
+    };
+
+export function duplicateActionRecordOf(
+  action: Pick<
+    Prisma.GoalActionGetPayload<object>,
+    "actionId" | "requestHash" | "grantEpoch" | "connectionVersion" | "state" | "receiptRef"
+  >,
+): DuplicateActionRecord {
+  const { actionId, requestHash, grantEpoch, connectionVersion, state, receiptRef } = action;
+  const binding = { actionId, requestHash, grantEpoch, connectionVersion };
+  switch (state) {
+    case "confirmed":
+      return { ...binding, state: "confirmed", receipt: receiptRef };
+    case "pending":
+    case "approved":
+    case "denied":
+    case "expired":
+    case "invalidated":
+      return { ...binding, state: "not_started" };
+    default:
+      // The goal action state machine allows failed after sending or uncertain.
+      return { ...binding, state: "timeout" };
+  }
+}
+
+/**
+ * Decide a repeated goal action from what its record and this attempt's evidence prove: reuse a
+ * confirmation only with a readable receipt that belongs to this action, retry under the same key
+ * only with positive proof the earlier attempt never left, and send everything else to review.
+ * Whether the earlier run finished never changes the answer.
+ */
+export function resolveDuplicateActionGate(
+  action: DuplicateActionRecord,
+  evidence: DuplicateActionEvidence,
+): DuplicateActionGate {
+  if (action.requestHash !== evidence.requestHash || !action.requestHash.trim()) {
+    return { action: "review", actionId: action.actionId, reason: "request_mismatch" };
+  }
+  if (
+    action.grantEpoch !== evidence.grantEpoch ||
+    action.connectionVersion !== evidence.connectionVersion
+  ) {
+    return { action: "review", actionId: action.actionId, reason: "authorization_stale" };
+  }
+  if (action.state === "confirmed") {
+    const raw = action.receipt ?? "";
+    const recorded = raw.trim() ? raw : undefined;
+    const given = evidence.receipt;
+    if (given != null && !given.trim())
+      return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
+    if (!recorded)
+      return { action: "review", actionId: action.actionId, reason: "missing_receipt" };
+    if (given != null && given.trim() !== raw.trim())
+      return { action: "review", actionId: action.actionId, reason: "receipt_mismatch" };
+    // A success receipt and a proof of no dispatch cannot both be true: review, never reuse.
+    if (evidence.notStarted === true)
+      return { action: "review", actionId: action.actionId, reason: "receipt_conflict" };
+    return { action: "reuse", receipt: recorded };
+  }
+  if (action.state === "not_started") {
+    // A readable receipt for an action the record says never left contradicts the record: the
+    // effect may have happened, so nothing is requested again under the same key.
+    if (evidence.receipt?.trim())
+      return { action: "review", actionId: action.actionId, reason: "receipt_conflict" };
+    return evidence.notStarted === true
+      ? { action: "retry", actionId: action.actionId }
+      : { action: "review", actionId: action.actionId, reason: "not_started_unproven" };
+  }
+  return { action: "review", actionId: action.actionId, reason: "outcome_unknown" };
 }
 
 export type UncertainEffectResult = { error: string; uncertain: true };

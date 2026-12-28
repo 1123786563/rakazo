@@ -369,7 +369,7 @@ export async function routineTestTarget(
   const routine = await prisma.routine.findFirst({
     where: { id: routineId, spaceId: actor.spaceId, AND: [routineActorVisibleWhere(actor.userId)] },
   });
-  if (!routine) throw new IsolationError();
+  if (!routine || routine.quoteTrialOnly) throw new IsolationError();
   const bot = await repos.getBot(actor, routine.botId);
   // A private routine runs only in its member's own chat with a private bot.
   if (routine.memberUserId && !isPrivateBot(bot)) throw new IsolationError();
@@ -530,9 +530,9 @@ export async function createRoutineTestRun(
   await assertBotChatOpen(tx, threadId);
   const currentModel = await tx.routine.findUnique({
     where: { id: routine.id },
-    select: { modelProvider: true, modelId: true, thinkingLevel: true },
+    select: { modelProvider: true, modelId: true, thinkingLevel: true, quoteTrialOnly: true },
   });
-  if (!currentModel) throw new IsolationError();
+  if (!currentModel || currentModel.quoteTrialOnly) throw new IsolationError();
   return tx.run.create({
     data: {
       spaceId: actor.spaceId,

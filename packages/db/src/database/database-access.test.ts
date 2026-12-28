@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   databaseUrls,
   provisionRuntimeRole,
@@ -8,6 +8,12 @@ import {
 } from "./database-access.js";
 
 const sent = vi.hoisted(() => [] as string[]);
+const databaseRole = vi.hoisted(() => ({
+  existing: false,
+  privileged: false,
+  alter: vi.fn<() => void>(),
+  grant: vi.fn<() => void>(),
+}));
 vi.mock("pg", async (importActual) => ({
   ...(await importActual<typeof import("pg")>()),
   Client: class {
@@ -15,6 +21,11 @@ vi.mock("pg", async (importActual) => ({
     async end() {}
     async query(sql: string) {
       sent.push(sql);
+      if (sql.includes("SELECT rolsuper, rolbypassrls") && databaseRole.existing) {
+        return { rowCount: 1, rows: [{ rolsuper: databaseRole.privileged, rolbypassrls: false }] };
+      }
+      if (sql.startsWith("ALTER ROLE")) databaseRole.alter();
+      if (sql.startsWith("GRANT rakazo_app TO")) databaseRole.grant();
       if (sql.includes("current_user"))
         return { rowCount: 1, rows: [{ can: true, superuser: true }] };
       return sql.startsWith("SELECT 1") ? { rowCount: 1, rows: [{}] } : { rowCount: 0, rows: [] };
@@ -92,6 +103,61 @@ describe("scramSha256Verifier", () => {
 });
 
 describe("provisionRuntimeRole", () => {
+  const conflict = Object.assign(new Error("tuple concurrently updated"), {
+    code: "XX000",
+    routine: "simple_heap_update",
+  });
+  const fail = () => {
+    throw conflict;
+  };
+  const withExistingRole = () => {
+    databaseRole.existing = true;
+    sent.length = 0;
+    onTestFinished(() => {
+      databaseRole.existing = false;
+      databaseRole.privileged = false;
+      databaseRole.alter.mockReset();
+      databaseRole.grant.mockReset();
+    });
+  };
+  it("rechecks a shared login after a concurrent update and stops if it has become privileged", async () => {
+    withExistingRole();
+    databaseRole.alter.mockImplementationOnce(fail);
+    await expect(provisionRuntimeRole(owner, runtime)).resolves.toEqual({});
+    expect(databaseRole.alter).toHaveBeenCalledTimes(2);
+    expect(sent.filter((sql) => sql.includes("SELECT rolsuper, rolbypassrls"))).toHaveLength(2);
+    databaseRole.alter.mockImplementationOnce(() => {
+      databaseRole.privileged = true;
+      fail();
+    });
+    const result = await provisionRuntimeRole(owner, runtime);
+    expect(result.warning).toContain("superuser");
+    expect(databaseRole.alter).toHaveBeenCalledTimes(3);
+  });
+  it("keeps the database error when the same catalog write keeps losing", async () => {
+    withExistingRole();
+    databaseRole.alter.mockImplementation(fail);
+    await expect(provisionRuntimeRole(owner, runtime)).rejects.toBe(conflict);
+    expect(databaseRole.alter).toHaveBeenCalledTimes(3);
+  });
+  it("does not replay an update after a failed grant or an unrelated server error", async () => {
+    withExistingRole();
+    databaseRole.grant.mockImplementationOnce(fail);
+    const member = new URL(runtime);
+    member.username = "app_member";
+    await expect(provisionRuntimeRole(owner, member.toString())).rejects.toBe(conflict);
+    expect(databaseRole.alter).toHaveBeenCalledOnce();
+    const failure = Object.assign(new Error("other failure"), {
+      code: "XX000",
+      routine: "simple_heap_update",
+    });
+    databaseRole.alter.mockImplementationOnce(() => {
+      throw failure;
+    });
+    await expect(provisionRuntimeRole(owner, runtime)).rejects.toBe(failure);
+    expect(databaseRole.alter).toHaveBeenCalledTimes(2);
+  });
+
   it("sets the runtime password without sending it to the server", async () => {
     sent.length = 0;
     await provisionRuntimeRole(owner, runtime);

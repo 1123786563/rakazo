@@ -7,17 +7,8 @@
   "stage": "M1",
   "mechanism": "W08",
   "journey": "J10",
-  "costs": [
-    15,
-    35,
-    35,
-    20,
-    10
-  ],
-  "deps": [
-    "A09",
-    "A13"
-  ],
+  "costs": [15, 35, 35, 20, 10],
+  "deps": ["A09", "A13"],
   "symbol": "ModelCreditLot",
   "path": "packages/db/prisma/schema.prisma",
   "line": 3890,
@@ -47,9 +38,7 @@
   "batch": 21,
   "scope": "人民币按量",
   "legacyId": "S05-A",
-  "tests": [
-    "packages/db/src/billing/cny-migration.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/cny-migration.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-migration.postgres.test.ts"

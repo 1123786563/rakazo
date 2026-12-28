@@ -7,20 +7,8 @@
   "stage": "M3",
   "mechanism": "W12",
   "journey": "J16",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "D29",
-    "X0341",
-    "D52",
-    "D53",
-    "D54"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["D29", "X0341", "D52", "D53", "D54"],
   "symbol": "startSeatWorker",
   "path": "apps/api/src/billing/seat-count.ts",
   "line": 132,
@@ -35,9 +23,7 @@
   "bad": "被撤销授权或没有提醒证明的下一期不得创建新扣款",
   "contract": "renewalHandlers(selectedCapabilities) → 到期任务映射",
   "input": {
-    "channels": [
-      "approved"
-    ],
+    "channels": ["approved"],
     "renewals": false,
     "outstanding": "old-payment",
     "cancelPending": true
@@ -47,16 +33,11 @@
   "mutation": "清空授权后重新投递旧周期任务，确认外发扣款次数为零而旧单可查",
   "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
   "existingTest": false,
-  "conditionalDeps": [
-    "B54",
-    "C54"
-  ],
+  "conditionalDeps": ["B54", "C54"],
   "batch": 68,
   "scope": "代扣共用",
   "legacyId": "S14-D",
-  "tests": [
-    "apps/api/src/billing/renewal-host.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/renewal-host.postgres.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/renewal-host.postgres.test.ts"

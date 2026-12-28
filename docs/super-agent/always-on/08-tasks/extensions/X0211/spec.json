@@ -7,23 +7,13 @@
   "stage": "G4",
   "mechanism": "M07",
   "journey": "J06",
-  "costs": [
-    10,
-    20,
-    25,
-    15,
-    5
-  ],
-  "deps": [
-    "X0203"
-  ],
+  "costs": [10, 20, 25, 15, 5],
+  "deps": ["X0203"],
   "symbol": "ExternalEffect",
   "path": "packages/db/prisma/schema.prisma",
   "line": 2088,
   "evidence": "approval",
-  "writes": [
-    "=packages/db/src/goals/approval-check.ts"
-  ],
+  "writes": ["=packages/db/src/goals/approval-check.ts"],
   "test": "packages/db/src/goals/claimed-goal-binding.postgres.test.ts",
   "deliver": "从既有 approved-goal-binding 子路径公开狭窄的已领取原尝试核对。复用 X0203 原效果摘要、来源和连接的有序核验，不改变已批准入口的状态许可。",
   "good": "当前 Goal、原批次、Run、动作与效果锁下，同一 sending/executing 尝试在来源、成员、连接、冻结摘要一致时可用于恢复核权。",

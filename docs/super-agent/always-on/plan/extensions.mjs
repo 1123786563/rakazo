@@ -35,7 +35,7 @@ export function publish(plan, c) {
   assert(c.extension, "只能单独导出增补任务");
   const file = join(root, bookPath(c));
   const target = dirname(file);
-  const markdown = renderCard(plan, c);
+  const markdown = renderCard(plan, c, { published: true });
   // Keep both files invisible to sync until the whole directory can be published.
   const pending = mkdtempSync(join(root, ".publish-" + c.id + "-"));
   try {

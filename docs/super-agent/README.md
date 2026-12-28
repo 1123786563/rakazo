@@ -40,6 +40,7 @@
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
+pnpm db:generate
 python3 -B docs/super-agent/10-acceptance/verify.py --fixtures
 ```
 

@@ -16,6 +16,14 @@ export * from "./dev-sandboxes/jobs.js";
 export * from "./email-errors.js";
 export * from "./ingress.js";
 export * from "./interfaces.js";
+export { dispatchGoalJob, type GoalJobHandlers } from "./jobs/goal-job.js";
+export {
+  GOAL_DELIVERY_PROTECTION,
+  type GoalJob,
+  type GoalJobPayload,
+  type GoalJobStage,
+  goalJobKey,
+} from "./jobs/goal-job-key.js";
 export * from "./jobs/phone-calls.js";
 export * from "./mail/index.js";
 export * from "./media-generation.js";

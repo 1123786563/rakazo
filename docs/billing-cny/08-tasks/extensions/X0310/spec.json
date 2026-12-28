@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W07",
   "journey": "J09",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "D07",
-    "D13",
-    "D15",
-    "D17",
-    "D19"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["D07", "D13", "D15", "D17", "D19"],
   "symbol": "BillingCreditCheckoutRequest",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 64,
@@ -52,9 +40,7 @@
   "batch": 25,
   "scope": "人民币按量",
   "legacyId": "S06-E",
-  "tests": [
-    "packages/adapters/src/providers/billing/alipay/response.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/billing/alipay/response.test.ts"],
   "reviewer": "B",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/alipay/response.test.ts"

@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   bodyProblems,
   fileSizeBaselinePath,
@@ -179,4 +184,69 @@ test("distinct invalid UTF-8 names cannot transfer a real path's allowance", () 
   );
   const baseline = { "�.ts": 1 };
   assert.deepEqual(fileSizeProblems(baseline, baseline, files), []);
+});
+
+test("the CI entry point compares committed exceptions and runs the trusted size rule", async (t) => {
+  const checkout = mkdtempSync(join(tmpdir(), "pr-size-check-"));
+  t.after(() => rmSync(checkout, { recursive: true, force: true }));
+  const rule = "scripts/checks/ratchets/max-file-lines.mjs";
+  const baseline = "scripts/checks/ratchets/max-file-lines.baseline.json";
+  const checker = fileURLToPath(new URL("./pr-metadata.mjs", import.meta.url));
+  const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: checkout, env, encoding: "utf8" }).trim();
+  const write = (file, text) => writeFileSync(join(checkout, file), text);
+  const oldSource = "const row = 1;\n".repeat(1002);
+  function commit() {
+    git("add", ".");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "Fixture");
+    return git("rev-parse", "HEAD");
+  }
+  git("init", "-q");
+  mkdirSync(join(checkout, dirname(rule)), { recursive: true });
+  write(rule, readFileSync(new URL("./ratchets/max-file-lines.mjs", import.meta.url), "utf8"));
+  write(baseline, '{"old.ts":2}');
+  write("old.ts", oldSource);
+  const base = commit();
+  async function proposed(name, change, diagnostic) {
+    await t.test(name, () => {
+      git("switch", "--quiet", "--detach", base);
+      change();
+      commit();
+      const result = spawnSync(process.execPath, [checker, "--size-only"], {
+        cwd: checkout,
+        env: { ...env, BASE_SHA: base },
+        encoding: "utf8",
+      });
+      assert.equal(result.status, diagnostic ? 1 : 0, result.stderr);
+      if (diagnostic) assert.match(result.stdout + result.stderr, diagnostic);
+    });
+  }
+
+  await proposed(
+    "rejects a raised exception with no source change",
+    () => {
+      write(baseline, '{"old.ts":3}');
+    },
+    /::error::Split "old\.ts"/,
+  );
+  await proposed(
+    "rejects a lowered exception with no source change",
+    () => {
+      write(baseline, '{"old.ts":1}');
+    },
+    /::error::"old\.ts": .*Split the file/,
+  );
+  await proposed("accepts a real reduction with a retired exception", () => {
+    write("old.ts", "const row = 1;\n".repeat(1000));
+    write(baseline, "{}");
+  });
+  await proposed(
+    "rejects growth even when the proposed rule would allow it",
+    () => {
+      write(rule, "export const count = () => [];\n");
+      write("old.ts", `${oldSource}const extra = 1;\n`);
+    },
+    /::error::"old\.ts": .*Split the file/,
+  );
 });

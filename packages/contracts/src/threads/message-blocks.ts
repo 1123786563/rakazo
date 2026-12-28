@@ -163,6 +163,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     kind: z.literal("ask"),
     text: z.string(),
     approvalEffectId: Id.optional(),
+    /** Display-only notice in chat. The original card is reviewed with goals.answer. */
+    answerInGoal: z.literal(true).optional(),
     outgoingDraft: OutgoingDraft.optional(),
     instructionUpdate: z
       .object({

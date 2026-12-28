@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W09",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0283",
-    "X0304",
-    "C18",
-    "C19",
-    "D19"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0283", "X0304", "C18", "C19", "D19"],
   "symbol": "startSeatWorker",
   "path": "apps/api/src/billing/seat-count.ts",
   "line": 132,
@@ -37,10 +25,7 @@
   "contract": "API 启动 → 注册订单任务、监听并受控退出",
   "input": {
     "stripe": false,
-    "recover": [
-      "wx",
-      "ali"
-    ],
+    "recover": ["wx", "ali"],
     "newOrders": false,
     "runtime": "api"
   },
@@ -53,9 +38,7 @@
   "batch": 25,
   "scope": "人民币按量",
   "legacyId": "S06-A",
-  "tests": [
-    "apps/api/src/billing/billing-job-host.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/billing-job-host.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/billing-job-host.postgres.test.ts"

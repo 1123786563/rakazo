@@ -95,6 +95,7 @@ dbTests("moving Spaces between installs", { timeout: 180_000 }, () => {
     }),
   );
   const calendarId = randomUUID();
+  const goalId = randomUUID();
   const serverId = randomUUID();
   const ids = {
     a: randomUUID(),
@@ -282,6 +283,40 @@ dbTests("moving Spaces between installs", { timeout: 180_000 }, () => {
     });
     const thread = await current.thread.create({
       data: { spaceId: seeded.team, userId: ids.a, botId: bot.id },
+    });
+    const { id: membershipId } = await current.spaceMember.findFirstOrThrow({
+      where: { spaceId: seeded.team, userId: ids.b },
+    });
+    const privateThread = await current.thread.create({
+      data: { spaceId: seeded.team, userId: ids.b, memberUserId: ids.b, memberBotId: bot.id },
+    });
+    await current.goal.create({
+      data: {
+        id: goalId,
+        spaceId: seeded.team,
+        ownerId: ids.b,
+        membershipId,
+        botId: bot.id,
+        threadId: privateThread.id,
+        creationKey: goalId,
+        creationHash: "fixture",
+        policyRef: "read",
+        instructionRef: "purged:v1",
+        phase: "stopped",
+      },
+    });
+    await current.goalJournal.create({
+      data: {
+        goalId,
+        commandKey: "stop",
+        revision: 1n,
+        inputHash: "fixture",
+        actorKind: "member",
+        disposition: "stopped",
+      },
+    });
+    await current.goalBatch.create({
+      data: { goalId, batchId: "done", state: "closed", generation: 1n },
     });
     seeded.threadId = thread.id;
     await contentEncryptionOf(old)!.ring.current(OUTBOUND_KEY_SCOPE);
@@ -704,6 +739,33 @@ dbTests("moving Spaces between installs", { timeout: 180_000 }, () => {
     });
   });
 
+  it("refuses a real export until the selected goals have no open batches or unsettled charges", async () => {
+    const source = asSystem(legacy.prisma);
+    const where = { goalId_batchId: { goalId, batchId: "done" } };
+    await source.goalBatch.update({ where, data: { state: "open" } });
+    try {
+      await expect(exportBundle()).rejects.toThrow("active goals");
+    } finally {
+      await source.goalBatch.update({ where, data: { state: "closed" } });
+    }
+    const startsAt = new Date("2026-01-01T00:00:00Z");
+    await source.goalBudgetWindow.create({
+      data: {
+        goalId,
+        startsAt,
+        endsAt: new Date("2026-01-02T00:00:00Z"),
+        capMicros: 5n,
+        heldMicros: 1n,
+        currency: "USD",
+      },
+    });
+    try {
+      await expect(exportBundle()).rejects.toThrow("charges");
+    } finally {
+      await source.goalBudgetWindow.deleteMany({ where: { goalId } });
+    }
+  });
+
   it("refuses a bundle sealed for another install's keys", async () => {
     await expect(
       runImport({ encryptionKey: "another-install-key", masterKeys: "" }),
@@ -728,6 +790,13 @@ dbTests("moving Spaces between installs", { timeout: 180_000 }, () => {
         where: { serverId, spaceId: seeded.team },
       }),
     ).toBe(1);
+    const moved = asSystem(destination.prisma);
+    expect(await moved.goal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+      phase: "stopped",
+      ownerId: ids.b,
+    });
+    expect(await moved.goalJournal.count({ where: { goalId, disposition: "stopped" } })).toBe(1);
+    expect(await moved.goalBatch.count({ where: { goalId, state: "closed" } })).toBe(1);
     expect(await dangling(destinationPool)).toEqual([]);
     expect(
       await asSystem(destination.prisma).space.count({ where: { id: seeded.elsewhere } }),
@@ -902,6 +971,8 @@ dbTests("moving Spaces between installs", { timeout: 180_000 }, () => {
       await source.space.count({ where: { id: { in: [seeded.team, seeded.defaultSpace] } } }),
     ).toBe(0);
     expect(await source.spaceInvite.count({ where: { spaceId: seeded.team } })).toBe(0);
+    expect(await source.goal.count({ where: { id: goalId } })).toBe(0);
+    expect(await source.goalJournal.count({ where: { goalId } })).toBe(0);
     expect(
       await source.mcpServer.findUniqueOrThrow({
         where: { id: serverId },

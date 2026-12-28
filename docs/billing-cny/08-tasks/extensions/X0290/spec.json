@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W10",
   "journey": "J02",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "E02",
-    "E04"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["E02", "E04"],
   "symbol": "BillingStatusSchema",
   "path": "packages/contracts/src/billing/billing.ts",
   "line": 173,
   "evidence": "money-ledger",
-  "writes": [
-    "packages/contracts/src/billing/billing.ts"
-  ],
+  "writes": ["packages/contracts/src/billing/billing.ts"],
   "test": "",
   "deliver": "统一消费、冻结和支付状态的可见字段。约定 available 已扣除两类不可用额。组织成员看不到管理字段时返回无权限投影。",
   "good": "管理者可见 80 元可用和两种冻结，普通成员仅见其获准用量",

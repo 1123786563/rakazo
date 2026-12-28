@@ -57,6 +57,10 @@ exec $COMPOSE run --rm -T --no-deps -w /app/apps/api -e DATABASE_MIGRATION_URL \
   api node dist/cli/space-transfer.js "$@"
 ```
 
+Finish or stop active goals and settle outstanding approvals, deliveries and charges first.
+Goal history moves with each Space. Open batches, armed timers and unsettled work block
+the export. Grant draft access again on the destination.
+
 [Pause the Spaces](self-host.md#pausing-a-space) on the source and wait until `space status`
 says no run is active, then take a backup of both databases. The Spaces arrive paused: run
 `space resume` on the destination once `verify` passes.

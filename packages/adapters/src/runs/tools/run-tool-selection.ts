@@ -54,6 +54,7 @@ import {
   SCHEDULE_TOOL_NAMES,
 } from "../../tools/schedule-tools.js";
 import { SKILL_TOOL_NAMES } from "../../tools/skill-tools.js";
+import type { RunContext } from "../assembly/run-context.js";
 import {
   backgroundRunToolUnavailableReason,
   computerUnavailableToolReason,
@@ -236,6 +237,38 @@ export const PRIVATE_CHAT_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   ...FLEET_WRITE_TOOL_NAMES,
 ]);
 
+/** Discovery only. The actual call resolves a fresh binding with the proposed arguments. */
+export async function offerGoalPost(
+  {
+    run,
+    runId,
+    deps,
+    workerId,
+    fence,
+    attempt,
+  }: Pick<RunContext, "run" | "runId" | "deps" | "workerId" | "fence" | "attempt">,
+  member: string | null,
+  groups: number,
+): Promise<boolean> {
+  if (run.trigger !== "goal" || !member || member !== run.userId || !groups) return false;
+  const proposal = await deps.resolveGoalTool?.({
+    runId,
+    attemptId: attempt.id,
+    workerId,
+    fence,
+    name: "post_to_group",
+    args: {},
+    executionId: "selection",
+  });
+  return (
+    proposal?.groupApproval?.runId === runId &&
+    proposal.groupApproval.attemptId === attempt.id &&
+    proposal.groupApproval.fence === fence &&
+    proposal.scope.requiresApproval.includes("post_to_group") &&
+    !proposal.scope.disabled.includes("post_to_group")
+  );
+}
+
 export function selectBuiltinToolsForRun(options: {
   ticketBoardEnabled?: boolean;
   calendarEnabled?: boolean;
@@ -300,6 +333,8 @@ export function selectBuiltinToolsForRun(options: {
   hasGroups?: boolean;
   /** A member's private chat, which shares nothing with a group or another group member. */
   privateChat?: boolean;
+  /** A server-bound proposal for this attempt, never permission to send. */
+  goalGroupProposal?: boolean;
   /** A follow-up run whose source message the user wrote. */
   followUpFromUser?: boolean;
   /** The person who started this run has their desktop connected (see userComputerOwner). */
@@ -403,7 +438,11 @@ export function selectBuiltinToolsForRun(options: {
         options.hasGroups === true ||
         fleetToolsOffered ||
         tool.name !== "handoff_to_bot") &&
-      (!options.privateChat || !PRIVATE_CHAT_HIDDEN_TOOLS.has(tool.name)) &&
+      (!options.privateChat ||
+        !PRIVATE_CHAT_HIDDEN_TOOLS.has(tool.name) ||
+        (tool.name === "post_to_group" &&
+          options.trigger === "goal" &&
+          options.goalGroupProposal === true)) &&
       (options.privateChat || tool.name !== "suggest_team_learning") &&
       (options.ticketBoardEnabled ||
         (tool.name !== "board_tickets" && !tool.name.startsWith("ticket_"))) &&

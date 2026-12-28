@@ -6,6 +6,7 @@
 set -eu
 export PATH=/opt/homebrew/bin:$PATH
 p=docs/super-agent
+pnpm db:generate
 node "$p/05-contracts/check.mjs"
 node "$p/03-architecture/transition-test.mjs"
 python3 -B "$p/10-acceptance/verify.py" --prototypes-only

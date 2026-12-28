@@ -93,6 +93,11 @@ async function provisionWith(owner: Client, runtimeUrl: string): Promise<{ warni
     REVOKE ALL ON TABLE "_prisma_migrations" FROM ${RUNTIME_ROLE};
     REVOKE UPDATE ON TABLE "security_events" FROM ${RUNTIME_ROLE};
     REVOKE UPDATE ON TABLE "audit_events" FROM ${RUNTIME_ROLE};
+    DO $$ BEGIN
+      IF to_regclass('public.goal_draft_permits') IS NOT NULL THEN
+        REVOKE INSERT, UPDATE, DELETE ON TABLE public.goal_draft_permits FROM ${RUNTIME_ROLE};
+      END IF;
+    END $$;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public
       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${RUNTIME_ROLE};
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${RUNTIME_ROLE};
@@ -117,6 +122,15 @@ async function provisionWith(owner: Client, runtimeUrl: string): Promise<{ warni
     `DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO ${RUNTIME_ROLE}', current_database()); END $$`,
   );
   await grantJobQueue(owner);
+  return provisionLogin(owner, login, password, 2);
+}
+
+async function provisionLogin(
+  owner: Client,
+  login: string,
+  password: string,
+  retries: number,
+): Promise<{ warning?: string }> {
   const existing = await owner.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
     "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = $1",
     [login],
@@ -162,7 +176,25 @@ async function provisionWith(owner: Client, runtimeUrl: string): Promise<{ warni
     : "";
   try {
     if (!role) await owner.query(`CREATE ROLE ${name} LOGIN ${secret} ${limits}`);
-    else await owner.query(`ALTER ROLE ${name} LOGIN ${secret} ${limits}`);
+    else {
+      try {
+        await owner.query(`ALTER ROLE ${name} LOGIN ${secret} ${limits}`);
+      } catch (error) {
+        // A login is shared by all databases in a cluster. Re-read its privileges if a
+        // concurrent migration updated the same catalog row before this statement committed.
+        if (
+          retries &&
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "XX000" &&
+          "routine" in error &&
+          error.routine === "simple_heap_update" &&
+          error.message === "tuple concurrently updated"
+        )
+          return provisionLogin(owner, login, password, retries - 1);
+        throw error;
+      }
+    }
     if (login !== RUNTIME_ROLE) await owner.query(`GRANT ${RUNTIME_ROLE} TO ${name}`);
   } catch (error) {
     const denied = (error as { code?: string }).code === "42501";

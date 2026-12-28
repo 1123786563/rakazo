@@ -72,10 +72,35 @@ async function inspect(mode, width, colorScheme) {
     const report = await page.locator(".sidebody").textContent();
     assert(report.includes(`${days} 天`) && !report.includes(omitted));
   }
+  async function openFiles() {
+    if (!(await visible("files"))) await click("menu");
+    await click("files");
+  }
+  async function checkMissing() {
+    await openFiles();
+    assert(!(await visible("raw2")), "missing source is still accessible");
+    assert(!(await text()).includes(sources[2].update));
+    for (const i of [0, 1]) {
+      await click(`raw${i}`);
+      assert((await text()).includes(sources[i].update));
+    }
+    await click("return");
+  }
   await choose("missing");
   assert(!(await visible("report")) && !(await visible("approve")));
+  await checkMissing();
+  if (!(await visible("other"))) await click("menu");
+  await click("other");
+  await click("previous");
+  await checkMissing();
+  await click("stop");
+  await checkMissing();
+  await choose("missing");
   await click("retry");
   assert(await visible("approve"));
+  await openFiles();
+  await click("raw2");
+  assert((await text()).includes(sources[2].update));
   await choose("uncertain");
   assert(!(await visible("approve")));
   await click("query");

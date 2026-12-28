@@ -45,7 +45,8 @@ export function checkBaseline({ plan, state }, c, op, base, cwd) {
     const slice = workCard(plan, c, { preparing: true });
     const files = [...slice.scope, { file: slice.test, add: !slice.existingTest }];
     const added = files.filter((s) => s.add).map((s) => s.file);
-    const present = integrating && hasIntegratedPreparation(cwd, c, base, before.prepared?.head);
+    const present =
+      integrating && hasIntegratedPreparation(cwd, slice, base, before.prepared?.head);
     if (added.length && !present)
       assert(
         !git(cwd, "ls-tree", "--name-only", base, "--", ...added),

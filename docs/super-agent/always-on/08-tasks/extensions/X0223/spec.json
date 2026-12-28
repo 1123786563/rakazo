@@ -7,24 +7,13 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    15,
-    15,
-    10,
-    5
-  ],
-  "deps": [
-    "X0194",
-    "C24"
-  ],
+  "costs": [10, 15, 15, 10, 5],
+  "deps": ["X0194", "C24"],
   "symbol": "SpaceMember",
   "path": "packages/db/prisma/schema.prisma",
   "line": 1155,
   "evidence": "isolation",
-  "writes": [
-    "=packages/db/src/goals/read.ts"
-  ],
+  "writes": ["=packages/db/src/goals/read.ts"],
   "test": "packages/db/src/goals/approval-read.postgres.test.ts",
   "deliver": "在现有 readGoal 详情事务投影当前仍可答的原冻结审批卡，从真实 C24 ask、动作及 checkpoint 核对同一身份和摘要。沿正式受控查询子路径返回，供 E17 挂接。",
   "good": "当前成员从真实冻结 ask 回读原预览和同一 goal、run、message、action、版本、摘要；读取没有答复、放行或派发。",

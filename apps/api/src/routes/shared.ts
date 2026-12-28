@@ -282,11 +282,13 @@ export const HEARTBEAT = Symbol("heartbeat");
  * session, but it is not a frame, so it does not restart the silence window. The window runs from
  * the pull after the previous frame. Time spent in `forward` counts against what is left; past the
  * deadline, this pull yields a heartbeat before another event is read.
+ * Project visible items before the final cancellation and session checks.
  */
 export async function* withHeartbeats<T>(
   context: { signal?: AbortSignal; stillAuthorized?: () => Promise<boolean> },
   follow: (signal: AbortSignal) => AsyncGenerator<T>,
   forward?: (item: T) => boolean | Promise<boolean>,
+  project?: (item: T) => Promise<T>,
 ): AsyncGenerator<T | typeof HEARTBEAT> {
   const controller = new AbortController();
   const source = follow(
@@ -300,6 +302,11 @@ export async function* withHeartbeats<T>(
     wake?.();
   }
   let authorizedAt = Date.now();
+  async function checkSession() {
+    if (!context.stillAuthorized || Date.now() - authorizedAt < SESSION_RECHECK_MS) return;
+    if (!(await context.stillAuthorized())) throw new ORPCError("UNAUTHORIZED");
+    authorizedAt = Date.now();
+  }
   // Unset once a frame is yielded, so the next wait measures a full HEARTBEAT_MS from that pull.
   let heartbeatDueAt: number | undefined;
   try {
@@ -333,11 +340,8 @@ export async function* withHeartbeats<T>(
         next = ready ? await pending : HEARTBEAT;
       }
       if (context.signal?.aborted) return;
-      if (context.stillAuthorized && Date.now() - authorizedAt >= SESSION_RECHECK_MS) {
-        if (!(await context.stillAuthorized())) throw new ORPCError("UNAUTHORIZED");
-        if (context.signal?.aborted) return;
-        authorizedAt = Date.now();
-      }
+      await checkSession();
+      if (context.signal?.aborted) return;
       if (next === HEARTBEAT) {
         heartbeatDueAt = undefined;
         yield HEARTBEAT;
@@ -348,8 +352,12 @@ export async function* withHeartbeats<T>(
       // A dropped event leaves `heartbeatDueAt` in place, including time spent deciding.
       if (forward && !(await forward(next.value))) continue;
       if (context.signal?.aborted) return;
+      const frame = project ? await project(next.value) : next.value;
+      if (context.signal?.aborted) return;
+      if (forward || project) await checkSession();
+      if (context.signal?.aborted) return;
       heartbeatDueAt = undefined;
-      yield next.value;
+      yield frame;
     }
   } finally {
     controller.abort();

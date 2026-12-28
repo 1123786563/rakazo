@@ -868,7 +868,7 @@ describe("threadSnapshot", () => {
         where: expect.objectContaining({
           botId: "bot-1",
           threadId: "thread-1",
-          trigger: { notIn: ["tickets"] },
+          trigger: { notIn: ["tickets", "goal"] },
           status: {
             in: ["failed", "completed", "cancelled"],
           },
@@ -1118,7 +1118,7 @@ describe("threadSnapshot", () => {
     expect(findFirstRun).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          trigger: { notIn: ["tickets"] },
+          trigger: { notIn: ["tickets", "goal"] },
           status: { in: ["failed", "completed", "cancelled"] },
         }),
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -1162,7 +1162,7 @@ describe("threadSnapshot", () => {
           ],
           status: { in: ["queued", "leased", "running", "waiting_input", "waiting_takeover"] },
           OR: [
-            { trigger: { notIn: ["bot_message", "tickets"] } },
+            { trigger: { notIn: ["bot_message", "tickets", "goal"] } },
             { status: { in: ["waiting_input", "waiting_takeover"] } },
           ],
         },
@@ -1202,7 +1202,7 @@ describe("threadSnapshot", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           OR: [
-            { trigger: { notIn: ["bot_message", "tickets"] } },
+            { trigger: { notIn: ["bot_message", "tickets", "goal"] } },
             { status: { in: ["waiting_input", "waiting_takeover"] } },
           ],
           status: { in: ["queued", "leased", "running", "waiting_input", "waiting_takeover"] },
@@ -1404,7 +1404,7 @@ describe("threadSnapshot", () => {
       where: {
         botId: { in: ["bot-a", "bot-b"] },
         status: { in: ["queued", "leased", "running", "waiting_input", "waiting_takeover"] },
-        trigger: { notIn: ["tickets", "helper"] },
+        trigger: { notIn: ["tickets", "goal", "helper"] },
       },
       orderBy: { createdAt: "desc" },
       select: { botId: true, status: true },
@@ -1591,6 +1591,7 @@ describe("sendThreadMessage", () => {
       const delegated = scenario === "delegated-wait-notice";
       const answerSeq = delegated ? 2 : 1;
       const tx = {
+        goalAction: { findMany: async () => [] },
         space: { findUnique: vi.fn(async () => null) },
         user: { findMany: vi.fn().mockResolvedValue([]) },
         spaceMember: { count: vi.fn().mockResolvedValue(1) },
@@ -1774,6 +1775,7 @@ describe("sendThreadMessage", () => {
       blocks: [{ kind: "ask", text: "Which city should I use?", status: "pending" }],
     };
     const tx = {
+      goalAction: { findMany: async () => [] },
       space: { findUnique: vi.fn(async () => null) },
       externalEffect: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
@@ -2071,6 +2073,7 @@ describe("sendThreadMessage", () => {
       blocks: [{ kind: "ask", text: "Which city should I use?", status: "pending" }],
     };
     const tx = {
+      goalAction: { findMany: async () => [] },
       space: { findUnique: vi.fn(async () => null) },
       externalEffect: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       user: { findMany: vi.fn().mockResolvedValue([]) },

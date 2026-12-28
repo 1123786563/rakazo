@@ -1,6 +1,8 @@
+import { AsyncResource } from "node:async_hooks";
 import { setImmediate } from "node:timers/promises";
-import type { JobPublisher, NotificationProvider } from "@rakazo/adapter-kit";
-import { runContinueJob } from "@rakazo/adapter-kit";
+import { isDeepStrictEqual } from "node:util";
+import type { GoalJobStage, JobPublisher, NotificationProvider } from "@rakazo/adapter-kit";
+import { goalJobKey, runContinueJob } from "@rakazo/adapter-kit";
 import {
   BACKGROUND_HELPER_TRIGGER,
   mapConcurrent,
@@ -8,11 +10,23 @@ import {
   stuckWorkStatusMessages,
 } from "@rakazo/core";
 import type { DatabaseOutage, Pool, PrismaClient, ThreadEvents } from "@rakazo/db";
-import { databaseOutage, reconcileComputerRuns, storedMessageBlocks } from "@rakazo/db";
-import { getLogger } from "@rakazo/logging";
+import {
+  databaseOutage,
+  IsolationError,
+  lockGoalForWork,
+  reconcileComputerRuns,
+  runAsSystem,
+  runAsSystemInTransaction,
+  storedMessageBlocks,
+  withTransactionRetry,
+} from "@rakazo/db";
+import { createRecoveryGapReader } from "@rakazo/db/goal-recovery-gaps";
+import { getLogContext, getLogger, runWithLogContext, unwrapJobPayload } from "@rakazo/logging";
 import type { PoolClient } from "pg";
 import { reconcileCallRequests } from "../../calls/call-request.js";
 import { scheduleComputerControlExpiry } from "../../computers/screens/computer-control.js";
+import { createGoalBackups } from "../../goals/backup.js";
+import { observeGoalRuntime } from "../../goals/metrics.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import { messageBlocksText } from "../assembly/run-replies.prompt.js";
@@ -21,6 +35,8 @@ import { reconcileStuckWork } from "../lifecycle/stuck-work.js";
 import { isUserProgressClientNonce } from "../lifecycle/user-progress.js";
 import { isLoopGuardStopText } from "../turn/tool-loop.js";
 import { enqueueCurrentRoutineWake } from "./routine-wakeup.js";
+import { RunJobPublisher } from "./run-wakeup.js";
+import { GraphileJobPublisher } from "./wakeup.js";
 
 const DEFAULT_INTERVAL_MS = 30_000;
 /** The longest a pass waits while the database is unavailable. */
@@ -38,12 +54,66 @@ const ABANDONED_QUEUED_LOCK_MS = 5 * 60_000;
 const RECONCILIATION_LOCK_NAMESPACE = 1_380_019_075;
 const RECONCILIATION_LOCK_ID = 1;
 
+type CoverRepairResult = "repaired" | "skipped";
 type Cursor = { at: Date; id: string };
 type ControlCursor = { at: Date | null; id: string };
+
+type GoalHealthObservations = {
+  missing: number;
+  unknown: number;
+  healthy: number;
+  waitingInput: number;
+  rejected?: number;
+};
+
+function goalHealthScope() {
+  return Reflect.ownKeys(getLogContext()).length === 0
+    ? runWithLogContext({}, () => new AsyncResource("goal.health"))
+    : undefined;
+}
+
+let goalHealthOutlet = goalHealthScope();
+
+export function reportGoalHealth(windowSeconds: number, observations: GoalHealthObservations) {
+  if (!Number.isSafeInteger(windowSeconds) || windowSeconds <= 0) return;
+  const counts = {
+    missing: observations.missing,
+    unknown: observations.unknown,
+    healthy: observations.healthy,
+    waitingInput: observations.waitingInput,
+    rejected: observations.rejected ?? 0,
+  };
+  const values = Object.values(counts);
+  if (values.some((value) => !Number.isSafeInteger(value) || value < 0)) return;
+  const total = values.reduce((sum, count) => sum + count, 0);
+  if (!Number.isSafeInteger(total)) return;
+  const report =
+    total === 0
+      ? { status: "no-samples" as const, windowSeconds, total }
+      : { status: "sampled" as const, windowSeconds, total, ...counts };
+  try {
+    goalHealthOutlet ??= goalHealthScope();
+    goalHealthOutlet?.runInAsyncScope(() =>
+      runWithLogContext({}, () => getLogger().info("goal.health", report)),
+    );
+  } catch {
+    // Observability does not hold up recovery, even if a custom logger throws.
+  }
+  return report;
+}
 
 export interface ReconciliationLeadership {
   tryAcquire(): Promise<boolean>;
   release(): Promise<void>;
+}
+
+/** One gap the orphan-record report names: the goal, the stage whose cover is missing, its generation. */
+export interface MissingCoverCandidate {
+  readonly goal: string;
+  readonly stage: GoalJobStage;
+  readonly generation: string;
+  readonly batchId: string;
+  readonly runId: string;
 }
 
 /**
@@ -161,6 +231,129 @@ export function createJobReconciler(
     if (outage.failed(error, "job reconciliation")) outageFailures += 1;
     else getLogger().error(message, error);
   };
+  const repairMissingCover = async (
+    candidate: MissingCoverCandidate,
+  ): Promise<CoverRepairResult> => {
+    const { goal: goalId, stage, generation, batchId, runId } = candidate;
+    if (!goalId.trim() || !batchId.trim())
+      throw new TypeError("A missing cover names its goal and batch");
+    const { key, payload } = goalJobKey({ stage, workId: runId, generation });
+    if (stage !== "attempt") return "skipped";
+    return withTransactionRetry(() =>
+      deps.prisma.$transaction((tx) =>
+        runAsSystemInTransaction<CoverRepairResult>(tx, "repair a missing goal cover", async () => {
+          const chatId = await lockGoalForWork(tx, goalId).catch((error: unknown) => {
+            if (error instanceof IsolationError) return null;
+            throw error;
+          });
+          if (!chatId) return "skipped";
+          // Serialize repairs with each other and the normal writer of this attempt.
+          const [goal] = await tx.$queryRaw<
+            Array<{
+              phase: string;
+              generation: bigint;
+              endsAt: Date | null;
+              spaceId: string;
+              ownerId: string;
+              botId: string;
+              threadId: string;
+            }>
+          >`
+            SELECT "phase", "generation", "endsAt", "spaceId", "ownerId", "botId", "threadId"
+            FROM "goals" WHERE "id" = ${goalId} FOR UPDATE
+          `;
+          if (
+            !goal ||
+            goal.generation !== BigInt(generation) ||
+            (goal.phase !== "ready" && goal.phase !== "running") ||
+            goal.threadId !== chatId
+          ) {
+            return "skipped";
+          }
+          const [batch] = await tx.$queryRaw<Array<{ runId: string }>>`
+            SELECT "runId" FROM "goal_batches"
+            WHERE "goalId" = ${goalId} AND "batchId" = ${batchId}
+              AND "generation" = ${goal.generation} AND "state" = 'open'
+            FOR SHARE
+          `;
+          if (batch?.runId !== runId) return "skipped";
+          const [run] = await tx.$queryRaw<
+            Array<{
+              status: string;
+              createdAt: Date;
+              wakeAt: Date | null;
+              leaseOwner: string | null;
+              leaseFence: number;
+              leaseExpiresAt: Date | null;
+            }>
+          >`
+            SELECT "status", "createdAt", "wakeAt", "leaseOwner", "leaseFence", "leaseExpiresAt"
+            FROM "runs" WHERE "id" = ${runId} AND "trigger" = 'goal'
+              AND "spaceId" = ${goal.spaceId} AND "threadId" = ${chatId}
+              AND "userId" = ${goal.ownerId} AND "botId" = ${goal.botId}
+            FOR SHARE
+          `;
+          if (!run) return "skipped";
+          const [{ now }] = await tx.$queryRaw<[{ now: Date }]>`
+            SELECT clock_timestamp() AT TIME ZONE 'UTC' AS "now"
+          `;
+          if (run.createdAt > now || (goal.endsAt && goal.endsAt <= now)) return "skipped";
+          const leaseUntil =
+            /[^ ]/.test(run.leaseOwner ?? "") && run.leaseFence > 0 ? run.leaseExpiresAt : null;
+          const due =
+            run.status === "queued"
+              ? (run.wakeAt ?? run.createdAt) <= now
+              : (run.status === "leased" || run.status === "running") &&
+                (leaseUntil ?? run.createdAt) <= now;
+          if (!due) return "skipped";
+          const [job] = await tx.$queryRaw<
+            Array<{
+              payload: unknown;
+              locked: boolean;
+              lockFresh: boolean | null;
+              exhausted: boolean;
+            }>
+          >`
+            SELECT j.payload, j.locked_at IS NOT NULL AS locked,
+              j.locked_at > (${now}::timestamp AT TIME ZONE 'UTC') - interval '5 minutes' AS "lockFresh",
+              j.attempts >= j.max_attempts AS exhausted
+            FROM graphile_worker._private_jobs j
+            JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+            WHERE j.key = ${key} AND t.identifier = 'goal.recover'
+              AND j.job_queue_id IS NULL AND isfinite(j.run_at)
+            FOR UPDATE OF j
+          `;
+          if (
+            job &&
+            isDeepStrictEqual(unwrapJobPayload(job.payload).payload, payload) &&
+            (job.locked ? run.status === "queued" && job.lockFresh : !job.exhausted)
+          ) {
+            return "skipped";
+          }
+          await createGoalBackups(deps.jobs, () => now).dueNowIn(tx, stage, runId, generation);
+          return "repaired";
+        }),
+      ),
+    );
+  };
+
+  const findRecoveryGaps = createRecoveryGapReader(deps.prisma);
+  const reconcileMissingCovers = async () => {
+    const windowSeconds = Math.min(86_400, Math.max(1, Math.ceil(intervalMs / 1000)));
+    const limit = Math.min(batchSize, 100);
+    const { refs, health } = await runAsSystem("find missing goal covers", () =>
+      findRecoveryGaps(undefined, limit, windowSeconds).catch(() =>
+        findRecoveryGaps(undefined, limit),
+      ),
+    );
+    if (health) reportGoalHealth(windowSeconds, health);
+    for (const candidate of refs) {
+      observeGoalRuntime("cover", 1, "missing");
+      await repairMissingCover(candidate).catch((error: unknown) => {
+        report("missing cover repair", error);
+      });
+    }
+  };
   let stopping = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let reconciling: Promise<void> | undefined;
@@ -191,6 +384,9 @@ export function createJobReconciler(
     deps.reconcilePhoneCallWakes,
     deps.reconcileDeadJobs,
     deps.reconcileChatDelivery,
+    deps.jobs instanceof GraphileJobPublisher || deps.jobs instanceof RunJobPublisher
+      ? reconcileMissingCovers
+      : undefined,
   ].filter((reconcile) => reconcile !== undefined);
   const housekeepingRunning = new Map<() => Promise<void>, Promise<void>>();
   const startHousekeeping = (reconcile: () => Promise<void>) => {
@@ -243,6 +439,7 @@ export function createJobReconciler(
         : undefined;
       const runs = await deps.prisma.run.findMany({
         where: {
+          trigger: { not: "goal" },
           AND: [
             {
               OR: [
@@ -565,6 +762,7 @@ export function createJobReconciler(
   return {
     reconcileOnce,
     lastCompletedAt: () => lastCompletedAt,
+    repairMissingCover,
     start() {
       if (timer) return;
       stopping = false;
@@ -597,6 +795,8 @@ async function publishAll(publications: Array<Promise<unknown>>) {
   );
   if (failed) throw failed.reason;
 }
+
+/** A time unset or already past by the database clock: no live lease and no future wait. */
 
 /** Prefer the full bot transcript for a run so interim progress is not mistaken for the sole result. */
 async function botRunOutcomeText(

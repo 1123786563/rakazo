@@ -5,7 +5,14 @@ import { enabledWorkspaceApps } from "@rakazo/contracts";
 import { accountDisplay, chatSnoozed } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import type { Href } from "expo-router";
-import { Redirect, useGlobalSearchParams, useIsFocused, usePathname, useRouter } from "expo-router";
+import {
+  Redirect,
+  useGlobalSearchParams,
+  useIsFocused,
+  useLocalSearchParams,
+  usePathname,
+  useRouter,
+} from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, AppState, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,6 +56,7 @@ import { resolveMobileAppearance } from "../lib/appearance/appearance";
 import { signOut } from "../lib/auth/api-auth";
 import { explicitSignInRoute } from "../lib/auth/auth-routing";
 import { hasSignedInBefore, rememberSignedIn } from "../lib/auth/returning-user";
+import { AuthorizedGoalSheet, GoalActivity } from "../lib/goals/GoalList";
 import { useUiLocale } from "../lib/i18n/i18n";
 import { fetchSpaceActivity } from "../lib/inbox/activity";
 import { useArchivedCount } from "../lib/inbox/archived/use-archived-count";
@@ -107,7 +115,22 @@ function openMobileSpace(spaceId: string | undefined, open: () => void) {
 
 export default function HomeRoute() {
   const { split } = useSplitView();
-  return split ? <PickChatPane /> : <HomeSession />;
+  const { goalId, spaceId } = useLocalSearchParams<{ goalId?: string; spaceId?: string }>();
+  const router = useRouter();
+  const focused = useIsFocused();
+  return (
+    <>
+      {split ? <PickChatPane /> : <HomeSession />}
+      {focused && typeof goalId === "string" && goalId && typeof spaceId === "string" && spaceId ? (
+        <AuthorizedGoalSheet
+          key={JSON.stringify([spaceId, goalId])}
+          goalId={goalId}
+          spaceId={spaceId}
+          close={() => router.setParams({ goalId: undefined, spaceId: undefined })}
+        />
+      ) : null}
+    </>
+  );
 }
 
 /** The chat list beside the open chat on a wide window. */
@@ -799,6 +822,13 @@ function Home({
             : undefined
         }
       />
+      {showActivity && (
+        <View
+          style={{ paddingLeft: columnInsets.left + 16, paddingRight: columnInsets.right + 16 }}
+        >
+          <GoalActivity enabled={inboxShown} chats={bots} inboxSpace={me?.spaceId} />
+        </View>
+      )}
     </>
   );
   const listEmpty =

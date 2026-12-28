@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J07",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "C02",
-    "C08",
-    "X0291",
-    "C31",
-    "C32"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["C02", "C08", "X0291", "C31", "C32"],
   "symbol": "creditAmountsFor",
   "path": "apps/api/src/billing/credit-amounts.ts",
   "line": 43,
@@ -51,9 +39,7 @@
   "batch": 44,
   "scope": "人民币按量",
   "legacyId": "S10-C",
-  "tests": [
-    "apps/api/src/billing/domestic-products.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/domestic-products.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/domestic-products.postgres.test.ts"

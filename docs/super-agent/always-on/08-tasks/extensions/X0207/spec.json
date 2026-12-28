@@ -7,24 +7,13 @@
   "stage": "G4",
   "mechanism": "M08",
   "journey": "J06",
-  "costs": [
-    10,
-    25,
-    25,
-    15,
-    5
-  ],
-  "deps": [
-    "X0204"
-  ],
+  "costs": [10, 25, 25, 15, 5],
+  "deps": ["X0204"],
   "symbol": "recordPayment",
   "path": "packages/db/src/billing/spending.ts",
   "line": 116,
   "evidence": "budget",
-  "writes": [
-    "=packages/db/src/billing/spending.ts",
-    "=packages/db/package.json"
-  ],
+  "writes": ["=packages/db/src/billing/spending.ts", "=packages/db/package.json"],
   "test": "packages/db/src/billing/spending.postgres.test.ts",
   "deliver": "复用用户限额与既有 Payment 账本，为持有业务许可事务的调用方增加窄入口。保持原 recordPayment 调用者和现有记账语义。",
   "good": "按现有每用户 advisory lock 重读真实限额并写入；完全相同的付款键、身份、关联和金额复用既有记账。原调用者沿旧入口正常付款记账。",

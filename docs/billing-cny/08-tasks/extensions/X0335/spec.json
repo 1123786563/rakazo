@@ -7,25 +7,13 @@
   "stage": "M1",
   "mechanism": "W10",
   "journey": "J02",
-  "costs": [
-    15,
-    40,
-    30,
-    20,
-    10
-  ],
-  "deps": [
-    "E30",
-    "X0330",
-    "E38"
-  ],
+  "costs": [15, 40, 30, 20, 10],
+  "deps": ["E30", "X0330", "E38"],
   "symbol": "PlanUsage",
   "path": "apps/web/src/components/billing/PlanUsage.tsx",
   "line": 224,
   "evidence": "money-ledger",
-  "writes": [
-    "apps/web/src/components/billing/PlanUsage.tsx"
-  ],
+  "writes": ["apps/web/src/components/billing/PlanUsage.tsx"],
   "test": "apps/web/src/components/billing/PlanUsage.test.tsx",
   "deliver": "把已核流水与在途金额接回消费明细。复用已有明细与分页，只读取服务端条目，展示本次实际扣费与退款状态。切换组织清除旧游标。",
   "good": "管理员可查原单状态，成员只看个人消费，金额小于分时可读微元",
@@ -47,9 +35,7 @@
   "batch": 49,
   "scope": "人民币按量",
   "legacyId": "S11-E",
-  "tests": [
-    "apps/web/src/components/billing/PlanUsage.test.tsx"
-  ],
+  "tests": ["apps/web/src/components/billing/PlanUsage.test.tsx"],
   "reviewer": "B",
   "priority": "P1",
   "verify": "pnpm exec vitest run apps/web/src/components/billing/PlanUsage.test.tsx"

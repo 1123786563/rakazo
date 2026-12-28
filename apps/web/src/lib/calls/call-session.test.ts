@@ -888,6 +888,27 @@ describe("call session", () => {
     }
   });
 
+  it("reads a goal notice without asking for a spoken decision or submitting one", async () => {
+    const text = "Review this request in Goals.";
+    const notice = askMessage("goal-1", { text, answerInGoal: true });
+    await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+    getThread.mockResolvedValue(
+      snapshot([callerMessage("check the site"), notice], waitingRun) as never,
+    );
+    await heard("check the site");
+    expect(speak).toHaveBeenLastCalledWith(text, expect.objectContaining({ messageId: "goal-1" }));
+    await finishSpeaking();
+    send.mockClear();
+    await heard("yes");
+    expect(answer).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(followUp).not.toHaveBeenCalled();
+    expect(getSnapshot()).toMatchObject({
+      phase: "listening",
+      caption: expect.stringContaining("Goals"),
+    });
+  });
+
   it("speaks only an approval's own reply to the tap, and keeps spoken answers off it", async () => {
     const turn = callerMessage("check the site");
     const approval = approvalMessage();

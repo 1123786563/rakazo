@@ -12,6 +12,7 @@ import {
   ownerChatThreadId,
   wakeRun,
 } from "@rakazo/adapters";
+import type { createGoalWebhookReceiver } from "@rakazo/adapters/goal-webhook";
 import type { MessageBlock, RoutineEmailSenders } from "@rakazo/contracts";
 import type { RoutineEvent } from "@rakazo/core";
 import { inboundRoutineBlock, jsonEventField } from "@rakazo/core";
@@ -19,6 +20,7 @@ import type { Prisma, PrismaClient, SendUserMessageInput } from "@rakazo/db";
 import {
   accountDeactivated,
   ChatMovedError,
+  IsolationError,
   isPrivateBot,
   SpaceDeletionInProgressError,
 } from "@rakazo/db";
@@ -51,6 +53,8 @@ export type WebhookDeps = {
   secrets: SecretStore;
   events: WebhookEvents;
   jobs: Pick<JobPublisher, "enqueue">;
+  /** Supplied only when the host can run and recover goal work. */
+  goalWebhook?: ReturnType<typeof createGoalWebhookReceiver>;
 };
 
 export type WebhookTarget = {
@@ -66,7 +70,7 @@ export type WebhookTarget = {
 };
 
 export type InboundTarget = {
-  bot: Pick<WebhookTarget["bot"], "id" | "spaceId" | "userId">;
+  bot: Pick<WebhookTarget["bot"], "id" | "spaceId" | "userId"> & { webhookSecretId?: string };
   threadId: string;
   memberUserId?: string | null;
 };
@@ -357,12 +361,13 @@ export function inboundRoutineOwnerWhere(
 }
 
 export async function deliverWebhookEvent(
-  deps: Pick<WebhookDeps, "events" | "jobs"> & Partial<Pick<WebhookDeps, "prisma">>,
+  deps: Pick<WebhookDeps, "events" | "jobs" | "goalWebhook"> & Partial<Pick<WebhookDeps, "prisma">>,
   target: InboundTarget,
   input: {
     prompt: string;
     attachmentBlocks?: Extract<MessageBlock, { kind: "file" | "image" }>[];
     routines: Array<{
+      id?: string;
       memberUserId: string | null;
       name: string;
       prompt: string;
@@ -372,6 +377,7 @@ export async function deliverWebhookEvent(
     }>;
     source: InboundSource;
     idempotencyKey?: string;
+    verifiedWebhook?: { eventId: string; body: string };
     /** Messaging wakes share the live chat thread; keep a separate webhook run. */
     allowParallelRun?: boolean;
     /** Claims what the wake answers in the transaction that starts its run. */
@@ -381,6 +387,22 @@ export async function deliverWebhookEvent(
   },
 ) {
   const owner = { botId: target.bot.id, spaceId: target.bot.spaceId, userId: target.bot.userId };
+  if (deps.goalWebhook && input.source === "webhook" && input.verifiedWebhook) {
+    const secretId = target.bot.webhookSecretId;
+    if (!secretId || !input.ownerChat) throw new IsolationError();
+    const routineIds = input.routines.map(({ id }) => {
+      if (!id) throw new IsolationError();
+      return id;
+    });
+    const accepted = await deps.goalWebhook.receive({
+      ...owner,
+      secretId,
+      routineIds,
+      eventId: input.verifiedWebhook.eventId,
+      body: input.verifiedWebhook.body,
+    });
+    if (accepted) return { ok: true as const, receipt: accepted.receipt };
+  }
   const send = async (threadId: string, memberUserId?: string | null) => {
     const routines = input.routines.filter(
       (routine) =>

@@ -7,23 +7,13 @@
   "stage": "M1",
   "mechanism": "W04",
   "journey": "J05",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "B03"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["B03"],
   "symbol": "ModelCallObserver",
   "path": "packages/adapter-kit/src/agent-runtime.ts",
   "line": 408,
   "evidence": "gateway",
-  "writes": [
-    "packages/adapter-kit/src/agent-runtime.ts"
-  ],
+  "writes": ["packages/adapter-kit/src/agent-runtime.ts"],
   "test": "",
   "deliver": "补齐模型调用与回执双方可读的单位。在旧协议旁定义可辨识的计量来源、明确上界和回执状态。美元字段继续保留原语义。",
   "good": "旧调用方可以不带新增字段，受管调用能携带四桶计量和独立证据",

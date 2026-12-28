@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W06",
   "journey": "J08",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "D06",
-    "D12",
-    "D14",
-    "D16",
-    "D19"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["D06", "D12", "D14", "D16", "D19"],
   "symbol": "BillingCreditCheckoutRequest",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 64,
@@ -51,9 +39,7 @@
   "batch": 25,
   "scope": "人民币按量",
   "legacyId": "S06-D",
-  "tests": [
-    "packages/adapters/src/providers/billing/wechat-pay/response.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/billing/wechat-pay/response.test.ts"],
   "reviewer": "A",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/billing/wechat-pay/response.test.ts"

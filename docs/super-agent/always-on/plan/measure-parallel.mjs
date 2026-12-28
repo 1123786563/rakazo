@@ -151,7 +151,15 @@ function replayBatches() {
   assert.equal(active.pendingCI, 58);
   assert.equal(active.accepted, 0);
   assert.deepEqual(active.ready, []);
-  assert.deepEqual(active.parallel.ready.toSorted(), ["B16","D26","E23","E24","E26","E27","E31"]);
+  assert.deepEqual(active.parallel.ready.toSorted(), [
+    "B16",
+    "D26",
+    "E23",
+    "E24",
+    "E26",
+    "E27",
+    "E31",
+  ]);
   const later = new Map(state);
   let afterMobile;
   for (const key of ["E22", "E21"]) {
@@ -188,7 +196,10 @@ function replayBatches() {
   assert.deepEqual(reopened.ready, ["A08"]);
   assert.deepEqual(reopened.suggested, {});
   assert.equal(reopened.flow.free.length, 0);
-  assert.deepEqual(reopened.parallel.ready.toSorted(), ["A09", "A10", ...active.parallel.ready].toSorted());
+  assert.deepEqual(
+    reopened.parallel.ready.toSorted(),
+    ["A09", "A10", ...active.parallel.ready].toSorted(),
+  );
   const firstFree = new Map(state);
   firstFree.set("C16", { ...firstFree.get("C16"), status: "review", op: "submit", rev: 2 });
   const dispatch = teamPreview({ ...snapshot, state: firstFree });

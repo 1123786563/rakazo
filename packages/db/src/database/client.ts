@@ -72,6 +72,9 @@ export function createListenerPool(connectionString: string, applicationName: st
 function connectionPool(connectionString: string, options: DbClientOptions): Pool {
   const pool = new Pool({
     connectionString,
+    // Prisma serializes dates as UTC wall time. Default to UTC at connection startup,
+    // preserving other libpq flags and leaving explicit connection URL options in charge.
+    options: `${process.env.PGOPTIONS ?? ""} -c timezone=UTC`.trim(),
     max: options.poolMax ?? DEFAULT_POOL_MAX,
     // Fail a checkout instead of queueing forever when Postgres is already at
     // max_connections (53300) or the pool is saturated.

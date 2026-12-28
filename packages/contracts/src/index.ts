@@ -65,6 +65,21 @@ export * from "./devices/devices-rpc.js";
 export * from "./devices/paired-device.js";
 export * from "./devices/user-devices.js";
 export * from "./experiments.js";
+export type {
+  GoalCommand,
+  GoalControlCommand,
+  GoalRevisionCommand,
+  GoalRevisionPatch,
+} from "./goals/commands.js";
+export { toGoalCommand } from "./goals/commands.js";
+export type { CreateGoalInput, CreateGoalIntent, GoalCapability } from "./goals/create.js";
+export { normalizeCreateGoal } from "./goals/create.js";
+export type { GoalAnswer, GoalDecision, GoalMarkRead, GoalReview } from "./goals/decisions.js";
+export { toGoalDecision } from "./goals/decisions.js";
+export type { GoalSignal, GoalSignalCapabilities } from "./goals/signal.js";
+export { negotiateGoalSignal } from "./goals/signal.js";
+export type { GoalNotFound, GoalRecord, GoalView, GoalViewer, GoalWait } from "./goals/view.js";
+export { projectGoalView, readGoalApprovalPreview } from "./goals/view.js";
 export * from "./ids.js";
 export * from "./integrations/agent-import.js";
 export * from "./integrations/agent-import-setup.js";

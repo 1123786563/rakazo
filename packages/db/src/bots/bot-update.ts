@@ -1,8 +1,10 @@
 import type { Actor } from "@rakazo/contracts";
+import { disabledBuiltinToolSet } from "@rakazo/contracts";
 import { displayName } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import type { Bot, Prisma, PrismaClient } from "../database/client.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
+import { invalidateGroupApprovalsIn } from "../goals/approvals/invalidate-group.js";
 import { refuseLockedModelChange } from "../spaces/space-policy.js";
 import { appendEventInTransaction, THREAD_LOCK_TRANSACTION_OPTIONS } from "../threads/events.js";
 import { upsertReadStateIn } from "../threads/thread-reads.js";
@@ -99,21 +101,25 @@ export async function commitBotUpdate(
       data: { ...options.data, name: displayName(options.data.name, "") },
     };
   }
+  const writesTools = options.data.disabledBuiltinTools !== undefined;
   const where: Prisma.BotWhereUniqueInput = {
     id: options.botId,
+    ...(writesTools ? { spaceId: options.spaceId } : {}),
     ...options.expectedSettings,
     ...(options.expectedModel ? { AND: options.expectedModel } : {}),
     ...(options.expectedDisabledBuiltinTools
       ? { disabledBuiltinTools: { equals: options.expectedDisabledBuiltinTools } }
       : {}),
   };
-  if (
+  const silent =
     !options.emitBotUpdated &&
     options.data.conversationMode === undefined &&
     options.data.instructions === undefined &&
     !options.instructionRestore &&
-    !options.ownNotify
-  ) {
+    !options.ownNotify;
+  // Answers and dispatch both lock the private chat first. A tool change needs those
+  // same locks before the bot row, even on a save that emits no event.
+  if (silent && !writesTools) {
     const write = (db: Pick<PrismaClient, "bot">) =>
       db.bot.update({
         where,
@@ -202,7 +208,16 @@ export async function commitBotUpdate(
             })
           )?.conversationMode
         : undefined;
-    const { userId: ownerId, ...updated } = await tx.bot.update({
+    const [toolsBefore] = writesTools
+      ? await tx.$queryRaw<Array<Pick<Bot, "disabledBuiltinTools">>>`
+          SELECT "disabledBuiltinTools" FROM bots
+          WHERE id = ${options.botId} AND "spaceId" = ${options.spaceId} FOR UPDATE`
+      : [];
+    const {
+      userId: ownerId,
+      disabledBuiltinTools,
+      ...updated
+    } = await tx.bot.update({
       where,
       data,
       select: {
@@ -210,12 +225,20 @@ export async function commitBotUpdate(
         name: true,
         description: true,
         userId: true,
+        disabledBuiltinTools: true,
         color: true,
         notifyOnFinish: true,
         dailyCheckIns: true,
         conversationMode: true,
       },
     });
+    if (
+      toolsBefore &&
+      disabledBuiltinToolSet(toolsBefore.disabledBuiltinTools).has("post_to_group") !==
+        disabledBuiltinToolSet(disabledBuiltinTools).has("post_to_group")
+    )
+      await invalidateGroupApprovalsIn(tx, options.spaceId, updated.id);
+    if (silent) return { updated, notified: [], afterModeSwitch };
     // The bot's shared chat, which options.threadId may not be: a private bot's own chat is the
     // caller's member thread, so a switch to shared must write and migrate onto this one.
     const sharedChatId = async () =>

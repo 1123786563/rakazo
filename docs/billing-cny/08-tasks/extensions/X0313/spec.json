@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W07",
   "journey": "J09",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "D13",
-    "C17",
-    "X0306",
-    "X0310",
-    "C20"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["D13", "C17", "X0306", "X0310", "C20"],
   "symbol": "BillingCreditCheckoutRequest",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 64,
@@ -51,9 +39,7 @@
   "batch": 30,
   "scope": "人民币按量",
   "legacyId": "S07-C",
-  "tests": [
-    "apps/api/src/billing/checkout-page.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/checkout-page.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm exec vitest run apps/api/src/billing/checkout-page.test.ts"

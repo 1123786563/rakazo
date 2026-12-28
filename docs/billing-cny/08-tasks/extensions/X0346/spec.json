@@ -7,19 +7,8 @@
   "stage": "M3",
   "mechanism": "W12",
   "journey": "J16",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "A50",
-    "A51",
-    "E51",
-    "A54"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["A50", "A51", "E51", "A54"],
   "symbol": "configuredBillingProviders",
   "path": "packages/adapters/src/providers/billing/configured.ts",
   "line": 11,
@@ -46,16 +35,11 @@
   "mutation": "保持套餐和金额一致仅替换同意版本，断言没有向签约渠道提交新的动作",
   "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
   "existingTest": false,
-  "conditionalDeps": [
-    "B50",
-    "C50"
-  ],
+  "conditionalDeps": ["B50", "C50"],
   "batch": 68,
   "scope": "代扣共用",
   "legacyId": "S14-A",
-  "tests": [
-    "apps/api/src/billing/agreement-intent.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/agreement-intent.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/agreement-intent.postgres.test.ts"

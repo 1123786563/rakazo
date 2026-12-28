@@ -7,23 +7,13 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    15,
-    15,
-    10,
-    5
-  ],
-  "deps": [
-    "B21"
-  ],
+  "costs": [10, 15, 15, 10, 5],
+  "deps": ["B21"],
   "symbol": "recordIn",
   "path": "packages/adapters/src/messaging/messaging-outbound-queue.ts",
   "line": 186,
   "evidence": "isolation",
-  "writes": [
-    "+packages/adapters/src/messaging/messaging-connect-invite.ts"
-  ],
+  "writes": ["+packages/adapters/src/messaging/messaging-connect-invite.ts"],
   "test": "packages/adapters/src/messaging/messaging-connect-invite.test.ts",
   "deliver": "提取连接邀请键解析与现有邀请事务为包内模块，供 B23 移植队列调用。保留撤权锁序、尝试跟踪和暂停语义。",
   "good": "待批准且授权有效时只发一次，撤权或账号停用时零次。",

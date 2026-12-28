@@ -7,23 +7,13 @@
   "stage": "G5",
   "mechanism": "M12",
   "journey": "J08",
-  "costs": [
-    10,
-    20,
-    25,
-    10,
-    5
-  ],
-  "deps": [
-    "D25"
-  ],
+  "costs": [10, 20, 25, 10, 5],
+  "deps": ["D25"],
   "symbol": "UsageRecord",
   "path": "packages/db/prisma/schema.prisma",
   "line": 3179,
   "evidence": "budget",
-  "writes": [
-    "=packages/db/src/goals/budget-service.ts"
-  ],
+  "writes": ["=packages/db/src/goals/budget-service.ts"],
   "test": "packages/db/src/goals/budget-held-lease.postgres.test.ts",
   "deliver": "为既有预算预留和消费入口提供受信持租绑定，在原预算事务中原子复验目标、成员、冻结报价、批次、Run/Attempt、授权代与租约。普通预算调用沿用原形状。",
   "good": "真实持租绑定有效时，通过既有计量入口提交一次预留和消费，重放不二扣。",

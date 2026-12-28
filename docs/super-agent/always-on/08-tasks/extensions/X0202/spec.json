@@ -7,17 +7,8 @@
   "stage": "G4",
   "mechanism": "M04",
   "journey": "J04",
-  "costs": [
-    10,
-    20,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "X0193",
-    "B09"
-  ],
+  "costs": [10, 20, 25, 15, 10],
+  "deps": ["X0193", "B09"],
   "symbol": "ExternalEffect",
   "path": "packages/db/prisma/schema.prisma",
   "line": 2088,

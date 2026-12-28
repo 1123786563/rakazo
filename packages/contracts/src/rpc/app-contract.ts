@@ -3,6 +3,7 @@ import type {
   InferContractRouterInputs,
   InferContractRouterOutputs,
 } from "@orpc/contract";
+import { oc } from "@orpc/contract";
 import { accountRpc } from "../account/account-rpc.js";
 import { artifactsRpc } from "../artifacts/artifacts-rpc.js";
 import { billingRpc } from "../billing/billing-rpc.js";
@@ -11,6 +12,7 @@ import { serverRpc } from "../clients/server-rpc.js";
 import { browserSyncRpc } from "../computers/browser-sync-rpc.js";
 import { computersRpc } from "../computers/computers-rpc.js";
 import { devicesRpc } from "../devices/devices-rpc.js";
+import { goalDraftRpc, goalReadRpc, goalWire, goalWriteRpc } from "../goals/goals-rpc.js";
 import { integrationsRpc } from "../integrations/integrations-rpc.js";
 import { meetingCalendarRpc } from "../meetings/calendar.js";
 import { meetingsRpc } from "../meetings/meetings.js";
@@ -36,6 +38,18 @@ export const appContract = {
   ...meetingsRpc,
   ...meetingCalendarRpc,
   ...phoneCallsRpc,
+  goals: {
+    ...goalReadRpc,
+    ...goalDraftRpc,
+    answer: goalWriteRpc.answer,
+    review: oc
+      .input(goalWire.review.input)
+      .output(goalWriteRpc.review["~orpc"].outputSchema!.extend(goalWire.review.output.shape)),
+    create: goalWriteRpc.create,
+    command: goalWriteRpc.command,
+    revise: goalWriteRpc.revise,
+    markRead: goalWriteRpc.markRead,
+  },
   ...routinesRpc,
   ...artifactsRpc,
   ...skillsRpc,

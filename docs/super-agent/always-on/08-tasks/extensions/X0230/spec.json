@@ -7,23 +7,13 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    20,
-    20,
-    10,
-    5
-  ],
-  "deps": [
-    "C24"
-  ],
+  "costs": [10, 20, 20, 10, 5],
+  "deps": ["C24"],
   "symbol": "ExecutorDeps",
   "path": "packages/adapters/src/runs/executor/executor-deps.ts",
   "line": 42,
   "evidence": "isolation",
-  "writes": [
-    "+packages/adapters/src/goals/held-approval-proposal.ts"
-  ],
+  "writes": ["+packages/adapters/src/goals/held-approval-proposal.ts"],
   "test": "packages/adapters/src/goals/held-approval-proposal.postgres.test.ts",
   "deliver": "独立于模型文本，从当前受权目标与已持久化的原工件、来源及连接绑定准备 C24 结构化冻结提案。",
   "good": "真实持租与同次已消费调用绑定、可信结构化提案均有效，可经现有服务端门禁进入 C24。",

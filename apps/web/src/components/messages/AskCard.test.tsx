@@ -747,6 +747,32 @@ it("renders a question's Markdown detail as Markdown", async () => {
   }
 });
 
+it("presents a goal-only request without a generic approval action or transport fields", async () => {
+  i18n.load("en", {});
+  i18n.activate("en");
+  const ask = {
+    kind: "ask" as const,
+    text: "Original card",
+    status: "pending" as const,
+    answerInGoal: true as const,
+    approvalEffectId: "approval-1",
+    actions: [
+      { id: "allow", label: "Approve" },
+      { id: "deny", label: "Deny" },
+    ],
+    detail: JSON.stringify({ destination: { id: "internal-only" } }),
+  };
+  await render(ask);
+  const pending = container.textContent;
+  expect(pending).toBeTruthy();
+  expect(pending).not.toContain("internal-only");
+  expect(container.querySelector('[role="button"],button,input')).toBeNull();
+  await render({ ...ask, status: "answered", answer: "deny" });
+  expect(container.textContent).toBeTruthy();
+  expect(container.textContent).not.toBe(pending);
+  expect(container.textContent).not.toContain("internal-only");
+});
+
 it("keeps an approval's Markdown-looking detail exactly as written", async () => {
   await render({
     kind: "ask",

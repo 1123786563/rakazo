@@ -266,7 +266,9 @@ it.skipIf(!url)(
         },
       });
       await runAsSystem("read the inventory across a demotion", async () => {
-        expect(await getOrganizationIntegrations(racing as typeof db.prisma, actor)).toEqual([]);
+        expect(
+          await getOrganizationIntegrations(racing as unknown as typeof db.prisma, actor),
+        ).toEqual([]);
         await expect(getOrganizationIntegrations(db.prisma, actor)).rejects.toMatchObject({
           code: "FORBIDDEN",
         });

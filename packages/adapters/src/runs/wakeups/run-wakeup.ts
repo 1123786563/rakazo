@@ -11,17 +11,32 @@ import type {
   RealtimeFanout,
 } from "@rakazo/adapter-kit";
 import { dispatchBackgroundJob } from "@rakazo/adapter-kit";
-import type { DatabaseOutage, Prisma, PrismaClient } from "@rakazo/db";
+import { ClientError } from "@rakazo/core";
+import type {
+  CheckpointBatch,
+  DatabaseOutage,
+  Prisma,
+  PrismaClient,
+  StepReceipt,
+} from "@rakazo/db";
 import {
+  CheckpointLeaseLostError,
+  checkpointIn,
   databaseOutage,
   endTakeoverWaits,
+  IsolationError,
   isTooManyDatabaseConnections,
+  lockGoalForWork,
   runAsSystem,
+  withTransactionRetry,
 } from "@rakazo/db";
 import { getLogger, runCorrelatedJob } from "@rakazo/logging";
 import type { Pool } from "pg";
+import { createGoalBackups } from "../../goals/backup.js";
 import { RunExecutionHost } from "../lifecycle/run-execution.js";
 import { findRunRecoveryBlockers } from "../lifecycle/run-recovery.js";
+
+import { wakeRun } from "./wake-run.js";
 
 const RUN_READY_TOPIC = "runs:ready";
 const INTERACTIVE_QUEUE_WARNING_MS = 30_000;
@@ -76,6 +91,175 @@ export function drainRunAttempts(stoppingSignal: AbortSignal, enabled = true) {
       turns.end();
       checkpoints.end();
     },
+  };
+}
+
+/**
+ * A stopping worker hands a goal run back through its goal's drain, not through the ordinary
+ * requeue: the drain confirms under the goal's locks that nothing moved since the last safe
+ * point, releases the run under the next fence and makes its recovery backup due at once. When
+ * the drain cannot confirm that, or fails, nothing is written: the lease, the fence and the
+ * earlier backup stay as they are for the takeover that follows the lease's end. Returns
+ * whether the run was released and another worker told to take it.
+ */
+export async function handOffGoalRun(
+  deps: { prisma: PrismaClient; jobs: JobPublisher },
+  runId: string,
+  workerId: string,
+  fence: number,
+): Promise<boolean> {
+  const batch = await deps.prisma.goalBatch.findUnique({
+    where: { runId },
+    select: { goalId: true, batchId: true, generation: true },
+  });
+  if (!batch) return false;
+  // Read after the turn stopped, so every write that already committed is part of the safe
+  // point the drain confirms; one still in flight makes the drain keep the old protection.
+  const goal = await deps.prisma.goal.findUnique({
+    where: { id: batch.goalId },
+    select: { checkpointVersion: true },
+  });
+  if (!goal) return false;
+  const released = await createGoalDrain(deps.prisma, deps.jobs)(
+    { ...batch, runId, holder: workerId, leaseFence: fence },
+    { expectedVersion: goal.checkpointVersion, receipt: null },
+  );
+  if (released !== "released") return false;
+  await wakeRun(deps.jobs, runId, { keepExisting: true });
+  return true;
+}
+
+export type GoalDrainClaim = Readonly<
+  CheckpointBatch & { runId: string; generation: bigint; leaseFence: number }
+>;
+
+export type GoalDrainCheckpoint = Readonly<{
+  expectedVersion: bigint;
+  receipt: StepReceipt | null;
+}>;
+
+// The driver reads a timestamptz in the session's zone as UTC; the columns hold UTC wall time.
+async function goalDrainClock(tx: Prisma.TransactionClient): Promise<Date> {
+  const [{ now }] = await tx.$queryRaw<[{ now: Date }]>`
+    SELECT clock_timestamp() AT TIME ZONE 'UTC' AS "now"
+  `;
+  return now;
+}
+
+/** The caller stops ordinary writes for this claim before handing over its last safe point. */
+export function createGoalDrain(
+  prisma: PrismaClient,
+  jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
+  clock = goalDrainClock,
+) {
+  return async function drainGoal(
+    claim: GoalDrainClaim,
+    checkpoint: GoalDrainCheckpoint,
+  ): Promise<"released" | "protected"> {
+    const { goalId, batchId, runId, generation, holder, leaseFence } = claim;
+    try {
+      return await runAsSystem("drain a goal run", () =>
+        withTransactionRetry(() =>
+          prisma.$transaction(async (tx) => {
+            const threadId = await lockGoalForWork(tx, goalId);
+            if (!threadId) return "protected";
+            const [lockedGoal] = await tx.$queryRaw<{ id: string }[]>`
+              SELECT id FROM goals WHERE id = ${goalId} FOR UPDATE
+            `;
+            if (!lockedGoal) return "protected";
+            const goal = await tx.goal.findUniqueOrThrow({ where: { id: goalId } });
+            if (
+              goal.generation !== generation ||
+              (goal.phase !== "ready" && goal.phase !== "running") ||
+              goal.threadId !== threadId ||
+              goal.botId === null
+            ) {
+              return "protected";
+            }
+            const [batch] = await tx.$queryRaw<
+              { state: string; generation: bigint; runId: string | null }[]
+            >`
+              SELECT state, generation, "runId" FROM goal_batches
+              WHERE "goalId" = ${goalId} AND "batchId" = ${batchId} FOR SHARE
+            `;
+            if (
+              batch?.state !== "open" ||
+              batch.generation !== generation ||
+              batch.runId !== runId
+            ) {
+              return "protected";
+            }
+            const [lockedRun] = await tx.$queryRaw<{ id: string }[]>`
+              SELECT id FROM runs WHERE id = ${runId} FOR UPDATE
+            `;
+            if (!lockedRun) return "protected";
+            const now = await clock(tx);
+            const status: Prisma.RunWhereInput["status"] = checkpoint.receipt
+              ? "running"
+              : { in: ["leased", "running"] };
+            const lease = {
+              id: runId,
+              trigger: "goal",
+              spaceId: goal.spaceId,
+              botId: goal.botId,
+              threadId,
+              leaseOwner: holder,
+              leaseFence,
+              leaseExpiresAt: { gt: now },
+            } satisfies Prisma.RunWhereInput;
+            if (
+              (goal.endsAt !== null && goal.endsAt <= now) ||
+              !(await tx.run.findFirst({ where: { ...lease, status }, select: { id: true } }))
+            ) {
+              return "protected";
+            }
+
+            if (checkpoint.receipt) {
+              await checkpointIn(
+                tx,
+                claim,
+                leaseFence,
+                checkpoint.expectedVersion,
+                checkpoint.receipt,
+              );
+            } else if (goal.checkpointVersion !== checkpoint.expectedVersion) {
+              return "protected";
+            }
+
+            const releaseAt = await clock(tx);
+            if (goal.endsAt !== null && goal.endsAt <= releaseAt) {
+              throw new CheckpointLeaseLostError();
+            }
+            const released = await tx.run.updateMany({
+              where: { ...lease, status, leaseExpiresAt: { gt: releaseAt } },
+              data: {
+                status: "queued",
+                leaseOwner: null,
+                leaseExpiresAt: null,
+                wakeAt: releaseAt,
+                leaseFence: { increment: 1 },
+              },
+            });
+            if (released.count !== 1) throw new CheckpointLeaseLostError();
+            await createGoalBackups(jobs, () => releaseAt).coverIn(
+              tx,
+              "attempt",
+              runId,
+              generation.toString(),
+              0,
+              0,
+            );
+            return "released";
+          }),
+        ),
+      );
+    } catch (error) {
+      // A failed or unconfirmed transaction gives the caller no permission to resume writing.
+      if (!(error instanceof ClientError) && !(error instanceof IsolationError)) {
+        getLogger().error("goal drain kept the previous protection", error);
+      }
+      return "protected";
+    }
   };
 }
 
@@ -261,6 +445,24 @@ export class RunJobPublisher implements JobPublisher, JobQueueOrder {
  * Takes runs other processes hand over, and recovers runs whose process died or whose
  * start was lost. Neither is on the path a new run takes to start.
  */
+/**
+ * Runs the generic scan may hand to a worker in `lane`. A delegated goal is never among them: its
+ * execution right moves only through the takeover that names its exact batch.
+ */
+export function laneScanWhere(lane: "interactive" | "background", now: Date): Prisma.RunWhereInput {
+  return {
+    trigger:
+      lane === "background"
+        ? { in: ["routine", "reaction"] }
+        : { notIn: ["routine", "reaction", "goal"] },
+    OR: [
+      { status: "queued", AND: [{ OR: [{ wakeAt: null }, { wakeAt: { lte: now } }] }] },
+      { status: { in: ["leased", "running"] }, leaseExpiresAt: { lte: now } },
+      { status: { in: ["waiting_input", "waiting_takeover"] }, wakeAt: { lte: now } },
+    ],
+  };
+}
+
 export class RunWorkerHost implements JobWorkerHost {
   private unsubscribe: (() => Promise<void>) | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -381,7 +583,7 @@ export class RunWorkerHost implements JobWorkerHost {
                  AS "oldestRunId"
         FROM runs
         JOIN bots bot ON bot.id = runs."botId"
-        WHERE runs.status = 'queued' AND runs.trigger NOT IN ('routine', 'reaction')
+        WHERE runs.status = 'queued' AND runs.trigger NOT IN ('routine', 'reaction', 'goal')
           AND runs."updatedAt" <= ${cutoff}
           AND (runs."wakeAt" IS NULL OR runs."wakeAt" <= ${cutoff})
           AND NOT EXISTS (
@@ -452,16 +654,10 @@ export class RunWorkerHost implements JobWorkerHost {
   private async scanLane(lane: "interactive" | "background"): Promise<void> {
     const cursor = this.cursors[lane];
     const now = new Date();
-    const due: Prisma.RunWhereInput = {
-      OR: [{ wakeAt: null }, { wakeAt: { lte: now } }],
-    };
     const batchSize = this.options.batchSize ?? 100;
     const rows = await this.prisma.run.findMany({
       where: {
-        trigger:
-          lane === "background"
-            ? { in: ["routine", "reaction"] }
-            : { notIn: ["routine", "reaction"] },
+        ...laneScanWhere(lane, now),
         ...(cursor
           ? {
               AND: [
@@ -474,11 +670,6 @@ export class RunWorkerHost implements JobWorkerHost {
               ],
             }
           : {}),
-        OR: [
-          { status: "queued", AND: [due] },
-          { status: { in: ["leased", "running"] }, leaseExpiresAt: { lte: now } },
-          { status: { in: ["waiting_input", "waiting_takeover"] }, wakeAt: { lte: now } },
-        ],
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: batchSize,

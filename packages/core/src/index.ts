@@ -103,6 +103,71 @@ export * from "./deployment/env-flag.js";
 export * from "./deployment/self-update.js";
 export * from "./devices/serve-native-requests.js";
 export * from "./devices/user-device-client.js";
+export type {
+  GoalCapability,
+  GoalStartDecision,
+  GoalStartRefusal,
+  GoalTrialScope,
+} from "./goals/capabilities.js";
+export { canStartGoal } from "./goals/capabilities.js";
+export type {
+  ClientCommandIntent,
+  ClientCommandPlan,
+  ClientReply,
+  ClientScope,
+  ClientSettlement,
+  PendingClientCommand,
+} from "./goals/client-command.js";
+export { prepareClientCommand, settleClientCommand } from "./goals/client-command.js";
+export type {
+  CallCostBound,
+  CallLimits,
+  Payer,
+  PriceVersion,
+  UnitPrice,
+} from "./goals/cost-bound.js";
+export { maxCallCost } from "./goals/cost-bound.js";
+export { deliveryKey } from "./goals/delivery-key.js";
+export type {
+  NoticeChange,
+  NoticeDecision,
+  NoticeGrant,
+  NoticeSubscription,
+  QuietHours,
+} from "./goals/notification.js";
+export { decideNotice } from "./goals/notification.js";
+export type {
+  GoalActionDecision,
+  GoalActionPolicy,
+  GoalActionReason,
+  GoalActionResult,
+  GoalActionScope,
+} from "./goals/permission.js";
+export { decideGoalAction, decideGoalActions } from "./goals/permission.js";
+export { readGoalPages } from "./goals/read-pages.js";
+export type {
+  GoalRefreshAction,
+  GoalRefreshEvent,
+  GoalRefreshFlight,
+  GoalRefreshScope,
+  GoalRefreshTrigger,
+} from "./goals/refresh.js";
+export { refreshAfterSignal } from "./goals/refresh.js";
+export type { GoalResultState } from "./goals/result.js";
+export { goalResultState, projectGoalResult } from "./goals/result.js";
+export type {
+  EffectCapabilities,
+  EffectEvidence,
+  EffectLookupResult,
+  EffectRecovery,
+} from "./goals/retry-effect.js";
+export { chooseEffectRecovery } from "./goals/retry-effect.js";
+export type {
+  GoalScope,
+  GoalSnapshot,
+  GoalSnapshotDecision,
+} from "./goals/revision.js";
+export { selectBatch } from "./goals/select-batch.js";
 export * from "./integrations/app-connect.js";
 export * from "./integrations/cloud-agent.js";
 export * from "./integrations/connected-apps.js";

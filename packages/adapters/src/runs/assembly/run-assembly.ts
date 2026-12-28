@@ -1,14 +1,68 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { ClientError, withAbort } from "@rakazo/core";
+import type { ClosedBatch } from "@rakazo/db";
+import {
+  CheckpointLeaseLostError,
+  GoalHandoffConflictError,
+  lockGoalAttemptIn,
+  Prisma,
+  RunHistoryWriteError,
+  runAsSystem,
+  runAsSystemInTransaction,
+  runAsTenant,
+} from "@rakazo/db";
+import { databaseNowIn } from "@rakazo/db/approved-goal-binding";
+import {
+  persistPrivateGoalDraftIn,
+  preparePrivateGoalDraftKeys,
+} from "@rakazo/db/goal-private-draft";
+import {
+  prepareQuoteSnapshotKeys,
+  readOpenBatchQuoteIn,
+  readQuoteSnapshotIn,
+} from "@rakazo/db/goal-quote-snapshot";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import { createGoalBackups } from "../../goals/backup.js";
+import { budgetWait } from "../../goals/budget-wait.js";
+import { createHandoff } from "../../goals/handoff.js";
+import { heldApprovalTurn } from "../../goals/held-approval-proposal.js";
+import type { GoalModelCallBudget } from "../../goals/model-budget.js";
+import { dispatchGoalModelCall } from "../../goals/model-dispatch.js";
+import { offlineMeteringKey, prepareGoalModelTrialInput } from "../../goals/model-trial-input.js";
+import type { ApprovedResult } from "../../goals/owner-result.js";
+import { approvedResult, pauseOwnerResult } from "../../goals/owner-result.js";
+import { handOffGoalGroupApproval } from "../../goals/tool-proposal.js";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
-import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
-import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
+import type {
+  GoalReadRequest,
+  GoalTrialDeps,
+  RunExecutorServices,
+  RunHold,
+} from "../lifecycle/run-attempt.js";
+import {
+  bindRunShutdown,
+  goalBatchEventCount,
+  goalBatchScope,
+  goalInputEvents,
+} from "../lifecycle/run-attempt.js";
+import {
+  mayOpenModelStream,
+  requeueComputerRun,
+  requeueInterruptedRun,
+} from "../lifecycle/run-lifecycle.js";
+import { runGoalModelTurn } from "../turn/run-model-turn.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
+import { wakeRun } from "../wakeups/wake-run.js";
+import { runApprovedGroupAttempt } from "./approved-group-attempt.js";
 import type { AssemblyTiming } from "./assembly-timing.js";
 import { assemblyTiming } from "./assembly-timing.js";
+import type { ReadOnlyGoalResult, ReadOnlyReceipt } from "./goal-read.js";
+import { executeReadOnlyGoal, readOnlyDraftContent } from "./goal-read.js";
 import {
   prepareRunComputer,
   resolveRunCapabilities,
@@ -17,17 +71,72 @@ import {
 } from "./run-assembly-capabilities.js";
 import { buildTurnPrompt, createRunContext } from "./run-assembly-context.js";
 import { loadTurnContext, readThreadHistory } from "./run-assembly-history.js";
+import type { ReadOnlyQuoteSelection } from "./run-assembly-read-only.js";
+import { assembleReadOnlyGoalQuote, readHeldQuote } from "./run-assembly-read-only.js";
 import type { ConnectedRun } from "./run-assembly-records.js";
 import { connectRun, loadRunRecords, loadSavedTurn } from "./run-assembly-records.js";
 import { loadComputerInstructions } from "./run-computer-instructions.js";
 import { loadModelFallbacks } from "./run-model-fallbacks.js";
 
+export type { ReadOnlyGoalRuntime, ReadOnlyQuoteSelection } from "./run-assembly-read-only.js";
+export { assembleReadOnlyGoal, assembleReadOnlyGoalQuote } from "./run-assembly-read-only.js";
+
+/** A restricted caller owns the held model turn. Goal runs keep their separate assembly path. */
+export function assembleHeldApprovalTurn(
+  hold: RunHold,
+  budget: GoalModelCallBudget,
+  assertDispatch?: () => void,
+) {
+  return heldApprovalTurn(hold, budget, assertDispatch);
+}
+
 /** Undefined when setup ended the run or handed it back, so there is no turn to run. */
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
+  if (hold.run.trigger === "goal" && services.executorDeps?.goalTrial) {
+    await runGoalRead(services.executorDeps, hold);
+    return;
+  }
+  if (hold.run.trigger === "goal" && services.executorDeps?.approvedGroup) {
+    await runApprovedGroupAttempt(hold, services.executorDeps.approvedGroup);
+    return;
+  }
   const startedAt = Date.now();
   const timing = assemblyTiming();
   let outcome = "failed";
   try {
+    const reader = hold.deps.readOnlyGoal;
+    if (hold.run.trigger === "goal" && reader && reader.spaceId === hold.run.spaceId) {
+      const attempt = {
+        runId: hold.runId,
+        attemptId: hold.attempt.id,
+        workerId: hold.workerId,
+        fence: hold.fence,
+        spaceId: hold.run.spaceId,
+        userId: hold.run.userId,
+      };
+      const selection = hold.lease.valid ? await reader.select(attempt) : null;
+      const result = await assembleReadOnlyGoalQuote(
+        hold.deps.prisma,
+        hold,
+        selection,
+        selection
+          ? {
+              attemptId: attempt.attemptId,
+              grantEpoch: selection.grantEpoch,
+              memberId: selection.memberId,
+              checkpointVersion: selection.checkpointVersion,
+            }
+          : undefined,
+      );
+      if (result && hold.lease.valid) await reader.settle(attempt, result);
+      outcome = result?.kind ?? "stopped";
+      return;
+    }
+    if (hold.run.trigger === "goal") {
+      // Keep the existing attempt backup. An immediate handoff could wake this same host.
+      outcome = "wait";
+      return;
+    }
     const result = await assemble(services, hold, timing);
     outcome = result ? "ready" : "stopped";
     return result;
@@ -39,6 +148,379 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
       "run.assembly_start_unix_ms": startedAt,
       ...timing.finish(),
     });
+  }
+}
+
+type GoalReadRow = Omit<GoalReadRequest, "stepKey"> & {
+  batchId: string;
+  generation: bigint;
+  seq: bigint;
+  total: bigint;
+  leaseExpiresAt: Date;
+  memberId: string;
+  grantEpoch: bigint;
+  checkpointVersion: bigint;
+  resultVersion: bigint;
+};
+
+class GoalReadAuthorizationLost extends Error {}
+
+class OwnerResultAuthorizationLost extends Error {}
+
+/** The read-only step produced no draft; the run's bounded setup retries and fenced end apply. */
+class GoalReadRefusedError extends Error {
+  constructor(readonly refusal: string) {
+    super(`A read-only goal step produced no draft: ${refusal}`);
+    this.name = "GoalReadRefusedError";
+  }
+}
+
+/**
+ * Hands a claimed goal run back to the queue under its own fence. The wake that follows meets the
+ * claim gate again, so a run with nothing readable now takes no lease; a run whose fence moved is
+ * left to the attempt that holds it.
+ */
+async function handBackGoalRun(hold: RunHold) {
+  const { deps, runId, workerId, fence, lease } = hold;
+  if (!lease.valid) return;
+  lease.handedBack = await requeueInterruptedRun(deps, runId, workerId, fence);
+}
+
+/** The completion found the run or its batch moved on to another attempt. Nothing restarts it. */
+function lostToAnotherAttempt(error: unknown) {
+  return (
+    error instanceof CheckpointLeaseLostError ||
+    error instanceof RunHistoryWriteError ||
+    (error instanceof ClientError && error.code === "stale")
+  );
+}
+
+function readGoalInputs(
+  db: Pick<Prisma.TransactionClient, "$queryRaw">,
+  hold: RunHold,
+  closed?: ClosedBatch,
+) {
+  const { run, workerId, fence } = hold;
+  const batchState = closed ? "closed" : "open";
+  const inboxState = closed ? "applied" : "attached";
+  return db.$queryRaw<GoalReadRow[]>`
+    SELECT g."id" AS "goalId", b."batchId", b."generation",
+      s."sourceId", s."bindingRef", s."epoch", i."seq", r."leaseExpiresAt",
+      g."membershipId" AS "memberId", g."grantEpoch", g."checkpointVersion", g."resultVersion",
+      ${goalBatchEventCount(inboxState)} AS "total"
+    ${goalInputEvents(inboxState)}
+    ${goalBatchScope(run, batchState)}
+      ${
+        closed
+          ? Prisma.empty
+          : Prisma.sql`
+        AND g."phase" = 'running' AND r."status" = 'running'
+        AND r."leaseOwner" = ${workerId} AND r."leaseFence" = ${fence}
+        AND r."leaseExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')`
+      }
+    ORDER BY i."seq"
+    ${closed ? Prisma.sql`FOR SHARE OF s, c` : Prisma.empty}
+  `;
+}
+
+function singleReadInput(rows: readonly GoalReadRow[]) {
+  const [first] = rows;
+  // One read covers a batch from one binding. Never apply events from an unread binding.
+  if (
+    !first ||
+    first.total !== BigInt(rows.length) ||
+    rows.some((row) => row.sourceId !== first.sourceId || row.epoch !== first.epoch)
+  )
+    return;
+  return first;
+}
+
+async function runGoalRead(
+  { goalTrial, approvedDeliverySpaceId }: GoalTrialDeps & { approvedDeliverySpaceId?: string },
+  hold: RunHold,
+) {
+  const { deps, run, runId, workerId, fence, lease } = hold;
+  if (!lease.valid) return;
+  // The claim gate admitted this run for a trial of its Space. Anything else hands it back at
+  // once instead of holding its lease until the lease runs out.
+  if (goalTrial?.spaceId !== run.spaceId) return handBackGoalRun(hold);
+  const rows = await runAsSystem("read the claimed goal's authorized inputs", () =>
+    readGoalInputs(deps.prisma, hold),
+  );
+  const input = singleReadInput(rows);
+  // The batch lost its one readable binding, or its goal's authorization, after the claim.
+  if (!input) return handBackGoalRun(hold);
+  if (!lease.valid) return;
+  const { goalId, batchId, generation, sourceId, bindingRef, epoch, seq } = input;
+  const stepKey = `read:${seq}`;
+  const controller = new AbortController();
+  hold.abort.controller = controller;
+  bindRunShutdown(hold, deps.shutdownSignal);
+  const { signal } = controller;
+  if (signal.aborted) return;
+
+  let result: ReadOnlyGoalResult | { kind: "approved"; file: ApprovedResult } | undefined;
+  try {
+    const { userId, spaceId, threadId, botId } = run;
+    const claim = { goalId, batchId, generation, runId };
+    const context: ReadOnlyQuoteSelection["context"] = {
+      account: { userId, spaceId },
+      goal: { ownerId: userId, spaceId, threadId, botId },
+      chat: { id: threadId, spaceId, memberUserId: userId, memberBotId: botId },
+      generation,
+      scope: {
+        goal: ["read"],
+        member: ["read"],
+        connection: ["read"],
+        tool: goalTrial.allowedTools,
+      },
+      capabilities: { model: false, writeTools: false },
+    };
+    let candidate: ReadOnlyReceipt | undefined;
+    const trial = deps.goalModelTrial ?? deps.goalOfflineHost?.nextClaim;
+    const interpret =
+      trial?.scope?.runId === runId ||
+      (!trial &&
+        (deps.heldApprovalProposal?.goalId === goalId ||
+          Boolean(deps.goalOfflineHost?.authorizeHeldTrial)));
+    const owner = deps.goalOfflineHost?.ownerDelivery;
+    const allowDelivery = approvedDeliverySpaceId === spaceId && !deps.heldApprovalProposal;
+    // A revoked owner proposal must still be found before nextClaim can interpret again.
+    const approved =
+      allowDelivery || interpret
+        ? await runAsSystem("locate the run's approved owner result", () =>
+            deps.prisma.$transaction((tx) =>
+              approvedResult(tx, hold, input, false, {
+                allowDelivery,
+                allowLegacy: allowDelivery && (!interpret || owner?.runId === runId),
+              }),
+            ),
+          )
+        : undefined;
+    if (!lease.valid || signal.aborted) return;
+    if (approved === "unauthorized") return await waitForGoalModel(hold, input);
+    if (approved) result = { kind: "approved", file: approved };
+    else if (
+      interpret &&
+      (!goalTrial.quoteKeys || (owner?.runId === runId && input.resultVersion !== 0n))
+    ) {
+      return await waitForGoalModel(hold, input);
+    } else if (goalTrial.quoteKeys && rows.length > 1) {
+      if (interpret) return handBackGoalRun(hold);
+      const keys = await preparePrivateGoalDraftKeys(goalTrial.quoteKeys, spaceId);
+      const quoteKeys = await runAsTenant({ spaceId, userId }, () =>
+        prepareQuoteSnapshotKeys(deps.prisma, spaceId, "read"),
+      );
+      const authority = {
+        ...claim,
+        spaceId,
+        userId,
+        threadId,
+        botId,
+        memberId: input.memberId,
+        grantEpoch: input.grantEpoch,
+        attemptId: hold.attempt.id,
+        workerId,
+        fence,
+      };
+      for (const row of rows) {
+        if (!lease.valid || signal.aborted) return;
+        const step = await runAsTenant({ spaceId, userId }, () =>
+          deps.prisma.$transaction(async (tx): Promise<ReadOnlyReceipt | undefined> => {
+            const quote = await readOpenBatchQuoteIn(quoteKeys, tx, { ...authority, seq: row.seq });
+            if (quote.kind === "wait" || !lease.valid || signal.aborted) return;
+            if (quote.kind === "committed") return quote.receipt;
+            if (
+              quote.sourceId !== sourceId ||
+              quote.bindingRef !== bindingRef ||
+              quote.epoch !== epoch
+            )
+              return;
+            const draft = executeReadOnlyGoal(claim, {
+              ...context,
+              source: quote,
+              previous: null,
+              receipts: [],
+            });
+            if (draft.kind !== "draft") return;
+            const { receipt } = await persistPrivateGoalDraftIn(
+              tx,
+              { ...authority, holder: workerId },
+              quote.checkpointVersion,
+              {
+                stepKey: draft.stepKey,
+                draftDigest: draft.reference.digest,
+                content: readOnlyDraftContent(goalId, draft.stepKey, quote.quoteMicros),
+              },
+              keys,
+            );
+            return receipt;
+          }),
+        );
+        if (!step) return;
+        candidate = step;
+      }
+      if (!candidate) return;
+      result = {
+        kind: "draft",
+        stepKey: candidate.stepKey,
+        reference: { artifactRef: candidate.artifactRef, digest: candidate.digest },
+        reused: false,
+        usage: { modelCalls: 0, outboundSends: 0 },
+      };
+    } else if (goalTrial.quoteKeys) {
+      const keys = await preparePrivateGoalDraftKeys(goalTrial.quoteKeys, spaceId);
+      if (!lease.valid || signal.aborted) return;
+      const read = await readHeldQuote(
+        deps.prisma,
+        hold,
+        { claim, seq, context },
+        {
+          attemptId: hold.attempt.id,
+          memberId: input.memberId,
+          grantEpoch: input.grantEpoch,
+          checkpointVersion: input.checkpointVersion,
+          keys,
+        },
+        interpret,
+      );
+      result = read;
+      if (interpret && read?.kind === "draft" && !read.reused) {
+        const turn = await runGoalTurn(hold, input, read, keys, signal);
+        if (turn.kind === "approval") return hold.stopHeartbeatAfterCompletion();
+        if (turn.kind === "wait") {
+          if (!lease.valid || signal.aborted) return;
+          const denial = "wait" in turn && turn.wait === "exhausted" ? turn.attemptKey : undefined;
+          return await waitForGoalModel(hold, input, denial);
+        }
+        candidate = turn.receipt;
+      }
+    } else {
+      const { quoteMicros } = await withAbort(
+        goalTrial.read({ goalId, sourceId, bindingRef, epoch, stepKey }),
+        signal,
+      );
+      if (!lease.valid || signal.aborted) return;
+      result = executeReadOnlyGoal(claim, {
+        ...context,
+        source: { stepKey, quoteMicros },
+        previous: null,
+        receipts: [],
+      });
+    }
+    if (!result || !lease.valid || signal.aborted) return;
+    if (result.kind === "approved" || result.kind === "draft" || result.kind === "unchanged") {
+      const file = result.kind === "approved" ? result.file : undefined;
+      const evidence =
+        result.kind === "approved"
+          ? {}
+          : result.kind === "draft"
+            ? { goalReceipt: candidate ?? { stepKey: result.stepKey, ...result.reference } }
+            : {
+                unchangedQuote: {
+                  seq,
+                  grantEpoch: input.grantEpoch,
+                  keys: await prepareQuoteSnapshotKeys(deps.prisma, spaceId, "read"),
+                },
+              };
+      const backups = createGoalBackups(deps.jobs);
+      const handoff = createHandoff(deps.jobs);
+      let nextRunId: string | undefined;
+      const finalized = await deps.events.finalizeRun({
+        spaceId,
+        threadId,
+        botId,
+        runId,
+        taskId: run.taskId,
+        attemptId: hold.attempt.id,
+        leaseOwner: workerId,
+        leaseFence: fence,
+        outcome: "completed",
+        blocks: file
+          ? [
+              {
+                kind: "file",
+                artifactId: file.artifactId,
+                name: file.name,
+                size: file.size,
+                mimeType: file.mimeType,
+              },
+            ]
+          : [],
+        ...evidence,
+        // Even the final thread and bot updates can wait past the deadline.
+        verifyGoalCommitIn:
+          file && "approvalKind" in file.request
+            ? async (tx) => {
+                if (file.expiresAt <= (await databaseNowIn(tx)()))
+                  throw new OwnerResultAuthorizationLost();
+              }
+            : undefined,
+        onGoalClosedIn: (tx: Prisma.TransactionClient, closed: ClosedBatch) =>
+          runAsSystemInTransaction(tx, "confirm the goal read and hand off", async () => {
+            nextRunId = undefined;
+            const latest = await readGoalInputs(tx, hold, closed);
+            const current = singleReadInput(latest);
+            if (
+              !current ||
+              closed.goalId !== goalId ||
+              closed.batchId !== batchId ||
+              closed.runId !== runId ||
+              current.generation !== generation ||
+              current.bindingRef !== bindingRef ||
+              current.epoch !== epoch ||
+              latest.length !== rows.length ||
+              latest.length !== closed.applied.length ||
+              latest.some(
+                (row, index) =>
+                  row.seq !== rows[index]?.seq ||
+                  row.seq !== closed.applied[index] ||
+                  row.sourceId !== sourceId,
+              )
+            )
+              throw new GoalReadAuthorizationLost();
+            if (file) {
+              const delivered = closed.deliveries?.filter((row) => row.channel === "external");
+              if (
+                delivered?.length !== 1 ||
+                delivered[0]?.actionId !== file.actionId ||
+                delivered[0]?.recipientKey !== file.recipientKey ||
+                !isDeepStrictEqual(await approvedResult(tx, hold, current, true), file)
+              )
+                throw new OwnerResultAuthorizationLost();
+            }
+            if ("goalReceipt" in evidence && evidence.goalReceipt)
+              await tx.goal.update({
+                where: { id: goalId },
+                data: { revision: { increment: 1n } },
+              });
+            await backups.releaseIn(tx, "attempt", runId, String(generation));
+            nextRunId = await handoff.closeAndHandoffIn(tx, closed, { singleRead: true });
+          }),
+      });
+      if (!finalized) return;
+      hold.stopHeartbeatAfterCompletion();
+      if (nextRunId) await wakeRun(deps.jobs, nextRunId);
+      return;
+    }
+    throw new GoalReadRefusedError(`${result.kind}: ${result.reason}`);
+  } catch (error) {
+    if (lostToAnotherAttempt(error) || error instanceof GoalHandoffConflictError) return;
+    if (
+      error instanceof OwnerResultAuthorizationLost ||
+      (result?.kind === "approved" &&
+        error instanceof ClientError &&
+        (error.code === "not_approved" ||
+          (error.code === "result_not_ready" && "approvalKind" in result.file.request)))
+    ) {
+      if (!lease.valid || signal.aborted) return;
+      return await waitForGoalModel(hold, input);
+    }
+    // The authorization went away while the read ran. The whole completion rolled back; the run
+    // goes back to the queue and is claimed again only once its batch is readable.
+    if (error instanceof GoalReadAuthorizationLost) return handBackGoalRun(hold);
+    if (signal.aborted || !lease.valid) return;
+    throw error;
   }
 }
 
@@ -213,4 +695,245 @@ async function turnMayStillStart(
     return false;
   }
   return true;
+}
+
+/** Keep the attempt backup, but neither a lease nor a runnable goal, until authorization changes. */
+async function waitForGoalModel(hold: RunHold, input: GoalReadRow, deniedCallId?: string) {
+  const { deps, runId, workerId, fence } = hold;
+  const { goalId, batchId, generation, grantEpoch, memberId } = input;
+  const released = await deps.prisma.$transaction(async (tx) => {
+    const active = await lockGoalAttemptIn(tx, runId, workerId, fence);
+    if (
+      !active ||
+      active.goalId !== goalId ||
+      active.batchId !== batchId ||
+      active.generation !== generation
+    )
+      return false;
+    return runAsSystemInTransaction(tx, "release a waiting goal model attempt", async () => {
+      if (deniedCallId) {
+        const denial = await tx.goalJournal.findUnique({
+          where: { goalId_commandKey: { goalId, commandKey: `budget-denied:${deniedCallId}` } },
+          select: { subjectRef: true, actorKind: true, reason: true },
+        });
+        if (
+          denial?.subjectRef !== runId ||
+          denial.actorKind !== "system" ||
+          denial.reason !== "insufficient_budget"
+        )
+          return false;
+      }
+      const paused = await tx.goal.updateMany({
+        where: { id: goalId, phase: "running", generation, grantEpoch, membershipId: memberId },
+        data: { phase: deniedCallId ? "budget" : "waiting_resource", revision: { increment: 1n } },
+      });
+      if (paused.count !== 1) return false;
+      await tx.run.update({
+        where: { id: runId, leaseOwner: workerId, leaseFence: fence, status: "running" },
+        data: { status: "queued", leaseOwner: null, leaseExpiresAt: null, wakeAt: null },
+      });
+      return true;
+    });
+  });
+  if (released) {
+    hold.lease.handedBack = true;
+    hold.stopHeartbeatAfterCompletion();
+  }
+}
+
+/** A claim may opt into one offline interpretation after the deterministic read changed. */
+async function runGoalTurn(
+  hold: RunHold,
+  input: GoalReadRow,
+  read: Extract<ReadOnlyGoalResult, { kind: "draft" }> & { checkpointVersion: bigint },
+  keys: Awaited<ReturnType<typeof preparePrivateGoalDraftKeys>>,
+  signal: AbortSignal,
+) {
+  const { deps, runId, workerId, fence, attempt, run, lease } = hold;
+  const { prisma, goalOfflineHost: host } = deps;
+  const grant = deps.goalModelTrial;
+  const next = host?.nextClaim;
+  const explicitPermit =
+    grant ??
+    (next?.scope &&
+      !("attemptId" in next.scope) && { ...next, scope: { ...next.scope, attemptId: attempt.id } });
+  const { goalId, batchId, generation, grantEpoch, memberId, seq, leaseExpiresAt } = input;
+  const { spaceId, userId } = run;
+  const wait = { kind: "wait" } as const;
+  if (!host || signal.aborted || !lease.valid) return wait;
+  const proposal = deps.heldApprovalProposal && structuredClone(deps.heldApprovalProposal);
+  if (
+    proposal &&
+    (!host.resolveApproval || proposal.goalId !== goalId || proposal.grantEpoch !== grantEpoch)
+  )
+    return wait;
+  const meterKey = offlineMeteringKey(spaceId, goalId);
+  const metering = host.currentOfflineMetering.get(meterKey);
+  if (!metering) return wait;
+
+  const claim = {
+    goalId,
+    batchId,
+    generation,
+    grantEpoch,
+    memberId,
+    runId,
+    attemptId: attempt.id,
+    workerId,
+    fence,
+    spaceId,
+    userId,
+  };
+  const snapshotKeys = await prepareQuoteSnapshotKeys(prisma, spaceId, "read");
+  const quote = await prisma.$transaction((tx) =>
+    readQuoteSnapshotIn(snapshotKeys, tx, { ...claim, seq }),
+  );
+  if (quote.kind !== "quote" || quote.stepKey !== read.stepKey) return wait;
+  const source = { seq, stepKey: quote.stepKey, payloadHash: quote.payloadHash };
+  const scope = { ...claim, source };
+  if (!lease.valid || signal.aborted) return wait;
+  const authorization =
+    !grant && !next && host.authorizeHeldTrial?.(structuredClone({ scope, metering }));
+  const permit =
+    explicitPermit ?? (authorization && { ...authorization, kind: "offline" as const, scope });
+  if (!permit) return wait;
+  const trial = {
+    ...permit,
+    scope: structuredClone(permit.scope),
+    metering: structuredClone(permit.metering),
+  };
+  const prepared = await prepareGoalModelTrialInput(
+    { prisma, goalOfflineHost: host, goalModelTrial: trial },
+    {
+      scope,
+      leaseExpiresAt,
+      metering,
+      decision: { kind: "interpret", input: quote.quoteMicros },
+    },
+    signal,
+  );
+  if (!prepared || !lease.valid || signal.aborted) return wait;
+
+  const { budget, model, payers, limits } = prepared;
+  const { callId } = budget;
+  const current = () =>
+    lease.valid &&
+    !signal.aborted &&
+    model.id === budget.model &&
+    model.provider === budget.provider &&
+    isDeepStrictEqual(host.currentOfflineMetering.get(meterKey), trial.metering);
+  const dispatched = await dispatchGoalModelCall(
+    prisma,
+    {
+      callId,
+      signal,
+      authorized: (id) =>
+        id === callId && current() ? { budget, payers, held: { ...claim, ...source } } : undefined,
+      inputTokensEstimate: prepared.input.length,
+      maxOutputTokens: limits.maxOutputTokens,
+      approvalHold: proposal && {
+        ...hold,
+        deps: {
+          ...deps,
+          goalModelTrial: trial,
+          heldApprovalProposal: proposal,
+          resolveGoalTool: host.resolveApproval,
+        },
+      },
+    },
+    () => runGoalModelTurn(prepared, signal),
+  );
+  if (dispatched.kind === "budget_wait")
+    return {
+      kind: "wait",
+      attemptKey: dispatched.attemptKey,
+      ...budgetWait("exhausted"),
+    } as const;
+  if (dispatched.kind === "wait") return wait;
+  const { result, producerCallId, approval } = dispatched;
+  // A comparison may use the remaining budget only after the original call has succeeded.
+  const detach = deps.bindGoalComparisons?.({
+    held: { ...claim, ...source },
+    prepared,
+    signal,
+    current,
+  });
+  try {
+    if (host.ownerDelivery) {
+      const paused = await pauseOwnerResult(
+        hold,
+        input,
+        host.ownerDelivery,
+        producerCallId,
+        signal,
+        current,
+      );
+      return paused ? ({ kind: "approval" } as const) : wait;
+    }
+
+    // Only the independently configured action can enter the approval gate. Text is never a tool request.
+    if (approval && proposal) {
+      const args = { group_id: proposal.groupId, message: proposal.message };
+      const grant = await approval.resolve({
+        runId,
+        workerId,
+        attemptId: attempt.id,
+        fence,
+        name: "post_to_group",
+        args,
+        executionId: callId,
+      });
+      if (
+        !grant?.groupApproval ||
+        grant.groupApproval.producerCallId !== producerCallId ||
+        !current()
+      )
+        return wait;
+      const paused = await handOffGoalGroupApproval(
+        {
+          ...hold,
+          context: { operationId: callId, traceId: runId, runId, spaceId, userId, signal },
+        },
+        {
+          name: "post_to_group",
+          args,
+          goalApproval: true,
+          nextApprovedTool: undefined,
+          approvedEffectKey: undefined,
+        },
+        "ask",
+        grant.groupApproval,
+      );
+      return paused ? ({ kind: "approval" } as const) : wait;
+    }
+
+    const content = JSON.stringify([
+      goalId,
+      read.stepKey,
+      quote.quoteMicros,
+      result.summary,
+      producerCallId,
+    ]);
+    if (Buffer.byteLength(content, "utf8") > 8192) return wait;
+    const draft = {
+      stepKey: read.stepKey,
+      draftDigest: createHash("sha256").update(content).digest("hex"),
+      content,
+    };
+    return await prisma.$transaction(async (tx) => {
+      const latest = await readQuoteSnapshotIn(snapshotKeys, tx, { ...claim, seq });
+      if (!current() || !isDeepStrictEqual(latest, quote)) return wait;
+      const attempt = { ...claim, holder: workerId };
+      const { receipt } = await persistPrivateGoalDraftIn(
+        tx,
+        attempt,
+        read.checkpointVersion,
+        draft,
+        keys,
+      );
+      return { kind: "candidate", receipt } as const;
+    });
+  } finally {
+    detach?.();
+  }
 }

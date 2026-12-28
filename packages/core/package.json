@@ -10,6 +10,11 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./goal-create-summary": {
+      "types": "./src/goals/create-summary.ts",
+      "development": "./src/goals/create-summary.ts",
+      "default": "./src/goals/create-summary.ts"
+    },
     "./illustrated-avatar": {
       "types": "./src/avatars/illustrated-avatar.ts",
       "development": "./src/avatars/illustrated-avatar.ts",
@@ -344,6 +349,26 @@
       "types": "./src/node/approval-effect-key.ts",
       "development": "./src/node/approval-effect-key.ts",
       "default": "./src/node/approval-effect-key.ts"
+    },
+    "./node/goal-intent": {
+      "types": "./src/node/goal-intent.ts",
+      "development": "./src/node/goal-intent.ts",
+      "default": "./src/node/goal-intent.ts"
+    },
+    "./node/goal-stream-order": {
+      "types": "./src/node/goal-stream-order.ts",
+      "development": "./src/node/goal-stream-order.ts",
+      "default": "./src/node/goal-stream-order.ts"
+    },
+    "./node/goal-event-key": {
+      "types": "./src/node/goal-event-key.ts",
+      "development": "./src/node/goal-event-key.ts",
+      "default": "./src/node/goal-event-key.ts"
+    },
+    "./node/goal-action-key": {
+      "types": "./src/node/goal-action-key.ts",
+      "development": "./src/node/goal-action-key.ts",
+      "default": "./src/node/goal-action-key.ts"
     },
     "./node/screen-proxy-response": {
       "types": "./src/node/screen-proxy-response.ts",

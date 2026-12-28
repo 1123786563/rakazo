@@ -10,6 +10,7 @@
 set -eu
 export PATH=/opt/homebrew/bin:$PATH
 p=docs/super-agent
+pnpm db:generate
 python3 -B "$p/10-acceptance/verify.py" --fixtures
 ```
 
@@ -19,7 +20,7 @@ python3 -B "$p/10-acceptance/verify.py" --fixtures
 
 ## 只复核原型
 
-从仓库根执行 `python3 -B docs/super-agent/10-acceptance/verify.py --prototypes-only`。此模式复用全量命令的同一组检查，不读实时账本，不启动产品客户端，不调用模型和外部系统。可单独复核[报告](../02-technical-validation/super-agent.md#补验报告本身)、[交付](../07-experiments/handoff/README.md)、[范围与回执](../07-experiments/authority/README.md)和[电脑控制](../02-technical-validation/cubesandbox.md)。结果保留 `production: NOT_VERIFIED`。此模式不检查排期、候选构建、设备或正式发布。
+首次在干净检出中复验时，先从仓库根执行 `pnpm db:generate` 生成电脑控制检查所需的 Prisma 客户端，再执行 `python3 -B docs/super-agent/10-acceptance/verify.py --prototypes-only`。此模式复用全量命令的同一组检查，不读实时账本，不启动产品客户端，不调用模型和外部系统。可单独复核[报告](../02-technical-validation/super-agent.md#补验报告本身)、[交付](../07-experiments/handoff/README.md)、[范围与回执](../07-experiments/authority/README.md)和[电脑控制](../02-technical-validation/cubesandbox.md)。结果保留 `production: NOT_VERIFIED`。此模式不检查排期、候选构建、设备或正式发布。
 
 ## 本地核对的证据
 
@@ -36,6 +37,7 @@ python3 -B "$p/10-acceptance/verify.py" --fixtures
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
+pnpm db:generate
 python3 -B docs/super-agent/10-acceptance/verify.py --fixtures --postgres --bridge .tmp/sa-audit/bridge
 ```
 

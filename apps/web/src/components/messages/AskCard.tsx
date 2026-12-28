@@ -27,6 +27,7 @@ import {
   toggleAskChoice,
 } from "@rakazo/core";
 import { allowEverySiteLabel, alwaysAllowActionLabel } from "@rakazo/i18n/approval-action";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import { routineApprovalActionLabel } from "@rakazo/i18n/routine-approval";
 import {
   Button,
@@ -189,6 +190,9 @@ export type AskCardProps = {
 
 /** A question, approval or protected-input request from the bot. */
 export function AskCard(props: AskCardProps) {
+  if (props.block.answerInGoal) {
+    return <ChatCard size="md">{goalChatNotice(props.block)}</ChatCard>;
+  }
   return isSecretAskBlock(props.block) ? (
     <ErrorBoundary fallback={<SectionLoadFailed />}>
       <Suspense fallback={<Spinner />}>

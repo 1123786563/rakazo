@@ -329,7 +329,8 @@
         const [, month, day] = iso.split("-").map(Number); return `${month} 月 ${day} 日`;
       };
       for (const [key, value] of Object.entries(list)) picker.add(new Option(value, key));
-      let state = "approval",
+      let available = facts,
+        state = "approval",
         panel = "chat",
         reduced = false,
         side = view.clientWidth >= 1160,
@@ -340,7 +341,7 @@
       const waiting = () =>
         ["approval", "changed", "clarify", "missing", "uncertain", "unresolved", "expired"].includes(state);
       const approvable = () => ["approval", "changed"].includes(state);
-      const selected = () => (reduced ? [...(custom || "02")].map((i) => facts[i]) : facts);
+      const selected = () => (reduced ? [...(custom || "02")].map((i) => facts[i]) : available);
       const currentRows = () =>
         selected().map(([name, date, update, area], i, rows) => {
           const period = i ? (Date.parse(date) - Date.parse(rows[i - 1][1])) / 86400000 : null;
@@ -521,6 +522,7 @@
         }
       }
       function scenario(value) {
+        available = value === "missing" ? facts.slice(0, 2) : facts;
         state = value;
         panel = "chat";
         source = null;
@@ -544,7 +546,7 @@
         if (action === "theme") { root.classList.toggle("dark"); render(); return; }
         if (action === "reset") { previous = null; scenario("approval"); return; }
         if (action === "other") {
-          previous = { state, reduced, custom };
+          previous = { state, reduced, custom, available };
           scenario("other");
           view.querySelector("button").focus();
           return;
@@ -552,6 +554,7 @@
         if (action === "previous") {
           if (!previous) { scenario("approval"); return; }
           state = previous.state;
+          available = previous.available;
           custom = previous.custom;
           reduced = previous.reduced;
           panel = "chat";
@@ -573,7 +576,7 @@
         }
         if (action === "hide") side = false;
         if (action === "clarify") state = "clarify";
-        if (action === "retry" && state === "missing") state = "approval";
+        if (action === "retry" && state === "missing") { available = facts; state = "approval"; }
         if (action === "stop") state = "stopped";
         if (action === "approve" && approvable()) state = "done";
         if (action === "deny" && approvable()) state = "refused";

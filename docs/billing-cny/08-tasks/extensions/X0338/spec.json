@@ -7,25 +7,13 @@
   "stage": "M2",
   "mechanism": "W11",
   "journey": "J13",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "X0328",
-    "X0333",
-    "C42"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["X0328", "X0333", "C42"],
   "symbol": "planTerms",
   "path": "apps/api/src/billing/byok-terms.ts",
   "line": 28,
   "evidence": "money-ledger",
-  "writes": [
-    "apps/api/src/billing/domestic-products.ts"
-  ],
+  "writes": ["apps/api/src/billing/domestic-products.ts"],
   "test": "apps/api/src/billing/domestic-products.postgres.test.ts",
   "deliver": "把两档月卡接到版本化商品发布。复用充值版本发布通道验证两档手动月卡条款，保留独立权益期限。只有已经核准的资源才能进入可售版本，未通过套餐条件则不发布。",
   "good": "两档批准的月费和权益准确，未核准成本的时长不对外承诺",
@@ -45,9 +33,7 @@
   "batch": 54,
   "scope": "固定会员",
   "legacyId": "S12-C",
-  "tests": [
-    "apps/api/src/billing/domestic-products.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/domestic-products.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/domestic-products.postgres.test.ts"

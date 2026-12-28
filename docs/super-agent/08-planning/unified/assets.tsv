@@ -632,7 +632,7 @@
 07-experiments/verify-json.mjs	实验源码与结果	未见静态引用	按原件	保留	复现实验，保留原样和失败记录	保留现件，按版本复原	—
 07-experiments/versions.json	实验源码与结果	04-integrations/versions.md 11-acceptance/design-review.md	按原件	保留	复现实验，保留原样和失败记录	保留现件，按版本复原	—
 07-experiments/versions.mjs	实验源码与结果	04-integrations/versions.md	按原件	保留	复现实验，保留原样和失败记录	保留现件，按版本复原	—
-07-experiments/workspace.mjs	实验源码与结果	07-experiments/authority/compare.mjs 07-experiments/computer/delivery.mjs 07-experiments/computer/screens.mjs 07-experiments/connector/http.mjs	按原件	保留	复现实验，保留原样和失败记录	保留现件，按版本复原	—
+07-experiments/workspace.mjs	实验源码与结果	07-experiments/authority/compare.mjs 07-experiments/computer/check-control.mjs 07-experiments/computer/delivery.mjs 07-experiments/computer/screens.mjs 07-experiments/connector/http.mjs	按原件	保留	复现实验，保留原样和失败记录	保留现件，按版本复原	—
 07-migration/clean-a.json	研究设计与验收	07-migration/migration-plan.md	按原件	保留	研究依据、契约、实施说明或验证工具	保留现件，按版本复原	—
 07-migration/clean-b.json	研究设计与验收	07-migration/migration-plan.md	按原件	保留	研究依据、契约、实施说明或验证工具	保留现件，按版本复原	07-migration/clean-a.json
 07-migration/migration-plan.md	研究设计与验收	03-architecture/system-overview.md 08-decisions/ADR-018.md 10-acceptance/design-review.md README.md	按原件	保留	研究依据、契约、实施说明或验证工具	保留现件，按版本复原	—

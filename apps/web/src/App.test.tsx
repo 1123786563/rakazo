@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import type { AuthCapabilities } from "@rakazo/contracts";
+import type { AuthCapabilities, GoalView } from "@rakazo/contracts";
 import { deferred, flush } from "@rakazo/core/test-async";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +17,10 @@ interface SessionState {
 const signedIn: SessionState = { isPending: false, data: { user: { id: "user-1" } }, error: null };
 const capability = vi.hoisted(() => ({
   enabled: false,
+  goalGet: vi.fn(),
+  memoryList: vi.fn(),
+  artifact: vi.fn(),
+  subscribe: vi.fn(),
   boardLoaded: vi.fn(),
   screen: vi.fn(async () => ({ ok: true })),
   session: null as SessionState | null,
@@ -54,6 +59,13 @@ vi.mock("./lib/platform/performance", () => ({ markOnce: () => {}, markAfterPain
 vi.mock("./lib/query/rpc", () => ({
   rpc: { analytics: { screen: capability.screen } },
   selectedSpaceId: () => null,
+  subscribeSpaceSelection: () => () => {},
+  createSpaceRpc: () => ({
+    goals: { get: capability.goalGet },
+    memory: { list: capability.memoryList },
+    artifacts: { getById: capability.artifact },
+    notifications: { subscribe: capability.subscribe },
+  }),
 }));
 vi.mock("./components/billing/SubscriptionGate", () => ({
   SubscriptionGate: ({ children }: { children: ReactNode }) => children,
@@ -80,6 +92,7 @@ vi.mock("./pages/PageAppPage", () => ({
 }));
 
 import { App } from "./App";
+import { queryClient, spaceQueries } from "./lib/query/query";
 
 it.each([
   signedIn,
@@ -325,5 +338,189 @@ it.each([
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
+  }
+});
+
+it("reads a desktop goal location under the signed-in identity and clears it on revocation", async () => {
+  const goalId = "41d65634-4d33-40d6-882b-e658beac56ec";
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const client = new QueryClient();
+  const changed = deferred<void>();
+  const authorized = deferred<void>();
+  const key = spaceQueries("user-1", null).goals.get.queryKey({ input: { goalId } });
+  client.setQueryData([...key], { id: goalId, title: "Cached report", waiting: [] });
+  capability.goalGet
+    .mockImplementationOnce(async () => {
+      await authorized.promise;
+      return { id: goalId, title: "Delivery status", waiting: [], delivery: "confirmed" };
+    })
+    .mockRejectedValueOnce(new Error("not_found"));
+  capability.subscribe.mockImplementation(async function* () {
+    await changed.promise;
+    yield { type: "goals" };
+  });
+  try {
+    root.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/goals/${goalId}`]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await vi.waitFor(() => expect(capability.goalGet).toHaveBeenCalledOnce(), { timeout: 10_000 });
+    expect(container.textContent).not.toContain("Cached report");
+    expect(capability.goalGet.mock.calls[0]?.[0]).toEqual({ goalId });
+    expect(capability.goalGet.mock.calls[0]?.[1]?.context).toMatchObject({
+      expectedUserId: "user-1",
+    });
+    authorized.resolve();
+    await vi.waitFor(() => expect(container.textContent).toContain("Delivery confirmed"));
+    changed.resolve();
+    await vi.waitFor(() => expect(container.textContent).not.toContain("Delivery status"));
+    expect(capability.goalGet).toHaveBeenCalledTimes(2);
+  } finally {
+    root.unmount();
+    client.clear();
+  }
+});
+
+it("keeps only the new account's notes and goal after a disconnected renderer read returns", async () => {
+  const a: GoalView = {
+    id: "41d65634-4d33-40d6-882b-e658beac56ec",
+    revision: "1",
+    title: "synthetic-q3",
+    phase: "running",
+    lastProgress: null,
+    upcoming: null,
+    waiting: [],
+    latestResult: null,
+    delivery: null,
+    budget: { unit: "micros", cap: "0", held: "0", spent: "0", unknownCalls: 0 },
+    allowedCommands: ["stop"],
+  };
+  const b = { ...a, id: "8d2687a1-ecaa-4d8d-a807-152aacd882e7", title: "synthetic-b-control" };
+  const late = { ...a, title: `${a.title} late`, revision: "3" };
+  const file = { id: "old-file", name: a.title, contentBase64: btoa(a.title) };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const open = (path: string) =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter key={path} initialEntries={[path]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  const notes = (user: string) =>
+    spaceQueries(user, null).memory.list.queryOptions({
+      input: { scope: "member", botId: "shared-bot" },
+      context: { expectedUserId: user },
+    });
+  const attachment = (user: string) =>
+    spaceQueries(user, null).artifacts.getById.queryOptions({ input: { artifactId: file.id } });
+  const oldKey = spaceQueries("user-1", null).goals.get.queryKey({ input: { goalId: a.id } });
+  const newKey = spaceQueries("user-2", null).goals.get.queryKey({ input: { goalId: b.id } });
+  const change = deferred();
+  const held = deferred<GoalView>();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  capability.session = signedIn;
+  const missing = Object.assign(new Error("not found"), { code: "NOT_FOUND", status: 404 });
+  capability.artifact.mockReset().mockResolvedValueOnce(file).mockRejectedValueOnce(missing);
+  capability.memoryList
+    .mockReset()
+    .mockResolvedValueOnce([{ content: a.title }])
+    .mockResolvedValueOnce([{ content: b.title }]);
+  capability.goalGet
+    .mockReset()
+    .mockResolvedValueOnce(a)
+    .mockReturnValueOnce(held.promise)
+    .mockRejectedValueOnce(missing)
+    .mockResolvedValue(b);
+  capability.subscribe
+    .mockReset()
+    .mockImplementationOnce(async function* () {
+      await change.promise;
+      yield { type: "goals" };
+    })
+    .mockImplementation(
+      async (_, { signal }) =>
+        new ReadableStream({
+          start(controller) {
+            signal.addEventListener("abort", () => controller.close(), { once: true });
+          },
+        }),
+    );
+  try {
+    open(`/goals/${a.id}`);
+    await vi.waitFor(() => expect(container.textContent).toContain(a.title), { timeout: 10_000 });
+    await queryClient.fetchQuery(notes("user-1"));
+    await queryClient.fetchQuery(attachment("user-1"));
+    expect(queryClient.getQueryData(attachment("user-1").queryKey)).toMatchObject(file);
+    expect(queryClient.getQueryData(oldKey)).toMatchObject(a);
+    expect(queryClient.getQueryData(notes("user-1").queryKey)).toEqual([{ content: a.title }]);
+    change.resolve();
+    await vi.waitFor(() => {
+      expect(capability.goalGet).toHaveBeenCalledTimes(2);
+      expect(capability.subscribe.mock.calls[0]![1].signal.aborted).toBe(true);
+    });
+    const oldRead = capability.goalGet.mock.calls[1]![1];
+    expect(oldRead.context.expectedUserId).toBe("user-1");
+    expect(oldRead.signal.aborted).toBe(false);
+    visibility.mockReturnValue("hidden");
+    window.dispatchEvent(new Event("visibilitychange"));
+
+    // The switch lands on /app. Keep the same client alive across navigation.
+    capability.session = { ...signedIn, data: { user: { id: "user-2" } } };
+    open("/app");
+    await vi.waitFor(() => {
+      expect(container.textContent).toBe("Shell");
+      expect(oldRead.signal.aborted).toBe(true);
+      expect(queryClient.getQueryState(notes("user-1").queryKey)).toBeUndefined();
+    });
+    expect(queryClient.getQueryState(attachment("user-1").queryKey)).toBeUndefined();
+    open(`/goals/${a.id}`);
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+    expect(capability.goalGet).toHaveBeenLastCalledWith(
+      { goalId: a.id },
+      expect.objectContaining({ context: expect.objectContaining({ expectedUserId: "user-2" }) }),
+    );
+    expect(container.textContent).not.toContain(a.title);
+    open(`/goals/${b.id}`);
+    await vi.waitFor(() => expect(container.textContent).toContain(b.title));
+    await queryClient.fetchQuery(notes("user-2"));
+    await expect(queryClient.fetchQuery(attachment("user-2"))).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    const refreshed = { ...b, revision: "2", title: `${b.title} refreshed` };
+    capability.goalGet.mockResolvedValue(refreshed);
+    visibility.mockReturnValue("visible");
+    window.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(container.textContent).toContain(refreshed.title));
+    expect(capability.subscribe.mock.lastCall?.[1].context.expectedUserId).toBe("user-2");
+    expect(capability.goalGet).toHaveBeenLastCalledWith(
+      { goalId: b.id },
+      expect.objectContaining({ context: expect.objectContaining({ expectedUserId: "user-2" }) }),
+    );
+
+    // The transport still delivers A's payload despite cancellation.
+    held.resolve(late);
+    await flush();
+    expect(queryClient.getQueryState(oldKey)).toBeUndefined();
+    const cached = queryClient.getQueriesData({});
+    for (const marker of [a.title, file.contentBase64]) {
+      expect(cached.filter((entry) => JSON.stringify(entry).includes(marker))).toHaveLength(0);
+    }
+    expect(queryClient.getQueryData(newKey)).toMatchObject(refreshed);
+    expect(queryClient.getQueryData(notes("user-2").queryKey)).toEqual([{ content: b.title }]);
+    expect(container.textContent).toContain(refreshed.title);
+    expect(container.textContent).not.toContain(a.title);
+  } finally {
+    change.resolve();
+    held.resolve(late);
+    root.unmount();
+    capability.session = null;
+    queryClient.clear();
+    visibility.mockRestore();
   }
 });

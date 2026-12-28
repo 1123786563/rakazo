@@ -1,6 +1,8 @@
 import { LifecycleEmailKind } from "@rakazo/contracts";
 import { z } from "zod";
 import type { DevSandboxTemplateTarget, UnreferencedMachine } from "./computers.js";
+import { goalJobPayload, hasNewerGoalVersion } from "./jobs/goal-job.js";
+import type { GoalJobPayload } from "./jobs/goal-job-key.js";
 import type { TransactionalEmail } from "./notifications.js";
 
 // Persisted by the seat_sync_backup migration. Existing jobs and leases must keep these keys.
@@ -201,6 +203,8 @@ export interface BackgroundJobPayloads {
     userId: string;
     message: Pick<TransactionalEmail, "subject" | "text" | "html" | "headers">;
   };
+  /** Re-reads one stage of a goal's work after a restart; identifiers only, never content. */
+  "goal.recover": GoalJobPayload;
 }
 
 /**
@@ -264,9 +268,11 @@ type JobHandlers = {
   ) => Promise<void>;
 };
 
-// Only the API has billing credentials. General workers must not claim seat updates.
-export type BackgroundJobHandlers = Omit<JobHandlers, "billing.sync-seats"> &
-  Partial<Pick<JobHandlers, "billing.sync-seats">>;
+// Only the API has billing credentials, so general workers must not claim seat updates. Both
+// may be left out of a hand-written table; the shared table registers both, and a goal job whose
+// re-read is not wired waits instead of running.
+export type BackgroundJobHandlers = Omit<JobHandlers, "billing.sync-seats" | "goal.recover"> &
+  Partial<Pick<JobHandlers, "billing.sync-seats" | "goal.recover">>;
 
 /**
  * Files one direct message's backup settle lists by name, those past the attachment cap
@@ -477,6 +483,7 @@ const payloadSchemas = {
     ticketId: z.string().min(1),
     tokenDigest: z.string().min(1),
   }),
+  "goal.recover": goalJobPayload,
   "email.lifecycle": lifecycleEmailPayload,
 } satisfies { [Name in BackgroundJobName]: z.ZodType<BackgroundJobPayloads[Name]> };
 
@@ -494,6 +501,9 @@ export async function dispatchBackgroundJob(
   execution?: BackgroundJobExecution,
   attempt?: BackgroundJobAttempt,
 ): Promise<void> {
+  // The registry rejects an unreadable version before its stage handler can defer it.
+  if (name === "goal.recover" && hasNewerGoalVersion(payload))
+    throw new RetryJobLaterError(60_000, { held: true });
   const job = parseBackgroundJob(name, payload);
   const handler = handlers[job.name] as (
     payload: typeof job.payload,

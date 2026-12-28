@@ -7,17 +7,8 @@
   "stage": "M1",
   "mechanism": "W04",
   "journey": "J05",
-  "costs": [
-    15,
-    40,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "B18",
-    "B23"
-  ],
+  "costs": [15, 40, 30, 15, 10],
+  "deps": ["B18", "B23"],
   "symbol": "operatorReviewObserver",
   "path": "packages/adapters/src/approvals/operator-review-usage.ts",
   "line": 8,
@@ -46,9 +37,7 @@
   "batch": 30,
   "scope": "人民币按量",
   "legacyId": "S07-B",
-  "tests": [
-    "packages/adapters/src/approvals/operator-review-usage.test.ts"
-  ],
+  "tests": ["packages/adapters/src/approvals/operator-review-usage.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/approvals/operator-review-usage.test.ts"

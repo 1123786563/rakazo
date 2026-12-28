@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J11",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "A05",
-    "X0286"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["A05", "X0286"],
   "symbol": "grantOnboardingReward",
   "path": "packages/db/src/billing/onboarding-reward.ts",
   "line": 30,
   "evidence": "payments",
-  "writes": [
-    "packages/db/src/billing/onboarding-reward.ts"
-  ],
+  "writes": ["packages/db/src/billing/onboarding-reward.ts"],
   "test": "packages/db/src/billing/onboarding-reward.postgres.test.ts",
   "deliver": "让清单奖励遵守试运营资格。在既有发放事务中核实模式及活动来源，保留旧部署资格与历史领取记录。",
   "good": "CNY 完成新手清单不自动生成分录，非资金完成状态可保留",
@@ -45,9 +34,7 @@
   "batch": 12,
   "scope": "人民币按量",
   "legacyId": "S03-C",
-  "tests": [
-    "packages/db/src/billing/onboarding-reward.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/onboarding-reward.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/onboarding-reward.postgres.test.ts"

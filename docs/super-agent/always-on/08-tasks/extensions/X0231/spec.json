@@ -7,16 +7,8 @@
   "stage": "G6",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    10,
-    20,
-    25,
-    10,
-    5
-  ],
-  "deps": [
-    "X0220"
-  ],
+  "costs": [10, 20, 25, 10, 5],
+  "deps": ["X0220"],
   "symbol": "MessagingOutbound",
   "path": "packages/db/prisma/schema.prisma",
   "line": 3558,

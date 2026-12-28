@@ -11,23 +11,21 @@ import {
   createInterimBargeIn,
   errorStatus,
   failedCallTurn,
-  isApprovalAskBlock,
   isCallBargeIn,
   isChatMovedError,
   isFarewell,
   isRunTerminalEvent,
   isRunWorking,
-  isSecretAskBlock,
   isThreadSnapshotEvent,
   newClientId,
   pendingCallSecretAsk,
   progressMessageId,
   reduceThreadSnapshot,
   runThreadSubscription,
-  speechFromBlocks,
   spokenMemory,
   withBotSpeech,
 } from "@rakazo/core";
+import { pendingGoalChatNotice } from "@rakazo/i18n/goal-detail";
 import { callFailureSpeech } from "@rakazo/i18n/voice";
 import { toast } from "@rakazo/ui-web";
 import { useSyncExternalStore } from "react";
@@ -50,6 +48,7 @@ import {
   replyFinished,
   runStillWorking,
   sameCallApproval,
+  spokenCallReply,
   thenSay,
 } from "./call-thread.js";
 import {
@@ -816,7 +815,14 @@ async function handleTranscript(text: string) {
     approvalRunId = turn.runId;
     awaitingReply = true;
     if (closing) ending.callerSaidGoodbye(false);
-    set({ heard: "", caption: state.approval ? "" : t`Approve or deny it on screen.` });
+    set({
+      heard: "",
+      caption: turn.answerInGoal
+        ? pendingGoalChatNotice()
+        : state.approval
+          ? ""
+          : t`Approve or deny it on screen.`,
+    });
     void listen();
     return;
   }
@@ -887,10 +893,7 @@ function reactToThread() {
   speakAsWritten(replyRunId, thread?.messages ?? []);
   const lastBot = latestCallReply(thread, replyRunId);
   if (lastBot && !spokenMessageIds.has(lastBot.id) && replyFinished(thread, lastBot)) {
-    const text = speechFromBlocks(lastBot.blocks);
-    const ask = lastBot.blocks.find((block) => block.kind === "ask" && block.status !== "answered");
-    const secretAsk = ask && isSecretAskBlock(ask);
-    const approvalAsk = ask && isApprovalAskBlock(ask);
+    const { text, approvalAsk, instruction } = spokenCallReply(lastBot);
     if (text) {
       // Never spoken again, interrupted or not.
       spokenMessageIds.add(lastBot.id);
@@ -909,13 +912,6 @@ function reactToThread() {
         ...(rest ? { exchanges: withBotSpeech(state.exchanges, rest, streamed) } : {}),
       });
       spokenMemory.remember(text);
-      const instruction = secretAsk
-        ? t`Hang up first, then enter the code on screen.`
-        : approvalAsk
-          ? t`Approve or deny it on screen.`
-          : ask
-            ? t`Say yes or no, or answer in a sentence.`
-            : "";
       const said = instruction ? (rest ? thenSay(rest, instruction) : instruction) : rest;
       const options = { botId, messageId: lastBot.id, callId, spaceId: callSpaceId, deviceVoice };
       // The rest follows the sentences still playing; with nothing left, the turn ends once

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import * as SecureStore from "expo-secure-store";
 import { act, createElement, useEffect } from "react";
 import type { Root } from "react-dom/client";
@@ -620,6 +621,25 @@ describe("read-aloud while a call is active", () => {
     );
     act(() => latestSpeakFrom(message("m2", "second reply")));
     expect(speakQueue).not.toHaveBeenCalled();
+  });
+
+  it("reads the decision in a goal notice without speaking its fallback title", () => {
+    const first = message("m1", "Hello");
+    const decision = message("m2", "");
+    const block = {
+      kind: "ask",
+      status: "answered",
+      answerInGoal: true,
+      text: "Fallback",
+      answer: "deny",
+    } as const;
+    decision.blocks = [block];
+    act(() => root.render(createElement(AutoSpeakHarness, { snap: snapshot([first]) })));
+    act(() => root.render(createElement(AutoSpeakHarness, { snap: snapshot([first, decision]) })));
+    expect(speakText).toHaveBeenCalledWith(goalChatNotice(block), expect.anything());
+    act(() => root.render(createElement(ManualReadHarness, { messages: [decision] })));
+    act(() => latestSpeakFrom(decision));
+    expect(vi.mocked(speakQueue).mock.calls[0]?.[0]?.[0]?.text).toBe(goalChatNotice(block));
   });
 
   it("reads from a message on request when no call is active", () => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { git, validateScope } from "./evidence.mjs";
+import { developmentHead } from "./ledger.mjs";
 
 // Only these historical changesets are eligible. Adjacent changes remain visible
 // to the reviewer but are never credited as work on this card.
@@ -106,10 +107,25 @@ const sources = new Map([
   ],
 ]);
 
-export function integratedSource(cwd, card, row) {
+function changedFiles(cwd, base, head) {
+  return git(cwd, "diff", "--name-only", "--no-renames", "-z", base, head, "--")
+    .split("\0")
+    .filter(Boolean);
+}
+
+export function integratedSource(cwd, card, row, proof) {
   const entry = sources.get(card.id);
   if (!entry || row.preparing || row.prepared || row.cardHash !== entry[1]) return;
   if (row.preparedHead && row.preparedHead !== entry[3]) return;
+  if (!row.proof?.source && proof?.sourceHead === undefined) {
+    // check-changes also runs before committing new work on the card.
+    if (!proof && git(cwd, "status", "--porcelain", "--", ...card.files)) return;
+    // A fresh full B31 delivery stands on its own. A supplement still needs the original files.
+    if (card.id === "B31") {
+      const changes = changedFiles(cwd, row.base, "HEAD");
+      if (card.files.every((file) => changes.includes(file))) return;
+    }
+  }
   const [head, , start] = entry;
   return verifySourceRange(cwd, card, row, head, start);
 }
@@ -117,26 +133,25 @@ export function integratedSource(cwd, card, row) {
 export function verifySourceRange(cwd, card, row, head, start) {
   const run = (...args) => git(cwd, ...args);
   const revision = run("rev-parse", "HEAD");
-  if (run("status", "--porcelain")) return;
   if (revision !== row.base && card.id !== "B31") return;
+  assert.equal(
+    run("status", "--porcelain", "--untracked-files=normal"),
+    "",
+    "复验来源须使用干净的工作树",
+  );
   const ancestor = (sha, tip) => {
     assert.match(sha ?? "", /^[0-9a-f]{40}$/);
     assert.equal(run("merge-base", sha, tip), sha, "复验提交缺少来源或前置");
   };
   ancestor(head, row.base);
-  ancestor(row.base, "refs/heads/always-on/integration");
   for (const id of card.deps) ancestor(row.inputs?.[id], row.base);
   const base = start ?? run("rev-parse", head + "^");
   ancestor(base, head);
-  const paths = run("diff", "--name-only", "--no-renames", "-z", base, head, "--")
-    .split("\0")
-    .filter(Boolean);
+  const paths = changedFiles(cwd, base, head);
   const files = paths.filter((f) => card.files.includes(f));
   if (revision !== row.base) {
     ancestor(row.base, revision);
-    const updates = run("diff", "--name-only", "--no-renames", "-z", row.base, revision, "--")
-      .split("\0")
-      .filter(Boolean);
+    const updates = changedFiles(cwd, row.base, revision);
     assert(
       updates.length && updates.every((f) => files.includes(f)),
       "补充提交必须限于登记的实现与测试",
@@ -149,15 +164,39 @@ export function verifySourceRange(cwd, card, row, head, start) {
     "",
     "来源文件已变，须重新核定",
   );
+  verifySourceTip(cwd, row, files);
   return { base, head, files, excluded: paths.filter((f) => !files.includes(f)) };
 }
 
-export function hasIntegratedPreparation(cwd, card, base, preparedHead) {
-  const entry = sources.get(card.id);
+export function verifySourceTip(cwd, row, files, tip) {
+  const { base } = row;
+  const target =
+    tip ?? git(cwd, "rev-parse", "--verify", "refs/heads/always-on/integration^{commit}");
+  assert.match(base ?? "", /^[0-9a-f]{40}$/);
+  assert(Array.isArray(files) && files.length, "缺少来源文件清单");
+  assert.equal(git(cwd, "merge-base", base, target), base, "复验提交缺少来源或前置");
+  // Only the exact, already reviewed B31 follow-up can account for its own integrated patch.
+  const reviewed = row.id === "B31" && developmentHead(row);
+  const expected =
+    reviewed &&
+    reviewed !== base &&
+    reviewed === row.proof.head &&
+    git(cwd, "merge-base", reviewed, target) === reviewed
+      ? reviewed
+      : base;
+  assert.equal(
+    git(cwd, "diff", "--name-only", "--no-renames", expected, target, "--", ...files),
+    "",
+    "集成分支的来源文件已变，须重新核定",
+  );
+}
+
+export function hasIntegratedPreparation(cwd, slice, base, preparedHead) {
+  const entry = sources.get(slice.id);
   if (!preparedHead || entry?.[3] !== preparedHead) return false;
   const [head] = entry;
   return (
     git(cwd, "merge-base", head, base) === head &&
-    !git(cwd, "diff", "--name-only", head, base, "--", ...card.files)
+    !git(cwd, "diff", "--name-only", head, base, "--", ...slice.files)
   );
 }

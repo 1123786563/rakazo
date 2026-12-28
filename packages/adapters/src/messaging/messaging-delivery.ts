@@ -42,6 +42,7 @@ import {
   OwnerChatMovedError,
 } from "../threads/linked-chat-thread.js";
 import { loadBotMessageContext } from "./bot-messages.js";
+import { hasCommittedGoalDelivery } from "./goal-mirror.js";
 import type { OutboundLane, OutboundRow } from "./messaging-outbound-queue.js";
 import { lockLane, MessagingOutboundQueue } from "./messaging-outbound-queue.js";
 import { attributedReply, splitOutboundBody } from "./messaging-platforms.js";
@@ -93,6 +94,13 @@ export class MessagingDelivery extends MessagingOutboundQueue {
         },
       });
       if (!run) return;
+      if (
+        !options.progress &&
+        run.trigger === "goal" &&
+        run.status === "completed" &&
+        (await hasCommittedGoalDelivery(this.deps, runId))
+      )
+        return;
       const terminal = TERMINAL_RUN.includes(run.status);
       const lanes: OutboundLane[] = [];
       if (run.trigger === "helper_result") {

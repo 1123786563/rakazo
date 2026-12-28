@@ -1,6 +1,6 @@
 import type { MessageBlock } from "@rakazo/contracts";
 import { BOT_MESSAGE_MAX_LENGTH, BOT_MESSAGE_TOO_LONG } from "@rakazo/core";
-import type { PrismaClient } from "@rakazo/db";
+import type { Prisma, PrismaClient } from "@rakazo/db";
 import {
   appendEventInTransaction,
   assertRunCanWriteHistory,
@@ -70,6 +70,7 @@ export async function postToGroup(
     /** Saved attachments shown with the post. */
     files?: Array<Extract<MessageBlock, { kind: "image" | "file" }>>;
   },
+  beforeWrite?: (tx: Prisma.TransactionClient, threadId: string) => Promise<void>,
 ): Promise<{ error: string } | { ok: true; group: string; messageId: string; note: string }> {
   const text = input.message.trim();
   if (!text) return { error: "message is required" };
@@ -111,6 +112,7 @@ export async function postToGroup(
       }
       // A superseded or ended attempt posts nothing.
       await assertRunCanWriteHistory(tx, run.id, { lease: runLeaseFor(deps, run.id) });
+      await beforeWrite?.(tx, threadId);
       const blocks: MessageBlock[] = [{ kind: "text", text }, ...(input.files ?? [])];
       const message = await createThreadMessageInTransaction(tx, {
         threadId,

@@ -12,11 +12,7 @@ export const activeRunStatuses = [...ACTIVE_RUN_STATUSES];
 const userVisibleBotRunTriggers = ["bot_message", ...BACKGROUND_RUN_TRIGGERS];
 const statusHiddenRunTriggers: string[] = [...BACKGROUND_RUN_TRIGGERS, BACKGROUND_HELPER_TRIGGER];
 
-/**
- * Active conversational/foreground runs for a bot's sidebar status. Background
- * ticket runs keep working silently, and a background helper leaves its bot free,
- * so neither makes the avatar spin.
- */
+/** Only foreground work makes the bot's sidebar avatar spin. */
 export const activeRunSelection = {
   where: {
     status: { in: activeRunStatuses },

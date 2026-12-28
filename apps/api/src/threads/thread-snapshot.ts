@@ -10,6 +10,7 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import {
   botRunStatuses,
+  goalChatMessages,
   isPrivateBot,
   memberComputerScopeKey,
   Prisma,
@@ -21,12 +22,13 @@ import { loadMessagePage } from "./thread-message-pages.js";
 import { findRetryableReplySource } from "./thread-retry.js";
 import type { ThreadTarget } from "./thread-target.js";
 
-// Generic plans can use runs_thread_terminal_idx only with literal trigger exclusions.
+// Generic plans can use runs_thread_terminal_foreground_idx only with literal trigger exclusions.
 // Extending the catalog requires a corresponding SQL literal and an index migration.
 const hiddenTriggers = ["bot_message", ...BACKGROUND_RUN_TRIGGERS] as const;
 const triggerLiterals = {
   bot_message: Prisma.sql`'bot_message'`,
   tickets: Prisma.sql`'tickets'`,
+  goal: Prisma.sql`'goal'`,
 } satisfies Record<(typeof hiddenTriggers)[number], Prisma.Sql>;
 const hiddenTriggerSql = Prisma.join(hiddenTriggers.map((trigger) => triggerLiterals[trigger]));
 
@@ -108,7 +110,7 @@ export async function threadSnapshot(
               where: {
                 botId: target.botId,
                 threadId: target.threadId,
-                // Background ticket work stays silent; waiting is handled above.
+                // Background work stays silent. Waiting requests are handled above.
                 trigger: { notIn: [...BACKGROUND_RUN_TRIGGERS] },
                 status: { in: ["failed", "completed", "cancelled"] },
               },
@@ -170,7 +172,10 @@ export async function threadSnapshot(
       botId: target.botId,
       threadId: target.threadId,
       cursor: core.last?.seq ?? -1,
-      messages: messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+      messages: await goalChatMessages(
+        deps.prisma,
+        messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+      ),
       olderCursor: core.messagePage.olderCursor,
       run: core.run,
       activeRuns: core.activeRuns.map(mapRun),
@@ -203,8 +208,7 @@ export async function threadSnapshot(
               },
             ],
             status: { in: [...ACTIVE_RUN_STATUSES] },
-            // Waiting peer and ticket asks stay answerable. Busy ticket runs stay off
-            // the transcript; only their waiting_input / waiting_takeover states surface.
+            // A background run can still have a question or takeover to answer.
             OR: [
               { trigger: { notIn: [...hiddenTriggers] } },
               { status: { in: ["waiting_input", "waiting_takeover"] } },
@@ -266,7 +270,10 @@ export async function threadSnapshot(
     })),
     threadId: target.threadId,
     cursor: core.last?.seq ?? -1,
-    messages: messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+    messages: await goalChatMessages(
+      deps.prisma,
+      messagesWithLiveEvents(core.messagePage.messages, core.liveEvents, core.activeRuns),
+    ),
     olderCursor: core.messagePage.olderCursor,
     run: groupRunHeadline(primaryActiveRuns, core.failedRun),
     latestTerminal: core.latestTerminal,

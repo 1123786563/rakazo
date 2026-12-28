@@ -7,16 +7,8 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    10,
-    20,
-    20,
-    10,
-    5
-  ],
-  "deps": [
-    "X0224"
-  ],
+  "costs": [10, 20, 20, 10, 5],
+  "deps": ["X0224"],
   "symbol": "ExecutorDeps",
   "path": "packages/adapters/src/runs/executor/executor-deps.ts",
   "line": 42,

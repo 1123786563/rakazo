@@ -98,14 +98,15 @@ export async function callRecordingContext(callId: string, store: Store, storage
   const thread = openThread("bot", call.botId);
   if (!thread.snapshot || thread.stale || !thread.connected)
     throw new ApiError("Wait for the conversation to reconnect.", 0, "UNREACHABLE");
-  const refusal = callPromptRefusal(callTurn(thread.snapshot, "").kind);
+  const refusal = callPromptRefusal(callTurn(thread.snapshot, ""));
   if (refusal) throw new Refusal(refusal);
   return { base: call.base, space: call.space, token: call.token, language: call.language };
 }
 
-function callPromptRefusal(kind: ReturnType<typeof callTurn>["kind"]): string {
-  if (kind === "enter_code") return "Enter the code in chat.";
-  if (kind === "approve_on_screen") return "Review the request in chat.";
+function callPromptRefusal(turn: ReturnType<typeof callTurn>): string {
+  if (turn.kind === "enter_code") return "Enter the code in chat.";
+  if (turn.kind === "approve_on_screen")
+    return turn.answerInGoal ? "Review this request in Goals." : "Review the request in chat.";
   return "";
 }
 
@@ -461,7 +462,7 @@ export const voiceCallSources: Pick<
     const ended = snapshot.messages.some((message) =>
       message.blocks.some((block) => block.kind === "voice_call" && block.callId === callId),
     );
-    const blocked = callPromptRefusal(callTurn(snapshot, "").kind) !== "";
+    const blocked = callPromptRefusal(callTurn(snapshot, "")) !== "";
     const waiting = call.waiting;
     if (waiting && (ended || blocked || (lastReply && lastReply.id !== waiting.replyId)))
       call.waiting = undefined;
@@ -511,7 +512,7 @@ export const voiceCallSources: Pick<
       if (!thread.snapshot || thread.stale || !thread.connected)
         throw new Refusal("Wait for the conversation to reconnect.");
       const turn = callTurn(thread.snapshot, speech.trim());
-      const refusal = callPromptRefusal(turn.kind);
+      const refusal = callPromptRefusal(turn);
       if (refusal) throw new Refusal(refusal);
       const waiting = {
         replyId: spokenReply(thread.snapshot, callId)?.id ?? "",

@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W03",
   "journey": "J04",
-  "costs": [
-    15,
-    35,
-    30,
-    15,
-    10
-  ],
-  "deps": [
-    "B04",
-    "B05"
-  ],
+  "costs": [15, 35, 30, 15, 10],
+  "deps": ["B04", "B05"],
   "symbol": "modelCreditOfferings",
   "path": "packages/adapters/src/model-credits/offerings.ts",
   "line": 53,
   "evidence": "gateway",
-  "writes": [
-    "packages/adapters/src/providers/model-gateway/bifrost/revision.ts"
-  ],
+  "writes": ["packages/adapters/src/providers/model-gateway/bifrost/revision.ts"],
   "test": "packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts",
   "deliver": "给公开报价生成稳定的版本比对值。按批准字段规范化十进制、排序和限定模型身份，使用仓库现有摘要工具。忽略无关日志元数据。",
   "good": "18.72 与 18.7200 的业务值相同。变更单价、路由组或上限能检测到变更",
@@ -45,9 +34,7 @@
   "batch": 7,
   "scope": "人民币按量",
   "legacyId": "S02-B",
-  "tests": [
-    "packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts"
-  ],
+  "tests": ["packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm exec vitest run packages/adapters/src/providers/model-gateway/bifrost/revision.test.ts"

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
-import type { AgentRunRequest } from "@rakazo/adapter-kit";
+import type { AgentRunModel, AgentRunRequest } from "@rakazo/adapter-kit";
 import { isModelImageBlock, modelRoleConnectionId } from "@rakazo/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
   containsMeetingTranscript,
   isAppConnectionFollowUp,
   redactSecrets,
+  requestDeadline,
+  withAbort,
 } from "@rakazo/core";
 import {
   codeModeRecorder,
@@ -15,10 +17,14 @@ import {
   saveRunTurnCheckpoint,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import type { GoalModelCallBudget } from "../../goals/model-budget.js";
+import { budgetedRunModel } from "../../goals/model-budget.js";
+import type { prepareGoalModelTrialInput } from "../../goals/model-trial-input.js";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
+import { reliableModelStream } from "../../runtime/pi/stream/pi-runtime-stream.js";
 import { turnMediaLoader } from "../../storage/thread-artifacts.js";
 import { backgroundHelpersAllowed, HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
 import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
@@ -57,6 +63,54 @@ import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-complet
 import { toolResultFingerprint } from "./tool-loop.js";
 import { keepToolStepResult } from "./tool-step-calls.js";
 import { turnRouter } from "./turn-routing.js";
+
+/** One offline interpretation. Neither tool calls nor truncated answers can produce a candidate. */
+export async function runGoalModelTurn(
+  turn: Pick<
+    NonNullable<Awaited<ReturnType<typeof prepareGoalModelTrialInput>>>,
+    "model" | "models" | "input" | "limits"
+  >,
+  signal: AbortSignal,
+) {
+  const { maxOutputTokens, timeoutMs } = turn.limits;
+  const deadline = requestDeadline(timeoutMs, "Goal model turn timed out.", signal);
+  try {
+    const stream = reliableModelStream(
+      turn.models,
+      turn.model,
+      { messages: [{ role: "user", content: turn.input, timestamp: Date.now() }], tools: [] },
+      {
+        signal: deadline.signal,
+        maxRetries: 0,
+        timeoutMs,
+        fetch: async () => {
+          throw new Error("Offline goal models cannot fetch");
+        },
+      },
+      maxOutputTokens,
+    );
+    const response = await withAbort(stream.result(), deadline.signal);
+    if (
+      response.stopReason !== "stop" ||
+      response.content.some((block) => block.type === "toolCall") ||
+      response.usage.output > maxOutputTokens
+    )
+      return;
+    const summary = response.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("")
+      .trim();
+    if (!summary || Buffer.byteLength(summary, "utf8") > 4096) return;
+    return {
+      summary,
+      usage: { inputTokens: response.usage.input, outputTokens: response.usage.output },
+    };
+  } catch {
+    return;
+  } finally {
+    deadline.dispose();
+  }
+}
 
 export async function runModelTurn(
   services: RunExecutorServices,
@@ -264,6 +318,11 @@ function modelTurnRequest(
   const turnData = currentTurnDataInPrompt
     ? currentTurnDataPrompt(redactedMemoryContext, redactedScratchpadContext, redactedTicketContext)
     : undefined;
+  const goalModelBudget = (
+    services as RunExecutorServices & { goalModelBudget?: GoalModelCallBudget }
+  ).goalModelBudget;
+  const withGoalBudget = (model: AgentRunModel) =>
+    goalModelBudget ? budgetedRunModel(model, goalModelBudget) : model;
   return {
     botId: bot.id,
     verbatimMcpServers,
@@ -386,8 +445,8 @@ function modelTurnRequest(
     unavailableToolReasons,
     // The live array: secrets learned later in the run redact too.
     secrets: runSecrets,
-    model: mainRunModel,
-    computerModel,
+    model: withGoalBudget(mainRunModel),
+    computerModel: computerModel && withGoalBudget(computerModel),
     fallbackModels: fallbackModels.map((choice) => ({
       provider: choice.provider,
       id: choice.modelId,
@@ -398,10 +457,10 @@ function modelTurnRequest(
       checkpointModelResolver || fallbackModelKeys.size
         ? async (provider, modelId, connectionId) => {
             if (checkpointModelResolver?.has(provider, modelId, connectionId))
-              return checkpointModelResolver(provider, modelId, connectionId);
+              return withGoalBudget(await checkpointModelResolver(provider, modelId, connectionId));
             const key = fallbackKey(provider, modelId, connectionId);
             if (!fallbackModelKeys.has(key)) throw new Error("Backup model is not selected");
-            return resolveConnectedModel(
+            const model = await resolveConnectedModel(
               { userId: run.userId, spaceId: run.spaceId },
               provider,
               modelId,
@@ -417,6 +476,7 @@ function modelTurnRequest(
               )?.thinkingLevel ?? null,
               connectionId,
             );
+            return withGoalBudget(model);
           }
         : undefined,
     onModelChange: async (provider, modelId, computerMode) => {
@@ -472,8 +532,12 @@ function modelTurnRequest(
     searchTools: scripted ? undefined : (request) => searchRunTools(ctx, request),
     resolveModel: scripted
       ? undefined
-      : (provider, modelId) =>
-          resolveConnectedModel(run, provider, modelId, (values) => runSecrets.push(...values)),
+      : async (provider, modelId) => {
+          const model = await resolveConnectedModel(run, provider, modelId, (values) =>
+            runSecrets.push(...values),
+          );
+          return withGoalBudget(model);
+        },
     onTranscript: (transcript) => {
       state.reply.transcript = transcript;
     },

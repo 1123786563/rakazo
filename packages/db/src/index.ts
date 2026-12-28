@@ -57,11 +57,57 @@ export * from "./database/row-id.js";
 export * from "./database/row-security.js";
 export * from "./database/scope.js";
 export * from "./database/transaction-retry.js";
+export { withUtcDatesIn } from "./database/utc.js";
 export * from "./encryption/content-crypto.js";
 export * from "./encryption/content-encryption.js";
 export * from "./encryption/content-keys.js";
 export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
+export type { BindScope, GoalSourceBinding, SourceMode, SourceSelection } from "./goals/bind.js";
+export { bindSourceIn, GoalSourceConflictError } from "./goals/bind.js";
+export type { GoalBudgetCall, GoalBudgetRequest } from "./goals/budget-service.js";
+export { createGoalBudgetService } from "./goals/budget-service.js";
+export type { BudgetView, BudgetViewScope, BudgetViewWindow } from "./goals/budget-view.js";
+export { readBudgetView } from "./goals/budget-view.js";
+export type { CheckpointBatch, StepReceipt } from "./goals/checkpoint.js";
+export { CheckpointLeaseLostError, checkpointIn, lockGoalAttemptIn } from "./goals/checkpoint.js";
+export type { CursorAdvance, CursorGap, ReadyEvent } from "./goals/cursor.js";
+export { advanceCursorIn } from "./goals/cursor.js";
+export type { AppliedGoalChange } from "./goals/index.js";
+export { createGoalDb } from "./goals/index.js";
+export type { NoWork, NoWorkReason, OpenBatch, OpenBatchResult } from "./goals/open-batch.js";
+export { GoalHandoffConflictError, lockGoalForWork, openBatchIn } from "./goals/open-batch.js";
+export type {
+  ActionRef,
+  DeliveryAudience,
+  DeliveryRow,
+  DeliveryState,
+  ResultRef,
+} from "./goals/outbox.js";
+export { deliveryWorkId, matchesDeliveryResult, stageDeliveryIn } from "./goals/outbox.js";
+export type {
+  Conflict,
+  EventBinding,
+  Held,
+  Receipt,
+  ReceiveResult,
+  SourceEnvelope,
+} from "./goals/receive.js";
+export { receiveIn } from "./goals/receive.js";
+export type { GoalRetainedRefs, GoalRetentionPolicy } from "./goals/retention.js";
+export { purgeGoalIn } from "./goals/retention.js";
+export * from "./goals/scope.js";
+export { currentGoalMembership, goalChangesTopic, publishGoalChangeIn } from "./goals/signal.js";
+export type {
+  GoalTrace,
+  GoalTraceDelivery,
+  GoalTraceFact,
+  GoalTraceReason,
+  GoalTraceScope,
+  GoalTraceStart,
+  GoalTraceStep,
+} from "./goals/trace.js";
+export { traceGoal } from "./goals/trace.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";
@@ -115,6 +161,13 @@ export {
   observeThreadChanges,
 } from "./threads/event-stream.js";
 export * from "./threads/events.js";
+export {
+  goalChatEvent,
+  goalChatMessages,
+  goalPreviewRows,
+  replyParentBlocks,
+  withoutGoalCards,
+} from "./threads/goal-chat.js";
 export * from "./threads/message-blocks.js";
 export * from "./threads/messages.js";
 export * from "./threads/thread-ask.js";

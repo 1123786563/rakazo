@@ -330,14 +330,17 @@ export function narrateTool(toolName: string): string | null {
   return /^[\w .:/-]+$/.test(short) ? `running ${short}` : null;
 }
 
+export type GoalNotice = (ask: Extract<MessageBlock, { kind: "ask" }>) => string;
+
 /** What a voice reads from a message, leaving out tool activity. */
-export function speechFromBlocks(blocks: MessageBlock[]): string {
+export function speechFromBlocks(blocks: MessageBlock[], goalNotice?: GoalNotice): string {
   return blocks
     .map((block) => {
       if (isToolActivityBlock(block)) return "";
       if (block.kind === "text" || block.kind === "progress" || block.kind === "meta")
         return block.text;
-      if (block.kind === "ask") return block.text;
+      if (block.kind === "ask")
+        return block.answerInGoal && goalNotice ? goalNotice(block) : block.text;
       if (block.kind === "feedback_receipt") return feedbackReceiptText(block);
       if (block.kind === "products") return productTextLines(block, { links: false }).join("\n");
       if (block.kind === "cloud_agent")

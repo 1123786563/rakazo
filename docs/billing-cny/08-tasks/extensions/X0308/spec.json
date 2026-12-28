@@ -7,27 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J07",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "C09",
-    "C15",
-    "C16",
-    "C18"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["C09", "C15", "C16", "C18"],
   "symbol": "withCheckoutLease",
   "path": "apps/api/src/billing/checkout-lease.ts",
   "line": 30,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/billing/checkout-lease.ts",
-    "apps/api/src/billing/order-attempt.ts"
-  ],
+  "writes": ["apps/api/src/billing/checkout-lease.ts", "apps/api/src/billing/order-attempt.ts"],
   "test": "apps/api/src/billing/billing-checkout.postgres.test.ts",
   "deliver": "把换渠道与超时重试归入同一购买意图。在已锁订单判断显式切换、原渠道重试与已付款。核对旧尝试状态，复用原意图占位。",
   "good": "同渠道重试同商户号，换渠道使用新尝试，日占位仍为 500 元",
@@ -50,9 +36,7 @@
   "batch": 25,
   "scope": "人民币按量",
   "legacyId": "S06-C",
-  "tests": [
-    "apps/api/src/billing/billing-checkout.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/billing-checkout.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/billing-checkout.postgres.test.ts"

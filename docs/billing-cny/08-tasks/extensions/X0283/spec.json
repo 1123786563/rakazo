@@ -7,24 +7,13 @@
   "stage": "M1",
   "mechanism": "W05",
   "journey": "J11",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "D02",
-    "E02"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["D02", "E02"],
   "symbol": "BillingService",
   "path": "apps/api/src/billing/billing-service.ts",
   "line": 12,
   "evidence": "payments",
-  "writes": [
-    "apps/api/src/billing/billing-service.ts"
-  ],
+  "writes": ["apps/api/src/billing/billing-service.ts"],
   "test": "",
   "deliver": "为国内业务保留独立能力入口。保留原 BillingService 的商店和历史读取签名，补中立的受管计费接口。按能力提供可选服务。",
   "good": "关新购的部署保留报价、存量支付查证及退款",

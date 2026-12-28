@@ -7,16 +7,8 @@
   "stage": "M1",
   "mechanism": "W02",
   "journey": "J03",
-  "costs": [
-    15,
-    35,
-    35,
-    20,
-    10
-  ],
-  "deps": [
-    "A03"
-  ],
+  "costs": [15, 35, 35, 20, 10],
+  "deps": ["A03"],
   "symbol": "User",
   "path": "packages/db/prisma/schema.prisma",
   "line": 38,
@@ -44,9 +36,7 @@
   "batch": 4,
   "scope": "人民币按量",
   "legacyId": "S01-A",
-  "tests": [
-    "packages/db/src/billing/cny-migration.postgres.test.ts"
-  ],
+  "tests": ["packages/db/src/billing/cny-migration.postgres.test.ts"],
   "reviewer": "C",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/db/src/billing/cny-migration.postgres.test.ts"

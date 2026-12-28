@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { COMPUTER_CONTROL_LEASE_MS as ttl } from "../../../../packages/core/src/computers/screen-reconnect.ts";
-import {
-  hasActiveComputerControl,
-  holdsUserControl,
-} from "../../../../packages/db/src/computers/computers.ts";
+import { fromWorkspace } from "../workspace.mjs";
 import sample from "./evidence/control.json" with { type: "json" };
+
+const { COMPUTER_CONTROL_LEASE_MS: ttl } = await fromWorkspace("@rakazo/core/screen-reconnect");
+const { hasActiveComputerControl, holdsUserControl } = await fromWorkspace("@rakazo/db");
 
 const bytes = readFileSync(
   new URL("../assistant/fixtures/update-comparison/all.md.txt", import.meta.url),

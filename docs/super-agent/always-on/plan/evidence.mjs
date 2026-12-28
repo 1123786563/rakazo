@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { newlyUnreferenced } from "../../../../scripts/checks/no-unreferenced-exports.mjs";
@@ -12,9 +13,12 @@ import {
   violations,
 } from "../../../../scripts/checks/ratchets.mjs";
 import { validateDatabase } from "./agents/pg.mjs";
-import { hash, root } from "./plan.mjs";
+import { dir, hash, root } from "./plan.mjs";
+
+import { countReportedTests, integrationEntry } from "./run-report.mjs";
 
 const [sizeRule] = await loadRules(undefined, "max-file-lines");
+const integrationHarness = join(dir, "../../../..", integrationEntry);
 
 function snapshot(card, read) {
   return hash(JSON.stringify(card.files.map((file) => [file, hash(read(file))])));
@@ -43,7 +47,8 @@ export function countPassed(raw) {
   return Number(counts[0][1]);
 }
 
-export function verify(card, cwd = root, pgOwner) {
+export function verify(card, cwd = root, pgOwner, head = git(cwd, "rev-parse", "HEAD")) {
+  assert.equal(git(cwd, "rev-parse", "HEAD"), head, "测试提交已变化");
   const files = workspaceFiles(card, cwd);
   const args = card.pg
     ? ["test:integration", "--spec=" + card.test]
@@ -52,33 +57,19 @@ export function verify(card, cwd = root, pgOwner) {
   const postgresUrl = card.pg
     ? validateDatabase(process.env.RAKAZO_BOARD_POSTGRES_URL, pgOwner)
     : undefined;
-  const result = spawnSync("pnpm", args, {
-    cwd,
-    env: {
-      ...process.env,
-      CI: "1",
-      NO_COLOR: "1",
-      CI_POSTGRES_URL: postgresUrl ?? "",
-      VERIFY_PROVIDERS: "",
-    },
-    maxBuffer: 16 * 1024 * 1024,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    process.stderr.write((result.stdout + result.stderr).slice(-3000));
-    throw Error("自测未通过，保留原领取状态");
-  }
-  const passed = countPassed(result.stdout);
+  const { result, raw, launch } = runSuite(card, cwd, args, postgresUrl);
+  const passed = countReportedTests(JSON.parse(raw), cwd, card.test);
+  assert.equal(passed, countPassed(result.stdout), "测试报告与日志数量不符");
   const regression = card.regression
-    ? verify({ ...card.regressionSuite, files: [card.regression] }, cwd, pgOwner)
+    ? verify({ ...card.regressionSuite, files: [card.regression] }, cwd, pgOwner, head)
     : null;
   const companions = card.companionSuites?.map((entry) =>
-    verify({ ...entry, files: [entry.test] }, cwd, pgOwner),
+    verify({ ...entry, files: [entry.test] }, cwd, pgOwner, head),
   );
   assert.equal(files, workspaceFiles(card, cwd), "测试期间卡内文件发生变化");
+  assert.equal(git(cwd, "rev-parse", "HEAD"), head, "测试提交已变化");
   return {
+    execution: { head, suite: card.test, report: hash(raw), ...(launch ? { launch } : {}) },
     command: card.command,
     exit: 0,
     passed,
@@ -88,6 +79,61 @@ export function verify(card, cwd = root, pgOwner) {
     ...(regression ? { regression } : {}),
     ...(companions ? { companions } : {}),
   };
+}
+
+function runSuite(card, cwd, args, postgresUrl) {
+  const directory = mkdtempSync(join(tmpdir(), "rakazo-board-report-"));
+  try {
+    const report = join(directory, "vitest.json");
+    const reporters = ["--reporter=default", "--reporter=json", `--outputFile.json=${report}`];
+    // Older checkouts lack JSON reporting. Use the board's harness with the checkout's cwd.
+    const command = card.pg
+      ? ["exec", "tsx", integrationHarness, "--integration", ...args.slice(1)]
+      : [...args, ...reporters];
+    const launch = card.pg
+      ? {
+          boardHead: git(dir, "rev-parse", "HEAD"),
+          harnessHash: hash(readFileSync(integrationHarness)),
+          argv: [
+            "pnpm",
+            ...command.map((arg) =>
+              arg === integrationHarness ? "$BOARD_ROOT/" + integrationEntry : arg,
+            ),
+          ],
+        }
+      : undefined;
+    const result = spawnSync("pnpm", command, {
+      cwd,
+      env: {
+        ...process.env,
+        CI: "1",
+        NO_COLOR: "1",
+        CI_POSTGRES_URL: postgresUrl ?? "",
+        VERIFY_PROVIDERS: "",
+        RAKAZO_BOARD_VITEST_REPORT: card.pg ? report : "",
+      },
+      maxBuffer: 16 * 1024 * 1024,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      process.stderr.write((result.stdout + result.stderr).slice(-3000));
+      throw Error("自测未通过，保留原领取状态");
+    }
+    assert(existsSync(report), "缺少 Vitest JSON 报告");
+    if (launch) {
+      assert.equal(git(dir, "rev-parse", "HEAD"), launch.boardHead, "测试期间看板提交已变化");
+      assert.equal(
+        hash(readFileSync(integrationHarness)),
+        launch.harnessHash,
+        "测试期间入口已变化",
+      );
+    }
+    return { result, raw: readFileSync(report, "utf8"), launch };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 export function git(cwd, ...args) {

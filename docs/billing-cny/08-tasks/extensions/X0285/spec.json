@@ -7,17 +7,8 @@
   "stage": "M1",
   "mechanism": "W03",
   "journey": "J04",
-  "costs": [
-    15,
-    30,
-    25,
-    15,
-    10
-  ],
-  "deps": [
-    "B01",
-    "E02"
-  ],
+  "costs": [15, 30, 25, 15, 10],
+  "deps": ["B01", "E02"],
   "symbol": "ModelRoleSchema",
   "path": "packages/contracts/src/models/model-roles.ts",
   "line": 9,

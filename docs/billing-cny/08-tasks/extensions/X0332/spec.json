@@ -7,20 +7,8 @@
   "stage": "M1",
   "mechanism": "W04",
   "journey": "J06",
-  "costs": [
-    15,
-    25,
-    40,
-    25,
-    10
-  ],
-  "deps": [
-    "X0317",
-    "X0327",
-    "B35",
-    "B37",
-    "B38"
-  ],
+  "costs": [15, 25, 40, 25, 10],
+  "deps": ["X0317", "X0327", "B35", "B37", "B38"],
   "symbol": "recordModelCreditReceipt",
   "path": "packages/db/src/billing/model-credits.ts",
   "line": 372,
@@ -47,9 +35,7 @@
   "batch": 49,
   "scope": "人民币按量",
   "legacyId": "S11-B",
-  "tests": [
-    "packages/adapters/src/models/credits/cny-restart.postgres.test.ts"
-  ],
+  "tests": ["packages/adapters/src/models/credits/cny-restart.postgres.test.ts"],
   "reviewer": "D",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=packages/adapters/src/models/credits/cny-restart.postgres.test.ts"

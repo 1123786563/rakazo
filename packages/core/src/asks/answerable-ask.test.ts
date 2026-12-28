@@ -7,6 +7,18 @@ import {
 } from "./answerable-ask.js";
 
 describe("answerableAskMessageIds", () => {
+  it("leaves a goal decision to its goal while keeping an ordinary card answerable", () => {
+    const question = { kind: "ask", status: "pending" };
+    const snapshot = {
+      activeRuns: [{ id: "run", status: "waiting_input", userId: "me" }],
+      messages: [
+        { id: "goal", runId: "run", blocks: [{ ...question, answerInGoal: true }] },
+        { id: "ordinary", runId: "run", blocks: [question] },
+      ],
+    };
+    expect(answerableAskMessageIds(snapshot, "me")).toEqual(new Set(["ordinary"]));
+  });
+
   it("offers a computer request only to its waiting run's member", () => {
     const snapshot = {
       activeRuns: [

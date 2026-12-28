@@ -7,18 +7,8 @@
   "stage": "M1",
   "mechanism": "W08",
   "journey": "J10",
-  "costs": [
-    15,
-    40,
-    35,
-    15,
-    10
-  ],
-  "deps": [
-    "C25",
-    "C26",
-    "C27"
-  ],
+  "costs": [15, 40, 35, 15, 10],
+  "deps": ["C25", "C26", "C27"],
   "symbol": "BillingInvoiceRefund",
   "path": "packages/adapter-kit/src/billing.ts",
   "line": 48,
@@ -49,9 +39,7 @@
   "batch": 35,
   "scope": "人民币按量",
   "legacyId": "S08-C",
-  "tests": [
-    "apps/api/src/billing/refund-approval.postgres.test.ts"
-  ],
+  "tests": ["apps/api/src/billing/refund-approval.postgres.test.ts"],
   "reviewer": "E",
   "priority": "P0",
   "verify": "pnpm test:integration --spec=apps/api/src/billing/refund-approval.postgres.test.ts"

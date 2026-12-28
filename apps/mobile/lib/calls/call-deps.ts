@@ -12,6 +12,7 @@ import {
   speechFromBlocks,
   voiceTiming,
 } from "@rakazo/core";
+import { goalChatNotice } from "@rakazo/i18n/goal-detail";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { Alert, Platform } from "react-native";
 import type { ApiRequestContext } from "../api/api";
@@ -388,7 +389,11 @@ function watchReplies(
             if (snapshot !== previous) onThread(snapshot, reply);
             if (!reply) return;
             lastSeen = reply.id;
-            onNewReply(reply.id, speechFromBlocks(reply.blocks).trim(), reply.runId);
+            onNewReply(
+              reply.id,
+              speechFromBlocks(reply.blocks, goalChatNotice).trim(),
+              reply.runId,
+            );
           },
           controller.signal,
           requestContext,

@@ -223,7 +223,18 @@ const forbidden = [
   "apps/api/src/router.ts",
   "apps/desktop/src/main/index.ts",
 ];
-export function renderCard(plan, c) {
+// The published line is part of a card's identity. When it has become empty, move
+// only the rendered link to the named symbol and keep the approved specification intact.
+function sourceLine(card) {
+  const path = join(dir, "../../../..", card.path);
+  if (!existsSync(path)) return card.line;
+  const lines = readFileSync(path, "utf8").split("\n");
+  if (lines[card.line - 1]?.trim()) return card.line;
+  const found = lines.findIndex((line) => line.includes(card.symbol));
+  return found === -1 ? card.line : found + 1;
+}
+
+export function renderCard(plan, c, { published = false } = {}) {
   const local = bookPath(c),
     prefix = relative(dirname(local), ".") + "/",
     research = prefix + "../",
@@ -253,7 +264,7 @@ export function renderCard(plan, c) {
   const producer = sourceCreator(plan, c);
   const source = producer
     ? link(producer) + " 新建的 " + code(c.path + " · " + c.symbol)
-    : rootLink(repo, c.path + "#L" + c.line, code(c.path + " · " + c.symbol));
+    : rootLink(repo, c.path + "#L" + sourceLine(c), code(c.path + " · " + c.symbol));
   const slice = preparation(plan, c);
   const mechanism = rootLink(
     research,
@@ -284,7 +295,7 @@ export function renderCard(plan, c) {
     project("state-machines.md", "状态机");
   const limit = c.neverRemoteAddition
     ? c.limit.replace("及独立套件。", "、独立套件及第 4 节的密封列登记。")
-    : c.companionSuites
+    : c.id === "X0194"
       ? c.limit.replace(
           "只改三处读实现与独立套件。",
           "只改三处读实现、独立套件和第 4 节指定的三处旧测试。",
@@ -411,7 +422,11 @@ export function renderCard(plan, c) {
       }
       if (test === "packages/db/src/database/row-security.postgres.test.ts")
         return `| ${file} | 扩展 | 只新增本卡私表的精确模型、唯系统策略及真实回读矩阵。原有断言保持。 |`;
-      return `| ${file} | 扩展 | 仅在精确对象与键集合断言补入 \`displayTitle: null\` 和 \`displayTitle\` 键，保留原有断言。 |`;
+      if (c.id === "X0194")
+        return `| ${file} | 扩展 | 仅在精确对象与键集合断言补入 \`displayTitle: null\` 和 \`displayTitle\` 键，保留原有断言。 |`;
+      if (c.id === "B31")
+        return `| ${file} | 扩展 | 保留原有断言，验证原生确认、范围变更后旧确认失效、取消和切换账号时零提交。 |`;
+      return `| ${file} | 扩展 | 保留原有断言，覆盖本卡涉及的行为。 |`;
     }) ?? []),
     "",
     "只改表内文件。禁止修改 " +
@@ -534,6 +549,7 @@ export function renderCard(plan, c) {
       : [
           c.command,
           ...(c.regression ? [c.regressionSuite.command] : []),
+          ...(c.companionSuites?.map(({ command }) => command) ?? []),
           command + " verify " + c.id,
         ]),
     "```",
@@ -544,9 +560,14 @@ export function renderCard(plan, c) {
     "- [ ] " + c.bad,
     "- [ ] " + c.expected,
     ...(c.companionSuites
-      ? c.id === "A34"
-        ? ["- [ ] 主套件及第 4 节列出的两套客户端测试通过，无跳过。"]
-        : ["- [ ] 主套件与三套配套旧测试全部通过，无跳过。旧测试仅补齐新增字段的精确断言。"]
+      ? [
+          // Keep the frozen X0208 book reproducible. Live briefs use the actual suite count.
+          c.id === "X0194" || (published && c.id === "X0208")
+            ? "- [ ] 主套件与三套配套旧测试全部通过，无跳过。旧测试仅补齐新增字段的精确断言。"
+            : c.id === "A34"
+              ? "- [ ] 主套件及第 4 节列出的两套客户端测试通过，无跳过。"
+              : `- [ ] 主套件与 ${c.companionSuites.length} 套配套回归全部通过，无跳过。`,
+        ]
       : []),
     ...(c.regression
       ? [
@@ -651,7 +672,7 @@ export function comparable(text) {
 }
 export function writeBook(plan, c, check = false) {
   const file = join(bookRoot, bookPath(c)),
-    text = renderCard(plan, c);
+    text = renderCard(plan, c, { published: true });
   if (check)
     assert(
       existsSync(file) && comparable(readFileSync(file, "utf8")) === comparable(text),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import {
   routineJobKey,
@@ -13,18 +14,25 @@ import {
   isOneShotRoutineCrons,
   nextRoutineRunDateAcross,
 } from "@rakazo/core";
-import type { Prisma } from "@rakazo/db";
+import type { ReceiveResult } from "@rakazo/db";
 import {
   accountDeactivated,
   assertBotChatOpen,
   canViewBot,
   expireStuckRun,
+  IsolationError,
   isPrivateBot,
   isUniqueViolation,
+  Prisma,
+  receiveIn,
+  runAsSystem,
+  runAsSystemInTransaction,
   SpaceDeletionInProgressError,
   spaceTakesWork,
   THREAD_LOCK_TRANSACTION_OPTIONS,
+  TransactionConflictError,
 } from "@rakazo/db";
+import { prepareQuoteSnapshotKeys, storeQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
 import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { protectedComputerLifecycleRefusal } from "../../providers/computer/desktop/desktop-command-guard.js";
@@ -41,6 +49,14 @@ import {
   parseRoutineWatch,
   tickRoutineWatch,
 } from "../../routines/routine-watch.js";
+import type {
+  QuoteWatchAuthorization,
+  RoutineQuoteEvidence,
+} from "../../routines/routine-watch-reading.js";
+import {
+  quoteAuthorizationMatches,
+  readQuoteWatchAuthorization,
+} from "../../routines/routine-watch-reading.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { enqueueCurrentRoutineWake } from "../wakeups/routine-wakeup.js";
@@ -157,7 +173,205 @@ async function isMemberChat(deps: ExecutorDeps, threadId: string): Promise<boole
   return Boolean(thread?.memberUserId);
 }
 
-export async function wakeRoutine(deps: ExecutorDeps, routineId: string, scheduledFor: string) {
+type RoutineGoalBinding = { goalId: string; sourceId: string };
+type RoutineQuotePermit = {
+  spaceId: string;
+  memberId: string;
+  threadId: string;
+  botId: string;
+  permitVersion: bigint;
+  bindingRef: string;
+  epoch: bigint;
+};
+
+async function routineQuotePermitIn(
+  tx: Prisma.TransactionClient,
+  routineId: string,
+  lock: boolean,
+) {
+  return runAsSystemInTransaction(tx, "verify a routine quote permit", async () => {
+    const [scope] = await tx.$queryRaw<Array<RoutineQuotePermit & RoutineGoalBinding>>`
+      SELECT g.id AS "goalId", s."sourceId", g."spaceId", g."membershipId" AS "memberId",
+        g."threadId", g."botId", g."draftQuotePermitVersion" AS "permitVersion",
+        s."bindingRef", s.epoch
+      FROM goal_sources s JOIN goals g ON g.id = s."goalId"
+      WHERE s."routineId" = ${routineId} AND s.enabled AND g."draftQuotePermitVersion" IS NOT NULL
+    `;
+    if (!scope) return null;
+    const { spaceId, memberId, threadId, botId, permitVersion, bindingRef } = scope;
+    if (lock)
+      await tx.$queryRaw`
+        SELECT 1 FROM lock_goal_draft_permit(${spaceId}, ${memberId}, ${threadId}, ${botId})
+      `;
+    const [permit] = await tx.$queryRaw<Array<{ currency: string }>>`
+      SELECT p.currency FROM goal_draft_permits p JOIN connections c ON c.id = ${bindingRef}
+      WHERE p.space_id = ${spaceId} AND p.member_id = ${memberId}
+        AND p.thread_id = ${threadId} AND p.bot_id = ${botId}
+        AND p.version = ${permitVersion} AND p.revoked_at IS NULL
+        AND p.expires_at > clock_timestamp() AND p.offline_payer_ref = p.space_id
+        AND c."spaceId" = p.space_id AND c.status = 'connected' AND c.id = ANY(p.sources)
+      ${lock ? Prisma.sql`FOR SHARE OF c` : Prisma.empty}
+    `;
+    return { scope, permit };
+  });
+}
+
+async function readRoutineGoalBindingIn(
+  tx: Prisma.TransactionClient,
+  routineId: string,
+): Promise<RoutineGoalBinding | null> {
+  return runAsSystemInTransaction(tx, "read a routine's goal binding", async () => {
+    const [source] = await tx.$queryRaw<Array<RoutineGoalBinding & { enabled: boolean }>>`
+      SELECT "goalId", "sourceId", "enabled" FROM "goal_sources" WHERE "routineId" = ${routineId}
+    `;
+    return typeof source?.goalId === "string" && source.enabled === true ? source : null;
+  });
+}
+
+async function receiveRoutineOccurrenceIn(
+  tx: Prisma.TransactionClient,
+  routine: { id: string; spaceId: string; userId: string; memberUserId: string | null },
+  scheduledAt: Date,
+  source: RoutineGoalBinding,
+  prepared?: {
+    evidence: RoutineQuoteEvidence;
+    currentAuthorization: () => QuoteWatchAuthorization | undefined;
+    keys: Awaited<ReturnType<typeof prepareQuoteSnapshotKeys>>;
+  },
+): Promise<ReceiveResult> {
+  return runAsSystemInTransaction(tx, "receive a scheduled goal event", async () => {
+    // A transferred routine can still point at its former owner's private goal.
+    const [goal] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "goals"
+      WHERE "id" = ${source.goalId} AND "spaceId" = ${routine.spaceId}
+        AND "ownerId" = ${routine.userId}
+        AND (${routine.memberUserId}::text IS NULL OR "ownerId" = ${routine.memberUserId})
+        AND EXISTS (
+          SELECT 1 FROM "space_members" m
+          WHERE m."id" = "goals"."membershipId" AND m."spaceId" = "goals"."spaceId"
+            AND m."userId" = "goals"."ownerId"
+        )
+        AND EXISTS (
+          SELECT 1 FROM "threads" t
+          WHERE t."id" = "goals"."threadId" AND t."spaceId" = "goals"."spaceId"
+            AND t."memberUserId" = "goals"."ownerId" AND t."memberBotId" = "goals"."botId"
+        )
+      FOR UPDATE
+    `;
+    if (!goal) throw new IsolationError();
+    const [locked] = await tx.$queryRaw<
+      Array<
+        RoutineGoalBinding & {
+          epoch: bigint;
+          bindingRef: string | null;
+          enabled: boolean;
+          mode: string;
+          routineId: string | null;
+        }
+      >
+    >`
+      SELECT "goalId", "sourceId", "epoch", "bindingRef", "enabled", "mode", "routineId" FROM "goal_sources"
+      WHERE "goalId" = ${source.goalId} AND "sourceId" = ${source.sourceId} FOR UPDATE
+    `;
+    // The source row is read again under its lock by the binding read before the goal lock: one
+    // that moved, turned off or changed hands makes this claim retry.
+    if (locked?.enabled !== true || locked.routineId !== routine.id) {
+      // Retry without the goal lock before the ordinary path can take a thread lock.
+      throw new TransactionConflictError("The routine's goal binding changed during the claim");
+    }
+    if (locked.mode !== "append") {
+      throw new Error("A goal source that holds a routine must be an append source");
+    }
+
+    const { goalId, sourceId } = locked;
+    const epoch = locked.epoch.toString();
+    const eventKey = routineTimerNonce(routine.id, scheduledAt.toISOString());
+    const evidence = prepared?.evidence;
+    if (
+      evidence &&
+      (evidence.goalId !== goalId ||
+        evidence.sourceId !== sourceId ||
+        evidence.epoch !== locked.epoch ||
+        evidence.bindingRef !== locked.bindingRef ||
+        evidence.routineId !== routine.id ||
+        evidence.scheduledFor !== scheduledAt.toISOString() ||
+        evidence.spaceId !== routine.spaceId ||
+        evidence.userId !== routine.userId)
+    )
+      throw new TransactionConflictError("The observed quote binding changed");
+    // A host revocation must reject this response even if the database binding did not change.
+    if (prepared && !quoteAuthorizationMatches(prepared.evidence, prepared.currentAuthorization()))
+      throw new IsolationError();
+    const digest = createHash("sha256").update(eventKey, "utf8");
+    if (evidence) {
+      const { quoteMicros, currency, quoteVersion } = evidence.quote;
+      digest.update(JSON.stringify([quoteMicros, currency, quoteVersion]));
+    }
+    const payloadHash = digest.digest("hex");
+    const receipt = await receiveIn(
+      tx,
+      { goalId, sourceId, epoch },
+      {
+        goalId,
+        sourceId,
+        sourceEpoch: epoch,
+        eventKey,
+        kind: "scheduled",
+        receivedAt: new Date().toISOString(),
+        payloadRef: null,
+        payloadHash,
+        stream: { mode: "append" },
+      },
+    );
+    if (prepared && receipt.code === "accepted") {
+      const { bindingRef, epoch, quote } = prepared.evidence;
+      await storeQuoteSnapshotIn(
+        prepared.keys,
+        tx,
+        {
+          goalId,
+          sourceId,
+          bindingRef,
+          epoch,
+          seq: receipt.seq,
+          eventKey,
+          spaceId: routine.spaceId,
+          userId: routine.userId,
+          payloadHash,
+        },
+        quote,
+      );
+    }
+    return receipt;
+  });
+}
+
+async function scheduleNextRoutineWake(
+  jobs: JobPublisher,
+  routineId: string,
+  nextRunAt: Date | null,
+) {
+  if (nextRunAt) {
+    await jobs.enqueue(routineWakeupJob(routineId, nextRunAt));
+  } else {
+    try {
+      await jobs.cancel(routineJobKey(routineId));
+    } catch {
+      // Best effort: the committed routine has no next occurrence.
+    }
+  }
+}
+
+export interface RoutineGoalWake {
+  readonly nextRunAt: Date | null;
+  readonly receipt: ReceiveResult;
+}
+
+export async function wakeRoutine(
+  deps: ExecutorDeps,
+  routineId: string,
+  scheduledFor: string,
+): Promise<RoutineGoalWake | undefined> {
   const scheduledAt = new Date(scheduledFor);
   if (!Number.isFinite(scheduledAt.getTime())) return;
   const routine = await deps.prisma.routine.findUnique({
@@ -178,7 +392,7 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     await endRoutinePastItsEnd(deps, routine, scheduledAt);
     return;
   }
-  const skipOccurrence = async () => {
+  const skipOccurrence = async (): Promise<undefined> => {
     const nextRunAt =
       routine.watch == null
         ? nextScheduledRunAt(routine, scheduledAt)
@@ -214,13 +428,53 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   const homeThreadId = await routineHomeThreadId(deps.prisma, routine, bot);
   if (!homeThreadId) return skipOccurrence();
   const thread = { id: homeThreadId };
-  const mcpEvent = parseRoutineWatch(routine.watch)?.mcpEvent;
+  const watch = parseRoutineWatch(routine.watch);
+  const quotePermit = routine.quoteTrialOnly
+    ? await deps.prisma.$transaction((tx) => routineQuotePermitIn(tx, routine.id, false))
+    : null;
+  if (routine.quoteTrialOnly && !quotePermit) throw new IsolationError();
+  if (quotePermit) {
+    const { permit, scope } = quotePermit;
+    const grant = readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch);
+    if (
+      !permit ||
+      !grant ||
+      routine.notify ||
+      routine.sendToMessagingApp ||
+      scope.spaceId !== routine.spaceId ||
+      scope.botId !== routine.botId ||
+      scope.threadId !== thread.id ||
+      grant.goalId !== scope.goalId ||
+      grant.sourceId !== scope.sourceId ||
+      grant.bindingRef !== scope.bindingRef ||
+      grant.epoch !== scope.epoch ||
+      grant.currency !== permit.currency
+    )
+      throw new IsolationError();
+  }
+  const mcpEvent = watch?.mcpEvent;
   // A change trigger checks first, without a model; only news becomes a run.
   const watchTick =
     routine.watch == null
       ? null
       : await tickRoutineWatch(
-          { ...deps, commandRefusal: protectedComputerLifecycleRefusal },
+          {
+            ...deps,
+            commandRefusal: protectedComputerLifecycleRefusal,
+            ...(quotePermit && {
+              async verifyQuoteTrialIn(tx: Prisma.TransactionClient) {
+                const current = await routineQuotePermitIn(tx, routine.id, true);
+                if (
+                  !current?.permit ||
+                  current.scope.goalId !== quotePermit.scope.goalId ||
+                  current.scope.bindingRef !== quotePermit.scope.bindingRef ||
+                  current.scope.epoch !== quotePermit.scope.epoch ||
+                  current.scope.permitVersion !== quotePermit.scope.permitVersion
+                )
+                  throw new IsolationError();
+              },
+            }),
+          },
           routine,
           {
             threadId: thread.id,
@@ -234,6 +488,20 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
           scheduledAt,
         );
   if (watchTick && !watchTick.run) return;
+  const evidence =
+    watchTick?.run && watchTick.quoteEvidence
+      ? structuredClone(watchTick.quoteEvidence)
+      : undefined;
+  if (evidence && (evidence.spaceId !== routine.spaceId || evidence.userId !== routine.userId))
+    throw new IsolationError();
+  const prepared = evidence && {
+    evidence,
+    currentAuthorization: () =>
+      readQuoteWatchAuthorization(deps.quoteSubscriptionFor, routine, watch),
+    keys: await runAsSystem("prepare authorized routine quote keys", () =>
+      prepareQuoteSnapshotKeys(deps.prisma, routine.spaceId, "write"),
+    ),
+  };
   // A schedule with no valid parseable cron among its crons (e.g. a
   // legacy row accepted before cron validation was added) fires the
   // already-due run once, then nextRunAt stays null and the routine
@@ -246,17 +514,40 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     routine.endsAt !== null && nextRunAt === null && !isOneShotRoutineCrons(routine.crons);
   const timerTick = routine.watch == null && !isOneShotRoutineCrons(routine.crons);
   const timerNonce = timerTick ? routineTimerNonce(routine.id, scheduledFor) : undefined;
+  let originalBinding: RoutineGoalBinding | null = null;
   const claim = async (tx: Prisma.TransactionClient) => {
+    const binding = await readRoutineGoalBindingIn(tx, routine.id);
+    const currentQuotePermit = routine.quoteTrialOnly
+      ? await routineQuotePermitIn(tx, routine.id, true)
+      : null;
+    if (
+      routine.quoteTrialOnly &&
+      (!currentQuotePermit?.permit ||
+        !prepared ||
+        currentQuotePermit.scope.goalId !== binding?.goalId ||
+        currentQuotePermit.scope.sourceId !== binding?.sourceId ||
+        prepared.evidence.quote.currency !== currentQuotePermit.permit.currency)
+    )
+      throw new IsolationError();
+    // A retry must not deliver this occurrence to a different binding.
+    originalBinding ??= binding;
     if (!(await spaceTakesWork(tx, routine.spaceId))) return null;
     // The owner is part of the claim: a routine taken over mid-check runs as no one stale.
     const updated = await tx.routine.updateMany({
       where: {
         id: routine.id,
+        quoteTrialOnly: routine.quoteTrialOnly,
+        ...(routine.quoteTrialOnly && { notify: false, sendToMessagingApp: false }),
         userId: routine.userId,
         active: true,
         nextRunAt: scheduledAt,
         endsAt: routine.endsAt,
         bot: { archivedAt: null },
+        ...(prepared && {
+          spaceId: routine.spaceId,
+          botId: routine.botId,
+          watch: { equals: routine.watch as Prisma.InputJsonObject },
+        }),
       },
       data: {
         lastRunAt: new Date(),
@@ -280,6 +571,16 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
       // Retry the same wakeup so it reads the new connection or reports lost access.
       throw new Error("MCP event access changed during the routine check.");
     }
+    if (
+      binding &&
+      binding.goalId === originalBinding?.goalId &&
+      binding.sourceId === originalBinding.sourceId
+    ) {
+      const receipt = await receiveRoutineOccurrenceIn(tx, routine, scheduledAt, binding, prepared);
+      if (nextRunAt) await enqueueCurrentRoutineWake(tx, deps.jobs, routine.id, nextRunAt);
+      return { goal: true as const, receipt };
+    }
+    if (prepared) throw new TransactionConflictError("The observed quote lost its goal binding");
     // The claim locks the row, so the prompt and the model are the versions
     // committed when it fired; a prompt edit that lands while the tick gathers
     // its context must not pair with the newer model. Resolve skills only during
@@ -368,10 +669,12 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     });
     return { ...run, coalesced: false, superseded };
   };
-  const claimed = await deps.prisma.$transaction(
-    claim,
-    timerNonce ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
-  );
+  const transact = () =>
+    deps.prisma.$transaction(claim, timerNonce ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined);
+  const claimed = await transact().catch((error: unknown) => {
+    if (!(error instanceof TransactionConflictError)) throw error;
+    return transact();
+  });
   if (!claimed) return;
   if (claimed === "skipped") {
     if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
@@ -383,6 +686,10 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
       });
     }
     return;
+  }
+  if (claimed.goal === true) {
+    if (nextRunAt === null) await scheduleNextRoutineWake(deps.jobs, routine.id, null);
+    return { nextRunAt, receipt: claimed.receipt };
   }
   if ("cancelledEvents" in claimed && claimed.cancelledEvents) {
     for (const event of claimed.cancelledEvents) {
@@ -426,15 +733,7 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   if ("superseded" in claimed && claimed.superseded) {
     return;
   }
-  if (nextRunAt) {
-    await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
-  } else {
-    try {
-      await deps.jobs.cancel(routineJobKey(routine.id));
-    } catch {
-      // Best effort: the run is already queued for continuation.
-    }
-  }
+  await scheduleNextRoutineWake(deps.jobs, routine.id, nextRunAt);
 }
 
 export async function notifyRoutineRetryAttemptsExhausted(deps: ExecutorDeps, runId: string) {
