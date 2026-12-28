@@ -5,4 +5,4 @@
 
 export { readGoalHistory } from "./history.js";
 export { listGoals } from "./list.js";
-export { readGoal } from "./read.js";
+export { hasPendingGoalApproval, readGoal } from "./read.js";

@@ -36,8 +36,11 @@ import {
   setSpaceEnrollment,
   setSpaceSettingOverride,
   spaceSettingOverrides,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
   teamComputerUserId,
 } from "@rakazo/db";
+import { hasPendingGoalApproval } from "@rakazo/db/goal-queries";
+import { getLogger } from "@rakazo/logging";
 import { hasChatHistory } from "../account/first-bot.js";
 import { rosterAvatarFile } from "../bots/bot-avatar-file.js";
 import { otherSpaceOfBot, otherSpaceOfGroup } from "../bots/bot-space.js";
@@ -83,6 +86,26 @@ class ComputerBrowserUnavailableError extends ClientError {
       "Browser unavailable on this computer provider",
       "COMPUTER_BROWSER_UNAVAILABLE",
     );
+  }
+}
+
+// A host for one existing approval can show its owner the pending decision in Activity
+// without enabling the Space trial. Use the same current authority as goals.get.
+async function showGoals(deps: RouterDeps, { spaceId, userId }: Actor) {
+  if (deps.goalTrial) return goalTrialAllowsSpace(deps.goalTrial, spaceId);
+  const grant = deps.goalAttempts?.approvalScope;
+  if (!grant || grant.spaceId !== spaceId || grant.ownerId !== userId) return false;
+  const session = { spaceId, userId };
+  try {
+    return await runAsTenant(session, () =>
+      deps.prisma.$transaction(
+        (tx) => hasPendingGoalApproval(tx, session, grant),
+        THREAD_LOCK_TRANSACTION_OPTIONS,
+      ),
+    );
+  } catch (error) {
+    if (!(error instanceof IsolationError)) getLogger().warn("goal.approval_visibility_failed");
+    return false;
   }
 }
 
@@ -437,11 +460,12 @@ export function spacesRoutes(ctx: RouterContext) {
             (error: unknown) => ({ ok: false as const, error }),
           )
         : null;
-      const [me, navigation, archivedBots, archivedGroups] = await Promise.all([
+      const [me, navigation, archivedBots, archivedGroups, goalsEnabled] = await Promise.all([
         meDto(deps, actor),
         spaceNavigationDto(deps, actor, repos, groupRepos, true, input.inbox),
         repos.listBots(actor, { archived: true }),
         groupRepos.listGroups(actor, { archived: true }),
+        showGoals(deps, actor),
       ]);
       const { bots, groups, botSections } = navigation.current;
       const requested = bots.find((bot) => bot.id === input.botId);
@@ -503,7 +527,7 @@ export function spacesRoutes(ctx: RouterContext) {
         routines,
         spaces: navigation.spaces,
         firstBotDue: navigation.firstBotDue,
-        goalsEnabled: goalTrialAllowsSpace(deps.goalTrial, actor.spaceId),
+        goalsEnabled,
         ...(botSpaceId ? { botSpaceId } : {}),
         ...(groupSpaceId ? { groupSpaceId } : {}),
       };

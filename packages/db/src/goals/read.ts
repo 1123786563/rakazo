@@ -173,6 +173,16 @@ type FrozenWait = {
   request: Prisma.JsonValue;
 };
 
+/** Check the same card as a detail read without loading the goal title or activity for bootstrap. */
+export async function hasPendingGoalApproval(
+  tx: Prisma.TransactionClient,
+  session: GoalSession,
+  grant: GoalApprovalScope,
+): Promise<boolean> {
+  const scope = await requireGoalScope(tx, session, grant.goalId);
+  return Boolean(await readPendingApproval(tx, session, scope, grant));
+}
+
 async function readPendingApproval(
   tx: Prisma.TransactionClient,
   session: GoalSession,

@@ -152,6 +152,7 @@ async function pending() {
   const { id: peer } = await db.bot.create({
     data: { ...tenant, name: "Receiver", color: "blue", access: "space" },
   });
+  await db.thread.create({ data: { ...tenant, botId: peer } });
   const threadId = await ensureMemberThread(db, { ...tenant, botId });
   const { id: groupId } = await db.chatGroup.create({
     data: {
@@ -840,13 +841,35 @@ describe.runIf(url && process.env.VERIFY_DATABASE === "1")(
       expect(await events()).toEqual(first);
       expect(await base.posts()).toEqual([]);
     }, 90000);
+    it("keeps ordinary bootstrap available when an old goal title cannot be opened", async () => {
+      const f = await pending();
+      await f.db.goal.update({
+        where: { id: f.goalId },
+        data: { displayTitleCiphertext: "broken-test-title" },
+      });
+      const response = await f.request("bootstrap", {});
+      expect(response.status).toBe(200);
+      expect(response.body.me).toMatchObject(f.actor);
+      expect(response.body.bots).toContainEqual(expect.objectContaining({ id: f.botId }));
+      expect(await f.posts()).toHaveLength(0);
+    }, 90000);
     it("dispatches an equivalent pending approval once when the goal is still live", async () => {
       const f = await pending();
+      expect(await f.rpc("goals/get", { goalId: f.goalId })).toMatchObject({
+        allowedCommands: expect.arrayContaining(["answer"]),
+        waiting: expect.arrayContaining([
+          expect.objectContaining({ messageId: f.approval.messageId }),
+        ]),
+      });
+      expect(await f.rpc("goals/list", { limit: 50 })).toMatchObject({ canCreateDraft: false });
+      expect(await f.rpc("bootstrap", {})).toMatchObject({ goalsEnabled: true });
+      expect(await f.posts()).toHaveLength(0);
       expect(await f.rpc("goals/answer", f.approval)).toMatchObject({
         runId: f.runId,
         decision: "approve",
       });
       await vi.waitFor(async () => expect(await f.posts()).toHaveLength(1), { timeout: 10000 });
+      expect(await f.rpc("bootstrap", {})).toMatchObject({ goalsEnabled: false });
       await f.rpc("goals/answer", f.approval);
       expect(await f.posts()).toHaveLength(1);
     }, 90000);
