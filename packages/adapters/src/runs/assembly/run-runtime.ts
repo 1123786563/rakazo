@@ -45,7 +45,11 @@ import { approvedGroupGrantFromEnv } from "../../goals/approved-group-grant.js";
 import { createApprovedGroupTool } from "../../goals/approved-group-tool.js";
 import { createGoalComparisons } from "../../goals/model-dispatch.js";
 import type { GoalDeliveryReceiptLookup } from "../../goals/send.js";
-import { createStartDelivery, startGoalDeliveriesAfterFinalize } from "../../goals/send.js";
+import {
+  createOwnerReceiptCheck,
+  createStartDelivery,
+  startGoalDeliveriesAfterFinalize,
+} from "../../goals/send.js";
 import type { FollowUpWake } from "../../goals/timer.js";
 import { createGoalToolResolver } from "../../goals/tool-service.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
@@ -375,6 +379,8 @@ export function createRunRuntime(
     goalTrialDeliverySpaceId?: string;
     /** Trusted read-only lookup for the enabled delivery channel. */
     goalDeliveryReceiptLookup?: GoalDeliveryReceiptLookup;
+    /** A closed server can reconcile committed deliveries without a channel or producer. */
+    goalReceiptDrain?: { spaceId: string; lookupReceipt: GoalDeliveryReceiptLookup };
     /** Restored snapshots may lack evidence of an already effective delivery. */
     goalDeliveryMode?: "reconcile-only";
     messaging?: MessagingSurface;
@@ -396,6 +402,7 @@ export function createRunRuntime(
     goalTrial: configuredGoalTrial,
     goalTrialDeliverySpaceId,
     goalDeliveryReceiptLookup,
+    goalReceiptDrain,
     goalDeliveryMode,
     ...executorDeps
   } = deps;
@@ -741,6 +748,16 @@ export function createRunRuntime(
           },
         }
       : {}),
+    // The closed reader belongs to the authenticated request, not to background recovery.
+    checkGoalReceipt:
+      goalReceiptDrain?.spaceId && !goals && !configuredGoalTrial && !goalRecoveryOptions
+        ? createOwnerReceiptCheck(
+            deps.prisma,
+            deps.jobs,
+            goalReceiptDrain.spaceId,
+            goalReceiptDrain.lookupReceipt,
+          )
+        : undefined,
     registerGoalWake: (wake: FollowUpWake) => goals?.registerGoalWake(wake),
     refreshNearestWake: () => goals?.refreshNearestWake() ?? Promise.resolve(),
     disposeGoalWakes: () => goals?.disposeGoalWakes(),

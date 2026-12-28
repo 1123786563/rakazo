@@ -3,18 +3,19 @@ import type { Prisma } from "../database/client.js";
 import { runAsSystemInTransaction } from "../database/row-security.js";
 import type { prepareDeliveryDestinationKeys } from "./delivery-attempt-binding.js";
 import { recordDeliveryReceiptIn } from "./delivery-receipt.js";
-import { deliveryPayloadHash } from "./outbox.js";
+import { deliveryPayloadHash, deliveryWorkId } from "./outbox.js";
 import type { GoalSession } from "./scope.js";
 import { requireGoalScope } from "./scope.js";
 import { publishGoalChangeIn } from "./signal.js";
 
 /** Only the channel's persisted receipt can advance an uncertain delivery. Never send again. */
-export async function checkGoalDeliveryIn(
+export async function checkGoalDeliveryIn<T = never>(
   tx: Prisma.TransactionClient,
   session: GoalSession,
   input: { goalId: string; actionId: string; expectedRevision: string },
   keys: Awaited<ReturnType<typeof prepareDeliveryDestinationKeys>>,
-) {
+  onUnresolvedIn?: (workId: string, generation: string) => Promise<T>,
+): Promise<"confirmed" | "accepted" | "uncertain" | T> {
   const { goalId, actionId, expectedRevision } = input;
   const scope = await requireGoalScope(tx, session, goalId);
   return runAsSystemInTransaction(tx, "check a goal owner's current delivery receipt", async () => {
@@ -64,7 +65,12 @@ export async function checkGoalDeliveryIn(
         AND b.generation=${goal.generation} AND b."grantEpoch"=${goal.grantEpoch}
         AND i."spaceId"=${session.spaceId} AND i."userId"=${session.userId} AND i."botId"=${scope.botId}
         AND o."providerHandle" IS NOT NULL AND o.status='sent'`;
-    if (!proof) return "uncertain" as const;
+    if (!proof) {
+      // The caller may prepare or apply a receipt here, under the same owner and revision locks.
+      if (onUnresolvedIn && row.state === "uncertain")
+        return onUnresolvedIn(deliveryWorkId(goalId, row.deliveryKey), String(row.generation));
+      return "uncertain" as const;
+    }
     const {
       id,
       provider,

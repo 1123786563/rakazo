@@ -2,8 +2,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asSystem } from "@rakazo/db";
-import { expect, it } from "vitest";
+import { goalJobKey } from "@rakazo/adapter-kit";
+import { asSystem, createDb } from "@rakazo/db";
+import { expect, it, vi } from "vitest";
 import { createApp } from "../app.js";
 
 const databaseUrl = process.env.VERIFY_DATABASE === "1" ? process.env.DATABASE_URL : undefined;
@@ -26,6 +27,8 @@ it.skipIf(!databaseUrl)(
       contentEncryption: true,
     } as const;
     let handles = await createApp(config);
+    const other = createDb(databaseUrl!);
+    const lookupReceipt = vi.fn(async () => undefined);
     try {
       const signup = await handles.app.request("/api/auth/sign-up/email", {
         method: "POST",
@@ -100,13 +103,14 @@ it.skipIf(!databaseUrl)(
       });
       await handles.stop();
       const current = { supported: [1] };
-      const firstAt = new Date(Date.now() + 3600000);
+      const firstAt = new Date(Date.now() + 20_000);
       handles = await createApp({
         ...config,
         goalTrial: {
           spaceId,
           required: 1,
           producers: [current],
+          receiptLookup: lookupReceipt,
           consumers: { api: [current], worker: [current] },
           activation: {
             authorize: async (scope) =>
@@ -147,16 +151,16 @@ it.skipIf(!databaseUrl)(
       });
       const body = '{"event":"update","amountMinor":"2450"}';
       const timestamp = String(Math.floor(Date.now() / 1000));
-      const signature = createHmac("sha256", secret)
-        .update(`k7.${timestamp}.${body}`)
-        .digest("base64");
-      const deliver = async () => {
+      const deliver = async (eventId = "k7") => {
+        const signature = createHmac("sha256", secret)
+          .update(`${eventId}.${timestamp}.${body}`)
+          .digest("base64");
         const response = await handles.app.request(path, {
           method: "POST",
           body,
           headers: {
             "content-type": "application/json",
-            "webhook-id": "k7",
+            "webhook-id": eventId,
             "webhook-timestamp": timestamp,
             "webhook-signature": `v1,${signature}`,
           },
@@ -169,10 +173,76 @@ it.skipIf(!databaseUrl)(
       expect(await deliver()).toEqual(receipt);
       expect(await stored.goalInbox.count({ where: { goalId } })).toBe(1);
       expect(await stored.goalBatch.count({ where: { goalId } })).toBe(1);
+
+      const inspect = asSystem(other.prisma);
+      const read = async () => ({
+        sources: await inspect.goalSource.findMany({
+          where: { goalId },
+          orderBy: { sourceId: "asc" },
+        }),
+        events: await inspect.goalInbox.findMany({ where: { goalId } }),
+        batches: await inspect.goalBatch.findMany({ where: { goalId } }),
+        timers: await inspect.goalTimer.findMany({ where: { goalId } }),
+      });
+      const snapshot = await read();
+      const { key } = goalJobKey({
+        stage: "timer",
+        workId: `${goalId}/${timer.timerId}`,
+        generation: String(timer.version),
+      });
+      const queued = async () =>
+        (
+          await other.pool.query<{
+            id: string;
+            payload: unknown;
+            due: Date;
+            attempts: number;
+            locked: Date | null;
+            error: string | null;
+          }>(
+            "SELECT id,payload,run_at AS due,attempts,locked_at AS locked,last_error AS error FROM graphile_worker._private_jobs WHERE key=$1",
+            [key],
+          )
+        ).rows;
+      const [before] = await queued();
+      if (!before) throw new Error("Missing committed timer");
+      expect(before.due.getTime()).toBe(firstAt.getTime() + 30000);
+      await handles.stop();
+      handles = await createApp({
+        ...config,
+        goalTrial: {
+          spaceId,
+          required: 1,
+          producers: [],
+          consumers: { api: [current], worker: [current] },
+          receiptLookup: lookupReceipt,
+        },
+      });
+      expect(Date.now()).toBeLessThan(firstAt.getTime());
+      expect(await deliver("later")).toMatchObject({ ok: true, messageId: expect.any(String) });
+      expect(await read()).toEqual(snapshot);
+      // A receipt query must not register a competing consumer for the shared queue.
+      await expect
+        .poll(
+          async () => {
+            const clock = await other.pool.query<{ due: boolean }>(
+              "SELECT clock_timestamp() > $1::timestamptz + interval '1 second' AS due",
+              [before.due],
+            );
+            return clock.rows[0]?.due;
+          },
+          { timeout: 75000, interval: 500 },
+        )
+        .toBe(true);
+      expect(await queued()).toEqual([before]);
+      expect(lookupReceipt).not.toHaveBeenCalled();
+      expect(await read()).toEqual(snapshot);
     } finally {
       await handles.stop();
+      await other.prisma.$disconnect();
+      await other.pool.end();
       await rm(dataDir, { recursive: true, force: true });
     }
   },
-  60000,
+  120000,
 );

@@ -4,14 +4,16 @@ import { goalWebhookForTrial } from "../webhooks/webhook.js";
 import type { TrialActivation } from "./create.js";
 import type { GoalTrial } from "./trial-access.js";
 
-export type GoalTrialConfig = Omit<GoalTrial, "activation"> & {
+type RuntimeOptions = Parameters<typeof import("@rakazo/adapters").createRunRuntime>[2];
+
+export type GoalTrialConfig = Omit<GoalTrial, "activation" | "checkReceipt"> & {
   readonly activation?: Pick<TrialActivation, "authorize">;
-  readonly quoteSubscriptionFor?: Parameters<
-    typeof import("@rakazo/adapters").createRunRuntime
-  >[2]["quoteSubscriptionFor"];
+  readonly quoteSubscriptionFor?: RuntimeOptions["quoteSubscriptionFor"];
+  /** Read a previous attempt on the owner's request. No new delivery is authorized. */
+  readonly receiptLookup?: RuntimeOptions["goalDeliveryReceiptLookup"];
 };
 
-/** Only a trial with complete producer and consumer reports can wake or recover work. */
+/** A closed trial can retain an explicit receipt reader, never a second sender. */
 export function configureGoalTrial(
   trial: GoalTrialConfig | undefined,
   prisma: PrismaClient,
@@ -19,9 +21,20 @@ export function configureGoalTrial(
 ) {
   const webhook = goalWebhookForTrial(trial, prisma, jobs);
   const enabled = webhook && trial;
+  const drain =
+    trial &&
+    !enabled &&
+    trial.spaceId &&
+    trial.required === 1 &&
+    trial.consumers.api?.length &&
+    trial.consumers.api.every((api) => api?.supported?.includes(trial.required))
+      ? trial.receiptLookup
+      : undefined;
   return {
     webhook,
     runtime: {
+      goalReceiptDrain:
+        drain && trial ? { spaceId: trial.spaceId, lookupReceipt: drain } : undefined,
       goalRecoveryEnabled: !!enabled,
       quoteSubscriptionFor: enabled?.quoteSubscriptionFor,
       readOnlyGoal: enabled?.readOnlyGoal
@@ -34,11 +47,15 @@ export function configureGoalTrial(
           }
         : undefined,
     },
-    router(register: TrialActivation["register"]): GoalTrial | undefined {
+    router(
+      register: TrialActivation["register"],
+      checkReceipt: GoalTrial["checkReceipt"],
+    ): GoalTrial | undefined {
       if (!trial) return;
-      const { activation } = trial;
+      const { activation, receiptLookup: _receipts, ...reports } = trial;
       return {
-        ...trial,
+        ...reports,
+        checkReceipt: drain ? checkReceipt : undefined,
         authorizeQuoteRoutine: enabled?.quoteSubscriptionFor
           ? trial.authorizeQuoteRoutine?.bind(trial)
           : undefined,

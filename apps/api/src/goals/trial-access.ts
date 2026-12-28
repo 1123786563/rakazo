@@ -7,6 +7,9 @@ type RuntimeInputs = Parameters<typeof import("@rakazo/adapters").createRunRunti
 type GoalRuntimeOptions = NonNullable<RuntimeInputs["goalRecoveryOptions"]>;
 
 export interface GoalTrial extends TrialReports {
+  readonly checkReceipt?: ReturnType<
+    typeof import("@rakazo/adapters").createRunRuntime
+  >["checkGoalReceipt"];
   readonly replay?: GoalReplayReader;
   readonly readOnlyGoal?: Omit<NonNullable<RuntimeInputs["readOnlyGoal"]>, "spaceId">;
   readonly tools?: GoalRuntimeOptions["tools"];

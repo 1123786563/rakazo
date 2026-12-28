@@ -270,12 +270,16 @@ export function goalsRoutes({ authed, deps }: RouterContext) {
           prepareDeliveryDestinationKeys(deps.prisma, session.spaceId),
         );
         try {
-          const delivery = await runAsTenant(session, () =>
-            deps.prisma.$transaction(
-              (tx) => checkGoalDeliveryIn(tx, session, input, keys),
-              THREAD_LOCK_TRANSACTION_OPTIONS,
-            ),
-          );
+          const lookup =
+            deps.goalTrial?.spaceId === actor.spaceId ? deps.goalTrial.checkReceipt : undefined;
+          const readReceipt = () =>
+            runAsTenant(session, () =>
+              deps.prisma.$transaction(
+                (tx) => checkGoalDeliveryIn(tx, session, input, keys),
+                THREAD_LOCK_TRANSACTION_OPTIONS,
+              ),
+            );
+          const delivery = (await lookup?.(session, input, keys)) ?? (await readReceipt());
           return {
             actionId: input.actionId,
             resolution: input.resolution,

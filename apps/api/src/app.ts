@@ -668,7 +668,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     env.pluginRegistriesEnabled === false ? [] : undefined,
   );
   const routerDeps: RouterDeps = {
-    goalTrial: goals.router(runRuntime.registerGoalWake),
+    goalTrial: goals.router(runRuntime.registerGoalWake, runRuntime.checkGoalReceipt),
     goalAttempts: runRuntime.goal,
     refreshGoalWake: runRuntime.refreshNearestWake,
     realtime,

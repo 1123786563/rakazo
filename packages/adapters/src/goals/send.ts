@@ -1,11 +1,20 @@
 import type { JobPublisher } from "@rakazo/adapter-kit";
-import { goalJobKey, RetryJobLaterError } from "@rakazo/adapter-kit";
-import type { ClosedBatch, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
-import { deliveryWorkId, publishGoalChangeIn, runAsSystem, spaceTakesWork } from "@rakazo/db";
+import { goalJobKey, jobDeferral, RetryJobLaterError } from "@rakazo/adapter-kit";
+import type { ClosedBatch, GoalSession, Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
+import {
+  deliveryWorkId,
+  IsolationError,
+  publishGoalChangeIn,
+  runAsSystem,
+  runAsTenant,
+  spaceTakesWork,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@rakazo/db";
 import {
   bindDeliveryAttemptIn,
   prepareDeliveryDestinationKeys,
 } from "@rakazo/db/goal-delivery-attempt-binding";
+import { checkGoalDeliveryIn } from "@rakazo/db/goal-delivery-check";
 import { recordDeliveryReceiptIn } from "@rakazo/db/goal-delivery-receipt";
 import { bestEffort } from "@rakazo/logging";
 import {
@@ -186,6 +195,69 @@ async function reconcileIn(
   if (result === "applied")
     await publishGoalChangeIn(tx, { spaceId: keys.spaceId, memberId: delivery.goal.membershipId });
   return result !== "refused";
+}
+
+/** Query an existing attempt for its owner. No delivery claim, queue or producer is available here. */
+export function createOwnerReceiptCheck(
+  prisma: PrismaClient,
+  jobs: Pick<JobPublisher, "enqueueIn" | "cancelIn">,
+  spaceId: string,
+  lookup: GoalDeliveryReceiptLookup,
+) {
+  const backups = createGoalBackups(jobs);
+  return async (
+    session: GoalSession,
+    input: Parameters<typeof checkGoalDeliveryIn>[2],
+    keys: Parameters<typeof checkGoalDeliveryIn>[3],
+  ) => {
+    if (session.spaceId !== spaceId || keys.spaceId !== spaceId) throw new IsolationError();
+    type Reply = NonNullable<Parameters<typeof reconcileIn>[4]> & {
+      workId: string;
+      generation: string;
+    };
+    const inspect = (reply?: Reply) =>
+      runAsTenant(session, () =>
+        prisma.$transaction(async (tx) => {
+          if (reply)
+            await lockDeliveryHandle(
+              tx,
+              reply.key.destination.provider,
+              reply.receipt.providerHandle,
+            );
+          return checkGoalDeliveryIn(tx, session, input, keys, async (workId, generation) => {
+            if (reply && (reply.workId !== workId || reply.generation !== generation)) return;
+            const row = await deliveryFor(tx, workId, generation);
+            if (row?.channel !== "external" || row.goal.spaceId !== spaceId) return;
+            const result = await reconcileIn(tx, workId, row, keys, reply);
+            if (result === true) {
+              // Answer from the settlement transaction. A later edit may already have a new revision.
+              const settled = await deliveryFor(tx, workId, generation);
+              if (settled?.state !== "accepted" && settled?.state !== "confirmed")
+                throw new RetryJobLaterError(60_000, { held: true });
+              await backups.releaseIn(tx, "delivery", workId, generation);
+              return settled.state;
+            }
+            if (result) return { ...result, workId, generation };
+          });
+        }, THREAD_LOCK_TRANSACTION_OPTIONS),
+      );
+    const next = await inspect();
+    if (typeof next === "string" || !next) return next;
+    // Channel I/O runs between transactions. A failed read leaves the original backup intact.
+    let receipt: Awaited<ReturnType<GoalDeliveryReceiptLookup>>;
+    try {
+      receipt = await lookup(next.key);
+    } catch {
+      return;
+    }
+    if (!receipt?.providerHandle.trim()) return;
+    try {
+      const settled = await inspect({ ...next, receipt });
+      if (typeof settled === "string") return settled;
+    } catch (error) {
+      if (jobDeferral(error) !== "held") throw error;
+    }
+  };
 }
 
 /** Called after the staging transaction commits and by the same generation's backup.
