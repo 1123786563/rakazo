@@ -6,13 +6,17 @@
 
 ## 复查已经保存的记录
 
-在仓库根执行。第一条只读归档，重算时间重叠、资料、天数、摘要、审批、调用量和八种反例。第二条会打开两次仅用于本实验的 Electron 主进程，退出后移除测试目录。
+从仓库根运行下面两条只读命令。`audit.mjs` 保留旧五轮和八种反例的输出格式。它从模型原始提案重新分组，独立核对每个读取者的选择、失败重试、抽取、审批时序、计量和用户看见的行数。不同读取者之间允许交错。两份[中断记录](restart-check.mjs)也复用这条检查。
 
 ```sh
 h=docs/super-agent/07-experiments/handoff
 node "$h/audit.mjs"
-node "$h/offline.mjs"
+node "$h/challenge.mjs"
 ```
+
+[补验](../../02-technical-validation/super-agent.md#补验报告本身)包含一份 [iOS 原生探针记录](evidence/ios-native.json)和 18 个受控错误。记录只保留合成读写、相对时间、判定字段和摘要。移除设备标识、进程号与本机路径，以 `reportSha256` 代替重复正文。反例在内存中逐个构造，要求命中指定断言。历史网页结果与新增原生记录分别核对各自的报告版本。
+
+需要重测进程生命周期时单独运行 `node "$h/offline.mjs"`。它会打开两次仅用于本实验的 Electron 主进程，退出后移除测试目录。
 
 ## 重新运行模型、产品 API 和界面
 

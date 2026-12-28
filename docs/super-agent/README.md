@@ -10,6 +10,8 @@
 
 [负责人摘要](00-executive-summary.md) · [可下载的项目计划](08-planning/project-plan.xlsx) · [逐项验收](10-acceptance/design-review.md) · [产品决策，17 项待确认](11-product-decisions.md)
 
+**从一件委托开始。** [打开离线三端草图](07-experiments/surfaces/commission.html) · [对照三份下载样本](02-technical-validation/super-agent.md#补验报告本身) · [复核改范围、断线与外部回执](10-acceptance/integration-tests.md#同一委托的补充验收) · [只跑原型检查](10-acceptance/verification.md#只复核原型)。2026-12-28 补入合成材料和脱敏记录，正式派工与验收状态不变。
+
 ## 第一次评审直接打开什么
 
 | 用途           | 从这里开始                                                                                                                                                                                                                                       | 需要据此作出的判断                                                                                                                  |
@@ -38,6 +40,7 @@
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
+pnpm db:generate
 python3 -B docs/super-agent/10-acceptance/verify.py --fixtures
 ```
 

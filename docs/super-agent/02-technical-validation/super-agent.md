@@ -17,6 +17,22 @@ node "$p/postgres/shared.mjs" A node "$p/handoff/launch.mjs" --fault
 
 [环境、移动入口及拒绝分支](../07-experiments/handoff/README.md)。第一次需要在忽略目录中安装锁定的依赖和测试权重。试验不向外部客户发送任何内容。
 
+## 补验报告本身
+
+2026-12-28 在 `fbee9157f7` 上复用了[甲乙丙原文](../07-experiments/assistant/sources.json)。这次要求逐行标明影响和缺失信息。可以从原文确认涉及环节，但不能据此编造量化收益。下载件中的文件名去掉 `.json` 后对应输入的 `source`。旧版四列表及其下载摘要继续供下文历史记录复核。
+
+| 同一委托的变化                                                                               | 独立判据                                       | 下载样本                                                                             |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 三份都比较，确认后才写备注                                                                   | A、B、C 依次相隔 7、8 天，三份量化影响都未提供 | [七列报告](../07-experiments/assistant/fixtures/update-comparison/all.md.txt)        |
+| 只比较甲和丙                                                                                 | 去掉乙及其引用，重新计算 15 天，旧批准不再适用 | [改范围报告](../07-experiments/assistant/fixtures/update-comparison/two.md.txt)      |
+| [改写并打乱跨年日期](../07-experiments/assistant/fixtures/update-comparison/cross-year.json) | 从 K8、V3、Q6 重排为 V3、Q6、K8，相隔 12、7 天 | [跨年报告](../07-experiments/assistant/fixtures/update-comparison/cross-year.md.txt) |
+
+[文件检查](../07-experiments/assistant/check-reports.mjs)从原文重算日期，检查错引、错误环节、虚构影响、额外断言、旧范围和间隔。七列仅约束这组导出样本。审批、换人和恢复各看[独立轨迹](../07-experiments/authority/README.md)，不能从文件正确推断已经授权。
+
+**模型对照。** 使用 Pi 1.11.0、本机 Qwen3-4B-Instruct-2507-4bit、温度 0，交替执行两种方式。短问、三家、两家未指明、明确甲丙、乱序跨年五种输入，各重复五次，每次调用一次模型。前四种输入两组都通过。跨年题中，模型直出五次均沿输入顺序给出 18、1 天。模型只选来源、服务端验范围并计算的五次均通过。两组遇到歧义都只请求补充公司名单。没有计费回执。样本现已公开，后续评估要另留新题。五次确定性重复只能说明这一失败可重复。
+
+**跨端补验。** [脱敏原生记录](../07-experiments/handoff/evidence/ios-native.json)中，Electron 退出时用户 Run 仍在执行。两个子运行交叠 8,681 ms，只有丙多读一次。iOS 模拟器中的 SwiftUI 探针确认一次，Web 与手机读取同一份 461 字节报告。8 次模型调用与 13 个脚本回合分开统计。用[离线反例](../07-experiments/handoff/challenge.mjs)检查，不能由此签收 Expo、实体设备或真实客户系统。
+
 ## 真实执行与判据
 
 1. [产品入口](../07-experiments/handoff/boot.mjs)注册独立登录会话、建立模型连接并上传合成材料。双提交必须得到同一 Run。

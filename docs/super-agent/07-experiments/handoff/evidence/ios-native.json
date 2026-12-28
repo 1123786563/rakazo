@@ -1,0 +1,291 @@
+{
+  "planner": "pi",
+  "sameRun": true,
+  "webJoinedMs": 1088,
+  "desktopExitMs": 1215,
+  "activeAtExit": ["user"],
+  "proposal": {
+    "files": ["A.json", "B.json", "C.json"],
+    "output": "report"
+  },
+  "groups": [["A.json", "C.json"], ["B.json"]],
+  "generations": [
+    {
+      "role": "plan",
+      "slot": 0,
+      "start": 870,
+      "finishMs": 2305,
+      "text": "{\"files\":[\"A.json\",\"B.json\",\"C.json\"],\"output\":\"report\"}",
+      "finish": "stop",
+      "input": 146,
+      "output": 17
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 4010,
+      "finishMs": 4798,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"A.json\"]}",
+      "finish": "stop",
+      "input": 76,
+      "output": 12
+    },
+    {
+      "role": "select-1",
+      "slot": 1,
+      "start": 4352,
+      "finishMs": 6580,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"B.json\"]}",
+      "finish": "stop",
+      "input": 73,
+      "output": 12
+    },
+    {
+      "role": "extract-0",
+      "slot": 0,
+      "start": 5302,
+      "finishMs": 7074,
+      "text": "{\"date\": \"2026-12-01\", \"update\": \"新增离线阅读\"}",
+      "finish": "stop",
+      "input": 71,
+      "output": 25
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 7095,
+      "finishMs": 8210,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"C.json\"]}",
+      "finish": "stop",
+      "input": 78,
+      "output": 12
+    },
+    {
+      "role": "select-0",
+      "slot": 0,
+      "start": 8434,
+      "finishMs": 9108,
+      "text": "{\"tool\":\"read_file\",\"files\":[\"C.json\"]}",
+      "finish": "stop",
+      "input": 78,
+      "output": 12
+    },
+    {
+      "role": "extract-0",
+      "slot": 0,
+      "start": 9231,
+      "finishMs": 11945,
+      "text": "{\"date\": \"2026-12-16\", \"update\": \"增加共享审批\"}",
+      "finish": "stop",
+      "input": 70,
+      "output": 24
+    },
+    {
+      "role": "extract-1",
+      "slot": 1,
+      "start": 13156,
+      "finishMs": 16084,
+      "text": "{\"date\": \"2026-12-08\", \"update\": \"支持批量导出\"}",
+      "finish": "stop",
+      "input": 72,
+      "output": 25
+    }
+  ],
+  "reads": [
+    {
+      "name": "A.json",
+      "fault": false
+    },
+    {
+      "name": "C.json",
+      "fault": true
+    },
+    {
+      "name": "C.json",
+      "fault": false
+    },
+    {
+      "name": "B.json",
+      "fault": false
+    }
+  ],
+  "retry": {
+    "slot": 0,
+    "received": "TEMPORARY_READ_UNAVAILABLE",
+    "scope": "single-read"
+  },
+  "collector": {
+    "first": "Alpha",
+    "interrupt": "killed",
+    "replay": "duplicate",
+    "mismatch": "conflict",
+    "obsolete": "stale",
+    "competition": ["duplicate", "joined"],
+    "committed": {
+      "records": 2,
+      "joined": true
+    }
+  },
+  "pendingAt": 18019,
+  "before": 0,
+  "foreignApproval": 404,
+  "staleApproval": 409,
+  "mobileRead": true,
+  "mobileChannel": "ios-native-probe",
+  "approvedAt": 126311,
+  "replay": 409,
+  "decision": "allow",
+  "targetVerified": true,
+  "effects": 1,
+  "resumedTurns": 1,
+  "notePreview": "甲 新增离线阅读，乙 支持批量导出，丙 增加共享审批。按更新日期排序，相邻间隔为 7 天和 8 天。",
+  "phoneDownload": {
+    "sameArtifact": true,
+    "bytes": 461,
+    "digest": "3b8d8e1bc9fd83512824630159cae9d06653c7cc919b802a6b5999df93f547a2"
+  },
+  "download": {
+    "bytes": 461,
+    "sha256": "3b8d8e1bc9fd83512824630159cae9d06653c7cc919b802a6b5999df93f547a2",
+    "status": 200,
+    "cache": 304,
+    "other": 404,
+    "guest": 401,
+    "displayedRows": 3
+  },
+  "requestedFileSha": "3b8d8e1bc9fd83512824630159cae9d06653c7cc919b802a6b5999df93f547a2",
+  "finishedMs": 138952,
+  "overlapMs": 8681,
+  "runs": [
+    {
+      "trigger": "user",
+      "status": "completed",
+      "started": 109,
+      "finished": 4234,
+      "response": 3864,
+      "attempts": ["completed"],
+      "tools": ["run_subagent", "run_subagent"]
+    },
+    {
+      "trigger": "helper",
+      "status": "completed",
+      "started": 3315,
+      "finished": 12209,
+      "response": 11969,
+      "attempts": ["completed"],
+      "tools": ["read_file", "read_file", "read_file"]
+    },
+    {
+      "trigger": "helper",
+      "status": "completed",
+      "started": 3528,
+      "finished": 16413,
+      "response": 16097,
+      "attempts": ["completed"],
+      "tools": ["read_file"]
+    },
+    {
+      "trigger": "helper_result",
+      "status": "completed",
+      "started": 12868,
+      "finished": 17093,
+      "response": 17028,
+      "attempts": ["completed"],
+      "tools": []
+    },
+    {
+      "trigger": "helper_result",
+      "status": "completed",
+      "started": 16711,
+      "finished": 127374,
+      "response": 17572,
+      "attempts": ["waiting_input", "completed"],
+      "tools": ["write_file", "attach_file", "CRM_CREATE_NOTE", "CRM_CREATE_NOTE"]
+    }
+  ],
+  "tools": [
+    "run_subagent",
+    "run_subagent",
+    "read_file",
+    "read_file",
+    "read_file",
+    "read_file",
+    "write_file",
+    "attach_file",
+    "CRM_CREATE_NOTE",
+    "CRM_CREATE_NOTE"
+  ],
+  "requests": [
+    {
+      "step": 1,
+      "role": "plan",
+      "response": ["run_subagent", "run_subagent"]
+    },
+    {
+      "step": 2,
+      "role": "parent",
+      "response": "text"
+    },
+    {
+      "step": 3,
+      "role": "helper-0",
+      "response": "read_file"
+    },
+    {
+      "step": 4,
+      "role": "helper-1",
+      "response": "read_file"
+    },
+    {
+      "step": 5,
+      "role": "helper-0",
+      "response": "read_file"
+    },
+    {
+      "step": 6,
+      "role": "helper-0",
+      "response": "read_file"
+    },
+    {
+      "step": 7,
+      "role": "helper-0",
+      "response": "text"
+    },
+    {
+      "step": 8,
+      "role": "helper-1",
+      "response": "text"
+    },
+    {
+      "step": 9,
+      "role": "return-Alpha",
+      "response": "text"
+    },
+    {
+      "step": 10,
+      "role": "return-Beta",
+      "response": "write_file"
+    },
+    {
+      "step": 11,
+      "response": "attach_file"
+    },
+    {
+      "step": 12,
+      "response": "CRM_CREATE_NOTE"
+    },
+    {
+      "step": 13,
+      "response": "text"
+    }
+  ],
+  "inputTokens": 664,
+  "outputTokens": 139,
+  "sdkResolutions": 0,
+  "desktopProcess": {
+    "osGone": true,
+    "code": 0
+  },
+  "sameAttachment": true,
+  "reportSha256": "3b8d8e1bc9fd83512824630159cae9d06653c7cc919b802a6b5999df93f547a2"
+}

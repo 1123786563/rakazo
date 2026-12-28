@@ -10,12 +10,17 @@
 set -eu
 export PATH=/opt/homebrew/bin:$PATH
 p=docs/super-agent
+pnpm db:generate
 python3 -B "$p/10-acceptance/verify.py" --fixtures
 ```
 
 [本次检查](verified.json)与[检查程序](verify.py)。只需复核最新计划时用 `python3 -B docs/super-agent/08-planning/verify.py --mutations --fixtures`。[计划结果](../08-planning/verified.json)与活跃来源的摘要应相等。修改候选、工时或依赖后按[同源再生成](../08-planning/README.md)重算。切勿从 Excel 反向覆盖 JSON。
 
 [十线验证](../07-experiments/agents/README.md)已并入检查。默认校验源码摘要、独立审核回执、数据库隔离与崩溃记录，只读复核历史派审证据，重新编译本次统一 DAG。重新创建演练临时库使用该页的独立命令。汇总中的 `--postgres` 仅用于已有的契约 SQL 实验。
+
+## 只复核原型
+
+首次在干净检出中复验时，先从仓库根执行 `pnpm db:generate` 生成电脑控制检查所需的 Prisma 客户端，再执行 `python3 -B docs/super-agent/10-acceptance/verify.py --prototypes-only`。此模式复用全量命令的同一组检查，不读实时账本，不启动产品客户端，不调用模型和外部系统。可单独复核[报告](../02-technical-validation/super-agent.md#补验报告本身)、[交付](../07-experiments/handoff/README.md)、[范围与回执](../07-experiments/authority/README.md)和[电脑控制](../02-technical-validation/cubesandbox.md)。结果保留 `production: NOT_VERIFIED`。此模式不检查排期、候选构建、设备或正式发布。
 
 ## 本地核对的证据
 
@@ -32,6 +37,7 @@ python3 -B "$p/10-acceptance/verify.py" --fixtures
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
+pnpm db:generate
 python3 -B docs/super-agent/10-acceptance/verify.py --fixtures --postgres --bridge .tmp/sa-audit/bridge
 ```
 

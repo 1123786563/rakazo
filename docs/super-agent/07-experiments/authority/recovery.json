@@ -1,0 +1,94 @@
+{
+  "attempts": [
+    {
+      "cases": [
+        "unapproved",
+        "denied",
+        "expired",
+        "revoked",
+        "reactivated",
+        "cancelled",
+        "foreign",
+        "another-space",
+        "revised"
+      ],
+      "first": "refused",
+      "lookups": 0,
+      "receipts": [null, null],
+      "receiver": [],
+      "replay": "refused",
+      "restart": "refused"
+    },
+    {
+      "cases": ["blind"],
+      "first": "uncertain",
+      "lookups": 1,
+      "receipts": [null, "note-1"],
+      "receiver": [1, 2],
+      "replay": "confirmed",
+      "restart": "review"
+    },
+    {
+      "cases": ["lookup"],
+      "first": "uncertain",
+      "lookups": 1,
+      "receipts": ["note-3", "note-3"],
+      "receiver": [3],
+      "replay": "recorded",
+      "restart": "confirmed"
+    },
+    {
+      "cases": ["no-lookup"],
+      "first": "uncertain",
+      "lookups": 0,
+      "receipts": [null, null],
+      "receiver": [4],
+      "replay": "review",
+      "restart": "review"
+    },
+    {
+      "cases": ["missing-receipt"],
+      "first": "uncertain",
+      "lookups": 2,
+      "receipts": [null, null],
+      "receiver": [5],
+      "replay": "review",
+      "restart": "review"
+    },
+    {
+      "cases": ["lookup-revoked"],
+      "first": "uncertain",
+      "lookups": 0,
+      "receipts": [null, null],
+      "receiver": [6],
+      "replay": "review",
+      "restart": "review"
+    },
+    {
+      "cases": ["other-recipient"],
+      "first": "uncertain",
+      "lookups": 2,
+      "receipts": [null, null],
+      "receiver": [7],
+      "replay": "review",
+      "restart": "review"
+    }
+  ],
+  "identity": {
+    "cases": ["account", "space", "server", "membership", "relogin"],
+    "control": {
+      "afterSwitch": 4,
+      "lateVisible": 4,
+      "oldEffects": 1,
+      "oldNoticesAccepted": 1,
+      "totalEffects": 2
+    },
+    "guarded": {
+      "afterSwitch": 0,
+      "lateVisible": 0,
+      "oldEffects": 0,
+      "oldNoticesAccepted": 0,
+      "totalEffects": 1
+    }
+  }
+}
