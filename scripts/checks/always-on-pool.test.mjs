@@ -243,7 +243,16 @@ test("only verified public entries extend the live dependencies, including compo
     ["C32", "X0192"],
   ]) {
     const c = live.map.get(id);
-    assert.equal(c.text, plan.map.get(id).text);
+    if (id === "B32") {
+      const spec = plan.map.get(id).spec;
+      const host = ["app.ts", "router.ts", "routes/goals.ts", "goals/create.ts"].map(
+        (file) => "=apps/api/src/" + file,
+      );
+      assert.deepEqual(JSON.parse(c.text), { ...spec, writes: [...spec.writes, ...host] });
+      for (const prerequisite of ["E17", "E18", "X0218"]) assert(c.deps.includes(prerequisite));
+    } else {
+      assert.equal(c.text, plan.map.get(id).text);
+    }
     assert(!published.map.get(id).deps.includes(entry));
     assert(c.deps.includes(entry));
     assert(live.children.get(entry).includes(id));

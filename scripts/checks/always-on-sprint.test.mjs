@@ -218,20 +218,22 @@ test("preparations distinguish a new suite from an exclusive existing one, and d
     assert.deepEqual(checkBaseline(snapshot, card, "prepare", base, dir), inputs);
   };
   const attempt = plan.map.get("C14");
-  const receipt = plan.map.get("B24");
+  // X0233 also writes B24's implementation. Only D18 still has an exclusive receipt slice.
+  assert.equal(preparation(plan, plan.map.get("B24")), undefined);
+  const receipt = plan.map.get("D18");
   save(attempt.scope[0].file);
   save(receipt.scope[0].file);
   git("add", ".");
   git("commit", "-qm", "initial");
   const first = git("rev-parse", "HEAD");
   claim("C14", first);
-  assert.throws(() => claim("B24", first), /缺少已有文件/);
+  assert.throws(() => claim("D18", first), /缺少已有文件/);
   save(receipt.test);
   save(attempt.test);
   git("add", ".");
   git("commit", "-qm", "add test files");
   const second = git("rev-parse", "HEAD");
-  claim("B24", second);
+  claim("D18", second);
   assert.throws(() => claim("C14", second), /干净新基线/);
   snapshot.state.set(receipt.id, { id: receipt.id, prepared: { head: ref }, base: second });
   writeFileSync(join(dir, receipt.test), "changed\n");

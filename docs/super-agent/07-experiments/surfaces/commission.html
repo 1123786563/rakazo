@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Rakazo · 委托交互草图</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body { margin: 0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif; }
+      #demo { max-width: 1330px; margin: auto; }
+      :root {
+        --paper: #fff;
+        --ink: #1c1c1c;
+        --side: #fafafa;
+        --muted: #1c1c1cad;
+        --line: #1c1c1c1a;
+        --well: #f2f2f2;
+        --on: #fcfcfc;
+        --good: #117449;
+        --warn: #915109;
+        --focus: #1476d2;
+        --bubble: #1c1c1c;
+        --text: #fff;
+        color: var(--ink);
+      }
+      :root:has(#demo.dark) {
+        --paper: #0a0a0a;
+        --ink: #f5f5f5;
+        --side: #0a0a0a;
+        --muted: #f5f5f5ad;
+        --line: #f5f5f51a;
+        --well: #232323;
+        --on: #121212;
+        --good: #58cd91;
+        --warn: #f5b24c;
+        --focus: #4d9bff;
+        --bubble: #3e3e3e;
+        --text: #f5f5f5;
+        color-scheme: dark;
+      }
+      body { background: var(--paper); padding: 0 8px 8px; }
+      button, select, input { font: inherit; color: inherit; }
+      button,
+      select {
+        border: 0;
+        cursor: pointer;
+        background: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 34px;
+        border-radius: 9px;
+        padding: 6px 11px;
+        gap: 7px;
+        line-height: 1.45;
+      }
+      button:hover, select:hover, .selected { background: var(--well); }
+      button:active { transform: translateY(1px); }
+      button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+      svg { width: 18px; height: 18px; flex: none; }
+      b, strong { font-weight: 600; }
+      p, h1, h2, h3 { margin: 0; }
+      button.primary, .primary:hover { background: var(--ink); color: var(--on); }
+      .border { border: 1px solid var(--line); }
+      .muted, small, time { color: var(--muted); }
+      small, time { font-size: 12px; }
+      .browser {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 8px 1px 12px;
+        color: var(--ink);
+        font-size: 13px;
+      }
+      .browser [aria-pressed="true"] { background: var(--well); }
+      .browser .platform { border: 0; margin: 0; padding: 0; display: flex; gap: 2px; }
+      .browser label { display: flex; align-items: center; gap: 6px; }
+      .browser select {
+        display: block;
+        max-width: 165px;
+        border: 1px solid var(--line);
+        background-color: var(--paper);
+        color: var(--ink);
+      }
+      .grow { flex: 1; }
+      #window {
+        container: scene/inline-size;
+        min-width: 0;
+        margin: auto;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        overflow: hidden;
+      }
+      #demo[data-mode="phone"] #window { max-width: 390px; border-radius: 24px; }
+      .shell { display: flex; align-items: stretch; min-height: 620px; }
+      .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      nav {
+        background: var(--side);
+        border-right: 1px solid var(--line);
+        width: 211px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 12px;
+      }
+      nav button { width: 100%; justify-content: flex-start; text-align: left; padding: 9px 10px; }
+      .navtitle { padding: 18px 10px 5px; color: var(--muted); font-size: 12px; }
+      .brand {
+        font-weight: 650;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 43px;
+        padding-left: 9px;
+        margin-bottom: 13px;
+      }
+      .brand svg, .avatar { background: var(--ink); color: var(--on); border-radius: 9px; width: 27px; height: 27px; padding: 5px; }
+      .badge { font-variant-numeric: tabular-nums; color: var(--warn); margin-left: auto; }
+      header {
+        min-height: 60px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 17px;
+      }
+      h1, h2 { font-size: 16px; font-weight: 600; }
+      h3 { font-size: 14px; font-weight: 600; }
+      .tools { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+      .tools button { padding: 7px; }
+      .timeline {
+        display: flex;
+        flex-direction: column;
+        gap: 23px;
+        padding: 26px clamp(19px, 4cqw, 58px) 20px;
+        margin: 0 auto;
+        width: min(100%, 775px);
+        font-size: 15px;
+        line-height: 1.7;
+        flex: 1;
+      }
+      .bubble {
+        max-width: 88%;
+        border-radius: 17px 17px 4px 17px;
+        align-self: flex-end;
+        background: var(--bubble);
+        color: var(--text);
+        padding: 12px 16px;
+        font-size: 14px;
+      }
+      .agent { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+      .title { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+      .avatar { display: flex; align-items: center; justify-content: center; }
+      .avatar svg { width: 17px; }
+      .status { color: var(--good); font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+      .status.warn { color: var(--warn); }
+      .status > svg { width: 15px; }
+      .artifact {
+        width: 100%;
+        justify-content: flex-start;
+        text-align: left;
+        padding: 13px;
+        border: 1px solid var(--line);
+        font-size: 14px;
+        border-radius: 12px;
+        gap: 12px;
+      }
+      .fileicon { background: var(--well); padding: 10px; border-radius: 8px; display: flex; }
+      .fileicon svg { width: 21px; height: 21px; }
+      .artifact span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; }
+      .artifact > svg { margin-left: auto; }
+      .ask { border-left: 3px solid var(--line); padding: 2px 0 2px 17px; font-size: 14px; display: grid; gap: 7px; margin-top: 5px; }
+      .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 3px; font-size: 14px; }
+      .task { font-size: 14px; display: flex; gap: 10px; width: 100%; align-items: center; }
+      .task svg { color: var(--good); }
+      .task.warn svg { color: var(--warn); }
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 14px 20px;
+        border-top: 1px solid var(--line);
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      footer button:first-child { margin-right: auto; }
+      footer button:last-child[data-act="pair02"] { margin-left: auto; }
+      footer:has(> button:only-child) { border-color: transparent; }
+      @container scene (min-width:1160px) {
+        footer [data-act="inbox"], header [data-act="files"] { display: none; }
+        footer:has(> button:only-child) { display: none; }
+      }
+      aside { width: 304px; background: var(--side); border-left: 1px solid var(--line); }
+      .sidebody { padding: 18px 20px; }
+      .fact { padding: 16px 0; display: grid; gap: 6px; border-bottom: 1px solid var(--line); }
+      .fact .date { display: flex; align-items: center; gap: 10px; }
+      .fact .date strong { font-size: 15px; }
+      .fact .src { justify-self: start; padding: 0; min-height: 30px; font-size: 13px; color: var(--muted); }
+      .fact p { font-size: 15px; }
+      .fact time { margin-left: auto; }
+      .fact .detail { color: var(--muted); font-size: 13px; }
+      .fact .quote { font-size: 13px; padding: 9px 12px; background: var(--well); border-radius: 9px; }
+      .sidebody > p { font-size: 14px; line-height: 1.75; }
+      .sidebody .summary { padding-top: 17px; color: var(--muted); }
+      .empty { display: grid; place-items: center; min-height: 510px; padding: 26px; text-align: center; }
+      .empty p { margin-bottom: 20px; }
+      .alt { padding: 20px; max-width: 744px; width: 100%; margin: auto; }
+      .alt .artifact { margin-top: 12px; }
+      .alt header { padding: 0 0 15px; margin-bottom: 10px; }
+      .narrow { display: none; }
+      .native {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 8px 13px 1px;
+        font-size: 12px;
+        justify-content: center;
+        color: var(--muted);
+      }
+      @container scene (max-width:1010px) {
+        .timeline { padding: 24px 22px; }
+        .bubble { max-width: 97%; }
+      }
+      @container scene (max-width:1159px) {
+        nav { display: none; }
+        .narrow { display: inline-flex; }
+        .main header { padding: 8px 13px; }
+        aside { width: 268px; }
+      }
+      @container scene (max-width:759px) {
+        button { min-height: 44px; }
+        footer button { padding: 8px; }
+        aside { display: none; }
+        .timeline { padding: 18px; gap: 15px; }
+        .main { width: 100%; }
+        header { gap: 6px; }
+        .tools { gap: 1px; }
+        .timeline { font-size: 15px; }
+        .bubble { max-width: 100%; font-size: 14px; }
+        .shell { min-height: 550px; }
+        .title { gap: 6px; flex-wrap: wrap; }
+        .status { margin-left: auto; }
+        .tools button, .narrow { min-height: 44px; min-width: 40px; }
+        .actions { gap: 5px; }
+        .actions:has(.primary) { width: 100%; }
+        .actions:has(.primary) > button { flex: 1; white-space: nowrap; }
+        .ask { padding-left: 12px; }
+        .alt { padding: 15px 18px; }
+        .sidebody { padding: 15px; }
+        .alt .sidebody { padding: 4px; }
+        .fact .src { min-height: 42px; }
+        footer { padding: 9px; gap: 2px; }
+        h1, h2 { font-size: 15px; }
+      }
+      @media (max-width: 550px) {
+        .browser { gap: 4px; }
+        .browser .grow { display: none; }
+        .browser label { order: 4; flex-basis: 100%; }
+        .browser label select { flex: 1; max-width: 100%; }
+        .browser .platform button { padding: 7px; }
+        .browser > button:first-of-type { margin-left: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="demo" data-mode="web">
+      <section class="browser" aria-label="离线预演控制">
+        <fieldset class="platform" aria-label="预览端">
+          <button type="button" data-act="web">Web</button>
+          <button type="button" data-act="desktop">桌面</button>
+          <button type="button" data-act="phone">手机</button>
+        </fieldset>
+        <div class="grow"></div>
+        <label>场景<select id="scene" aria-label="场景"></select></label>
+        <button type="button" data-act="theme">深色</button>
+        <button type="button" data-act="reset">重置</button>
+      </section>
+      <main id="window" aria-label="本地交互草图，不向外发送"></main>
+    </div>
+    <script>
+      const root = document.getElementById("demo"),
+        view = document.getElementById("window"),
+        picker = document.getElementById("scene");
+      const paths = {
+        menu: "M4 6h16M4 12h16M4 18h16",
+        spark: "M12 2C11 9 9 11 2 12c7 1 9 3 10 10 1-7 3-9 10-10C15 11 13 9 12 2Z",
+        task: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M7 12l3 3 7-7",
+        chat: "M4 4h16v13H9l-5 4Z",
+        folder: "M3 6a2 2 0 0 1 2-2h5l2 3h8a1 1 0 0 1 1 1v11H3Z",
+        file: "M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6M9 17h5",
+        right: "M9 6l6 6-6 6",
+        close: "M6 6l12 12M18 6L6 18",
+        history: "M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5M12 7v6l4 2",
+        check: "M4 12l5 5L20 6",
+        clock: "M12 7v5l3 2M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0",
+        back: "M13 5l-7 7 7 7M6 12h15",
+        stop: "M7 7h10v10H7Z",
+        person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0",
+      };
+      const icon = (k) =>
+        `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[k]}"></path></svg>`;
+      const button = (action, s, style = "", name = "") => `<button type="button" data-act="${action}" class="${style}" ${name ? `aria-label="${name}"` : ""}>${s}</button>`;
+      const list = {
+        progress: "核对中",
+        approval: "等待确认",
+        clarify: "待澄清",
+        changed: "已修改范围",
+        missing: "来源缺失",
+        uncertain: "回执不明",
+        unresolved: "尚未查实",
+        done: "已写入",
+        refused: "已拒绝",
+        expired: "批准已失效",
+        stopped: "已取消",
+        other: "切换空间",
+      };
+      // Embedded for offline file:// review. Only synthetic source fields are displayed.
+      const facts = [
+        ["甲", "2026-12-01", "新增离线阅读", "访问"],
+        ["乙", "2026-12-08", "支持批量导出", "数据携带"],
+        ["丙", "2026-12-16", "增加共享审批", "权限"],
+      ];
+      const label = (iso) => {
+        const [, month, day] = iso.split("-").map(Number); return `${month} 月 ${day} 日`;
+      };
+      for (const [key, value] of Object.entries(list)) picker.add(new Option(value, key));
+      let state = "approval",
+        panel = "chat",
+        reduced = false,
+        side = view.clientWidth >= 1160,
+        source = null;
+      const compact = () => view.clientWidth < 760;
+      const ready = () =>
+        ["approval", "done", "refused", "uncertain", "unresolved", "expired", "changed"].includes(state);
+      const waiting = () =>
+        ["approval", "changed", "clarify", "missing", "uncertain", "unresolved", "expired"].includes(state);
+      const approvable = () => ["approval", "changed"].includes(state);
+      const selected = () => (reduced ? [...(custom || "02")].map((i) => facts[i]) : facts);
+      const currentRows = () =>
+        selected().map(([name, date, update, area], i, rows) => {
+          const period = i ? (Date.parse(date) - Date.parse(rows[i - 1][1])) / 86400000 : null;
+          return [name, label(date), update, area, period];
+        });
+      const namePair = () => selected() .map((f) => f[0]) .join("与"); const title = () => (reduced ? `${namePair()}的更新` : "三份更新对比");
+      const summary = () => {
+        const rows = currentRows(); const intervals = rows .slice(1) .map((row, i) => `${rows[i][0] + (reduced ? "与" : "到") + row[0]}相隔 ${row[4]} 天`);
+        return `${intervals.join("，")}。原文未提供量化影响。`;
+      };
+      function note() {
+        const rows = currentRows(); const gaps = rows.slice(1).map((row) => `${row[4]} 天`);
+        return `${rows.map((f) => `${f[0]} ${f[2]}`).join("，")}。按更新日期排序，相邻间隔为 ${gaps.join("和 ")}。`;
+      }
+      function fact([name, date, change, area, interval], index) {
+        const quote = source === index
+          ? `<div class="quote">${name}　${date}<br>${change}<br>分类 · ${area}</div>`
+          : "";
+        return `<section class="fact">
+          <div class="date"><strong>${name}</strong><time>${date}</time></div>
+          <p>${change}</p>
+          <div class="detail">涉及${area}${interval !== null ? `　·　相隔 ${interval} 天` : ""}</div>
+          ${button(`source${index}`, `${icon("file")}来源 · ${name}的更新`, "src")}
+          ${quote}
+        </section>`;
+      }
+      function doc() {
+        return `<div class="sidebody">
+          <small>2026 年 12 月　·　第 ${reduced ? "2" : "1"} 版</small>
+          ${currentRows().map(fact).join("")}
+          <p class="summary">各项仅标明涉及环节，原文未提供量化影响。</p>
+        </div>`;
+      }
+      function inbox() {
+        const item = waiting()
+          ? button("resume", `${icon("chat")}<span>${title()}<small>${list[state]}</small></span>${icon("right")}`, "artifact")
+          : '<div class="empty"><p>没有待处理事项</p></div>';
+        return `<div class="alt">${head("待我处理")}${item}</div>`;
+      }
+      function head(t) {
+        return `<header>${button("return", icon("back"), "", "返回会话")}<h2>${t}</h2></header>`;
+      }
+      function entry() {
+        return button( "report", `<span class="fileicon">${icon("file")}</span><span><strong>更新对比报告</strong><small>${reduced ? "2 份来源 · 第 2 版" : "3 份来源 · 第 1 版"}</small></span>${icon("right")}`,
+          "artifact",
+        );
+      }
+      function sidebar() {
+        const badge = waiting() ? '<span class="badge">1</span>' : "";
+        return `<div class="brand">${icon("spark")}Rakazo</div>
+          ${button("inbox", `${icon("task")}待我处理${badge}`)}
+          <div class="navtitle">最近会话</div>
+          ${button("return", icon("chat") + title(), "selected")}
+          <div class="navtitle">工作区</div>
+          ${button("files", `${icon("folder")}合成资料`)}
+          <div class="grow"></div>
+          ${button("other", `${icon("person")}切换空间`)}`;
+      }
+      function task(t, ok) {
+        return `<div class="task ${ok ? "" : "warn"}">${icon(ok ? "check" : "clock")}${t}</div>`;
+      }
+      function body() {
+        if (state === "progress" || state === "missing") {
+          const missing = state === "missing";
+          const checked = facts.slice(0, 2).map(([name, , change]) => task(`${name} · ${change}`, true));
+          return `<p>${missing ? "丙的资料暂时打不开。已保留甲和乙，恢复后只补丙。" : "已核对 2 份，正在读取丙。"}</p>
+            ${checked.join("")}
+            ${task(missing ? "丙 · 等待资料" : "丙 · 读取中", false)}
+            <div class="actions">
+              ${button("stop", `${icon("stop")}取消委托`, "border")}
+              ${missing ? button("retry", "重试丙", "primary") : ""}
+            </div>`;
+        }
+        if (state === "clarify")
+          return `<p>你想比较哪两家？</p><div class="actions">
+            ${button("pair01", "甲和乙", "border")}
+            ${button("pair02", "甲和丙", "border")}
+            ${button("pair12", "乙和丙", "border")}
+          </div>`;
+        if (state === "stopped") return "<p>已取消。没有新增备注。</p>";
+        let action = "";
+        if (approvable()) {
+          action = `<div class="ask">
+            <strong>将这条备注写入测试客户？</strong><p>${note()}</p>
+            <small>演练客户名录 · 仅此一次</small>
+            <div class="actions">
+              ${button("deny", "拒绝写入", "border")}
+              ${button("approve", "同意写入", "primary")}
+            </div>
+          </div>`;
+        }
+        if (state === "done") action = task("已核实，测试客户新增 1 条备注。", true);
+        if (state === "uncertain")
+          action = `<div class="ask"><strong>备注待核对</strong><p>接收端没有返回凭据。报告已保留。</p><div class="actions">${button("query", "核对原记录", "primary")}</div></div>`;
+        if (state === "unresolved")
+          action =
+            '<div class="ask"><strong>备注仍待核对</strong><p>尚未取得有效凭据。已保留报告，不会重复写入。</p></div>';
+        if (state === "refused") action = task("已拒绝写入，报告仍可取回。", true);
+        if (state === "expired")
+          action = `<div class="ask">确认已过期，没有写入。<div class="actions">${button("renew", "重新查看拟写内容", "border")}</div></div>`;
+        return `<p>${summary()}</p>${entry()}${action}`;
+      }
+      let custom = null,
+        previous = null;
+      function render(next) {
+        for (const x of root.querySelectorAll(".platform button"))
+          x.setAttribute("aria-pressed", String(x.dataset.act === root.dataset.mode));
+        root.querySelector("[data-act=theme]").textContent = root.classList.contains("dark")
+          ? "浅色"
+          : "深色";
+        picker.value = state;
+        if (state === "other")
+          view.innerHTML = `<div class="empty"><div><p>另一个空间没有待办</p>${button("previous", "返回合成工作区", "border")}</div></div>`;
+        else if (panel === "inbox") view.innerHTML = inbox();
+        else if (panel === "report")
+          view.innerHTML = `<div class="alt">${head("更新对比报告")}${doc()}</div>`;
+        else if (panel === "menu") view.innerHTML = `<div class="alt">${head("会话列表")}<div style="display:grid;gap:8px">${sidebar()}</div></div>`;
+        else if (panel === "files") view.innerHTML = `<div class="alt">${head("合成资料")}${ready() ? entry() : ""}${currentRows()
+            .map( (f, i) => button( `raw${i}`,
+                  `${icon("file")}<span>${f[0]}的更新<small>${f[1]}</small></span>${icon("right")}`,
+                  "artifact", ) + (source === i ? `<p class="ask">${f[2]}　·　${f[3]}</p>` : ""),
+            )
+            .join("")}</div>`;
+        else if (panel === "history") view.innerHTML = `<div class="alt">${head("处理记录")}${task("已收到三份资料的比较要求", true)}${reduced ? task("范围更新，已停用原批准", true) : ""}${ready() ? task("报告已保存", true) : ""}${task(list[state], !waiting())}</div>`;
+        else {
+          const folder = side && ready() && !compact();
+          const status = state === "changed" ? "等待确认" : list[state];
+          const request =
+            state === "clarify"
+              ? "只比较我想要的两家。"
+              : reduced
+                ? `改为只比较${namePair()}，备注等我确认后再写。`
+                : "比较甲、乙、丙三份更新，列出日期、变化、间隔、影响和缺失信息，逐项标明来源。等我确认后，把摘要写入测试客户备注。";
+          const desktop = root.dataset.mode === "desktop"
+            ? `<div class="native">${icon("folder")}合成工作区　/　会话</div>` : "";
+          const report = folder ? `<aside>
+            <header><h2>更新对比报告</h2><div class="tools">
+              ${button("hide", icon("close"), "", "关闭报告")}
+            </div></header>${doc()}
+          </aside>` : "";
+          view.innerHTML = `${desktop}<div class="shell">
+            <nav>${sidebar()}</nav>
+            <div class="main">
+              <header>
+                ${button("menu", icon("menu"), "narrow", "会话列表")}
+                <h1>${title()}</h1>
+                <div class="tools">
+                  ${button("history", icon("history"), "", "处理记录")}
+                  ${button("files", icon("folder"), "", "工作区")}
+                </div>
+              </header>
+              <div class="timeline">
+                <div class="bubble">${request}</div>
+                <div class="agent">
+                  <div class="title">
+                    <span class="avatar">${icon("spark")}</span><b>助手</b>
+                    <span class="status ${waiting() ? "warn" : ""}" role="status">
+                      ${icon(waiting() || state === "progress" ? "clock" : "check")}${status}
+                    </span>
+                  </div>
+                  ${body()}
+                </div>
+              </div>
+              <footer>
+                ${button("inbox", `${icon("task")}待我处理`)}
+                ${approvable() && !reduced ? button("pair02", "只比较甲和丙", "border") : ""}
+                ${state === "progress" ? button("clarify", "修改范围", "border") : ""}
+              </footer>
+            </div>
+            ${report}
+          </div>`;
+        }
+        if (next) {
+          const target = [...view.querySelectorAll("[data-act]")].find(
+            (x) => x.dataset.act === next && x.getClientRects().length,
+          );
+          if (target) target.focus({ preventScroll: true });
+        }
+      }
+      function scenario(value) {
+        state = value;
+        panel = "chat";
+        source = null;
+        reduced = state === "changed";
+        side = view.clientWidth >= 1160;
+        custom = null;
+        render();
+      }
+      picker.onchange = () => { previous = null; scenario(picker.value); };
+      root.addEventListener("click", (evt) => {
+        const action = evt.target.closest("button")?.dataset.act;
+        if (!action) return;
+        if (["web", "desktop", "phone"].includes(action)) {
+          root.dataset.mode = action;
+          panel = "chat";
+          source = null;
+          side = view.clientWidth >= 1160;
+          render();
+          return;
+        }
+        if (action === "theme") { root.classList.toggle("dark"); render(); return; }
+        if (action === "reset") { previous = null; scenario("approval"); return; }
+        if (action === "other") {
+          previous = { state, reduced, custom };
+          scenario("other");
+          view.querySelector("button").focus();
+          return;
+        }
+        if (action === "previous") {
+          if (!previous) { scenario("approval"); return; }
+          state = previous.state;
+          custom = previous.custom;
+          reduced = previous.reduced;
+          panel = "chat";
+          side = false;
+          render();
+          return;
+        }
+        if (action.startsWith("source") || action.startsWith("raw")) {
+          const index = Number(action.at(-1));
+          source = index === source ? null : index;
+          render(action);
+          return;
+        }
+        source = null;
+        if (action === "return" || action === "resume") panel = "chat";
+        if (["menu", "files", "history", "inbox"].includes(action)) panel = action;
+        if (action === "report") {
+          if (compact()) panel = "report"; else { panel = "chat"; side = true; }
+        }
+        if (action === "hide") side = false;
+        if (action === "clarify") state = "clarify";
+        if (action === "retry" && state === "missing") state = "approval";
+        if (action === "stop") state = "stopped";
+        if (action === "approve" && approvable()) state = "done";
+        if (action === "deny" && approvable()) state = "refused";
+        if (action === "renew" && state === "expired") state = "approval";
+        if (action === "query" && state === "uncertain") state = "unresolved";
+        if (action.startsWith("pair")) {
+          reduced = true;
+          custom = action.slice(-2);
+          state = "changed";
+          side = view.clientWidth >= 1160;
+        }
+        render(
+          panel !== "chat"
+            ? "return"
+            : action === "report" && side
+              ? "hide"
+              : action === "hide"
+                ? "report"
+                : ready()
+                  ? "report"
+                  : "history",
+        );
+      });
+      root.addEventListener("keydown", (evt) => {
+        if (evt.key === "Escape") { panel = "chat"; side = false; source = null; render("report"); }
+      });
+      root.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);
+      let last = compact();
+      new ResizeObserver(() => {
+        if (compact() !== last) { last = compact(); side = false; render(); }
+      }).observe(view);
+      render();
+    </script>
+  </body>
+</html>

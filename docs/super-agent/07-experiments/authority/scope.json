@@ -1,0 +1,308 @@
+{
+  "missing": {
+    "events": [
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "B"
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "A"
+      },
+      {
+        "type": "accepted",
+        "key": "A",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "accepted",
+        "key": "B",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "C"
+      },
+      {
+        "type": "unavailable",
+        "key": "C"
+      },
+      {
+        "type": "partial",
+        "done": ["A", "B"],
+        "missing": ["C"],
+        "visible": "已核对 A、B。缺少 C，补齐后继续。"
+      },
+      {
+        "type": "reopened",
+        "retained": ["A", "B"]
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "C"
+      },
+      {
+        "type": "accepted",
+        "key": "C",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "published",
+        "gen": 1,
+        "sha": "3b8d8e1bc9fd83512824630159cae9d06653c7cc919b802a6b5999df93f547a2"
+      }
+    ],
+    "current": {
+      "gen": 1,
+      "epoch": 1,
+      "stopped": 0,
+      "scope": ["A", "B", "C"]
+    },
+    "persisted": ["A", "B", "C"],
+    "modelCalls": 0
+  },
+  "edited": {
+    "events": [
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "B"
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "A"
+      },
+      {
+        "type": "accepted",
+        "key": "A",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "change",
+        "from": 1,
+        "to": 2,
+        "scope": ["A", "C"]
+      },
+      {
+        "type": "revalidated",
+        "key": "A",
+        "gen": 2
+      },
+      {
+        "type": "late",
+        "key": "B",
+        "gen": 1
+      },
+      {
+        "type": "started",
+        "gen": 2,
+        "key": "C"
+      },
+      {
+        "type": "accepted",
+        "key": "C",
+        "gen": 2,
+        "issued": 2
+      },
+      {
+        "type": "published",
+        "gen": 2,
+        "sha": "0097b966dcc65df93fcc097a7e29452101eb9cb58618c81912d567de1e5a238a"
+      },
+      {
+        "type": "obsolete-approval"
+      }
+    ],
+    "current": {
+      "gen": 2,
+      "epoch": 2,
+      "stopped": 0,
+      "scope": ["A", "C"]
+    },
+    "persisted": ["A", "C"],
+    "modelCalls": 0
+  },
+  "cancelled": {
+    "events": [
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "B"
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "A"
+      },
+      {
+        "type": "accepted",
+        "key": "A",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "cancel"
+      },
+      {
+        "type": "late",
+        "key": "B",
+        "gen": 1
+      },
+      {
+        "type": "prevented",
+        "key": "C"
+      },
+      {
+        "type": "stopped"
+      },
+      {
+        "type": "obsolete-approval"
+      }
+    ],
+    "current": {
+      "gen": 1,
+      "epoch": 2,
+      "stopped": 1,
+      "scope": ["A", "B", "C"]
+    },
+    "persisted": ["A"],
+    "modelCalls": 0
+  },
+  "replaced": {
+    "events": [
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "B"
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "A"
+      },
+      {
+        "type": "accepted",
+        "key": "A",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "change",
+        "from": 1,
+        "to": 2,
+        "scope": ["A", "C"]
+      },
+      {
+        "type": "started",
+        "gen": 2,
+        "key": "A"
+      },
+      {
+        "type": "accepted",
+        "key": "A",
+        "gen": 2,
+        "issued": 2
+      },
+      {
+        "type": "late",
+        "key": "B",
+        "gen": 1
+      },
+      {
+        "type": "started",
+        "gen": 2,
+        "key": "C"
+      },
+      {
+        "type": "accepted",
+        "key": "C",
+        "gen": 2,
+        "issued": 2
+      },
+      {
+        "type": "published",
+        "gen": 2,
+        "sha": "a25c59d0b9c5e2bddf6f2a1000a6cae1169016c494e6e999cc9e54156dc4086a"
+      },
+      {
+        "type": "obsolete-approval"
+      }
+    ],
+    "current": {
+      "gen": 2,
+      "epoch": 2,
+      "stopped": 0,
+      "scope": ["A", "C"]
+    },
+    "persisted": ["A", "C"],
+    "modelCalls": 0
+  },
+  "revoked": {
+    "events": [
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "B"
+      },
+      {
+        "type": "started",
+        "gen": 1,
+        "key": "A"
+      },
+      {
+        "type": "accepted",
+        "key": "A",
+        "gen": 1,
+        "issued": 1
+      },
+      {
+        "type": "change",
+        "from": 1,
+        "to": 2,
+        "scope": ["A", "C"]
+      },
+      {
+        "type": "late",
+        "key": "B",
+        "gen": 1
+      },
+      {
+        "type": "started",
+        "gen": 2,
+        "key": "C"
+      },
+      {
+        "type": "accepted",
+        "key": "C",
+        "gen": 2,
+        "issued": 2
+      },
+      {
+        "type": "partial",
+        "done": ["C"],
+        "missing": ["A"],
+        "visible": "已核对 C。缺少 A，补齐后继续。"
+      },
+      {
+        "type": "obsolete-approval"
+      }
+    ],
+    "current": {
+      "gen": 2,
+      "epoch": 2,
+      "stopped": 0,
+      "scope": ["A", "C"]
+    },
+    "persisted": ["C"],
+    "modelCalls": 0
+  }
+}

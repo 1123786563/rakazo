@@ -8,11 +8,7 @@ export PATH=/opt/homebrew/bin:$PATH
 p=docs/super-agent
 node "$p/05-contracts/check.mjs"
 node "$p/03-architecture/transition-test.mjs"
-node "$p/07-experiments/handoff/audit.mjs"
-node "$p/07-experiments/handoff/restart-check.mjs"
-node "$p/07-experiments/transport/check.mjs"
-node "$p/07-experiments/alternatives/check.mjs"
-node "$p/07-experiments/layout/compare.mjs"
+python3 -B "$p/10-acceptance/verify.py" --prototypes-only
 node "$p/10-acceptance/run.mjs" all
 for m in M0 M1 M2 M3 M4 M5 M6 M7 M8 M9 M10; do
   node "$p/10-acceptance/run.mjs" "$m"
@@ -29,6 +25,18 @@ node "$p/10-acceptance/run.mjs" all --production
 ```
 
 严格模式发现部分证据或已知问题时退出 3。生产模式在此工具内固定拒绝并退出 2。研发完成后，候选版本必须在独立测试环境跑真正的场景任务，记录构建摘要、隔离环境指纹、角色、各设备软件版本、服务端提交顺序、真实接收方凭据和清理结果。TL 核对后在发布系统签收。不能修改归档让本工具签发通过。
+
+## 同一委托的补充验收
+
+沿用[现有编号](scenarios.md)和[合成资料](../07-experiments/assistant/sources.json)。下列项目要求候选版本经过已注册入口。让入口自己创建收据、批次和租约。对每个自动动作撤去所需装配或权限再试，断言动作确实没有发生。离线重判只复核过去的实验。
+
+| 对应场景           | 操作                                                                                                     | 取证与失败条件                                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E02、E03、E12      | 从一条会话交办，执行中改成甲丙。另试“两家”但未指明对象。                                                 | 核对[下载结果](../02-technical-validation/super-agent.md#补验报告本身)和运行重叠区间。只询问缺少的对象。旧范围、旧批准或已改动来源进入新结果均失败。 |
+| E07、E09           | 丙首次读取失败，重开后补丙。另在乙尚未返回时取消。                                                       | [事件顺序](../07-experiments/authority/scope.json)须与持久化范围、界面缺口相符。不得重跑有效来源、提前交完整报告或在取消后发起新操作。               |
+| E05、E06、E08、E14 | 独立收件端不去重。先验证零写，再在批准后的提交与应答之间断线，重启服务并再次投递。                       | 查[独立收件表与原键](../07-experiments/authority/README.md)，同时核对收件人、连接与冻结内容。重复落库、只凭本地成功码、查不到便重发均失败。          |
+| E10、E11、E13、E15 | 桌面发起后确认进程消失，手机审批，Web 下载。保持文件摘要相同，切换登录或空间，再移除成员并以原账号加入。 | 记录同一委托和文件版本。新身份读取前先清旧预览与动作。交错送达的旧读取、通知、批准不得产生旧内容、额外读取或有效写入。                               |
+| E04                | 服务端观察到控制连接关闭后，由另一人请求接管。原持有人归还后再次领取并用旧通道输入。                     | 按[控制权判据](../02-technical-validation/cubesandbox.md#断线与重新接管)核对有效按键、失效时刻和文件归属。                                           |
 
 ## 哪些验证必须真正重跑
 

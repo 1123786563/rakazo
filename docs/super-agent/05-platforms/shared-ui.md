@@ -2,6 +2,16 @@
 
 用户在电脑交代目标，离开后用手机批准保存，回到电脑应能看到同一版报告和保存结果。三端共用会话、目标、待批动作和交付凭据的含义。Web 和 Electron 复用页面，Expo 用原生控件。首版沿用 Rakazo 的消息和卡片入口。Astryx 与 StyleX 的可用范围见[集成判断](../04-integrations/astryx-stylex.md)。
 
+## 直接试一次委托
+
+本地打开[离线交互草图](../07-experiments/surfaces/commission.html)，切换端别、主题和场景。草图仅使用合成资料与内存按钮。它覆盖[新版 Mira 的找回与预览问题](../01-research/mira-desktop.md#追加观察00935-与-00936)。原有 [EXP-10](../07-experiments/EXP-10.md) 继续验证实际组件和同步通路。
+
+1. 从“待我处理”回到原会话。宽屏直接展开当前报告，窄屏点报告后按行查看引用。
+2. 在“核对中”修改范围。三种组合只问一次，改为甲丙后对照预览、报告和待批正文。拒绝写入后仍应取到报告。
+3. “来源缺失”时只补丙。“回执不明”时只能核对原记录。切换空间后旧报告、预览和批准按钮一起消失。
+
+使用项目 Web 开发依赖和本机 Chrome 或 Playwright Chromium，在仓库根执行 `node docs/super-agent/07-experiments/surfaces/inspect-commission.mjs`。[离线检查](../07-experiments/surfaces/inspect-commission.mjs)把 HTML 载入无网络空白文档，核对引用与授权预览。Chromium 159 下，1180、1060、360、320 px 各用深浅两色，12 种场景均无水平溢出。8 组均两击返回会话，打开报告需 0 或 1 击，展开引用再 1 击。键盘拒绝后焦点回到报告。这里只度量控件路径，真实移动权限、通知和设备接续仍看下表。
+
 ## 三端矩阵
 
 下表是接入方案。最后一列限定了 [EXP-10](../07-experiments/EXP-10.md) 能证明的部分。

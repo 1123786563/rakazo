@@ -11,6 +11,14 @@
 | 故障恢复与资源限制         | 两轮杀创建进程均安全清理已受理未登记的实例。两请求竞争同一资源只一方获得，另一资源独立运行                                                                                                                                 | 独立限制会话时长、CPU、内存、存储和并发租约。部署策略缺失或无法下发时拒绝创建。真实跨主机调度未测      |
 | 节点、网络和秘密           | [环境检查](../07-experiments/computer/evidence/preflight.txt)、[策略试验](../07-experiments/computer/evidence/policy.txt) 和 [清理记录](../07-experiments/computer/evidence/cleanup.txt)                                   | Linux KVM 节点逐模板测出网限制、控制面隔离和短时引用。不能用回环替身证明微虚拟机边界                   |
 
+## 断线与重新接管
+
+在隔离试验中用同一份[合成报告](../07-experiments/assistant/fixtures/update-comparison/all.md.txt)通过 SDK 0.9.1 写入模拟实例并重连读回。两人交换顺序后结果相同。WebSocket 在回环地址实际断开，时钟受控。服务端观察到关闭后，另一人仍不能抢占未过期的租约。原持有人重连可以继续，主动归还再申请后，原连接即使属于同一人也不能输入。
+
+[按键记录](../07-experiments/computer/evidence/control.json)中，89,999 ms 时原持有人能输入，90,000 ms 时旧票失效，接手者只能使用新票。有效按键为 a、b、c、e。原试验还拒绝了错误工作目录、跨空间和过小的读取上限。销毁后不能再通过旧连接观察或输入。
+
+在仓库根执行 `node --import tsx docs/super-agent/07-experiments/computer/check-control.mjs`。[离线重判](../07-experiments/computer/check-control.mjs)复用项目的控制时长和持有人判断，逐帧核对租约、有效输入与文件摘要。它不重新创建实例或建立流。对照断线自动交权、同人旧票、过期输入和漏查空间的观察来自协议替身。真实 Linux KVM、网络隔离和生产数据库仲裁仍须分别验收。
+
 ## 执行和取舍
 
 [原型的输入、命令、判据和失败记录](../07-experiments/EXP-08.md) 包含原始 SDK、CubeAPI、Rust 客体、代理和独立桌面。[补验命令](../07-experiments/contention/README.md) 仅需本地 SDK 和已运行的开发数据库。两组都不需私人账号。

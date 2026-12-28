@@ -77,12 +77,13 @@ const review = {
   surface: "离线模拟样本",
 };
 const result = (card) => ({
-  files: hash(card.id),
+  files: hash(card.id ?? card.test),
   command: card.command,
   exit: 0,
   passed: 2,
   skipped: 0,
   output: hash("test output"),
+  ...(card.companionSuites && { companions: card.companionSuites.map(result) }),
   ...(card.regression
     ? {
         regression: result({
@@ -646,10 +647,10 @@ test("goal routes share the mandatory PostgreSQL authorization companion in orde
 
 function assertSubagentTarget(target) {
   assert.deepEqual(target, {
-    providerInstanceId: "claudeAgent",
-    driverKind: "claudeAgent",
-    model: "claude-opus-5-5",
-    options: { fastMode: false, ultracode: false, effort: "medium" },
+    providerInstanceId: "codex",
+    driverKind: "codex",
+    model: "gpt-6.2-sol",
+    options: { reasoningEffort: "low", serviceTier: "default" },
   });
 }
 

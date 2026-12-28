@@ -163,6 +163,10 @@ def check_prototypes():
     def probe(name, record, *args):
         return same(js(handoff+name+".mjs", *args), handoff+"evidence/"+record+".json")
     interaction = probe("audit", "check")
+    reports = js("07-experiments/assistant/check-reports.mjs")
+    challenge = js(handoff+"challenge.mjs")
+    recovery = js("07-experiments/authority/replay.mjs")
+    control = run("node", "--import", "tsx", LAB/"computer/check-control.mjs")
     join = probe("restart-check", "restart")
     api = probe("api-check", "api-recovery")
     regression = probe("audit", "regression-check", LAB/"handoff/evidence/after-reboot-change.json",
@@ -204,7 +208,8 @@ def check_prototypes():
         require(gate["exit"] == "SIGKILL" and gate["control"] == "loopback-fixture", "sandbox scope")
         require(sorted(gate["cleanupClaims"]) == [0,1] and gate["remaining"] == 0 and
                 gate["released"] == 1 and gate["inputs"] == [0,0,1,0,0,1], "sandbox contention")
-    return dict(uiJourneys=metrics["fixtureRuns"], singleGroupProposals=metrics["proposalPartitionNotTwo"],
+    return dict(reports=reports, handoffChecks=challenge, recovery=recovery, computer=control,
+                uiJourneys=metrics["fixtureRuns"], singleGroupProposals=metrics["proposalPartitionNotTwo"],
                 proposalComparison=dict(inputs=split["distinct"],inferences=split["requests"],
                     accepted=counts_by_mode,rejections=split["rejectedMutations"],additionalJourneys=len(compiled["rows"])),
                 artifact=api["download"], joinInterruptions=len(join["runs"]),
@@ -278,7 +283,14 @@ def main():
     p.add_argument("--fixtures",action="store_true",help="逐卡启动样例读取进程")
     p.add_argument("--postgres",action="store_true",help="在现有共享实例的一次性库重测 SQL")
     p.add_argument("--bridge",type=Path,help="已安装的独立 AG-UI 桥目录")
+    p.add_argument("--prototypes-only", action="store_true", help="仅离线重判原型存档，跳过排期和发布检查")
     args=p.parse_args()
+    if args.prototypes_only:
+        if args.fixtures or args.postgres or args.bridge:
+            p.error("--prototypes-only cannot run fixtures, PostgreSQL or the installed bridge")
+        result = {"production": "NOT_VERIFIED", "evidence": check_prototypes()}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     book=load("08-planning/backlog.json")
     report = {"production":"NOT_VERIFIED","research":py("01-research/evidence/verify.py")}
     report["native"] = js("07-experiments/pi-first/check.mjs")
