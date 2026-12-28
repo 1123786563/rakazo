@@ -17,6 +17,8 @@ test("released host work uses integrated wiring and still requires reviewed inpu
   const host = commit("host wiring");
   run("switch", "main");
   const missing = commit("not integrated");
+  const refs = () => run("for-each-ref", "--format=%(HEAD) %(refname) %(objectname)");
+  const initialRefs = refs();
   for (const id of [
     "B26",
     "A33",
@@ -102,8 +104,11 @@ test("released host work uses integrated wiring and still requires reviewed inpu
       assert.equal(claim(input).checkout.start, missing);
       continue;
     }
-    assert.equal(claim(input).checkout.start, host);
+    const prepared = claim(input);
+    assert.equal(prepared.base, host);
+    assert.equal(prepared.checkout.start, host);
     assert.throws(() => claim(missing), /请先集成前置/);
     assert.equal(run("rev-parse", "HEAD"), missing);
+    assert.equal(refs(), initialRefs);
   }
 });
