@@ -3763,7 +3763,7 @@ describe("bot management approvals", () => {
     expect(f.results.at(-1)).toEqual({ ok: true });
     expect(f.prisma.bot.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "bot-a" },
+        where: { id: "bot-a", spaceId: "space-1" },
         data: { replyMode: "messages", disabledBuiltinTools: { push: ["web_search"] } },
       }),
     );
