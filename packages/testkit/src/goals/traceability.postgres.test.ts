@@ -678,6 +678,38 @@ async function ownerRun(
         decision: "approve" as const,
         commandId: randomUUID(),
       };
+      const startAttempt = vi.fn(async (intent: Parameters<typeof attempts.startAttempt>[0]) => {
+        if (grant === "rebound") {
+          await db.messagingIdentity.update({
+            where: { id: identity.id },
+            data: { address: `elsewhere-${goalId}@example.test` },
+          });
+        }
+        if (grant === "newer") {
+          await db.artifact.create({
+            data: {
+              ...tenant,
+              botId,
+              runId,
+              memberUserId: userId,
+              name: "revised",
+              mimeType: "text/plain",
+              size: bytes.length,
+              hash: payloadHash,
+              storageKey: blob.id,
+              rootArtifactId: artifactId,
+              version: 2,
+            },
+          });
+        }
+        if (grant === "withdrawn") {
+          trial.disposeGoalWakes();
+          trial = runtime();
+          if (!trial.goal) throw new Error("Missing restart host");
+          return trial.goal.startAttempt(intent);
+        }
+        return attempts.startAttempt(intent);
+      });
       const answer = (approvalScope: typeof attempts.approvalScope) =>
         submitGoalAnswer(
           {
@@ -688,38 +720,7 @@ async function ownerRun(
             },
             transaction: (owner, work) =>
               runAsTenant(owner, () => prisma.$transaction(work, THREAD_LOCK_TRANSACTION_OPTIONS)),
-            startAttempt: async (intent) => {
-              if (grant === "rebound") {
-                await db.messagingIdentity.update({
-                  where: { id: identity.id },
-                  data: { address: `elsewhere-${goalId}@example.test` },
-                });
-              }
-              if (grant === "newer") {
-                await db.artifact.create({
-                  data: {
-                    ...tenant,
-                    botId,
-                    runId,
-                    memberUserId: userId,
-                    name: "revised",
-                    mimeType: "text/plain",
-                    size: bytes.length,
-                    hash: payloadHash,
-                    storageKey: blob.id,
-                    rootArtifactId: artifactId,
-                    version: 2,
-                  },
-                });
-              }
-              if (grant === "withdrawn") {
-                trial.disposeGoalWakes();
-                trial = runtime();
-                if (!trial.goal) throw new Error("Missing restart host");
-                return trial.goal.startAttempt(intent);
-              }
-              return attempts.startAttempt(intent);
-            },
+            startAttempt,
           },
           tenant,
           command,
@@ -738,6 +739,7 @@ async function ownerRun(
         code: "invalidated",
       });
       expect(send).not.toHaveBeenCalled();
+      expect(startAttempt).not.toHaveBeenCalled();
       expect(await inspect.goalAction.count({ where: { goalId, state: "pending" } })).toBe(1);
       expect(await inspect.goalOutbox.count({ where: { goalId } })).toBe(0);
       const usage = await inspect.usageRecord.findMany({ where: { runId } });
@@ -758,6 +760,10 @@ async function ownerRun(
       await runAsTenant(tenant, () => createGoalBudgetService(prisma).settle(call, 3n));
       const first = await answer(scope);
       expect(first.receipt).toMatchObject({ runId, decision: "approve" });
+      expect(startAttempt).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ runId, batchId }),
+      );
+      await expect(startAttempt.mock.results[0]!.value).resolves.toBeUndefined();
       if (grant !== "enabled") {
         expect(await inspect.goalAction.count({ where: { goalId, state: "approved" } })).toBe(1);
         expect(await inspect.goalOutbox.count({ where: { goalId, channel: "external" } })).toBe(0);
