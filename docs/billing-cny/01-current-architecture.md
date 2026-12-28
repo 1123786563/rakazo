@@ -69,10 +69,20 @@ flowchart TB
 
 ## 实施前版本复核
 
-决策更新时复核至 `always-on/integration@5a65618498`。从早先调查点 `edb82de8e0` 到 `49cde12410`，Prisma Schema 差异是 Run 索引注释。随后到本次复核提交仅变更运行唤醒逻辑和相应测试，仍须保留下面的 Goal 预算检查。实施前再次核对目标提交；本文原始行号仍按 `main@27b867fdb1`。
+本轮复核至 `always-on/integration@5c1e95e300`。相对上次 `5a65618498` 只变更参考项目的 checkout 测试。从早先调查点 `edb82de8e0` 到 `49cde12410`，Prisma Schema 差异是 Run 索引注释。随后到上次复核提交仅变更运行唤醒逻辑和相应测试，仍须保留下面的 Goal 预算检查。实施前再次核对目标提交；本文原始行号仍按 `main@27b867fdb1`。
 
 ## 范围隔离
 
 - `packages/db/src/billing/spending.ts:22,102` 的站外代付是用户授权 Agent 向第三方付款。它的币种、预算和凭证不属于 Rakazo 收款。不要全仓替换 `usd`。
 - `always-on/integration@edb82de8e0` 新增 GoalBudgetWindow、GoalReservation、`packages/db/src/billing/usage.ts:196` 的 `recordUsageIn`，只对 USD 填旧 `costUsd`。`packages/adapters/src/goals/owner-result.ts:239`、`packages/db/src/goals/approvals/owner-card.ts:170` 有 USD 展示。若实施基线包含这些变化，目标预算在同一调用上只限额，钱包只实扣一次。预算、报价、实际值同币种并同事务或有可重放证据。不得把每个 Goal 预算窗口再次作为充值账户。
 - 旧 Stripe 和商店代码可继续服务其他部署。人民币部署未明确启用的支付方式保持关闭，仍允许处理已发起订单的合法通知。
+
+
+## 本轮补查的入口
+
+[复审 F01–F12](15-plan-review.md)给出实际源码位置和处理卡。特别需要验证以下旧行为。
+
+- 组织首次开户必须明确部署币种。已有旧账户、成员月预算或用户累计上限不能按人民币重新解释。旧审计与新账户分开回放。
+- 新手清单、推荐、分佣、兑换、生命周期邮件和旧 BYOK 激活都可能独立触发额度或外部动作。国内默认关闭未批准的奖励路径，清单可以完成，完成本身不代表已获赠额。
+- 退款审批和重查从现有受限管理命令进入。旧 Stripe 退款与新人民币命令分别验证作用域。商品发布只接收充值和会员版本，不能编辑 Bifrost 模型价。
+- 组织注销、成员离开和电脑清理是不同操作。失去访问权后停止新动作，保留未结支付、退款和待核执行的最小查证资料，不能让财务恢复依赖已注销成员在线。

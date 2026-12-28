@@ -114,7 +114,7 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0128 给已批准退款登记备份并在提交后立即执行](backend/TASK-0128.md) | C26 | M1 | 33 | 115 | [C25](database/TASK-0123.md)、[D25](backend/TASK-0124.md) |
 | [TASK-0129 按指定账日读取微信交易账单，先核文件摘要和日期](backend/TASK-0129.md) | D26 | M1 | 33 | 110 | [D14](backend/TASK-0069.md) |
 | [TASK-0133 将退款单号与申请原价、商户、已退额固化，检查首次成功前后状态](backend/TASK-0133.md) | C27 | M1 | 34 | 115 | [D24](backend/TASK-0119.md)、[C26](backend/TASK-0128.md) |
-| [TASK-0318 核验退款批准主体与冻结版本](extensions/X0318/TASK-0318.md) | X0318 | M1 | 35 | 115 | [C25](database/TASK-0123.md)、[C26](backend/TASK-0128.md)、[C27](backend/TASK-0133.md) |
+| [TASK-0318 将带权限的退款审批接到已有管理入口](extensions/X0318/TASK-0318.md) | X0318 | M1 | 35 | 115 | [C25](database/TASK-0123.md)、[C26](backend/TASK-0128.md)、[C27](backend/TASK-0133.md) |
 | [TASK-0319 检查原路退款窗口与异常状态](extensions/X0319/TASK-0319.md) | X0319 | M1 | 35 | 110 | [D20](backend/TASK-0099.md)、[D23](backend/TASK-0114.md) |
 | [TASK-0320 按业务终态确认支付宝退款](extensions/X0320/TASK-0320.md) | X0320 | M1 | 35 | 110 | [X0310](extensions/X0310/TASK-0310.md)、[D22](backend/TASK-0109.md)、[D24](backend/TASK-0119.md) |
 | [TASK-0138 发布原订单退款申请与进度读取，复用组织管理权限和既有冻结入口](backend/TASK-0138.md) | C28 | M1 | 36 | 115 | [C22](backend/TASK-0108.md)、[D23](backend/TASK-0114.md)、[D24](backend/TASK-0119.md)、[E25](backend/TASK-0125.md)、[C26](backend/TASK-0128.md)、[C27](backend/TASK-0133.md)、[X0318](extensions/X0318/TASK-0318.md) |
@@ -131,7 +131,7 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0178 为旧客户端提供安全的只读状态，限制原美元购买入口](backend/TASK-0178.md) | C36 | M1 | 46 | 115 | [E12](frontend/TASK-0060.md)、[C31](backend/TASK-0153.md)、[C35](backend/TASK-0173.md) |
 | [TASK-0179 隔离旧美元兑换码，给定向人民币试点保留独立入口](backend/TASK-0179.md) | D36 | M1 | 46 | 105 | [C32](backend/TASK-0158.md) |
 | [TASK-0188 把已注册渠道下单动作接回订单创建响应，核对重入和晚到结果](backend/TASK-0188.md) | C38 | M1 | 48 | 115 | [C20](backend/TASK-0098.md)、[X0313](extensions/X0313/TASK-0313.md)、[C32](backend/TASK-0158.md)、[X0328](extensions/X0328/TASK-0328.md)、[X0330](extensions/X0330/TASK-0330.md)、[C35](backend/TASK-0173.md)、[C37](integration/TASK-0183.md) |
-| [TASK-0333 从管理入口发布或停用人民币商品](extensions/X0333/TASK-0333.md) | X0333 | M1 | 49 | 115 | [D34](recovery/TASK-0169.md)、[E34](backend/TASK-0170.md)、[X0328](extensions/X0328/TASK-0328.md)、[C36](backend/TASK-0178.md) |
+| [TASK-0333 从管理入口发布或停用人民币商品](extensions/X0333/TASK-0333.md) | X0333 | M1 | 49 | 115 | [D33](recovery/TASK-0164.md)、[D34](recovery/TASK-0169.md)、[E34](backend/TASK-0170.md)、[X0328](extensions/X0328/TASK-0328.md)、[C36](backend/TASK-0178.md) |
 | [TASK-0203 增加 Standard、Pro 固定月卡的版本和权益字段](backend/TASK-0203.md) | C41 | M2 | 52 | 105 | [C02](backend/TASK-0008.md)、[X0328](extensions/X0328/TASK-0328.md)、[C40](integration/TASK-0198.md) |
 | [TASK-0204 将有效运行时长折算为标准机时，以半个标准机秒为最小计量单位](backend/TASK-0204.md) | D41 | M2 | 52 | 105 | [A36](runtime/TASK-0176.md)、[D40](integration/TASK-0199.md) |
 | [TASK-0205 扩展会员当前档、到期时间、BYOK 资格和当期模型余量投影](backend/TASK-0205.md) | E41 | M2 | 52 | 95 | [E02](backend/TASK-0010.md)、[X0290](extensions/X0290/TASK-0290.md)、[E40](integration/TASK-0200.md) |
@@ -225,11 +225,11 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0145 客户统计按实际扣费微元和资金来源聚合，单列缺数](database/TASK-0145.md) | E29 | M1 | 37 | 115 | [A24](database/TASK-0116.md)、[E28](backend/TASK-0140.md) |
 | [TASK-0151 新增网关执行根子关系、调用索引与网关请求唯一约束，保留历史代次](database/TASK-0151.md) | A31 | M1 | 39 | 115 | [A11](database/TASK-0051.md)、[A21](database/TASK-0101.md)、[A28](database/TASK-0136.md) |
 | [TASK-0155 把成员账单已有查询改为实扣和冻结分栏，按币种返回微元字符串](database/TASK-0155.md) | E31 | M1 | 39 | 115 | [A15](database/TASK-0071.md)、[E29](database/TASK-0145.md) |
-| [TASK-0321 用独立修订冲正已确认误扣](extensions/X0321/TASK-0321.md) | X0321 | M1 | 40 | 115 | [B22](runtime/TASK-0107.md)、[A23](database/TASK-0111.md)、[A24](database/TASK-0116.md)、[A27](recovery/TASK-0131.md)、[A29](backend/TASK-0141.md) |
+| [TASK-0321 按批准修订冲正已确认的模型误扣](extensions/X0321/TASK-0321.md) | X0321 | M1 | 40 | 115 | [B22](runtime/TASK-0107.md)、[A23](database/TASK-0111.md)、[A24](database/TASK-0116.md)、[A27](recovery/TASK-0131.md)、[A29](backend/TASK-0141.md) |
 | [TASK-0325 按组织和时间稳定分页读取钱包流水](extensions/X0325/TASK-0325.md) | X0325 | M1 | 40 | 115 | [X0315](extensions/X0315/TASK-0315.md)、[E29](database/TASK-0145.md)、[D30](recovery/TASK-0149.md)、[E31](database/TASK-0155.md) |
 | [TASK-0326 验证退款与模型冻结并存时余额守恒](extensions/X0326/TASK-0326.md) | X0326 | M1 | 44 | 115 | [X0316](extensions/X0316/TASK-0316.md)、[A28](database/TASK-0136.md)、[A34](recovery/TASK-0166.md) |
 | [TASK-0171 添加采购来源、原币、汇率引用与修订约束，报价与供应商成本分开](database/TASK-0171.md) | A35 | M1 | 45 | 115 | [A31](database/TASK-0151.md) |
-| [TASK-0186 若目标分支含 Goal，将同次实扣与目标限额按同币种关联。无 Goal 时交兼容边界回归](database/TASK-0186.md) | A38 | M1 | 48 | 115 | [A21](database/TASK-0101.md)、[A23](database/TASK-0111.md)、[A24](database/TASK-0116.md)、[E32](backend/TASK-0160.md)、[A34](recovery/TASK-0166.md) |
+| [TASK-0186 若目标分支含 Goal，将同次实扣与目标限额按同币种关联。无 Goal 时交兼容边界回归](database/TASK-0186.md) | A38 | M1 | 48 | 115 | [A21](database/TASK-0101.md)、[A23](database/TASK-0111.md)、[A24](database/TASK-0116.md)、[E32](backend/TASK-0160.md)、[D33](recovery/TASK-0164.md)、[A34](recovery/TASK-0166.md) |
 | [TASK-0201 新增固定期限权益段、成交版本与组织期间唯一约束，不依赖 Stripe customerId](database/TASK-0201.md) | A41 | M2 | 52 | 115 | [A35](database/TASK-0171.md)、[A40](integration/TASK-0196.md) |
 | [TASK-0206 锁所有者复用试用历史，国内仅发一次 7 天 BYOK，取消邀请延长](database/TASK-0206.md) | A42 | M2 | 53 | 115 | [A41](database/TASK-0201.md) |
 | [TASK-0209 为人民币会员计算标准机秒池，按月界重置](database/TASK-0209.md) | D42 | M2 | 53 | 115 | [C35](backend/TASK-0173.md)、[D41](backend/TASK-0204.md) |
@@ -290,7 +290,7 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0235 接期末换档操作，手动续费用当前合同确认，复用现有下单入口](frontend/TASK-0235.md) | E47 | M2 | 60 | 115 | [E42](frontend/TASK-0210.md)、[E45](frontend/TASK-0225.md)、[E46](sync/TASK-0230.md)、[X0343](extensions/X0343/TASK-0343.md)、[X0345](extensions/X0345/TASK-0345.md) |
 | [TASK-0250 按后端动作能力选择 JSAPI 或 H5，返回后补读原订单](frontend/TASK-0250.md) | E50 | M3 | 63 | 115 | [E06](frontend/TASK-0030.md)、[D49](backend/TASK-0244.md) |
 | [TASK-0255 加入独立的周期、金额、日期和解约说明及同意操作](frontend/TASK-0255.md) | E51 | M3 | 64 | 115 | [E47](frontend/TASK-0235.md)、[E49](backend/TASK-0245.md) |
-| [TASK-0260 受控页支持支付宝手机网站动作并在返回时补读订单，复用已有 WAP 适配能力](frontend/TASK-0260.md) | E52 | M3 | 65 | 115 | [D51](backend/TASK-0254.md)。按需 [E50](frontend/TASK-0250.md) |
+| [TASK-0260 受控页支持支付宝手机网站动作并在返回时补读订单，复用已有 WAP 适配能力](frontend/TASK-0260.md) | E52 | M3 | 65 | 115 | [E06](frontend/TASK-0030.md)、[D51](backend/TASK-0254.md)。按需 [E50](frontend/TASK-0250.md) |
 | [TASK-0350 验证手机网页支付入口和跨端回读](extensions/X0350/TASK-0350.md) | X0350 | M3 | 68 | 115 | [E48](integration/TASK-0240.md)。按需 [D50](backend/TASK-0249.md)、[E50](frontend/TASK-0250.md)、[D51](backend/TASK-0254.md)、[E52](frontend/TASK-0260.md) |
 | [TASK-0275 连接解约按钮、停扣进度和原期末展示](frontend/TASK-0275.md) | E55 | M3 | 69 | 115 | [E51](frontend/TASK-0255.md)、[A54](backend/TASK-0266.md)、[X0346](extensions/X0346/TASK-0346.md) |
 
@@ -327,7 +327,7 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0112 在现有流式计量入口识别最终用量和交付状态](runtime/TASK-0112.md) | B23 | M1 | 29 | 110 | [X0282](extensions/X0282/TASK-0282.md)、[B19](runtime/TASK-0092.md)、[X0307](extensions/X0307/TASK-0307.md) |
 | [TASK-0312 分开平台审核和用户授权的辅助调用](extensions/X0312/TASK-0312.md) | X0312 | M1 | 30 | 110 | [B18](runtime/TASK-0087.md)、[B23](runtime/TASK-0112.md) |
 | [TASK-0117 预占时持久化受管价格及身份，回执阶段一律读旧快照](runtime/TASK-0117.md) | B24 | M1 | 31 | 110 | [X0302](extensions/X0302/TASK-0302.md)、[B18](runtime/TASK-0087.md)、[A19](database/TASK-0091.md)、[B20](runtime/TASK-0097.md)、[B21](runtime/TASK-0102.md)、[B22](runtime/TASK-0107.md) |
-| [TASK-0122 把主模型调用参数接到原报价预占入口，实际发出前的租约校验在后续接线](runtime/TASK-0122.md) | B25 | M1 | 32 | 110 | [B14](runtime/TASK-0067.md)、[B18](runtime/TASK-0087.md)、[X0307](extensions/X0307/TASK-0307.md)、[X0312](extensions/X0312/TASK-0312.md)、[B24](runtime/TASK-0117.md) |
+| [TASK-0122 主模型启动时复用根授权并传入报价观察器](runtime/TASK-0122.md) | B25 | M1 | 32 | 110 | [B14](runtime/TASK-0067.md)、[A18](database/TASK-0086.md)、[B18](runtime/TASK-0087.md)、[X0307](extensions/X0307/TASK-0307.md)、[X0312](extensions/X0312/TASK-0312.md)、[B24](runtime/TASK-0117.md) |
 | [TASK-0127 只为辅助角色和备选注入已建的同根授权，不重做选模](runtime/TASK-0127.md) | B26 | M1 | 33 | 110 | [B25](runtime/TASK-0122.md) |
 | [TASK-0132 在出网前检查派发权、成员版本和已批准模型，区分明确未发送](runtime/TASK-0132.md) | B27 | M1 | 34 | 110 | [A25](database/TASK-0121.md)、[B25](runtime/TASK-0122.md) |
 | [TASK-0317 让重试与断线沿用已登记的调用身份](extensions/X0317/TASK-0317.md) | X0317 | M1 | 35 | 110 | [X0307](extensions/X0307/TASK-0307.md)、[B23](runtime/TASK-0112.md)、[B27](runtime/TASK-0132.md) |
@@ -336,12 +336,12 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0147 隔离旧服务工具的 USD 上限与 CNY 钱包，缺正式报价时禁用该扣费](runtime/TASK-0147.md) | B30 | M1 | 38 | 110 | [A24](database/TASK-0116.md)、[B25](runtime/TASK-0122.md) |
 | [TASK-0152 按授权范围分页读取网关父子记录，保留明确的证据缺口](runtime/TASK-0152.md) | B31 | M1 | 39 | 110 | [B17](runtime/TASK-0082.md)、[B23](runtime/TASK-0112.md)、[X0317](extensions/X0317/TASK-0317.md) |
 | [TASK-0322 限制网关日志回读的数据范围](extensions/X0322/TASK-0322.md) | X0322 | M1 | 40 | 110 | [X0297](extensions/X0297/TASK-0297.md)、[B31](runtime/TASK-0152.md) |
-| [TASK-0157 通过原绑定、原价及完整用量恢复受管分录，禁用旧估算回退](runtime/TASK-0157.md) | B32 | M1 | 41 | 115 | [B24](runtime/TASK-0117.md)、[A29](backend/TASK-0141.md)、[A31](database/TASK-0151.md)、[B31](runtime/TASK-0152.md)、[X0322](extensions/X0322/TASK-0322.md) |
+| [TASK-0157 通过原绑定、原价及完整用量恢复受管分录，禁用旧估算回退](runtime/TASK-0157.md) | B32 | M1 | 41 | 115 | [B24](runtime/TASK-0117.md)、[A29](backend/TASK-0141.md)、[A31](database/TASK-0151.md)、[B31](runtime/TASK-0152.md)、[X0321](extensions/X0321/TASK-0321.md)、[X0322](extensions/X0322/TASK-0322.md) |
 | [TASK-0176 以批准版本计算采购变动和贡献边界，用十进制定标运算](runtime/TASK-0176.md) | A36 | M1 | 46 | 105 | [B22](runtime/TASK-0107.md)、[A35](database/TASK-0171.md) |
 | [TASK-0177 按 gatewayRequestId 写执行及成本观察，供应商与估算版本分开，客户售价保持不变](runtime/TASK-0177.md) | B36 | M1 | 46 | 115 | [B31](runtime/TASK-0152.md)、[A35](database/TASK-0171.md) |
 | [TASK-0182 将 PI 模型过滤改为使用同一已批准视图，保留个人选择](runtime/TASK-0182.md) | B37 | M1 | 47 | 110 | [B15](runtime/TASK-0072.md)、[X0302](extensions/X0302/TASK-0302.md)、[B28](runtime/TASK-0137.md)、[B29](runtime/TASK-0142.md) |
 | [TASK-0187 对照旧目录读取点复核受管模式，停用 JSON 时拒绝所有缺授权请求](runtime/TASK-0187.md) | B38 | M1 | 48 | 110 | [B34](recovery/TASK-0167.md)、[B37](runtime/TASK-0182.md) |
-| [TASK-0189 按已有定时注册入口触发日成本检查，发布需要复核的通知](runtime/TASK-0189.md) | D38 | M1 | 48 | 115 | [B36](runtime/TASK-0177.md)、[A37](recovery/TASK-0181.md) |
+| [TASK-0189 按已有定时注册入口触发日成本检查，发布需要复核的通知](runtime/TASK-0189.md) | D38 | M1 | 48 | 115 | [X0329](extensions/X0329/TASK-0329.md)、[B36](runtime/TASK-0177.md)、[A37](recovery/TASK-0181.md) |
 
 ## recovery
 
@@ -357,18 +357,18 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0131 对迟到回执应用来源与状态约束，保护首次报价和选定绑定](recovery/TASK-0131.md) | A27 | M1 | 34 | 115 | [A25](database/TASK-0121.md)、[A26](database/TASK-0126.md) |
 | [TASK-0134 实现最小异常案件持久化入口，按未结原因去重并验证处置代次](recovery/TASK-0134.md) | D27 | M1 | 34 | 115 | [A21](database/TASK-0101.md) |
 | [TASK-0143 统一已验退款通知和查退款结果，校验版本后应用一次](recovery/TASK-0143.md) | C29 | M1 | 37 | 115 | [C26](backend/TASK-0128.md)、[C27](backend/TASK-0133.md)、[X0316](extensions/X0316/TASK-0316.md)、[X0318](extensions/X0318/TASK-0318.md)、[X0319](extensions/X0319/TASK-0319.md)、[X0320](extensions/X0320/TASK-0320.md)、[A28](database/TASK-0136.md) |
-| [TASK-0144 按商户账日和交易号对齐两种标准行，算支付、退款和手续费差异](recovery/TASK-0144.md) | D29 | M1 | 37 | 105 | [D25](backend/TASK-0124.md)、[D26](backend/TASK-0129.md)、[D28](backend/TASK-0139.md) |
+| [TASK-0144 按商户账日和交易号对齐两种标准行，算支付、退款和手续费差异](recovery/TASK-0144.md) | D29 | M1 | 37 | 105 | [D19](backend/TASK-0094.md)、[D25](backend/TASK-0124.md)、[D26](backend/TASK-0129.md)、[D28](backend/TASK-0139.md) |
 | [TASK-0148 接入退款回调及查证处理函数，统一应用已确认结果](recovery/TASK-0148.md) | C30 | M1 | 38 | 115 | [C17](backend/TASK-0083.md)、[C23](recovery/TASK-0113.md)、[X0313](extensions/X0313/TASK-0313.md)、[C29](recovery/TASK-0143.md) |
 | [TASK-0149 按账单版本写入对账差异，复用上一轮的匹配结果及现有未结案件](recovery/TASK-0149.md) | D30 | M1 | 38 | 115 | [C15](database/TASK-0073.md)、[C24](database/TASK-0118.md)、[D27](recovery/TASK-0134.md)、[D29](recovery/TASK-0144.md) |
 | [TASK-0154 从已有渠道能力按账日启动一次导入并留下恢复键](recovery/TASK-0154.md) | D31 | M1 | 39 | 115 | [D30](recovery/TASK-0149.md) |
 | [TASK-0323 在删除账户和组织前保护未清资金](extensions/X0323/TASK-0323.md) | X0323 | M1 | 40 | 115 | [X0316](extensions/X0316/TASK-0316.md)、[C30](recovery/TASK-0148.md)、[C31](backend/TASK-0153.md) |
 | [TASK-0324 在生产处理表注册退款与账单复查](extensions/X0324/TASK-0324.md) | X0324 | M1 | 40 | 115 | [X0306](extensions/X0306/TASK-0306.md)、[C30](recovery/TASK-0148.md)、[D31](recovery/TASK-0154.md) |
 | [TASK-0156 首次缺证据时固化待核起点，定时恢复只推进原版本](recovery/TASK-0156.md) | A32 | M1 | 41 | 115 | [A23](database/TASK-0111.md)、[A27](recovery/TASK-0131.md)、[D27](recovery/TASK-0134.md)、[D30](recovery/TASK-0149.md)、[A31](database/TASK-0151.md)、[X0321](extensions/X0321/TASK-0321.md) |
-| [TASK-0159 增加只读人民币对账差异与原单追溯输出](recovery/TASK-0159.md) | D32 | M1 | 41 | 105 | [D31](recovery/TASK-0154.md) |
+| [TASK-0159 增加只读人民币对账差异与原单追溯输出](recovery/TASK-0159.md) | D32 | M1 | 41 | 105 | [X0318](extensions/X0318/TASK-0318.md)、[D31](recovery/TASK-0154.md) |
 | [TASK-0161 为超时释放核对原分配并按到期状态反向归还](recovery/TASK-0161.md) | A33 | M1 | 42 | 115 | [A22](database/TASK-0106.md)、[X0311](extensions/X0311/TASK-0311.md)、[A27](recovery/TASK-0131.md)、[A32](recovery/TASK-0156.md) |
 | [TASK-0162 补查时按网关 ID、虚拟凭证、路由组、时窗核对所有成功候选](recovery/TASK-0162.md) | B33 | M1 | 42 | 110 | [B27](runtime/TASK-0132.md)、[B31](runtime/TASK-0152.md)、[X0322](extensions/X0322/TASK-0322.md)、[B32](runtime/TASK-0157.md) |
 | [TASK-0163 处理渠道已退但可用本金不足或退款早到的例外](recovery/TASK-0163.md) | C33 | M1 | 42 | 115 | [A28](database/TASK-0136.md)、[C29](recovery/TASK-0143.md)、[D30](recovery/TASK-0149.md) |
-| [TASK-0164 为人工重查增加权限、原因、版本和审计记录](recovery/TASK-0164.md) | D33 | M1 | 42 | 115 | [D30](recovery/TASK-0149.md)、[D32](recovery/TASK-0159.md) |
+| [TASK-0164 在受限管理入口按版本发起重查与已批准修正](recovery/TASK-0164.md) | D33 | M1 | 42 | 115 | [D30](recovery/TASK-0149.md)、[X0321](extensions/X0321/TASK-0321.md)、[X0325](extensions/X0325/TASK-0325.md)、[D32](recovery/TASK-0159.md) |
 | [TASK-0166 24 小时缺证据时锁原分录，追加平台承担原因，按原批次只释放一次](recovery/TASK-0166.md) | A34 | M1 | 43 | 115 | [X0321](extensions/X0321/TASK-0321.md)、[A32](recovery/TASK-0156.md)、[B32](runtime/TASK-0157.md)、[A33](recovery/TASK-0161.md) |
 | [TASK-0167 在运行时装配中注入受管调用的恢复读取器，验证实际补查](recovery/TASK-0167.md) | B34 | M1 | 43 | 115 | [A32](recovery/TASK-0156.md)、[B32](runtime/TASK-0157.md)、[B33](recovery/TASK-0162.md) |
 | [TASK-0169 注册到期账日与异常重查任务，核对任务代次](recovery/TASK-0169.md) | D34 | M1 | 43 | 115 | [D31](recovery/TASK-0154.md)、[X0324](extensions/X0324/TASK-0324.md)、[D32](recovery/TASK-0159.md)、[D33](recovery/TASK-0164.md) |
@@ -390,7 +390,7 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0339 让电脑保留策略识别已付人民币服务期](extensions/X0339/TASK-0339.md) | X0339 | M2 | 54 | 115 | [A41](database/TASK-0201.md)、[D42](database/TASK-0209.md) |
 | [TASK-0214 汇总后台实际运行时间与标准机时余额，复用已有闲置策略](sync/TASK-0214.md) | D43 | M2 | 55 | 115 | [D42](database/TASK-0209.md) |
 | [TASK-0230 根据合同来源选择已有提醒键和格式化日期金额占位符](sync/TASK-0230.md) | E46 | M2 | 58 | 105 | [X0298](extensions/X0298/TASK-0298.md)、[C45](backend/TASK-0223.md) |
-| [TASK-0341 注册服务月补发并测试进程重启](extensions/X0341/TASK-0341.md) | X0341 | M2 | 59 | 115 | [X0329](extensions/X0329/TASK-0329.md)、[C35](backend/TASK-0173.md)、[C44](backend/TASK-0218.md)、[A45](database/TASK-0221.md)、[A46](database/TASK-0226.md) |
+| [TASK-0341 注册服务月补发并测试进程重启](extensions/X0341/TASK-0341.md) | X0341 | M2 | 59 | 115 | [X0329](extensions/X0329/TASK-0329.md)、[C35](backend/TASK-0173.md)、[D38](runtime/TASK-0189.md)、[C44](backend/TASK-0218.md)、[A45](database/TASK-0221.md)、[A46](database/TASK-0226.md) |
 | [TASK-0259 登记唯一提醒任务并记录发送证据，按获准渠道应用授权时窗](sync/TASK-0259.md) | D52 | M3 | 65 | 115 | [A50](database/TASK-0246.md)、[A51](database/TASK-0251.md)。按需 [B51](backend/TASK-0252.md)、[C51](backend/TASK-0253.md) |
 
 ## integration
@@ -413,8 +413,8 @@ git status --short -- packages/core/src/billing/money.ts packages/core/src/billi
 | [TASK-0334 验证停止销售后仍能查单、退款和告警](extensions/X0334/TASK-0334.md) | X0334 | M1 | 49 | 115 | [X0324](extensions/X0324/TASK-0324.md)、[D34](recovery/TASK-0169.md)、[X0329](extensions/X0329/TASK-0329.md)、[C35](backend/TASK-0173.md)、[D37](integration/TASK-0184.md) |
 | [TASK-0191 从已生成分录重放审计，对比余额、批次和在途冻结](integration/TASK-0191.md) | A39 | M1 | 50 | 115 | [X0289](extensions/X0289/TASK-0289.md)、[A28](database/TASK-0136.md)、[A29](backend/TASK-0141.md)、[A30](integration/TASK-0146.md)、[X0321](extensions/X0321/TASK-0321.md)、[X0323](extensions/X0323/TASK-0323.md)、[A34](recovery/TASK-0166.md)、[X0326](extensions/X0326/TASK-0326.md)、[A37](recovery/TASK-0181.md)、[A38](database/TASK-0186.md)、[X0331](extensions/X0331/TASK-0331.md) |
 | [TASK-0192 从运行入口验证价格变化、流式中断与超额停止](integration/TASK-0192.md) | B39 | M1 | 50 | 115 | [B27](runtime/TASK-0132.md)、[X0317](extensions/X0317/TASK-0317.md)、[A29](backend/TASK-0141.md)、[B30](runtime/TASK-0147.md)、[X0327](extensions/X0327/TASK-0327.md)、[B35](recovery/TASK-0172.md)、[C35](backend/TASK-0173.md)、[B37](runtime/TASK-0182.md)、[B38](runtime/TASK-0187.md)、[X0332](extensions/X0332/TASK-0332.md) |
-| [TASK-0193 用微信离线通知跑充值到正常调用及部分退款的公开入口](integration/TASK-0193.md) | C39 | M1 | 50 | 115 | [X0314](extensions/X0314/TASK-0314.md)、[X0316](extensions/X0316/TASK-0316.md)、[A29](backend/TASK-0141.md)、[C30](recovery/TASK-0148.md)、[X0326](extensions/X0326/TASK-0326.md)、[B35](recovery/TASK-0172.md)、[C37](integration/TASK-0183.md)、[D37](integration/TASK-0184.md)、[B38](runtime/TASK-0187.md)、[C38](backend/TASK-0188.md)、[X0333](extensions/X0333/TASK-0333.md)、[X0334](extensions/X0334/TASK-0334.md) |
-| [TASK-0194 用支付宝样本跑 400 缓存读的同一流程](integration/TASK-0194.md) | D39 | M1 | 50 | 115 | [X0316](extensions/X0316/TASK-0316.md)、[A29](backend/TASK-0141.md)、[C30](recovery/TASK-0148.md)、[X0326](extensions/X0326/TASK-0326.md)、[B35](recovery/TASK-0172.md)、[C37](integration/TASK-0183.md)、[D37](integration/TASK-0184.md)、[B38](runtime/TASK-0187.md)、[C38](backend/TASK-0188.md)、[X0334](extensions/X0334/TASK-0334.md) |
+| [TASK-0193 用微信离线通知跑充值到正常调用及部分退款的公开入口](integration/TASK-0193.md) | C39 | M1 | 50 | 115 | [X0314](extensions/X0314/TASK-0314.md)、[X0316](extensions/X0316/TASK-0316.md)、[X0318](extensions/X0318/TASK-0318.md)、[A29](backend/TASK-0141.md)、[C30](recovery/TASK-0148.md)、[X0326](extensions/X0326/TASK-0326.md)、[B35](recovery/TASK-0172.md)、[C37](integration/TASK-0183.md)、[D37](integration/TASK-0184.md)、[B38](runtime/TASK-0187.md)、[C38](backend/TASK-0188.md)、[X0333](extensions/X0333/TASK-0333.md)、[X0334](extensions/X0334/TASK-0334.md) |
+| [TASK-0194 用支付宝样本跑 400 缓存读的同一流程](integration/TASK-0194.md) | D39 | M1 | 50 | 115 | [X0316](extensions/X0316/TASK-0316.md)、[X0318](extensions/X0318/TASK-0318.md)、[A29](backend/TASK-0141.md)、[C30](recovery/TASK-0148.md)、[X0326](extensions/X0326/TASK-0326.md)、[B35](recovery/TASK-0172.md)、[C37](integration/TASK-0183.md)、[D37](integration/TASK-0184.md)、[B38](runtime/TASK-0187.md)、[C38](backend/TASK-0188.md)、[X0334](extensions/X0334/TASK-0334.md) |
 | [TASK-0195 验证入口授权、订单返回、任务预算与剩余本金状态的切换](integration/TASK-0195.md) | E39 | M1 | 50 | 115 | [E07](frontend/TASK-0035.md)、[X0295](extensions/X0295/TASK-0295.md)、[E12](frontend/TASK-0060.md)、[X0300](extensions/X0300/TASK-0300.md)、[E15](frontend/TASK-0075.md)、[X0305](extensions/X0305/TASK-0305.md)、[E30](frontend/TASK-0150.md)、[X0325](extensions/X0325/TASK-0325.md)、[E34](backend/TASK-0170.md)、[X0330](extensions/X0330/TASK-0330.md)、[E35](frontend/TASK-0175.md)、[E36](frontend/TASK-0180.md)、[E37](integration/TASK-0185.md)、[E38](frontend/TASK-0190.md)、[X0335](extensions/X0335/TASK-0335.md) |
 | [TASK-0196 依据上一轮隔离库结果复核升级与检查点，给出按量版本回滚边界](integration/TASK-0196.md) | A40 | M1 | 51 | 95 | [X0289](extensions/X0289/TASK-0289.md)、[X0326](extensions/X0326/TASK-0326.md)、[D36](backend/TASK-0179.md)、[X0331](extensions/X0331/TASK-0331.md)、[A39](integration/TASK-0191.md) |
 | [TASK-0197 按已有脱敏证据复核参考版与目标网关的拒绝、撤权、别名和恢复差异](integration/TASK-0197.md) | B40 | M1 | 51 | 95 | [X0322](extensions/X0322/TASK-0322.md)、[B38](runtime/TASK-0187.md)、[D38](runtime/TASK-0189.md)、[X0332](extensions/X0332/TASK-0332.md)、[B39](integration/TASK-0192.md) |

@@ -29,7 +29,7 @@
     "packages/db/src/billing/sandbox-allowance.ts"
   ],
   "test": "packages/db/src/billing/sandbox-allowance.postgres.test.ts",
-  "deliver": "避免关闭收款时把电脑与媒体解释为免费。按显式计费模式区分不限额的原部署与国内零授权。沿用既有运行资源检查，保留个人已授权服务。",
+  "deliver": "避免关闭收款时把电脑与媒体解释为免费。按显式计费模式区分原部署与国内零授权。先用数据库测试确认可用资源，再经既有媒体测试验证调用边界，保留个人已授权服务。",
   "good": "国内停新售后无机时者不能启动，未包含的语音和媒体不能使用部署资金",
   "bad": "不允许把 null、不支持或未付款解释成无限资源，不从模型本金补扣",
   "contract": "allowanceInputs + hostedMediaWithinAllowance → 显式可用、耗尽或未开通",
@@ -41,7 +41,7 @@
     "media": false
   },
   "expected": "国内电脑、语音和媒体均不得因停收而放开，模型本金没有资源扣费",
-  "method": "把收款关闭、时长为零、媒体未开通组合传入资源资格入口，验证原部署与国内状态分别解释。按显式计费模式区分不限额的原部署与国内零授权。沿用既有运行资源检查，保留个人已授权服务。",
+  "method": "把收款关闭、时长为零、媒体未开通组合传入资源资格入口，验证原部署与国内状态分别解释。按显式计费模式区分原部署与国内零授权。先用数据库测试确认可用资源，再经既有媒体测试验证调用边界，保留个人已授权服务。",
   "mutation": "关闭结账但保留计费状态，用同一组织重试启动，断言耗尽仍然生效",
   "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
   "existingTest": true,
@@ -50,9 +50,10 @@
   "scope": "固定会员",
   "legacyId": "S13-D",
   "tests": [
-    "packages/db/src/billing/sandbox-allowance.postgres.test.ts"
+    "packages/db/src/billing/sandbox-allowance.postgres.test.ts",
+    "packages/adapters/src/media/media-usage.test.ts"
   ],
   "reviewer": "A",
   "priority": "P0",
-  "verify": "pnpm test:integration --spec=packages/db/src/billing/sandbox-allowance.postgres.test.ts"
+  "verify": "pnpm test:integration --spec=packages/db/src/billing/sandbox-allowance.postgres.test.ts\npnpm exec vitest run packages/adapters/src/media/media-usage.test.ts"
 }

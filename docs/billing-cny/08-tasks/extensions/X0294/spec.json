@@ -48,10 +48,10 @@
   "scope": "人民币按量",
   "legacyId": "S03-D",
   "tests": [
-    "apps/api/src/billing/partner-sales.postgres.test.ts",
-    "apps/api/src/billing/referrals.postgres.test.ts"
+    "apps/api/src/billing/referrals.postgres.test.ts",
+    "apps/api/src/billing/partner-sales.postgres.test.ts"
   ],
   "reviewer": "A",
   "priority": "P0",
-  "verify": "pnpm test:integration --spec=apps/api/src/billing/partner-sales.postgres.test.ts\npnpm test:integration --spec=apps/api/src/billing/referrals.postgres.test.ts"
+  "verify": "pnpm test:integration --spec=apps/api/src/billing/referrals.postgres.test.ts\npnpm test:integration --spec=apps/api/src/billing/partner-sales.postgres.test.ts"
 }

@@ -17,7 +17,7 @@
   "deps": [
     "A05"
   ],
-  "symbol": "migrate",
+  "symbol": "db:migrate",
   "path": "packages/testkit/src/cli/harness.ts",
   "line": 135,
   "evidence": "money-ledger",

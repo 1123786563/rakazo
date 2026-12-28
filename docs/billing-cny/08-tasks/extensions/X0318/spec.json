@@ -3,7 +3,7 @@
   "module": "backend",
   "id": "X0318",
   "lane": "C",
-  "title": "核验退款批准主体与冻结版本",
+  "title": "将带权限的退款审批接到已有管理入口",
   "stage": "M1",
   "mechanism": "W08",
   "journey": "J10",
@@ -25,11 +25,12 @@
   "evidence": "payments",
   "writes": [
     "apps/api/src/billing/refund-approval.ts",
-    "apps/api/src/billing/refund-service.ts"
+    "apps/api/src/billing/refund-service.ts",
+    "apps/api/src/cli/admin/commands.ts"
   ],
   "test": "apps/api/src/billing/refund-approval.postgres.test.ts",
-  "deliver": "核验退款批准主体与冻结版本。批准记录绑定退款号、金额、冻结版本与审批人。仅批准后登记备份并在提交后立即执行。明确拒绝只解除本笔冻结。",
-  "good": "合法同版本审批只产生一次支付请求，受理和执行时间分别可查",
+  "deliver": "将带权限的退款审批接到已有管理入口。在管理命令表注册受限审批动作，调用现有退款服务。审批绑定原号、分值、冻结版本与审批人，批准后复用 C26 的登记和执行，明确拒绝只释放本笔冻结。禁止手填到账结果。",
+  "good": "合法同版本审批只产生一次退款申请，受理和执行时间分别可查",
   "bad": "普通申请、撤权审批人、过时金额不得触发退款接口",
   "contract": "approveRefund(actor,application,version) → 待执行或需重审",
   "input": {
@@ -40,7 +41,7 @@
     "amountFen": "1234"
   },
   "expected": "最新版 rf1 只准执行 1234 分，金额或版本变化必须重新核实",
-  "method": "在申请锁内复核当前审批权限和预期修订。仅在冻结仍匹配时写批准，拒绝与重复提交各核对一次。批准记录绑定退款号、金额、冻结版本与审批人。仅批准后登记备份并在提交后立即执行。明确拒绝只解除本笔冻结。",
+  "method": "在现有受限管理命令表装配审批，使用合成审批人从该入口申请。按当前权限与冻结版本限制写入，拒绝与重复提交分别核对。在管理命令表注册受限审批动作，调用现有退款服务。审批绑定原号、分值、冻结版本与审批人，批准后复用 C26 的登记和执行，明确拒绝只释放本笔冻结。禁止手填到账结果。",
   "mutation": "审批前撤销角色并重放旧批准，验证没有外发，原冻结待有权人员处理",
   "limit": "只改表内业务边界及相邻实库用例。使用独立临时库，保留现有权限、账本与迁移历史",
   "existingTest": false,

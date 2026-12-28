@@ -35,7 +35,7 @@ erDiagram
 | D03 日累计 | 充值意图记录限额占用状态、业务日期，支付流水记录渠道付款时刻。按组织与业务日建索引 | 同组织锁内合并两渠道、去重同一意图。首笔检查、创建占位和金额限制同事务，明确关单才释放 |
 | D06 任务预算 | 以组织和根任务 ID 唯一关联预算版本、授权人、上限、到期和暂停状态；分录按根任务索引。若复用 Goal 预算需校验币种和相同业务范围 | 不用一次请求的 runId 替代整项任务。先锁任务授权，再锁组织钱包。已实扣与有效预占从分录去重求和，调额做版本比较 |
 | D07 恢复时钟 | 分录持久化首次需核查时间、人工接手时间、最终处置类型和终态版本 | 到时转人工或平台承担；24 小时释放与真实回执只能有一个结算者，终态后禁止追扣 |
-| D12 退款尾差 | 退款行分开保存渠道退款分、钱包冲减微元、平台补差微元 | `渠道退款分 × 10000 = 钱包冲减微元 + 平台补差微元`。尾差小于 1 分，仅退清允许 |
+| D12 退款尾差 | 退款行分开保存渠道退款分、钱包冲减微元、平台补差微元 | 已履约无优惠本金单满足 `渠道退款分 × 10000 = 钱包冲减微元 + 平台补差微元`。尾差小于 1 分，仅退清允许。未履约重复实收单独核销，不套此式 |
 
 ## 复用及扩展
 
@@ -58,10 +58,10 @@ erDiagram
 |---|---|---|
 | BillingProductVersion | id、sku、revision、kind、priceFen、currency、interval?、terms、activeFrom/Until | 唯一 (sku,revision)，索引 (kind,activeFrom)。同币种只有一个有效价格时合并商品和商品价表。已售版本停用不删除 |
 | BillingOrder | id、organizationId、actorRef、productVersionId、intentKey、requestDigest、amountFen、currency、termsSnapshot、state、winningTxnId?、expiresAt、version | 组织+意图键唯一。requestDigest 绑定商品、版本、动作与目标，切换渠道不改变订单身份。获胜交易唯一且属于该订单。索引 (组织,创建时间)、(状态,到期)。订单状态不替代退款历史 |
-| BillingAttempt | id、orderId、channel、merchantRef、attemptDigest、outTradeNo、state、generation、expiresAt、nextCheckAt | 尝试摘要绑定原订单、环境、渠道、商户与当前代次。渠道+商户+商户单号唯一，重试复用同号。按订单查全部尝试。切换渠道产生新尝试 |
-| BillingTransaction | id、attemptId、channel、merchantRef、externalTradeId、amountFen、currency、paidAt、verificationRef、disposition | 渠道+商户+外部交易唯一。交易保留原始金额，按渠道和账日查。第二笔实收也存档 |
-| BillingNotice | id、channel、merchantRef、noticeKey、bodyDigest、type、subjectRef、verifiedAt、state、errorCode? | (渠道,商户,通知键) 唯一；通知号不稳定时用规范化事件键。不能取代交易唯一性。仅保存最少已验字段，原文按需加密限期保留 |
-| BillingRefund | id、transactionId、merchantRef、channel、refundNo、externalRefundId?、amountFen、walletDebitMicros、platformTopUpMicros、holdEntryId?、state、confirmedAt?、nextCheckAt | 渠道+商户+退款号唯一，外部退款 ID 非空唯一（同渠道商户）。锁交易核对累计成功和在途不超实收 |
+| BillingAttempt | id、orderId、environment、channel、merchantRef、attemptDigest、outTradeNo、state、generation、expiresAt、nextCheckAt | 尝试摘要绑定原订单、环境、渠道、商户与当前代次。环境+渠道+商户+商户单号唯一，重试复用同号。按订单查全部尝试。切换渠道产生新尝试 |
+| BillingTransaction | id、attemptId、environment、channel、merchantRef、externalTradeId、amountFen、payerCashFen?、promotionFen?、currency、paidAt、verificationRef、disposition | 环境+渠道+商户+外部交易唯一。交易保留原始金额，按渠道和账日查。第二笔实收也存档 |
+| BillingNotice | id、environment、channel、merchantRef、noticeKey、bodyDigest、type、subjectRef、verifiedAt、state、errorCode? | (环境,渠道,商户,通知键) 唯一；通知号不稳定时用规范化事件键。不能取代交易唯一性。仅保存最少已验字段，原文按需加密限期保留 |
+| BillingRefund | id、transactionId、environment、merchantRef、channel、refundNo、externalRefundId?、amountFen、cashRefundFen?、lotId?、reservedMicros、appliedMicros、platformDifferenceMicros、kind、approvalVersion、state、confirmedAt?、nextCheckAt | 环境+渠道+商户+退款号唯一，非空外部退款 ID 在同一作用域唯一。锁原交易核对渠道累计已退与在途。履约批次暂扣与未履约收款分支互斥 |
 | BillingPeriod | id、orgRef、contractRef、serviceFamily、orderId、startAt、endAt、anchor、slot、planSnapshot、status、generation | 唯一 (contractRef,startAt,slot)，履约键另按订单和权益种类唯一。单组织同服务族生效段不得重叠，可用范围排除约束。年卡可一份合同分 12 月槽位 |
 | BillingAgreement | id、orgRef、channel、merchantRef、externalRefHash、encryptedRef、scope、state、generation、nextDebitAt、noticeEvidence | 按商户+协议摘要唯一，状态+下次扣款索引。手动会员无需此表。扣款意图唯一 (协议,合同周期)，通知与扣费都核代次 |
 | GatewayExecution | id、callId、gatewayRef、bindingVersion、gatewayRequestId、parentId?、upstreamId?、route、retryCount、observedAt、state | (gatewayRef,gatewayRequestId) 唯一，索引 callId、parentId。多次重试若只有摘要只存摘要，不编造流水 |
@@ -99,6 +99,7 @@ model BillingOrder {
 model BillingTransaction {
   id              String   @id
   attemptId       String
+  environment     String
   channel         String
   merchantRef     String
   externalTradeId String
@@ -107,12 +108,20 @@ model BillingTransaction {
   paidAt          DateTime @db.Timestamptz(3)
   verificationRef String
   disposition     String
-  @@unique([channel, merchantRef, externalTradeId])
+  @@unique([environment, channel, merchantRef, externalTradeId])
   @@index([attemptId])
-  @@index([channel, merchantRef, paidAt])
+  @@index([environment, channel, merchantRef, paidAt])
   @@map("billing_transactions")
 }
 ```
+
+## 本轮约束补充
+
+1. **部署与开户**　持久化计费模式、强制状态和配置代次，明确 CNY 新钱包。个人累计限额新增人民币字段，空、零、已授权三个状态独立。旧 USD 上限和旧账户禁止转换数值后原地换标。[X0281](08-tasks/extensions/X0281/TASK-0281.md) [X0286](08-tasks/extensions/X0286/TASK-0286.md) [X0291](08-tasks/extensions/X0291/TASK-0291.md)
+2. **交易归属**　业务意图固定组织、商品版本和动作。尝试与实收各带环境和商户，跨层核实同源。`winningTxnId` 的唯一性只防一笔交易重复使用，还需验证交易所属尝试确实属于该订单。账单行与审批动作同样带商户环境。[X0308](08-tasks/extensions/X0308/TASK-0308.md) [X0316](08-tasks/extensions/X0316/TASK-0316.md)
+3. **退款预留**　`reservedMicros` 表示本申请原批次被限制的金额，仅有效预留状态计入不可用额。确认后记 `appliedMicros` 和 `platformDifferenceMicros`，旧预留不再参与计算。`kind` 区分本金、重复收款与其他核查项。重复实收退回无钱包批次，三项钱包相关值为零。[X0301](08-tasks/extensions/X0301/TASK-0301.md) [X0326](08-tasks/extensions/X0326/TASK-0326.md)
+4. **身份和时钟**　授权、业务步骤和物理派发有不同的稳定键。补查按原绑定和当时代次查询。首次待核时间、转人工和释放截止均持久，租约轮换不重置时钟。[X0297](08-tasks/extensions/X0297/TASK-0297.md) [X0317](08-tasks/extensions/X0317/TASK-0317.md) [X0327](08-tasks/extensions/X0327/TASK-0327.md)
+5. **删除边界**　先识别未清支付、退款、代扣、有效服务和模型预占。原组织或用户被清理后仍需按受限保留规则核账，不能以删除关联数据结案。[X0323](08-tasks/extensions/X0323/TASK-0323.md)
 
 ## 数据库验收条件
 

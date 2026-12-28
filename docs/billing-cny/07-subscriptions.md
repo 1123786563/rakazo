@@ -91,3 +91,13 @@ sequenceDiagram
 原 Standard 示例 `750 美分 × 10000 / 每小时 50000 微美元 = 150 标准机时`。人民币切换建议将套餐权益直接存为标准机秒，large、xlarge 用量倍率按原规则 2、4 倍，独立于采购汇率。先对比等价时长和历史成本再发布，不能复用未换算的每小时成本。语音和媒体保留独立额度及超额规则，不再把同一服务从模型余额扣第二次。按 D09 两档均以 36,000 标准机秒/月做试运营预算。Small 消耗 0.5 倍，Standard 为 1 倍。后台实际运行计时，闲置休眠期间不继续计运行时长。无试用或赠送电脑额度，月末按合同边界清零，耗尽不自动扣模型本金。未通过成本复核不承诺时长。
 
 [Apple 审核指南 3.1](https://developer.apple.com/app-store/review/guidelines/) 对 IAP 购买的额度有不得过期的限制，不能将 Web 月度过期策略原样同步。另核对 [Google Play 支付政策](https://support.google.com/googleplay/android-developer/answer/9858738?hl=en-GB)。现有商店适配器引用 `byokTierPriceCents`（App Store 约 252 行、Google Play 约 344 行），改为校验 SKU 对应权益并使用商店本地化价格，不能将 Web CNY 映射假装成商店实际收款。
+
+
+## 试运营权益的边界验收
+
+- **服务月**　以原成交服务段、民事时区、起始锚点、月序和资金类别为准。Pro 当期权益 ¥50 于 2 月 1 日重置，另有 ¥2 定向赠额 3 月 1 日到期。只计算服务月来源，不能显示当月 ¥52 或将月界改到 3 月。补发与重入共用唯一键，补记过期月不增加当前可用。[X0336](08-tasks/extensions/X0336/TASK-0336.md) [X0341](08-tasks/extensions/X0341/TASK-0341.md) [X0342](08-tasks/extensions/X0342/TASK-0342.md)
+- **切换出资**　用户主动选择按量本金，或在权益用完后明确同意继续用本金。保存组织、授权人、任务范围、限额和版本。撤回后不再发起新扣费，已实际派发的步骤按原证据结算。仅有本金不代表同意为中断的 BYOK 自动代付。[X0337](08-tasks/extensions/X0337/TASK-0337.md) [X0343](08-tasks/extensions/X0343/TASK-0343.md) [X0345](08-tasks/extensions/X0345/TASK-0345.md)
+- **资源**　有效的国内服务期参与电脑保留判断。启动、恢复与已在运行的截止都要验证。剩余 60 标准秒时 Large 只能再运行 30 秒。停新购不能放开耗尽或未授权的资源，余额也不能单独赋予电脑使用权。[X0339](08-tasks/extensions/X0339/TASK-0339.md) [X0344](08-tasks/extensions/X0344/TASK-0344.md)
+- **续费**　年付版本、微信代扣、支付宝代扣独立审批。签约不表示实付，实付不允许恢复已撤销的持续授权。停扣后的旧派发仅查证，晚到实收留证并按合同裁决。共同提醒与恢复宿主只装配获准能力，手机网页与原生商店分别验收。[X0346](08-tasks/extensions/X0346/TASK-0346.md) [X0347](08-tasks/extensions/X0347/TASK-0347.md) [X0348](08-tasks/extensions/X0348/TASK-0348.md) [X0349](08-tasks/extensions/X0349/TASK-0349.md) [X0350](08-tasks/extensions/X0350/TASK-0350.md)
+
+[会员验收](plan/acceptance.md#j13) · [独立资源](plan/acceptance.md#j14) · [扩展能力](plan/README.md#只部署部分能力时怎么选)
