@@ -2,7 +2,7 @@ import type { AgentRunModel } from "@rakazo/adapter-kit";
 import { createGoalBudgetService } from "@rakazo/db";
 import type { RunHold } from "../runs/lifecycle/run-attempt.js";
 import { pauseGoalForDecision } from "../runs/turn/run-turn-pause.js";
-import type { GoalModelCallBudget } from "./model-budget.js";
+import type { GoalModelCallBudget, RecordedModelCall } from "./model-budget.js";
 import { budgetedCallObserver, reservationBindingOf } from "./model-budget.js";
 import type { GoalGroupApproval } from "./tool-proposal.js";
 
@@ -42,27 +42,51 @@ export function bindHeldApprovalBudget(
   };
   const heldQuote = { ...quote, ...identity };
   const service = createGoalBudgetService(hold.deps.prisma);
-  const consumed = new Set<string>();
-  const recorded = new Set<string>();
+  const calls = new Map<
+    string,
+    { permit: RecordedModelCall; state: "consumed" | "recording" | "recorded" }
+  >();
   const localBudget: GoalModelCallBudget = {
     payers: budget.payers,
     gate: (call) => budget.gate(call),
     async consume(permit) {
       if (!hold.lease.valid || permit.goalId !== proposal.goalId) return false;
-      if (!(await service.consume(reservationBindingOf(permit), heldQuote, assertDispatch)))
+      const snapshot = { ...permit };
+      if (!(await service.consume(reservationBindingOf(snapshot), heldQuote, assertDispatch)))
         return false;
-      consumed.add(permit.callId);
+      calls.set(snapshot.callId, { permit: snapshot, state: "consumed" });
       return true;
     },
     async record(entry) {
-      await budget.record(entry);
-      if (consumed.delete(entry.callId)) recorded.add(entry.callId);
+      // A record started before consumption cannot claim a permit issued while it waits.
+      const call = calls.get(entry.callId);
+      if (!call) return budget.record(entry);
+      const { permit } = call;
+      if (
+        call.state !== "consumed" ||
+        permit.goalId !== entry.goalId ||
+        permit.priceVersion !== entry.priceVersion ||
+        permit.modelRef !== entry.modelRef ||
+        permit.payer !== entry.payer ||
+        permit.payerRef !== entry.payerRef ||
+        permit.upperMicros !== entry.upperMicros
+      )
+        return;
+      call.state = "recording";
+      try {
+        await budget.record({ ...entry });
+        call.state = "recorded";
+      } catch (error) {
+        call.state = "consumed";
+        throw error;
+      }
     },
   };
   return {
     budget: localBudget,
     proposalFor(producerCallId: string) {
-      if (!hold.lease.valid || !recorded.delete(producerCallId)) return;
+      if (!hold.lease.valid || calls.get(producerCallId)?.state !== "recorded") return;
+      calls.delete(producerCallId);
       return { ...proposal, ...identity, producerCallId };
     },
   };

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deferred } from "@rakazo/core/test-async";
 import {
   asSystem,
   createDb,
@@ -331,11 +332,8 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
       expect(await Promise.all([a.snapshot(), b.snapshot()])).toEqual(committed);
     });
 
-    it("keeps proposals local to the RunHold that consumed and recorded the call", async () => {
-      const a = await funded();
-      const b = await funded();
-      const records: string[] = [];
-      const budget: GoalModelCallBudget = {
+    function sharedBudget(record: GoalModelCallBudget["record"]): GoalModelCallBudget {
+      return {
         payers: ["operator"],
         async gate() {
           return null;
@@ -343,54 +341,101 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
         async consume() {
           throw new Error("The shared budget must not consume");
         },
-        record(entry) {
-          records.push(entry.callId);
-        },
+        record,
       };
+    }
+
+    function bind(fixture: Awaited<ReturnType<typeof funded>>, budget: GoalModelCallBudget) {
+      const { hold: quote, input, run, attempt } = fixture;
+      const hold = holdRun(
+        {
+          prisma: writer.prisma,
+          secrets: [],
+          heldApprovalProposal: {
+            goalId: quote.goalId,
+            grantEpoch: quote.grantEpoch,
+            actionId: randomUUID(),
+            connectionVersion: 1n,
+            inputs: [],
+            connectionBindings: [],
+            groupId: "fixture-group",
+            message: run.id,
+            artifactId: randomUUID(),
+            artifactVersion: 1,
+            contentDigest: "fixture",
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            currency: "USD",
+          },
+        } as unknown as Parameters<typeof holdRun>[0],
+        {
+          run,
+          attempt,
+          runId: run.id,
+          workerId: quote.workerId,
+          fence: quote.fence,
+        } as unknown as Parameters<typeof holdRun>[1],
+      );
+      const bound = bindHeldApprovalBudget(hold, quote, budget);
+      if (!bound) throw new Error("Missing proposal budget");
+      const permit = {
+        ...input,
+        kind: "permit" as const,
+        modelRef: "fixture",
+        payer: "operator" as const,
+      };
+      return { hold, bound, permit };
+    }
+
+    it("does not credit an earlier record or spend a permit on a failed record", async () => {
+      const a = await funded();
+      const early = deferred();
+      const saving = deferred();
+      const record = vi
+        .fn<GoalModelCallBudget["record"]>()
+        .mockReturnValueOnce(early.promise)
+        .mockReturnValueOnce(saving.promise);
+      const { hold, bound, permit } = bind(a, sharedBudget(record));
+      try {
+        await a.meter(() => a.service.reserve(a.input, a.hold));
+        const stale = bound.budget.record({ ...permit, modelRef: "earlier-model" });
+        expect(record).toHaveBeenCalledTimes(1);
+        expect(await a.meter(() => bound.budget.consume(permit))).toBe(true);
+        early.resolve();
+        await stale;
+        expect(bound.proposalFor(permit.callId)).toBeUndefined();
+
+        const pending = bound.budget.record(permit);
+        const duplicate = bound.budget.record(permit);
+        expect(record).toHaveBeenCalledTimes(2);
+        expect(bound.proposalFor(permit.callId)).toBeUndefined();
+        const failure = expect(pending).rejects.toThrow("record failed");
+        saving.reject(new Error("record failed"));
+        await failure;
+        await duplicate;
+        expect(bound.proposalFor(permit.callId)).toBeUndefined();
+
+        await bound.budget.record(permit);
+        expect(record).toHaveBeenCalledTimes(3);
+        expect(bound.proposalFor(permit.callId)?.producerCallId).toBe(permit.callId);
+        expect(bound.proposalFor(permit.callId)).toBeUndefined();
+      } finally {
+        early.resolve();
+        saving.resolve();
+        hold.stopHeartbeatAfterCompletion();
+      }
+    });
+
+    it("keeps proposals local to the RunHold that consumed and recorded the call", async () => {
+      const a = await funded();
+      const b = await funded();
+      const records: string[] = [];
+      const budget = sharedBudget((entry) => {
+        records.push(entry.callId);
+      });
       const originalConsume = budget.consume;
       const originalRecord = budget.record;
-      function bind(fixture: Awaited<ReturnType<typeof funded>>) {
-        const { hold: quote, input, run, attempt } = fixture;
-        const hold = holdRun(
-          {
-            prisma: writer.prisma,
-            secrets: [],
-            heldApprovalProposal: {
-              goalId: quote.goalId,
-              grantEpoch: quote.grantEpoch,
-              actionId: randomUUID(),
-              connectionVersion: 1n,
-              inputs: [],
-              connectionBindings: [],
-              groupId: "fixture-group",
-              message: run.id,
-              artifactId: randomUUID(),
-              artifactVersion: 1,
-              contentDigest: "fixture",
-              expiresAt: new Date(Date.now() + 60_000).toISOString(),
-              currency: "USD",
-            },
-          } as unknown as Parameters<typeof holdRun>[0],
-          {
-            run,
-            attempt,
-            runId: run.id,
-            workerId: quote.workerId,
-            fence: quote.fence,
-          } as unknown as Parameters<typeof holdRun>[1],
-        );
-        const bound = bindHeldApprovalBudget(hold, quote, budget);
-        if (!bound) throw new Error("Missing proposal budget");
-        const permit = {
-          ...input,
-          kind: "permit" as const,
-          modelRef: "fixture",
-          payer: "operator" as const,
-        };
-        return { hold, bound, permit };
-      }
-      const aa = bind(a);
-      const bb = bind(b);
+      const aa = bind(a, budget);
+      const bb = bind(b, budget);
       try {
         await Promise.all([
           a.meter(() => a.service.reserve(a.input, a.hold)),
@@ -403,6 +448,18 @@ describe.runIf(process.env.VERIFY_DATABASE === "1" && databaseUrl)(
           ]),
         ).toEqual([true, false]);
         expect(aa.bound.proposalFor(aa.permit.callId)).toBeUndefined();
+        for (const mismatch of [
+          { goalId: randomUUID() },
+          { modelRef: "different-model" },
+          { priceVersion: "other-price" },
+          { payer: "customer" as const },
+          { payerRef: "other-payer" },
+          { upperMicros: aa.permit.upperMicros + 1n },
+        ]) {
+          await aa.bound.budget.record({ ...aa.permit, ...mismatch });
+        }
+        expect(aa.bound.proposalFor(aa.permit.callId)).toBeUndefined();
+        expect(records).toEqual([]);
         await Promise.all([aa.bound.budget.record(aa.permit), bb.bound.budget.record(aa.permit)]);
         expect(bb.bound.proposalFor(aa.permit.callId)).toBeUndefined();
         expect(aa.bound.proposalFor(aa.permit.callId)).toMatchObject({
