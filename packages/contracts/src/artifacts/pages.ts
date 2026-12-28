@@ -177,9 +177,9 @@ export function pageShareUrl(webOrigin: string, title: string, token: string): s
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-/, "")
     .slice(0, 60)
-    .replace(/-+$/, "");
+    .replace(/-$/, "");
   return new URL(`/p/${slug ? `${slug}-` : ""}${token}`, webOrigin).href;
 }
 

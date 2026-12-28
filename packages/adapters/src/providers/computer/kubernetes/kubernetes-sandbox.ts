@@ -16,6 +16,7 @@ import type {
   PageBrowserResult,
 } from "@rakazo/adapter-kit";
 import { SandboxUnavailableError } from "@rakazo/adapter-kit";
+import { trimEndChars, trimStartChars } from "@rakazo/contracts";
 import { PUBLISHED_IMAGE_REPO } from "@rakazo/core";
 import { COMPUTER_CACHE_ENV } from "@rakazo/core/node/desktop-runtime";
 import { bestEffort } from "@rakazo/logging";
@@ -839,11 +840,8 @@ function execSocketError(event: unknown): unknown {
 const loadKubernetes = () => import("@kubernetes/client-node");
 
 function podNameForBot(botId: string): string {
-  const normalized = botId
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9-]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "")
-    .slice(0, 40);
+  const slug = botId.toLowerCase().replaceAll(/[^a-z0-9-]+/g, "-");
+  const normalized = trimEndChars(trimStartChars(slug, "-"), "-").slice(0, 40);
   const hash = createHash("sha256").update(botId).digest("hex").slice(0, 12);
   return `rakazo-${normalized || "bot"}-${hash}`;
 }

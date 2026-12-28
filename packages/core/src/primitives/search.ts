@@ -180,8 +180,18 @@ const DATA_URI = /(?<![\w])data:[^)\s,]*,[^\s)]*/gi;
 
 /** One plain line for a search row: no markdown syntax, no data: URI text. */
 export function searchHitPreview(snippet: string): string {
-  const cleaned = snippet.replace(/!\[[^\]]*]\(\s*data:[^)]*$/gi, " ").replace(DATA_URI, " ");
-  return plainTextFromMarkdown(cleaned);
+  // A truncated inline image can leave a very long payload. Scan each alt text just once.
+  const lastClose = snippet.lastIndexOf(")");
+  for (let start = snippet.indexOf("!["); start >= 0; ) {
+    const end = snippet.indexOf("]", start + 2);
+    if (end < 0) break;
+    if (end > lastClose && snippet[end + 1] === "(" && /^\s*data:/i.test(snippet.slice(end + 2))) {
+      snippet = snippet.slice(0, start);
+      break;
+    }
+    start = snippet.indexOf("![", end + 1);
+  }
+  return plainTextFromMarkdown(snippet.replace(DATA_URI, " "));
 }
 
 /** The snippet, after the chat it came from unless the row title already names that chat. */

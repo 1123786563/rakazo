@@ -1,3 +1,5 @@
+import { trimEndChars } from "../text/trim-chars.js";
+
 /** WebSocket path for in-app live speech-to-speech voice sessions. */
 export const VOICE_LIVE_WS_PATH = "/api/voice/live";
 
@@ -40,7 +42,7 @@ export function buildLiveVoiceWsUrl(params: {
   screen?: boolean;
   resume?: LiveVoiceResume;
 }): string {
-  const base = params.baseUrl.replace(/\/+$/, "");
+  const base = trimEndChars(params.baseUrl, "/");
   const wsBase = base.startsWith("https://")
     ? `wss://${base.slice("https://".length)}`
     : base.startsWith("http://")

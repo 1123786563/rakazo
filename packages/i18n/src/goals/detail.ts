@@ -1,7 +1,7 @@
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import type { GoalView, GoalWait, MessageBlock } from "@rakazo/contracts";
-import { readGoalApprovalPreview } from "@rakazo/contracts";
+import { readGoalApprovalPreview, trimEndChars } from "@rakazo/contracts";
 
 // Compare visible names without changing joined scripts or emoji in the text the person sees.
 function visibleName(name: string) {
@@ -20,7 +20,7 @@ export function goalApprovalPresentation(
   if (typeof frozen === "string") return { text: frozen, denyOnly: false };
   const { destination, impact, artifact, amount, expiresAt, reversible } = frozen;
   const figures = amount.micros.padStart(7, "0");
-  const fraction = figures.slice(-6).replace(/0+$/, "");
+  const fraction = trimEndChars(figures.slice(-6), "0");
   const whole = figures.slice(0, -6);
   const price = fraction ? `${whole}.${fraction}` : whole;
   const recipients = impact.kind === "recipients" ? impact.recipients : [];

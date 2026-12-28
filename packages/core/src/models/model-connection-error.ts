@@ -36,12 +36,10 @@ const CREDENTIAL_START = new RegExp(
   "gi",
 );
 
-const QUOTE = /(\\*)(["'`])/y;
 // An unquoted value ends at a quote, so one inside a JSON string leaves the string closed.
 const BARE_VALUE = /[^\s"'`]/;
 const QUERY_VALUE = /[^\s"'`&#]/;
 const BARE_KEY = /[A-Za-z0-9_.~+/=*-]/;
-const SEPARATOR = /\s*[:=](?!\/\/)\s*/y;
 const ONLY_OPENING_BRACKETS = /^[{[]+$/;
 const ONLY_OPENING_PUNCTUATION = /^[\s{["'`\\]*$/;
 const AUTH_SCHEME = /[A-Za-z]{2,10}[ \t]+/y;
@@ -65,19 +63,24 @@ const MAX_NAME_PREFIX_LENGTH = 64;
 /** The secret is `[start, end)`; the search for the next one goes on at `resume`. */
 type Span = { start: number; end: number; resume: number };
 
-function matchAt(pattern: RegExp, text: string, at: number): string | undefined {
-  pattern.lastIndex = at;
-  return pattern.exec(text)?.[0];
+function separatorAt(text: string, at: number): string | undefined {
+  let index = at;
+  while (index < text.length && /\s/.test(text[index]!)) index++;
+  if ((text[index] !== ":" && text[index] !== "=") || text.startsWith("//", index + 1))
+    return undefined;
+  index++;
+  while (index < text.length && /\s/.test(text[index]!)) index++;
+  return text.slice(at, index);
 }
 
 /** An unfinished quote hides the rest of its line, since nothing marks where the secret stops. */
 function quotedSpan(text: string, at: number, limit = text.length): Span | undefined {
-  QUOTE.lastIndex = at;
-  const open = QUOTE.exec(text);
-  if (!open) return undefined;
-  const depth = open[1]!.length;
-  const quote = open[2]!;
-  const start = at + open[0].length;
+  let marker = at;
+  while (marker < limit && text[marker] === "\\") marker++;
+  const quote = text[marker];
+  if (marker >= limit || (quote !== '"' && quote !== "'" && quote !== "`")) return undefined;
+  const depth = marker - at;
+  const start = marker + 1;
   let slashes = 0;
   for (let index = start; index < limit; index += 1) {
     const char = text[index]!;
@@ -157,7 +160,7 @@ function valueSpan(
   let { proseAllowed } = options;
   let valueAt = at;
   for (let quoted = quotedSpan(text, valueAt); quoted; quoted = quotedSpan(text, valueAt)) {
-    const separator = matchAt(SEPARATOR, text, quoted.resume);
+    const separator = separatorAt(text, quoted.resume);
     if (separator === undefined) return quoted;
     // A quoted string before a separator is the name of the value after it; when that name is a
     // credential's own, it is read in turn, by the rules for its name.
@@ -173,7 +176,8 @@ function valueSpan(
 
 /** `Authorization: Basic …` carries its credential after the scheme. */
 function schemeLedSpan(text: string, at: number): Span | undefined {
-  const scheme = matchAt(AUTH_SCHEME, text, at);
+  AUTH_SCHEME.lastIndex = at;
+  const scheme = AUTH_SCHEME.exec(text)?.[0];
   const credential = scheme && valueSpan(text, at + scheme.length, { proseAllowed: true });
   if (!credential) return undefined;
   if (credential.end - credential.start < MIN_SCHEME_CREDENTIAL_LENGTH) {

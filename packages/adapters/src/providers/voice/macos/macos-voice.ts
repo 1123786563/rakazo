@@ -48,10 +48,13 @@ export function macOsSayAvailable(): boolean {
 export function parseSayVoices(output: string): VoiceInfo[] {
   const voices: VoiceInfo[] = [];
   for (const line of output.split("\n")) {
-    const match = /^(.+?)\s+([a-z]{2,3}[_-][A-Za-z0-9_-]+)\s+#/.exec(line);
-    const name = match?.[1]?.trim();
-    if (!name || !match?.[2]) continue;
-    voices.push({ id: name, label: name, description: match[2] });
+    const comment = line.indexOf("#");
+    if (comment < 1 || !/\s/.test(line[comment - 1]!)) continue;
+    const entry = line.slice(0, comment).trimEnd();
+    const locale = /\s([a-z]{2,3}[_-][A-Za-z0-9_-]+)$/.exec(entry);
+    if (!locale) continue;
+    const name = entry.slice(0, locale.index).trim();
+    if (name) voices.push({ id: name, label: name, description: locale[1]! });
   }
   const rank = (voice: VoiceInfo) => (/\((?:Premium|Enhanced)\)$/.test(voice.id) ? 0 : 1);
   return voices.sort((left, right) => rank(left) - rank(right));

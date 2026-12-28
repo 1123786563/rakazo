@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isCloudMetadataHost, isPrivateNetworkHost } from "../clients/network-host.js";
 import { Id } from "../ids.js";
 import { settingsScopeInput } from "../settings-scope.js";
+import { trimEndChars } from "../text/trim-chars.js";
 import { AGENT_SECRET_NAME_PATTERN } from "./agent-secret-name.js";
 import { BotAvatarSetSchema } from "./bot-avatar.js";
 import { isExternalLoginValue } from "./external-credentials.js";
@@ -350,8 +351,9 @@ export function authenticatorKey(text: string): AuthenticatorKey | undefined {
     if (![6, 8].includes(options.digits) || ![30, 60].includes(options.period)) return undefined;
   }
   secret = secret.replace(/[\s-]/g, "").toUpperCase();
-  const padding = secret.length - secret.replace(/=+$/, "").length;
-  secret = secret.slice(0, secret.length - padding);
+  const paddedLength = secret.length;
+  secret = trimEndChars(secret, "=");
+  const padding = paddedLength - secret.length;
   // A key is whole bytes: 1, 3 or 6 characters past a group of eight never are, and padding,
   // when there is any, fills the last group exactly. Otherwise a mistyped key gives wrong codes.
   const remainder = secret.length % 8;

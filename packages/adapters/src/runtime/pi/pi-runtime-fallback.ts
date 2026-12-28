@@ -206,9 +206,16 @@ export function appendContinuation(
 export function continuationRepeat(cut: string, continuation: string, requested = false): number {
   if (requested) cut = cut.trimEnd();
   // Short requested repeats must cover the whole final word or cut fragment.
-  const minimum = requested
-    ? Math.min(MIN_CONTINUATION_OVERLAP, /\S+$/.exec(cut)?.[0].length ?? MIN_CONTINUATION_OVERLAP)
-    : MIN_CONTINUATION_OVERLAP;
+  let minimum = MIN_CONTINUATION_OVERLAP;
+  if (requested && cut) {
+    minimum = 0;
+    while (
+      minimum < MIN_CONTINUATION_OVERLAP &&
+      minimum < cut.length &&
+      !/\s/.test(cut.at(-1 - minimum)!)
+    )
+      minimum++;
+  }
   const marker = CONTINUATION_MARKER.exec(continuation)?.[0] ?? "";
   const afterMarker = marker
     ? continuationOverlap(cut, continuation.slice(marker.length), minimum)
