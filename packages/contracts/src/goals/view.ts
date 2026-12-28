@@ -173,3 +173,43 @@ export function projectGoalView(stored: unknown, session: unknown): GoalView | G
     allowedCommands: goal.allowedCommands,
   };
 }
+
+const label = z.string().min(1);
+const destination = z.strictObject({ id: Id, label });
+const approvalPreview = z.strictObject({
+  destination,
+  impact: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("destination"), label }),
+    z.strictObject({ kind: z.literal("recipients"), recipients: z.array(destination).min(1) }),
+  ]),
+  artifact: z.strictObject({ name: label, version: z.number().int().positive() }),
+  amount: z.strictObject({
+    micros: z.string().regex(/^(0|[1-9][0-9]*)$/),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+  }),
+  expiresAt: z.iso.datetime(),
+  reversible: z.boolean(),
+});
+
+/** Read the frozen presentation only. The original wait still identifies the answer. */
+export function readGoalApprovalPreview(wait: Extract<GoalWait, { kind: "approval" }>) {
+  // A legacy preview is human text, even when it begins with punctuation.
+  if (!wait.previewDigest.startsWith("ap1:")) return wait.preview;
+  let stored: unknown;
+  try {
+    stored = JSON.parse(wait.preview);
+  } catch {
+    return null;
+  }
+  const result = approvalPreview.safeParse(stored);
+  if (!result.success) return null;
+  const { impact, destination, expiresAt } = result.data;
+  if (Date.parse(expiresAt) !== Date.parse(wait.expiresAt)) return null;
+  if (impact.kind === "destination" && impact.label !== destination.label) return null;
+  if (
+    impact.kind === "recipients" &&
+    new Set(impact.recipients.map((r) => r.id)).size !== impact.recipients.length
+  )
+    return null;
+  return result.data;
+}

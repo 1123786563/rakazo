@@ -1,6 +1,7 @@
 import type { GoalAnswer, GoalView, GoalWait } from "@rakazo/contracts";
 import { toGoalDecision } from "@rakazo/contracts";
 import { newClientId } from "@rakazo/core";
+import { goalApprovalPresentation } from "@rakazo/i18n/goal-detail";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 import { currentSessionAccountGeneration, subscribeSessionGeneration } from "../api/session";
@@ -18,7 +19,7 @@ export type ActiveWait = {
 };
 
 /** What the host's system confirmation shows: a title and the frozen approval preview. */
-export type NativeConfirmationRequest = { title: string; preview: string };
+export type NativeConfirmationRequest = { title: string; preview: string; denyOnly?: true };
 export type NativeConfirmationChoice = "approve" | "deny" | "cancel";
 /** The host's system confirmation; resolves to the person's choice. */
 export type NativeConfirmation = {
@@ -164,6 +165,8 @@ export function GoalDecision({
     if (state.presented.has(activeWait)) return;
     const wait = pendingApproval(activeWait, account);
     if (wait === null || isExpired(wait, Date.now())) return;
+    const preview = goalApprovalPresentation(wait);
+    if (!preview?.text.trim()) return;
     const key = approvalKey(activeWait.goal.id, wait);
     if (state.decided.has(key)) return;
 
@@ -177,14 +180,21 @@ export function GoalDecision({
     state.presented.add(activeWait);
     state.open = confirmation;
     void nativeConfirmation
-      .confirm({ title: activeWait.goal.title, preview: wait.preview })
+      .confirm({
+        title: activeWait.goal.title,
+        preview: preview.text,
+        ...(preview.denyOnly ? { denyOnly: true } : {}),
+      })
       .then((choice) => {
         if (confirmation.settled || !onDecisionRef.current) return;
         if (currentSessionAccountGeneration() !== confirmation.account) {
           refuse(confirmation, "account");
         } else if (!currentForeground()) {
           refuse(confirmation, "foreground");
-        } else if (choice !== "approve" && choice !== "deny") {
+        } else if (
+          (choice !== "approve" && choice !== "deny") ||
+          (choice === "approve" && preview.denyOnly)
+        ) {
           settle(confirmation, { kind: "refused", reason: "cancelled" }, true);
         } else if (isExpired(confirmation.wait, Date.now())) {
           settle(confirmation, { kind: "refused", reason: "expired" }, false);

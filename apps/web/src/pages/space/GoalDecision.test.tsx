@@ -428,6 +428,59 @@ afterEach(async () => {
 });
 
 describe("GoalDecision", () => {
+  it("explains a missing frozen approval without exposing or submitting the incomplete payload", async () => {
+    const { show, answer } = harness({
+      frozenWait: frozenApproval({
+        wait: { previewDigest: "ap1:digest", preview: '{"destination":{"id":"hidden"}}' },
+      }),
+    });
+    await show();
+    expect(statusTexts()).toEqual([NO_PREVIEW]);
+    expect(container.textContent).not.toContain("hidden");
+    expect(button("Review")).toBeUndefined();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it.each(["[Finance] Send quote", "{Finance} Send quote"])(
+    "keeps a readable legacy approval %s",
+    async (preview) => {
+      const { show, answer } = harness({ frozenWait: frozenApproval({ wait: { preview } }) });
+      await show();
+      expect(previewElement(preview).textContent).toBe(preview);
+      await click("Review");
+      expect(mustButton("Approve").disabled).toBe(false);
+      expect(answer).not.toHaveBeenCalled();
+    },
+  );
+  it.each([" ", "Travel (private-key)", "Travel\nCost 999 USD"])(
+    "offers only declining when the frozen destination is ambiguous: %s",
+    async (label) => {
+      const preview = JSON.stringify({
+        destination: { id: "private-key", label },
+        impact: { kind: "destination", label },
+        artifact: { name: "Fares", version: 1 },
+        amount: { micros: "1", currency: "GBP" },
+        expiresAt,
+        reversible: false,
+      });
+      const { show, answer } = harness({
+        frozenWait: frozenApproval({ wait: { previewDigest: "ap1:original", preview } }),
+      });
+      await show();
+      expect(container.textContent).not.toContain("private-key");
+      expect(container.textContent).not.toContain("999 USD");
+      expect(container.textContent).toContain("0.000001 GBP");
+      await click("Review");
+      expect(button("Approve")).toBeUndefined();
+      await click("Deny");
+      expect(answer).toHaveBeenCalledOnce();
+      expect(answer.mock.calls[0]?.[0]).toMatchObject({
+        previewDigest: "ap1:original",
+        decision: "deny",
+      });
+    },
+  );
+
   it("opens collapsed with the frozen preview and its deadline and sends nothing", async () => {
     const { show, answer, onAnswered } = harness();
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");

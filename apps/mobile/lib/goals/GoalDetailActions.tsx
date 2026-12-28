@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useScopedSave } from "@rakazo/chat-ui/scoped-save";
 import type { GoalAnswer, GoalView, RpcOutput } from "@rakazo/contracts";
+import { readGoalApprovalPreview } from "@rakazo/contracts";
 import { newClientId } from "@rakazo/core";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -101,7 +102,11 @@ export function GoalDetailActions({
   }
   const wait = goal.waiting.find((item) => item.kind === "approval");
   const approval =
-    wait && goal.allowedCommands.includes("answer") && !isExpired(wait, Date.now())
+    wait &&
+    goal.allowedCommands.includes("answer") &&
+    !isExpired(wait, Date.now()) &&
+    wait.preview.trim() &&
+    readGoalApprovalPreview(wait)
       ? approvalKey(goal.id, wait)
       : null;
   // Confirm again on retry, but keep the id of each choice while the same card is visible.
@@ -123,7 +128,7 @@ export function GoalDetailActions({
               activeWait={{ account: identity.account, goal, wait }}
               commandIdFor={(decision) => (commands.current[decision] ??= newClientId())}
               nativeConfirmation={{
-                confirm: ({ title, preview }) =>
+                confirm: ({ title, preview, denyOnly }) =>
                   new Promise((resolve) =>
                     Alert.alert(
                       title,
@@ -131,7 +136,9 @@ export function GoalDetailActions({
                       [
                         { text: t`Cancel`, style: "cancel", onPress: () => resolve("cancel") },
                         { text: t`Deny`, onPress: () => resolve("deny") },
-                        { text: t`Approve`, onPress: () => resolve("approve") },
+                        ...(denyOnly
+                          ? []
+                          : [{ text: t`Approve`, onPress: () => resolve("approve") }]),
                       ],
                       { cancelable: true, onDismiss: () => resolve("cancel") },
                     ),

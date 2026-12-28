@@ -1,11 +1,71 @@
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import type { GoalView, GoalWait } from "@rakazo/contracts";
+import { readGoalApprovalPreview } from "@rakazo/contracts";
+
+// Compare visible names without changing joined scripts or emoji in the text the person sees.
+function visibleName(name: string) {
+  return name
+    .normalize("NFKC")
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{C}\p{Z}\p{M}\u2800]/gu, "");
+}
+
+/** All six decimal places can matter for an approval, including for amounts too large for Number. */
+export function goalApprovalPresentation(
+  wait: Extract<GoalWait, { kind: "approval" }>,
+  includeExpiry = true,
+) {
+  const frozen = readGoalApprovalPreview(wait);
+  if (frozen === null) return null;
+  if (typeof frozen === "string") return { text: frozen, denyOnly: false };
+  const { destination, impact, artifact, amount, expiresAt, reversible } = frozen;
+  const figures = amount.micros.padStart(7, "0");
+  const fraction = figures.slice(-6).replace(/0+$/, "");
+  const whole = figures.slice(0, -6);
+  const price = fraction ? `${whole}.${fraction}` : whole;
+  const recipients = impact.kind === "recipients" ? impact.recipients : [];
+  const identities = [destination, ...recipients];
+  const rawKeys = identities.map((entry) => visibleName(entry.id));
+  const printable = (label: string) => {
+    // A label cannot introduce its own approval line or change the reading order of the terms.
+    if (/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(label)) return false;
+    const key = visibleName(label);
+    return key !== "" && !rawKeys.some((id) => key.includes(id));
+  };
+  const denyOnly = identities.some((item) => !printable(item.label)) || !printable(artifact.name);
+  const file = printable(artifact.name) ? artifact.name : t`Unnamed file`;
+  const version = String(artifact.version);
+  const currency = amount.currency;
+  const target = printable(destination.label) ? destination.label : t`Unnamed destination`;
+  const lines = [t`To ${target}`];
+  if (impact.kind === "recipients") {
+    const names = recipients
+      .map((r) => (printable(r.label) ? r.label : t`Unnamed recipient`))
+      .join(", ");
+    lines.push(t`Recipients ${names}`);
+  }
+  lines.push(
+    t`${file}, version ${version}`,
+    t`Cost ${price} ${currency}`,
+    reversible ? t`Can be undone` : t`Cannot be undone`,
+  );
+  if (includeExpiry) {
+    const when = new Date(expiresAt).toLocaleString(i18n.locale || "en");
+    lines.push(t`Expires ${when}`);
+  }
+  if (denyOnly)
+    lines.push(
+      t`You can decline this request. Ask for a new one with readable names to approve it.`,
+    );
+  return { text: lines.join("\n"), denyOnly };
+}
 
 function waitingText(item: GoalWait): string {
   switch (item.kind) {
-    case "approval":
-      return t`Awaiting approval: ${item.preview}`;
+    case "approval": {
+      const preview = goalApprovalPresentation(item)?.text;
+      return preview ? t`Awaiting approval: ${preview}` : t`Approval details unavailable`;
+    }
     case "clarify":
       return item.question;
     case "uncertain":

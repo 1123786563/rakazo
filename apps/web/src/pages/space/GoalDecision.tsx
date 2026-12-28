@@ -3,6 +3,7 @@ import type { GoalAnswer, GoalView, GoalWait } from "@rakazo/contracts";
 import { toGoalDecision } from "@rakazo/contracts";
 import type { LatestGate } from "@rakazo/core";
 import { createLatestGate, newClientId } from "@rakazo/core";
+import { goalApprovalPresentation } from "@rakazo/i18n/goal-detail";
 import { Button } from "@rakazo/ui-web";
 import type { ReactElement } from "react";
 import { useCallback, useInsertionEffect, useLayoutEffect, useRef, useState } from "react";
@@ -209,7 +210,8 @@ export function GoalDecision({
 
   const frozen = frozenWait;
   const canAnswer = frozen?.canAnswer === true;
-  const reviewable = frozen !== null && frozen.wait.preview.trim() !== "";
+  const preview = frozen && goalApprovalPresentation(frozen.wait, false);
+  const reviewable = !!preview?.text.trim();
   const answered = current.answered;
   const canDecide = canAnswer && reviewable && answered === null;
 
@@ -294,7 +296,7 @@ export function GoalDecision({
   }
 
   async function submit(decision: Decision) {
-    if (!approval.canAnswer) return;
+    if (!approval.canAnswer || !reviewable || (decision === "approve" && preview?.denyOnly)) return;
     const state = current;
     if (state.answered !== null) return;
     const flight = inFlight.current;
@@ -387,7 +389,7 @@ export function GoalDecision({
       className="min-w-0 space-y-3"
     >
       <p className="whitespace-pre-wrap break-words text-body text-foreground">
-        <bdi>{wait.preview}</bdi>
+        <bdi>{preview?.text}</bdi>
       </p>
       <p className="text-body-sm text-muted-foreground">
         <Trans>Expires</Trans> <time dateTime={wait.expiresAt}>{expiresText}</time>
@@ -453,15 +455,17 @@ export function GoalDecision({
             >
               <Trans>Deny</Trans>
             </Button>
-            <Button
-              ref={approveRef}
-              type="button"
-              variant="default"
-              disabled={sending}
-              onClick={() => void submit("approve")}
-            >
-              <Trans>Approve</Trans>
-            </Button>
+            {!preview?.denyOnly && (
+              <Button
+                ref={approveRef}
+                type="button"
+                variant="default"
+                disabled={sending}
+                onClick={() => void submit("approve")}
+              >
+                <Trans>Approve</Trans>
+              </Button>
+            )}
           </fieldset>
         ) : (
           <Button ref={reviewRef} type="button" variant="secondary" onClick={expand}>

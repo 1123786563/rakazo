@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { i18n } from "@lingui/core";
 import type { GoalAnswer, GoalRecord, GoalView, GoalViewer } from "@rakazo/contracts";
 import { projectGoalView, toGoalDecision } from "@rakazo/contracts";
 import type { Deferred } from "@rakazo/core/test-async";
@@ -267,6 +268,52 @@ afterEach(async () => {
 });
 
 describe("native confirmation of a pending approval", () => {
+  it("does not ask for approval when a frozen card has lost its details", async () => {
+    const broken = activeWaitOf({
+      wait: { previewDigest: "ap1:digest", preview: '{"destination":{"id":"hidden"}}' },
+    });
+    const decision = await mount(broken);
+    expect(decision.confirmations).toEqual([]);
+    expect(decision.outcomes).toEqual([]);
+    await decision.render(activeWaitOf());
+    expect(decision.confirmations).toHaveLength(1);
+  });
+
+  it.each(["[Finance] Send quote", "{Finance} Send quote"])(
+    "keeps the original plain preview %s",
+    async (preview) => {
+      const shown = await mount(activeWaitOf({ wait: { preview } }));
+      expect(shown.confirmations[0]?.request.preview).toBe(preview);
+      expect(shown.outcomes).toEqual([]);
+    },
+  );
+  it.each(["private-key", "Travel (private-key)", "Travel\nCost 999 USD"])(
+    "offers only declining when the frozen destination is ambiguous: %s",
+    async (label) => {
+      i18n.load("en", {});
+      i18n.activate("en");
+      const preview = JSON.stringify({
+        destination: { id: "private-key", label },
+        impact: { kind: "destination", label },
+        artifact: { name: "Fares", version: 1 },
+        amount: { micros: "1", currency: "GBP" },
+        expiresAt: EXPIRES_AT,
+        reversible: false,
+      });
+      const card = activeWaitOf({ wait: { previewDigest: "ap1:original", preview } });
+      const decision = await mount(card);
+      const notice = decision.confirmations[0]!.request;
+      expect(notice.preview).not.toContain("private-key");
+      expect(notice.preview).not.toContain("999 USD");
+      expect(notice.preview).toContain("Fares");
+      expect(notice).toMatchObject({ denyOnly: true });
+      await decision.settle(0, "deny");
+      const answer = expectAnswered(decision.outcomes, 0);
+      expectBinding(answer, card.goal.id, card.wait);
+      expect(answer.decision).toBe("deny");
+    },
+  );
+
   it("denies after showing the title and preview and binds the answer to what the person saw", async () => {
     const activeWait = activeWaitOf();
     const decision = await mount(activeWait);
