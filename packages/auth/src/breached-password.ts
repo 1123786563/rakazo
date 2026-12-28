@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, readResponseWithin } from "@rakazo/core";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -58,16 +58,24 @@ export async function checkBreachedPassword(
   try {
     return await isPasswordBreached(password);
   } catch (error) {
-    logger.error("Breached password check unavailable", error);
+    // Transport errors can carry the lookup URL. Keep it out of the log.
+    logger.error(
+      "Breached password check unavailable",
+      error instanceof Error ? error.name : "Unknown",
+    );
     return false;
   }
 }
 
 /** Have I Been Pwned k-anonymity range lookup, aborted at the deadline. */
 async function isPasswordBreached(password: string): Promise<boolean> {
-  const hash = createHash("sha1").update(password).digest("hex").toUpperCase();
+  // SHA-1 is the external corpus index. Only its first five hex digits go on the wire.
+  const digest = hash("sha1", password, "buffer");
+  const prefix = digest.toString("hex", 0, 3).slice(0, 5).toUpperCase();
+  const suffix = digest.toString("hex", 2).slice(1).toUpperCase() + ":";
+  digest.fill(0);
   const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS);
-  const response = await fetch(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`, {
+  const response = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
     headers: { "Add-Padding": "true" },
     signal,
   });
@@ -77,7 +85,6 @@ async function isPasswordBreached(password: string): Promise<boolean> {
     tooLargeMessage: "Breach lookup response is too large",
     signal,
   });
-  const suffix = `${hash.slice(5)}:`;
   for (const line of new TextDecoder().decode(range).split(/\r?\n/)) {
     if (line.toUpperCase().startsWith(suffix)) return Number(line.slice(suffix.length)) > 0;
   }

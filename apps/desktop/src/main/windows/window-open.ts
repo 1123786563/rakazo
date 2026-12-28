@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { MCP_SIGNIN_WINDOW_PREFIX } from "@rakazo/contracts";
 
 const OAUTH_POPUP_NAMES = new Set(["rakazo-mcp-oauth", "rakazo-sso-oauth", "rakazo-model-oauth"]);
@@ -16,10 +16,8 @@ export function isMcpOAuthServerId(value: unknown): value is string {
 
 /** One persistent cookie jar per connected instance and server. */
 export function mcpOAuthPartition(appUrl: string, serverId: string) {
-  const digest = createHash("sha256")
-    .update(JSON.stringify([new URL(appUrl).origin, serverId]))
-    .digest("hex")
-    .slice(0, 24);
+  const key = JSON.stringify([new URL(appUrl).origin, serverId]);
+  const digest = hash("sha256", key, "hex").slice(0, 24);
   return `persist:rakazo-mcp-${digest}`;
 }
 

@@ -1,6 +1,9 @@
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 
-/** Compare held credentials without retaining an extra plaintext copy. */
+/**
+ * Stable lookup key for high-entropy provider credentials and device tokens.
+ * Stored rows and advisory locks must agree across processes and releases.
+ */
 export function credentialDigest(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+  return hash("sha256", value, "hex");
 }

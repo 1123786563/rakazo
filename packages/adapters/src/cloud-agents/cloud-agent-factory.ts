@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import type { CloudAgentProvider } from "@rakazo/adapter-kit";
 import { ClientError } from "@rakazo/core";
 import { CursorCloudAgentProvider } from "../providers/cloud-agent/cursor/cursor-cloud-agent.js";
+import { credentialDigest } from "../secrets/credential-digest.js";
 import { EmulatorCloudAgentProvider } from "./cloud-agent-emulator.js";
 import { resolveCloudAgentProvider } from "./cloud-agent-provider-env.js";
 
@@ -64,7 +64,7 @@ export function createCloudAgentConnection(
   const spaceId = source.CLOUD_AGENT_SPACE_ID!.trim();
   return {
     provider: new CursorCloudAgentProvider({ apiKey }),
-    key: `cursor:${createHash("sha256").update(apiKey).digest("hex")}`,
+    key: `cursor:${credentialDigest(apiKey)}`,
     spaceId,
   };
 }
