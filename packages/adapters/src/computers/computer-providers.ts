@@ -1,6 +1,7 @@
 import { boatComputer } from "../providers/computer/boat/boat-computer.js";
 import { boxdComputer } from "../providers/computer/boxd/boxd-computer.js";
 import { createosComputer } from "../providers/computer/createos/createos-computer.js";
+import { cubeSandboxComputer } from "../providers/computer/cubesandbox/cubesandbox-computer.js";
 import { daytonaComputer } from "../providers/computer/daytona/daytona-computer.js";
 import { desktopComputer } from "../providers/computer/desktop/desktop-computer.js";
 import { digitaloceanComputer } from "../providers/computer/digitalocean/digitalocean-computer.js";
@@ -28,6 +29,7 @@ export const computerProviders = {
   boat: boatComputer,
   wuying: wuyingComputer,
   e2b: e2bComputer,
+  cubesandbox: cubeSandboxComputer,
   novita: novitaComputer,
   daytona: daytonaComputer,
   createos: createosComputer,

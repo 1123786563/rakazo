@@ -1,12 +1,8 @@
 import type { UnreferencedMachineRecords } from "@rakazo/adapter-kit";
 import { parse } from "shell-quote";
 import { TarReader } from "../../../computers/sandbox/exec-computer.js";
-import { fakeWorkspaceArchive } from "../../../computers/sandbox/remote-desktop-sandbox.test-support.js";
-import { findEntryRecord } from "../../../computers/sandbox/workspace-shell.test-support.js";
-import {
-  desktopCommandResponder,
-  simpleCommand,
-} from "../../../computers/screens/linux-desktop.test-support.js";
+import { remoteDesktopShell } from "../../../computers/sandbox/remote-desktop-sandbox.test-support.js";
+import { desktopCommandResponder } from "../../../computers/screens/linux-desktop.test-support.js";
 import type { DigitalOceanFetch } from "./digitalocean-api.js";
 import { DigitalOceanSandboxProvider } from "./digitalocean-sandbox.js";
 
@@ -125,9 +121,9 @@ export class DigitalOceanEmulator {
         const at = assignment.indexOf("=");
         env[assignment.slice(0, at)] = assignment.slice(at + 1);
       }
-      return this.shell(session, args[3]!, env);
+      return remoteDesktopShell(session, args[3]!, env);
     }
-    if (program === "bash" && args[0] === "-c") return this.shell(session, args[1]!, {});
+    if (program === "bash" && args[0] === "-c") return remoteDesktopShell(session, args[1]!, {});
     if (program === "cat") {
       const file = session.files.get(args.at(-1)!);
       return file
@@ -157,52 +153,6 @@ export class DigitalOceanEmulator {
     }
     return { exitCode: 127, stdout: "", stderr: `${program}: not found\n` };
   }
-
-  private shell(session: EmulatedSession, command: string, env: Record<string, string>): Output {
-    const ok = (stdout = "") => ({ exitCode: 0, stdout });
-    const desktop = session.respond(command) ?? fakeWorkspaceArchive(command, session.files);
-    if (desktop) return desktop;
-    const parsed = parse(command, (name) => env[name] ?? "");
-    const argv = parsed.filter((token): token is string => typeof token === "string");
-    if (argv[0] === "rm") {
-      for (const path of argv.slice(2)) session.files.delete(path);
-      return ok();
-    }
-    if (argv[0] === "mkdir") return ok();
-    if (argv[0] === "chmod") {
-      for (const path of argv.slice(3)) {
-        const file = session.files.get(path);
-        if (file) file.mode = argv[1] === "700" ? 0o700 : 0o600;
-      }
-      return ok();
-    }
-    if (argv[0] === "stat") {
-      const file = session.files.get(argv.at(-1)!);
-      if (!file) return { exitCode: 1, stdout: "", stderr: "stat: No such file or directory\n" };
-      return ok(`${file.content.byteLength} ${file.mode.toString(8)}\n`);
-    }
-    if (argv[0] === "find") return ok(listing(session, argv[1]!));
-    // Scripts with shell operators are setup the emulator has no state for.
-    if (argv.length !== parsed.length || argv[0] === "bash") return ok();
-    const { exitCode = 0, stdout = "" } = simpleCommand(argv, env);
-    return { exitCode, stdout };
-  }
-}
-
-/** `find -printf FIND_ENTRY_FORMAT` over the emulated files, directories implied by their paths. */
-function listing(session: EmulatedSession, directory: string): string {
-  const entries = new Map<string, string>();
-  for (const [path, file] of session.files) {
-    if (!path.startsWith(`${directory}/`)) continue;
-    const [name, ...rest] = path.slice(directory.length + 1).split("/");
-    entries.set(
-      name!,
-      rest.length
-        ? findEntryRecord("d", 4096, "755", name!)
-        : findEntryRecord("f", file.content.byteLength, file.mode, name!),
-    );
-  }
-  return [...entries.values()].join("");
 }
 
 function json(status: number, body: unknown) {

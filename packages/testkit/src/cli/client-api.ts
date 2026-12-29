@@ -24,8 +24,8 @@ export async function withClientApi(
   dataDir: string,
   runtime: "pi" | "scripted",
   run: (start: Start, owner: string) => Promise<void>,
+  apiPort = runtime === "pi" ? 3195 : CATALOG_API_PORT,
 ) {
-  const apiPort = runtime === "pi" ? 3195 : CATALOG_API_PORT;
   const webPort = apiPort + 2000;
   const env = process.env;
   assert.equal(env.RAKAZO_ENV_FILE, "none");

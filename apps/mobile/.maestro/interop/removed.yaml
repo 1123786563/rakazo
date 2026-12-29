@@ -1,0 +1,14 @@
+appId: ${APP_ID}
+name: Leave a deleted chat without relaunching the app
+---
+- extendedWaitUntil:
+    visible: "^(Create|创建)$"
+    timeout: 45000
+- extendedWaitUntil:
+    visible: ".*${KEPT_BOT}.*"
+    timeout: 30000
+- assertVisible: ".*Chief.*"
+- assertNotVisible: ".*${BOT}.*"
+- assertNotVisible: ".*${MARKER}.*"
+- takeScreenshot: removed
+- stopApp

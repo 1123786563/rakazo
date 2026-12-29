@@ -137,6 +137,64 @@ grep -F 'Exactly one persisted user message and one reply per planned send' "$di
 
 打开错误明细确认实际结果多出一对 user 和 bot。若在登录、构建或其他步骤先失败，不能据此认定故障已被检测。恢复时用相同设备执行不带参数的 `bash docs/testing/cross-platform/run-interop.sh`。它会重建数据库、账号和桌面配置。保留原有失败目录，检查新编号的完整回执。证据首次核验时生成校验清单，后续核验要求现有清单与文件一致。
 
+## 定向断网及前台删除 X01.R
+
+这条链使用 T3 Code 的独立隐私浏览器、后台 Electron、专用 iPhone 和无窗口 APKsim。仅操作本机的 Testkit 账号。网页和桌面共用构建版 Web 应用，手机各走一个回环入口，四端共享同一套服务和 PostgreSQL。切断只作用于本次测试的代理连接。常规 Playwright 套件仍由 CI 运行。
+
+1. 按上文安装标识为 `com.rakazo.app.interop` 的 iOS Release 和 arm64 Android QA 包。确认 3195、3196、3197、5195 均空闲。终端 A 在仓库根执行 `bash docs/testing/cross-platform/run-reconnect.sh`。保留打印的目录，等待 Ready。终端 A 接受整行命令，`status` 返回每端的活动订阅、拒绝、收发及导航次数，`history` 保存脚本模型完成后的 API 与 SQL 核对结果。提示模型尚未完成时等到回复结束再取证，不重复提交。
+2. 终端 B 设置本轮变量和下列函数。终端 C 执行同样的变量定义供桌面使用。仅复用本轮终端 A 创建的临时目录。每次重跑从新目录开始。
+
+```bash
+umask 077
+run="$PWD/.tmp/relay-qa.<本轮后缀>"
+interop=apps/web/e2e/interop
+code=$(node -p 'require(process.argv[1]).code' "$run/plan.json")
+export INTEROP_IOS='<专用模拟器标识>'
+apk="$PWD/apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+mkdir -p "$run/web"
+relay_ios() {
+  MAESTRO_CLI_NO_ANALYTICS=1 node --import tsx "$interop/relay-phone.mjs" "$run" ios "$1"
+}
+relay_android() {
+  ANDROID_CLI_APKSIM=1 python3 docs/testing/cross-platform/real-apksim.py "relay-$1" \
+    --instance "rakazo-qa-relay-$code" --run "$run" --apk "$apk" --url http://127.0.0.1:3197
+}
+relay_desktop() {
+  env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 CI=1 NODE_ENV=test RAKAZO_ENV_FILE=none \
+    node --import tsx "$interop/relay-desktop.mjs" "$run" "$@"
+}
+relay_web() {
+  node "$interop/relay-web.mjs" "$run" "$@"
+}
+```
+
+3. 使用 T3 的 `preview_status` 确认隐私配置，新建独立标签页并显式打开 `http://127.0.0.1:5195/sign-in`。若服务端口预览自动选了 localhost，登录前改用上述 IPv4 地址。只从 `$run/private/account.json` 取本轮合成凭据，不打印、不贴入日志。通过预览定位器登录，点创建菜单中的 New bot，名称用 `plan.json` 的 bot 字段。等首次欢迎内容结束，执行 `history`，C 运行 `relay_desktop` 登录同一账号并输入 `read created`。Web 发送一次 `BrowserR`，其中下文的 R 均替换为本轮六位 code。等回复后执行 `history`。这两张 Web 截图分别保存为 `created.png` 和 `initial.png`。
+4. 执行 `relay_ios exchange`、`relay_android login` 和 `relay_android send`，上一端收到回复并有历史记录后再发下一条。检查两端都读到 BrowserR，先后出现 IphoneR、AndroidR。执行 `history`，桌面输入 `read both-phones`。后台窗口可在已完成的阶段间 `quit`，随后 `relay_desktop --resume` 恢复同一资料目录。断网、撤权、删除的前后检查期间必须维持该窗口。
+5. Web 取证统一使用 `relay_web 阶段名` 输出的只读表达式，在同一 T3 标签页通过 `preview_evaluate` 读取。将返回对象的 JSON 作为 `relay_web 阶段名 --save` 的标准输入。保存前确保 `history` 与该阶段一致。用 `preview_snapshot` 的保存功能，将对应 PNG 复制到 `$run/web/阶段名.png`。后文指定其他文件名的按指定名称保存。不得以接口写入或变更 DOM 替代界面操作。
+
+按表中顺序在 A 切断一个接收端。先看 `status`，发送和接收两端均须有活动订阅。收到 Disconnected 后只发一次。服务端完成回复、断网端出现被拒请求且原界面仍无新消息后输入 `restore`。输入 `check` 前，确认接收端 `live` 已恢复、`opens` 增加，期间不能刷新或重启。两台手机的 reconnect 步骤先在前台检查原会话，随后才关闭并重新启动应用。每步都以真实结果为准，若发送是否成功尚不清楚，只能核对 `history` 和计数。
+
+| A 中的命令 | 另一端的提交 | 恢复前检查 | 恢复后检查 |
+| --- | --- | --- | --- |
+| `cut web desktop` | C 输入 `send` | Web 取证 `web-offline` | A 输入 `history`，Web 取证 `web-online`，确认文档时间原点不变 |
+| `cut desktop web` | 网页发 `GapdesktopR` | C 输入 `read desktop-offline` | 更新 `history` 后，C 输入 `read desktop-online` |
+| `cut ios web` | 网页发 `GapiosR` | A 核对 `history`，B 执行 `relay_ios offline` | 在线后执行 `relay_ios reconnect`，在首次检查和重启之间由 A 确认订阅已恢复 |
+| `cut android web` | 网页发 `GapandroidR` | A 核对 `history`，B 执行 `relay_android offline` | 在线后执行 `relay_android read`，A 确认后执行 `relay_android reopen` |
+
+- 离线时 Web 与桌面需对照上一阶段的历史。在前两行中等恢复后才更新 `history`，避免错误地把新消息列为断网时可见。手机的 UI 断言直接检查唯一标记。四次成功后 `history` 对照 Web 的 `phones-synced`，刷新后取 `after-reload`。C 依次输入 `read all-messages`、`reopen`、`rename`。A 更新 `history` 后 C 输入 `read renamed`，Web 取证 `renamed`。执行 `relay_ios renamed` 与 `relay_android rename`。
+- B 执行 `node --import tsx "$interop/relay-access.mjs" "$run" invite`。只使用隔离的所有者和成员账号。Web 在侧栏打开 AccessR，取证 `authorized`。执行 `relay_ios authorized` 与 `relay_android authorized`，再由 C 输入 `access`。此命令先检查有权状态，再从所有者会话移除成员。Web 取证 `revoked`，手机分别执行 `revoked`，确认旧链接无法重开。
+- Web 返回 SyncR，C 输入 `file`，A 更新 `history`。Web 打开 ProofR.txt 的预览，取证 `file`，截图命名 `preview.png`，点击下载。在该标签的 `preview_status` 返回值中找本次下载，核对文件名及长度，按返回的磁盘路径将下载文件原样复制至 `$run/web/Proof$code.txt`。校验器会分别检查落盘内容和接口响应。执行 `relay_ios file` 与 `relay_android file`。
+
+1. Web 再建 `CleanR`，只发 `TransientR` 一次。回复完成后在 A 输入 `audit created`，生成 `remove.json`。保存 `to-remove.png`。B 执行 `relay_ios before-remove` 和 `relay_android before-remove`。两个应用保持在前台。Web 右键该 Bot 进入确认框，C 输入 `deletion`，见 Ready for Web deletion 后立即在 Web 确认，不能提前关闭或重启桌面窗口。
+2. 在 A 输入 `audit removed`。Web 取证 `deleted-requests`，同时保存 `removed.png`。B 执行 `relay_ios removed` 和 `relay_android removed`，此处必须从前台回到收件箱。iOS 检查完才会关闭。不使用重启规避仍可见的消息。Web 从 Chief 发出 `RetainedR`，待回复后核对会话。
+3. 依次执行 B 的 `relay_ios sign-out` 和 A 的 `audit ios`，B 的 `relay_android restored`、`relay_android sign-out`、`relay_android quit` 和 A 的 `audit android`，C 的 `logout`、`quit` 和 A 的 `audit desktop`。Web 退出前后分别取证 `signed-in`、`signed-out`，后者附同名截图。A 输入 `audit web`。每次数据库审计只接受当前阶段的会话数，另计一个控制端注册会话。不能在旧账号或旧模拟器会话重放。
+4. 关闭本轮 T3 标签页。A 执行 `finish`，等测试栈退出并检查 private 目录已删除。B 执行下方校验命令。失败时保留原记录和 stderr，缺命令、截图、JUnit、操作次数、顺序或状态不符均须排查，不能补写成功状态。JUnit 或原生调试目录可能含临时输入，只能保留在本机。异常中止时仅退出本轮应用、C 和 A，A 使用 `quit`，确认本次数据库容器已回收。
+
+```bash
+node --import tsx "$interop/verify-relay.mjs" "$run" > "$run/verification.json"
+```
+
+
 ## X02 在同一台服务器接续真实模型对话
 
 准备一个本机运行、已加载权重的 Chat Completions 服务。模型服务仅监听回环地址，禁止转发给收费提供方。选用已经缓存的模型，关闭在线下载。记录权重版本、服务进程和启动参数，保留不含请求正文的模型用量日志。Web、API 分别使用本机 5195 和 3195 端口。关闭占用这两个端口的本轮测试实例后再开新轮次。

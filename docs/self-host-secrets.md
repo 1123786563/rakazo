@@ -89,6 +89,7 @@ From `.env.images.example` (images installer). Leave blank if unused:
 | `DIGITALOCEAN_ACTION_GATEWAY_TOKEN`                                       | DigitalOcean Action Gateway managed catalog; defaults to `DIGITALOCEAN_TOKEN`                       |
 | `MCP_OAUTH_DEFAULT_CLIENTS`                                               | Fallback for the MCP OAuth clients set in Admin → Server defaults (holds secrets)                   |
 | `E2B_API_KEY` / `DAYTONA_API_KEY` / `BOAT_API_KEY` / `DIGITALOCEAN_TOKEN` | Remote computers when `SANDBOX_PROVIDER` is not `docker`                                            |
+| `CUBE_API_KEY`                                                            | [CubeSandbox computers](./self-host-sandbox-providers.md#cubesandbox), API and worker only          |
 | `EMAIL_PROVIDER` / `EMAIL_API_KEY` / `SMTP_URL` / `EMAIL_FROM`            | Optional account email via Resend API or SMTP                                                       |
 | `BOT_EMAIL_SMTP_URL`                                                      | Separate TLS SMTP connection for bot sending; see [bot email](./self-host-inbound-email.md#sending) |
 | `EXPO_ACCESS_TOKEN`                                                       | Mobile push when the Expo project enables enhanced push security                                    |

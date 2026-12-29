@@ -9,6 +9,19 @@ import type { simulators } from "./mobile";
 import { runFlow } from "./mobile";
 import { readThread, send } from "./receipts";
 
+export async function attachRelayFile(desktop: Page, code: string) {
+  const stem = `Proof${code}`;
+  const name = `${stem}.txt`;
+  const body = `Sample${code}`;
+  const bytes = Buffer.from(body);
+  const text = `File${code}`;
+  await desktop
+    .locator('input[type="file"]')
+    .setInputFiles({ name, mimeType: "text/plain", buffer: bytes });
+  await expect(desktop.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+  return { stem, name, body, bytes, text };
+}
+
 export async function finishJourney(
   web: Page,
   desktop: Page,
@@ -34,15 +47,7 @@ export async function finishJourney(
     expect(activeBotId(client)).toBe(botId);
   }
 
-  const stem = `Proof${code}`;
-  const name = `${stem}.txt`;
-  const body = `Sample${code}`;
-  const bytes = Buffer.from(body);
-  const text = `File${code}`;
-  await desktop
-    .locator('input[type="file"]')
-    .setInputFiles({ name, mimeType: "text/plain", buffer: bytes });
-  await expect(desktop.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+  const { stem, name, body, bytes, text } = await attachRelayFile(desktop, code);
   await send(desktop, text);
   await expectReply(web, botId, text);
   const preview = (p: Page) =>

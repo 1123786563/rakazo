@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Drive a dedicated headless APKsim instance with private local QA fixtures."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 from hashlib import file_digest
 from urllib.parse import urlsplit
@@ -170,6 +171,9 @@ def configure():
 
 
 def dismiss_optional_prompt(screen):
+    if any(re.fullmatch(r"Switch to .+ time[?]", node.get("text") or "") for node in screen):
+        tap("keep the account timezone", "Keep")
+        screen = wait_for("closed timezone prompt", lambda nodes: nodes if not find(nodes, ("Keep",)) else None)
     dismiss = ("Not now", "暂不")
     if find(screen, dismiss):
         tap("dismiss optional prompt", *dismiss)
@@ -258,9 +262,15 @@ def smoke(message):
     screenshot("01-signed-in")
     tap("create menu", "Create")
     tap("new bot", "New bot")
-    tap("bot name", "Name your Bot")
+    # Android's already focused name field exposes no hint in APKsim.
+    def name_field(nodes):
+        fields = [node for node in nodes if "selection" in node and node.get("focused")]
+        if find(nodes, ("New bot",)) and find(nodes, ("Cancel",)) and len(fields) == 1:
+            return fields[0]
+
+    wait_for("empty focused name field", lambda nodes: (field := name_field(nodes)) and not field.get("text"))
     enter("Smoke")
-    wait_for("entered bot name", lambda nodes: find(nodes, ("Smoke",)))
+    wait_for("entered bot name", lambda nodes: (field := name_field(nodes)) and field.get("text") == "Smoke")
     send_input("key", "ENTER")
     editor = ("Message Smoke",)
     tap("Smoke composer", *editor)
@@ -368,6 +378,12 @@ def send(composer, previous, phone, expected):
     tree = read_tree()
     if find(tree, (expected, phone)):
         raise CheckFailed("test message or expected new reply is already visible")
+    submit_once(tree, composer, phone)
+    check_reply(composer, phone, expected)
+    screenshot("live")
+
+
+def submit_once(tree, composer, phone):
     editors = [node for node in tree if "selection" in node and matches(node, composer) and bounds(node)]
     if len(editors) != 1 or editors[0].get("text"):
         raise CheckFailed("expected one empty chat composer")
@@ -390,8 +406,6 @@ def send(composer, previous, phone, expected):
     with (HERE / "send-attempt").open("x"):
         pass
     tap("send", "Send", "发送")
-    check_reply(composer, phone, expected)
-    screenshot("live")
 
 
 def restart(apk):
@@ -456,19 +470,199 @@ def launch(apk):
         if process.poll() is not None:
             raise CheckFailed(f"relaunch exited ({process.returncode})")
         try:
-            control("ping")
-            return
+            # The control socket answers ping before Android has a window to inspect.
+            if read_tree():
+                return
         except CheckFailed:
-            time.sleep(0.5)
-    raise CheckFailed("relaunch control socket did not become available")
+            pass
+        time.sleep(0.5)
+    raise CheckFailed("APKsim did not expose a visible activity before the launch deadline")
+
+
+def open_link(route):
+    sim("am", "--instance", INSTANCE, "start", "-W", "-a", "android.intent.action.VIEW",
+        "-d", f"rakazo:///{route}", "-n", "com.rakazo.app/.MainActivity")
+
+
+def sign_out(code):
+    open_link("account")
+    labels = ("Sign out", "退出登录")
+    wait_for("account settings", lambda nodes: find(nodes, (*labels, "Settings", "设置")))
+    for _ in range(5):
+        tree = json.loads(control("dump-views"))
+        if find(visible_nodes(tree), labels):
+            break
+        x = str(tree["display"]["width"] // 2)
+        height = tree["display"]["height"]
+        send_input("swipe", x, str(height * 4 // 5), x, str(height // 5), "420")
+    tap("end this session", *labels)
+    wait_for("signed out", lambda nodes: find(nodes, (
+        "Sign in to Rakazo", "登录 Rakazo", "Welcome back", "欢迎回来",
+    )) and not find(nodes, (f"Sync{code}", f"Retained{code}", "Message Chief", "给 Chief 发消息")))
+    screenshot("signed-out")
+
+
+def relay(action, apk, run):
+    if not re.fullmatch(r"relay-qa\.[A-Za-z0-9]+", run.name) or URL != "http://127.0.0.1:3197":
+        raise CheckFailed("use the dedicated Android relay origin")
+    plan = json.loads((run / "plan.json").read_text())
+    code = plan["code"]
+    if not re.fullmatch("[a-f0-9]{6}", code) or INSTANCE != f"rakazo-qa-relay-{code}":
+        raise CheckFailed("unexpected reconnect run or instance")
+    bot = f"Relay{code}"
+    composer = (f"Message {bot}", f"给 {bot} 发消息")
+    marker = f"Gapandroid{code}"
+
+    def seen(text):
+        def visible(nodes):
+            rows = exact_visible_text(nodes, text)
+            return len(rows) == 1 and precedes(rows, find(nodes, composer))
+        wait_for("one exact message above the composer", visible)
+
+    if action == "relay-login":
+        account = json.loads((run / "private/account.json").read_text())
+        if not re.fullmatch(r"qa[a-f0-9]{16}@example\.test", account["email"]):
+            raise CheckFailed("expected a synthetic relay account")
+        launch(apk)
+        login(account)
+        open_chat(bot)
+        seen(f"Browser{code}")
+        screenshot("web-message")
+    elif action == "relay-send":
+        seen(f"Browser{code}")
+        prompt = f"Android{code}"
+        submit_once(read_tree(), composer, prompt)
+        seen(prompt)
+        screenshot("sent")
+    elif action == "relay-offline":
+        seen(f"Gapios{code}")
+        if exact_visible_text(read_tree(), marker):
+            raise CheckFailed("the offline device has already received the new message")
+        screenshot("offline")
+    elif action == "relay-read":
+        seen(marker)
+        screenshot("live-catch-up")
+    elif action == "relay-reopen":
+        restart(apk)
+        open_chat(bot)
+        seen(marker)
+        screenshot("restored-catch-up")
+    elif action == "relay-rename":
+        composer = (f"Message Sync{code}", f"给 Sync{code} 发消息")
+        seen(marker)
+        screenshot("renamed")
+    elif action == "relay-before-remove":
+        extra = json.loads((run / "remove.json").read_text())
+        if not all(re.fullmatch(r"[a-zA-Z0-9_-]+", extra[key]) for key in ("spaceId", "botId")):
+            raise CheckFailed("unexpected deletion fixture")
+        label = f"Clean{code}"
+        composer = (f"Message {label}", f"给 {label} 发消息")
+        open_link(f"thread?spaceId={extra['spaceId']}&botId={extra['botId']}&name={label}")
+        seen(f"Transient{code}")
+        screenshot("before-remove")
+    elif action in ("relay-removed", "relay-restored"):
+        if action == "relay-restored":
+            restart(apk)
+        deleted = (f"Clean{code}", f"Transient{code}", f"Message Clean{code}", f"给 Clean{code} 发消息")
+        wait_for("inbox without the deleted chat", lambda nodes:
+                 find(nodes, (f"Sync{code}",)) and find(nodes, ("Chief",)) and not find(nodes, deleted), 60)
+        if action == "relay-removed":
+            screenshot("removed")
+        else:
+            screenshot("removed-after-restart")
+            composer = open_chat("Chief")
+            seen(f"Retained{code}")
+            screenshot("retained")
+    elif action == "relay-sign-out":
+        sign_out(code)
+    elif action == "relay-file":
+        composer = open_chat(f"Sync{code}")
+        seen(f"File{code}")
+        body = f"Sample{code}"
+        def file_card(nodes):
+            names = exact_visible_text(nodes, f"📎 Proof{code}.txt")
+            sizes = exact_visible_text(nodes, f"{len(body)} B")
+            if len(names) == len(sizes) == 1 and names[0][0] == sizes[0][0] and precedes(names, sizes):
+                return names[0]
+
+        tap_rect(wait_for("uploaded file and size", file_card))
+        wait_for("exact attachment body", lambda nodes: find(nodes, (body,)))
+        screenshot("preview")
+    elif action in ("relay-authorized", "relay-revoked"):
+        shared = json.loads((run / "shared.json").read_text())
+        if (shared["name"] != f"Access{code}" or shared["text"] != f"Shared{code}"
+                or not all(re.fullmatch(r"[a-zA-Z0-9_-]+", shared[key]) for key in ("spaceId", "botId"))):
+            raise CheckFailed("unexpected shared chat")
+        label = shared["name"]
+        composer = (f"Message {label}", f"给 {label} 发消息")
+        link = f"thread?spaceId={shared['spaceId']}&botId={shared['botId']}&name={label}"
+
+        def no_access(nodes):
+            return not find(nodes, (*composer, shared["text"]))
+
+        if action == "relay-revoked":
+            wait_for("shared thread removed", no_access)
+        open_link(link)
+        if action == "relay-authorized":
+            seen(shared["text"])
+            screenshot("authorized")
+        else:
+            denied = ("Could not switch spaces", "Could not open this chat", "无法切换空间", "无法打开此聊天")
+            wait_for("old chat link rejected", lambda nodes: no_access(nodes) and find(nodes, denied))
+            screenshot("revoked")
+            tap("personal inbox", "Return to inbox", "返回收件箱")
+            wait_for("only personal bot retained", lambda nodes: find(nodes, (f"Sync{code}",))
+                     and not find(nodes, (label,)))
+            screenshot("personal")
+    elif action == "relay-quit":
+        control("quit")
+    else:
+        raise CheckFailed("unknown relay operation")
+
+
+@contextmanager
+def bound_action(apk, action, start):
+    HERE.mkdir(exist_ok=True)
+    if HERE.is_symlink():
+        raise CheckFailed("Android evidence directory must be inside the QA run")
+    with apk.open("rb") as artifact:
+        binding = {"instance": INSTANCE, "server": URL, "apkSha256": file_digest(artifact, "sha256").hexdigest()}
+    with (HERE / "driver.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        record = HERE / "instance.json"
+        if not record.exists():
+            if action not in ("launch", "relay-login"):
+                raise CheckFailed("launch the dedicated instance first")
+            try:
+                control("ping")
+            except CheckFailed:
+                pass
+            else:
+                raise CheckFailed("the instance is already running outside this QA run")
+            with record.open("x") as handle:
+                json.dump(binding, handle)
+        if json.loads(record.read_text()) != binding:
+            raise CheckFailed("QA instance, server or APK differs from the launch binding")
+
+        yield
+        with (HERE / "actions.jsonl").open("a") as log:
+            log.write(json.dumps({
+                "action": action,
+                "endedAtMs": time.time_ns() // 1_000_000,
+                "elapsedMs": round((time.monotonic() - start) * 1000),
+                **binding,
+            }) + "\n")
 
 
 def main():
     global HERE, INSTANCE, URL, SERVERS
     start = time.monotonic()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("launch", "login", "confirm-login", "inspect", "send", "restart", "verify", "goal-trial", "smoke"))
-    parser.add_argument("--run", required=True, type=Path, help="local real-agent, goals-ui or mobile-smoke QA directory")
+    parser.add_argument("action", choices=("launch", "login", "confirm-login", "inspect", "send", "restart", "verify",
+                     "goal-trial", "smoke", "relay-login", "relay-send", "relay-offline", "relay-read", "relay-reopen",
+                     "relay-rename", "relay-authorized", "relay-revoked", "relay-file", "relay-before-remove",
+                     "relay-removed", "relay-restored", "relay-sign-out", "relay-quit"))
+    parser.add_argument("--run", required=True, type=Path, help="dedicated local QA directory")
     parser.add_argument("--instance", required=True, help="dedicated rakazo-qa-* instance")
     parser.add_argument("--url", required=True, help="explicit HTTP IPv4 loopback origin and port")
     parser.add_argument("--apk", required=True, type=Path)
@@ -486,6 +680,11 @@ def main():
     apk = args.apk.resolve(strict=True)
     os.umask(0o077)
     HERE = run / "android"
+    if args.action.startswith("relay-"):
+        if not re.fullmatch(r"relay-qa\.[A-Za-z0-9]+", run.name):
+            raise CheckFailed("expected a local reconnect run")
+        with bound_action(apk, args.action, start):
+            return relay(args.action, apk, run)
     if args.action in ("goal-trial", "smoke"):
         return run_native(apk, run, args.action)
     if not re.fullmatch(r"real-agent\.[A-Za-z0-9]+", run.name):
@@ -501,28 +700,7 @@ def main():
             or previous == expected or expected in prompt or previous in prompt):
         raise CheckFailed("invalid synthetic Android or iOS fixture")
 
-    HERE.mkdir(exist_ok=True)
-    if HERE.is_symlink():
-        raise CheckFailed("Android evidence directory must be inside the QA run")
-    with apk.open("rb") as artifact:
-        binding = {"instance": INSTANCE, "server": URL, "apkSha256": file_digest(artifact, "sha256").hexdigest()}
-    with (HERE / "driver.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        record = HERE / "instance.json"
-        if not record.exists():
-            if args.action != "launch":
-                raise CheckFailed("launch the dedicated instance first")
-            try:
-                control("ping")
-            except CheckFailed:
-                pass
-            else:
-                raise CheckFailed("the instance is already running outside this QA run")
-            with record.open("x") as handle:
-                json.dump(binding, handle)
-        if json.loads(record.read_text()) != binding:
-            raise CheckFailed("QA instance, server or APK differs from the launch binding")
-
+    with bound_action(apk, args.action, start):
         bot = account["bot"]
         if args.action == "launch":
             launch(apk)
@@ -583,13 +761,6 @@ def main():
             elif args.action == "verify":
                 check_reply(composer, prompt, expected)
                 screenshot(f"verified-{time.time_ns()}")
-        with (HERE / "actions.jsonl").open("a") as log:
-            log.write(json.dumps({
-                "action": args.action,
-                "endedAtMs": time.time_ns() // 1_000_000,
-                "elapsedMs": round((time.monotonic() - start) * 1000),
-                **binding,
-            }) + "\n")
     print(f"{args.action} passed")
 
 

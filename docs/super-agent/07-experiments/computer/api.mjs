@@ -4,7 +4,8 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { Config, Sandbox, SandboxNotFoundError } from "@cubesandbox/sdk";
+
+const { Config, Sandbox, SandboxNotFoundError } = await import("@cubesandbox/sdk");
 
 assert.equal(process.getuid(), 1000);
 assert.ok(

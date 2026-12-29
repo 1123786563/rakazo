@@ -19,7 +19,7 @@ import { subscribeRosterSignals } from "./api-live";
 import { subscribeSessionGeneration } from "./session";
 
 // One stream for the whole app, open while any screen holds it.
-const rosterListeners = new Set<() => void>();
+const rosterListeners = new Set<(chatOnly?: boolean) => void>();
 function refreshCapabilities() {
   for (const path of CAPABILITY_READ_PATHS) void refreshRpcQueriesAfterInFlight(path);
 }
@@ -57,7 +57,7 @@ async function follow(signal: AbortSignal) {
           if (!chatOnly) void refreshRpcQueriesAfterInFlight("spaces/members/list");
           invalidateWatchChat("roster");
           // Each connection opens with a signal, so a reconnect catches up on what it missed.
-          for (const listener of rosterListeners) listener();
+          for (const listener of rosterListeners) listener(chatOnly);
         },
         connection.signal,
         (kind) => {
@@ -195,22 +195,29 @@ export function useLiveStream(enabled: boolean): void {
 /**
  * Runs `read` while enabled: once when enabled or back in the foreground, then on each roster
  * signal, including the one each (re)connection opens with: a change made before the stream
- * subscribed reaches the app only through that opening signal.
+ * subscribed reaches the app only through that opening signal. An open thread already reads
+ * on focus and follows its own messages. It only needs roster changes and reconnects here.
  */
-export function useRosterSignals(read: () => unknown, enabled: boolean): void {
+export function useRosterSignals(
+  read: () => unknown,
+  enabled: boolean,
+  surface: "inbox" | "thread" = "inbox",
+): void {
   useLiveStream(enabled);
   const foreground = useAppForeground();
   const readRef = useRef(read);
   readRef.current = read;
   useEffect(() => {
     if (!enabled || !foreground) return;
-    const listener = () => void readRef.current();
-    listener();
+    const listener = (chatOnly?: boolean) => {
+      if (surface === "inbox" || !chatOnly) void readRef.current();
+    };
+    if (surface === "inbox") listener();
     rosterListeners.add(listener);
     return () => {
       rosterListeners.delete(listener);
     };
-  }, [enabled, foreground]);
+  }, [enabled, foreground, surface]);
 }
 
 /**

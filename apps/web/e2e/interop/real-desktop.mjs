@@ -13,7 +13,7 @@ async function qaDirectory(directory) {
   const resolved = await realpath(directory);
   const tmp = await realpath(path.resolve(desktop, "../../.tmp"));
   const [run] = path.relative(tmp, resolved).split(path.sep);
-  assert.match(run, /^real-agent\.[A-Za-z0-9]+$/);
+  assert.match(run, /^(?:real-agent|relay-qa)\.[A-Za-z0-9]+$/);
   assert.ok((await stat(resolved)).isDirectory());
   return { resolved, run };
 }
@@ -46,7 +46,7 @@ await import(pathToFileURL(${JSON.stringify(path.join(desktop, main))}).href);
   return directory;
 }
 
-async function appWindow(app) {
+export async function appWindow(app) {
   let page;
   await expect
     .poll(
@@ -74,7 +74,7 @@ async function appWindow(app) {
   return page;
 }
 
-async function selectBot(page, bot) {
+export async function selectBot(page, bot) {
   const roster = page.locator("[data-roster-bot-id]");
   const entry = roster.filter({ has: page.getByText(bot, { exact: true }) });
   await expect(entry).toBeVisible({ timeout: 30_000 });
@@ -101,6 +101,28 @@ async function expectOne(locator, timeout = 30_000) {
   await expect(locator).toBeVisible();
 }
 
+export async function launchBackgroundDesktop(out, profile, initialize) {
+  const output = await qaDirectory(out);
+  const userData = await qaDirectory(profile);
+  assert.equal(userData.run, output.run);
+  assert.notEqual(userData.resolved, output.resolved);
+
+  if (initialize) await writeFile(path.join(userData.resolved, "ui-locale.txt"), "en");
+
+  return _electron.launch({
+    args: ["--disable-renderer-backgrounding", await backgroundEntry(output.resolved)],
+    executablePath: desktopRequire("electron"),
+    cwd: desktop,
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      RAKAZO_ENV_FILE: "none",
+      RAKAZO_PERFORMANCE_USER_DATA: userData.resolved,
+      RAKAZO_WEB_URL: originAllowed,
+    },
+  });
+}
+
 export async function runRealDesktop({
   origin,
   email,
@@ -114,25 +136,8 @@ export async function runRealDesktop({
   profile,
 }) {
   assert.equal(origin, originAllowed);
-  const output = await qaDirectory(out);
-  const userData = await qaDirectory(profile);
-  assert.equal(userData.run, output.run);
-  assert.notEqual(userData.resolved, output.resolved);
   const sending = Boolean(prompt);
-  if (sending) await writeFile(path.join(userData.resolved, "ui-locale.txt"), "en");
-
-  const app = await _electron.launch({
-    args: ["--disable-renderer-backgrounding", await backgroundEntry(output.resolved)],
-    executablePath: desktopRequire("electron"),
-    cwd: desktop,
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      RAKAZO_ENV_FILE: "none",
-      RAKAZO_PERFORMANCE_USER_DATA: userData.resolved,
-      RAKAZO_WEB_URL: originAllowed,
-    },
-  });
+  const app = await launchBackgroundDesktop(out, profile, sending);
   try {
     const page = await appWindow(app);
     if (sending) {
@@ -178,7 +183,7 @@ export async function runRealDesktop({
       elements.map((element) => element.getAttribute("data-message-id")),
     );
     await transcript.screenshot({
-      path: path.join(output.resolved, screenshot),
+      path: path.join(out, screenshot),
       animations: "disabled",
       scale: "css",
     });

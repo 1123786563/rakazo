@@ -1,26 +1,14 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { verifyScreenshots } from "@rakazo/testkit/maestro";
+import { evidence } from "./evidence.mjs";
 import { checkRealHistory, checkWebHistory } from "./real-history.mjs";
 
 // Point to the successful attempts explicitly. Failed attempts remain available for diagnosis.
 const [, , dir, model, desktopSend, desktopRead, iosSend, iosRead] = process.argv;
 for (const name of [desktopSend, iosSend]) assert.match(name, /^send-[A-Za-z0-9]+$/);
 for (const name of [desktopRead, iosRead]) assert.match(name, /^verify-[A-Za-z0-9]+$/);
-const hashes = {};
-const read = (file) => {
-  const data = readFileSync(join(dir, file));
-  hashes[file] = createHash("sha256").update(data).digest("hex");
-  return data;
-};
-const json = (file) => JSON.parse(read(file).toString("utf8"));
-function screenshot(file) {
-  const data = read(file);
-  assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", file);
-  assert.ok(data.readUInt32BE(16) > 0 && data.readUInt32BE(20) > 0, file);
-}
+const { hashes, read, json, screenshot, maestro } = evidence(dir);
 
 const history = json("private/history.json");
 const turns = checkRealHistory(json("rounds.json"), history, model, json("sends.json"));
@@ -63,15 +51,10 @@ for (const [attempt, expected] of [
   [iosRead, ["real-verify-final"]],
 ]) {
   const base = `ios/${attempt}`;
-  const xml = read(`${base}/result.xml`).toString("utf8");
-  assert.match(xml, /<testsuite [^>]*tests="1"[^>]*failures="0"/);
-  assert.match(xml, /<testcase [^>]*status="SUCCESS"/);
-  const files = await verifyScreenshots(join(dir, base, "debug"), join(dir, base));
-  assert.deepEqual(
-    files.sort(),
+  await maestro(
+    base,
     expected.map((name) => `${name}.png`),
   );
-  for (const file of files) screenshot(`${base}/${file}`);
 }
 
 const login = json("android/login.json");

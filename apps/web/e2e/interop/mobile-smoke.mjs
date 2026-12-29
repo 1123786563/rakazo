@@ -143,6 +143,17 @@ try {
   const botId = matches[0].id;
   assert.match(botId, /^[a-zA-Z0-9_-]+$/);
   const { messages } = await call("threads/get", { botId });
+  // A first-focus prompt can commit before the first user send.
+  const intro = messages[0]?.role === "bot";
+  if (intro)
+    assert.deepEqual(
+      messages[0].blocks.map((block) => block.kind),
+      ["choice"],
+    );
+  assert.deepEqual(
+    messages.slice(Number(intro)).map((row) => row.role),
+    ["user", "bot"],
+  );
   const sent = messages.filter((m) => m.role === "user");
   assert.equal(sent.length, 1);
   assert.ok(sent[0].blocks.some((b) => b.kind === "text" && b.text === message));
@@ -172,6 +183,7 @@ try {
     driver: apk ? "apksim" : "maestro",
     sent: sent.length,
     persisted: ids.length,
+    introductoryChoice: intro,
     reply: true,
     receivedOnWeb: page ? true : null,
     controlFence: Number(control[0]),

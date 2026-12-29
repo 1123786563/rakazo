@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+name: Keep the old thread while the server has a new message
+---
+# Start only after confirming that the new message exists on the server.
+- assertVisible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- assertVisible:
+    text: "^${PREVIOUS}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- assertNotVisible: "^${MARKER}$"
+- takeScreenshot: offline

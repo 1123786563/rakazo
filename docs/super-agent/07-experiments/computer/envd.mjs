@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
-import { Config, Sandbox } from "@cubesandbox/sdk";
+
+const { Config, Sandbox } = await import("@cubesandbox/sdk");
 
 assert.equal(process.getuid(), 1000);
 assert.ok(

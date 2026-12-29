@@ -8,30 +8,45 @@ import { sessionCookieHeader } from "@rakazo/testkit";
 import { verifyScreenshots } from "@rakazo/testkit/maestro";
 
 // The fixture owns this API session. The app still signs in independently.
-export async function provisionNativeAccount({ api, origin, email, password }) {
+export async function fixtureSession({ api, origin, email, password }, name) {
   assert.match(api, /^http:\/\/127[.]0[.]0[.]1:\d+$/);
   assert.match(origin, /^http:\/\/127[.]0[.]0[.]1:\d+$/);
-  const post = (route, body, cookie) =>
+  const post = (route, body, cookie, spaceId) =>
     fetch(api + route, {
       method: "POST",
-      headers: { origin, "content-type": "application/json", ...(cookie && { cookie }) },
+      headers: {
+        origin,
+        "content-type": "application/json",
+        ...(cookie && { cookie }),
+        ...(spaceId && { "x-rakazo-space-id": spaceId }),
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(60_000),
     });
-  const signup = await post("/api/auth/sign-up/email", { email, password, name: "Mobile QA" });
-  assert.equal(signup.status, 200);
-  const cookie = sessionCookieHeader(signup);
+  const auth = name
+    ? await post("/api/auth/sign-up/email", { email, password, name })
+    : await post("/api/auth/sign-in/email", { email, password });
+  assert.equal(auth.status, 200);
+  const cookie = sessionCookieHeader(auth);
   assert.ok(cookie);
-  async function call(proc, json = {}) {
-    const result = await post("/rpc/" + proc, { json }, cookie);
+  const request = (proc, json = {}, spaceId) => post("/rpc/" + proc, { json }, cookie, spaceId);
+  async function call(proc, json, spaceId) {
+    const result = await request(proc, json, spaceId);
     assert.equal(result.status, 200, proc);
     return (await result.json()).json;
   }
+  const logout = async () =>
+    assert.equal((await post("/api/auth/sign-out", {}, cookie)).status, 200);
+  return { call, request, logout };
+}
+
+export async function provisionNativeAccount(options, name = "Mobile QA") {
+  const { call, logout } = await fixtureSession(options, name);
   const me = await call("me");
   if (me.needsSignupSurvey) await call("onboarding/signupSurvey");
   const { botId } = await call("onboarding/firstBot");
   assert.ok(botId);
-  return { call, me, botId };
+  return { call, me, botId, logout };
 }
 
 export async function runApksim({ out, apk, api, flow, account }) {

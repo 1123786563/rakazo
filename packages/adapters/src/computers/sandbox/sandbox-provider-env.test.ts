@@ -32,6 +32,26 @@ describe("resolveSandboxProvider", () => {
     expect(resolveSandboxProvider({ ...wuying, WUYING_MCP_TOKEN: " " })).toBe("none");
   });
 
+  it("requires CubeSandbox's own key, API and proxy domain even with E2B configured", () => {
+    const env = {
+      SANDBOX_PROVIDER: "cubesandbox",
+      E2B_API_KEY: "unrelated-key",
+      CUBE_API_KEY: " test-cube-key ",
+      CUBE_API_URL: " https://api.example.test ",
+      CUBE_TEMPLATE_ID: " my-desktop ",
+      CUBE_SANDBOX_DOMAIN: " computers.example.test ",
+    };
+    expect(resolveSandboxProvider(env)).toBe("cubesandbox");
+    for (const name of ["CUBE_API_URL", "CUBE_API_KEY", "CUBE_SANDBOX_DOMAIN"])
+      expect(resolveSandboxProvider({ ...env, [name]: " " })).toBe("none");
+    expect(sandboxProviderOptionsFromEnv(env)).toMatchObject({
+      cubeApiKey: "test-cube-key",
+      cubeApiUrl: "https://api.example.test",
+      cubeTemplateId: "my-desktop",
+      cubeSandboxDomain: "computers.example.test",
+    });
+  });
+
   it("loads Novita credentials and the shared template setting", () => {
     const env = {
       SANDBOX_PROVIDER: "novita",

@@ -13,7 +13,9 @@ import { useThreadBots } from "./thread-bots";
 
 const router = vi.hoisted(() => ({ setParams: vi.fn() }));
 vi.mock("expo-router", () => ({ useRouter: () => router }));
-vi.mock("../api/api", () => ({ rpc: vi.fn() }));
+const scope = vi.hoisted(() => ({ space: "personal", generation: 1 }));
+vi.mock("../api/api", () => ({ rpc: vi.fn(), selectedSpaceId: () => scope.space }));
+vi.mock("../api/session", () => ({ currentSessionGeneration: () => scope.generation }));
 vi.mock("../inbox/saved-chats", () => ({ loadSavedInbox: vi.fn(async () => null) }));
 vi.mock("../query/query", async () => {
   const { QueryClient } = await import("@tanstack/react-query");
@@ -26,7 +28,12 @@ describe("thread roster refresh", () => {
   let root: Root;
   let state: ReturnType<typeof useThreadBots>;
   const activeBotId = { current: undefined as string | undefined };
-  function Thread(props: { groupId?: string; botId?: string; name?: string }) {
+  function Thread(props: {
+    groupId?: string;
+    botId?: string;
+    name?: string;
+    onBotMissing?: (id: string) => void;
+  }) {
     activeBotId.current = props.botId;
     state = useThreadBots({ ...props, activeBotId });
     return null;
@@ -36,6 +43,8 @@ describe("thread roster refresh", () => {
   }
   beforeEach(() => {
     vi.clearAllMocks();
+    scope.space = "personal";
+    scope.generation = 1;
     queryClient.clear();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     root = createRoot(document.createElement("div"));
@@ -45,6 +54,57 @@ describe("thread roster refresh", () => {
     act(() => root.unmount());
     vi.unstubAllGlobals();
   });
+
+  it("leaves an open chat only when the live roster confirms its removal", async () => {
+    const leave = vi.fn();
+    await act(async () =>
+      root.render(createElement(Thread, { botId: "bot-1", onBotMissing: leave })),
+    );
+    vi.mocked(loadSavedInbox).mockResolvedValueOnce({ bots: [] } as never);
+    vi.mocked(rpc).mockRejectedValueOnce(new Error("offline"));
+    await act(() => state.refreshMentionBots());
+    expect(state.rosterSource).toBe("saved");
+    expect(leave).not.toHaveBeenCalled();
+    vi.mocked(rpc).mockResolvedValueOnce([{ id: "bot-1", name: "Here" }] as MobileBot[]);
+    await act(() => state.refreshMentionBots());
+    expect(leave).not.toHaveBeenCalled();
+    await act(() => state.refreshMentionBots());
+    expect(leave).toHaveBeenCalledExactlyOnceWith("bot-1");
+  });
+
+  it.each(["space", "account", "focus", "chat", "newer read"])(
+    "does not leave the thread after a change in %s while the roster was loading",
+    async (change) => {
+      const leave = vi.fn();
+      const open = (id: string, focused = true) =>
+        act(async () =>
+          root.render(
+            createElement(Thread, { botId: id, onBotMissing: focused ? leave : undefined }),
+          ),
+        );
+      await open("bot-1");
+      const first = deferred<MobileBot[]>();
+      const second = deferred<MobileBot[]>();
+      vi.mocked(rpc).mockImplementationOnce(() => first.promise);
+      const pending = state.refreshMentionBots();
+      if (change === "space") scope.space = "other";
+      if (change === "account") scope.generation++;
+      if (change === "focus") await open("bot-1", false);
+      if (change === "chat") await open("bot-2");
+      let next: Promise<void> | undefined;
+      if (change === "newer read") {
+        vi.mocked(rpc).mockImplementationOnce(() => second.promise);
+        next = state.refreshMentionBots();
+      }
+      await act(async () => {
+        first.resolve([]);
+        await pending;
+        second.resolve([{ id: "bot-1", name: "Here" }] as MobileBot[]);
+        await next;
+      });
+      expect(leave).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([{ botId: "bot-1" }, { groupId: "group-1" }])(
     "refreshes only bots for live updates in %j",
