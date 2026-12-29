@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 
 // The public origin is shared by both renderers. Expo has two loopback origins so
 // neither the platform nor a particular device's address needs to be guessed.
-export async function networkGate(web) {
+export async function networkGate(web, receipt) {
   const channels = new Map(
     ["web", "desktop", "ios", "android"].map((name) => [
       name,
@@ -76,6 +76,7 @@ export async function networkGate(web) {
         const channel = accept(req);
         if (!channel) return;
         observe(channel, req, res);
+        receipt?.request(channel.name, req, res);
         web.emit("request", req, res);
       });
       server.on("upgrade", (req, socket, head) => {

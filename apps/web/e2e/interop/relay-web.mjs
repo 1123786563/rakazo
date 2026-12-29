@@ -8,7 +8,7 @@ import { json } from "node:stream/consumers";
 async function inspect({ step, code, personal, shared, removed }) {
   if (location.origin !== "http://127.0.0.1:5195") throw Error("Unexpected QA origin");
   // biome-ignore lint/performance/useDomNodeTextContent: count rendered text and line breaks only.
-  const visibleText = (node) => node?.checkVisibility() ? node.innerText.trim() : "";
+  const visibleText = (node) => (node?.checkVisibility() ? node.innerText.trim() : "");
   const request = async (proc, botId, spaceId) => {
     const result = await fetch(`/rpc/${proc}`, {
       method: "POST",
@@ -101,8 +101,10 @@ async function inspect({ step, code, personal, shared, removed }) {
         .includes(`Sample${code}`),
     };
   }
+  const persisted = step.startsWith("retry-") ? await request("threads/get", bot) : undefined;
   return {
     origin: location.origin,
+    apiIds: persisted?.body.messages.map((row) => row.id),
     doc,
     visibility: document.visibilityState,
     bot,
@@ -117,7 +119,18 @@ const [directory, step, mode] = process.argv.slice(2);
 const root = await realpath(directory);
 assert.equal(path.dirname(root), await realpath(".tmp"));
 assert.match(path.basename(root), /^relay-qa[.][a-zA-Z0-9]+$/);
-const transcript = ["web-offline", "web-online", "phones-synced", "after-reload", "renamed"];
+const transcript = [
+  "web-offline",
+  "web-online",
+  "phones-synced",
+  "after-reload",
+  "renamed",
+  "retry-web",
+  "retry-ios",
+  "retry-android",
+  "retry-desktop",
+  "retry-restart",
+];
 assert.ok(
   [
     ...transcript,
@@ -133,11 +146,12 @@ const read = async (name) => JSON.parse(await readFile(path.join(root, `${name}.
 const { code } = await read("plan");
 const { botId, threadId, ids, users } = await read("history");
 const out = path.join(root, "web");
-if (!mode) {
+if (!mode || mode === "--retained") {
+  if (mode) assert.ok(["signed-in", "signed-out"].includes(step));
   const args = {
     step,
     code,
-    personal: { botId, threadId },
+    personal: mode ? await read("retained") : { botId, threadId },
     shared: ["authorized", "revoked"].includes(step) ? await read("shared") : undefined,
     removed: step === "deleted-requests" ? await read("remove") : undefined,
   };
@@ -148,6 +162,7 @@ if (!mode) {
   if (transcript.includes(step)) {
     assert.equal(value.bot, botId);
     assert.deepEqual(value.order, ids);
+    if (step.startsWith("retry-")) assert.deepEqual(value.apiIds, ids);
     assert.deepEqual(value.users, users);
     assert.equal(value.empty, true);
   }

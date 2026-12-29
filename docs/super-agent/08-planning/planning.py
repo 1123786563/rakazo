@@ -31,6 +31,26 @@ def hm(s):
 def clock(m):return '%02d:%02d'%(m//60,m%60)
 def hours(m):return str(m//60)+' 小时'+(' '+str(m%60)+' 分' if m%60 else '')
 def ids(rows):return {x['id']:x for x in rows}
+
+def trace(b):
+    """Insert native references only in the trace graph, never in the work calendar."""
+    rows={t['id']:{**t,'depends_on':t['depends_on'].copy()} for t in b['tasks']}
+    def end(key):
+        parts=b['imports'][key]['cards']
+        return parts[-1] if parts else key
+    for key,entry in b['imports'].items():
+        if not entry['cards']:
+            rows[key]=dict(id=key,upstream=key,owner='AO',scope='upstream',title=entry['title'],
+                           allowed_files=[*entry['writes'],entry['test']],file_dependencies=[],depends_on=[])
+        first=rows[entry['cards'][0] if entry['cards'] else key]
+        for parent in entry['dependencyCodes']:
+            if end(parent) not in first['depends_on']:first['depends_on'].append(end(parent))
+    for t in rows.values():
+        if t['upstream']:continue
+        linked={rows[k]['upstream'] for k in t['depends_on']}
+        for parent in t['external_inputs']:
+            if parent not in linked:t['depends_on'].append(end(parent))
+    return rows
 def key(c):return int(c['id'][1:])
 def sequence(b,scope):
     slots=b['allocation'][scope]['slots']

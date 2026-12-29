@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { asSystem, createDb } from "@rakazo/db";
 import { withClientApi } from "@rakazo/testkit/client-api";
 import { createWebServer } from "../../server/standalone-server.ts";
+import { lostReceipt } from "./lost-receipt.mjs";
 import { provisionNativeAccount } from "./native-flow.mjs";
 import { networkGate } from "./network-gate.mjs";
 import { auditRelay } from "./relay-storage.mjs";
@@ -26,6 +27,12 @@ const bot = `Relay${code}`;
 const renamed = `Sync${code}`;
 const clients = ["web", "desktop", "ios", "android"];
 const markers = Object.fromEntries(clients.map((name) => [name, `Gap${name}${code}`]));
+const outgoing = {
+  web: `Browser${code}`,
+  ios: `Iphone${code}`,
+  android: `Android${code}`,
+  desktop: markers.web,
+};
 const save = (file, data) => writeFile(path.join(root, file), `${JSON.stringify(data, null, 2)}\n`);
 const textOf = (message) =>
   message.blocks
@@ -36,15 +43,21 @@ await withClientApi(
   path.join(secret, "data"),
   "scripted",
   async (start) => {
-    await start();
-    const gate = await networkGate(createWebServer(root, process.env));
+    const receipt = lostReceipt();
+    await start(undefined, receipt.response);
+    const gate = await networkGate(createWebServer(root, process.env), receipt);
     const cli = createInterface({ input: process.stdin });
     const db = createDb(process.env.DATABASE_URL);
     const sql = asSystem(db.prisma, "read the isolated reconnect test's message sequence");
     let botId, active;
     const checked = [];
     try {
-      const { call, me } = await provisionNativeAccount({ api, origin, email, password });
+      const {
+        call,
+        me,
+        botId: chiefId,
+        logout,
+      } = await provisionNativeAccount({ api, origin, email, password });
       await save("private/account.json", { email, password });
       await save("plan.json", { code, bot, renamed, markers });
       async function history() {
@@ -82,13 +95,81 @@ await withClientApi(
       console.log(
         "status | history | cut <receiver> <sender> | restore | check | audit <stage> | finish | quit",
       );
+      console.log(
+        "Receipt trial: drop <sender> | retry | receipts | closed <removed|ios|android|web|desktop>",
+      );
+      const stages = ["removed", "ios", "android", "web", "desktop"];
+      let restored;
       for await (const line of cli) {
         const [cmd, receiver, sender] = line.trim().split(/\s+/);
         if (cmd === "quit") break;
         try {
           if (cmd === "status") {
             console.log(JSON.stringify(gate.snapshots()));
+            console.log(JSON.stringify(receipt.status()));
             continue;
+          }
+          if (cmd === "drop") {
+            assert.ok(clients.includes(receiver) && gate.snapshots()[receiver].live > 0);
+            const before = await history();
+            receipt.arm(receiver, outgoing[receiver], before);
+            await save(`before-retry-${receiver}.json`, before);
+            console.log("Drop only the next accepted response for", receiver, outgoing[receiver]);
+            continue;
+          }
+          if (cmd === "retry") {
+            const current = await history();
+            const proof = await receipt.check(sql, current);
+            await save(`retry-${proof.name}.json`, proof);
+            await save("history.json", current);
+            console.log("Verified one retry and one reply for", proof.name, current.ids.length);
+            continue;
+          }
+          if (cmd === "receipts") {
+            assert.deepEqual(checked, ["web"]);
+            const current = await history();
+            const proofs = receipt.complete(clients, current);
+            assert.equal(current.name, renamed);
+            assert.deepEqual(current.users, [
+              outgoing.web,
+              outgoing.ios,
+              outgoing.android,
+              outgoing.desktop,
+            ]);
+            const count = await sql.session.count({ where: { userId: me.userId } });
+            assert.equal(count, 5);
+            restored = current;
+            await save("receipts.json", { proofs, restored, sessions: count - 1 });
+            console.log("Verified all retries after restart", restored.ids.length);
+            continue;
+          }
+          if (cmd === "closed") {
+            assert.ok(restored && receiver === stages[0], "Verify retries and log out in order");
+            const bots = await sql.bot.count({ where: { id: restored.botId } });
+            const threads = await sql.thread.count({ where: { id: restored.threadId } });
+            assert.equal(bots, 0);
+            assert.equal(threads, 0);
+            const remaining = await call("bots/list");
+            assert.deepEqual(
+              remaining.map((b) => b.id),
+              [chiefId],
+            );
+            const { messages, run } = await call("threads/get", { botId: chiefId });
+            assert.equal(run, null);
+            assert.deepEqual(messages.filter((m) => m.role === "user").map(textOf), [
+              `Retained${code}`,
+            ]);
+            const count = await sql.session.count({ where: { userId: me.userId } });
+            assert.equal(count, stages.length);
+            await save("retained.json", { botId: chiefId });
+            await save(`closed-${receiver}.json`, { bots, threads, sessions: count - 1, chiefId });
+            console.log("Checked", receiver, "Remaining clients", count - 1);
+            stages.shift();
+            if (stages.length) continue;
+            await logout();
+            assert.equal(await sql.session.count({ where: { userId: me.userId } }), 0);
+            await save("closure.json", { activeSessions: 0 });
+            return;
           }
           if (cmd === "history") {
             const data = await history();

@@ -171,9 +171,16 @@ def configure():
 
 
 def dismiss_optional_prompt(screen):
-    if any(re.fullmatch(r"Switch to .+ time[?]", node.get("text") or "") for node in screen):
-        tap("keep the account timezone", "Keep")
-        screen = wait_for("closed timezone prompt", lambda nodes: nodes if not find(nodes, ("Keep",)) else None)
+    def timezone(nodes):
+        return any(re.fullmatch(r"Switch to .+ time[?]", node.get("text") or "") for node in nodes)
+
+    if timezone(screen):
+        # Another client may settle the account timezone before this one can respond.
+        screen = wait_for("timezone action or settled prompt", lambda nodes:
+                          nodes if not timezone(nodes) or find(nodes, ("Keep",)) else None)
+        if timezone(screen):
+            tap_rect(find(screen, ("Keep",))[0])
+            screen = wait_for("closed timezone prompt", lambda nodes: nodes if not timezone(nodes) else None)
     dismiss = ("Not now", "暂不")
     if find(screen, dismiss):
         tap("dismiss optional prompt", *dismiss)
@@ -289,28 +296,117 @@ def smoke(message):
     tap("chat actions", "Chat actions")
     tap("profile", "View profile")
     tap("computer settings", "Computer")
-    tap("take control", "Take control")
     release = ("Hand back control",)
-    wait_for("holding control", lambda nodes: find(nodes, release)
-             and find(nodes, ("Close computer",)), 90)
-    screenshot("03-holding")
-    tap("close computer", "Close computer")
-    tap("hand back control", *release)
-    wait_for("released control", lambda nodes: find(nodes, ("Take control",))
-             and not find(nodes, release))
-    screenshot("04-released")
+    close = ("Close computer",)
+    def toolbar_release(nodes):
+        # The profile under the screen also exposes a release action.
+        return next((button for button in find(nodes, release)
+                     for x, top, _, bottom in find(nodes, close)
+                     if button[2] <= x and button[1] < bottom and button[3] > top), None)
+
+    for action, holding, released in (
+        (close, "03-holding", "04-closed"),
+        (release, "05-holding-again", "06-released"),
+    ):
+        tap("take control", "Take control")
+        wait_for("holding control in the screen toolbar", toolbar_release, 90)
+        screenshot(holding)
+        if action == close:
+            tap("close computer", *close)
+        else:
+            tap_rect(wait_for("hand back control in the screen toolbar", toolbar_release))
+        wait_for("released control", lambda nodes: find(nodes, ("Take control",))
+                 and not find(nodes, release + close))
+        screenshot(released)
+
+
+def scroll_to(labels):
+    for _ in range(6):
+        tree = json.loads(control("dump-views"))
+        if find(visible_nodes(tree), labels):
+            return
+        x = str(tree["display"]["width"] // 2)
+        height = tree["display"]["height"]
+        send_input("swipe", x, str(height * 4 // 5), x, str(height // 5), "420")
+    raise CheckFailed("settings item did not scroll into view")
+
+
+def organizations():
+    # APKsim cannot run the Android instrumentation used by .maestro/organizations.yaml.
+    def type_work():
+        def focused(nodes, expected):
+            fields = [node for node in nodes if "selection" in node and node.get("focused")]
+            return len(fields) == 1 and (fields[0].get("text") or "") == expected
+        wait_for("empty organization field", lambda nodes: focused(nodes, ""))
+        enter("Work")
+        wait_for("entered organization name", lambda nodes: focused(nodes, "Work"))
+
+    def pick(old, new):
+        # APKsim exposes the inbox behind the native popup. "Work" is also a
+        # section title, and "Personal" is on the personal bot rows.
+        choices = ("All organizations", "Personal", "Work")
+        before = read_tree()
+        original = {label: find(before, (label,)) for label in choices}
+        tap("organization filter", f"Filter by organization, {old}")
+        def option(nodes):
+            menu = {label: [rect for rect in find(nodes, (label,)) if rect not in original[label]]
+                    for label in choices}
+            return menu[new][0] if all(menu.values()) else None
+        rect = wait_for("organization filter options", option)
+        if old == "Work":
+            screenshot("43-organization-menu")
+        tap_rect(rect)
+        wait_for("filtered inbox", lambda nodes:
+                 find(nodes, (f"Filter by organization, {new}",)) and
+                 bool(find(nodes, ("Researcher",))) == (new == "Personal"))
+
+    wait_for("original personal bot", lambda nodes: find(nodes, ("Researcher",)))
+    open_link("account")
+    tap("organization menu", "Organization")
+    wait_for("create organization action", lambda nodes: find(nodes, ("New organization",)))
+    screenshot("40-account-organization")
+    tap("new organization", "New organization")
+    type_work()
+    screenshot("41-new-organization")
+    send_input("key", "ENTER")
+    wait_for("both organizations", lambda nodes:
+             find(nodes, ("Filter by organization, All organizations",)) and find(nodes, ("Researcher",)))
+    pick("All organizations", "Work")
+    screenshot("42-organization-inbox")
+    pick("Work", "Personal")
+    screenshot("44-organization-switched")
+    pick("Personal", "Work")
+    open_link("account")
+    wait_for("new organization selected", lambda nodes: find(nodes, ("Work",)) and find(nodes, ("Organization",)))
+    tap("organization menu", "Organization")
+    tap("organization settings", "Organization settings")
+    wait_for("settings for Work", lambda nodes: find(nodes, ("Work",)))
+    scroll_to(("Delete organization",))
+    screenshot("45-organization")
+    tap("confirm deletion of Work", "Delete organization")
+    type_work()
+    screenshot("46-organization-delete-confirm")
+    scroll_to(("Delete",))
+    tap("delete test organization", "Delete")
+    wait_for("unfiltered original inbox", lambda nodes: find(nodes, ("Researcher",)) and not any(
+        str(node.get(key, "")).startswith("Filter by organization")
+        for node in nodes for key in ("desc", "contentDescription", "text")
+    ))
+    screenshot("47-restored")
 
 
 def run_native(apk, run, flow):
-    trial = flow == "goal-trial"
-    prefix = "goals-ui" if trial else "mobile-smoke-android"
-    email = r"pilot[a-f0-9]{12}" if trial else r"rakazo-smoke-[a-f0-9]{10}"
+    prefix, email = {
+        "goal-trial": ("goals-ui", r"pilot[a-f0-9]{12}"),
+        "smoke": ("mobile-smoke-android", r"rakazo-smoke-[a-f0-9]{10}"),
+        "organizations": ("org-qa", r"org[a-f0-9]{12}"),
+    }[flow]
     if not re.fullmatch(prefix + r"\.[A-Za-z0-9]+", run.name) or URL != "http://127.0.0.1:3110":
         raise CheckFailed("use the isolated native QA server")
     account = json.load(sys.stdin)
     if not re.fullmatch(email + r"@example\.test", account["email"]):
         raise CheckFailed("expected a synthetic native QA account")
-    if not trial and not re.fullmatch(r"Mobile[a-f0-9]{8}", account["message"]):
+    if flow == "smoke" and not re.fullmatch(r"Mobile[a-f0-9]{8}", account["message"]):
         raise CheckFailed("expected a synthetic mobile smoke message")
     HERE.mkdir()
     try:
@@ -326,8 +422,10 @@ def run_native(apk, run, flow):
         wait_for("signed-in inbox", lambda nodes: find(nodes, ("Chief",)) and find(nodes, ("Activity",)))
         signed_in = True
         dismiss_optional_prompt(read_tree())
-        if trial:
+        if flow == "goal-trial":
             goal_trial()
+        elif flow == "organizations":
+            organizations()
         else:
             smoke(account["message"])
     except CheckFailed:
@@ -488,13 +586,7 @@ def sign_out(code):
     open_link("account")
     labels = ("Sign out", "退出登录")
     wait_for("account settings", lambda nodes: find(nodes, (*labels, "Settings", "设置")))
-    for _ in range(5):
-        tree = json.loads(control("dump-views"))
-        if find(visible_nodes(tree), labels):
-            break
-        x = str(tree["display"]["width"] // 2)
-        height = tree["display"]["height"]
-        send_input("swipe", x, str(height * 4 // 5), x, str(height // 5), "420")
+    scroll_to(labels)
     tap("end this session", *labels)
     wait_for("signed out", lambda nodes: find(nodes, (
         "Sign in to Rakazo", "登录 Rakazo", "Welcome back", "欢迎回来",
@@ -519,12 +611,20 @@ def relay(action, apk, run):
             return len(rows) == 1 and precedes(rows, find(nodes, composer))
         wait_for("one exact message above the composer", visible)
 
-    if action == "relay-login":
+    if action in ("relay-login", "relay-confirm-login"):
         account = json.loads((run / "private/account.json").read_text())
         if not re.fullmatch(r"qa[a-f0-9]{16}@example\.test", account["email"]):
             raise CheckFailed("expected a synthetic relay account")
-        launch(apk)
-        login(account)
+        if action == "relay-login":
+            launch(apk)
+            login(account)
+        else:
+            if (HERE / "actions.jsonl").exists() or (HERE / "send-attempt").exists():
+                raise CheckFailed("login or send already recorded")
+            with (HERE / "server-before-login.png").open("rb") as before:
+                if before.read(8) != b"\x89PNG\r\n\x1a\n":
+                    raise CheckFailed("missing pre-login server evidence")
+            wait_for("signed-in relay account", lambda nodes: find(nodes, (bot,)) and find(nodes, ("Chief",)))
         open_chat(bot)
         seen(f"Browser{code}")
         screenshot("web-message")
@@ -534,6 +634,36 @@ def relay(action, apk, run):
         submit_once(read_tree(), composer, prompt)
         seen(prompt)
         screenshot("sent")
+    elif action == "relay-retry":
+        restart(apk)
+        open_chat(bot)
+        seen(f"Android{code}")
+        if find(read_tree(), ("Send", "发送")):
+            raise CheckFailed("a draft remains after the accepted send")
+        screenshot("recovered-send")
+    elif action == "relay-restore":
+        label = f"Sync{code}"
+        composer = (f"Message {label}", f"给 {label} 发消息")
+        for stage in ("live-update", "restored"):
+            if stage == "restored":
+                restart(apk)
+                open_chat(label)
+            seen(f"Gapweb{code}")
+            tree = read_tree()
+            phone = exact_visible_text(tree, f"Android{code}")
+            desktop = exact_visible_text(tree, f"Gapweb{code}")
+            if len(phone) != 1 or len(desktop) != 1 or not precedes(phone, desktop):
+                raise CheckFailed("the phone message must precede the desktop reply")
+            screenshot(stage)
+    elif action == "relay-end-session":
+        restart(apk)
+        wait_for("only Chief after deleting the renamed chat", lambda nodes:
+                 find(nodes, ("Chief",)) and not find(nodes, (bot, f"Sync{code}")))
+        screenshot("removed-after-restart")
+        composer = open_chat("Chief")
+        seen(f"Retained{code}")
+        screenshot("retained")
+        sign_out(code)
     elif action == "relay-offline":
         seen(f"Gapios{code}")
         if exact_visible_text(read_tree(), marker):
@@ -659,9 +789,10 @@ def main():
     start = time.monotonic()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("launch", "login", "confirm-login", "inspect", "send", "restart", "verify",
-                     "goal-trial", "smoke", "relay-login", "relay-send", "relay-offline", "relay-read", "relay-reopen",
+                     "goal-trial", "smoke", "organizations", "relay-login", "relay-send", "relay-offline", "relay-read", "relay-reopen",
                      "relay-rename", "relay-authorized", "relay-revoked", "relay-file", "relay-before-remove",
-                     "relay-removed", "relay-restored", "relay-sign-out", "relay-quit"))
+                     "relay-removed", "relay-restored", "relay-sign-out", "relay-quit",
+                     "relay-retry", "relay-restore", "relay-end-session", "relay-confirm-login"))
     parser.add_argument("--run", required=True, type=Path, help="dedicated local QA directory")
     parser.add_argument("--instance", required=True, help="dedicated rakazo-qa-* instance")
     parser.add_argument("--url", required=True, help="explicit HTTP IPv4 loopback origin and port")
@@ -685,7 +816,7 @@ def main():
             raise CheckFailed("expected a local reconnect run")
         with bound_action(apk, args.action, start):
             return relay(args.action, apk, run)
-    if args.action in ("goal-trial", "smoke"):
+    if args.action in ("goal-trial", "smoke", "organizations"):
         return run_native(apk, run, args.action)
     if not re.fullmatch(r"real-agent\.[A-Za-z0-9]+", run.name):
         raise CheckFailed("run must be a local real-agent QA directory")

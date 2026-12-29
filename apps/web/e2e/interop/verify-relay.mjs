@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { evidence } from "./evidence.mjs";
 import { relaySteps } from "./relay-phone.mjs";
@@ -9,7 +9,7 @@ const dir = realpathSync(process.argv[2]);
 assert.equal(dirname(dir), realpathSync(".tmp"));
 assert.match(basename(dir), /^relay-qa[.][a-zA-Z0-9]+$/);
 assert.ok(!existsSync(join(dir, "private")), "Finish the run before verifying it");
-const { hashes, json, read, screenshot, maestro } = evidence(dir);
+const { hashes, json, read, screenshot, apkActions, iosStep } = evidence(dir);
 const { code, bot, renamed, markers } = json("plan.json");
 assert.match(code, /^[0-9a-f]{6}$/);
 const clients = ["web", "desktop", "ios", "android"];
@@ -167,7 +167,11 @@ await check("attachment", () => {
   assert.equal(received.bytes, body.length);
   assert.ok(received.exact && received.dialog);
   assert.equal(received.sha256, createHash("sha256").update(body).digest("hex"));
-  assert.deepEqual(read(`web/${file.name}`),body, "Saved Web download differs from desktop upload");
+  assert.deepEqual(
+    read(`web/${file.name}`),
+    body,
+    "Saved Web download differs from desktop upload",
+  );
   gallery("desktop", ["attachment"]);
   for (const surface of ["web", "android"]) gallery(surface, ["preview"]);
 });
@@ -215,19 +219,7 @@ await check("sign-out", () => {
   gallery("android", ["removed-after-restart", "retained", "signed-out"]);
 });
 await check("android-readback", () => {
-  const binding = json("android/instance.json");
-  assert.equal(binding.instance, `rakazo-qa-relay-${code}`);
-  assert.equal(binding.server, "http://127.0.0.1:3197");
-  assert.match(binding.apkSha256, /^[a-f0-9]{64}$/);
-  const actions = read("android/actions.jsonl")
-    .toString()
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
-  for (const { action, elapsedMs, endedAtMs, ...identity } of actions) {
-    assert.ok(action && elapsedMs > 0 && endedAtMs > 0);
-    assert.deepEqual(identity, binding);
-  }
+  const actions = apkActions(code);
   assert.deepEqual(
     actions.map((entry) => entry.action),
     [
@@ -259,16 +251,6 @@ await check("android-readback", () => {
 const attempts = {};
 for (const [step, expected] of Object.entries(relaySteps))
   await check(`ios-${step}`, async () => {
-    const dirs = readdirSync(join(dir, "ios")).filter((name) =>
-      new RegExp(`^${step}-[a-zA-Z0-9]+$`).test(name),
-    );
-    const passed = dirs.filter(
-      (name) =>
-        existsSync(join(dir, "ios", name, "result.xml")) &&
-        /<testcase [^>]*status="SUCCESS"/.test(read(`ios/${name}/result.xml`).toString()),
-    );
-    attempts[step] = { total: dirs.length, passed: passed.length };
-    assert.equal(passed.length, 1, step);
-    await maestro(`ios/${passed[0]}`, expected);
+    await iosStep(step, expected, attempts);
   });
 console.log(JSON.stringify({ checks, attempts, hashes }, null, 2));

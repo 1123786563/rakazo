@@ -50,7 +50,7 @@ export async function provisionNativeAccount(options, name = "Mobile QA") {
 }
 
 export async function runApksim({ out, apk, api, flow, account }) {
-  assert.ok(flow === "goal-trial" || flow === "smoke");
+  assert.ok(["goal-trial", "smoke", "organizations"].includes(flow));
   const driver = spawn(
     "python3",
     [

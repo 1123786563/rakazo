@@ -1,10 +1,14 @@
 # 在仓库根复核交付
 
+当前任务与依赖使用 `python3 -B docs/super-agent/10-acceptance/verify.py --planning-only --fixtures`。它重建预算图和原生候选图，核对[排期结果](../08-planning/verified.json)、工作簿和[隔离回放](../08-planning/unified/evidence.json)。不发布任务，不读取真实台账，不生成产品签收。
+
+下方的全套验收归档对应历史研究基线。研究采集器要求产品源码与 `1d0e1e05cf` 一致。当前仓库已有后续产品改动，须单独更新研究证据才能重新签发全套报告。规划校验保留这一限制。
+
 [统一编排复核](../08-planning/unified/README.md)单独列出带台账快照的隔离实验。常规检查重建候选和传递路径，不需要在线台账。两个容器的实验计入历史证据。当前数据库由 Always-on 管理。
 
 首版检查包括 [Pi 主链和企业接口反例](../07-experiments/pi-first/README.md)。默认只用工作区依赖回放，重读真实 MLX、重启和可选 SDK 的归档。复跑 SDK 兼容试验使用独立命令，禁止把厂商依赖装入产品。
 
-首次检查需要工作区依赖、Git 历史包含 `884741e882` 和 `1c4d81f95d`，归档提交 `1d0e1e05cf`、上游规格至 X0182、Node 26、Python 3.11 以上和 pnpm。常规入口可在本机读取归档和运行本地断言，模拟服务只在回环地址启动。不执行产品 Web 与桌面 E2E，不使用私人账号。
+首次检查需要工作区依赖、Git 历史包含 `884741e882` 和 `1c4d81f95d`，归档提交 `1d0e1e05cf`、上游规格至 X0234、Node 26、Python 3.11 以上和 pnpm。常规入口可在本机读取归档和运行本地断言，模拟服务只在回环地址启动。不执行产品 Web 与桌面 E2E，不使用私人账号。
 
 ```sh
 set -eu
@@ -14,7 +18,7 @@ pnpm db:generate
 python3 -B "$p/10-acceptance/verify.py" --fixtures
 ```
 
-[本次检查](verified.json)与[检查程序](verify.py)。只需复核最新计划时用 `python3 -B docs/super-agent/08-planning/verify.py --mutations --fixtures`。[计划结果](../08-planning/verified.json)与活跃来源的摘要应相等。修改候选、工时或依赖后按[同源再生成](../08-planning/README.md)重算。切勿从 Excel 反向覆盖 JSON。
+[历史全套报告](verified.json)与[检查程序](verify.py)。只需复核预算来源和派生文件时用 `python3 -B docs/super-agent/08-planning/verify.py --mutations --fixtures`。[计划结果](../08-planning/verified.json)与活跃来源的摘要应相等。修改候选、工时或依赖后按[同源再生成](../08-planning/README.md)重算。切勿从 Excel 反向覆盖 JSON。
 
 [十线验证](../07-experiments/agents/README.md)已并入检查。默认校验源码摘要、独立审核回执、数据库隔离与崩溃记录，只读复核历史派审证据，重新编译本次统一 DAG。重新创建演练临时库使用该页的独立命令。汇总中的 `--postgres` 仅用于已有的契约 SQL 实验。
 

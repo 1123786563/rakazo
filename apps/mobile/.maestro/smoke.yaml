@@ -37,9 +37,24 @@ name: Rakazo mobile smoke
 - assertVisible: "Close computer"
 - takeScreenshot: 03-holding
 - tapOn: "Close computer"
-- tapOn: "Hand back control"
 - extendedWaitUntil:
     visible: "Take control"
     timeout: 30000
+- assertNotVisible: "Close computer"
 - assertNotVisible: "Hand back control"
-- takeScreenshot: 04-released
+- takeScreenshot: 04-closed
+- tapOn: "Take control"
+- extendedWaitUntil:
+    visible: "Hand back control"
+    timeout: 90000
+- assertVisible: "Close computer"
+- takeScreenshot: 05-holding-again
+- tapOn:
+    text: "Hand back control"
+    leftOf: "Close computer"
+- extendedWaitUntil:
+    visible: "Take control"
+    timeout: 30000
+- assertNotVisible: "Close computer"
+- assertNotVisible: "Hand back control"
+- takeScreenshot: 06-released

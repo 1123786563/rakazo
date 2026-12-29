@@ -122,7 +122,14 @@ try {
       password,
       port: 3110,
       message,
-      expected: ["01-signed-in.png", "02-sent.png", "03-holding.png", "04-released.png"],
+      expected: [
+        "01-signed-in.png",
+        "02-sent.png",
+        "03-holding.png",
+        "04-closed.png",
+        "05-holding-again.png",
+        "06-released.png",
+      ],
     });
   }
   if (page) {
@@ -168,7 +175,7 @@ try {
   const control = query(`SELECT "controlFence","controlUserId" IS NULL
     FROM computers WHERE id='${computer.computerId}'`).split("|");
   assert.equal(control[1], "t");
-  assert.ok(Number(control[0]) > 0);
+  assert.equal(Number(control[0]), 2, "Expected one grant per takeover");
   const ids = query(`SELECT m.id FROM messages m JOIN threads t ON t.id=m."threadId"
     WHERE t."botId"='${botId}' ORDER BY m.seq`).split("\n");
   assert.deepEqual(

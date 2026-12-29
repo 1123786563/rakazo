@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { verifyScreenshots } from "@rakazo/testkit/maestro";
 
@@ -26,5 +26,35 @@ export function evidence(dir) {
     assert.deepEqual(files.sort(), expected);
     for (const file of files) screenshot(`${base}/${file}`);
   }
-  return { hashes, read, json, screenshot, maestro };
+  function apkActions(code) {
+    const binding = json("android/instance.json");
+    assert.equal(binding.instance, `rakazo-qa-relay-${code}`);
+    assert.equal(binding.server, "http://127.0.0.1:3197");
+    assert.match(binding.apkSha256, /^[a-f0-9]{64}$/);
+    const actions = read("android/actions.jsonl")
+      .toString()
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    for (const { action, elapsedMs, endedAtMs, ...identity } of actions) {
+      assert.ok(action && elapsedMs > 0 && endedAtMs > 0);
+      assert.deepEqual(identity, binding);
+    }
+    return actions;
+  }
+  async function iosStep(step, expected, record) {
+    const dirs = readdirSync(join(dir, "ios")).filter((name) =>
+      new RegExp(`^${step}-[a-zA-Z0-9]+$`).test(name),
+    );
+    const passed = dirs.filter(
+      (name) =>
+        existsSync(join(dir, "ios", name, "result.xml")) &&
+        /<testcase [^>]*status="SUCCESS"/.test(read(`ios/${name}/result.xml`).toString()),
+    );
+    const result = { total: dirs.length, passed: passed.length };
+    record[step] = result;
+    assert.equal(passed.length, 1, step);
+    await maestro(`ios/${passed[0]}`, expected);
+  }
+  return { hashes, read, json, screenshot, maestro, apkActions, iosStep };
 }

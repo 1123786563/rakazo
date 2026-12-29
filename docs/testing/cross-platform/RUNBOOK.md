@@ -174,12 +174,12 @@ relay_web() {
 
 按表中顺序在 A 切断一个接收端。先看 `status`，发送和接收两端均须有活动订阅。收到 Disconnected 后只发一次。服务端完成回复、断网端出现被拒请求且原界面仍无新消息后输入 `restore`。输入 `check` 前，确认接收端 `live` 已恢复、`opens` 增加，期间不能刷新或重启。两台手机的 reconnect 步骤先在前台检查原会话，随后才关闭并重新启动应用。每步都以真实结果为准，若发送是否成功尚不清楚，只能核对 `history` 和计数。
 
-| A 中的命令 | 另一端的提交 | 恢复前检查 | 恢复后检查 |
-| --- | --- | --- | --- |
-| `cut web desktop` | C 输入 `send` | Web 取证 `web-offline` | A 输入 `history`，Web 取证 `web-online`，确认文档时间原点不变 |
-| `cut desktop web` | 网页发 `GapdesktopR` | C 输入 `read desktop-offline` | 更新 `history` 后，C 输入 `read desktop-online` |
-| `cut ios web` | 网页发 `GapiosR` | A 核对 `history`，B 执行 `relay_ios offline` | 在线后执行 `relay_ios reconnect`，在首次检查和重启之间由 A 确认订阅已恢复 |
-| `cut android web` | 网页发 `GapandroidR` | A 核对 `history`，B 执行 `relay_android offline` | 在线后执行 `relay_android read`，A 确认后执行 `relay_android reopen` |
+| A 中的命令        | 另一端的提交         | 恢复前检查                                       | 恢复后检查                                                                |
+| ----------------- | -------------------- | ------------------------------------------------ | ------------------------------------------------------------------------- |
+| `cut web desktop` | C 输入 `send`        | Web 取证 `web-offline`                           | A 输入 `history`，Web 取证 `web-online`，确认文档时间原点不变             |
+| `cut desktop web` | 网页发 `GapdesktopR` | C 输入 `read desktop-offline`                    | 更新 `history` 后，C 输入 `read desktop-online`                           |
+| `cut ios web`     | 网页发 `GapiosR`     | A 核对 `history`，B 执行 `relay_ios offline`     | 在线后执行 `relay_ios reconnect`，在首次检查和重启之间由 A 确认订阅已恢复 |
+| `cut android web` | 网页发 `GapandroidR` | A 核对 `history`，B 执行 `relay_android offline` | 在线后执行 `relay_android read`，A 确认后执行 `relay_android reopen`      |
 
 - 离线时 Web 与桌面需对照上一阶段的历史。在前两行中等恢复后才更新 `history`，避免错误地把新消息列为断网时可见。手机的 UI 断言直接检查唯一标记。四次成功后 `history` 对照 Web 的 `phones-synced`，刷新后取 `after-reload`。C 依次输入 `read all-messages`、`reopen`、`rename`。A 更新 `history` 后 C 输入 `read renamed`，Web 取证 `renamed`。执行 `relay_ios renamed` 与 `relay_android rename`。
 - B 执行 `node --import tsx "$interop/relay-access.mjs" "$run" invite`。只使用隔离的所有者和成员账号。Web 在侧栏打开 AccessR，取证 `authorized`。执行 `relay_ios authorized` 与 `relay_android authorized`，再由 C 输入 `access`。此命令先检查有权状态，再从所有者会话移除成员。Web 取证 `revoked`，手机分别执行 `revoked`，确认旧链接无法重开。
@@ -192,8 +192,8 @@ relay_web() {
 
 ```bash
 node --import tsx "$interop/verify-relay.mjs" "$run" > "$run/verification.json"
+node --import tsx "$interop/check-relay-control.mjs" "$run" > "$run/negative-control.json"
 ```
-
 
 ## X02 在同一台服务器接续真实模型对话
 
@@ -359,6 +359,18 @@ bash docs/testing/cross-platform/run-android-screens.sh
 
 测试沿用 Testkit 的 PostgreSQL 创建与释放流程，未传入外部数据库。应用通过 `10.0.2.2:3110` 访问回环服务，主机辅助接口使用 `127.0.0.1:3111`。保留 `.tmp/android-screens.*/` 的 HTML、截图、日志和成功标识。失败时保留最先失败的步骤，后续未执行流程标记受阻。原生模块的记录在 `apps/mobile/modules/<模块名>/android/build/test-results/testDebugUnitTest/`。恢复标准 Cloud 构建和默认地址后再开始另一轮互通测试。
 
+### N07 使用 APKsim 切换和删除合成组织
+
+在仓库根目录使用当前构建的测试 APK，确保 3110 端口空闲。脚本创建临时 PostgreSQL 和账号，只在确认测试账号已登录、Work 已被选中后删除该组织。正常结束会关闭本轮实例并清理数据。
+
+```sh
+apk="$PWD/apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 CI=1 NODE_ENV=test RAKAZO_ENV_FILE=none \
+  EXPO_NO_DOTENV=1 ANDROID_CLI_APKSIM=1 node --import tsx apps/web/e2e/interop/apksim-organizations.mjs "$apk"
+```
+
+检查打印目录下的 `events.json`、`result.json` 和 `android/40-*` 至 `android/47-*`。弹层下方会显示同名行，驱动比较打开菜单前后的节点边界。禁止按全局首个同名行点击。带标准仪器驱动的 Android 用例仍为 `apps/mobile/.maestro/organizations.yaml`，两个执行器分开计数。
+
 ## 隔离备份演练
 
 ```bash
@@ -430,7 +442,7 @@ INTEROP_APKSIM_APK='<签名 QA APK 的绝对路径>' ANDROID_CLI_APKSIM=1 \
 bash docs/testing/cross-platform/run-mobile-smoke.sh ios --native-only
 ```
 
-脚本创建独立 Compose 项目，使用同一回环入口代理 API 和画面。带 `--native-only` 时通过产品注册与入门接口建立账号，手机独立登录、新建 Bot、发送消息、接管和归还。RPC 和数据库核对顺序、控制权与删除结果，此模式 `receivedOnWeb` 为 null。Android 指定 APK 时自动建立独立的无窗口 APKsim，结果中 driver 为 apksim。两端的脚本都验证创建、发送、接管、释放四步。若要单独验证 Android Maestro，需改用专用标准 AVD 的 INTEROP_ANDROID 并取消 INTEROP_APKSIM_APK。CI 如具备模拟器和浏览器，可去掉该参数，改由 Chrome 注册和核对网页，必须观察到网页真实消息才会记录 true。查看 `.tmp/mobile-smoke-*/` 中的 `result.json`、Maestro 的 `result.xml` 或 APKsim 的 `android/` 截图。异常后若容器仍在，先从本次日志确认项目名和归属，再只清理本项目。请勿上传录入合成口令的原始调试目录。
+脚本创建独立 Compose 项目，使用同一回环入口代理 API 和画面。带 `--native-only` 时通过产品注册与入门接口建立账号，手机独立登录、新建 Bot、发送消息、接管和归还。首次先关闭远程画面并确认自动交还，第二次在画面顶部的关闭控件左侧点击交还。保留 01 至 06 的六张图。检查 controlFence 为 2，released 与 removed 均为 true。RPC 和数据库核对顺序、控制权与删除结果，此模式 `receivedOnWeb` 为 null。Android 指定 APK 时自动建立独立的无窗口 APKsim，结果中 driver 为 apksim。两端的脚本都验证创建、发送、接管、释放四步。若要单独验证 Android Maestro，需改用专用标准 AVD 的 INTEROP_ANDROID 并取消 INTEROP_APKSIM_APK。CI 如具备模拟器和浏览器，可去掉该参数，改由 Chrome 注册和核对网页，必须观察到网页真实消息才会记录 true。查看 `.tmp/mobile-smoke-*/` 中的 `result.json`、Maestro 的 `result.xml` 或 APKsim 的 `android/` 截图。异常后若容器仍在，先从本次日志确认项目名和归属，再只清理本项目。请勿上传录入合成口令的原始调试目录。
 
 ## 拓扑和离线电脑回放
 

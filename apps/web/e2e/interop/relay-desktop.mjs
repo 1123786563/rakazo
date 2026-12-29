@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { expect } from "@playwright/test";
@@ -54,6 +54,17 @@ async function capture(label) {
   await expect.poll(ids, { timeout: 30000 }).toEqual(history.ids);
   await expect(transcript.getByTestId("message-user-bubble")).toHaveText(history.users);
   await expect(page.getByPlaceholder(`Message ${selected}`, { exact: true })).toBeVisible();
+  const { status, snapshot } = await readThread(page, history.botId);
+  assert.equal(status, 200);
+  assert.equal(snapshot.threadId, history.threadId);
+  const apiIds = snapshot.messages.map((row) => row.id);
+  assert.deepEqual(apiIds, history.ids);
+  const doc = await page.evaluate(() => performance.timeOrigin);
+  const pid = app.process().pid;
+  await appendFile(
+    path.join(out, "documents.jsonl"),
+    `${JSON.stringify({ label, doc, pid, apiIds })}\n`,
+  );
   const shot = path.join(out, label);
   await page.screenshot({ path: `${shot}.png`, animations: "disabled" });
   await writeFile(
@@ -61,6 +72,36 @@ async function capture(label) {
     `${JSON.stringify({ botId: activeBotId(page), ids: await ids(), focused: false })}\n`,
   );
   console.log("Verified", label, history.ids.length);
+}
+async function retryAfterReload() {
+  const composer = page.locator('textarea[name="chat-message"]');
+  const text = markers.web;
+  await expect(composer).toHaveValue("");
+  await composer.fill(text);
+  await writeFile(path.join(out, "retry-attempt"), "", { flag: "wx" });
+  const accepted = page.waitForResponse((r) => r.url().endsWith("/rpc/threads/send") && r.ok(), {
+    timeout: 60_000,
+  });
+  const error = page.getByTestId("composer-error");
+  const outcome = Promise.race([
+    accepted.then(() => "automatic"),
+    error.waitFor({ state: "visible", timeout: 60_000 }).then(() => "draft"),
+  ]);
+  await composer.press("Enter");
+  const mode = await outcome;
+  if (mode === "draft") {
+    await expect(composer).toHaveValue(text);
+    await page.screenshot({ path: path.join(out, "lost.png") });
+    await page.reload();
+    await expect(composer).toHaveValue(text, { timeout: 30000 });
+    await page.screenshot({ path: path.join(out, "draft.png") });
+    await composer.press("Enter");
+  }
+  await accepted;
+  await expect(composer).toHaveValue("");
+  await expect(error).toHaveCount(0);
+  await writeFile(path.join(out, "delivery.json"), JSON.stringify({ mode, text }));
+  console.log("Retry completed", mode);
 }
 async function verifyMembership() {
   const shared = await read("shared");
@@ -109,7 +150,7 @@ try {
   console.log(
     "Reading",
     selected,
-    "Use read <label> | send | rename | access | file | deletion | logout | reopen | quit",
+    "Use read <label> | send | retry | rename | access | file | deletion | removed | logout | reopen | quit",
   );
   for await (const line of cli) {
     const [cmd, arg] = line.trim().split(/\s+/);
@@ -117,6 +158,19 @@ try {
     try {
       if (cmd === "read" && /^[a-z0-9-]+$/.test(arg ?? "")) {
         await capture(arg);
+      } else if (cmd === "retry") {
+        await retryAfterReload();
+      } else if (cmd === "removed") {
+        const original = await read("history");
+        await expect(page.locator(`[data-roster-bot-id="${original.botId}"]`)).toHaveCount(0);
+        await expect(page.getByPlaceholder("Message Chief", { exact: true })).toBeVisible();
+        assert.equal(activeBotId(page), (await read("retained")).botId);
+        assert.equal((await readThread(page, original.botId)).status, 404);
+        await expect(
+          page.getByTestId("transcript").getByText(`Retained${code}`, { exact: true }),
+        ).toBeVisible();
+        await page.screenshot({ path: path.join(out, "retained.png") });
+        console.log("Chief retained and the deleted chat returned 404");
       } else if (cmd === "access") {
         await verifyMembership();
       } else if (cmd === "deletion") {

@@ -162,6 +162,23 @@ def write_order(cards,allocation):
     order=graph(upstream)[0]
     return order+sorted(allocation['slots'],key=lambda k:(allocation['slots'][k],k))
 
+def native_inputs(data):
+    # Unsplit upstream cards have no TASK id. Pin the last holder of each
+    # shared file and explicit handoffs even when no downstream file is shared.
+    imports=data['imports']
+    last={}
+    for key in TopologicalSorter({k:r['dependencyCodes'] for k,r in imports.items()}).static_order():
+        row=imports[key]
+        for path in [*row['writes'],row['test'],row['regression'],*row['companions']]:
+            if path:last[path]=key
+    tasks={t['id']:t for t in data['tasks']}
+    for k,t in tasks.items():
+        if t['upstream']:continue
+        refs={tasks[q]['upstream'] for q in t['depends_on'] if tasks[q]['upstream']}
+        refs.update(data['source_rules']['direct_inputs'].get(k,[]))
+        refs.update(last[path] for path in t['allowed_files'] if path in last)
+        yield k,sorted(refs)
+
 def chain_files(cards,allocation):
     file_changes=defaultdict(list)
     for key in write_order(cards,allocation):
@@ -175,8 +192,6 @@ def chain_files(cards,allocation):
             c['depends_on']=sorted([*c['depends_on'],pred])
     for task in cards.values():
         task['blocks']=[]
-        task['external_inputs']=sorted({cards[x]['upstream'] for x in task['depends_on']
-                                         if cards[x]['upstream']}) if not task['upstream'] else []
     for key,row in sorted(cards.items()):
         for pred in row['depends_on']:cards[pred]['blocks'].append(key)
 
@@ -193,6 +208,7 @@ def main():
         raise ValueError('Always-on 不得依赖下游增量卡')
     delta=solve({k:c for k,c in cards.items()if c['scope']=='increment'},data,opts.seconds)
     chain_files(cards,delta)
+    for key,refs in native_inputs(data):cards[key]['external_inputs']=refs
     data['allocation']={'increment':delta}
     for c in data['tasks']:
         current={} if c['scope']=='upstream' else delta['slots']

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { assertSimulator, runMaestro } from "./native-flow.mjs";
 
 export const relaySteps = {
   exchange: ["01-server.png", "02-inbox.png", "03-browser-message.png", "04-phone-message.png"],
@@ -16,7 +15,16 @@ export const relaySteps = {
   "sign-out": ["12-removed.png", "13-signed-out.png"],
 };
 
+export const retrySteps = {
+  "sign-in": ["01-server.png"],
+  send: ["02-inbox.png", "03-browser-message.png", "04-phone-message.png"],
+  retry: ["recovered-send.png"],
+  restore: ["05-live-update.png", "06-restored.png"],
+  "end-session": ["12-removed.png", "13-signed-out.png"],
+};
+
 if (import.meta.main) {
+  const { assertSimulator, runMaestro } = await import("./native-flow.mjs");
   const [directory, platform, step] = process.argv.slice(2);
   const root = await realpath(directory);
   assert.equal(path.dirname(root), await realpath(".tmp"));
@@ -28,7 +36,7 @@ if (import.meta.main) {
   assertSimulator(platform, device);
   const dir = path.join(root, platform);
   await mkdir(dir, { recursive: true });
-  assert.ok(Object.hasOwn(relaySteps, step));
+  assert.ok(Object.hasOwn(relaySteps, step) || Object.hasOwn(retrySteps, step));
   const out = await mkdtemp(path.join(dir, `${step}-`));
   const variables = {
     APP_ID: ios ? "com.rakazo.app.interop" : "com.rakazo.app",
@@ -69,22 +77,37 @@ if (import.meta.main) {
       FILE_BYTES: String(Buffer.byteLength(`Sample${code}`)),
     });
   }
-  if (step === "exchange") {
+  if (step === "exchange" || step === "sign-in") {
     const account = await read("private/account");
     Object.assign(variables, {
       API_PORT: ios ? "3196" : "3197",
       QA_EMAIL: account.email,
       QA_PASSWORD: account.password,
+    });
+  }
+  if (step === "exchange" || step === "send") {
+    Object.assign(variables, {
       WEB_MESSAGE: `Browser${code}`,
       PHONE_MESSAGE: (ios ? "Iphone" : "Android") + code,
     });
+  }
+  if (step === "retry" || step === "restore") {
+    Object.assign(variables, {
+      PHONE_MESSAGE: (ios ? "Iphone" : "Android") + code,
+      NEW_BOT: renamed,
+      PEER_MESSAGE: ios ? `Android${code}` : "",
+      DESKTOP_MESSAGE: markers.web,
+    });
+  }
+  if (step === "end-session") {
+    Object.assign(variables, { PERSONAL_BOT: renamed, RETAINED: `Retained${code}` });
   }
   console.log("Results in", out);
   await runMaestro({
     device,
     out,
-    yaml: `apps/mobile/.maestro/interop/${step}.yaml`,
+    yaml: `apps/mobile/.maestro/interop/${step === "end-session" ? "sign-out" : step}.yaml`,
     variables,
-    expected: relaySteps[step],
+    expected: relaySteps[step] ?? retrySteps[step],
   });
 }
