@@ -406,6 +406,9 @@ importers:
       '@rakazo/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@rakazo/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@rakazo/ui-tokens':
         specifier: workspace:*
         version: link:../../packages/ui-tokens
@@ -820,6 +823,9 @@ importers:
       '@rakazo/api':
         specifier: workspace:*
         version: link:../api
+      '@rakazo/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/babel__core':
         specifier: 7.20.5
         version: 7.20.5

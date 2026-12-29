@@ -1,5 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import type { RunsListOutput, ThreadSnapshot } from "@rakazo/contracts";
 import { CONNECTION_LABEL_MAX_LENGTH } from "@rakazo/contracts";
 import { deferred } from "@rakazo/core/test-async";
 import {
@@ -422,9 +423,11 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
 test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) => {
   const browserErrors: string[] = [];
   const failedRequests: string[] = [];
-  const abortedLookups = new Set<string>();
-  page.on("response", (response) => {
-    if (response.ok()) abortedLookups.delete(new URL(response.url()).pathname);
+  const abortedLookups = new Map<string, string>();
+  const lookupKey = (request: Request) => JSON.stringify([request.url(), request.postData()]);
+  page.on("requestfinished", (request) => {
+    if (abortedLookups.size && request.existingResponse()?.ok())
+      abortedLookups.delete(lookupKey(request));
   });
   page.on("pageerror", (error) => browserErrors.push(error.message));
   page.on("console", (message) => {
@@ -434,13 +437,21 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
     // Leaving a page closes its live streams and can cancel a voice status read the shell starts again.
     // Refetching can replace in-flight account and skill reads.
     const pathname = new URL(request.url()).pathname;
-    // A replacement read of the same endpoint must succeed after navigation cancels a lookup.
+    // The same query must finish successfully after navigation or a refetch cancels it.
     if (
       (pathname === "/rpc/messaging/installations/list" ||
-        pathname === "/rpc/models/credentials") &&
+        pathname === "/rpc/messaging/status" ||
+        pathname === "/rpc/models/credentials" ||
+        pathname === "/rpc/onboarding/checklist" ||
+        pathname === "/rpc/pages/chatPins" ||
+        pathname === "/rpc/pins/list" ||
+        pathname === "/rpc/routines/list" ||
+        pathname === "/rpc/threads/cart" ||
+        pathname === "/rpc/threads/pins" ||
+        pathname === "/rpc/usage/limits") &&
       request.failure()?.errorText === "net::ERR_ABORTED"
     ) {
-      abortedLookups.add(pathname);
+      abortedLookups.set(lookupKey(request), pathname);
       return;
     }
     if (
@@ -517,7 +528,15 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
   await page.setViewportSize({ width: 1280, height: 720 });
   expect(browserErrors).toEqual([]);
   expect(failedRequests).toEqual([]);
-  expect([...abortedLookups], "The shell did not recover cancelled lookups").toEqual([]);
+  await expect
+    .poll(() => [...abortedLookups.values()], {
+      message: "The shell did not recover cancelled lookups",
+    })
+    .toEqual([]);
+  const botId = activeBotId(page);
+  const beforeStop = await rpc<ThreadSnapshot>(page, "threads/get", { botId });
+  expect(beforeStop.run?.botId).toBe(botId);
+  expect(["queued", "leased", "running"]).toContain(beforeStop.run?.status);
   let releaseStopRequest: () => void = () => undefined;
   let markStopRequestStarted: () => void = () => undefined;
   const stopRequestStarted = new Promise<void>((resolve) => {
@@ -534,12 +553,20 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
   await stopRequestStarted;
   await expect(page.getByTestId("call-button")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
+  const stopped = page.waitForResponse("**/rpc/threads/stop");
   releaseStopRequest();
+  expect((await stopped).ok()).toBe(true);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0, {
     timeout: 30_000,
   });
   await expect(page.getByTestId("call-button")).toBeVisible();
 
+  const history = await rpc<RunsListOutput>(page, "runs/list", { filter: "recent" });
+  expect(history.runs.find((row) => row.threadId === beforeStop.threadId)).toMatchObject({
+    botId,
+    runId: beforeStop.run!.id,
+    status: "cancelled",
+  });
   await page.context().clearCookies();
   await page.goto("/sign-in");
   await openEmailSignIn(page);

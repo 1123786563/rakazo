@@ -1,0 +1,7 @@
+appId: com.rakazo.app
+---
+# A single launch with clearState can let the old task remove the new process.
+- stopApp
+- clearState
+- waitForAnimationToEnd:
+    timeout: 10000

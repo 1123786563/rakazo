@@ -831,8 +831,11 @@ async function request(
           if (live) await writeStoredValue(SPACE_KEY, live);
         }
       };
+      // Without a session the server cannot distinguish Spaces. Clearing and
+      // restoring the selection would restart the very reads that got the 401.
       if (
         unauthorized &&
+        requestHeaders.authorization &&
         previousSpaceId &&
         requestSpaceId &&
         selectedSpaceId() === requestSpaceId &&

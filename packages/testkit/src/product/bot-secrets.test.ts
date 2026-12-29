@@ -325,6 +325,35 @@ describeIntegration("reusable credential lifecycle", () => {
           },
         });
 
+        // An existing tool approval cannot give the bot access after the owner deselects it.
+        const choose = (botIds: string[]) =>
+          rpc(seeded.cookie, "vault/put", { destination, allBots: false, botIds });
+        expect(await choose([])).toMatchObject({ allBots: false, botIds: [] });
+        calls = [request];
+        const { runId: denied } = await rpc<{ runId: string }>(seeded.cookie, "threads/send", {
+          botId: seeded.bot.id,
+          text: "Check the example item again",
+        });
+        await vi.waitFor(
+          async () => {
+            expect(await db.run.findUniqueOrThrow({ where: { id: denied } })).toMatchObject({
+              status: "completed",
+              error: null,
+            });
+          },
+          { timeout: 15_000 },
+        );
+        const outcomes = await db.event.findMany({
+          where: { runId: denied, type: "agent.tool.completed" },
+          select: { payload: true },
+        });
+        expect(outcomes).toMatchObject([{ payload: { name: request.name, outcome: "error" } }]);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(
+          await db.auditEvent.count({ where: { runId: denied, action: "credential.used" } }),
+        ).toBe(0);
+        expect(await choose([seeded.bot.id])).toMatchObject({ botIds: [seeded.bot.id] });
+
         const rotateRun = await nextRun([
           {
             name: "request_secret",

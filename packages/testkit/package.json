@@ -4,7 +4,12 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./client-api": "./src/cli/client-api.ts",
+    "./electron": "./src/electron/shown-window.ts",
+    "./goal-trial": "./src/goals/client-trial.ts",
+    "./maestro": "./src/screenshots/verify-maestro.ts",
+    "./topology": "./src/cli/topology.ts"
   },
   "scripts": {
     "check": "tsrs --noEmit -p tsconfig.json",

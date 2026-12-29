@@ -126,7 +126,8 @@ export async function continuity(h, rounds = 5) {
     chat: runHoldsChat({ trigger: "chat" }),
     routine: runHoldsChat({ trigger: "routine", routine: { inChat: false } }),
   };
-  assert.deepEqual(blockers, { goal: true, chat: true, routine: false });
+  // Delegated goals now run beside the foreground chat (goal-chat.postgres.test.ts).
+  assert.deepEqual(blockers, { goal: false, chat: true, routine: false });
   const api = new Pool({ connectionString: h.apiUrl, max: 1 });
   const trials = [];
   try {

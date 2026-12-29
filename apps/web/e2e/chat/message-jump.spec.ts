@@ -163,7 +163,8 @@ test("the chat follows your sends and a reader at the bottom, not a reader who s
   };
   const resetToEnd = async () => {
     await transcript.hover();
-    await page.mouse.wheel(0, 20_000);
+    // At the end, a redundant downward wheel can be coalesced with the next upward one.
+    if ((await gapToEnd()) >= 2) await page.mouse.wheel(0, 20_000);
     await expect.poll(gapToEnd).toBeLessThan(2);
     await expect(jumpToLatest).toBeHidden();
   };
@@ -212,13 +213,20 @@ test("the chat follows your sends and a reader at the bottom, not a reader who s
   // Nor is a small nudge that stays near the end.
   await resetToEnd();
   // One upward wheel step and one scroll, so only its scrollend can turn following back on.
-  await transcript.evaluate((el) => {
-    el.addEventListener("scrollend", () => el.setAttribute("data-scrolled", ""), { once: true });
-    el.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
-    el.scrollTop -= 20;
-  });
-  await expect(transcript).toHaveAttribute("data-scrolled", "");
-  expect(await gapToEnd()).toBeGreaterThan(0);
+  const nudgeGap = await transcript.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        // A message refresh can follow the end again before a second browser command runs.
+        el.addEventListener(
+          "scrollend",
+          () => resolve(el.scrollHeight - el.scrollTop - el.clientHeight),
+          { once: true },
+        );
+        el.dispatchEvent(new WheelEvent("wheel", { deltaY: -20, bubbles: true }));
+        el.scrollTop -= 20;
+      }),
+  );
+  expect(nudgeGap).toBeGreaterThan(0);
   await arrive(`after a nudge ${stamp}`);
   await followed(`after a nudge ${stamp}`);
 

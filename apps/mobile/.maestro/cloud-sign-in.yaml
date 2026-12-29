@@ -1,0 +1,40 @@
+appId: com.rakazo.app
+name: Rakazo Cloud public sign-in
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "^(Use a custom server|使用自定义服务器|(Custom server|自定义服务器) 127[.]0[.]0[.]1:[0-9]+)$"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "^(Custom server|自定义服务器) 127[.]0[.]0[.]1:[0-9]+$"
+    commands:
+      - tapOn: "^(Custom server|自定义服务器) 127[.]0[.]0[.]1:[0-9]+$"
+      - tapOn: "^(Use default server|使用默认服务器)$"
+- extendedWaitUntil:
+    visible: "^(Use a custom server|使用自定义服务器)$"
+    timeout: 30000
+- tapOn: "^(Use a custom server|使用自定义服务器)$"
+- assertVisible: "^https://app[.]rakazo[.]com/?$"
+- takeScreenshot: cloud-server
+- tapOn: "^(Cancel|取消)$"
+- extendedWaitUntil:
+    visible: "^(Continue with email|通过邮箱继续)$"
+    timeout: 30000
+- tapOn: "^(Continue with email|通过邮箱继续)$"
+- extendedWaitUntil:
+    visible: "^(Welcome back|欢迎回来|Create your account|创建你的账户)$"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "^(Welcome back|欢迎回来)$"
+    commands:
+      - tapOn: "^(Sign up|注册)$"
+- assertVisible: "^(Create your account|创建你的账户)$"
+- takeScreenshot: cloud-sign-up
+- tapOn: "^(Sign in|登录)$"
+- assertVisible: "^(Welcome back|欢迎回来)$"
+- assertVisible: "^(Email|邮箱)$"
+- assertVisible: "^(Password|密码)$"
+- takeScreenshot: cloud-sign-in
+- stopApp

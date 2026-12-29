@@ -3,8 +3,9 @@ name: Keyboard lifecycle regression
 tags:
   - screenshots
 ---
+- runFlow: helpers/reset-test-app.yaml
 - launchApp:
-    clearState: true
+    stopApp: false
     permissions:
       notifications: deny
 
@@ -40,13 +41,7 @@ tags:
 - inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
 - hideKeyboard
 - tapOn: "Sign in"
-- tapOn:
-    text: "Don’t allow"
-    optional: true
-
-- extendedWaitUntil:
-    visible: "Researcher"
-    timeout: 30000
+- runFlow: helpers/inbox-after-sign-in.yaml
 - openLink: "rakazo:///thread?botId=${RAKAZO_SCREENSHOT_BOT_ID}&name=Researcher"
 - extendedWaitUntil:
     visible: "Message Researcher"
@@ -68,9 +63,14 @@ tags:
 - stopApp
 - launchApp
 - extendedWaitUntil:
-    visible: "Researcher"
+    visible: "Message Researcher|Account|Settings"
     timeout: 30000
-- tapOn: "Researcher"
+# Android can restore the thread intent. Its title opens the profile, not the chat.
+- runFlow:
+    when:
+      notVisible: "Message Researcher"
+    commands:
+      - tapOn: "Researcher"
 - extendedWaitUntil:
     visible: "Message Researcher"
     timeout: 15000

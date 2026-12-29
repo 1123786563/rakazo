@@ -1,8 +1,9 @@
-import { access, readdir } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { loadIosScreenshotCatalog } from "./ios-screenshot-catalog.js";
+import { isolatedFlows, loadIosScreenshotCatalog } from "./ios-screenshot-catalog.js";
 
 const mobileDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -50,6 +51,29 @@ async function appRoutes(dir: string, prefix = ""): Promise<string[]> {
 }
 
 describe("iOS screenshot catalog", () => {
+  it("isolates nested flows and deep links, and refuses an unexpected app before launch", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "rakazo-catalog-"));
+    try {
+      const catalog = path.join(root, "flows");
+      const filename = path.join("subflows", "links.yaml");
+      const source = path.join(catalog, filename);
+      await mkdir(path.dirname(source), { recursive: true });
+      const flow =
+        "appId: com.rakazo.app\n---\n- openLink: rakazo:///\n- openLink: rakazo:///account\n";
+      await writeFile(source, flow);
+      const dest = await isolatedFlows(catalog, root);
+      const copy = await readFile(path.join(dest, filename), "utf8");
+      expect(copy).toContain("appId: com.rakazo.app.catalog\n");
+      expect(copy).toContain("rakazocatalog:///account");
+      expect(copy).not.toContain("rakazo://");
+      expect(await readFile(source, "utf8")).toBe(flow);
+      await writeFile(source, "appId: other.app\n---\n- launchApp\n");
+      await expect(isolatedFlows(catalog, root)).rejects.toThrow("Unexpected app");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("lists named sections whose flow files exist", async () => {
     const sections = await loadIosScreenshotCatalog(catalogDir);
     for (const section of sections) {

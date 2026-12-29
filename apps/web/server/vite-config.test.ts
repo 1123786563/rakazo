@@ -68,19 +68,26 @@ async function useStandInApi() {
 }
 
 describe("vite.config", () => {
-  it.each([undefined, "6300"])(
-    "reads the root environment port, with shell override %s",
-    async (shellPort) => {
+  it.each([
+    { envFileMode: undefined, shellPort: undefined, expectedPort: 6200 },
+    { envFileMode: undefined, shellPort: "6300", expectedPort: 6300 },
+    { envFileMode: "none", shellPort: undefined, expectedPort: 5173 },
+    { envFileMode: "none", shellPort: "6300", expectedPort: 6300 },
+  ])(
+    "uses port $expectedPort with environment file mode $envFileMode and override $shellPort",
+    async ({ envFileMode, shellPort, expectedPort }) => {
       const mode = `port-test-${randomUUID()}`;
       const envFile = path.resolve(path.dirname(configFile), `../../.env.${mode}`);
       cleanup.push(() => rm(envFile, { force: true }));
       await writeFile(envFile, "WEB_PORT=6200\n", { flag: "wx" });
+      vi.stubEnv("RAKAZO_ENV_FILE", envFileMode);
       vi.stubEnv("WEB_PORT", shellPort);
       vi.spyOn(process, "cwd").mockReturnValue(path.dirname(configFile));
 
       const loaded = await loadConfigFromFile({ command: "serve", mode }, configFile);
-      expect(loaded?.config.server?.port).toBe(shellPort ? 6300 : 6200);
-      expect(loaded?.config.preview?.port).toBe(shellPort ? 6300 : 6200);
+      expect(loaded?.config.server?.port).toBe(expectedPort);
+      expect(loaded?.config.preview?.port).toBe(expectedPort);
+      if (envFileMode === "none") expect(loaded?.config.envDir).toBe(false);
     },
   );
 

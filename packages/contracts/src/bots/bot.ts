@@ -126,6 +126,8 @@ export const BotSchema = z.object({
   runErrorId: Id.nullable().default(null),
   computerMode: ComputerModeSchema,
   updatedAt: z.string(),
+  /** Profile revision, independent of the latest chat activity in updatedAt. */
+  profileUpdatedAt: z.string().optional(),
   createdAt: z.string(),
   voiceId: z.string().nullable(),
   autoSpeak: z.boolean(),

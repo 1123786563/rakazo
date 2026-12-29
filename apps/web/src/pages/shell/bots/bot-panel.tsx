@@ -274,7 +274,9 @@ export function BotSettings({
   // newer (a roster read from before a save) is ignored.
   const shownBotRef = useRef(bot);
   useEffect(() => {
-    if (bot.updatedAt <= shownBotRef.current.updatedAt) return;
+    const shownBot = shownBotRef.current;
+    const profileUpdatedAt = bot.profileUpdatedAt ?? bot.updatedAt;
+    if (profileUpdatedAt <= (shownBot.profileUpdatedAt ?? shownBot.updatedAt)) return;
     shownBotRef.current = bot;
     if (name.trim() === savedNameRef.current.trim()) setName(bot.name);
     savedNameRef.current = bot.name;
@@ -282,9 +284,11 @@ export function BotSettings({
     savedDescriptionRef.current = bot.description ?? "";
     const accepted = acceptedAutomatic.current;
     const nextNotify = bot.notifyOnFinish ?? true;
-    if (color === accepted.color) setColor(bot.color);
+    // Switching back to the original look is still an edit while the first save is in flight.
+    if (!automaticRevision.current.color && color === accepted.color) setColor(bot.color);
     const nextAvatarSet = resolveBotAvatarSet(bot.avatarSet);
-    if (avatarSet === accepted.avatarSet) setAvatarSet(nextAvatarSet);
+    if (!automaticRevision.current.avatarSet && avatarSet === accepted.avatarSet)
+      setAvatarSet(nextAvatarSet);
     if (notifyOnFinish === accepted.notifyOnFinish) setNotifyOnFinish(nextNotify);
     acceptedAutomatic.current = {
       color: bot.color,
@@ -530,6 +534,13 @@ export function BotSettings({
       }
       setError(errorText(err, t`Could not save`));
     } finally {
+      for (const field of ["color", "avatarSet"] as const) {
+        if (
+          patchOverrides?.[field] !== undefined &&
+          revisions?.[field] === automaticRevision.current[field]
+        )
+          automaticRevision.current[field] = 0;
+      }
       pendingSavesRef.current -= 1;
       if (pendingSavesRef.current === 0) {
         setDisabledBuiltinTools([...persistedDisabledToolsRef.current]);

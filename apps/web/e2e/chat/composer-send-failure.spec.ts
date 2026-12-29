@@ -1,10 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import type { Routine } from "@rakazo/contracts";
+import type { Routine, ThreadSnapshot } from "@rakazo/contracts";
 import {
   activeBotId,
   completeOnboarding,
   createNamedBot,
+  expectReply,
   isAttachmentUpload,
   rpc,
   signup,
@@ -118,6 +119,59 @@ test("an unchanged routine retry after a lost response reuses the run", {
   expect(nonces).toHaveLength(2);
   expect(nonces[1]).toBe(nonces[0]);
   expect(runIds[1]).toBe(runIds[0]);
+});
+
+test("an unchanged chat retry after a lost response survives a reload without a second run", {
+  tag: "@nightly",
+}, async ({ page }) => {
+  const composer = await openComposer(page, "chat-recovery");
+  const botId = activeBotId(page);
+  const text = `Journey${Date.now()}`;
+  const attempts: { nonce: string; runId: string }[] = [];
+  await page.route("**/rpc/threads/send", async (route) => {
+    const { clientNonce } = route.request().postDataJSON().json;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const { runId } = (await response.json()).json;
+    expect(clientNonce).toBeTruthy();
+    expect(runId).toBeTruthy();
+    attempts.push({ nonce: clientNonce, runId });
+    if (attempts.length === 1) await route.abort("internetdisconnected");
+    else await route.fulfill({ response });
+  });
+  await composer.fill(text);
+  await composer.press("Enter");
+  await expect(page.getByTestId("composer-error")).toBeVisible();
+  await expect(composer).toHaveValue(text);
+  await expectReply(page, botId, text);
+  const history = async () => {
+    const { messages } = await rpc<ThreadSnapshot>(page, "threads/get", { botId });
+    const sent = messages.filter(
+      (row) =>
+        row.role === "user" &&
+        row.blocks.some((block) => block.kind === "text" && block.text === text),
+    );
+    expect(sent).toHaveLength(1);
+    const replies = messages.filter((row) => row.role === "bot" && row.seq > sent[0]!.seq);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]!.runId).toEqual(attempts[0]!.runId);
+    return [sent[0]!.id, replies[0]!.id];
+  };
+  const ids = await history();
+  await page.reload();
+  await expect(composer).toHaveValue(text);
+  const receipt = page.waitForResponse((r) => r.url().endsWith("/rpc/threads/send") && r.ok());
+  await composer.press("Enter");
+  await receipt;
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  await expect(composer).toHaveValue("");
+  await page.reload();
+  await expect(composer).toHaveValue("");
+  for (const id of ids) {
+    await expect(page.getByTestId("transcript").locator(`[data-message-id="${id}"]`)).toBeVisible();
+  }
+  expect(await history()).toEqual(ids);
 });
 
 test("an accepted send clears recovered text after returning to the thread", {

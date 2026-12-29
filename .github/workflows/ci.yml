@@ -41,14 +41,49 @@ jobs:
       - id: areas
         run: bash .github/scripts/changed-areas.sh >> "$GITHUB_OUTPUT"
 
-  # Pull requests run these on Depot (.depot/workflows/ci.yml calls the same file), which leaves
-  # GitHub's runners for Web E2E, native computer, publishing and deploys.
+  # Ordinary pull requests use Depot. A same-repository cross-platform QA branch also runs
+  # the PR-only Electron suite on GitHub, including on installations without Depot.
   tests:
     name: Tests
-    if: github.event_name == 'push'
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'qa/cross-platform-'))
     uses: ./.github/workflows/test-suites.yml
     with:
       runner: ubuntu-latest
+
+  client-trial:
+    name: Web and Electron goal permissions
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'qa/cross-platform-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          electron: "true"
+      - run: pnpm db:generate
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5433/test
+      - run: xvfb-run --auto-servernum bash docs/testing/always-on/run-goal-clients.sh
+        env:
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
+      - name: Save the trial results and successful client views
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: goal-client-checks
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            .tmp/goals-ui.*/results.json
+            .tmp/goals-ui.*/web-*.png
+            .tmp/goals-ui.*/desktop-pilot.png
 
   windows-renderer:
     name: Desktop renderer (Windows)
@@ -130,6 +165,7 @@ jobs:
     uses: ./.github/workflows/playwright.yml
     with:
       upload_artifacts: true
+      nightly: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'qa/cross-platform-') }}
       e2e: ${{ needs.changes.outputs.e2e }}
       www: ${{ needs.changes.outputs.www }}
 

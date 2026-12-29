@@ -40,39 +40,34 @@ name: Thread
 - extendedWaitUntil:
     visible: ".*The fixture workspace is ready.*"
     timeout: 20000
-- longPressOn:
-    text: ".*The fixture workspace is ready.*"
+# Rich Markdown blocks have their own copy menu. The first plain message is
+# fully visible at the top of the thread but cannot scroll to the center.
+- scrollUntilVisible:
+    element: "Summarize the launch notes."
+    direction: UP
+    visibilityPercentage: 100
+    timeout: 15000
+- longPressOn: "Summarize the launch notes."
 - extendedWaitUntil:
     visible: ".*Reply.*"
     timeout: 8000
-    optional: true
-- runFlow:
-    when:
-      visible: ".*Reply.*"
-    commands:
-      - assertVisible: ".*Copy.*"
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - takeScreenshot: 04-message-actions
-      - tapOn: "Copy"
-- longPressOn:
-    text: ".*The fixture workspace is ready.*"
+- assertVisible: ".*Copy.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-message-actions
+- tapOn: "Copy"
+- longPressOn: "Summarize the launch notes."
 - extendedWaitUntil:
     visible: ".*Select messages.*"
     timeout: 8000
-    optional: true
-- runFlow:
-    when:
-      visible: ".*Select messages.*"
-    commands:
-      - tapOn: "Select messages"
-      - extendedWaitUntil:
-          visible: ".*1 selected.*"
-          timeout: 8000
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - takeScreenshot: 04b-select-messages
-      - tapOn: "Cancel"
+- tapOn: "Select messages"
+- extendedWaitUntil:
+    visible: ".*1 selected.*"
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04b-select-messages
+- tapOn: "Cancel"
 - openLink: "rakazo:///thread?botId=${RAKAZO_SCREENSHOT_BOT_ID}&name=Researcher"
 - scrollUntilVisible:
     element: ".*launch-notes.txt.*"

@@ -4,13 +4,21 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   ComposioConnector,
+  DestinationEmulator,
   ExpoPushProvider,
   FakeComposioClient,
   PrismaPushTokenStore,
 } from "@rakazo/adapters";
 import type { createApp } from "@rakazo/api/app";
-import type { appContract, RpcOutput, Space, SpaceNavigation } from "@rakazo/contracts";
+import type {
+  appContract,
+  RpcOutput,
+  Space,
+  SpaceNavigation,
+  ThreadSnapshot,
+} from "@rakazo/contracts";
 import { APPROVAL_RULES_CHANGED, USER_DEVICE_PATH } from "@rakazo/contracts";
+import { answerableAskMessageIds } from "@rakazo/core";
 import {
   claimSpaceDeletionForMember,
   deleteClaimedSpaceForMember,
@@ -53,6 +61,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
   let handles: AppHandles;
   let db: AppHandles["prisma"];
   let pushTokens: PrismaPushTokenStore;
+  const destination = new DestinationEmulator();
   const encryptionKey = "offline-authorization-encryption-key";
   const loadPushToken = async (userId: string) => (await pushTokens.list(userId))[0]?.token;
   let app: App;
@@ -71,6 +80,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       wakeupDriver: "memory",
       signupsEnabled: "true",
       composio: new ComposioConnector({ client: new FakeComposioClient() }),
+      connectors: [destination],
     });
     pushTokens = new PrismaPushTokenStore(handles.prisma, encryptionKey);
     app = handles.app;
@@ -1844,6 +1854,61 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(await me(signedIn)).toBe(401);
   });
 
+  it("keeps the thread but replaces every cookie and phone session on a password change", async () => {
+    const email = `devices-${stamp}@rakazo.test`;
+    const web = await signup(app, email, "Session Owner");
+    const desktop = await signin(app, email);
+    const { userId } = await rpc<Actor>(app, web, "me");
+    const { id: botId } = await rpc<Bot>(app, web, "bots/create", botInput("Session Bot"));
+    const read = (cookie: string) => raw(app, cookie, "threads/get", { botId });
+    async function phone(password: string) {
+      const headers = { origin: "rakazo://", "content-type": "application/json" };
+      const response = await app.request("/api/auth/sign-in/email", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ email, password }),
+      });
+      expect(response.status).toBe(200);
+      const { token } = (await response.json()) as { token: string };
+      return () =>
+        app.request("/rpc/threads/get", {
+          method: "POST",
+          headers: { ...headers, authorization: `Bearer ${token}` },
+          body: JSON.stringify({ json: { botId } }),
+        });
+    }
+    const current = await rpc<ThreadSnapshot>(app, web, "threads/get", { botId });
+    const expectThread = async (request: ReturnType<App["request"]>) => {
+      const response = await request;
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ json: { threadId: current.threadId } });
+    };
+    const sessions = () => db.session.count({ where: { userId } });
+    const clients = [
+      () => read(web),
+      () => read(desktop),
+      await phone("password12"),
+      await phone("password12"),
+    ];
+    expect(await sessions()).toBe(4);
+    for (const client of clients) await expectThread(client());
+
+    const replacement = sessionCookieHeader(
+      await authPost(app, web, "/change-password", {
+        currentPassword: "password12",
+        newPassword: "password34",
+        revokeOtherSessions: true,
+      }),
+    );
+    expect(await sessions()).toBe(1);
+    for (const client of clients) expect((await client()).status).toBe(401);
+    await expectThread(read(replacement));
+    await expectThread(read(await signin(app, email, "password34")));
+    for (const login of [await phone("password34"), await phone("password34")])
+      await expectThread(login());
+    expect(await sessions()).toBe(4);
+  });
+
   it("drops a push token when the session that registered it is revoked", async () => {
     const email = `push-sessions-${stamp}@rakazo.test`;
     const phone = await signup(app, email, "Push Sessions");
@@ -2542,6 +2607,215 @@ describeWithDatabase("API authorization and resource isolation", () => {
     });
     const navigation = await rpc<SpaceNavigation>(app, cookie, "spaces/list");
     expect(navigation.spaces.map((space) => space.id)).not.toContain(busy.id);
+  });
+
+  async function sharedSpace(name: string) {
+    const owner = await signup(app, `${name}-owner-${stamp}@rakazo.test`, "Owner");
+    const member = await signup(app, `${name}-reader-${stamp}@rakazo.test`, "Reader");
+    const { userId } = await rpc<Actor>(app, member, "me");
+    const { id: spaceId } = await rpc<Space>(app, owner, "spaces/create", { name });
+    const { url } = await rpc<{ url: string }>(app, owner, "spaces/invites/create", { spaceId });
+    await rpc(app, member, "spaces/invites/accept", {
+      token: new URL(url).pathname.split("/").pop(),
+    });
+    return {
+      owner,
+      member,
+      spaceId,
+      async remove() {
+        await rpc(app, owner, "spaces/members/remove", { spaceId, userId });
+        expect(await db.spaceMember.count({ where: { spaceId, userId } })).toBe(0);
+        expect((await rpc<Actor>(app, member, "me")).userId).toBe(userId);
+      },
+    };
+  }
+
+  it("stops a removed member's upload before it reaches a computer and preserves the owner's files", async () => {
+    const { owner, member, spaceId, remove } = await sharedSpace("computers");
+    const { id: botId } = await rpc<Bot>(app, owner, "bots/create", botInput("Files"), spaceId);
+    await rpc(app, owner, "bots/update", { botId, conversationMode: "private" }, spaceId);
+    const upload = {
+      botId,
+      path: "access-check.txt",
+      contentBase64: Buffer.from("test data").toString("base64"),
+    };
+    const files = async (cookie: string) =>
+      (await rpc<{ path: string }[]>(app, cookie, "computer/files", { botId, path: "/" }, spaceId))
+        .map((file) => file.path)
+        .join("\n");
+    const start = async (cookie: string) => {
+      await rpc(app, cookie, "computer/boot", { botId }, spaceId);
+      await rpc(app, cookie, "computer/takeover", { botId }, spaceId);
+      const { userId } = await rpc<Actor>(app, cookie, "me", {}, spaceId);
+      return db.computer.findFirstOrThrow({
+        where: { userId, spaceId, memberBotId: botId, scope: "member" },
+      });
+    };
+    const owned = await start(owner);
+    const shared = await start(member);
+    expect(shared.providerRef).toBeTruthy();
+    expect(owned.providerRef).toBeTruthy();
+    expect(shared.providerRef).not.toBe(owned.providerRef);
+    const writes = vi.spyOn(handles.sandbox, "writeFile");
+    try {
+      expect(
+        (await rpc<Bot[]>(app, member, "bots/list", {}, spaceId)).map((bot) => bot.id),
+      ).toContain(botId);
+      await rpc(app, member, "computer/uploadFile", upload, spaceId);
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(writes.mock.calls[0]?.[0].id).toBe(shared.providerRef);
+      expect(await files(member)).toContain(upload.path);
+      expect(await files(owner)).not.toContain(upload.path);
+
+      await remove();
+      const list = await raw(app, member, "bots/list", {}, spaceId);
+      expect(list.status).toBe(401);
+      expect(await list.text()).not.toContain(botId);
+      expect((await rpc<Bot[]>(app, member, "bots/list")).map((bot) => bot.id)).not.toContain(
+        botId,
+      );
+      expect((await raw(app, member, "computer/uploadFile", upload, spaceId)).status).toBe(401);
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(await files(owner)).not.toContain(upload.path);
+
+      await rpc(app, owner, "computer/uploadFile", upload, spaceId);
+      expect(writes).toHaveBeenCalledTimes(2);
+      expect(writes.mock.calls[1]?.[0].id).toBe(owned.providerRef);
+      expect(await files(owner)).toContain(upload.path);
+      await rpc(app, owner, "computer/release", { botId }, spaceId);
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
+  it("removes a departing Space member's group access without changing the group roster", async () => {
+    const { owner, member, spaceId, remove } = await sharedSpace("groups");
+    const botIds = [];
+    for (const name of ["Scout", "Guide"]) {
+      const bot = await rpc<Bot>(app, owner, "bots/create", botInput(name), spaceId);
+      botIds.push(bot.id);
+    }
+    const { id: groupId } = await rpc<{ id: string }>(
+      app,
+      owner,
+      "groups/create",
+      { name: "Trip plans", botIds },
+      spaceId,
+    );
+    const read = (cookie: string) =>
+      rpc<ThreadSnapshot>(app, cookie, "threads/get", { groupId }, spaceId);
+    const before = await read(member);
+    expect(before.members?.map((bot) => bot.botId).sort()).toEqual([...botIds].sort());
+    const text = `trip ${randomUUID()}`;
+    await rpc(app, member, "threads/send", { groupId, text }, spaceId);
+    const message = (await read(owner)).messages.find((row) =>
+      row.blocks.some((block) => block.kind === "text" && block.text === text),
+    );
+    expect(message?.role).toBe("user");
+    await remove();
+    const denied = await raw(app, member, "threads/get", { groupId }, spaceId);
+    expect(denied.status).toBe(401);
+    expect(await denied.text()).not.toContain(text);
+    const rejected = await raw(app, member, "threads/send", { groupId, text: "later" }, spaceId);
+    expect(rejected.status).toBe(401);
+    const after = await read(owner);
+    expect(after.threadId).toBe(before.threadId);
+    expect(after.members?.map((bot) => bot.botId).sort()).toEqual([...botIds].sort());
+    const rows = await db.message.findMany({
+      where: { threadId: after.threadId, role: "user" },
+      select: { id: true },
+    });
+    expect(rows).toEqual([{ id: message!.id }]);
+  });
+
+  it("cancels a departing member's pending approval while the owner can still write once", async () => {
+    const { owner, member, spaceId, remove } = await sharedSpace("approvals");
+    const { id: botId } = await rpc<Bot>(app, owner, "bots/create", botInput("Shared"), spaceId);
+    const count = destination.records.length;
+    async function requestApproval(cookie: string) {
+      const { runId } = await rpc<{ runId: string }>(
+        app,
+        cookie,
+        "threads/send",
+        { botId, text: "write this to the destination crm as a note" },
+        spaceId,
+      );
+      const messageId = await vi.waitFor(
+        async () => {
+          const thread = await rpc<ThreadSnapshot>(app, cookie, "threads/get", { botId }, spaceId);
+          expect(thread.run).toMatchObject({ id: runId, status: "waiting_input" });
+          const open = answerableAskMessageIds(thread);
+          const message = thread.messages.find((row) => row.runId === runId && open.has(row.id));
+          expect(message).toBeDefined();
+          return message!.id;
+        },
+        { timeout: 20_000 },
+      );
+      return { botId, runId, messageId, answer: "allow" };
+    }
+    const pending = await requestApproval(member);
+    expect(destination.records).toHaveLength(count);
+    await remove();
+    const denied = await raw(app, member, "threads/answer", pending, spaceId);
+    expect(denied.status).toBe(401);
+    const stopped = await db.run.findUniqueOrThrow({ where: { id: pending.runId } });
+    expect(stopped.status).toBe("cancelled");
+    expect(destination.records).toHaveLength(count);
+
+    const current = await requestApproval(owner);
+    expect(current.runId).not.toBe(pending.runId);
+    expect(destination.records).toHaveLength(count);
+    await rpc(app, owner, "threads/answer", current, spaceId);
+    await vi.waitFor(
+      async () => {
+        const run = await db.run.findUniqueOrThrow({ where: { id: current.runId } });
+        expect(run.status).toBe("completed");
+      },
+      { timeout: 20_000 },
+    );
+    expect(destination.records).toHaveLength(count + 1);
+  });
+
+  it("rechecks membership before revalidating a cached attachment or fetching it by id", async () => {
+    const { owner, member, spaceId, remove } = await sharedSpace("files");
+    const { id: botId } = await rpc<Bot>(app, owner, "bots/create", botInput("Shared"), spaceId);
+    const text = `shared file ${randomUUID()}`;
+    const contentBase64 = Buffer.from(text).toString("base64");
+    const { id: artifactId } = await rpc<{ id: string }>(
+      app,
+      owner,
+      "artifacts/create",
+      { botId, name: "shared.txt", mimeType: "text/plain", contentBase64 },
+      spaceId,
+    );
+    const download = (cookie: string, etag?: string) =>
+      app.request(`/api/artifacts/${artifactId}?botId=${botId}`, {
+        headers: {
+          cookie,
+          "x-rakazo-space-id": spaceId,
+          ...(etag ? { "if-none-match": etag } : {}),
+        },
+      });
+    const byId = () => raw(app, member, "artifacts/getById", { artifactId }, spaceId);
+    const first = await download(member);
+    expect(first.status).toBe(200);
+    expect(await first.text()).toBe(text);
+    const etag = first.headers.get("etag");
+    expect(etag).toBeTruthy();
+    expect((await download(member, etag!)).status).toBe(304);
+    expect(await (await byId()).json()).toMatchObject({ json: { contentBase64 } });
+
+    await remove();
+    for (const denied of [await download(member), await download(member, etag!), await byId()]) {
+      expect(denied.status).toBe(401);
+      expect(denied.headers.has("etag")).toBe(false);
+      const body = await denied.text();
+      expect(body).not.toContain(text);
+      expect(body).not.toContain(contentBase64);
+    }
+    const retained = await download(owner);
+    expect(retained.status).toBe(200);
+    expect(await retained.text()).toBe(text);
   });
 
   it("lets only the owner rename or delete a shared space, removing its members", async () => {
@@ -3277,6 +3551,53 @@ describeWithDatabase("API authorization and resource isolation", () => {
     });
     expect(bearer.status).toBe(200);
     await bearer.text();
+  });
+
+  it("rechecks the mobile audit and integration queries after a role change and removal", async () => {
+    const owner = await signup(app, `org-view-${stamp}@rakazo.test`, "Owner");
+    const email = `reader-view-${stamp}@rakazo.test`;
+    const reader = await signup(app, email, "Reader");
+    const { userId } = await rpc<Actor>(app, reader, "me");
+    const { spaceId } = await rpc<Actor>(app, owner, "me");
+    const { organizationId } = await db.space.findUniqueOrThrow({ where: { id: spaceId } });
+    const { url } = await rpc<{ url: string }>(app, owner, "organizations/invitations/create", {
+      organizationId,
+      email,
+    });
+    const joined = await rpc<{ spaceId: string }>(app, reader, "organizations/invitations/accept", {
+      invitationId: new URL(url).pathname.split("/").at(-1),
+    });
+    const { connectionId } = await rpc<{ connectionId: string }>(
+      app,
+      owner,
+      "connections/begin",
+      connectionInput("Shared inventory"),
+    );
+    await rpc(app, owner, "connections/complete", { connectionId });
+    const created = await rpc<Space>(app, owner, "spaces/create", { name: "Admin view" });
+    const inventory = "organizations/integrations";
+    const audit = "audit/events";
+    const filter = { limit: 50, spaceId: created.id };
+    const events = (cookie: string, space: string) =>
+      rpc<{ events: Array<{ action: string }> }>(app, cookie, audit, filter, space);
+    const setRole = (role: string) =>
+      rpc(app, owner, "organizations/members/setRole", { organizationId, userId, role });
+    const apps = await rpc<unknown[]>(app, owner, inventory, {}, spaceId);
+    expect(apps).toContainEqual(expect.objectContaining({ kind: "app", connectedMembers: 1 }));
+    const visible = await events(owner, spaceId);
+    expect(visible.events.map((event) => event.action)).toContain("space.created");
+    await setRole("admin");
+    expect(await events(reader, joined.spaceId)).toEqual(visible);
+    expect(await rpc(app, reader, inventory, {}, joined.spaceId)).toEqual(apps);
+    await setRole("member");
+    expect((await events(reader, joined.spaceId)).events).toEqual([]);
+    expect((await raw(app, reader, inventory, {}, joined.spaceId)).status).toBe(403);
+    await rpc(app, owner, "organizations/members/remove", { organizationId, userId });
+    expect((await raw(app, reader, audit, filter, joined.spaceId)).status).toBe(401);
+    expect((await raw(app, reader, inventory, {}, joined.spaceId)).status).toBe(401);
+    expect(await events(owner, spaceId)).toEqual(visible);
+    expect(await rpc(app, owner, inventory, {}, spaceId)).toEqual(apps);
+    expect((await rpc<Actor>(app, reader, "me")).userId).toBe(userId);
   });
 
   it("shows an organization's whole audit log to its owners and admins, a member only their own, past deleted spaces", async () => {

@@ -1,0 +1,602 @@
+#!/usr/bin/env python3
+"""Drive a dedicated headless APKsim instance with private local QA fixtures."""
+import argparse
+import fcntl
+from hashlib import file_digest
+from urllib.parse import urlsplit
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+CLI = ["android", "apksim", "--"]
+ENV = dict(os.environ, ANDROID_CLI_APKSIM="1")
+
+
+class CheckFailed(Exception):
+    pass
+
+
+def sim(*args):
+    # Report the command, never its arguments (which can include a password).
+    operation = args[0] if args[0] != "ctl" else f"ctl {args[2]}"
+    try:
+        result = subprocess.run(
+            [*CLI, *args], env=ENV, capture_output=True, text=True, timeout=15
+        )
+    except subprocess.TimeoutExpired:
+        raise CheckFailed(f"apksim {operation} timed out") from None
+    if result.returncode:
+        raise CheckFailed(f"apksim {operation} failed (status {result.returncode})")
+    return result.stdout
+
+
+def control(*args):
+    return sim("ctl", INSTANCE, *args)
+
+
+def send_input(*args):
+    sim("input", INSTANCE, *args)
+
+
+def elements(value):
+    if isinstance(value, list):
+        for entry in value:
+            yield from elements(entry)
+    elif isinstance(value, dict):
+        if value.get("shown") is not False and not value.get("hidden") and not value.get("off-screen"):
+            yield value
+            for child in value.values():
+                yield from elements(child)
+
+
+def bounds(node):
+    if node.get("visible") is False or node.get("visibleToUser") is False:
+        return None
+    raw = node.get("boundsInScreen") or node.get("screenBounds") or node.get("bounds")
+    if isinstance(raw, str):
+        raw = [int(value) for value in re.findall(r"-?\d+", raw)]
+    if isinstance(raw, dict):
+        raw = [raw.get(key) for key in ("left", "top", "right", "bottom")]
+    if isinstance(raw, list) and len(raw) == 4 and all(isinstance(x, int) for x in raw):
+        if raw[2] > raw[0] and raw[3] > raw[1]:
+            return raw
+    return None
+
+
+def matches(node, labels, resource=None):
+    keys = ("text", "label", "hint", "hintText", "contentDescription", "contentDesc", "content-desc", "desc")
+    if any(node.get(key) in labels for key in keys):
+        return True
+    ids = ("resourceId", "resource-id", "testID", "tag")
+    return resource is not None and any(
+        isinstance(node.get(key), str) and node[key].rsplit("/", 1)[-1] == resource
+        for key in ids
+    )
+
+
+def read_tree():
+    try:
+        return visible_nodes(json.loads(control("dump-views")))
+    except (KeyError, TypeError, ValueError):
+        raise CheckFailed("invalid view tree from apksim ctl dump-views") from None
+
+
+def visible_nodes(tree):
+    # Scroll containers in APKsim can expose children entirely outside the display.
+    width, height = tree["display"]["width"], tree["display"]["height"]
+    visible = []
+    for node in elements(tree):
+        rect = bounds(node)
+        if not rect:
+            continue
+        left, top, right, bottom = rect
+        left, top = max(left, 0), max(top, 0)
+        right, bottom = min(right, width), min(bottom, height)
+        if right > left and bottom > top:
+            visible.append({**node, "boundsInScreen": [left, top, right, bottom]})
+    return visible
+
+
+def screenshot(name):
+    path = HERE / f"{name}.png"
+    sim("screenshot", INSTANCE, str(path))
+    with path.open("rb") as image:
+        if image.read(8) != b"\x89PNG\r\n\x1a\n":
+            raise CheckFailed("APKsim did not save a PNG")
+
+
+def find(tree, labels, resource=None):
+    return [
+        rect for node in tree
+        if matches(node, labels, resource) and (rect := bounds(node))
+    ]
+
+
+def wait_for(description, predicate, seconds=45):
+    deadline = time.monotonic() + seconds
+    while True:
+        result = predicate(read_tree())
+        if result:
+            return result
+        if time.monotonic() >= deadline:
+            raise CheckFailed(f"timed out waiting for {description}")
+        time.sleep(0.6)
+
+
+def tap(description, *labels, resource=None):
+    left, top, right, bottom = wait_for(
+        description, lambda nodes: find(nodes, labels, resource)
+    )[0]
+    send_input("tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def enter(value):
+    send_input("text", value)
+
+
+def local_server_visible(tree):
+    return find(tree, SERVERS) or (
+        find(tree, ("Custom server", "自定义服务器"))
+        and find(tree, (urlsplit(URL).netloc,))
+    )
+
+
+def configure():
+    tree = read_tree()
+    if local_server_visible(tree):
+        return
+    if not find(tree, ("Save", "保存")):
+        existing = tuple(
+            node["text"] for node in tree
+            if isinstance(node.get("text"), str)
+            and node["text"].startswith(("Custom server ", "自定义服务器 "))
+        )
+        tap("custom server", "Use a custom server", "使用自定义服务器", *existing)
+    tap("server address", "Server", "服务器", resource="server-address")
+    send_input("key", "CTRL+A", "DEL")
+    enter(URL)
+    wait_for("typed loopback URL", lambda tree: find(tree, (URL,)))
+    tap("save server address", "Save", "保存")
+    def saved_or_unreachable(nodes):
+        if find(nodes, ("Could not reach that server",)):
+            raise CheckFailed(f"server form reached with {URL}; app reports Could not reach that server")
+        return local_server_visible(nodes)
+
+    wait_for("saved loopback server", saved_or_unreachable, 15)
+
+
+def dismiss_optional_prompt(screen):
+    dismiss = ("Not now", "暂不")
+    if find(screen, dismiss):
+        tap("dismiss optional prompt", *dismiss)
+        wait_for("dismissed optional prompt", lambda nodes: not find(nodes, dismiss))
+
+
+def open_chat(bot):
+    composer = (f"Message {bot}", f"给 {bot} 发消息")
+    screen = wait_for(
+        "personal chat or bot entry",
+        lambda tree: tree if find(tree, (*composer, bot)) else None,
+        60,
+    )
+    if not find(screen, composer):
+        dismiss_optional_prompt(screen)
+        tap("personal bot", bot)
+    wait_for("chat composer", lambda tree: find(tree, composer))
+    return composer
+
+
+def prepare_login():
+    configure()
+    tree = read_tree()
+    if find(tree, ("Continue with email", "通过邮箱继续")):
+        tap("email sign-in entry", "Continue with email", "通过邮箱继续")
+    signup = ("Sign up for Rakazo", "注册 Rakazo", "Create your account", "创建你的账户")
+    signin = ("Sign in to Rakazo", "登录 Rakazo", "Welcome back", "欢迎回来")
+    screen = wait_for("email form", lambda nodes: nodes if find(nodes, (*signup, *signin)) else None)
+    if find(screen, signup):
+        tap("switch from sign-up to sign-in", "Sign in", "登录")
+    wait_for("sign-in form on verified loopback server",
+             lambda nodes: find(nodes, signin) and local_server_visible(nodes))
+
+
+def tap_rect(rect):
+    left, top, right, bottom = rect
+    send_input("tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def login(account):
+    prepare_login()
+    screenshot("server-before-login")
+    for index, key in enumerate(("email", "password")):
+        fields = sorted(
+            (node for node in read_tree()
+             if "selection" in node and node.get("focusable") and bounds(node)),
+            key=lambda node: bounds(node)[1],
+        )
+        if len(fields) != 2:
+            raise CheckFailed("expected two editable sign-in fields")
+        field = fields[index]
+        tap_rect(bounds(field))
+        wait_for("focused sign-in field", lambda nodes: any(
+            node.get("resourceId") == field.get("resourceId")
+            and "selection" in node and node.get("focused") is True for node in nodes
+        ))
+        send_input("key", "CTRL+A", "DEL")
+        enter(account[key])
+        if key == "email":
+            wait_for("exact email input", lambda nodes: find(nodes, (account["email"],)))
+    candidates = find(read_tree(), ("Sign in", "登录"))
+    if not candidates:
+        raise CheckFailed("sign-in button is missing")
+    tap_rect(max(candidates, key=lambda rect: rect[1]))
+
+
+def goal_trial():
+    tap("activity", "Activity")
+    wait_for("trial available", lambda nodes: find(nodes, ("New goal",)))
+    screenshot("01-goal-entry")
+    tap("create goal", "New goal")
+    choose = ("Choose a private chat", "CHOOSE A PRIVATE CHAT")
+    wait_for("private chat picker", lambda nodes: find(nodes, choose))
+    tap("private chat", "Chief")
+    denied = ("No authorized sources available in this chat.",)
+    wait_for("no source permission", lambda nodes: find(nodes, denied)
+             and find(nodes, ("Try again",)) and find(nodes, ("Cancel",)))
+    screenshot("02-no-sources")
+    tap("close error", "Cancel")
+    wait_for("returned to picker", lambda nodes: not find(nodes, denied) and find(nodes, choose))
+    tap("close picker", "Cancel")
+    wait_for("returned to activity", lambda nodes: not find(nodes, choose) and find(nodes, ("New goal",)))
+
+
+def smoke(message):
+    screenshot("01-signed-in")
+    tap("create menu", "Create")
+    tap("new bot", "New bot")
+    tap("bot name", "Name your Bot")
+    enter("Smoke")
+    wait_for("entered bot name", lambda nodes: find(nodes, ("Smoke",)))
+    send_input("key", "ENTER")
+    editor = ("Message Smoke",)
+    tap("Smoke composer", *editor)
+    enter(message)
+    wait_for("exact message in composer", lambda nodes: any(
+        "selection" in node and node.get("focused") and node.get("text") == message for node in nodes
+    ))
+    with (HERE / "send-attempt").open("x"):
+        pass
+    tap("send", "Send")
+    wait_for("one sent message above empty composer", lambda nodes: (
+        len(exact_visible_text(nodes, message)) == 1 and not find(nodes, ("Send",))
+        and precedes(exact_visible_text(nodes, message), find(nodes, editor))
+    ))
+    screenshot("02-sent")
+    tap("chat actions", "Chat actions")
+    tap("profile", "View profile")
+    tap("computer settings", "Computer")
+    tap("take control", "Take control")
+    release = ("Hand back control",)
+    wait_for("holding control", lambda nodes: find(nodes, release)
+             and find(nodes, ("Close computer",)), 90)
+    screenshot("03-holding")
+    tap("close computer", "Close computer")
+    tap("hand back control", *release)
+    wait_for("released control", lambda nodes: find(nodes, ("Take control",))
+             and not find(nodes, release))
+    screenshot("04-released")
+
+
+def run_native(apk, run, flow):
+    trial = flow == "goal-trial"
+    prefix = "goals-ui" if trial else "mobile-smoke-android"
+    email = r"pilot[a-f0-9]{12}" if trial else r"rakazo-smoke-[a-f0-9]{10}"
+    if not re.fullmatch(prefix + r"\.[A-Za-z0-9]+", run.name) or URL != "http://127.0.0.1:3110":
+        raise CheckFailed("use the isolated native QA server")
+    account = json.load(sys.stdin)
+    if not re.fullmatch(email + r"@example\.test", account["email"]):
+        raise CheckFailed("expected a synthetic native QA account")
+    if not trial and not re.fullmatch(r"Mobile[a-f0-9]{8}", account["message"]):
+        raise CheckFailed("expected a synthetic mobile smoke message")
+    HERE.mkdir()
+    try:
+        control("ping")
+    except CheckFailed:
+        pass
+    else:
+        raise CheckFailed("use a new, dedicated native QA instance")
+    launch(apk)
+    signed_in = False
+    try:
+        login(account)
+        wait_for("signed-in inbox", lambda nodes: find(nodes, ("Chief",)) and find(nodes, ("Activity",)))
+        signed_in = True
+        dismiss_optional_prompt(read_tree())
+        if trial:
+            goal_trial()
+        else:
+            smoke(account["message"])
+    except CheckFailed:
+        if signed_in:
+            try:
+                screenshot("failure")
+                (HERE / "failure.json").write_text(json.dumps(read_tree(), ensure_ascii=False))
+            except CheckFailed as error:
+                print(f"Could not capture failure evidence: {error}", file=sys.stderr)
+        raise
+    finally:
+        failure = sys.exception()
+        try:
+            control("quit")
+        except CheckFailed as error:
+            if not failure:
+                raise
+            print(f"Could not quit APKsim: {error}", file=sys.stderr)
+
+
+def precedes(first, second):
+    return any(a[3] <= b[1] for a in first for b in second)
+
+
+def exact_visible_text(tree, value):
+    # APKsim includes a virtual accessibility mirror for each rendered React Native text view.
+    return [rect for node in tree if not node.get("virtual")
+            and node.get("text") == value and (rect := bounds(node))]
+
+
+def check_reply(composer, phone, expected):
+    def matches_order(tree):
+        outgoing = exact_visible_text(tree, phone)
+        reply = exact_visible_text(tree, expected)
+        return (len(outgoing) == len(reply) == 1
+                and precedes(outgoing, reply)
+                and precedes(reply, find(tree, composer)))
+
+    wait_for("exact new reply below outgoing message", matches_order, 180)
+
+
+def send(composer, previous, phone, expected):
+    def previous_reply(tree):
+        history = exact_visible_text(tree, previous)
+        return len(history) == 1 and precedes(history, find(tree, composer))
+
+    wait_for("exact previous-client reply above composer", previous_reply)
+    tree = read_tree()
+    if find(tree, (expected, phone)):
+        raise CheckFailed("test message or expected new reply is already visible")
+    editors = [node for node in tree if "selection" in node and matches(node, composer) and bounds(node)]
+    if len(editors) != 1 or editors[0].get("text"):
+        raise CheckFailed("expected one empty chat composer")
+    screenshot("previous-client")
+    editor = editors[0]
+    tap_rect(bounds(editor))
+
+    def focused_composer(nodes):
+        return next((node for node in nodes
+                     if node.get("resourceId") == editor.get("resourceId")
+                     and "selection" in node and node.get("focused") is True
+                     and bounds(node)), None)
+
+    wait_for("focused chat composer", focused_composer)
+    enter(phone)
+    wait_for("exact focused composer input", lambda nodes: (
+        (field := focused_composer(nodes)) and field.get("text") == phone
+    ))
+    # Seal the attempt before tapping. A timeout cannot authorize a retry.
+    with (HERE / "send-attempt").open("x"):
+        pass
+    tap("send", "Send", "发送")
+    check_reply(composer, phone, expected)
+    screenshot("live")
+
+
+def restart(apk):
+    control("quit")
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            control("ping")
+        except CheckFailed:
+            break
+        time.sleep(0.2)
+    else:
+        raise CheckFailed("instance did not quit")
+
+    launch(apk)
+
+
+def library_path():
+    # This macOS pack ships the Android system libraries under their host names.
+    packs = Path.home() / ".android/cli/packs"
+    libraries = list(packs.glob("*/apksim/lib/apksim/host/lib64"))
+    selected = os.environ.get("APKSIM_HOST_LIB64")
+    if selected:
+        libraries = [Path(selected).resolve(strict=True)]
+    if len(libraries) != 1:
+        raise CheckFailed("set APKSIM_HOST_LIB64 to this APKsim pack's host/lib64 directory")
+    base = libraries[0]
+    aliases = HERE / "bionic-aliases"
+    aliases.mkdir(exist_ok=True)
+    if aliases.is_symlink():
+        raise CheckFailed("library aliases must stay in this run")
+    for source in [*(base / "droidsim/bionic").glob("*.dylib"), base / "liblog.dylib"]:
+        link = aliases / source.with_suffix(".so").name
+        if not link.is_symlink():
+            link.symlink_to(source.resolve(strict=True))
+        if not link.samefile(source):
+            raise CheckFailed("APKsim pack changed during this run")
+    return str(aliases)
+
+
+def launch(apk):
+    if not apk.is_file():
+        raise CheckFailed("QA APK is missing")
+    try:
+        control("ping")
+    except CheckFailed:
+        pass
+    else:
+        return
+    os.umask(0o077)
+    launch_env = dict(ENV)
+    if sys.platform == "darwin":
+        launch_env["LD_LIBRARY_PATH"] = library_path()
+    with (HERE / f"launch-{time.time_ns()}.log").open("xb") as log:
+        process = subprocess.Popen(
+            [*CLI, str(apk), "--instance", INSTANCE, "--headless"],
+            env=launch_env, stdin=subprocess.DEVNULL, stdout=log,
+            stderr=subprocess.STDOUT, start_new_session=True,
+        )
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise CheckFailed(f"relaunch exited ({process.returncode})")
+        try:
+            control("ping")
+            return
+        except CheckFailed:
+            time.sleep(0.5)
+    raise CheckFailed("relaunch control socket did not become available")
+
+
+def main():
+    global HERE, INSTANCE, URL, SERVERS
+    start = time.monotonic()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("launch", "login", "confirm-login", "inspect", "send", "restart", "verify", "goal-trial", "smoke"))
+    parser.add_argument("--run", required=True, type=Path, help="local real-agent, goals-ui or mobile-smoke QA directory")
+    parser.add_argument("--instance", required=True, help="dedicated rakazo-qa-* instance")
+    parser.add_argument("--url", required=True, help="explicit HTTP IPv4 loopback origin and port")
+    parser.add_argument("--apk", required=True, type=Path)
+    args = parser.parse_args()
+    INSTANCE, URL = args.instance, args.url
+    if not re.fullmatch(r"rakazo-qa-[a-z0-9-]+", INSTANCE):
+        parser.error("a dedicated rakazo-qa-* instance is required")
+    origin = urlsplit(URL)
+    if origin.scheme != "http" or not origin.port or URL != f"http://127.0.0.1:{origin.port}":
+        parser.error("supply an explicit HTTP 127.0.0.1 origin")
+    SERVERS = (f"Custom server {origin.netloc}", f"自定义服务器 {origin.netloc}")
+    run = args.run.resolve(strict=True)
+    if run.parent != Path(".tmp").resolve():
+        raise CheckFailed("run must be a local QA directory")
+    apk = args.apk.resolve(strict=True)
+    os.umask(0o077)
+    HERE = run / "android"
+    if args.action in ("goal-trial", "smoke"):
+        return run_native(apk, run, args.action)
+    if not re.fullmatch(r"real-agent\.[A-Za-z0-9]+", run.name):
+        raise CheckFailed("run must be a local real-agent QA directory")
+    account = json.loads((run / "private/account.json").read_text())
+    if account["bot"] != "Chief" or not re.fullmatch(r"qa[a-f0-9]+@example\.test", account["email"]):
+        raise CheckFailed("expected the synthetic account from the test server")
+    rounds = {row["client"]: row for row in json.loads((run / "rounds.json").read_text())}
+    previous = rounds["ios"]["expectedReply"]
+    prompt, expected = (rounds["android"][key] for key in ("prompt", "expectedReply"))
+    if (not re.fullmatch(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*", prompt)
+            or any(not re.fullmatch(r"[A-Za-z0-9]+", value) for value in (previous, expected))
+            or previous == expected or expected in prompt or previous in prompt):
+        raise CheckFailed("invalid synthetic Android or iOS fixture")
+
+    HERE.mkdir(exist_ok=True)
+    if HERE.is_symlink():
+        raise CheckFailed("Android evidence directory must be inside the QA run")
+    with apk.open("rb") as artifact:
+        binding = {"instance": INSTANCE, "server": URL, "apkSha256": file_digest(artifact, "sha256").hexdigest()}
+    with (HERE / "driver.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        record = HERE / "instance.json"
+        if not record.exists():
+            if args.action != "launch":
+                raise CheckFailed("launch the dedicated instance first")
+            try:
+                control("ping")
+            except CheckFailed:
+                pass
+            else:
+                raise CheckFailed("the instance is already running outside this QA run")
+            with record.open("x") as handle:
+                json.dump(binding, handle)
+        if json.loads(record.read_text()) != binding:
+            raise CheckFailed("QA instance, server or APK differs from the launch binding")
+
+        bot = account["bot"]
+        if args.action == "launch":
+            launch(apk)
+        elif args.action in ("login", "confirm-login"):
+            recovering = args.action == "confirm-login"
+            if recovering:
+                # A process may exit after authentication, before the inbox is drawn.
+                # Require evidence from both sides of that interruption without re-submitting.
+                if (HERE / "login.json").exists() or (HERE / "send-attempt").exists():
+                    raise CheckFailed("login or send already recorded")
+                with (HERE / "server-before-login.png").open("rb") as before:
+                    if before.read(8) != b"\x89PNG\r\n\x1a\n":
+                        raise CheckFailed("missing pre-login server evidence")
+                if len(json.loads((run / "sends.json").read_text())) not in (2, 3):
+                    raise CheckFailed("expected a prior desktop turn and no Android send")
+            else:
+                login(account)
+            open_chat(bot)
+            if recovering:
+                visible = read_tree()
+                if not any(len(exact_visible_text(visible, rounds[client]["expectedReply"])) == 1
+                           for client in ("desktop", "ios")):
+                    raise CheckFailed("missing this run's previous-client reply")
+                screenshot("recovered-login")
+            (HERE / "login.json").write_text(json.dumps({
+                **binding, "customServerVerifiedBeforeCredentials": True,
+                "personalChatComposerVisible": True, "recoveredAfterLogin": recovering,
+            }, indent=2) + "\n")
+        elif args.action == "restart":
+            restart(apk)
+            open_chat(bot)
+        else:
+            composer = (f"Message {bot}", f"给 {bot} 发消息")
+            if not (HERE / "login.json").is_file():
+                raise CheckFailed("verified local login receipt is missing")
+            wait_for("personal chat composer", lambda nodes: find(nodes, composer))
+            if args.action == "inspect":
+                tree = read_tree()
+                if not find(tree, (bot,)) or not find(tree, composer):
+                    raise CheckFailed("chat title or composer is missing")
+                report = {
+                    "chatTitleVisible": True,
+                    "composerVisible": True,
+                    "composerEmpty": any("selection" in node and not node.get("text")
+                                         and matches(node, composer) and bounds(node) for node in tree),
+                    "previousReplyVisibleCount": len(exact_visible_text(tree, previous)),
+                    "androidPromptVisibleCount": len(exact_visible_text(tree, prompt)),
+                    "androidReplyVisibleCount": len(exact_visible_text(tree, expected)),
+                }
+                (HERE / "inspect.json").write_text(json.dumps(report, indent=2) + "\n")
+            elif args.action == "send":
+                accepted = json.loads((run / "sends.json").read_text())
+                if len(accepted) != 3 or len(set(accepted)) != 3:
+                    raise CheckFailed("Android requires three distinct prior sends")
+                if (HERE / "send-attempt").exists():
+                    raise CheckFailed("send already attempted for this run")
+                send(composer, previous, prompt, expected)
+            elif args.action == "verify":
+                check_reply(composer, prompt, expected)
+                screenshot(f"verified-{time.time_ns()}")
+        with (HERE / "actions.jsonl").open("a") as log:
+            log.write(json.dumps({
+                "action": args.action,
+                "endedAtMs": time.time_ns() // 1_000_000,
+                "elapsedMs": round((time.monotonic() - start) * 1000),
+                **binding,
+            }) + "\n")
+    print(f"{args.action} passed")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except CheckFailed as error:
+        raise SystemExit(str(error)) from None
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+        raise SystemExit("could not read the QA fixture, lock the run, or communicate with APKsim") from None

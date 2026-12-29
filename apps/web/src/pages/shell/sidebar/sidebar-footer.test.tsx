@@ -11,6 +11,7 @@ import { SidebarFooter, sidebarMarkCount } from "./sidebar-footer";
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -249,9 +250,17 @@ it("falls back when app artwork fails and accepts replacement artwork", async ()
   ]);
   expect(pill.querySelector("img")?.src).toBe("https://example.test/new-slack.svg");
 });
+// Sonner schedules dismissal on a frame and removes the toast on a subsequent timer.
+async function checkToast(check: () => void) {
+  await act(async () => vi.runAllTimersAsync());
+  if (vi.getTimerCount()) await act(async () => vi.runOnlyPendingTimersAsync());
+  check();
+}
+
 it.each(["throw", "state"] as const)(
   "reveals a %s install failure after Later",
   async (failure) => {
+    vi.useFakeTimers();
     const install = bridge("ready");
     if (failure === "throw") install.mockRejectedValueOnce(new Error("offline"));
     else
@@ -265,13 +274,13 @@ it.each(["throw", "state"] as const)(
     const notice = () => document.querySelector('[aria-label="Desktop update"]');
     const later = () =>
       [...notice()!.querySelectorAll("button")].find((button) => button.textContent === "Later")!;
-    await vi.waitFor(() => expect(notice()).not.toBeNull());
+    await checkToast(() => expect(notice()).not.toBeNull());
     await act(async () => later().click());
-    await vi.waitFor(() => expect(notice()).toBeNull());
+    await checkToast(() => expect(notice()).toBeNull());
     await act(async () =>
       document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!.click(),
     );
-    await vi.waitFor(() =>
+    await checkToast(() =>
       expect(notice()?.querySelector('[role="status"]')?.textContent).toBe(
         failure === "throw"
           ? "Could not complete the update. Try again."
@@ -279,10 +288,11 @@ it.each(["throw", "state"] as const)(
       ),
     );
     await act(async () => later().click());
-    await vi.waitFor(() => expect(notice()).toBeNull());
+    await checkToast(() => expect(notice()).toBeNull());
   },
 );
 it("reopens the toast when a repeated install retry fails with the same message", async () => {
+  vi.useFakeTimers();
   const install = bridge("ready");
   const failed = {
     ...(await window.rakazoDesktop!.update.state()),
@@ -294,23 +304,23 @@ it("reopens the toast when a repeated install retry fails with the same message"
   const notice = () => document.querySelector('[aria-label="Desktop update"]');
   const later = () =>
     [...notice()!.querySelectorAll("button")].find((button) => button.textContent === "Later")!;
-  await vi.waitFor(() => expect(notice()).not.toBeNull());
+  await checkToast(() => expect(notice()).not.toBeNull());
   await act(async () => later().click());
-  await vi.waitFor(() => expect(notice()).toBeNull());
+  await checkToast(() => expect(notice()).toBeNull());
   await act(async () =>
     document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!.click(),
   );
-  await vi.waitFor(() =>
+  await checkToast(() =>
     expect(notice()?.querySelector('[role="status"]')?.textContent).toBe(
       "Update could not be installed",
     ),
   );
   await act(async () => later().click());
-  await vi.waitFor(() => expect(notice()).toBeNull());
+  await checkToast(() => expect(notice()).toBeNull());
   await act(async () =>
     document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!.click(),
   );
-  await vi.waitFor(() =>
+  await checkToast(() =>
     expect(notice()?.querySelector('[role="status"]')?.textContent).toBe(
       "Update could not be installed",
     ),
