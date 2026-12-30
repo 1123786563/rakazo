@@ -323,9 +323,9 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
         }
       : undefined;
   const speakerLabel =
-    showSpeaker && speaker ? (
-      <SpeakerLabel name={speaker} author={authorName ? message.author : undefined} bot={botMeta} />
-    ) : null;
+    showSpeaker && speaker
+      ? { name: speaker, author: authorName ? message.author : undefined, bot: botMeta }
+      : undefined;
   const artifactTarget: MobileArtifactTarget = groupId ? { groupId } : { botId };
   const cardBotId = message.botId ?? botId;
   const computerBotId = message.botId ?? (groupId ? undefined : botId);
@@ -692,7 +692,7 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
       >
         {speakerLabel || caption || quoteLines ? (
           <View style={hasInlineImages ? bubbleStyle : undefined}>
-            {speakerLabel}
+            {speakerLabel ? <SpeakerLabel {...speakerLabel} /> : null}
             {quoteLines}
             {caption ? (
               <MessageCaption

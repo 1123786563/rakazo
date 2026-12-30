@@ -12,7 +12,10 @@ import {
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { runAsSystem } from "../database/row-security.js";
-import { withTransactionRetry } from "../database/transaction-retry.js";
+import {
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  withTransactionRetry,
+} from "../database/transaction-retry.js";
 import { cancelRunsInTransaction } from "../runs/cancel-runs.js";
 import { appendEventInTransaction } from "../threads/events.js";
 import { activeRunStatuses } from "../threads/thread-listing.js";
@@ -501,6 +504,17 @@ async function departSpace(
       prisma.$transaction(
         async (tx) => {
           await lockSpaceDeletion(tx, spaceId);
+          // Lock active group runs with their parents before a concurrent claim can
+          // invalidate the cancellation snapshot. Goal runs take their batch lock first.
+          await tx.$queryRaw`
+            SELECT r.id FROM chat_groups g
+            JOIN threads t ON t."groupId" = g.id
+            JOIN runs r ON r."threadId" = t.id
+            WHERE g."spaceId" = ${spaceId} AND r."spaceId" = ${spaceId}
+              AND r."userId" = ${userId} AND r.status = ANY(${activeRunStatuses}::text[])
+              AND r.trigger <> 'goal'
+            ORDER BY g.id, t.id, r.id
+            FOR NO KEY UPDATE OF g, t, r`;
           if (deactivated) {
             // Held until commit, so a reactivation lands either before this (and it stays) or
             // after it (and the departure stands).
@@ -735,7 +749,10 @@ async function departSpace(
             memberComputers,
           };
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        {
+          ...THREAD_LOCK_TRANSACTION_OPTIONS,
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        },
       ),
     ),
   );

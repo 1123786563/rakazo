@@ -11,6 +11,7 @@ import { bootstrapI18n, i18n } from "../../src/lib/locale/i18n";
 import type { ResolvedAppearance } from "../../src/lib/preferences/ui-appearance";
 import { applyResolvedAppearance } from "../../src/lib/preferences/ui-appearance";
 import { queryClient } from "../../src/lib/query/query";
+import { PhonePreview } from "./phone-preview";
 import { toolApproval } from "./tool-approval";
 import "../../src/styles.css";
 import { emailDraftAsk, postDraftAsk } from "./draft-fixtures";
@@ -886,7 +887,6 @@ type Width = "desktop" | "phone";
 type View = { scenario: string; theme: ResolvedAppearance; width: Width; tools: boolean };
 
 const params = new URLSearchParams(location.search);
-/** The phone preview loads the page again in a 390px iframe, so breakpoints match a real phone. */
 const embedded = params.has("embed");
 
 function readView(): View {
@@ -974,12 +974,9 @@ function Gallery() {
       </nav>
       <div data-testid="gallery-frame" className="flex min-w-0 flex-1 justify-center">
         {view.width === "phone" ? (
-          <iframe
-            key={viewQuery(view)}
-            title="Phone preview"
-            src={`?${viewQuery(view)}&embed`}
-            className="box-content h-full w-[390px] border-x border-border"
-          />
+          <PhonePreview key={viewQuery(view)} theme={view.theme}>
+            <ScenarioTranscript view={view} />
+          </PhonePreview>
         ) : (
           <div className="min-w-0 flex-1">
             <ScenarioTranscript view={view} />

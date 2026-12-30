@@ -19,7 +19,7 @@ import {
   beginHomeBotsRead,
   invalidateHomeBotsForSpace,
   publishHomeBots,
-  selectWidgetSpace,
+  selectLinkedSpace,
 } from "./publish-home-bots";
 
 const setHomeBots = vi.hoisted(() => vi.fn());
@@ -93,7 +93,7 @@ describe("widget destinations", () => {
         ? jsonResponse({ json: { organizations: [] } })
         : jsonResponse({ json: { current: empty, spaces: [empty] } }),
     );
-    expect(await selectWidgetSpace("team", null, new AbortController().signal)).toBe(true);
+    expect(await selectLinkedSpace("team", null, new AbortController().signal)).toBe(true);
     expect(store.get("rakazo.space_id")).toBe("team");
   });
 
@@ -118,7 +118,7 @@ describe("widget destinations", () => {
       publishHomeBots(null);
       return jsonResponse({ json: { current: team, spaces: [team] } });
     });
-    expect(await selectWidgetSpace("team", "planner", new AbortController().signal)).toBe(true);
+    expect(await selectLinkedSpace("team", "planner", new AbortController().signal)).toBe(true);
     expect(store.get("rakazo.space_id")).toBe("team");
     expect(await loadOrganizationSpaces()).toMatchObject({ old: "work" });
     expect(organizationSwitchEpoch()).toBe(epoch + 1);
@@ -135,7 +135,7 @@ describe("widget destinations", () => {
     );
     try {
       setHomeBots.mockClear();
-      expect(await selectWidgetSpace("team", "planner", controller.signal)).toBe(false);
+      expect(await selectLinkedSpace("team", "planner", controller.signal)).toBe(false);
       expect(selectedSpaceId()).toBe("team");
       expect(setHomeBots).toHaveBeenLastCalledWith(expect.stringContaining("Planner"));
     } finally {
@@ -160,7 +160,7 @@ describe("widget destinations", () => {
       const rejected = vi.fn();
       const unsubscribe = subscribeSessionRejected(rejected);
       try {
-        const result = selectWidgetSpace("team", "planner", new AbortController().signal);
+        const result = selectLinkedSpace("team", "planner", new AbortController().signal);
         await expect(result).resolves.toBe(false);
         expect(spaces).toEqual(expired ? ["team", null] : ["team", null, "work"]);
         if (!expired) expect(setHomeBots).toHaveBeenLastCalledWith("[]");
@@ -176,7 +176,7 @@ describe("widget destinations", () => {
     await start("team");
     const { fetchMock, fetchStarted, resolveFetch } = deferredFetch();
     vi.stubGlobal("fetch", fetchMock);
-    const pending = selectWidgetSpace("team", "planner", new AbortController().signal);
+    const pending = selectLinkedSpace("team", "planner", new AbortController().signal);
     await fetchStarted;
     const current = {
       id: "team",
@@ -200,7 +200,7 @@ describe("widget destinations", () => {
         ? jsonResponse({ user: { id: "owner" } })
         : rpcErrorResponse(401, "UNAUTHORIZED", "Unauthorized"),
     );
-    expect(await selectWidgetSpace("team", "planner", new AbortController().signal)).toBe(false);
+    expect(await selectLinkedSpace("team", "planner", new AbortController().signal)).toBe(false);
     const current = {
       ...team,
       name: "Team",
@@ -220,18 +220,18 @@ describe("widget destinations", () => {
     vi.stubGlobal("fetch", async () =>
       jsonResponse({ json: { current: team, spaces: [{ ...team, paused: true }] } }),
     );
-    expect(await selectWidgetSpace("team", "planner", signal)).toBe(false);
+    expect(await selectLinkedSpace("team", "planner", signal)).toBe(false);
     expect(selectedSpaceId()).toBe("work");
     const current = { id: "work", bots: [] };
     vi.stubGlobal("fetch", async () => jsonResponse({ json: { current, spaces: [current] } }));
-    expect(await selectWidgetSpace("work", "planner", signal)).toBe(false);
+    expect(await selectLinkedSpace("work", "planner", signal)).toBe(false);
     vi.stubGlobal("fetch", async () => {
       throw new TypeError("Network request failed");
     });
-    await expect(selectWidgetSpace("work", "planner", signal)).rejects.toSatisfy(
+    await expect(selectLinkedSpace("work", "planner", signal)).rejects.toSatisfy(
       isServerUnreachable,
     );
-    await expect(selectWidgetSpace("team", "planner", signal)).rejects.toSatisfy(
+    await expect(selectLinkedSpace("team", "planner", signal)).rejects.toSatisfy(
       isServerUnreachable,
     );
   });

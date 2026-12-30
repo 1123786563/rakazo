@@ -52,8 +52,8 @@ export function invalidateHomeBotsForSpace(spaceId: string | null) {
   widgets?.setHomeBots?.(null);
 }
 
-/** A cold widget tap can arrive before the inbox has loaded or after access was revoked. */
-export async function selectWidgetSpace(
+/** A link can arrive before the inbox has loaded or after membership was revoked. */
+export async function selectLinkedSpace(
   spaceId: string,
   botId: string | null,
   signal: AbortSignal,
@@ -88,7 +88,7 @@ export async function selectWidgetSpace(
     throw error;
   }
   if (!canCommit() || navigation.current.id !== spaceId) return false;
-  // Page widgets have no bot pick. pages/get checks ownership after the switch.
+  // Only bot widgets require a current home bot. Other links check the resource when it opens.
   const available =
     botId === null ||
     homeBots(navigation).some((bot) => bot.spaceId === spaceId && bot.id === botId);

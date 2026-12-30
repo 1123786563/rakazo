@@ -1,0 +1,35 @@
+appId: ${APP_ID}
+name: Read the previous client's model reply and persist the phone's model reply
+---
+- assertTrue: "${/^[A-Za-z0-9]+$/.test(PREVIOUS_REPLY) && /^[A-Za-z0-9]+$/.test(EXPECTED_REPLY) && PREVIOUS_REPLY !== EXPECTED_REPLY}"
+- assertTrue: "${/^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(PHONE_MESSAGE) && PHONE_MESSAGE.indexOf(EXPECTED_REPLY) === -1 && PHONE_MESSAGE.indexOf(PREVIOUS_REPLY) === -1}"
+- runFlow: sign-in.yaml
+- runFlow: open-personal-chat.yaml
+- extendedWaitUntil:
+    visible: "^${PREVIOUS_REPLY}$"
+    timeout: 45000
+# The driver checks the successful send count before starting this turn. A failed
+# attempt can leave this exact unsent draft on disk, even across a fresh sign-in.
+- runFlow:
+    when:
+      visible:
+        id: chat-composer
+        text: "^${PHONE_MESSAGE}$"
+    commands:
+      - tapOn:
+          id: chat-composer
+          # Put the caret after the last line before deleting the known draft.
+          point: "97%,90%"
+      - eraseText: 160
+      - assertNotVisible: "^(Send|发送)$"
+- assertNotVisible: "^${PHONE_MESSAGE}$"
+- assertNotVisible: "^${EXPECTED_REPLY}$"
+- takeScreenshot: real-model-previous-client
+- runFlow: send-message.yaml
+- runFlow: assert-model-reply.yaml
+- takeScreenshot: real-model-live
+- stopApp
+- launchApp
+- runFlow: open-personal-chat.yaml
+- runFlow: assert-model-reply.yaml
+- takeScreenshot: real-model-restarted

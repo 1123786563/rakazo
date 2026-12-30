@@ -1,0 +1,16 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "^(Message ${BOT}|给 ${BOT} 发消息|Create|创建)$"
+    timeout: 60000
+- runFlow:
+    when:
+      notVisible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+    commands:
+      - extendedWaitUntil:
+          visible: ".*${BOT}.*"
+          timeout: 45000
+      - tapOn: ".*${BOT}.*"
+- extendedWaitUntil:
+    visible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+    timeout: 30000

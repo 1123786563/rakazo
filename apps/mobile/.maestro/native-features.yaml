@@ -6,14 +6,24 @@ tags:
 # Exercises native modules and system UI in a release build: device speech, sharing in,
 # the photo and document pickers, camera permission, the PDF viewer, incoming calls in
 # the app and as a notification, and a voice call with its microphone service.
+- runFlow: helpers/reset-test-app.yaml
 - launchApp:
-    clearState: true
+    stopApp: false
     permissions:
       notifications: allow
       microphone: allow
 - runFlow: helpers/sign-in.yaml
 
-# Device speech (expo-speech): no voice provider is connected yet.
+# A new profile uses the account provider. Explicitly select offline device speech.
+- openLink: "rakazo:///voice"
+- extendedWaitUntil:
+    visible: "Provider"
+    timeout: 15000
+- tapOn: "Provider"
+- tapOn: "This device"
+- extendedWaitUntil:
+    visible: "System voice quality varies by device.*"
+    timeout: 15000
 - openLink: "rakazo:///thread?botId=${RAKAZO_SCREENSHOT_BOT_ID}&name=Researcher"
 - extendedWaitUntil:
     visible: "The fixture workspace is ready."
@@ -72,6 +82,13 @@ tags:
     timeout: 15000
 - takeScreenshot: "43-document-picker"
 - tapOn: "rakazo-fixture.pdf"
+- runFlow:
+    when:
+      visible:
+        id: ".*:id/action_menu_select"
+    commands:
+      - tapOn:
+          id: ".*:id/action_menu_select"
 - extendedWaitUntil:
     visible: "Remove rakazo-fixture.pdf"
     timeout: 15000
@@ -81,9 +98,11 @@ tags:
 - tapOn: "Camera"
 - runFlow:
     when:
-      visible: "Don.t allow"
+      visible:
+        id: ".*:id/permission_deny_button"
     commands:
-      - tapOn: "Don.t allow"
+      - tapOn:
+          id: ".*:id/permission_deny_button"
 - extendedWaitUntil:
     visible: "Skipped Camera.*"
     timeout: 10000
@@ -98,14 +117,25 @@ tags:
     timeout: 15000
 - takeScreenshot: "45-sent-attachments"
 
-# Native PDF viewer (rakazo-pdf-view): Share appears only after the file loaded.
+# The viewer enables its actions when the attachment is loaded. Sharing lives under More.
 - tapOn: ".*rakazo-fixture.pdf"
 - extendedWaitUntil:
-    visible: "Share"
+    visible:
+      text: "More"
+      enabled: true
     timeout: 20000
+- assertVisible: "rakazo-fixture[.]pdf"
 - assertNotVisible: "Could not open this PDF."
 - assertNotVisible: "Could not load this artifact."
 - takeScreenshot: "46-pdf-viewer"
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Share"
+    timeout: 10000
+- takeScreenshot: "46a-pdf-actions"
+- back
+- assertVisible: "More"
+- assertNotVisible: "Share"
 - back
 - extendedWaitUntil:
     visible: "Message Researcher|Shared from another app"
@@ -187,9 +217,13 @@ tags:
 - assertTrue: ${output.voice.ok}
 - openLink: "rakazo:///voice"
 - extendedWaitUntil:
+    visible: "Provider"
+    timeout: 15000
+- tapOn: "Provider"
+- tapOn: "Scripted"
+- extendedWaitUntil:
     visible: "Scripted"
     timeout: 15000
-- tapOn: "Scripted"
 - openLink: "rakazo:///thread?botId=${RAKAZO_SCREENSHOT_BOT_ID}&name=Researcher"
 - extendedWaitUntil:
     visible: "Message Researcher"

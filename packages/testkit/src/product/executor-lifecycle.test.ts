@@ -956,7 +956,7 @@ describeIntegration("run executor lifecycle", () => {
       await runAsSystem("background job run.continue", () =>
         handles.executor.continueRun(seeded.run.id, "worker-a"),
       );
-      expect(await failover.fired()).toBe(true);
+      expect(await failover.attempts(), "initial write and retry").toBeGreaterThan(1);
     } finally {
       await failover.drop();
     }
@@ -992,7 +992,7 @@ describeIntegration("run executor lifecycle", () => {
           },
         )
         .toBe("completed");
-      expect(await failover.fired()).toBe(true);
+      expect(await failover.attempts(), "initial write and retry").toBeGreaterThan(1);
     } finally {
       await failover.drop();
     }
@@ -1026,7 +1026,7 @@ describeIntegration("run executor lifecycle", () => {
           { timeout: 10_000 },
         )
         .toBe("completed");
-      expect(await failover.fired()).toBe(true);
+      expect(await failover.attempts(), "initial write and retry").toBeGreaterThan(1);
     } finally {
       await failover.drop();
     }
@@ -1774,11 +1774,11 @@ describeIntegration("run executor lifecycle", () => {
     await sql(`CREATE TRIGGER ${name} BEFORE ${operation} FOR EACH ROW
       WHEN (${when}) EXECUTE FUNCTION ${name}()`);
     return {
-      fired: async () => {
+      attempts: async () => {
         const [row] = await owner.prisma.$queryRawUnsafe<{ attempts: bigint }[]>(
-          `SELECT last_value AS attempts FROM ${name}_attempts`,
+          `SELECT CASE WHEN is_called THEN last_value ELSE 0 END AS attempts FROM ${name}_attempts`,
         );
-        return Number(row?.attempts) > 1;
+        return Number(row?.attempts);
       },
       drop: async () => {
         await sql(`DROP TRIGGER IF EXISTS ${name} ON ${operation.split(" ").at(-1)}`);

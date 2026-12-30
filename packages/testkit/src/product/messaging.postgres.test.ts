@@ -544,13 +544,18 @@ describeMessaging("messaging surface journeys", () => {
     const owner = uniqueNumber();
     const groupId = `grp-stop-${stamp}`;
     const note = "Stopped. Anything already done stays done.";
-    const text = (content: string, handle: string, extra: Record<string, unknown> = {}) =>
-      app.request(emulator.buildInboundRequest({ fromNumber: owner, content, handle, ...extra }));
+    const text = async (content: string, handle: string, extra: Record<string, unknown> = {}) => {
+      const response = await app.request(
+        emulator.buildInboundRequest({ fromNumber: owner, content, handle, ...extra }),
+      );
+      expect(response.status, handle).toBe(200);
+    };
     const runStatus = async (id: string) =>
       (await prisma.run.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
     const running = () =>
-      waitForDatabase(async () =>
-        prisma.run.findFirst({ where: { botId: identity.botId, status: "running" } }),
+      waitForDatabase(
+        async () => prisma.run.findFirst({ where: { botId: identity.botId, status: "running" } }),
+        "the owner's first turn to start",
       );
     const confirmations = async () =>
       (
@@ -565,7 +570,10 @@ describeMessaging("messaging surface journeys", () => {
       ).length;
 
     await text("keep working until I stop you", `stop-work-${stamp}`);
-    const identity = await waitForDatabase(async () => findIdentity(owner));
+    const identity = await waitForDatabase(
+      async () => findIdentity(owner),
+      "the sender's identity",
+    );
     const thread = await prisma.thread.findFirstOrThrow({ where: { botId: identity.botId } });
     const first = await running();
 
@@ -574,19 +582,26 @@ describeMessaging("messaging surface journeys", () => {
       participants: [owner, uniqueNumber(), emulator.phoneNumber],
     });
     await text("stop", `stop-media-${stamp}`, { mediaUrl: "https://cdn.example.test/photo.jpg" });
-    await waitForDatabase(async () =>
-      Boolean(
-        await prisma.message.findFirst({
-          where: { threadId: thread.id, clientNonce: `messaging:sendblue:stop-media-${stamp}` },
-        }),
-      ),
+    await waitForDatabase(
+      async () =>
+        Boolean(
+          await prisma.message.findFirst({
+            where: { threadId: thread.id, clientNonce: `messaging:sendblue:stop-media-${stamp}` },
+          }),
+        ),
+      "the media message to be stored",
     );
     expect(await runStatus(first.id)).toBe("running");
 
-    expect((await text("STOP.", `stop-dm-${stamp}`)).status).toBe(200);
-    await waitForDatabase(async () => (await runStatus(first.id)) === "cancelled");
-    await waitForDatabase(async () =>
-      emulator.sent.some((send) => send.kind === "dm" && send.to === owner && send.body === note),
+    await text("STOP.", `stop-dm-${stamp}`);
+    await waitForDatabase(
+      async () => (await runStatus(first.id)) === "cancelled",
+      "the original run to be cancelled",
+    );
+    await waitForDatabase(
+      async () =>
+        emulator.sent.some((send) => send.kind === "dm" && send.to === owner && send.body === note),
+      "the cancellation confirmation",
     );
 
     const runs = await prisma.run.count({ where: { botId: identity.botId } });
@@ -594,10 +609,12 @@ describeMessaging("messaging surface journeys", () => {
 
     // Nothing running: still the command, answered without a turn.
     await text("stop", `stop-idle-${stamp}`);
-    await waitForDatabase(async () =>
-      emulator.sent.some(
-        (send) => send.kind === "dm" && send.to === owner && send.body === "Nothing is running.",
-      ),
+    await waitForDatabase(
+      async () =>
+        emulator.sent.some(
+          (send) => send.kind === "dm" && send.to === owner && send.body === "Nothing is running.",
+        ),
+      "the idle response",
     );
     expect(await prisma.run.count({ where: { botId: identity.botId } })).toBe(runs);
     expect([await confirmations(), await notes()]).toEqual([1, 1]);
@@ -838,12 +855,15 @@ describeMessaging("messaging surface journeys", () => {
   });
 });
 
-async function waitForDatabase<T>(pred: () => Promise<T | false | null | undefined>): Promise<T> {
+async function waitForDatabase<T>(
+  pred: () => Promise<T | false | null | undefined>,
+  state = "database state",
+): Promise<T> {
   return vi.waitFor(
     async () => {
       const value = await pred();
       if (value) return value as T;
-      throw new Error("timeout waiting for database state");
+      throw new Error(`timeout waiting for ${state}`);
     },
     { timeout: 15_000, interval: 25 },
   );

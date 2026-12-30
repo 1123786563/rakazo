@@ -1,4 +1,4 @@
-import { createDb } from "@rakazo/db";
+import { asSystem, createDb } from "@rakazo/db";
 
 /** Keep the shared fixture healthy outside this section, including failed captures. */
 export async function captureIosProviderLimitError(
@@ -7,13 +7,14 @@ export async function captureIosProviderLimitError(
   capture: () => Promise<void>,
 ): Promise<void> {
   const db = createDb(databaseUrl, { applicationName: "ios-screenshots" });
+  const prisma = asSystem(db.prisma, "iOS screenshot fixture");
   try {
-    const run = await db.prisma.run.findFirstOrThrow({
+    const run = await prisma.run.findFirstOrThrow({
       where: { botId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true, status: true, error: true, updatedAt: true },
     });
-    await db.prisma.run.update({
+    await prisma.run.update({
       where: { id: run.id },
       data: {
         status: "failed",
@@ -23,7 +24,7 @@ export async function captureIosProviderLimitError(
     try {
       await capture();
     } finally {
-      await db.prisma.run.update({
+      await prisma.run.update({
         where: { id: run.id },
         data: { status: run.status, error: run.error, updatedAt: run.updatedAt },
       });

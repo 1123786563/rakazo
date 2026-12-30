@@ -1,0 +1,22 @@
+appId: ${APP_ID}
+name: Read the same conversation after the password changes on Web
+---
+- runFlow:
+    when:
+      true: "${REJOIN === 'true'}"
+    commands:
+      - stopApp
+      - launchApp
+      - extendedWaitUntil:
+          visible: "^(Sign in to Rakazo|登录 Rakazo|Welcome back|欢迎回来)$"
+          timeout: 60000
+      - assertVisible: "^(Custom server|自定义服务器) 127[.]0[.]0[.]1:${API_PORT}$"
+      - assertNotVisible: "^${WEB_MESSAGE}$"
+      - assertNotVisible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+      - takeScreenshot: 00-expired
+- runFlow: sign-in.yaml
+- runFlow: open-personal-chat.yaml
+- extendedWaitUntil:
+    visible: "^${WEB_MESSAGE}$"
+    timeout: 30000
+- takeScreenshot: 02-history

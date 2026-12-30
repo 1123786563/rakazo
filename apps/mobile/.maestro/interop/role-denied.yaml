@@ -1,0 +1,7 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "^(Only owners and admins can view integrations[.]|只有所有者和管理员可以查看集成。)$"
+    timeout: 45000
+- assertNotVisible: "(?s).*(1 member|1 位成员).*"
+- takeScreenshot: role-denied

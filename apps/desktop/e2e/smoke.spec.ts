@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
@@ -6,7 +7,7 @@ import path from "node:path";
 import type { ElectronApplication } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type { RakazoDesktop } from "@rakazo/contracts";
-import { shownWindow } from "./shown-window.js";
+import { shownWindow } from "@rakazo/testkit/electron";
 
 const fixture = `<!doctype html>
 <html lang="en">
@@ -95,6 +96,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     };
   });
 
+  const macAppsHelper = path.resolve(import.meta.dirname, "../build/mac-apps/rakazo-mac-apps");
   expect(renderer.bridgeKeys).toEqual([
     "appIcon",
     "appearance",
@@ -104,6 +106,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     "computer",
     "device",
     "locale",
+    ...(process.platform === "darwin" && existsSync(macAppsHelper) ? ["macApps"] : []),
     "mcpBrowser",
     "menu",
     "monitoring",
@@ -116,6 +119,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     "pointAskSettings",
     "server",
     "settings",
+    ...(process.platform === "darwin" ? ["speech", "tray"] : []),
     "update",
     "window",
   ]);

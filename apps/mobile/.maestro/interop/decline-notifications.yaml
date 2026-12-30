@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+---
+# Chat sync must also work without notification permission on a fresh installation.
+- runFlow:
+    when:
+      visible: ".*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+    commands:
+      - tapOn: "^(不允许|Don['’]t [Aa]llow|DON['’]T ALLOW)$"

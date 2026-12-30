@@ -16,14 +16,13 @@ import {
 import { errorText } from "../lib/api/user-error";
 import { verifiedScope } from "../lib/api/verified-scope";
 import { replaceWithSignIn } from "../lib/auth/auth-routing";
-import { selectWidgetSpace } from "../lib/inbox/publish-home-bots";
+import { selectLinkedSpace } from "../lib/inbox/publish-home-bots";
 import { useMobileTokens } from "../lib/native/native";
 import {
   threadRouteSpaceOnFocus,
   threadSpaceRequest,
   threadSpaceSwitchResult,
 } from "../lib/notifications/notification-open";
-import { selectSpaceAcrossOrganizations } from "../lib/spaces/organizations";
 
 type ThreadOwner = { key: string; generation: number; userId: string; apiBase: string };
 
@@ -158,9 +157,12 @@ function ThreadContent({ focused }: { focused: boolean }) {
         replaceWithSignIn();
         return false;
       }
-      return widgetKey && botId
-        ? selectWidgetSpace(requestedSpaceId, botId, controller.signal)
-        : selectSpaceAcrossOrganizations(requestedSpaceId);
+      // A revoked link must not reselect the Space that session recovery just left.
+      return selectLinkedSpace(
+        requestedSpaceId,
+        widgetKey && botId ? botId : null,
+        controller.signal,
+      );
     };
     void select()
       .then((switched) => {

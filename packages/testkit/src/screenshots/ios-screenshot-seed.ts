@@ -5,13 +5,14 @@ import { allocateTicketNumber, createDb, createThreadMessage, ensureBoard } from
 import { pageViewerCode } from "@rakazo/page-kit/compile";
 import { PNG } from "pngjs";
 import { sessionCookieHeader } from "../index.js";
+import { asSystem } from "../system-db.js";
 import { ensureMcpServer } from "./mcp-server-fixture.js";
 
 const MARKER = "marigold checklist";
 const READY = "The fixture workspace is ready.";
 const GROUP_READY = "The fixture launch plan is ready.";
 const FILE_NAME = "launch-notes.txt";
-const PAGE_TITLE = "Launch dashboard";
+export const PAGE_TITLE = "Launch dashboard";
 const PAGE_SOURCE = [
   "const App = () => (",
   '  <Page title="Launch dashboard" summary="Fixture figures for the screenshot catalog.">',
@@ -314,53 +315,54 @@ export async function seedIosScreenshotFixture(input: {
   const me = await rpc<MeRow>(input.apiUrl, populated.headers, "me");
   const emptyMe = await rpc<MeRow>(input.apiUrl, empty.headers, "me");
   const db = createDb(input.databaseUrl, { applicationName: "ios-screenshots" });
+  const prisma = asSystem(db.prisma, "iOS screenshot fixture");
   try {
-    await ensureThreadCopy(db.prisma, {
+    await ensureThreadCopy(prisma, {
       threadId: researcher.threadId,
       botId: researcher.id,
       peer: writer,
       artifact: notes,
     });
-    const conversation = await ensureTeamConversation(db.prisma, {
+    const conversation = await ensureTeamConversation(prisma, {
       spaceId: me.spaceId,
       userId: me.userId,
       botId: researcher.id,
     });
-    await ensureActivity(db.prisma, {
+    await ensureActivity(prisma, {
       threadId: researcher.threadId,
       botId: researcher.id,
       spaceId: me.spaceId,
       userId: me.userId,
     });
-    await ensureText(db.prisma, group.threadId, "bot", writer.id, GROUP_READY);
-    await ensurePage(db.prisma, {
+    await ensureText(prisma, group.threadId, "bot", writer.id, GROUP_READY);
+    await ensurePage(prisma, {
       threadId: researcher.threadId,
       botId: researcher.id,
       spaceId: me.spaceId,
       userId: me.userId,
     });
-    await ensureTickets(db.prisma, me.spaceId, me.userId, [researcher.id, writer.id]);
-    await ensureMemoryNotes(db.prisma, {
+    await ensureTickets(prisma, me.spaceId, me.userId, [researcher.id, writer.id]);
+    await ensureMemoryNotes(prisma, {
       spaceId: me.spaceId,
       userId: me.userId,
       botId: researcher.id,
     });
-    await ensureMcpServer(db.prisma, { ...me, botIds: [researcher.id, writer.id] });
-    await ensureRequestCards(db.prisma, { threadId: support.threadId, botId: support.id });
-    await ensurePayments(db.prisma, {
+    await ensureMcpServer(prisma, { ...me, botIds: [researcher.id, writer.id] });
+    await ensureRequestCards(prisma, { threadId: support.threadId, botId: support.id });
+    await ensurePayments(prisma, {
       spaceId: me.spaceId,
       userId: me.userId,
       researcher,
       writer,
     });
-    const billing = { apiUrl: input.apiUrl, prisma: db.prisma, complete: input.completeCheckout };
+    const billing = { apiUrl: input.apiUrl, prisma, complete: input.completeCheckout };
     await ensurePlan({ ...billing, headers: populated.headers, userId: me.userId, trial: false });
     await ensurePlan({ ...billing, headers: empty.headers, userId: emptyMe.userId, trial: true });
     // After the plan, since a bot only runs for an account with billing access.
     await ensureWaitingKeyRequest(input.apiUrl, populated.headers, support.id);
     for (const userId of [me.userId, emptyMe.userId]) {
       // Hosted sign-ups answer a survey first; the free user's flow shows it.
-      await db.prisma.signupSurvey.upsert({
+      await prisma.signupSurvey.upsert({
         where: { userId },
         create: { userId, use: "work" },
         update: {},

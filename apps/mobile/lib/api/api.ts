@@ -783,10 +783,13 @@ async function request(
         | undefined;
       const message = errorText(typeof error?.message === "string" ? error.message : "");
       const unauthorized = res.status === 401;
-      // A pinned chat can recover the current selection, never a later one or another Space.
+      // The access gate can be the only reader left when a shared attachment covers the chat.
+      // Recover only the exact Space and selection epoch that the read used.
       const canRecover =
         !options.requestContext ||
-        ((proc === "threads/get" || proc === "threads/head") &&
+        ((proc === "threads/get" ||
+          proc === "threads/head" ||
+          (proc === "me" && !!requestSpaceId)) &&
           requestApiBase === currentApiBase() &&
           options.requestContext.sessionGeneration === currentSessionGeneration() &&
           options.requestContext.selectionGeneration === spaceSelectionGeneration &&
@@ -831,8 +834,11 @@ async function request(
           if (live) await writeStoredValue(SPACE_KEY, live);
         }
       };
+      // Without a session the server cannot distinguish Spaces. Clearing and
+      // restoring the selection would restart the very reads that got the 401.
       if (
         unauthorized &&
+        requestHeaders.authorization &&
         previousSpaceId &&
         requestSpaceId &&
         selectedSpaceId() === requestSpaceId &&
@@ -842,7 +848,8 @@ async function request(
       ) {
         cachedSpaceId = "";
         bumpSpaceSelectionGeneration();
-        const retrySameProc = SPACE_AUTH_RECOVERY_SAFE_PROCS.has(proc);
+        // A read pinned to the removed Space must never cache the default Space's result.
+        const retrySameProc = !options.requestContext && SPACE_AUTH_RECOVERY_SAFE_PROCS.has(proc);
         // Share the original deadline/cancellation with recovery calls instead
         // of starting a second full timeout behind the first request.
         const recoveryOptions: RpcOptions = {

@@ -1,0 +1,29 @@
+appId: ${APP_ID}
+---
+# Verify the saved session before the permission trial and leave the iOS save sheet behind.
+- stopApp
+- launchApp
+- runFlow: open-personal-chat.yaml
+- extendedWaitUntil:
+    visible: "^${WEB_MESSAGE}$"
+    timeout: 30000
+- runFlow: role-menu.yaml
+- tapOn: "^${STUDIO}$"
+- extendedWaitUntil:
+    visible: "^(Create|Search|Chief|创建|搜索)$"
+    timeout: 30000
+- runFlow: role-menu.yaml
+- tapOn: "^(Organization settings|组织设置)$"
+- extendedWaitUntil:
+    visible: "^(Activity log|活动日志).*"
+    timeout: 30000
+- tapOn: "^(Activity log|活动日志).*"
+- extendedWaitUntil:
+    visible: "^(Filters|筛选器).*"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "(?s).*${EVENT_NAME}.*"
+    direction: DOWN
+    visibilityPercentage: 75
+    timeout: 30000
+- takeScreenshot: role-activity

@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+name: Receive one missed message without foregrounding the app
+---
+# Do not launch, deep link or touch the client before the first assertion.
+- extendedWaitUntil:
+    visible: "^${MARKER}$"
+    timeout: 60000
+- assertVisible:
+    text: "^${MARKER}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- takeScreenshot: live-catch-up
+- stopApp
+- launchApp
+- runFlow: open-personal-chat.yaml
+- extendedWaitUntil:
+    visible: "^${MARKER}$"
+    timeout: 45000
+- assertVisible:
+    text: "^${MARKER}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- takeScreenshot: restored-catch-up

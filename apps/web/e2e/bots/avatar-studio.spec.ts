@@ -38,7 +38,16 @@ test("bot settings open Avatar Studio on the Bot tab", async ({ page }, testInfo
   await expect(studio.locator(".rakazo-organic-avatar")).toHaveCount(3);
   await expect(studio.locator(".rakazo-mascot-avatar-eyes").first()).toBeVisible();
 
+  const recolored = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/rpc/bots/update") &&
+      !!response.request().postData()?.includes("#FFAF38"),
+  );
   await studio.getByRole("button", { name: "Color #FFAF38" }).click();
+  const result = await recolored;
+  expect(result.ok()).toBe(true);
+  // A delayed roster update must not put the discarded wedge back into the saved color.
+  expect(await result.json()).toMatchObject({ json: { color: "#FFAF38" } });
   await expect(ownShape).toHaveAttribute("aria-pressed", "true");
   await expect(wedge).toHaveAttribute("aria-pressed", "false");
 

@@ -4,7 +4,11 @@ import { deferred, flush } from "@rakazo/core/test-async";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
 
 const host = vi.hoisted(() => ({
   touch: {} as Record<string, ((event: object) => void) | undefined>,
@@ -272,7 +276,6 @@ const at = (x: number, y: number, fingers = 1) => ({
 });
 
 it("copies and opens links for a page only right after the person tapped it", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(PageScreen)));
@@ -338,7 +341,6 @@ it("copies and opens links for a page only right after the person tapped it", as
 });
 
 it("asks the page's bot once per tap and answers every question the page waits on", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(Date, "now").mockReturnValue(4_000_000);
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(PageScreen)));
@@ -366,7 +368,6 @@ it("asks the page's bot once per tap and answers every question the page waits o
 });
 
 it("starts a Page routine only via the native confirmation, using the server's name and revision", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host.alerts.length = 0;
   host.routineCalls.length = 0;
   const container = document.createElement("div");
@@ -432,7 +433,6 @@ it("starts a Page routine only via the native confirmation, using the server's n
 });
 
 it("answers a page's live source reads with only the source id it named, no tap needed", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(PageScreen)));
   expect(host.html).toContain('"live":true');
@@ -465,7 +465,6 @@ it("answers a page's live source reads with only the source id it named, no tap 
 });
 
 it("passes a reading made on the server's signal to the page that asked, and ends the source with the screen", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(PageScreen)));
   const answers: object[] = [];
@@ -492,7 +491,6 @@ it("passes a reading made on the server's signal to the page that asked, and end
 });
 
 it("pushes a live reading into the page's new view after a theme change reloads it", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(PageScreen)));
   const request = JSON.stringify({ type: "rakazo-page:source-fetch", id: "mine" });
@@ -529,7 +527,6 @@ it("pushes a live reading into the page's new view after a theme change reloads 
 });
 
 it("does not let a page that reloads right after a tap act on that tap", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(Date, "now").mockReturnValue(3_000_000);
   host.copied = [];
   const root = createRoot(document.createElement("div"));
@@ -617,7 +614,6 @@ it("opens the selected quote only after a tap and keeps it out of navigation par
 });
 
 it("puts a tapped reply in the page's own chat unsent, closing the page or opening that chat", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const now = vi.spyOn(Date, "now").mockReturnValue(2_000_000);
   const show = async () => {
     const root = createRoot(document.createElement("div"));
@@ -679,7 +675,6 @@ it("puts a tapped reply in the page's own chat unsent, closing the page or openi
 });
 
 it("says a page that could not load in the user's words, with Try again unless it is gone", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const render = async () => {
     const container = document.createElement("div");
     const root = createRoot(container);
@@ -709,7 +704,6 @@ it("says a page that could not load in the user's words, with Try again unless i
 });
 
 it("closes, pins and shares the page with the native icon buttons", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host.went = [];
   const container = document.createElement("div");
   const root = createRoot(container);

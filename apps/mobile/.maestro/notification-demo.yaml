@@ -1,8 +1,9 @@
 appId: com.rakazo.app
 name: Android live working status demonstration
 ---
+- runFlow: helpers/reset-test-app.yaml
 - launchApp:
-    clearState: true
+    stopApp: false
     permissions:
       notifications: allow
 # A cold API 34 emulator can show a launcher ANR over the healthy app.
@@ -45,7 +46,7 @@ name: Android live working status demonstration
 - hideKeyboard
 - tapOn: "Send"
 - extendedWaitUntil:
-    visible: "Stop"
+    visible: "Working"
     timeout: 30000
 - pressKey: HOME
 # Status-bar swipe is flaky on API 34 emulators; expand via host adb helper instead.
@@ -64,12 +65,17 @@ name: Android live working status demonstration
 - takeScreenshot: "30-live-working-notification"
 - tapOn: "Researcher is working"
 - extendedWaitUntil:
-    visible: "Stop"
+    visible: "Working"
     timeout: 10000
-- tapOn: "Stop"
+# While the bot is busy, the owner's bare stop message cancels the active run.
+- tapOn: "Message Researcher"
+- inputText: "stop"
+- hideKeyboard
+- tapOn: "Send"
 - extendedWaitUntil:
-    notVisible: "Stop"
+    notVisible: "Working"
     timeout: 30000
+- assertVisible: "Message Researcher"
 - openLink: "rakazo:///general"
 - scrollUntilVisible:
     element: "Live working status"

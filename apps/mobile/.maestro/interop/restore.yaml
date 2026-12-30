@@ -1,0 +1,34 @@
+appId: ${APP_ID}
+name: Verify desktop rename and delivery after restart
+---
+- extendedWaitUntil:
+    visible: "^(Message ${NEW_BOT}|给 ${NEW_BOT} 发消息)$"
+    timeout: 35000
+- assertVisible: "^${DESKTOP_MESSAGE}$"
+- runFlow:
+    when:
+      true: ${PEER_MESSAGE !== ""}
+    commands:
+      - assertVisible:
+          text: "^${PEER_MESSAGE}$"
+          above: "^${DESKTOP_MESSAGE}$"
+- takeScreenshot: 05-live-update
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "^(Chat actions|聊天操作|Create|创建)$"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "^(Create|创建)$"
+    commands:
+      - tapOn: ".*${NEW_BOT}.*"
+- extendedWaitUntil:
+    visible: "^${DESKTOP_MESSAGE}$"
+    timeout: 45000
+- assertVisible: "^(Message ${NEW_BOT}|给 ${NEW_BOT} 发消息)$"
+- assertVisible:
+    text: "^${PHONE_MESSAGE}$"
+    above: "^${DESKTOP_MESSAGE}$"
+- takeScreenshot: 06-restored
+- stopApp

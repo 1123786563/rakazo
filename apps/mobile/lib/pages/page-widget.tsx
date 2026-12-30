@@ -19,11 +19,11 @@ export function clearPageWidgets() {
 export async function openWidgetSpace(pageId: string, signal: AbortSignal) {
   const spaceId = native?.pageWidgetSpace?.(pageId);
   if (!spaceId || spaceId === selectedSpaceId()) return;
-  const { selectWidgetSpace } = await import("../inbox/publish-home-bots");
+  const { selectLinkedSpace } = await import("../inbox/publish-home-bots");
   if (
     signal.aborted ||
     native?.pageWidgetSpace?.(pageId) !== spaceId ||
-    !(await selectWidgetSpace(spaceId, null, signal))
+    !(await selectLinkedSpace(spaceId, null, signal))
   ) {
     throw new Error("Widget space unavailable");
   }

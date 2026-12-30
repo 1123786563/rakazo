@@ -39,10 +39,13 @@ async function selectLongModel(page: Page) {
     }),
   );
   const settings = await openUserSettings(page);
-  await settings.getByTestId("composer-model-picker-toggle").click();
+  const toggle = settings.getByTestId("composer-model-picker-toggle");
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   await page.goto(`/app/${botId}`);
   const composer = page.getByTestId("composer-bar");
   const picker = composer.getByRole("button", { name: /^Model/ });
+  await expect(picker).toBeVisible();
   await picker.click();
   await page.getByRole("option", { name: model }).click({ timeout: 10_000 });
   await expect(picker).toContainText(model);

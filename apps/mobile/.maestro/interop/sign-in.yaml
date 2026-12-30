@@ -1,0 +1,66 @@
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*|Create|创建|Message Chief|给 Chief 发消息)$|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+    timeout: 60000
+- runFlow: decline-notifications.yaml
+# iOS keeps a signed-in session across a data reset. Only the isolated QA bundle may sign it out.
+- runFlow:
+    when:
+      true: "${APP_ID === 'com.rakazo.app.interop'}"
+    commands:
+      - extendedWaitUntil:
+          visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*|Create|创建|Message Chief|给 Chief 发消息)$"
+          timeout: 45000
+      - runFlow:
+          when:
+            visible: "^(Create|创建|Message Chief|给 Chief 发消息)$"
+          file: sign-out-account.yaml
+          env:
+            APP_SCHEME: rakazointerop
+- extendedWaitUntil:
+    visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*)$"
+    timeout: 60000
+- runFlow:
+    when:
+      notVisible: "^(Custom server|自定义服务器) 127[.]0[.]0[.]1:${API_PORT}$"
+    commands:
+      - tapOn: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*)$"
+      - tapOn:
+          id: server-address
+      - eraseText
+      - inputText: "http://127.0.0.1:${API_PORT}"
+      - assertVisible: "^http://127[.]0[.]0[.]1:${API_PORT}$"
+      - pressKey: Enter
+- extendedWaitUntil:
+    visible: "^(Custom server|自定义服务器) 127[.]0[.]0[.]1:${API_PORT}$"
+    timeout: 30000
+- takeScreenshot: 01-server
+- runFlow:
+    when:
+      visible: "^(Continue with email|通过邮箱继续)$"
+    commands:
+      - tapOn: "^(Continue with email|通过邮箱继续)$"
+- runFlow:
+    when:
+      visible: "^(Sign up for Rakazo|注册 Rakazo|Create your account|创建你的账户)$"
+    commands:
+      - tapOn: "^(Sign in|登录)$"
+- extendedWaitUntil:
+    visible: "^(Sign in to Rakazo|登录 Rakazo|Welcome back|欢迎回来)$"
+    timeout: 15000
+- tapOn: "^(Email|邮箱)$"
+- inputText: ${QA_EMAIL}
+- hideKeyboard
+- tapOn: "^(Password|密码)$"
+- inputText: ${QA_PASSWORD}
+- hideKeyboard
+- assertVisible: "^(Sign in|登录)$"
+- tapOn: "^(Sign in|登录)$"
+- extendedWaitUntil:
+    visible: ".*${BOT}.*|^(保存密码？|Save Password[?]|Not Now|以后)$|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+    timeout: 60000
+- runFlow: decline-notifications.yaml
+- runFlow: decline-save-password.yaml
+- runFlow: decline-notifications.yaml

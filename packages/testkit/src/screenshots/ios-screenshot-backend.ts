@@ -87,6 +87,7 @@ export async function startIosScreenshotBackend(input: {
   return {
     apiUrl,
     databaseUrl,
+    prisma: handles.prisma,
     completeCheckout: (customerId: string) => {
       billing.completeByokCheckout(customerId);
     },

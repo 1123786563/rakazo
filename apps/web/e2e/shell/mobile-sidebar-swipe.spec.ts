@@ -8,6 +8,10 @@ test.use({
   viewport: { width: 390, height: 844 },
 });
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 async function prepareOnboarding(page: Page) {
   await page.route("**/rpc/me", async (route) => {
     const response = await route.fetch();

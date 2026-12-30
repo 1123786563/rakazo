@@ -165,13 +165,7 @@ function OrganizationSettings({
   }
 
   if (page === "log")
-    return (
-      <AuditLog
-        organizationId={organization.id}
-        spaceId={organization.defaultSpaceId}
-        onBack={() => onPageChange("main")}
-      />
-    );
+    return <AuditLog organization={organization} onBack={() => onPageChange("main")} />;
 
   if (page === "policies" && organization.policy && manager)
     return (

@@ -25,6 +25,8 @@ test("sidebar list fades above the transparent footer and keeps the last row rea
     await page.evaluate((theme) => localStorage.setItem("rakazo.uiAppearance", theme), theme);
     await page.reload();
     await expect(lastRow).toHaveCount(1);
+    // The checklist loads separately and reduces the list's viewport once it mounts.
+    await expect(sidebar.getByTestId("onboarding-checklist")).toBeVisible();
     await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(footer).toHaveCSS("background-image", "none");
     await list.evaluate((el) => (el.scrollTop = (el.scrollHeight - el.clientHeight) / 2));

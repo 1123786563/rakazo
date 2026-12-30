@@ -505,22 +505,27 @@ describe("pr-digest", () => {
       expect(result.stdout).toContain("VERDICT green");
     });
 
-    it("accepts the Greptile summary once it covers the current commit", () => {
-      const summary = (sha: string) =>
-        comment({
-          user: "greptile-apps[bot]",
-          kind: "Bot",
-          body: `<!-- greptile_summary -->\n\n<sub>Reviews (1) · Last reviewed commit: ["Change"](https://github.com/example/project/commit/${sha})</sub>`,
-        });
-      const stale = summary("def");
-      for (const labels of [[], ["review:greptile"]]) {
+    const summary = (sha: string) =>
+      comment({
+        user: "greptile-apps[bot]",
+        kind: "Bot",
+        body: `<!-- greptile_summary -->\n\n<sub>Reviews (1) · Last reviewed commit: ["Change"](https://github.com/example/project/commit/${sha})</sub>`,
+      });
+
+    it.each([{ labels: [] }, { labels: ["review:greptile"] }])(
+      "accepts the Greptile summary once it covers the current commit with labels $labels",
+      ({ labels }) => {
+        const stale = summary("def");
         const result = runDigest(
           { labels, conversations: [[stale], [stale], [summary("abc")]] },
           "--watch",
           "1",
         );
         expect(result.stdout).toContain("VERDICT green");
-      }
+      },
+    );
+
+    it("accepts a current Greptile summary after a stale Qodo review", () => {
       const staleQodo = sticky([]);
       staleQodo.body = staleQodo.body.replace("abc0000", "def0000");
       const takeover = runDigest({ conversation: [staleQodo, summary("abc")] });

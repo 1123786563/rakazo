@@ -1,30 +1,15 @@
 appId: com.rakazo.app
 ---
 - runFlow: launch-app.yaml
+- runFlow: sign-in-form.yaml
+# Only established fixtures may reopen past the iOS password overlay. Restarting
+# during the first sign-in can discard the survey route before it renders.
 - runFlow:
     when:
-      visible: "Sign up for Rakazo"
+      notVisible: "Account|Settings|.*How did you hear about us.*|Meet your AI team"
     commands:
-      - tapOn: "Sign in"
+      - stopApp
+      - launchApp
 - extendedWaitUntil:
-    visible: "Sign in to Rakazo"
-    timeout: 15000
-- tapOn: "Email"
-- inputText: ${RAKAZO_ACTIVE_EMAIL}
-- tapOn: "Sign in to Rakazo"
-- tapOn: "Password"
-- inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
-- pressKey: Enter
-- tapOn:
-    text: "Not Now"
-    optional: true
-- tapOn:
-    text: "Don’t allow"
-    optional: true
-- tapOn:
-    text: "Don't allow"
-    optional: true
-# A new account answers the signup survey before the inbox.
-- extendedWaitUntil:
-    visible: "Account|Settings|.*How did you hear about us.*"
+    visible: "Account|Settings|.*How did you hear about us.*|Meet your AI team"
     timeout: 40000

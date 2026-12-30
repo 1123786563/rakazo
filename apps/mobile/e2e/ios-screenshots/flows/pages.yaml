@@ -20,17 +20,31 @@ name: Pages
     visible: ".*Only you.*|.*Specific people.*"
     timeout: 15000
 - takeScreenshot: 03-share-sheet
-- tapOn: "Specific people"
+- tapOn:
+    text: ".*Specific people.*"
+    enabled: true
 - extendedWaitUntil:
     visible: "Account email"
     timeout: 10000
 - takeScreenshot: 03-specific-people
-- tapOn: "Anyone with the link"
+- tapOn:
+    text: ".*Anyone with the link.*"
+    enabled: true
 - extendedWaitUntil:
-    visible: "Copy link"
+    visible:
+      text: "^(.*, )?Copy link$"
+      enabled: true
     timeout: 10000
 - takeScreenshot: 04-share-link
-- tapOn: "Only you"
+- tapOn:
+    text: ".*Only you.*"
+    enabled: true
+- extendedWaitUntil:
+    notVisible: "^(.*, )?Copy link$"
+    timeout: 10000
+- assertNotVisible: "Account email"
+- assertVisible: ".*Only you.*"
+- takeScreenshot: 04-private-again
 - swipe:
     start: 50%, 24%
     end: 50%, 90%
@@ -54,13 +68,15 @@ name: Pages
 - tapOn: "Launch dashboard"
 - openLink: "rakazo:///pages?botId=${RAKAZO_SCREENSHOT_BOT_ID}"
 - extendedWaitUntil:
-    visible: "Launch dashboard"
+    visible: "^Launch dashboard(, .*)?$"
     timeout: 20000
+- assertVisible: "Pages"
 - takeScreenshot: 05-pages-list
-- longPressOn: "Launch dashboard"
+- longPressOn: "^Launch dashboard(, .*)?$"
 - extendedWaitUntil:
-    visible: "Pin to chat list"
+    visible: "^(.*, )?Pin to chat list$"
     timeout: 10000
+- assertNotVisible: "^(.*, )?Copy link$"
 - takeScreenshot: 06-pages-menu
 - openLink: "rakazo:///shared-pages"
 - extendedWaitUntil:

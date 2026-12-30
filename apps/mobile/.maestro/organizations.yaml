@@ -3,8 +3,9 @@ name: Rakazo organizations
 tags:
   - screenshots
 ---
+- runFlow: helpers/reset-test-app.yaml
 - launchApp:
-    clearState: true
+    stopApp: false
     permissions:
       notifications: deny
 - extendedWaitUntil:
@@ -26,12 +27,7 @@ tags:
 - inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
 - hideKeyboard
 - tapOn: "Sign in"
-- tapOn:
-    text: "Don’t allow"
-    optional: true
-- extendedWaitUntil:
-    visible: "Researcher"
-    timeout: 30000
+- runFlow: helpers/inbox-after-sign-in.yaml
 
 - openLink: "rakazo:///account"
 - scrollUntilVisible:
@@ -53,51 +49,43 @@ tags:
 # The keyboard covers the sheet's Create button, and the inbox's + behind the sheet is also
 # named "Create", so submit from the keyboard.
 - pressKey: Enter
-# The new organization's inbox asks for notifications again on Android.
-- tapOn:
-    text: "Don’t allow"
-    optional: true
-
-# The new organization opens empty, with the title switching between both.
+# Creating an organization switches the account. The inbox initially aggregates both.
 - extendedWaitUntil:
-    visible:
-      id: "organization-menu"
+    visible: "Filter by organization, All organizations"
+    timeout: 30000
+- assertVisible: "Researcher"
+- tapOn: "Filter by organization, All organizations"
+- tapOn: "Work"
+- extendedWaitUntil:
+    visible: "Filter by organization, Work"
     timeout: 15000
 - assertNotVisible: "Researcher"
 - waitForAnimationToEnd
 - takeScreenshot: "42-organization-inbox"
-- tapOn:
-    id: "organization-menu"
-- extendedWaitUntil:
-    visible: "Personal"
-    timeout: 10000
+- tapOn: "Filter by organization, Work"
+- assertVisible: "Personal"
 - assertVisible: "Work"
 - takeScreenshot: "43-organization-menu"
 - tapOn: "Personal"
-- tapOn:
-    text: "Don’t allow"
-    optional: true
 - extendedWaitUntil:
-    visible: "Researcher"
+    visible: "Filter by organization, Personal"
     timeout: 15000
+- assertVisible: "Researcher"
 - waitForAnimationToEnd
 - takeScreenshot: "44-organization-switched"
 
-- tapOn:
-    id: "organization-menu"
-- extendedWaitUntil:
-    visible: "Personal"
-    timeout: 10000
+- tapOn: "Filter by organization, Personal"
 - tapOn: "Work"
 - extendedWaitUntil:
-    notVisible: "Researcher"
+    visible: "Filter by organization, Work"
     timeout: 15000
+- assertNotVisible: "Researcher"
 
 # Deleting Work leaves the fixture with its one organization again.
 - openLink: "rakazo:///account"
-- extendedWaitUntil:
-    visible: "Organization"
-    timeout: 10000
+- scrollUntilVisible:
+    element: "Organization"
+    direction: DOWN
 - extendedWaitUntil:
     visible: "Work"
     timeout: 10000
@@ -107,8 +95,12 @@ tags:
     timeout: 10000
 - tapOn: "Organization settings"
 - extendedWaitUntil:
-    visible: "Delete organization"
-    timeout: 10000
+    visible: "Work"
+    timeout: 15000
+# Policy switches precede the destructive section on smaller screens.
+- scrollUntilVisible:
+    element: "Delete organization"
+    direction: DOWN
 - takeScreenshot: "45-organization"
 - tapOn: "Delete organization"
 # The confirmation field opens focused.
@@ -116,9 +108,11 @@ tags:
 - takeScreenshot: "46-organization-delete-confirm"
 # The keyboard's backspace key is also named "Delete".
 - hideKeyboard
+- scrollUntilVisible:
+    element: "^Delete$"
+    direction: DOWN
 - tapOn: "^Delete$"
 - extendedWaitUntil:
     visible: "Researcher"
     timeout: 15000
-- assertNotVisible:
-    id: "organization-menu"
+- assertNotVisible: "Filter by organization.*"

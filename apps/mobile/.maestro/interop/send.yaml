@@ -1,0 +1,17 @@
+appId: ${APP_ID}
+name: Exchange a message with the web and desktop clients
+---
+- extendedWaitUntil:
+    visible: ".*${BOT}.*"
+    timeout: 45000
+- takeScreenshot: 02-inbox
+- tapOn: ".*${BOT}.*"
+- extendedWaitUntil:
+    visible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "^${WEB_MESSAGE}$"
+    timeout: 30000
+- takeScreenshot: 03-browser-message
+- runFlow: send-message.yaml
+- takeScreenshot: 04-phone-message

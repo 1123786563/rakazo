@@ -29,6 +29,7 @@
     "@rakazo/contracts": "workspace:*",
     "@rakazo/core": "workspace:*",
     "@rakazo/logging": "workspace:*",
+    "@rakazo/testkit": "workspace:*",
     "@rakazo/ui-tokens": "workspace:*",
     "electron": "45.7.0",
     "electron-builder": "26.18.1",

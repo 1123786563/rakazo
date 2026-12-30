@@ -1069,6 +1069,23 @@ it("saves a color change back to the initial value after a successful automatic 
   expect(onSave.mock.lastCall?.[0]).toHaveProperty("color", "ink");
 });
 
+it("keeps the original look selected when the preceding change arrives in the roster", async () => {
+  await render();
+  const control = () => container.querySelector<HTMLButtonElement>('[aria-label="Avatar color"]')!;
+  const first = deferred<Bot>();
+  onSave.mockReturnValueOnce(first.promise);
+  await act(async () => control().click());
+  await act(async () => control().click());
+  const blue = bot("Billing", { color: "blue", profileUpdatedAt: "2026-09-01T00:01:00.000Z" });
+  await render("Billing", blue);
+  expect(control().getAttribute("data-color")).toBe("ink");
+  first.resolve(blue);
+  await act(flush);
+  expect(onSave.mock.lastCall?.[0]).toHaveProperty("color", "ink");
+  await render("Billing", { color: "rose", profileUpdatedAt: "2026-09-01T00:02:00.000Z" });
+  expect(control().getAttribute("data-color")).toBe("rose");
+});
+
 describe("BotSettings avatar set persistence", () => {
   it("interprets a legacy missing set as Original without saving a replacement", async () => {
     await render();
@@ -1128,6 +1145,17 @@ describe("BotSettings cached data", () => {
     );
     expect(voices.map((option) => option.textContent)).toContain("Cached voice");
     expect(rpc.voice.voices).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows an updated profile while chat activity stays the same", async () => {
+    // The roster keeps the last chat's time even when another client edits the profile.
+    await render("Old description", {
+      profileUpdatedAt: "2026-09-01T00:01:00.000Z",
+    });
+    await render("New description", {
+      profileUpdatedAt: "2026-09-01T00:02:00.000Z",
+    });
+    expect(descriptionField().value).toBe("New description");
   });
 
   it("follows a newer bot in fields not edited and keeps the ones that were", async () => {

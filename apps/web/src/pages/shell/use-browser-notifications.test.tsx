@@ -337,6 +337,17 @@ describe("useBrowserNotifications chat alerts", () => {
     expect(shown()).toHaveLength(1);
   });
 
+  it("rechecks the current user's roster when an open stream loses space access in a hidden tab", async () => {
+    visible = false;
+    await open({ botId: "bot-a" });
+    streams[0]!.push({ type: "heartbeat" });
+    await flush();
+    roster.changed.mockClear();
+    streams[0]!.fail(Object.assign(new Error("membership removed"), { status: 401 }));
+    await flush();
+    expect(roster.changed).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it.each(["roster", "organizations"] as const)(
     "refreshes Space members on %s signals",
     async (type) => {

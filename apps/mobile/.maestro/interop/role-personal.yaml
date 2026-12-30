@@ -1,0 +1,7 @@
+appId: ${APP_ID}
+---
+- runFlow: role-menu.yaml
+- assertNotVisible: "^${STUDIO}$"
+- assertVisible: "^(Personal|个人)$"
+- takeScreenshot: role-personal
+- tapOn: "^(Organization settings|组织设置)$"

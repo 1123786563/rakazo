@@ -1,0 +1,16 @@
+appId: ${APP_ID}
+---
+- openLink: "${APP_SCHEME}:///account"
+- runFlow:
+    when:
+      visible: "^(Open|打开)$"
+    commands:
+      - tapOn: "^(Open|打开)$"
+- scrollUntilVisible:
+    element: "^(Sign out|退出登录)$"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "^(Sign out|退出登录)$"
+- extendedWaitUntil:
+    visible: "^(Sign in to Rakazo|登录 Rakazo|Welcome back|欢迎回来)$"
+    timeout: 45000

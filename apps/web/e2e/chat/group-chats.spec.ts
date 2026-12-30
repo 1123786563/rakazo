@@ -283,8 +283,11 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   await sidebar.getByRole("button", { name: /^Draft team/ }).click();
   await expect(cityAnswer).toBeVisible();
 
-  await composer.fill(
-    "@Researcher write path notes/group-preview.md and attach it to the thread says # Group artifact",
+  await composer.fill("@Res");
+  await page.getByRole("option", { name: "@Researcher", exact: true }).click();
+  await expect(mention).toBeVisible();
+  await composer.pressSequentially(
+    "write path notes/group-preview.md and attach it to the thread says # Group artifact",
   );
   await composer.press("Enter");
   const groupMarkdown = page.getByRole("button", { name: "Preview group-preview.md" });

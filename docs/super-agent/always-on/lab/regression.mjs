@@ -51,7 +51,14 @@ export function runRegression(h) {
     try {
       h.cli(
         "vitest",
-        ["run", "--no-file-parallelism", "--reporter=json", `--outputFile=${path}`, ...modules],
+        [
+          "run",
+          "--no-file-parallelism",
+          "--reporter=default",
+          "--reporter=json",
+          `--outputFile.json=${path}`,
+          ...modules,
+        ],
         {
           VERIFY_DATABASE: "1",
           MCP_ALLOW_PRIVATE_ENDPOINT: "true",

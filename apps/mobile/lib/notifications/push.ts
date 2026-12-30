@@ -8,13 +8,27 @@ import { currentApiBase, rpc, selectedSpaceId } from "../api/api";
 import { currentSessionGeneration, loadSessionToken } from "../api/session";
 import { resumeLiveNotifications } from "./live-notifications";
 
+let androidPrompt: Promise<boolean> | undefined;
+
 async function notificationsAllowed() {
   // On iOS getPermissionsAsync holds Expo's shared native queue until the system answers,
   // which can take minutes after a restart, and SecureStore waits behind it. The request
   // does not hold the queue and only prompts while the user hasn't chosen yet.
   if (Platform.OS === "ios") return (await Notifications.requestPermissionsAsync()).granted;
   const existing = await Notifications.getPermissionsAsync();
-  return existing.granted || (await Notifications.requestPermissionsAsync()).granted;
+  if (existing.granted || !existing.canAskAgain) return existing.granted;
+  // Inbox mounts share one automatic prompt. Keep a denial for this app run, never a grant.
+  androidPrompt ??= Notifications.requestPermissionsAsync().then(
+    ({ granted }) => {
+      if (granted) androidPrompt = undefined;
+      return granted;
+    },
+    (error) => {
+      androidPrompt = undefined;
+      throw error;
+    },
+  );
+  return androidPrompt;
 }
 
 export async function registerPushToken() {
