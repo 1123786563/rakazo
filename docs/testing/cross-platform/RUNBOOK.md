@@ -229,13 +229,13 @@ node --import tsx "$interop/check-relay-control.mjs" "$run" --preview > "$run/pr
 2. A 输入 `role invite`。另一位合成用户创建 StudioR、邀请主账号、接入离线应用并创建 ReviewR 空间。主账号升为管理员。C 输入 `role activity`，B 在两台设备分别执行 `relay_ios role-activity`、`relay_android role-activity`。T3 从账户菜单的组织列表切换到 StudioR，等空收件箱出现，从账户设置进入组织，在标题菜单打开活动日志。确认创建事件对应 ReviewR。
 3. 下表每行都要等前一行的设备验证、日志和截图完成。Web、Electron 全程保持同一份文档，两个手机在第一次降权时保持原活动日志打开，在第二次降权时保持集成页面打开。不要用重新进入页面或切换前后台触发刷新。
 
-| A 的命令 | C 的命令 | 两部手机各自运行的子命令 | T3 实测和记录 |
-| --- | --- | --- | --- |
-| 上一步的 `role invite` | 已执行 `role activity` | 已执行 `role-activity` | 有本人加入和所有者创建活动，保存 role-activity |
-| `role member` | `role limited` | `role-limited` | 只有本人可读记录，保存 role-limited |
-| `role admin` | `role admin` | `role-inventory` | 活动重新出现，保存 role-admin。手机集成可见一名已连接成员 |
-| `role demote` | `role demote` | `role-denied` | 创建记录再次消失，保存 role-demote。手机不再显示集成清单 |
-| `role remove` | `read retained` | `role-personal` | 原组织日志已关闭后关闭设置，打开个人 RelayR，保存 role-personal |
+| A 的命令               | C 的命令               | 两部手机各自运行的子命令 | T3 实测和记录                                                   |
+| ---------------------- | ---------------------- | ------------------------ | --------------------------------------------------------------- |
+| 上一步的 `role invite` | 已执行 `role activity` | 已执行 `role-activity`   | 有本人加入和所有者创建活动，保存 role-activity                  |
+| `role member`          | `role limited`         | `role-limited`           | 只有本人可读记录，保存 role-limited                             |
+| `role admin`           | `role admin`           | `role-inventory`         | 活动重新出现，保存 role-admin。手机集成可见一名已连接成员       |
+| `role demote`          | `role demote`          | `role-denied`            | 创建记录再次消失，保存 role-demote。手机不再显示集成清单        |
+| `role remove`          | `read retained`        | `role-personal`          | 原组织日志已关闭后关闭设置，打开个人 RelayR，保存 role-personal |
 
 4. 每个 T3 标签按 X01.R 的方式执行 `relay_web <标签>` 输出的只读表达式并用 `--save` 存回。截图保存为 `web/<标签>.png`。Web 执行 signed-in、原生菜单退出、signed-out 并保存退出图。桌面输入 `logout` 和 `quit`，B 执行 `relay_ios account-end`、`relay_android sign-out`、`relay_android quit`，A 输入 `role finish`。
 5. 运行 `node --import tsx "$interop/verify-roles.mjs" "$run" > "$run/roles-report.json"`。它逐阶段核对来自每个客户端的真实读取、Web 文档、桌面 PID、手机 XML 与执行命令、角色和会话。首条消息可能是新建 Bot 的引导选项。数据库必须证明它属于同一会话、只含一个 choice 块且没有关联运行。另两条必须是同一个已完成运行的用户消息和回复。启动失败或改用已有客户端继续执行的轮次只能作诊断。
@@ -397,15 +397,22 @@ bash docs/testing/cross-platform/run-checkout.sh server
 
 ```js
 (async () => {
-  if (location.href !== "http://127.0.0.1:5195/integrations/callback?checkout=success") throw Error("Wrong return page")
+  if (location.href !== "http://127.0.0.1:5195/integrations/callback?checkout=success")
+    throw Error("Wrong return page");
   const response = await fetch("/rpc/me", {
-    method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({json:{}})
-  })
-  const links = document.querySelectorAll("a")
-  if (links.length !== 1 || response.status !== 401) throw Error("Check the browser profile")
-  return JSON.stringify({status: response.status, visible: document.visibilityState,
-    heading: document.querySelector("h2").innerText, href: links[0].getAttribute("href")})
-})()
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ json: {} }),
+  });
+  const links = document.querySelectorAll("a");
+  if (links.length !== 1 || response.status !== 401) throw Error("Check the browser profile");
+  return JSON.stringify({
+    status: response.status,
+    visible: document.visibilityState,
+    heading: document.querySelector("h2").innerText,
+    href: links[0].getAttribute("href"),
+  });
+})();
 ```
 
 4. 将实际返回的对象保存为 `$run/web/callback.json`，关闭本轮标签页。终端二输入 `return`。只接收已验证的 `rakazo://billing`。Linux 通过 xdg-open 启动第二个包进程，原窗口应重新出现并获焦，观察真实刷新响应、付费状态和设置页。浏览器到 Linux 桌面的链接采用文件传递，未测试宿主系统默认应用关联。
