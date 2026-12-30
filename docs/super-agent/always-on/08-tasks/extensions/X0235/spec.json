@@ -1,0 +1,51 @@
+{
+  "number": 235,
+  "module": "runtime",
+  "id": "X0235",
+  "lane": "C",
+  "title": "从三份授权资料构造试点清单",
+  "stage": "G0",
+  "mechanism": "M04",
+  "journey": "J03",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "inference",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/inventory.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/inventory.test.ts",
+  "deliver": "TASK-3001 · 从三份授权资料构造试点清单。只产生按名称排序的 A.json、B.json、C.json。",
+  "good": "验收要求：只产生按名称排序的 A.json、B.json、C.json。。重复、绝对路径、空字节或非白名单资料直接报 invalid_input。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：重复、绝对路径、空字节或非白名单资料直接报 invalid_input。",
+  "contract": "输入与输出约定 inventory(files: {name:string, bytes:number}[]) → string[] / string[]",
+  "input": {
+    "fixture": [
+      {
+        "name": "A.json",
+        "bytes": 80
+      },
+      {
+        "name": "B.json",
+        "bytes": 80
+      },
+      {
+        "name": "C.json",
+        "bytes": 80
+      }
+    ]
+  },
+  "expected": "预期观测值 [\"A.json\",\"B.json\",\"C.json\"]。",
+  "method": "在 inventory.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 按授权来源名去重，检查大小和相对路径，不读取文件正文。 按输出契约对照正反两组，检查重复、绝对路径、空字节或非白名单资料直接报 invalid_input。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：重复、绝对路径、空字节或非白名单资料直接报 invalid_input。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D04/TASK-3001.md。",
+  "existingTest": false
+}

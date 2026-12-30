@@ -1,0 +1,47 @@
+{
+  "number": 236,
+  "module": "integration",
+  "id": "X0236",
+  "lane": "E",
+  "title": "在两次登录间核对同一条委托",
+  "stage": "G7",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "product",
+  "writes": [],
+  "test": "packages/testkit/src/super-agent/pilot/session.test.ts",
+  "deliver": "TASK-3003 · 在两次登录间核对同一条委托。两次授权回读定位同一用户的同一线程和运行。",
+  "good": "验收要求：两次授权回读定位同一用户的同一线程和运行。。用户、线程或运行有一项错配即中止，不能比较原始口令。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：用户、线程或运行有一项错配即中止，不能比较原始口令。",
+  "contract": "输入与输出约定 assertSessions(view:{thread:string,run:string,user:string}[]) → void / void",
+  "input": {
+    "fixture": [
+      {
+        "thread": "t1",
+        "run": "r1",
+        "user": "u1"
+      },
+      {
+        "thread": "t1",
+        "run": "r1",
+        "user": "u1"
+      }
+    ]
+  },
+  "expected": "预期观测值 null。",
+  "method": "在 session.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 调用现有会话夹具生成两份授权读取投影，用三个字段判断合成身份与任务一致。 按输出契约对照正反两组，检查用户、线程或运行有一项错配即中止，不能比较原始口令。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：用户、线程或运行有一项错配即中止，不能比较原始口令。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D05/TASK-3003.md。",
+  "existingTest": false
+}
