@@ -24,12 +24,32 @@ async function inspect({ step, code, personal, shared, removed }) {
   const composer = document.querySelector('textarea[name="chat-message"]');
   const transcript = document.querySelector('[data-testid="transcript"]');
   const doc = performance.timeOrigin;
+  if (step.startsWith("role-") && step !== "role-personal") {
+    const log = document.querySelector('[data-testid="audit-log"]');
+    const body = visibleText(log);
+    const marker = "Review" + code;
+    return {
+      doc,
+      visibility: document.visibilityState,
+      loaded:
+        !!log &&
+        !log.querySelector('[role="alert"]') &&
+        [...log.querySelectorAll("button")].some(
+          (b) => !b.disabled && /^(Export|导出)$/.test(visibleText(b)),
+        ),
+      own: body.includes("organization.member.joined"),
+      marker: body.includes(marker),
+      ownerEvent: [...(log?.querySelectorAll("li") ?? [])].some(
+        (el) => visibleText(el).includes(marker) && visibleText(el).includes("space.created"),
+      ),
+    };
+  }
   if (step === "signed-in" || step === "signed-out") {
     const { status } = await request("threads/get", personal.botId);
     return {
       status,
-      signIn: [...document.querySelectorAll("h1,h2,[role=heading]")].some(
-        (el) => el.textContent === "Sign in to Rakazo",
+      signIn: [...document.querySelectorAll("h1,h2,[role=heading]")].some((el) =>
+        ["Sign in to Rakazo", "登录 Rakazo"].includes(el.textContent?.trim()),
       ),
       chat: !!transcript,
     };
@@ -51,7 +71,18 @@ async function inspect({ step, code, personal, shared, removed }) {
         (row) => row.dataset.rosterBotId === botId,
       ),
       shown: visibleText(transcript).includes(text),
-      composer: composer?.placeholder === `Message ${name}`,
+      composer: [`Message ${name}`, `给 ${name} 发消息`].includes(composer?.placeholder),
+      ...(shared.file && {
+        navigation: performance.getEntriesByType("navigation")[0]?.type,
+        visibility: document.visibilityState,
+        preview: visibleText(document.body)
+          .split("\n")
+          .some((s) => s.trim() === `Sample${code}`),
+        file:
+          body?.messages?.some((m) =>
+            m.blocks.some((b) => b.kind === "file" && b.artifactId === shared.file.id),
+          ) ?? false,
+      }),
     };
   }
   if (step === "deleted-requests") {
@@ -101,7 +132,9 @@ async function inspect({ step, code, personal, shared, removed }) {
         .includes(`Sample${code}`),
     };
   }
-  const persisted = step.startsWith("retry-") ? await request("threads/get", bot) : undefined;
+  const persisted = /^(retry|account|role)-/.test(step)
+    ? await request("threads/get", bot)
+    : undefined;
   return {
     origin: location.origin,
     apiIds: persisted?.body.messages.map((row) => row.id),
@@ -130,10 +163,17 @@ const transcript = [
   "retry-android",
   "retry-desktop",
   "retry-restart",
+  "account-before",
+  "account-after",
+  "role-personal",
 ];
 assert.ok(
   [
     ...transcript,
+    "role-activity",
+    "role-limited",
+    "role-admin",
+    "role-demote",
     "authorized",
     "revoked",
     "file",
@@ -159,10 +199,17 @@ if (!mode || mode === "--retained") {
 } else {
   assert.equal(mode, "--save");
   let value = await json(process.stdin);
+  if (step.startsWith("role-") && step !== "role-personal") {
+    const admin = step === "role-activity" || step === "role-admin";
+    assert.equal(value.loaded, true);
+    assert.equal(value.own, true);
+    assert.equal(value.marker, admin);
+    assert.equal(value.ownerEvent, admin);
+  }
   if (transcript.includes(step)) {
     assert.equal(value.bot, botId);
     assert.deepEqual(value.order, ids);
-    if (step.startsWith("retry-")) assert.deepEqual(value.apiIds, ids);
+    if (/^(retry|account|role)-/.test(step)) assert.deepEqual(value.apiIds, ids);
     assert.deepEqual(value.users, users);
     assert.equal(value.empty, true);
   }

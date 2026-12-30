@@ -23,6 +23,25 @@ export const retrySteps = {
   "end-session": ["12-removed.png", "13-signed-out.png"],
 };
 
+export const accountSteps = {
+  "account-start": ["01-server.png", "02-history.png"],
+  "account-return": ["00-expired.png", "01-server.png", "02-history.png"],
+  "account-end": ["03-signed-out.png"],
+};
+
+export const previewSteps = {
+  "shared-preview": ["07-authorized.png", "shared-preview.png"],
+  "shared-closed": ["08-revoked.png", "09-personal.png", "shared-closed.png"],
+};
+
+export const roleSteps = {
+  "role-activity": ["role-activity.png"],
+  "role-limited": ["role-limited.png"],
+  "role-inventory": ["role-inventory.png"],
+  "role-denied": ["role-denied.png"],
+  "role-personal": ["role-personal.png"],
+};
+
 if (import.meta.main) {
   const { assertSimulator, runMaestro } = await import("./native-flow.mjs");
   const [directory, platform, step] = process.argv.slice(2);
@@ -36,18 +55,27 @@ if (import.meta.main) {
   assertSimulator(platform, device);
   const dir = path.join(root, platform);
   await mkdir(dir, { recursive: true });
-  assert.ok(Object.hasOwn(relaySteps, step) || Object.hasOwn(retrySteps, step));
+  const steps = { ...relaySteps, ...retrySteps, ...accountSteps, ...previewSteps, ...roleSteps };
+  assert.ok(Object.hasOwn(steps, step));
   const out = await mkdtemp(path.join(dir, `${step}-`));
   const variables = {
     APP_ID: ios ? "com.rakazo.app.interop" : "com.rakazo.app",
+    APP_SCHEME: ios ? "rakazointerop" : "rakazo",
     BOT: step === "renamed" ? renamed : bot,
     MARKER: markers[platform],
     PREVIOUS: ios ? markers.desktop : markers.ios,
   };
-  if (step === "authorized" || step === "revoked") {
+  const preview = Object.hasOwn(previewSteps, step);
+  if (Object.hasOwn(roleSteps, step)) {
+    const { name, marker } = await read("role-invite");
+    assert.equal(name, "Studio" + code);
+    assert.equal(marker, "Review" + code);
+    Object.assign(variables, { STUDIO: name, EVENT_NAME: marker, WEB_MESSAGE: `Browser${code}` });
+  }
+  if (step === "authorized" || step === "revoked" || preview) {
     const shared = await read("shared");
+    if (preview) assert.equal(shared.file.name, `Proof${code}.txt`);
     Object.assign(variables, {
-      APP_SCHEME: ios ? "rakazointerop" : "rakazo",
       SPACE_ID: shared.spaceId,
       SHARED_ID: shared.botId,
       SHARED_NAME: shared.name,
@@ -60,7 +88,6 @@ if (import.meta.main) {
     const target = await read("remove");
     Object.assign(variables, { SPACE_ID: target.spaceId, CLEAN_ID: target.botId });
     Object.assign(variables, {
-      APP_SCHEME: ios ? "rakazointerop" : "rakazo",
       BOT: `Clean${code}`,
       MARKER: `Transient${code}`,
       PERSONAL_BOT: `Clean${code}`,
@@ -68,7 +95,7 @@ if (import.meta.main) {
       RETAINED: `Retained${code}`,
     });
   }
-  if (step === "file") {
+  if (step === "file" || preview) {
     Object.assign(variables, {
       PERSONAL_BOT: renamed,
       FILE_STEM: `Proof${code}`,
@@ -77,7 +104,15 @@ if (import.meta.main) {
       FILE_BYTES: String(Buffer.byteLength(`Sample${code}`)),
     });
   }
-  if (step === "exchange" || step === "sign-in") {
+  const accountLogin = step === "account-start" || step === "account-return";
+  if (accountLogin) {
+    if (step === "account-return") await read("account-changed");
+    Object.assign(variables, {
+      REJOIN: String(step === "account-return"),
+      WEB_MESSAGE: `Browser${code}`,
+    });
+  }
+  if (step === "exchange" || step === "sign-in" || accountLogin) {
     const account = await read("private/account");
     Object.assign(variables, {
       API_PORT: ios ? "3196" : "3197",
@@ -103,11 +138,12 @@ if (import.meta.main) {
     Object.assign(variables, { PERSONAL_BOT: renamed, RETAINED: `Retained${code}` });
   }
   console.log("Results in", out);
+  const flow = accountLogin ? "account" : step === "end-session" ? "sign-out" : step;
   await runMaestro({
     device,
     out,
-    yaml: `apps/mobile/.maestro/interop/${step === "end-session" ? "sign-out" : step}.yaml`,
+    yaml: `apps/mobile/.maestro/interop/${flow}.yaml`,
     variables,
-    expected: relaySteps[step] ?? retrySteps[step],
+    expected: steps[step],
   });
 }

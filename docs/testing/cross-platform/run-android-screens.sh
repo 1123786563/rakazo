@@ -28,8 +28,8 @@ archive() {
   if [[ -d test-report/mobile-screenshots ]]; then mv test-report/mobile-screenshots "$out/report"; fi
 }
 trap archive EXIT
-runner=(env -i "PATH=$PATH" "HOME=$HOME" CI=1 LANG=en_US.UTF-8 NODE_ENV=test)
-runner+=(RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL=http://10.0.2.2:3110)
+source docs/testing/cross-platform/isolated-runner.sh
+runner+=(NODE_ENV=test EXPO_PUBLIC_API_URL=http://10.0.2.2:3110)
 runner+=("ANDROID_HOME=$sdk" "ANDROID_SDK_ROOT=$sdk" "ANDROID_SERIAL=$serial")
 runner+=(MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000)
 runner+=("JAVA_TOOL_OPTIONS=-Xmx768m -XX:ActiveProcessorCount=3")

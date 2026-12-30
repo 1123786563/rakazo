@@ -119,7 +119,6 @@ test("one isolated account exchanges a chat across Chrome, Electron and Expo", a
         2,
       ),
     );
-    await shell.goto(`${baseURL}/sign-in`);
     await signInWithPassword(shell, baseURL!, email, password);
     await expect(shell.getByPlaceholder("Message Chief")).toBeVisible();
     await record("Chrome registered and Electron signed in");

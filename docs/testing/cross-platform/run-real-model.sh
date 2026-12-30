@@ -14,7 +14,7 @@ mkdir -p .tmp
 out=$(mktemp -d "$PWD/.tmp/real-agent.XXXXXX")
 echo "Results in $out"
 git rev-parse HEAD > "$out/head.txt"
-runner=(env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1)
+source docs/testing/cross-platform/isolated-runner.sh
 runner+=(RAYON_NUM_THREADS=2 GOMAXPROCS=2)
 "${runner[@]}" pnpm --filter @rakazo/desktop build > "$out/desktop-build.log" 2>&1
 "${runner[@]}" VITE_DEFAULT_UI_LOCALE=en pnpm --filter @rakazo/web run build --outDir "$out/dist" > "$out/web-build.log" 2>&1

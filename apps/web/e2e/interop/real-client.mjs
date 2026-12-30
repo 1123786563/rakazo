@@ -33,7 +33,7 @@ console.log("Results in", out);
 
 if (platform === "desktop") {
   const { runRealDesktop } = await import("./real-desktop.mjs");
-  const profile = path.join(root, "profile");
+  const profile = path.join(root, "private", "desktop-profile");
   if (!verify) await mkdir(profile, { recursive: true });
   const options = {
     origin: "http://127.0.0.1:5195",

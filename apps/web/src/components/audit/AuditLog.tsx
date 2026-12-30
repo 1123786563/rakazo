@@ -8,6 +8,7 @@ import { downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { queryClient } from "../../lib/query/query";
 import { recheckSessionOnUnauthorized, rpc, withSpaceHeaders } from "../../lib/query/rpc";
 import { errorCode, errorText } from "../../lib/query/user-error";
+import type { Organization } from "../../lib/spaces/organizations";
 import { SettingsPageHeader } from "../settings/SettingsPageHeader";
 import { AuditFilters } from "./AuditFilters";
 
@@ -58,19 +59,19 @@ async function downloadExport(spaceId: string, filter: AuditEventFilter): Promis
  * Space of that organization, which is how the server finds it.
  */
 export function AuditLog({
-  organizationId,
-  spaceId,
+  organization,
   onBack,
 }: {
-  organizationId: string;
-  spaceId: string;
+  organization: Pick<Organization, "id" | "defaultSpaceId" | "role">;
   onBack: () => void;
 }) {
   const { t, i18n } = useLingui();
+  const { id: organizationId, defaultSpaceId: spaceId, role } = organization;
   const [filter, setFilter] = useState<AuditEventFilter>({});
   const log = useInfiniteQuery(
     {
-      queryKey: ["audit-log", organizationId, spaceId, filter],
+      // After a demotion the previous pages must disappear before the new read completes.
+      queryKey: ["audit-log", organizationId, spaceId, role, filter],
       queryFn: ({ pageParam }) =>
         rpc.audit.events(
           { ...filter, limit: PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) },

@@ -7,6 +7,7 @@ import {
   activeBotId,
   expectStoredSend,
   openBotSettings,
+  openUserSettings,
   signInWithPassword,
 } from "../helpers/helpers.ts";
 import { attachRelayFile } from "./lifecycle.ts";
@@ -26,10 +27,11 @@ const profile = path.join(root, "private/profile");
 await mkdir(out, { recursive: true });
 await mkdir(profile, { recursive: true });
 const cli = createInterface({ input: process.stdin });
-let app, page;
+let app, close, page;
 let selected = bot;
+let quit = false;
 async function open(fresh) {
-  app = await launchBackgroundDesktop(out, profile, fresh);
+  ({ app, close } = await launchBackgroundDesktop(out, profile, fresh));
   const child = app.process();
   console.log("Desktop started", child.pid, Date.now());
   child.once("exit", (code, signal) => console.log("Desktop exited", code, signal, Date.now()));
@@ -37,12 +39,16 @@ async function open(fresh) {
   page.once("crash", () => console.log("Renderer crashed", Date.now()));
   page.once("close", () => console.log("Window closed", Date.now()));
   if (fresh) {
-    await page.goto(`${origin}/sign-in`);
     await signInWithPassword(page, origin, email, password);
   }
   await selectBot(page, selected);
 }
 async function capture(label) {
+  if (label === "retained" && (await page.getByTestId("user-settings").isVisible())) {
+    await expect(page.getByTestId("audit-log")).toHaveCount(0);
+    await page.getByRole("button", { name: "Close user settings" }).click();
+  }
+  if (label === "retained") await selectBot(page, selected);
   const win = await app.browserWindow(page);
   assert.equal(await win.evaluate((w) => w.isFocused()), false);
   const history = await read("history");
@@ -63,7 +69,13 @@ async function capture(label) {
   const pid = app.process().pid;
   await appendFile(
     path.join(out, "documents.jsonl"),
-    `${JSON.stringify({ label, doc, pid, apiIds })}\n`,
+    `${JSON.stringify({
+      label,
+      doc,
+      pid,
+      apiIds,
+      navigation: await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.type),
+    })}\n`,
   );
   const shot = path.join(out, label);
   await page.screenshot({ path: `${shot}.png`, animations: "disabled" });
@@ -113,9 +125,18 @@ async function verifyMembership() {
   const first = await readThread(page, shared.botId, shared.spaceId);
   assert.equal(first.status, 200);
   assert.equal(first.snapshot.threadId, shared.threadId);
+  const preview = page.getByRole("dialog").getByText(`Sample${code}`, { exact: true });
+  if (shared.file) {
+    await page.getByRole("button", { name: `Preview ${shared.file.name}`, exact: true }).click();
+    await expect(preview).toBeVisible({ timeout: 30_000 });
+  }
   await page.screenshot({ path: path.join(out, "authorized.png"), animations: "disabled" });
   console.log("Shared chat visible. Removing the test membership.");
   await relayAccess(root, "remove");
+  if (shared.file) {
+    await expect(preview).toHaveCount(0, { timeout: 45_000 });
+    await expect(page.getByText(`Sample${code}`, { exact: true })).toHaveCount(0);
+  }
   await expect(row).toHaveCount(0);
   await expect(message).toHaveCount(0);
   await expect(page.getByPlaceholder(`Message ${shared.name}`, { exact: true })).toHaveCount(0);
@@ -150,14 +171,82 @@ try {
   console.log(
     "Reading",
     selected,
-    "Use read <label> | send | retry | rename | access | file | deletion | removed | logout | reopen | quit",
+    "Use read <label> | rejoin | send | retry | rename | access | file | deletion | removed | logout | reopen | quit",
   );
   for await (const line of cli) {
     const [cmd, arg] = line.trim().split(/\s+/);
-    if (cmd === "quit") break;
+    if (cmd === "quit") {
+      quit = true;
+      break;
+    }
     try {
       if (cmd === "read" && /^[a-z0-9-]+$/.test(arg ?? "")) {
         await capture(arg);
+      } else if (cmd === "role") {
+        const { name, marker } = await read("role-invite");
+        assert.equal(name, "Studio" + code);
+        assert.equal(marker, "Review" + code);
+        const log = page.getByTestId("audit-log");
+        if (arg === "activity") {
+          await page.getByTestId("user-menu-trigger").click();
+          await page.getByTestId("organization-menu-trigger").click();
+          const submenu = page.locator('[data-slot="popover-content"]').last();
+          await expect(submenu.getByRole("button", { name: "New organization" })).toBeVisible();
+          await submenu.getByRole("button", { name, exact: true }).click();
+          await expect(submenu).toHaveCount(0);
+          // The invited member has no bots here. The route change closes any open popover.
+          await expect(page.getByRole("button", { name: "New bot", exact: true })).toBeVisible({
+            timeout: 30000,
+          });
+          console.log("Opened the invited organization");
+          const settings = await openUserSettings(page, "organization");
+          await expect(settings.getByTestId("organization-settings")).toContainText(name);
+          await settings.getByRole("button", { name: "Organization options" }).click();
+          await page.getByRole("menuitem", { name: "Activity log" }).click();
+        }
+        if (arg === "activity" || arg === "admin") {
+          if (arg === "admin") await read("role-admin");
+          await expect(
+            log.getByRole("listitem").filter({ hasText: "space.created" }),
+          ).toContainText(marker, { timeout: 45_000 });
+        } else if (arg === "limited" || arg === "demote") {
+          await read(arg === "limited" ? "role-member" : "role-demote");
+          await expect(log).not.toContainText(marker, { timeout: 45_000 });
+          await expect(log.getByRole("button", { name: "Export" })).toBeEnabled();
+          await expect(log.getByRole("alert")).toHaveCount(0);
+          await expect(log).toContainText(/organization[.]member[.]joined|No matching events/);
+        } else throw Error("Unknown role check");
+        await page.screenshot({ path: path.join(out, "role-" + arg + ".png") });
+        await writeFile(
+          path.join(out, "role-" + arg + ".json"),
+          JSON.stringify({
+            pid: app.process().pid,
+            doc: await page.evaluate(() => performance.timeOrigin),
+            ownerEvent: (await log.textContent())?.includes(marker),
+          }),
+          { flag: "wx" },
+        );
+        console.log("Activity checked", arg);
+      } else if (cmd === "rejoin") {
+        const { history } = await read("account-changed");
+        const next = await read("private/account");
+        assert.equal(next.email, email);
+        assert.ok(next.password !== password);
+        // A session redirect can supersede the reload. Drive the shell and observe the final UI.
+        const window = await app.browserWindow(page);
+        await window.evaluate((w) => w.webContents.reload());
+        await expect(page.getByRole("heading", { name: "Sign in to Rakazo" })).toBeVisible({
+          timeout: 30_000,
+        });
+        assert.equal(new URL(page.url()).origin, origin);
+        await expect(page.getByTestId("transcript")).toHaveCount(0);
+        const { status } = await readThread(page, history.botId);
+        assert.equal(status, 401);
+        await page.screenshot({ path: path.join(out, "expired.png") });
+        await writeFile(path.join(out, "expired.json"), JSON.stringify({ status }), { flag: "wx" });
+        await signInWithPassword(page, origin, email, next.password);
+        await selectBot(page, selected);
+        await capture("after");
       } else if (cmd === "retry") {
         await retryAfterReload();
       } else if (cmd === "removed") {
@@ -264,15 +353,32 @@ try {
         selected = renamed;
         console.log("Renamed", renamed);
       } else if (cmd === "reopen") {
-        await app.close();
+        await close();
         await open(false);
         await capture("reopened");
       } else console.log("Unknown command");
     } catch (error) {
+      process.exitCode = 1;
+      if (cmd === "role")
+        await page.screenshot({ path: path.join(out, "role-failed-" + Date.now() + ".png") });
+      if (cmd === "role")
+        console.log(
+          "Role step",
+          error.stack
+            ?.split("\n")
+            .find((line) => line.includes("relay-desktop.mjs:"))
+            ?.split("relay-desktop.mjs:")
+            .pop(),
+        );
       console.log("Step failed", cmd, error.name, error.message.split("\n")[0].slice(0, 142));
     }
   }
 } finally {
   cli.close();
-  await app?.close();
+  await close?.();
 }
+// Electron can exit normally even when an earlier assertion failed in this driver.
+await appendFile(
+  path.join(out, "driver-exits.jsonl"),
+  `${JSON.stringify({ quit, code: process.exitCode ?? 0 })}\n`,
+);

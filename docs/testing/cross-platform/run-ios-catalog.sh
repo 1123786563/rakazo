@@ -13,8 +13,8 @@ out=$(mktemp -d "$PWD/.tmp/ios-screens.XXXXXX")
 printf 'Results in %s\n' "$out"
 git rev-parse HEAD > "$out/head.txt"
 node --version > "$out/node.txt"
-runner=(env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 NODE_ENV=test)
-runner+=(RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1 MAESTRO_CLI_NO_ANALYTICS=1)
+source docs/testing/cross-platform/isolated-runner.sh
+runner+=(NODE_ENV=test MAESTRO_CLI_NO_ANALYTICS=1)
 runner+=("SIM_UDID=$INTEROP_IOS" "IOS_SCREENSHOT_OUT=$out/report")
 runner+=("JAVA_TOOL_OPTIONS=-Xmx768m -XX:ActiveProcessorCount=3")
 if [[ -n ${JAVA_HOME:-} ]]; then runner+=("JAVA_HOME=$JAVA_HOME"); fi

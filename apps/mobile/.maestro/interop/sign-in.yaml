@@ -62,10 +62,5 @@ appId: ${APP_ID}
     visible: ".*${BOT}.*|^(保存密码？|Save Password[?]|Not Now|以后)$|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
     timeout: 60000
 - runFlow: decline-notifications.yaml
-- runFlow:
-    when:
-      visible: "^(保存密码？|Save Password[?]|Not Now|以后)$"
-    commands:
-      - stopApp
-      - launchApp
-      - runFlow: decline-notifications.yaml
+- runFlow: decline-save-password.yaml
+- runFlow: decline-notifications.yaml

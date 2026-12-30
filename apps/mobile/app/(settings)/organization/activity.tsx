@@ -15,27 +15,36 @@ import {
   SettingsRow,
 } from "../../../components/settings/settings-group";
 import { LoadFailure } from "../../../components/ui/load-failure";
+import { useLiveStream } from "../../../lib/api/roster-signals";
 import { errorText } from "../../../lib/api/user-error";
 import { useSideInsets } from "../../../lib/layout/side-insets";
 import { queryClient, rpcQuery } from "../../../lib/query/query";
 import { shareAuditExport } from "../../../lib/spaces/audit-export";
+import type { Organization } from "../../../lib/spaces/organizations";
 import { activeOrganization, useOrganizations } from "../../../lib/spaces/organizations";
 
 export default function Activity() {
+  useLiveStream(useIsFocused());
   const organization = activeOrganization(useOrganizations().data);
-  return organization ? <ActivityPage key={organization.id} /> : <ActivityIndicator />;
+  return organization ? (
+    <ActivityPage key={organization.id} role={organization.role} />
+  ) : (
+    <ActivityIndicator />
+  );
 }
 
-function ActivityPage() {
+function ActivityPage({ role }: { role: Organization["role"] }) {
   const sideInsets = useSideInsets();
   const { t, i18n } = useLingui();
   const [draft, setDraft] = useState<AuditFilterDraft>({});
   const [filter, setFilter] = useState<AuditEventFilter>({});
   const [open, setOpen] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
+  const events = rpcQuery("audit/events", { ...filter, limit: 50, cursor: cursors.at(-1) });
   const log = useQuery(
     {
-      ...rpcQuery("audit/events", { ...filter, limit: 50, cursor: cursors.at(-1) }),
+      ...events,
+      queryKey: [...events.queryKey, role],
       enabled: useIsFocused(),
       gcTime: 0,
       refetchOnWindowFocus: "always",

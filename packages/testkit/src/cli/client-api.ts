@@ -10,10 +10,11 @@ import { startPostgres } from "./postgres.js";
 import { runProcess } from "./process.js";
 
 type Api = Awaited<ReturnType<typeof createApp>>;
-type TrialConfig = NonNullable<Parameters<typeof createApp>[0]>["goalTrial"];
+type AppOptions = NonNullable<Parameters<typeof createApp>[0]>;
 type Start = (
-  config?: TrialConfig,
+  config?: AppOptions["goalTrial"],
   observe?: (path: string, response: Response) => Promise<void>,
+  providers?: Pick<AppOptions, "billing" | "composio">,
 ) => Promise<void>;
 
 // The catalog build checks its bundled origin before the login form can offer another server.
@@ -89,9 +90,9 @@ export async function withClientApi(
     });
     await runProcess("pnpm", ["db:migrate"], env);
     const { createApp } = await import("@rakazo/api/app");
-    await run(async (goalTrial, observe) => {
+    await run(async (goalTrial, observe, providers) => {
       await close();
-      const api = await createApp({ databaseUrl, goalTrial });
+      const api = await createApp({ databaseUrl, goalTrial, ...providers });
       handles = api;
       const [login] = await api.prisma.$queryRaw<{ role: string }[]>`SELECT current_user AS role`;
       assert.equal(login?.role, "rakazo_app");

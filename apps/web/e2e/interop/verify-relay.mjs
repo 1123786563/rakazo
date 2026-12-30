@@ -9,7 +9,7 @@ const dir = realpathSync(process.argv[2]);
 assert.equal(dirname(dir), realpathSync(".tmp"));
 assert.match(basename(dir), /^relay-qa[.][a-zA-Z0-9]+$/);
 assert.ok(!existsSync(join(dir, "private")), "Finish the run before verifying it");
-const { hashes, json, read, screenshot, apkActions, iosStep } = evidence(dir);
+const { hashes, json, read, screenshot, apkActions, iosStep, access } = evidence(dir);
 const { code, bot, renamed, markers } = json("plan.json");
 assert.match(code, /^[0-9a-f]{6}$/);
 const clients = ["web", "desktop", "ios", "android"];
@@ -127,31 +127,7 @@ await check("electron-readback", () => {
     gallery("desktop", [label]);
   }
 });
-await check("permissions", () => {
-  const shared = json("shared.json");
-  assert.notEqual(shared.botId, botId);
-  assert.equal(shared.name, `Access${code}`);
-  assert.equal(shared.text, `Shared${code}`);
-  assert.equal(shared.members, 2);
-  assert.deepEqual(json("permissions.json"), {
-    members: 1,
-    memberRead: 401,
-    ownerRead: 200,
-    retained: ids.length - 2,
-  });
-  assert.deepEqual(json("desktop/access.json"), { allowed: 200, denied: 401, personal: 200 });
-  for (const stage of ["authorized", "revoked"]) {
-    const allowed = stage === "authorized",
-      web = json(`web/${stage}.json`);
-    assert.equal(web.status, allowed ? 200 : 401);
-    assert.equal(web.personal, true);
-    assert.equal(web.noMessages, !allowed);
-    for (const key of ["roster", "marker", "composer", "shown", "original"])
-      assert.equal(web[key], allowed, key);
-    for (const surface of ["web", "desktop", "android"]) gallery(surface, [stage]);
-  }
-  gallery("android", ["personal"]);
-});
+await check("permissions", () => access(code, botId, ids.length - 2));
 await check("attachment", () => {
   const file = json("desktop/file.json"),
     received = json("web/file.json");

@@ -29,7 +29,7 @@ mkdir -p .tmp
 out=$(mktemp -d "$PWD/.tmp/mobile-smoke-$1.XXXXXX")
 printf 'Results in %s\n' "$out"
 git rev-parse HEAD > "$out/head.txt"
-runner=(env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1)
+source docs/testing/cross-platform/isolated-runner.sh
 runner+=(COMPOSE_DISABLE_ENV_FILE=1 TOPOLOGY_API_PORT=3110 MAESTRO_CLI_NO_ANALYTICS=1)
 runner+=("TOPOLOGY_APP_IMAGE=${TOPOLOGY_APP_IMAGE:-rakazo/app:topology}")
 runner+=("TOPOLOGY_COMPUTER_IMAGE=${TOPOLOGY_COMPUTER_IMAGE:-rakazo/computer:topology}")

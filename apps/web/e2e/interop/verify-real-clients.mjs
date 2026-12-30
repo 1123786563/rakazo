@@ -8,7 +8,7 @@ import { checkRealHistory, checkWebHistory } from "./real-history.mjs";
 const [, , dir, model, desktopSend, desktopRead, iosSend, iosRead] = process.argv;
 for (const name of [desktopSend, iosSend]) assert.match(name, /^send-[A-Za-z0-9]+$/);
 for (const name of [desktopRead, iosRead]) assert.match(name, /^verify-[A-Za-z0-9]+$/);
-const { hashes, read, json, screenshot, maestro } = evidence(dir);
+const { hashes, rows, json, screenshot, maestro, desktopExits } = evidence(dir);
 
 const history = json("private/history.json");
 const turns = checkRealHistory(json("rounds.json"), history, model, json("sends.json"));
@@ -16,6 +16,7 @@ for (const file of ["before-restart.json", "after-restart.json"])
   assert.deepEqual(json(file), turns);
 assert.deepEqual(json("verified.json"), { modelId: model, anonymousRead: 401, turns });
 assert.ok(!existsSync(join(dir, "private/account.json")), "Finish the stack before archiving");
+assert.ok(!existsSync(join(dir, "private/desktop-profile")), "Close the isolated desktop profile");
 
 const ids = history.db.map((row) => row.id);
 const initialCount = ids.length - 6;
@@ -34,6 +35,8 @@ for (const file of ["live", "reopened", "after-api"]) screenshot(`web/${file}.pn
 
 const sent = json(`desktop/${desktopSend}/desktop.json`);
 const readback = json(`desktop/${desktopRead}/desktop.json`);
+desktopExits(`desktop/${desktopSend}`, [sent.live.pid, sent.restored.pid]);
+desktopExits(`desktop/${desktopRead}`, [readback.restored.pid]);
 for (const [attempt, state] of [
   [desktopSend, sent.live],
   [desktopSend, sent.restored],
@@ -64,17 +67,14 @@ if (login.recoveredAfterLogin) {
   screenshot("android/server-before-login.png");
   screenshot("android/recovered-login.png");
 }
-const actions = read("android/actions.jsonl")
-  .toString()
-  .trim()
-  .split("\n")
-  .map((s) => JSON.parse(s));
+const actions = rows("android/actions.jsonl");
 for (const action of actions) {
   assert.equal(action.instance, login.instance);
   assert.equal(action.apkSha256, login.apkSha256);
   assert.equal(action.server, login.server);
 }
 const steps = actions.map((item) => item.action);
+assert.deepEqual(rows("android/attempts.jsonl"), steps, "Interrupted Android action");
 assert.equal(steps.filter((step) => step === "send").length, 1);
 const restart = steps.indexOf("restart", steps.indexOf("send") + 1);
 assert.ok(restart >= 0);
