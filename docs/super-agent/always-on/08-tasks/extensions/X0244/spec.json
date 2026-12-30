@@ -1,0 +1,59 @@
+{
+  "number": 244,
+  "module": "frontend",
+  "id": "X0244",
+  "lane": "E",
+  "title": "隔离原生缓存与草稿的身份键",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "useSpaceChanges",
+  "path": "apps/mobile/lib/api/roster-signals.ts",
+  "line": 227,
+  "evidence": "product",
+  "writes": [
+    "+apps/mobile/lib/assistant/identity.ts"
+  ],
+  "test": "apps/mobile/lib/assistant/identity.test.ts",
+  "deliver": "TASK-1902 · 隔离原生缓存与草稿的身份键。同域重连键不变",
+  "good": "验收要求：同域重连键不变。任意一项变化均不得共享草稿",
+  "bad": "拒绝边界应满足：任意一项变化均不得共享草稿",
+  "contract": "输入与输出约定 storageKey(scope:Scope) → CacheKey / CacheKey",
+  "input": {
+    "fixture": {
+      "scopes": [
+        [
+          "demo",
+          "session1",
+          "s1",
+          "g1"
+        ],
+        [
+          "demo",
+          "session1",
+          "s1",
+          "g1"
+        ],
+        [
+          "demo",
+          "session2",
+          "s1",
+          "g1"
+        ]
+      ]
+    }
+  },
+  "expected": "预期观测值 {\"uniqueKeys\":2,\"reconnectSame\":true}。",
+  "method": "在 identity.test.ts 准备输入「两个账户同空间且目标均为 g1」，从 storageKey 观察结果。 按服务器、登录实例、空间和目标编码，不放任务正文。 加入对照并核验结果。任意一项变化均不得共享草稿。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：任意一项变化均不得共享草稿",
+  "limit": "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。 参阅 docs/super-agent/09-tasks/D10/TASK-1902.md。",
+  "existingTest": false
+}

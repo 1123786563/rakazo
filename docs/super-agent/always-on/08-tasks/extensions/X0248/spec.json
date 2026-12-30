@@ -1,0 +1,53 @@
+{
+  "number": 248,
+  "module": "integration",
+  "id": "X0248",
+  "lane": "C",
+  "title": "核对报告表的三个事实与两个日期差",
+  "stage": "G7",
+  "mechanism": "M12",
+  "journey": "J03",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0235"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "quality",
+  "writes": [],
+  "test": "packages/testkit/src/super-agent/pilot/report.test.ts",
+  "deliver": "TASK-3010 · 核对报告表的三个事实与两个日期差。三行与来源逐项匹配，间隔为 7 和 8 个日历日。",
+  "good": "验收要求：三行与来源逐项匹配，间隔为 7 和 8 个日历日。。将 8 改为 7 或删去一行，均应在写入前失败。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：将 8 改为 7 或删去一行，均应在写入前失败。",
+  "contract": "输入与输出约定 assertReport(days:string[],gaps:number[],sources:string[]) → void / void",
+  "input": {
+    "fixture": {
+      "days": [
+        "2026-12-01",
+        "2026-12-08",
+        "2026-12-16"
+      ],
+      "gaps": [
+        7,
+        8
+      ],
+      "sources": [
+        "A.json",
+        "B.json",
+        "C.json"
+      ]
+    }
+  },
+  "expected": "预期观测值 null。",
+  "method": "在 report.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 按来源核对三行字段，再以 UTC 午夜计算天数，覆盖缺失来源和错误日期差。 按输出契约对照正反两组，检查将 8 改为 7 或删去一行，均应在写入前失败。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：将 8 改为 7 或删去一行，均应在写入前失败。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D04/TASK-3010.md。",
+  "existingTest": false
+}

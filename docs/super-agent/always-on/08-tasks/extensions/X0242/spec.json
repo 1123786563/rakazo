@@ -1,0 +1,41 @@
+{
+  "number": 242,
+  "module": "runtime",
+  "id": "X0242",
+  "lane": "C",
+  "title": "保持十进制修订的准确顺序",
+  "stage": "G3",
+  "mechanism": "M05",
+  "journey": "J04",
+  "costs": [
+    5,
+    13,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "SpaceChangeKind",
+  "path": "packages/contracts/src/spaces/space.ts",
+  "line": 157,
+  "evidence": "recovery",
+  "writes": [
+    "+packages/core/src/super-agent/revision.ts"
+  ],
+  "test": "packages/core/src/super-agent/revision.test.ts",
+  "deliver": "TASK-1402 · 保持十进制修订的准确顺序。前者更大，输出 1",
+  "good": "验收要求：前者更大，输出 1。前导零、负数或超出 int64 拒绝",
+  "bad": "拒绝边界应满足：前导零、负数或超出 int64 拒绝",
+  "contract": "输入与输出约定 compareRevision(a:string,b:string) → -1 或 0 或 1 / -1 或 0 或 1",
+  "input": {
+    "fixture": {
+      "a": "9007199254740993",
+      "b": "9007199254740992"
+    }
+  },
+  "expected": "预期观测值 1。",
+  "method": "在 revision.test.ts 准备输入「9007199254740993 与 9007199254740992」，从 compareRevision 观察结果。 用 revision 校验长度和正整数上界，再以 bigint 比较。 加入对照并核验结果。前导零、负数或超出 int64 拒绝。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：前导零、负数或超出 int64 拒绝",
+  "limit": "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。 参阅 docs/super-agent/09-tasks/D05/TASK-1402.md。",
+  "existingTest": false
+}
