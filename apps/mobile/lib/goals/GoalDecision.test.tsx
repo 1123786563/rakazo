@@ -414,7 +414,7 @@ describe("expiry", () => {
     ["approve", EXPIRES_MS + 1000],
     ["deny", EXPIRES_MS + 1000],
   ] as const)(
-    "refuses a late %s at the expiry boundary as expired without answering",
+    "refuses a late %s at the expiry boundary as expired without answering (clock %i ms)",
     async (choice, at) => {
       const activeWait = activeWaitOf();
       const decision = await mount(activeWait);
