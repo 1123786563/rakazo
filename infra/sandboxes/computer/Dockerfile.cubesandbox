@@ -1,0 +1,30 @@
+# Build with infra/sandboxes/computer as the context. The cluster starts envd,
+# then Rakazo prepares and starts each bot's display on demand.
+FROM ghcr.io/tencentcloud/cubesandbox-base:2026.16@sha256:a1dd972a4eef85448f967daed3bda42c6be2b7f42bf64c1f4d38e63b3e935472 AS cube
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+
+COPY apt-security.sh /tmp/apt-security.sh
+RUN /tmp/apt-security.sh && rm -f /tmp/apt-security.sh
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        bash ca-certificates chromium curl dbus-x11 file fluxbox fonts-liberation \
+        fonts-noto-cjk fonts-noto-color-emoji git imagemagick jq novnc openssh-client \
+        procps python-is-python3 python3 python3-websockets ripgrep scrot tini unzip \
+        util-linux websockify wmctrl x11-utils x11-xserver-utils x11vnc xclip xdg-utils \
+        xdotool xsel xterm xvfb \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 1000 --shell /bin/bash user
+
+COPY browser-policy.json chromium-policy.json /tmp/
+RUN set -eu; dir=/etc/chromium/policies/managed; mkdir -p "$dir"; \
+    for policy in browser chromium; do \
+      jq -c . "/tmp/$policy-policy.json" > "$dir/rakazo-$policy.json"; \
+      rm "/tmp/$policy-policy.json"; \
+    done
+
+COPY --from=cube /usr/bin/envd /usr/bin/envd
+COPY --from=cube /usr/local/bin/cube-entrypoint.sh /usr/local/bin/cube-entrypoint.sh
+ENV LANG=C.UTF-8
+EXPOSE 49983 6100
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/cube-entrypoint.sh"]
+CMD []

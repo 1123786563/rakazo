@@ -5,14 +5,29 @@
     "context": "fresh",
     "role": "review",
     "access": "read-only",
-    "key": ["id", "revision", "head"],
+    "key": [
+      "id",
+      "revision",
+      "head"
+    ],
     "blocking": "dependents-and-shared-writes",
     "reuse": false
   },
   "owner_reviewers": 1019,
   "review_slots": 1019,
   "pools": {
-    "always-on": ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"]
+    "always-on": [
+      "D01",
+      "D02",
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+      "D07",
+      "D08",
+      "D09",
+      "D10"
+    ]
   },
   "postgres_routes": {
     "always-on": 81
@@ -20,14 +35,15 @@
   "tasks": 1019,
   "increment": 462,
   "conditional": 557,
-  "upstream": 182,
-  "active_edges": 1219,
-  "direct_consumers": 84,
-  "sources_used": 99,
-  "external_edges": 132,
-  "edges": 2220,
-  "file_edges": 169,
-  "files": 1129,
+  "upstream": 234,
+  "active_edges": 1222,
+  "direct_consumers": 99,
+  "sources_used": 124,
+  "trace_nodes": 1072,
+  "external_edges": 194,
+  "edges": 2850,
+  "file_edges": 195,
+  "files": 1227,
   "owners": 10,
   "modules": 20,
   "mounts": 81,
@@ -43,10 +59,20 @@
     "increment-conservative": 375
   },
   "allocations": {
-    "increment": [81, 81]
+    "increment": [
+      81,
+      81
+    ]
   },
   "typed_additions": 102,
   "rejected_mutations": [
+    "pilot-isolation",
+    "external-inputs",
+    "migration-version",
+    "executable-suite",
+    "source-anchor",
+    "split-required",
+    "split-files",
     "surface-policy",
     "surface-policy",
     "surface-policy",
@@ -130,12 +156,12 @@
     ".csv": 3
   },
   "csv_fields": 50,
-  "source": "1cb696ca620aca2fc7e1e2b686066aa5f39d160f65c9a7d44726924ede631169",
+  "source": "585c2c7afe708ccb5083102ba762626f7c7cae89d0780127fd0030f8cbeafc97",
   "xlsx": {
     "formulas": 54,
-    "checked_cells": 59843,
+    "checked_cells": 64721,
     "worksheets": 9,
-    "data_rows": 4954,
+    "data_rows": 5636,
     "filtered_tables": 8
   }
 }

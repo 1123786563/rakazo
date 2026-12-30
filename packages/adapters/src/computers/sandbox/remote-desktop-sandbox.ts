@@ -82,6 +82,8 @@ export interface CommandStartOpts {
   signal?: AbortSignal;
 }
 
+type ReadOptions = { format: "bytes"; signal?: AbortSignal; maxBytes?: number };
+
 interface EntryInfo {
   name: string;
   type?: string;
@@ -107,7 +109,7 @@ export interface RemoteDesktop {
     makeDir(path: string): Promise<boolean>;
     list(path: string, options: { signal?: AbortSignal }): Promise<EntryInfo[]>;
     getInfo(path: string, options: { signal?: AbortSignal }): Promise<EntryInfo>;
-    read(path: string, options: { format: "bytes"; signal?: AbortSignal }): Promise<Uint8Array>;
+    read(path: string, options: ReadOptions): Promise<Uint8Array>;
     write(
       files: Array<{ path: string; data: ArrayBuffer }>,
       options: { signal?: AbortSignal },
@@ -373,6 +375,7 @@ export class RemoteDesktopSandboxProvider extends LinuxDesktopSandbox implements
       homePath: string;
       providerRef?: string;
       providerKind?: ComputerRef["kind"];
+      resumeOnly?: boolean;
       size?: ComputerSize;
     },
     _context: AdapterContext,
@@ -405,9 +408,11 @@ export class RemoteDesktopSandboxProvider extends LinuxDesktopSandbox implements
       } catch (error) {
         this.boxes.delete(request.providerRef);
         // A transport failure says nothing about the workspace still on the server.
-        if (!isSandboxGoneError(error)) throw error;
+        if (request.resumeOnly || !isSandboxGoneError(error)) throw error;
       }
     }
+    if (request.resumeOnly)
+      throw sandboxNotFoundError("The original computer is unavailable on this provider");
     const desktop = await this.createDesktop(
       remoteDesktopCreateOptions(request.botId, this.config.apiKey),
       request.size,
@@ -686,7 +691,8 @@ export class RemoteDesktopSandboxProvider extends LinuxDesktopSandbox implements
           throw new SandboxFileTooLargeError(options.maxBytes);
         }
       }
-      const content = await desktop.files.read(target, { format: "bytes", signal: context.signal });
+      const read = { ...options, format: "bytes" as const, signal: context.signal };
+      const content = await desktop.files.read(target, read);
       // The file can grow between the size check and the read.
       if (options?.maxBytes !== undefined && content.byteLength > options.maxBytes) {
         throw new SandboxFileTooLargeError(options.maxBytes);
@@ -741,6 +747,7 @@ export class RemoteDesktopSandboxProvider extends LinuxDesktopSandbox implements
           yield await desktop.files.read(remoteArchivePart(archive, part), {
             format: "bytes",
             signal: context.signal,
+            maxBytes: REMOTE_ARCHIVE_PART_BYTES,
           });
         }
       }

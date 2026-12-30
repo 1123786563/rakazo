@@ -41,7 +41,7 @@ SIGNUPS_ENABLED=true
 SIGNUP_ALLOWLIST=you@example.com,@company.com
 AUTH_ENROLLMENT_ORGANIZATION_ID= # optional team for new SSO or SCIM accounts, see self-host-accounts.md
 SCIM_BEARER_TOKEN=        # lets your identity provider add and remove accounts; see self-host-accounts.md
-SANDBOX_PROVIDER=docker   # none, docker, e2b, novita, daytona, createos, boat, boxd, instabox, digitalocean, wuying, incus, exe, local-vm, kubernetes, railway; desktop runs commands on this host; keep fake only for pnpm test. Each provider's own keys are in .env.example.
+SANDBOX_PROVIDER=docker   # none, docker, e2b, cubesandbox, novita, daytona, createos, boat, boxd, instabox, digitalocean, wuying, incus, exe, local-vm, kubernetes, railway; desktop runs commands on this host; keep fake only for pnpm test. Each provider's own keys are in .env.example.
 AGENT_RUNTIME=pi          # Keep scripted only for pnpm test.
 WAKEUP_DRIVER=graphile
 SANDBOX_IDLE_MS=600000    # pause or stop after 10 minutes idle; 0 disables idle sleep
@@ -56,6 +56,10 @@ RAKAZO_MESSAGE_USER_MAX_CHARS=500 # message_user length cap; narration stays at 
 # RAKAZO_BOT_MEMORY_MAX_KB=4 # legacy override for both limits in KB (defaults 16,000 stored and 4,000 inline characters)
 RAKAZO_MAX_PARALLEL_SUBAGENTS=4 # subagents one bot may have working at once, any positive whole number; more can raise model use and cost
 E2B_API_KEY=              # when SANDBOX_PROVIDER=e2b
+CUBE_API_URL=             # CubeAPI HTTPS origin for SANDBOX_PROVIDER=cubesandbox
+CUBE_API_KEY=             # API and worker only
+CUBE_SANDBOX_DOMAIN=      # CubeProxy DNS suffix, e.g. computers.example.test
+CUBE_TEMPLATE_ID=         # optional desktop template ID or alias, defaults to rakazo-computer
 NOVITA_API_KEY=           # when SANDBOX_PROVIDER=novita; build its template first
 DAYTONA_API_KEY=          # when SANDBOX_PROVIDER=daytona
 CREATEOS_SANDBOX_API_KEY= # when SANDBOX_PROVIDER=createos
