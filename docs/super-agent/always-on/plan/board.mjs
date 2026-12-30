@@ -9,7 +9,7 @@ import { git, verify, verifyChanges, verifyRevision } from "./evidence.mjs";
 import { onDisk, publish } from "./extensions.mjs";
 import { handoff, restartProgram, waitForChange } from "./handoff.mjs";
 import { integrate } from "./integrate.mjs";
-import { integratedSource, verifySourceTip } from "./integrated-source.mjs";
+import { integratedSource, revalidatedSource, verifySourceTip } from "./integrated-source.mjs";
 import {
   current,
   missingDependencies,
@@ -36,6 +36,11 @@ import {
   simulate,
   taskName,
 } from "./plan.mjs";
+import {
+  assertSourcePrerequisites,
+  prepareSourceReview,
+  sourceBrief,
+} from "./source-revalidation.mjs";
 import { draftHint, sprint } from "./sprint.mjs";
 import { take } from "./take.mjs";
 import { expansion, reviewerFor, tenPersonSchedule } from "./team.mjs";
@@ -103,6 +108,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     "team",
     "handoff",
     "review-brief",
+    "source-brief",
     "wait",
     "next",
     "history",
@@ -128,6 +134,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
         "submit",
         "accept",
         "review-local",
+        "review-source",
         "rebase-spec",
         "add",
         "sync",
@@ -165,10 +172,12 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
     };
     return print(await waitForChange(location, readQueue, id, Number(version ?? 300)));
   }
-  const verifies = ["submit", "accept", "review-local"].includes(op);
+  const verifies = ["submit", "accept", "review-local", "review-source"].includes(op);
+  const readOnlyBrief = op === "source-brief" && existsSync(location);
   const db = openLedger(
     verifies || (op === "take" && id === "--wait") ? refreshPlan : base,
-    readOnly && !existsSync(location) ? ":memory:" : location,
+    readOnlyBrief ? location : readOnly && !existsSync(location) ? ":memory:" : location,
+    { readOnly: readOnlyBrief },
   );
   try {
     if (op === "integrate") {
@@ -243,6 +252,70 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       );
     const live = (code) => lookup(plan, code);
     const pgOwner = (card) => state.get(card.id)?.owner ?? card.lane;
+    if (op === "source-brief") {
+      assert(
+        actor && /^(0|[1-9]\d*)$/.test(id ?? "") && !version && !arg && !extra.length,
+        "用法 source-brief 卡号 rev",
+      );
+      const card = live(actor);
+      return print(
+        sourceBrief({
+          plan,
+          state,
+          history: db.history(card.id),
+          cwd: root,
+          id: card.id,
+          rev: Number(id),
+        }),
+      );
+    }
+    if (op === "review-source") {
+      assert(
+        actor && id && /^(0|[1-9]\d*)$/.test(version ?? "") && arg && !extra.length,
+        "用法 review-source 复核身份 卡号 rev 凭据.json",
+      );
+      const card = live(id);
+      const before = current(state, card.id);
+      const rev = Number(version);
+      assert.equal(before.rev, rev, "过期版本，请先查看 history " + card.id);
+      const prepared = prepareSourceReview({
+        plan,
+        state,
+        history: db.history(card.id),
+        cwd: root,
+        card,
+        row: before,
+        actor,
+        rev,
+        proof: input(arg),
+        pgOwner: pgOwner(card),
+      });
+      const request = {
+        op: "review-source",
+        id: card.id,
+        actor,
+        rev,
+        sourceReview: prepared.sourceReview,
+        run: prepared.run,
+      };
+      const result = db.apply(request, undefined, prepared.beforeInsert);
+      const after = db.history(card.id).at(-1);
+      assert(after.rev >= result.rev, "未能回读提交");
+      let integration;
+      if (!result.prepared && git(root, "branch", "--list", "always-on/integration")) {
+        try {
+          integration = integrate(db.snapshot(), true, { only: card.id });
+        } catch (error) {
+          integration = { retry: `integrate ${card.id} --apply`, error: error.message };
+        }
+      }
+      return print({
+        integration,
+        saved: result,
+        current: { status: after.status, rev: after.rev },
+        next: next(plan, db.state(), result.owner, members).card?.id ?? null,
+      });
+    }
     if (op === "check") {
       const available = extend(base, onDisk(base));
       const c = lookup(available, actor);
@@ -410,7 +483,15 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const work = workCard(plan, c, before);
       request.proof = input(arg);
       assert(!Object.hasOwn(request.proof, "source"), "来源由计划核定");
-      const source = integratedSource(root, work, before, request.proof);
+      // Acceptance and its write transaction recheck every source-bearing prerequisite.
+      const acceptancePrerequisites =
+        op === "accept" &&
+        (before.sourceReview || git(root, "branch", "--list", "always-on/integration"));
+      if (acceptancePrerequisites) assertSourcePrerequisites({ plan, state, card: c, cwd: root });
+      const source =
+        op === "accept" && before.sourceReview
+          ? revalidatedSource(root, work, before)
+          : integratedSource(root, work, before, request.proof);
       if (source) {
         assert.equal(request.proof.head, git(root, "rev-parse", "HEAD"), "复验头必须是当前提交");
         assert.equal(request.proof.sourceHead, source.head, "请确认 check-changes 所列来源");
@@ -432,7 +513,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       } else {
         validateReview(c, request.proof, op === "review-local", source);
         assert.equal(request.proof.base, before.base, "验收基线与领取时不符");
-        const pinned = before.local?.head ?? before.proof.head;
+        const pinned = before.sourceReview?.head ?? before.local?.head ?? before.proof.head;
         if (pinned) assert.equal(request.proof.head, pinned, "复核提交与送验不符");
         if (op === "review-local") assert(!before.local, "本版本已本地复核，等待真实 CI");
       }
@@ -445,6 +526,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       // Another writer may hold SQLite while the claim branch or integration ref moves.
       beforeInsert = (live) => {
         verifyPlanUnchanged(plan, live, c, before.preparing);
+        if (acceptancePrerequisites) assertSourcePrerequisites({ plan, state, card: c, cwd: root });
         if (!committed) return;
         if (source) {
           assert.equal(
@@ -452,7 +534,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
             "",
             "复验来源不再匹配",
           );
-          verifySourceTip(root, before, source.files);
+          verifySourceTip(root, before, source.files, undefined, c);
         }
         if (op === "submit" && before.checkout) verifyCheckout(root, before);
         assert.equal(git(root, "rev-parse", "HEAD"), request.proof.head, "测试期间提交已变化");
