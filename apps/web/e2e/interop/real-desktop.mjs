@@ -72,6 +72,10 @@ export async function appWindow(app) {
     .toBe(true);
   page.setDefaultTimeout(30_000);
   await expect.poll(() => page.evaluate(() => "rakazoDesktop" in globalThis)).toBe(true);
+  const timezone = page.getByTestId("timezone-prompt");
+  await page.addLocatorHandler(timezone, async () => {
+    await timezone.getByRole("button", { name: "Keep", exact: true }).click();
+  });
   return page;
 }
 
@@ -117,6 +121,10 @@ export async function launchBackgroundDesktop(out, profile, initialize) {
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
+      ...(process.platform === "linux" && {
+        DISPLAY: process.env.DISPLAY,
+        XAUTHORITY: process.env.XAUTHORITY,
+      }),
       RAKAZO_ENV_FILE: "none",
       RAKAZO_PERFORMANCE_USER_DATA: userData.resolved,
       RAKAZO_WEB_URL: originAllowed,
@@ -124,18 +132,25 @@ export async function launchBackgroundDesktop(out, profile, initialize) {
   });
   // Playwright can finish close() successfully after the process was killed.
   const child = app.process();
+  let requested = false;
   child.once("exit", (code, signal) => {
-    const event = { pid: child.pid, code, signal };
+    const event = { pid: child.pid, code, signal, requested };
     appendFileSync(
       path.join(output.resolved, "electron-exits.jsonl"),
       `${JSON.stringify(event)}\n`,
     );
-    if (code !== 0 || signal !== null) {
-      console.error("Electron did not exit normally", code, signal);
+    if (!requested || code !== 0 || signal !== null) {
+      console.error("Electron did not exit normally", event);
       process.exitCode = 1;
     }
   });
-  return app;
+  return {
+    app,
+    async close() {
+      requested = true;
+      await app.close();
+    },
+  };
 }
 
 export async function runRealDesktop({
@@ -152,12 +167,10 @@ export async function runRealDesktop({
 }) {
   assert.equal(origin, originAllowed);
   const sending = Boolean(prompt);
-  const app = await launchBackgroundDesktop(out, profile, sending);
+  const { app, close } = await launchBackgroundDesktop(out, profile, sending);
   try {
     const page = await appWindow(app);
     if (sending) {
-      await page.goto(`${originAllowed}/sign-in`);
-      assert.equal(new URL(page.url()).origin, originAllowed);
       await signInWithPassword(page, originAllowed, email, password);
     }
     await selectBot(page, bot);
@@ -206,8 +219,14 @@ export async function runRealDesktop({
       app: app.getVersion(),
       electron: process.versions.electron,
     }));
-    return { ...versions, storedSendId, displayOrder, screenshots: [screenshot] };
+    return {
+      ...versions,
+      pid: app.process().pid,
+      storedSendId,
+      displayOrder,
+      screenshots: [screenshot],
+    };
   } finally {
-    await app.close();
+    await close();
   }
 }

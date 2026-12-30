@@ -15,7 +15,7 @@ out=$(mktemp -d "$PWD/.tmp/playwright-$mode.XXXXXX")
 printf 'Results in %s\n' "$out"
 git rev-parse HEAD > "$out/head.txt"
 node --version > "$out/node.txt"
-runner=(env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1)
+source docs/testing/cross-platform/isolated-runner.sh
 runner+=("PLAYWRIGHT_JSON_OUTPUT_NAME=$out/results.json")
 case $mode in
   desktop)

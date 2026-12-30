@@ -1,0 +1,12 @@
+appId: ${APP_ID}
+---
+# Leave the current page open. Navigating back to it would hide a stale authorization.
+- extendedWaitUntil:
+    notVisible: "(?s).*${EVENT_NAME}.*"
+    timeout: 45000
+- extendedWaitUntil:
+    visible: "^(Export|导出).*"
+    timeout: 15000
+- assertVisible: "^(Filters|筛选器).*"
+- assertNotVisible: "(?s).*${EVENT_NAME}.*"
+- takeScreenshot: role-limited

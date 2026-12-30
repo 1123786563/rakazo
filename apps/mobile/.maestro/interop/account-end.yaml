@@ -1,0 +1,5 @@
+appId: ${APP_ID}
+---
+- runFlow: sign-out-account.yaml
+- assertNotVisible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- takeScreenshot: 03-signed-out

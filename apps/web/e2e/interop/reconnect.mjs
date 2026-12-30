@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
 import { asSystem, createDb } from "@rakazo/db";
 import { withClientApi } from "@rakazo/testkit/client-api";
 import { createWebServer } from "../../server/standalone-server.ts";
 import { lostReceipt } from "./lost-receipt.mjs";
 import { provisionNativeAccount } from "./native-flow.mjs";
 import { networkGate } from "./network-gate.mjs";
+import { roleJourney, verifyPersonal } from "./relay-roles.mjs";
 import { auditRelay } from "./relay-storage.mjs";
+import { sessionJourney } from "./session-journey.mjs";
 
 // The operator uses real clients. Only the dedicated loopback sockets are interrupted.
 process.umask(0o077);
 const root = await realpath(process.argv[2]);
+assert.ok([undefined, "--account", "--roles"].includes(process.argv[3]));
+const checkRoles = process.argv[3] === "--roles";
 assert.equal(path.dirname(root), await realpath(".tmp"));
 assert.match(path.basename(root), /^relay-qa[.][a-zA-Z0-9]+$/);
 const origin = "http://127.0.0.1:5195",
@@ -44,7 +49,13 @@ await withClientApi(
   "scripted",
   async (start) => {
     const receipt = lostReceipt();
-    await start(undefined, receipt.response);
+    await start(
+      undefined,
+      receipt.response,
+      checkRoles
+        ? { composio: new ComposioConnector({ client: new FakeComposioClient() }) }
+        : undefined,
+    );
     const gate = await networkGate(createWebServer(root, process.env), receipt);
     const cli = createInterface({ input: process.stdin });
     const db = createDb(process.env.DATABASE_URL);
@@ -52,14 +63,19 @@ await withClientApi(
     let botId, active;
     const checked = [];
     try {
+      await save("private/account.json", { email, password });
+      await save("plan.json", { code, bot, renamed, markers });
+      if (process.argv[3] === "--account") {
+        await sessionJourney({ cli, sql, code, bot, email, save, textOf });
+        return;
+      }
       const {
         call,
         me,
+        request,
         botId: chiefId,
         logout,
       } = await provisionNativeAccount({ api, origin, email, password });
-      await save("private/account.json", { email, password });
-      await save("plan.json", { code, bot, renamed, markers });
       async function history() {
         const bots = await call("bots/list");
         const matches = bots.filter((row) => [bot, renamed].includes(row.name));
@@ -98,11 +114,31 @@ await withClientApi(
       console.log(
         "Receipt trial: drop <sender> | retry | receipts | closed <removed|ios|android|web|desktop>",
       );
+      console.log("Shared attachment trial: finish-preview");
       const stages = ["removed", "ios", "android", "web", "desktop"];
+      const roles =
+        checkRoles && roleJourney({ api, origin, email, code, me, call, request, sql, save });
       let restored;
       for await (const line of cli) {
         const [cmd, receiver, sender] = line.trim().split(/\s+/);
         if (cmd === "quit") break;
+        if (roles && cmd === "role") {
+          await roles(receiver);
+          if (receiver === "finish") {
+            const personal = await history();
+            assert.deepEqual(
+              personal,
+              JSON.parse(await readFile(path.join(root, "history.json"), "utf8")),
+            );
+            const introduction = await verifyPersonal(sql, personal);
+            await logout();
+            assert.equal(await sql.session.count({ where: { userId: me.userId } }), 0);
+            await save("role-reads.json", gate.roleReads);
+            await save("closure.json", { activeSessions: 0, introduction });
+            return;
+          }
+          continue;
+        }
         try {
           if (cmd === "status") {
             console.log(JSON.stringify(gate.snapshots()));
@@ -199,6 +235,33 @@ await withClientApi(
             await save(`${receiver}-offline.json`, active);
             console.log("Disconnected", receiver, "Send once from", sender, marker);
             continue;
+          }
+          if (cmd === "finish-preview") {
+            assert.ok(!active && checked.length === 0, "Use a fresh stack for preview removal");
+            const shared = JSON.parse(await readFile(path.join(root, "shared.json"), "utf8"));
+            assert.ok(shared.file?.id && shared.spaceId);
+            const { spaceId, file } = shared;
+            const membership = await sql.spaceMember.count({
+              where: { spaceId, userId: me.userId },
+            });
+            assert.equal(membership, 0);
+            const kept = await sql.artifact.findUniqueOrThrow({
+              where: { id: file.id },
+              select: { name: true, spaceId: true, size: true, userId: true },
+            });
+            assert.equal(kept.spaceId, spaceId);
+            assert.equal(kept.name, `Proof${code}.txt`);
+            assert.equal(Number(kept.size), Buffer.byteLength(`Sample${code}`));
+            assert.notEqual(kept.userId, me.userId);
+            const personal = await history();
+            assert.equal(personal.name, renamed);
+            assert.deepEqual(personal.users, [outgoing.web]);
+            assert.equal(await sql.session.count({ where: { userId: me.userId } }), 1);
+            await logout();
+            const activeSessions = await sql.session.count({ where: { userId: me.userId } });
+            assert.equal(activeSessions, 0);
+            await save("preview.json", { personal, membership, file, activeSessions });
+            return;
           }
           assert.ok(active || cmd === "finish", "Cut one receiver first");
           if (cmd === "restore") {

@@ -41,12 +41,12 @@ export async function fixtureSession({ api, origin, email, password }, name) {
 }
 
 export async function provisionNativeAccount(options, name = "Mobile QA") {
-  const { call, logout } = await fixtureSession(options, name);
+  const { call, request, logout } = await fixtureSession(options, name);
   const me = await call("me");
   if (me.needsSignupSurvey) await call("onboarding/signupSurvey");
   const { botId } = await call("onboarding/firstBot");
   assert.ok(botId);
-  return { call, me, botId, logout };
+  return { call, me, botId, logout, request };
 }
 
 export async function runApksim({ out, apk, api, flow, account }) {

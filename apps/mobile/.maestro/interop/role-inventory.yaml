@@ -1,0 +1,12 @@
+appId: ${APP_ID}
+---
+- runFlow: role-menu.yaml
+- tapOn: "^(Organization settings|组织设置)$"
+- extendedWaitUntil:
+    visible: "^(Integrations|集成).*"
+    timeout: 30000
+- tapOn: "^(Integrations|集成).*"
+- extendedWaitUntil:
+    visible: "(?s).*(1 member|1 位成员).*"
+    timeout: 30000
+- takeScreenshot: role-inventory

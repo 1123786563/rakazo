@@ -23,7 +23,10 @@ class CheckFailed(Exception):
 
 def sim(*args):
     # Report the command, never its arguments (which can include a password).
-    operation = args[0] if args[0] != "ctl" else f"ctl {args[2]}"
+    operation = args[0]
+    if operation == "ctl" or (operation == "input" and args[2] in ("tap", "swipe", "key", "text")):
+        operation += f" {args[2]}"
+    started = time.monotonic()
     try:
         result = subprocess.run(
             [*CLI, *args], env=ENV, capture_output=True, text=True, timeout=15
@@ -31,7 +34,8 @@ def sim(*args):
     except subprocess.TimeoutExpired:
         raise CheckFailed(f"apksim {operation} timed out") from None
     if result.returncode:
-        raise CheckFailed(f"apksim {operation} failed (status {result.returncode})")
+        elapsed = time.monotonic() - started
+        raise CheckFailed(f"apksim {operation} failed after {elapsed:.1f}s (status {result.returncode})")
     return result.stdout
 
 
@@ -170,35 +174,53 @@ def configure():
     wait_for("saved loopback server", saved_or_unreachable, 15)
 
 
-def dismiss_optional_prompt(screen):
-    def timezone(nodes):
-        return any(re.fullmatch(r"Switch to .+ time[?]", node.get("text") or "") for node in nodes)
+def timezone_prompt(nodes):
+    return any(re.fullmatch(r"Switch to .+ time[?]", node.get("text") or "") for node in nodes)
 
-    if timezone(screen):
-        # Another client may settle the account timezone before this one can respond.
-        screen = wait_for("timezone action or settled prompt", lambda nodes:
-                          nodes if not timezone(nodes) or find(nodes, ("Keep",)) else None)
-        if timezone(screen):
+
+def support_prompt(nodes):
+    return find(nodes, ("Support Rakazo", "支持 Rakazo")) and find(nodes, ("Not now", "暂不"))
+
+
+def dismiss_optional_prompt(screen):
+    if timezone_prompt(screen):
+        # A second client can settle the prompt while Android is still positioning the actions.
+        last = None
+        def ready(nodes):
+            nonlocal last
+            if not timezone_prompt(nodes):
+                return nodes
+            keep = find(nodes, ("Keep",))
+            if keep and keep == last and find(nodes, ("Switch",)):
+                return nodes
+            last = keep
+        screen = wait_for("stable timezone action or settled prompt", ready)
+        if timezone_prompt(screen):
             tap_rect(find(screen, ("Keep",))[0])
-            screen = wait_for("closed timezone prompt", lambda nodes: nodes if not timezone(nodes) else None)
-    dismiss = ("Not now", "暂不")
-    if find(screen, dismiss):
-        tap("dismiss optional prompt", *dismiss)
-        wait_for("dismissed optional prompt", lambda nodes: not find(nodes, dismiss))
+            screen = wait_for("closed timezone prompt", lambda nodes: nodes if not timezone_prompt(nodes) else None)
+    if support_prompt(screen):
+        tap("dismiss optional support prompt", "Not now", "暂不")
+        wait_for("dismissed support prompt", lambda nodes: not support_prompt(nodes))
 
 
 def open_chat(bot):
     composer = (f"Message {bot}", f"给 {bot} 发消息")
-    screen = wait_for(
-        "personal chat or bot entry",
-        lambda tree: tree if find(tree, (*composer, bot)) else None,
-        60,
-    )
-    if not find(screen, composer):
-        dismiss_optional_prompt(screen)
-        tap("personal bot", bot)
-    wait_for("chat composer", lambda tree: find(tree, composer))
-    return composer
+    # The inbox can draw before the account prompts. Revisit a row only after a modal intervened.
+    opened = False
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        screen = read_tree()
+        if timezone_prompt(screen) or support_prompt(screen):
+            dismiss_optional_prompt(screen)
+            opened = False
+        elif find(screen, composer):
+            return composer
+        elif not opened and (row := find(screen, (bot,))):
+            tap_rect(row[0])
+            opened = True
+        else:
+            time.sleep(0.6)
+    raise CheckFailed("timed out waiting for a chat composer without account prompts")
 
 
 def prepare_login():
@@ -220,9 +242,9 @@ def tap_rect(rect):
     send_input("tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
-def login(account):
+def login(account, before="server-before-login"):
     prepare_login()
-    screenshot("server-before-login")
+    screenshot(before)
     for index, key in enumerate(("email", "password")):
         fields = sorted(
             (node for node in read_tree()
@@ -323,7 +345,11 @@ def smoke(message):
 def scroll_to(labels):
     for _ in range(6):
         tree = json.loads(control("dump-views"))
-        if find(visible_nodes(tree), labels):
+        screen = visible_nodes(tree)
+        if timezone_prompt(screen) or support_prompt(screen):
+            dismiss_optional_prompt(screen)
+            continue
+        if find(screen, labels):
             return
         x = str(tree["display"]["width"] // 2)
         height = tree["display"]["height"]
@@ -518,7 +544,7 @@ def restart(apk):
     else:
         raise CheckFailed("instance did not quit")
 
-    launch(apk)
+    launch(apk, installed=True)
 
 
 def library_path():
@@ -544,7 +570,7 @@ def library_path():
     return str(aliases)
 
 
-def launch(apk):
+def launch(apk, *, installed=False):
     if not apk.is_file():
         raise CheckFailed("QA APK is missing")
     try:
@@ -560,9 +586,11 @@ def launch(apk):
         raise CheckFailed("expected an auto or software renderer")
     if sys.platform == "darwin":
         launch_env["LD_LIBRARY_PATH"] = library_path()
+    # A restart must exercise the existing install and its retained app data.
+    target = ["run", "com.rakazo.app"] if installed else [str(apk)]
     with (HERE / f"launch-{time.time_ns()}.log").open("xb") as log:
         process = subprocess.Popen(
-            [*CLI, str(apk), "--instance", INSTANCE, "--headless", "--renderer", renderer],
+            [*CLI, *target, "--instance", INSTANCE, "--headless", "--renderer", renderer],
             env=launch_env, stdin=subprocess.DEVNULL, stdout=log,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
@@ -614,6 +642,18 @@ def relay(action, apk, run):
             return len(rows) == 1 and precedes(rows, find(nodes, composer))
         wait_for("one exact message above the composer", visible)
 
+    def preview_file():
+        body = f"Sample{code}"
+        def file_card(nodes):
+            names = exact_visible_text(nodes, f"📎 Proof{code}.txt")
+            sizes = exact_visible_text(nodes, f"{len(body)} B")
+            if len(names) == len(sizes) == 1 and names[0][0] == sizes[0][0] and precedes(names, sizes):
+                return names[0]
+
+        tap_rect(wait_for("uploaded file and size", file_card))
+        wait_for("exact attachment body", lambda nodes: find(nodes, (body,)))
+        screenshot("preview")
+
     if action == "relay-launch":
         # Reopen only a previous, stopped instance. The failed step still needs to run.
         if not (HERE / "actions.jsonl").exists():
@@ -621,26 +661,42 @@ def relay(action, apk, run):
         try:
             control("ping")
         except CheckFailed:
-            launch(apk)
+            launch(apk, installed=True)
         else:
             raise CheckFailed("refusing to replace an active QA instance")
-    elif action in ("relay-login", "relay-confirm-login"):
+    elif action in ("relay-login", "relay-confirm-login", "relay-return"):
         account = json.loads((run / "private/account.json").read_text())
         if not re.fullmatch(r"qa[a-f0-9]{16}@example\.test", account["email"]):
             raise CheckFailed("expected a synthetic relay account")
         if action == "relay-login":
             launch(apk)
             login(account)
+        elif action == "relay-return":
+            if not (run / "account-changed.json").is_file():
+                raise CheckFailed("verify the Web password change first")
+            restart(apk)
+            wait_for("signed out on restart", lambda nodes:
+                     local_server_visible(nodes)
+                     and find(nodes, ("Sign in to Rakazo", "登录 Rakazo", "Welcome back", "欢迎回来"))
+                     and not find(nodes, (*composer, f"Browser{code}")), 60)
+            login(account, before="expired")
         else:
             if (HERE / "actions.jsonl").exists() or (HERE / "send-attempt").exists():
                 raise CheckFailed("login or send already recorded")
             with (HERE / "server-before-login.png").open("rb") as before:
                 if before.read(8) != b"\x89PNG\r\n\x1a\n":
                     raise CheckFailed("missing pre-login server evidence")
-            wait_for("signed-in relay account", lambda nodes: find(nodes, (bot,)) and find(nodes, ("Chief",)))
+            # A crash after authentication must not submit a second set of credentials.
+            try:
+                control("ping")
+            except CheckFailed:
+                launch(apk, installed=True)
+            wait_for("signed-in relay account", lambda nodes:
+                     (find(nodes, (bot,)) and find(nodes, ("Chief",)))
+                     or (find(nodes, composer) and exact_visible_text(nodes, f"Browser{code}")))
         open_chat(bot)
         seen(f"Browser{code}")
-        screenshot("web-message")
+        screenshot("returned" if action == "relay-return" else "web-message")
     elif action == "relay-send":
         seen(f"Browser{code}")
         prompt = f"Android{code}"
@@ -721,16 +777,7 @@ def relay(action, apk, run):
     elif action == "relay-file":
         composer = open_chat(f"Sync{code}")
         seen(f"File{code}")
-        body = f"Sample{code}"
-        def file_card(nodes):
-            names = exact_visible_text(nodes, f"📎 Proof{code}.txt")
-            sizes = exact_visible_text(nodes, f"{len(body)} B")
-            if len(names) == len(sizes) == 1 and names[0][0] == sizes[0][0] and precedes(names, sizes):
-                return names[0]
-
-        tap_rect(wait_for("uploaded file and size", file_card))
-        wait_for("exact attachment body", lambda nodes: find(nodes, (body,)))
-        screenshot("preview")
+        preview_file()
     elif action in ("relay-authorized", "relay-revoked"):
         shared = json.loads((run / "shared.json").read_text())
         if (shared["name"] != f"Access{code}" or shared["text"] != f"Shared{code}"
@@ -741,14 +788,19 @@ def relay(action, apk, run):
         link = f"thread?spaceId={shared['spaceId']}&botId={shared['botId']}&name={label}"
 
         def no_access(nodes):
-            return not find(nodes, (*composer, shared["text"]))
+            return not find(nodes, (*composer, shared["text"], f"Sample{code}",
+                                    f"Proof{code}.txt", f"📎 Proof{code}.txt"))
 
         if action == "relay-revoked":
             wait_for("shared thread removed", no_access)
+            if shared.get("file"):
+                screenshot("shared-closed")
         open_link(link)
         if action == "relay-authorized":
             seen(shared["text"])
             screenshot("authorized")
+            if shared.get("file"):
+                preview_file()
         else:
             denied = ("Could not switch spaces", "Could not open this chat", "无法切换空间", "无法打开此聊天")
             wait_for("old chat link rejected", lambda nodes: no_access(nodes) and find(nodes, denied))
@@ -757,6 +809,14 @@ def relay(action, apk, run):
             wait_for("only personal bot retained", lambda nodes: find(nodes, (f"Sync{code}",))
                      and not find(nodes, (label,)))
             screenshot("personal")
+    elif action.startswith("relay-role-"):
+        from apksim_roles import role_screen
+
+        try:
+            role_screen(action, run, code, open_link=open_link, tap=tap,
+                        wait_for=wait_for, find=find, screenshot=screenshot)
+        except ValueError as error:
+            raise CheckFailed(str(error)) from None
     elif action == "relay-quit":
         control("quit")
     else:
@@ -787,6 +847,8 @@ def bound_action(apk, action, start):
         if json.loads(record.read_text()) != binding:
             raise CheckFailed("QA instance, server or APK differs from the launch binding")
 
+        with (HERE / "attempts.jsonl").open("a") as attempts:
+            attempts.write(json.dumps(action) + "\n")
         yield
         with (HERE / "actions.jsonl").open("a") as log:
             log.write(json.dumps({
@@ -806,7 +868,8 @@ def main():
                      "relay-rename", "relay-authorized", "relay-revoked", "relay-file", "relay-before-remove",
                      "relay-removed", "relay-restored", "relay-sign-out", "relay-quit",
                      "relay-retry", "relay-restore", "relay-end-session", "relay-confirm-login",
-                     "relay-launch"))
+                     "relay-role-activity", "relay-role-limited", "relay-role-inventory",
+                     "relay-role-denied", "relay-role-personal", "relay-launch", "relay-return"))
     parser.add_argument("--run", required=True, type=Path, help="dedicated local QA directory")
     parser.add_argument("--instance", required=True, help="dedicated rakazo-qa-* instance")
     parser.add_argument("--url", required=True, help="explicit HTTP IPv4 loopback origin and port")

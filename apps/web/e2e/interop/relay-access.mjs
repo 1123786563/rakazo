@@ -29,7 +29,7 @@ export async function relayAccess(root, action) {
       original.messages.map((m) => m.id),
       personal.ids,
     );
-    if (action === "invite") {
+    if (action === "invite" || action === "invite-file") {
       const credentials = {
         email: `owner${code}@example.test`,
         password: randomBytes(16).toString("hex"),
@@ -46,18 +46,50 @@ export async function relayAccess(root, action) {
         { name, description: "", computerMode: "team" },
         spaceId,
       );
-      await owner.call("threads/send", { botId, text }, spaceId);
+      let file;
+      if (action === "invite-file") {
+        const name = `Proof${code}.txt`;
+        const contentBase64 = Buffer.from(`Sample${code}`).toString("base64");
+        const { id } = await owner.call(
+          "artifacts/create",
+          { botId, name, mimeType: "text/plain", contentBase64 },
+          spaceId,
+        );
+        assert.ok(id);
+        file = { name, id };
+      }
+      await owner.call(
+        "threads/send",
+        {
+          botId,
+          text,
+          ...(file && { artifactIds: [file.id] }),
+        },
+        spaceId,
+      );
       const { members } = await owner.call("spaces/members/list", { spaceId });
       assert.equal(members.length, 2);
       assert.ok(members.some((m) => m.userId === userId));
       const shared = await member.call("threads/get", { botId }, spaceId);
       assert.equal(shared.botId, botId);
+      if (file) {
+        const attachments = shared.messages.flatMap((m) =>
+          m.blocks.filter((b) => b.kind === "file"),
+        );
+        assert.deepEqual(
+          attachments.map((b) => b.artifactId),
+          [file.id],
+        );
+        const saved = await member.call("artifacts/getById", { artifactId: file.id }, spaceId);
+        assert.equal(Buffer.from(saved.contentBase64, "base64").toString(), `Sample${code}`);
+      }
       assert.ok(
         shared.messages.some(
           (m) => m.role === "user" && m.blocks.some((b) => b.kind === "text" && b.text === text),
         ),
       );
       await save("shared", {
+        file,
         spaceId,
         botId,
         name,
@@ -76,6 +108,7 @@ export async function relayAccess(root, action) {
         (await member.call("threads/get", { botId }, spaceId)).threadId,
         shared.threadId,
       );
+      const removalStarted = Date.now();
       assert.equal((await owner.call("spaces/members/remove", { spaceId, userId })).ok, true);
       const denied = await member.request("threads/get", { botId }, spaceId);
       assert.equal(denied.status, 401);
@@ -84,6 +117,20 @@ export async function relayAccess(root, action) {
       assert.equal(members.length, 1);
       assert.ok(!members.some((m) => m.userId === userId));
       assert.equal((await owner.call("threads/get", { botId }, spaceId)).threadId, shared.threadId);
+      if (shared.file) {
+        const input = { artifactId: shared.file.id };
+        const denied = await member.request("artifacts/getById", input, spaceId);
+        assert.equal(denied.status, 401);
+        assert.equal(denied.headers.has("etag"), false);
+        const kept = await owner.call("artifacts/getById", input, spaceId);
+        assert.equal(Buffer.from(kept.contentBase64, "base64").toString(), `Sample${code}`);
+        await save("attachment-access", {
+          ...input,
+          member: denied.status,
+          owner: 200,
+          removalStarted,
+        });
+      }
       const retained = await member.call("threads/get", { botId: personal.botId });
       assert.deepEqual(
         retained.messages.map((m) => m.id),

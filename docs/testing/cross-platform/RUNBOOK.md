@@ -4,9 +4,10 @@
 
 ## 准备
 
-- 使用根 `package.json` 支持的 Node（当前为 `^24.24.0 || >=26.15.1`）和 pnpm 12.18.0。准备 Docker、Google Chrome、可用的图形会话和 Playwright Chromium。采用无个人配置的测试工作区，禁止设置外部数据库、线上服务凭据、实付或真实模型。
+- 使用根 `package.json` 支持的 Node（当前为 `^24.24.0 || >=26.15.1`）和 pnpm 12.18.0。准备 Docker、Google Chrome、可用的图形会话和 Playwright Chromium。采用无个人配置的测试工作区，禁止设置外部数据库、线上服务凭据、实付或收费模型。只有 X02 使用回环地址上的本地推理。
 - 设备使用专用模拟器。准备 Maestro、Java 17、Android SDK 与 Xcode。实测组合为 Maestro 2.14.0、AOSP API 36 arm64、iOS 27.2 和 Xcode 27.3。客户端包名为 `com.rakazo.app`。构建号、默认服务器以及签名方式均应记录。
 - 测试栈先生成 Prisma，再迁移临时库。避免两个生成器并写，Web E2E 与联测也要串行，因为两者共用构建目录。运行前为测试分配空闲端口，保留上一轮的 Playwright 工件。
+- macOS 默认 Docker 套接字不存在时，启动脚本通过 `isolated-runner.sh` 读取本机 Docker 上下文的 Unix 套接字并将它仅传给测试进程。若失败，检查 `docker context inspect --format '{{.Endpoints.docker.Host}}'` 指向的本地套接字是否存在，重启对应本机引擎。脚本拒绝远程地址，无需更改系统软链接。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -195,6 +196,67 @@ node --import tsx "$interop/verify-relay.mjs" "$run" > "$run/verification.json"
 node --import tsx "$interop/check-relay-control.mjs" "$run" > "$run/negative-control.json"
 ```
 
+### 桌面隔离与意外退出
+
+在 Linux 上，使用已装好本平台依赖、构建完成且能通过回环访问同一 API 和网页的副本。用以下方式启动独立 X11 虚拟显示器，保持同一终端和用户数据目录。以合成账号测试时不要连接真实桌面会话。跨系统的 node_modules 包含不同平台的可选原生模块，优先在目标系统上按锁文件安装。容器内使用同一测试目录名，挂载可写的仅限本轮资料，核实回环地址可达后再进行登录。
+
+```bash
+xvfb-run --auto-servernum --server-args="-screen 0 1500x1050x24 -nolisten tcp" \
+  node --import tsx "$interop/relay-desktop.mjs" "$run"
+```
+
+测试窗口禁用焦点和鼠标事件。退出时检查 `electron-exits.jsonl`。只有控制器要求关闭、退出码为零且没有信号才算成功。遇到系统请求提前退出时记录原失败，再换用隔离显示器重测，不阻止系统关闭应用。
+
+## F01.R 已打开的共享附件
+
+使用全新的 X01.R 默认栈、变量和客户端。R 表示本轮的六位 code。终端 A 观察后端，B 驱动手机并执行取证命令，C 运行 `relay_desktop`。所有者和成员都是本轮的合成账号。
+
+1. T3 独立标签登录、新建指定的 Bot，发送一次 `BrowserR`，等回复后 A 执行 `history`。B 在两台设备分别执行 `relay_ios account-start`、`relay_android login`。C 登录后输入 `rename`，A 再执行 `history`，C 执行 `read renamed`。
+2. B 执行 `node --import tsx "$interop/relay-access.mjs" "$run" invite-file`。所有者在新空间创建 Bot 并发文件。成员在 Web 中打开 AccessR，点 `ProofR.txt` 的预览，看到 `SampleR`。保存 Web 的 `authorized` 记录和同名截图。B 执行 `relay_ios shared-preview`、`relay_android authorized`。必须在三个客户端已打开预览时再继续。
+3. C 输入 `access`。它会在桌面上打开相同附件，通过所有者的产品入口移除成员，并检查撤权后的显示和访问状态。此时禁止手动关闭其他窗口的预览或刷新。B 执行 `relay_ios shared-closed` 和 `relay_android revoked`。两端先检查正文消失，再通过原链接验证无法进入。Web 同样检查原预览消失、没有原共享消息，保存 `revoked` 记录及截图。
+4. C 执行 `read retained`，在 Web 打开 SyncR 并验证先前的消息，保存 `renamed` 记录和同名截图。B 依次执行 `relay_ios account-end`、`relay_android sign-out` 和 `relay_android quit`。C 输入 `logout`、`quit`。Web 保存 `signed-in`、界面注销、保存 `signed-out` 记录及退出截图。关闭标签。A 输入 `finish-preview`，确认正常退出后执行校验。
+
+```bash
+node --import tsx "$interop/verify-preview.mjs" "$run" > "$run/preview-report.json"
+node --import tsx "$interop/check-relay-control.mjs" "$run" --preview > "$run/preview-controls.json"
+```
+
+## SEC06 让降权发生在已打开的活动日志中
+
+使用 X01.R 的专用安装、T3 隐私窗口、独立桌面显示器和三个终端。A 执行 `bash docs/testing/cross-platform/run-reconnect.sh --roles`，B、C 按新目录设置相同的变量和函数。服务只使用合成账号和仓库的离线集成提供方。以下 R 表示 plan.json 内的六位标记。
+
+1. T3 在本地 5195 端口登录。通过页面新增 RelayR，向它发送 BrowserR，等回复结束后 A 输入 `history`。C 执行 `relay_desktop`。B 执行 `relay_ios account-start` 和 `relay_android login`。三端都应读到已有的个人会话。C 输入 `read role-before`，核对原始消息编号、顺序和界面。iOS 在 role-activity 开始时冷启动并核验保存的会话，然后再打开组织日志。权限变更过程中不得重开应用。
+2. A 输入 `role invite`。另一位合成用户创建 StudioR、邀请主账号、接入离线应用并创建 ReviewR 空间。主账号升为管理员。C 输入 `role activity`，B 在两台设备分别执行 `relay_ios role-activity`、`relay_android role-activity`。T3 从账户菜单的组织列表切换到 StudioR，等空收件箱出现，从账户设置进入组织，在标题菜单打开活动日志。确认创建事件对应 ReviewR。
+3. 下表每行都要等前一行的设备验证、日志和截图完成。Web、Electron 全程保持同一份文档，两个手机在第一次降权时保持原活动日志打开，在第二次降权时保持集成页面打开。不要用重新进入页面或切换前后台触发刷新。
+
+| A 的命令               | C 的命令               | 两部手机各自运行的子命令 | T3 实测和记录                                                   |
+| ---------------------- | ---------------------- | ------------------------ | --------------------------------------------------------------- |
+| 上一步的 `role invite` | 已执行 `role activity` | 已执行 `role-activity`   | 有本人加入和所有者创建活动，保存 role-activity                  |
+| `role member`          | `role limited`         | `role-limited`           | 只有本人可读记录，保存 role-limited                             |
+| `role admin`           | `role admin`           | `role-inventory`         | 活动重新出现，保存 role-admin。手机集成可见一名已连接成员       |
+| `role demote`          | `role demote`          | `role-denied`            | 创建记录再次消失，保存 role-demote。手机不再显示集成清单        |
+| `role remove`          | `read retained`        | `role-personal`          | 原组织日志已关闭后关闭设置，打开个人 RelayR，保存 role-personal |
+
+4. 每个 T3 标签按 X01.R 的方式执行 `relay_web <标签>` 输出的只读表达式并用 `--save` 存回。截图保存为 `web/<标签>.png`。Web 执行 signed-in、原生菜单退出、signed-out 并保存退出图。桌面输入 `logout` 和 `quit`，B 执行 `relay_ios account-end`、`relay_android sign-out`、`relay_android quit`，A 输入 `role finish`。
+5. 运行 `node --import tsx "$interop/verify-roles.mjs" "$run" > "$run/roles-report.json"`。它逐阶段核对来自每个客户端的真实读取、Web 文档、桌面 PID、手机 XML 与执行命令、角色和会话。首条消息可能是新建 Bot 的引导选项。数据库必须证明它属于同一会话、只含一个 choice 块且没有关联运行。另两条必须是同一个已完成运行的用户消息和回复。启动失败或改用已有客户端继续执行的轮次只能作诊断。
+6. 执行 `node --import tsx "$interop/check-relay-control.mjs" "$run" --roles > "$run/role-controls.json"`。只在副本上保留降权前的敏感事件、改变页面时间原点、删去个人历史中的一条回复或抹去手机刷新记录。六类错误必须落在预定断言上，恢复后重新验证原件。
+
+## A01.R 表单注册、改密与重登
+
+使用上节的专用设备和三个终端。清理前一轮栈后，A 执行 `bash docs/testing/cross-platform/run-reconnect.sh --account`。B 和 C 为新的目录重新设置变量及函数。测试栈不会为此旅程预先注册或代用户登录。A 依次接受 `registered`、`active`、`changed`、`resumed` 和 `signedOut`，每一步都检查真实的数据库状态。操作前确认地址始终是本次回环服务。
+
+1. T3 在新的隐私标签打开 `http://127.0.0.1:5195/sign-up`。保存空表单图 `web/signup.png`，用合成名称和 `private/account.json` 的一次性资料注册。完成引导，从创建菜单新增 `plan.json` 中的 Bot。以同文件中的六位 code 代替 R，发送 `BrowserR` 一次并等回复。A 输入 `registered`，应有一个会话。用上节方法读取并保存 Web 的 `account-before` 回执和同名 PNG。
+2. B 执行 `relay_ios account-start` 和 `relay_android login`。C 执行 `relay_desktop`，打开 Bot 后输入 `read before`。检查两个手机的历史与桌面的消息顺序。A 输入 `active`，应有四个会话。从此保持 C 进程运行。所有凭据只从本次私有目录读入，不写入输出。
+3. Web 从账号菜单进入账号设置的改密表单，当前密码取自 `private/account.json`，新密码取自 `private/replacement.json`。提交一次并等待成功，A 输入 `changed`。此时四个旧会话均应失效，只保留一个替代会话。A 通过后才会更新供其他客户端读取的临时资料。Web 回到原 Bot，保存 `account-after` 回执与截图。
+4. C 输入 `rejoin`。B 分别执行 `relay_ios account-return` 与 `relay_android return`。三端先重载或重启，必须先显示登录页面再登录。不得重装、清除应用数据或在失效判定前主动注销。A 输入 `resumed`，应有四个新会话。
+5. B 执行 `relay_ios account-end`、`relay_android sign-out` 和 `relay_android quit`。C 输入 `logout`，等待通过后输入 `quit`。Web 依次取证 `signed-in`、通过界面退出、取证 `signed-out` 和保存同名退出图。关闭专属标签。A 输入 `signedOut`，等到会话清零且进程正常结束。在 B 执行下面的校验。中途故障应保留原始失败轮次，先关闭专用客户端，再在 A 输入 `quit`，重新验收另建空栈。
+
+```bash
+node --import tsx "$interop/verify-sessions.mjs" "$run" > "$run/sessions-report.json"
+# 仅在前一步通过时执行 A01.V。输入文件保持只读。
+node --import tsx "$interop/check-relay-control.mjs" "$run" --sessions > "$run/session-controls.json"
+```
+
 ## M01.R 丢失真实发送响应与四端恢复
 
 另开空栈，复用 X01.R 的终端 A、B、C 和函数。Web 只在 T3 独立隐私标签中操作。移动端分别用 Maestro 和 APKsim。桌面从后台进程执行。下文 R 代表 `plan.json` 中的 code。每个步骤必须看到上一条命令的完成信息。A 的 `Not accepted`、C 的 `Step failed` 都是未通过，不能从文件名或进程尚存推断成功。
@@ -202,16 +264,19 @@ node --import tsx "$interop/check-relay-control.mjs" "$run" > "$run/negative-con
 1. 在 Web 登录并新建 `RelayR`，进入聊天，在 C 运行 `relay_desktop`。两个窗口从此保持在原会话。A 在 `status` 确认订阅后输入 `drop web`，Web 只发送一次 `BrowserR`。A 在看到两次请求、第一次 dropped 和第二次 delivered 且回复完成时输入 `retry`。这条命令只核对回执。它不会发消息。若页面明确显示失败且保留原草稿，先重载确认，再提交这份未改动的草稿。已收到回执时不能手工再发。C 输入 `read browser`，Web 做 `retry-web` 取证。
 2. B 执行 `relay_ios sign-in`。A 确认活动订阅后输入 `drop ios`。B 执行 `relay_ios send`。A 检查 `status` 和 `history`，C 输入 `read iphone`，Web 做 `retry-ios` 取证。B 执行 `relay_ios retry` 验证重开。A 在当前提交得到第二次回执后输入 `retry`。保存的两份尝试必须是同一 nonce 和 runId。
 3. B 执行 `relay_android login`，A 输入 `drop android`，B 执行 `relay_android send`。重复上一步的 A 核对，C 读出命令改为 `read android`，Web 用 `retry-android`，B 用 `relay_android retry`。桌面进程号和两个页面的时间原点必须各自稳定，且两端都按原顺序新增一对消息。不得刷新来触发接收。
-4. A 输入 `cut web desktop`，确认 Web 已离线后，在 C 输入 `rename`。A 输入 `drop desktop`，C 输入 `retry` 发送 `GapwebR`。桌面记录自动恢复或失败后重载原草稿的路径。A 验证 `retry`，在拒绝计数增加后用 `restore` 恢复 Web，等待同一页面出现新名字和回复后输入 `check`。C 输入 `read retry`，Web 做 `retry-desktop` 取证。
+4. A 输入 `cut web desktop`，确认 Web 已离线后，在 C 输入 `rename`。A 输入 `drop desktop`，C 输入 `retry` 发送 `GapwebR`。桌面记录自动恢复或失败后重载原草稿的路径。A 在 `status` 确认桌面提交已恢复后，先在 Web 取证 `web-offline` 及同名 PNG，核对旧名称和旧序列。随后 A 验证 `retry`，在拒绝计数增加后用 `restore` 恢复 Web，等待同一页面出现新名字和回复后输入 `check`。C 输入 `read retry`，Web 做 `retry-desktop` 取证。
 5. 按顺序执行 `relay_ios restore`、`relay_android restore`、C 的 `reopen`，重载 Web 并取证 `retry-restart`。A 用 `receipts` 核对 4 个独立客户端、4 份提交、4 个运行、4 条回复，最多允许一张首条选择卡，重开后历史完全一致。
 6. Web 删除本轮改名的 Bot。进入原始 Chief 发送 `RetainedR`，等回复完成，A 输入 `closed removed` 并保存 Web 端 `retained.png`，C 输入 `removed`。B 依次执行 `relay_ios end-session` 和 `relay_android end-session`，每次后 A 分别执行 `closed ios` 和 `closed android`。随后 B 执行 `relay_android quit`。
 7. Web 依次做 `signed-in`、退出、`signed-out` 取证。生成取证表达式时使用 `relay_web signed-in --retained` 或 `relay_web signed-out --retained`，保存时仍用 `--save`。保存 `signed-out.png` 后 A 输入 `closed web`。C 输入 `logout`，成功后输入 `quit`。等桌面退出后，A 输入 `closed desktop`。检查栈正常退出、临时目录已移除，然后在 B 校验。
 
 ```bash
 node --import tsx "$interop/verify-retries.mjs" "$run" > "$run/retry-report.json"
+node --import tsx "$interop/check-relay-control.mjs" "$run" --retries > "$run/retry-controls.json"
 ```
 
-每次 Web 取证使用上节同名步骤的只读表达式、`--save` 和同名 PNG，记录保存在 `web/`。浏览器自动重发与显示草稿后手动重发分开记录，CI 的特定断网用例另要求出现草稿和重载恢复。手动重复点击不是恢复步骤。
+消息对照会在两个回执副本同步增加一次运行，另测界面乱序、擅自刷新和缺少离线拒绝。预览对照分别验证残留正文、撤权后仍可下载、页面未按规则返回。每项都核对具体失败断言及恢复后原件的摘要。
+
+每次 Web 取证使用 X01.R 的同名步骤的只读表达式、`--save` 和同名 PNG，记录保存在 `web/`。浏览器自动重发与显示草稿后手动重发分开记录，CI 的特定断网用例另要求出现草稿和重载恢复。不要通过重复点击触发恢复。APKsim 首次按 APK 路径安装，重启使用同一实例的 `run com.rakazo.app`，校验绑定的 APK 摘要。仅诊断时才使用 `relay_android launch` 或 `relay_android confirm-login` 继续已中断的步骤。完整校验要求 `android/attempts.jsonl` 与完成记录逐项对应，两个 Electron 进程均应按指令、无信号、零码退出，每个 Maestro 步骤首次完成。
 
 APKsim 在登录完成后中断且从未发送时，只有同一服务器、原实例、同一 APK、有本轮登录前截图和已登录聊天标记时才能执行 `relay_android confirm-login`。已经登录的进程崩溃后，可显式用 `APKSIM_RENDERER=software relay_android launch` 重新拉起停止的原实例。必须重新执行受阻的读回或重启检查，严禁重做已提交的发送。恢复操作会保留失败判定，完整重测应使用新栈。所有安卓调用仍由 `ANDROID_CLI_APKSIM=1 android apksim` 完成。
 
@@ -290,7 +355,7 @@ APKsim 在登录完成后中断且从未发送时，只有同一服务器、原�
 
 8. 在 T3 原有浏览器配置中新开无痕页，重开 Chief 并重新加载。保存 `web/after-api.png` 和 `web/verify.json`。每次都从实际 DOM 收集，不得用预期数据构造页面结果。两份 Web JSON 顶层都记录 `status` 与 `checks`。初次记录 `sendAttempts` 和 `checks.live`、`checks.refresh`、`checks.reopen`。重启后记录 `restoredWithoutSignIn` 和 `checks.reopen`、`checks.refresh`。每个检查点必须记录实际的 `draftEmpty` 和有序 `messages`，每行保留从零开始的 `index`、`id`、`role`（`user` 或 `assistant`）和 `text`。检查点均成功才填 `status=passed`。
 
-9. 全部回读后，在第一个终端输入 `finish`。确认测试栈退出并删除临时登录文件。下方命令选用实际成功的目录名，保留首跑失败目录。校验器按数据库顺序检查 Web 与 Electron，按步骤、截图、进程回执和文本检查移动端。
+9. 全部回读后，在第一个终端输入 `finish`。确认测试栈退出并删除临时登录文件及 `private/desktop-profile`。保留合成历史快照供只读比对。当前校验器还需要三个桌面进程的启动与主动关闭回执，及 Android 每次尝试和完成记录。早期工件以当时验证器结果为准，禁止补造缺项。下方命令选用实际成功的目录名，保留首跑失败目录。校验器按数据库顺序检查 Web 与 Electron，按步骤、截图、进程回执和文本检查移动端。
 
    ```bash
    node --import tsx apps/web/e2e/interop/verify-real-clients.mjs \
@@ -310,6 +375,48 @@ node apps/web/e2e/interop/verify-real-duplicate.mjs "$run" "$MODEL_ID"
 ```
 
 脚本要求第五个运行、不同的提交编号、精确重复的内容、两条持久记录和模型用量全部存在，且原四轮同时匹配重启前后的干净回执。回收此轮模拟实例，从第 1 步使用新账号完成一轮正常验证。故障和恢复目录必须分开。
+
+## P01.R 用打包版 Electron 核对结账回跳
+
+需要全新检出、匹配本机架构的未发布 Linux 包、支持 host 网络的 Docker、备用 3195 与 5195 端口。不要用真实商户、商店账号或个人浏览器配置。先用 Linux 构建机运行下列命令。依赖必须包括目标架构的 Koffi 变体，跨平台打包前核对锁文件和解包目录。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @rakazo/desktop build
+VITE_DEFAULT_UI_LOCALE=en pnpm --filter @rakazo/web run build
+out="$PWD/.tmp/qa-package"
+(cd apps/desktop && CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --dir --linux --publish never -c.directories.output="$out")
+version=$(node -p 'require("node:module").createRequire(require.resolve("tsx"))("esbuild/package.json").version')
+docker build --build-arg "QA_UID=$(id -u)" --build-arg "ESBUILD_VERSION=$version" -t rakazo-qa-checkout:local - < docs/testing/cross-platform/checkout/Dockerfile
+bash docs/testing/cross-platform/run-checkout.sh server
+```
+
+1. 终端一保留服务。把输出的目录存入第二个终端的 `run`。确认只有本轮库和合成账号。匿名购买应返回 401，首单经离线提供方过期，刷新后应保持零入账。等待 `Checkout ready`。使用未发布目录，例如 `app="$PWD/.tmp/qa-package/linux-arm64-unpacked"`。x64 通常为 `linux-unpacked`。
+2. 终端二执行 `bash docs/testing/cross-platform/run-checkout.sh desktop "$run" "$app"`。启动器使用非特权只读容器、独立主目录、临时 XDG、Openbox 和 Xvfb。关闭 Playwright 的强制焦点模拟，要求窗口确实先失焦。桌面只允许将模拟器的 .invalid 地址交给本地记录器，不请求该地址。等待 `System browser handoff captured`。
+3. 终端一输入 `complete`。脚本先核对一个月度订单、零余额和零分录，再让仓库的离线提供方完成结账。用 T3 新建未登录隐私页，仅打开 `$run/callback.json` 中的 5195 回环地址。检查标题与唯一链接，保存该页截图到 `$run/web/callback.png`。不要在宿主系统点击协议链接。在该标签页读取以下表达式。
+
+```js
+(async () => {
+  if (location.href !== "http://127.0.0.1:5195/integrations/callback?checkout=success")
+    throw Error("Wrong return page");
+  const response = await fetch("/rpc/me", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ json: {} }),
+  });
+  const links = document.querySelectorAll("a");
+  if (links.length !== 1 || response.status !== 401) throw Error("Check the browser profile");
+  return JSON.stringify({
+    status: response.status,
+    visible: document.visibilityState,
+    heading: document.querySelector("h2").innerText,
+    href: links[0].getAttribute("href"),
+  });
+})();
+```
+
+4. 将实际返回的对象保存为 `$run/web/callback.json`，关闭本轮标签页。终端二输入 `return`。只接收已验证的 `rakazo://billing`。Linux 通过 xdg-open 启动第二个包进程，原窗口应重新出现并获焦，观察真实刷新响应、付费状态和设置页。浏览器到 Linux 桌面的链接采用文件传递，未测试宿主系统默认应用关联。
+5. 终端一输入 `verify`，核对一笔过期、一笔成功，真实账本仅一条已确认分录、余额 20、待处理标志清除。终端二输入 `restart`，等不同 PID 的客户端读回相同数据后输入 `quit`。终端一输入 `finish`，验证重放未重复入账。随后延迟一份原始提供方响应，先交付全额争议，再交付旧响应，核对余额仍为零、扣留 20 和同一分录。核查 7 张图和跨端回执后销毁临时库和配置。只有两个进程都正常退出，且有 `finish.json` 和 `desktop/processes.json` 才能判定成功。中止用 `quit`，提前结束记失败。若进程被强制中断，清理本次目录的 private 子目录。
 
 ## Web、Electron 与 CI
 

@@ -50,7 +50,7 @@ printf 'Interop run %s, results in %s\n' "$run" "$out"
 git rev-parse HEAD > "$out/head.txt"
 node --version > "$out/node.txt"
 
-runner=(env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1)
+source docs/testing/cross-platform/isolated-runner.sh
 runner+=("JAVA_TOOL_OPTIONS=-Xmx768m -XX:ActiveProcessorCount=3")
 if [[ ${1:-} == --inject-duplicate ]]; then
   runner+=(INTEROP_INJECT_DUPLICATE=1)

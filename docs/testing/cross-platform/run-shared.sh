@@ -11,7 +11,8 @@ out=$(mktemp -d "$PWD/.tmp/shared-qa.XXXXXX")
 printf 'Results in %s\n' "$out"
 git rev-parse HEAD > "$out/head.txt"
 node --version > "$out/node.txt"
-runner=(env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 NODE_ENV=test RAKAZO_ENV_FILE=none "VITEST_MAX_WORKERS=${QA_WORKERS:-2}")
+source docs/testing/cross-platform/isolated-runner.sh
+runner+=(NODE_ENV=test "VITEST_MAX_WORKERS=${QA_WORKERS:-2}")
 "${runner[@]}" pnpm exec vitest run \
   --reporter=default --reporter=json "--outputFile.json=$out/unit.json" \
   apps/api/src/billing/billing.test.ts \

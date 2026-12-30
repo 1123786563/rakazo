@@ -184,5 +184,6 @@ await withClientApi(path.join(root, "private/data"), "pi", async (start) => {
     await db.prisma.$disconnect();
     await db.pool.end();
     await rm(path.join(root, "private/account.json"), { force: true });
+    await rm(path.join(root, "private/desktop-profile"), { recursive: true, force: true });
   }
 });

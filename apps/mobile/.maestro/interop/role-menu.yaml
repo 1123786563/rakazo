@@ -1,0 +1,28 @@
+appId: ${APP_ID}
+---
+- openLink: "${APP_SCHEME}:///account"
+- runFlow:
+    when:
+      visible: "^(Open|打开)$"
+    commands:
+      - tapOn: "^(Open|打开)$"
+- runFlow: decline-save-password.yaml
+- runFlow:
+    when:
+      visible: "^(Sign out|退出登录)$"
+    commands:
+      - scrollUntilVisible:
+          element: "^(.*, )?(Organization|组织)(, .*)?$"
+          direction: UP
+          timeout: 20000
+- scrollUntilVisible:
+    element: "^(.*, )?(Organization|组织)(, .*)?$"
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "^(.*, )?(Organization|组织)(, .*)?$"
+- extendedWaitUntil:
+    visible: "^(Organization settings|组织设置)$"
+    timeout: 15000

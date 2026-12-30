@@ -117,7 +117,7 @@ async function desktop(actor, profile) {
     window.setDefaultTimeout(30000);
     await window.waitForURL((url) => url.origin === origin);
     await expect.poll(() => window.evaluate(() => "rakazoDesktop" in globalThis)).toBe(true);
-    await signIn(window);
+    await signInWithPassword(window, origin, email, password);
     await activity(window, actor, "desktop", "pilot");
     return await app.evaluate(({ app }) => ({
       app: app.getVersion(),

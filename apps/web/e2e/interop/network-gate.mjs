@@ -21,16 +21,34 @@ export async function networkGate(web, receipt) {
     ]),
   );
   const servers = [];
+  const roleReads = [];
   const sockets = new Map();
   function observe(channel, request, response) {
     const route = request.url.split("?")[0];
+    const requested = Date.now();
     if (route === "/rpc/notifications/subscribe") {
       channel.streams.add(response);
       response.once("close", () => channel.streams.delete(response));
       channel.opens++;
     }
     response.once("finish", () => {
+      // Preserve the order of access checks without recording headers, IDs or payloads.
+      if (
+        [
+          "/rpc/me",
+          "/rpc/spaces/list",
+          "/rpc/organizations/list",
+          "/rpc/organizations/integrations",
+          "/rpc/audit/events",
+          "/rpc/artifacts/getById",
+        ].includes(route)
+      ) {
+        const scope = request.headers["x-rakazo-space-id"] ? "scoped" : "default";
+        console.log("Access", Date.now(), channel.name, route, scope, response.statusCode);
+      }
       if (response.statusCode !== 200) return;
+      if (route === "/rpc/audit/events" || route === "/rpc/organizations/integrations")
+        roleReads.push({ client: channel.name, route, requested });
       if (request.headers["sec-fetch-dest"] === "document") channel.documents++;
       if (route === "/rpc/threads/get" || route === "/rpc/threads/head") channel.reads++;
       if (route === "/rpc/threads/send") channel.sends++;
@@ -88,6 +106,7 @@ export async function networkGate(web, receipt) {
     }
     return {
       snapshots,
+      roleReads,
       close,
       async cut(name) {
         const before = snapshots()[name];

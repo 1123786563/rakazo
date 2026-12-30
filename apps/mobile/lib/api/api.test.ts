@@ -15,7 +15,7 @@ import { listUserDevices, removeUserDevice } from "../account/user-devices";
 import { artifactContentRead } from "../artifacts/artifact-detail-read";
 import { changePassword } from "../auth/api-auth.js";
 import { resumeLiveNotifications } from "../notifications/live-notifications.js";
-import { queryClient } from "../query/query";
+import { queryClient, rpcQuery } from "../query/query";
 import { promptAiConsent, promptPageRevisionConsent } from "../settings/ai-consent";
 import type { UnsentDisk } from "../thread/send/thread-feedback.js";
 import { configureUnsentSends } from "../thread/send/thread-feedback.js";
@@ -1033,6 +1033,25 @@ describe("mobile API requests", () => {
 
     expect(store.has("rakazo.session_token")).toBe(false);
     expect(clear).not.toHaveBeenCalled();
+  });
+
+  it("leaves a removed Space when the access screen reads the current account", async () => {
+    const storage = signedInSpace("removed");
+    await loadApiBase();
+    const me = { userId: "member", spaceId: "personal", billingEnabled: false };
+    const fetchMock = vi.fn(async (url: string, request: RequestInit) => {
+      if (new Headers(request.headers).get("x-rakazo-space-id") === "removed")
+        return rpcErrorResponse(401, "UNAUTHORIZED", "Unauthorized");
+      return jsonResponse({ json: url.endsWith("/spaces/list") ? { spaces: [] } : me });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const previous = rpcQuery("me", undefined, "removed");
+    await expect(queryClient.fetchQuery(previous)).rejects.toThrow("Unauthorized");
+    expect(selectedSpaceId()).toBeNull();
+    expect(storage.has("rakazo.space_id")).toBe(false);
+    expect(storage.get("rakazo.session_token")).toBe("test-session");
+    expect(queryClient.getQueryData(previous.queryKey)).toBeUndefined();
+    await expect(queryClient.fetchQuery(rpcQuery("me"))).resolves.toMatchObject(me);
   });
 
   it("probes a removed chat Space without replaying the chat or clearing a newer selection", async () => {
