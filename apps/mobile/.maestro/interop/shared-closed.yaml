@@ -1,0 +1,9 @@
+appId: ${APP_ID}
+name: Verify the open attachment disappears before following the old chat link
+---
+- extendedWaitUntil:
+    notVisible: "^${FILE_BODY}$"
+    timeout: 45000
+- assertNotVisible: ".*${FILE_STEM}[.]txt.*"
+- takeScreenshot: shared-closed
+- runFlow: revoked.yaml

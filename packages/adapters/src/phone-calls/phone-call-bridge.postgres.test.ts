@@ -55,6 +55,7 @@ class FakeSession implements RealtimeVoiceSession {
   constructor(
     readonly request: Omit<RealtimeVoiceSessionRequest, "apiKey">,
     private readonly heard: () => void,
+    private readonly onClose: () => void,
   ) {}
 
   appendAudio(payload: string) {
@@ -73,6 +74,7 @@ class FakeSession implements RealtimeVoiceSession {
 
   async close() {
     this.closed = true;
+    this.onClose();
   }
 
   emit(event: RealtimeVoiceEvent) {
@@ -93,6 +95,7 @@ postgres("phone call bridge (PostgreSQL)", () => {
     const dialed = telephony.calls.get(externalId!)!;
     const sessions: FakeSession[] = [];
     const firstAudio = deferred();
+    const firstClose = deferred();
     const makeBridge = () =>
       new PhoneCallBridge({
         prisma: db.prisma,
@@ -101,7 +104,7 @@ postgres("phone call bridge (PostgreSQL)", () => {
         service: calls,
         openRealtime: async (_owner, request) => {
           await beforeOpen?.();
-          const session = new FakeSession(request, () => firstAudio.resolve());
+          const session = new FakeSession(request, firstAudio.resolve, firstClose.resolve);
           sessions.push(session);
           return session;
         },
@@ -136,6 +139,7 @@ postgres("phone call bridge (PostgreSQL)", () => {
       makeBridge,
       socket,
       sessions,
+      firstClose: firstClose.promise,
       start,
       started,
       authenticated,
@@ -510,7 +514,8 @@ postgres("phone call bridge (PostgreSQL)", () => {
   });
 
   it("hangs up with the call agent's outcome", async () => {
-    const { run, bridge, telephony, callId, externalId, started, socket } = await connect();
+    const { run, bridge, telephony, callId, externalId, started, socket, realtime } =
+      await connect();
     const hangUp = vi.spyOn(telephony, "hangUp");
     const release = deferred();
     const session = await started();
@@ -522,6 +527,12 @@ postgres("phone call bridge (PostgreSQL)", () => {
       session.emit({ type: "transcript", speaker: "agent", text: "Goodbye" });
       await close();
     });
+    const ended = deferred();
+    const unsubscribe = await realtime.subscribe(phoneCallTopic(callId), () => {
+      void db.row(callId).then((row) => {
+        if (row.status === "ended") ended.resolve();
+      }, ended.reject);
+    });
     session.emit({
       type: "tool_call",
       callId: "tool-1",
@@ -531,13 +542,13 @@ postgres("phone call bridge (PostgreSQL)", () => {
     session.emit({ type: "tool_call", callId: "duplicate", name: "end_call", arguments: "{}" });
     const draining = bridge.drain();
     try {
-      await vi.waitFor(async () => {
-        expect(telephony.calls.get(externalId)?.status).toBe("completed");
-        expect((await db.card(run, callId))?.status).toBe("ended");
-      });
+      await ended.promise;
+      expect(telephony.calls.get(externalId)?.status).toBe("completed");
+      expect((await db.card(run, callId))?.status).toBe("ended");
       expect((await db.row(callId)).wakePending).toBe(true);
     } finally {
       release.resolve();
+      await unsubscribe();
       await draining;
     }
     expect((await db.row(callId)).wakePending).toBe(false);
@@ -626,12 +637,13 @@ postgres("phone call bridge (PostgreSQL)", () => {
   it.each([false, true])(
     "delivers opening audio on setup interruption (socket closed: %s)",
     async (closed) => {
-      const { bridge, sessions, socket, start } = await connect();
+      const { bridge, sessions, socket, start, firstClose } = await connect();
       start();
       socket.receive({ event: "media", media: { payload: GREETING, track: "inbound" } });
       if (closed) socket.close(1006);
       else socket.receive({ event: "stop" });
-      await vi.waitFor(() => expect(sessions[0]?.closed).toBe(true));
+      await firstClose;
+      expect(sessions[0]?.closed).toBe(true);
       await bridge.drain();
       expect(sessions[0]?.audio).toEqual([GREETING]);
     },

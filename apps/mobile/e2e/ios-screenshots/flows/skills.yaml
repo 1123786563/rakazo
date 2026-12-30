@@ -19,7 +19,9 @@ name: Skills
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-skill
-- tapOn: "Back"
+- tapOn:
+    id: "BackButton"
+- assertVisible: ".*Your skills.*"
 - tapOn: ".*New skill.*"
 - extendedWaitUntil:
     visible: "Save"

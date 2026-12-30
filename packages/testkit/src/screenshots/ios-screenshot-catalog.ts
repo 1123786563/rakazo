@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export interface IosScreenshotSection {
@@ -51,4 +51,21 @@ export async function loadIosScreenshotCatalog(
     sections.push({ id, title: title.trim(), flow, screens });
   }
   return sections;
+}
+
+// The simulator build has separate storage and deep links. Never target the regular app.
+export async function isolatedFlows(catalogDir: string, outDir: string) {
+  const dest = path.join(outDir, ".maestro", "catalog");
+  const appId = "com.rakazo.app";
+  for await (const file of glob("**/*.yaml", { cwd: catalogDir })) {
+    const source = await readFile(path.join(catalogDir, file), "utf8");
+    if (!source.startsWith(`appId: ${appId}\n`)) throw new Error(`Unexpected app in ${file}`);
+    const target = path.join(dest, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(
+      target,
+      source.replace(appId, `${appId}.catalog`).replaceAll("rakazo://", "rakazocatalog://"),
+    );
+  }
+  return dest;
 }

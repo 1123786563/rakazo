@@ -20,12 +20,20 @@ services:
     command: ["true"]
     restart: "no"
 
-  app-image:
+  migrate:
     image: ${TOPOLOGY_APP_IMAGE:-rakazo/app:topology}
     build:
       context: ../..
       dockerfile: infra/compose/Dockerfile.topology
-    command: ["true"]
+    # First boot can spend longer migrating a fresh database than the API health budget.
+    working_dir: /app/apps/api
+    command: ["pnpm", "db:deploy"]
+    environment:
+      DATABASE_URL: &runtime-url postgres://rakazo_app:topology-only-runtime-password@postgres:5432/rakazo
+      DATABASE_MIGRATION_URL: postgres://rakazo:topology-only-password@postgres:5432/rakazo
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: "no"
 
   supervisor:
@@ -59,7 +67,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - appdata:/data
     depends_on:
-      app-image:
+      migrate:
         condition: service_completed_successfully
       computer-image:
         condition: service_completed_successfully
@@ -78,18 +86,14 @@ services:
     # Node runs directly, not through pnpm: pnpm does not pass SIGTERM on, so a stop would kill the
     # process before its graceful shutdown finishes in-flight requests and jobs.
     working_dir: /app/apps/api
-    command:
-      - bash
-      - -lc
-      # The owner URL lives only in this command, so neither process environment holds it.
-      - DATABASE_MIGRATION_URL=postgres://rakazo:topology-only-password@postgres:5432/rakazo pnpm db:deploy && exec node --enable-source-maps dist/index.js
+    command: ["node", "--enable-source-maps", "dist/index.js"]
     environment: &app-environment
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
       MAX_ATTACHMENTS_PER_MESSAGE:
       MAX_API_KEYS_PER_ACCOUNT:
       API_KEY_REQUESTS_PER_MINUTE:
       NODE_ENV: production
-      DATABASE_URL: postgres://rakazo_app:topology-only-runtime-password@postgres:5432/rakazo
+      DATABASE_URL: *runtime-url
       DATA_DIR: /data
       BETTER_AUTH_SECRET: topology-only-auth-secret-at-least-32-characters
       SCREEN_PROXY_SECRET: topology-only-screen-proxy-secret-at-least-32-characters
@@ -145,7 +149,7 @@ services:
     volumes:
       - appdata:/data
     depends_on:
-      app-image:
+      migrate:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy

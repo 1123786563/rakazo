@@ -406,6 +406,9 @@ importers:
       '@rakazo/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@rakazo/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@rakazo/ui-tokens':
         specifier: workspace:*
         version: link:../../packages/ui-tokens
@@ -820,6 +823,9 @@ importers:
       '@rakazo/api':
         specifier: workspace:*
         version: link:../api
+      '@rakazo/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/babel__core':
         specifier: 7.20.5
         version: 7.20.5
@@ -1077,6 +1083,9 @@ importers:
       '@composio/core':
         specifier: 0.35.0
         version: 0.35.0(@aws-sdk/credential-provider-node@3.973.0)(@smithy/signature-v4@5.7.6)(effect@3.22.4)(google-auth-library@10.9.1(supports-color@8.1.1))(ws@8.23.2)(zod@4.6.7(patch_hash=289c9c22eb38400a627c1552516c94baad0a7df2bf272de26e772e32de4856fd))
+      '@cubesandbox/sdk':
+        specifier: 0.9.1
+        version: 0.9.1
       '@darabonba/typescript':
         specifier: 1.0.7
         version: 1.0.7(supports-color@8.1.1)
@@ -3111,6 +3120,10 @@ packages:
   '@csstools/css-tokenizer@4.0.2':
     resolution: {integrity: sha512-OoKoR0f76dCY666JlcbhmVTs2drYj1GUXZTYTcbUgJjh9Nv41aFfZ21bPQTERm5+L5cBDo466NltB2lplS5GBw==}
     engines: {node: '>=20.19.0'}
+
+  '@cubesandbox/sdk@0.9.1':
+    resolution: {integrity: sha512-1s8icAeZiU1Y4oTy1ICMHcKm1u52BSV0v6DpAtfLu+xRJH0Uz/ehqfpMkLMye++B0UXbBWdApQLdVJ4hbnLCSQ==}
+    engines: {node: '>=18'}
 
   '@darabonba/typescript@1.0.7':
     resolution: {integrity: sha512-HjWbfswEMY0LsXFCpHwD9BL0OFCHsqS4EWZmgjwetTKfaV+dLugQtNwtwinqCkgwPMpGw/susjiGmrXMh9PT8w==}
@@ -15915,6 +15928,10 @@ snapshots:
       css-tree: 3.2.1
 
   '@csstools/css-tokenizer@4.0.2': {}
+
+  '@cubesandbox/sdk@0.9.1':
+    dependencies:
+      undici: 6.29.1
 
   '@darabonba/typescript@1.0.7(supports-color@8.1.1)':
     dependencies:

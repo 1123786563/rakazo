@@ -26,7 +26,9 @@
 
 ## 采用哪份计划
 
-[切换前核对](08-planning/handoff.md)覆盖 182 张原卡。557 个只读分片指回上游，X0182 直接引用原卡。462 张增量卡转换为 464 张候选，尚未进入实时台账。以下是保持原范围、等全部交接再开工的预算对照。Day 01 按交接后首个上海工作日计算。
+从[任务目录](09-tasks/README.md)按编号查任务书、上游交付和文件写入顺序。
+
+[切换前核对](08-planning/handoff.md)覆盖 234 张上游原卡。557 个只读分片对应其中 181 张，其余 53 张直接引用。462 张增量卡转换为 464 张候选，尚未进入实时台账。以下是保持原范围、等全部交接再开工的预算对照。Day 01 按交接后首个上海工作日计算。
 
 | 情形                                          | 增量卡 | 主责和独立审核 | 试点签收 | 十线启动 | MVP    | 完整验收 | 单列技术负责人 |
 | --------------------------------------------- | -----: | -------------- | -------- | -------- | ------ | -------- | -------------- |
@@ -37,6 +39,8 @@
 [backlog.json](08-planning/backlog.json) 是增量定义与预算来源。[任务 CSV](08-planning/backlog.csv)、[逐卡时段](08-planning/calendar.csv)、[依赖 CSV](08-planning/edges.csv) 和 [Excel](08-planning/project-plan.xlsx) 均从同一份数据生成。实时进度和写权只从 Always-on 读取，禁止用预算日期替代签收。
 
 ## 从仓库根复核
+
+只检查当前计划可运行 `python3 -B docs/super-agent/10-acceptance/verify.py --planning-only --fixtures`。下方命令还会校验[历史研究基线](10-acceptance/verification.md)，后续产品改动会触发基线差异。
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH

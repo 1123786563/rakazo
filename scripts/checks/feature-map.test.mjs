@@ -20,6 +20,13 @@ test("a client place the map does not name is reported", () => {
   assert.ok(findDrift(inventory).includes("Not in the feature map: mobile brand-new-screen"));
 });
 
+test("overlay discovery reaches variants after the multiline settings variant", () => {
+  const { web } = readInventory();
+  assert.ok(web.includes("overlay:integrations"));
+  assert.ok(web.includes("overlay:mcp"));
+  assert.ok(!web.includes("overlay:settings"));
+});
+
 test("standalone page routes declared in a mapped array show up in the inventory", () => {
   const routes = readInventory().web;
   for (const route of [

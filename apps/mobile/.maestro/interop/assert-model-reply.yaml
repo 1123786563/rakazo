@@ -1,0 +1,9 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "^${EXPECTED_REPLY}$"
+    timeout: 180000
+- assertVisible:
+    text: "^${EXPECTED_REPLY}$"
+    below: "^${PHONE_MESSAGE}$"
+- assertVisible: "^(Message ${BOT}|给 ${BOT} 发消息)$"

@@ -6,9 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from functools import cache
-from graphlib import CycleError
-from planning import ROOT,BASE,HERE,NAMES,ids,compact,hm,workdays,load,timetable,critical,digest
-from solve import graph,closure
+from graphlib import CycleError,TopologicalSorter
+from planning import ROOT,BASE,HERE,NAMES,ids,compact,hm,workdays,load,timetable,critical,digest,trace
+from solve import graph,closure,native_inputs
 from typed_examples import audit as compile_examples
 from emit import timeline,files,row_hash,owners,windows,alternatives
 
@@ -25,8 +25,13 @@ def fixture(t):
     check(given==t['input_example']and outcome==t['expected_result'],'fixture-content',t['id'])
     check(record['pg_pool']==('always-on' if not t['upstream'] and t['test_path'].endswith('.postgres.test.ts') else None) and record['owner']==record['reviewer']==t['owner'] and record['review_slot']==t['review_slot'],'route',t['id'])
     check(record['scope']==t['scope'],'fixture-scope',t['id'])
+    if t['id'] in ('TASK-1804','TASK-1908'):
+        check(record['firstCmd'] and record['firstCmd'][-1] in t['allowed_files'] and
+              record['firstCmd']!=record['cmd'],'split-command',t['id'])
     if t['upstream']:
         check(record['cmd'] is None and record['reviewCmd'] is None,'read-only',t['id'])
+    elif t['mode']=='schema':
+        check(record['cmd']==record['reviewCmd']==['pnpm','exec','vitest','run','--maxWorkers=2',t['test_path']],'schema-suite',t['id'])
     elif t['test_path'].endswith('.postgres.test.ts'):
         check(record['cmd']==['node','docs/super-agent/always-on/plan/agents/pg.mjs',None,'run','pnpm','test:integration','--spec='+t['test_path']],'database-command',t['id'])
         check(record['reviewCmd']==record['cmd'],'review-command',t['id'])
@@ -44,8 +49,17 @@ def exists(path):
     p=Path(path.split(' ',1)[0].split('#')[0])
     return not p.is_absolute()and '..'not in p.parts and (ROOT/p).is_file()
 @cache
+def anchored(ref):
+    path,sep,detail=ref.partition('#L')
+    if not sep:return True
+    number,_,symbol=detail.partition(' ')
+    lines=(ROOT/path).read_text().splitlines()
+    return number.isdigit() and 0<int(number)<=len(lines) and bool(symbol) and symbol in lines[int(number)-1]
+@cache
 def checked_script(cmd):
     parts=shlex.split(cmd)
+    if cmd in ('pnpm --filter @rakazo/db exec prisma validate','pnpm --filter @rakazo/db generate'):
+        return 'generate' in manifests()['@rakazo/db']
     if parts[0]=='node':return len(parts)==3 and exists(parts[1])and bool(re.fullmatch(r'E\d{2}|TASK-\d{4}',parts[2]))
     if parts[:2]==['pnpm','--filter']:return len(parts)==4 and parts[3]=='check' and 'check'in manifests().get(parts[2],{})
     if parts==['pnpm','test:evals:compare']:return parts[1]in json.loads((ROOT/'package.json').read_text())['scripts']
@@ -89,8 +103,15 @@ def basic(b):
             check(value and (all(str(x).strip()for x in value)if type(value)==list else str(value).strip()),'empty-'+field,k)
         check('expected_result'in t and len(t['acceptance_criteria'])>=2 and len(t['implementation_steps'])>=3,'acceptance',k)
         check(all(exists(path)for path in t['read_first']),'read-first',k)
+        check(all(anchored(r)for r in t['read_first']),'source-anchor',k)
         check(t['test_path']in t['allowed_files']and len(set(t['allowed_files']))==len(t['allowed_files']),'test-path',k)
-        check(all((path=='pnpm-lock.yaml'or path.startswith(('packages/','apps/','infra/')))and '..' not in path and '*'not in path for path in t['allowed_files']),'unsafe-path',k)
+        check(all((path=='pnpm-lock.yaml'or path.startswith(('packages/','apps/','infra/')) or
+                   (t['upstream']=='A10' and path=='scripts/checks/no-hand-rolled-leases.test.mjs'))
+                   and '..' not in path and '*'not in path for path in t['allowed_files']),'unsafe-path',k)
+        if not t['upstream']:
+            check(t['test_path'].endswith(('.test.ts','.test.tsx')),'executable-suite',k)
+            if t['mode']=='schema':
+                check(t['verification'][:2]==['pnpm --filter @rakazo/db exec prisma validate','pnpm --filter @rakazo/db generate'],'schema-check',k)
         check(any(t['test_path']in v for v in t['deliverables']),'deliverable-test',k)
         runner='node docs/super-agent/'+'08-planning/card.mjs'+' '+k
         check(runner in t['verification']and t['fixture']==runner+' --fixture' and any(' --filter 'in v for v in t['verification'])and all(checked_script(v)for v in t['verification']),'command',k)
@@ -104,8 +125,7 @@ def basic(b):
     for k,t in table.items():
         if t['upstream']:
             check(not t['parallel'] and all(table[q]['upstream'] for q in t['depends_on']),'upstream-isolation',k)
-        required=sorted({table[q]['upstream'] for q in t['depends_on'] if table[q]['upstream']}) if not t['upstream'] else []
-        check(t['external_inputs']==required,'external-inputs',k)
+            check(not t['external_inputs'],'upstream-inputs',k)
         check(set(t['depends_on'])==set(t['logical_dependencies'])|set(t['file_dependencies'])and not set(t['logical_dependencies'])&set(t['file_dependencies']),'edge-kind',k)
         check(set(t['blocks'])==set(sons[k])and len(t['blocks'])==len(sons[k]),'reverse-edge',k)
     return table,ancestors
@@ -159,24 +179,21 @@ def coverage(b,table,anc):
         check(s['cases']and set(s['cases'])<=set(scens)and s['journey']and s['acceptance']and s['gates']and all(k in table for k in s['gates'])and any(table[k]['kind']=='verification'for k in s['gates']),'milestone',s['id'])
     check(all(q['path']in table[q['card']]['allowed_files']and q['card'] in anc[q['check']]and table[q['check']]['kind']=='verification'for q in b['mounts']),'mount')
     check(all(t['id']in b['imports'][t['upstream']]['cards']for t in table.values()if t['scope']=='upstream'),'upstream')
-    frozen={}
-    for source in (BASE/'always-on/plan/specs').glob('*.json'):
-        for item in json.loads(source.read_text()):
-            frozen[item['id']]=item
-    for source in (BASE/'always-on/08-tasks/extensions').glob('*/spec.json'):
-        item=json.loads(source.read_text())
-        frozen[item['id']]=item
     specs=manifest()
-    check(set(frozen)==set(specs)==set(b['imports']),'source-set')
+    check(set(specs)==set(b['imports']),'source-set')
+    refs=b['source_rules']['direct_inputs']
+    check(all(k in table and not table[k]['upstream'] and set(v)<=set(specs) for k,v in refs.items()),'direct-inputs')
+    for k,expected in native_inputs(b):
+        check(table[k]['external_inputs']==expected,'external-inputs',k)
     keys=set()
     for key,row in b['imports'].items():
-        spec=frozen[key]
-        target={spec['test']}|{f.lstrip('+=') for f in spec['writes']}
-        check(set(spec['deps'])==set(row['dependencyCodes']),'handoff-dependencies',key)
+        spec=specs[key]
+        target={spec['test'],*spec['writes']}
+        check(spec['dependencyCodes']==row['dependencyCodes'],'handoff-dependencies',key)
         check(all(k in row and row[k]==v for k,v in specs[key].items()),'source-version',key)
         check(row['cards']==[t['id'] for t in table.values() if t['upstream']==key],'handoff-order',key)
-        if key=='X0182':
-            check(not row['cards'] and exists(row['path']),'direct-reference',key)
+        if not row['cards']:
+            check(key.startswith('X') and exists(row['path']),'direct-reference',key)
             continue
         check(target=={f for k in row['cards']for f in table[k]['allowed_files']},'handoff-write',key)
         check(row['cards'] and not keys.intersection(row['cards'])and exists(row['path'])and all(table[k]['upstream']==key for k in row['cards']),'handoff',key)
@@ -184,6 +201,41 @@ def coverage(b,table,anc):
         check(all(set(b['imports'][p]['cards'])<=anc[row['cards'][-1]]for p in row['dependencyCodes']),'handoff-graph',key)
     check(keys=={k for k,t in table.items() if t['upstream']},'handoff-size')
     for r in b['inputs']:check(digest((ROOT/r['path']).read_bytes())==r['sha256'],'input-version',r['path'])
+
+def check_trace(b):
+    rows=trace(b)
+    order,deps,_=graph(rows)
+    prior=closure(order,deps)
+    check(len(prior['TASK-1534'])==len(rows)-1,'native-delivery-sink')
+    check('X0198' in prior['TASK-1333'],'renewal-handoff')
+    migrations=sorted((Path(path).parent.name.split('_')[0],t['id'])
+                      for t in b['tasks'] if not t['upstream']
+                      for path in t['allowed_files'] if '/migrations/' in path)
+    latest=max(path.name[:14] for path in (ROOT/'packages/db/prisma/migrations').glob('[0-9]*'))
+    for version,key in migrations:
+        check(re.fullmatch(r'\d{14}',version) and version>latest,'migration-version',key)
+        latest=version
+    for (_,left),(_,right) in zip(migrations,migrations[1:]):
+        check(left in prior[right],'migration-order',left,right)
+    for path,_,writers in owners(b):
+        check(all(left['id']in prior[right['id']]for left,right in zip(writers,writers[1:])),'write-order',path)
+    return rows
+
+def check_business(b,table):
+    logical={k:t['logical_dependencies'] for k,t in table.items()}
+    coverage(b,table,closure(TopologicalSorter(logical).static_order(),logical))
+
+def check_sections(b,table):
+    expected={k for k,t in table.items() if not t['upstream'] and len(t['allowed_files'])>4}
+    check(set(b['splits'])==expected,'split-required')
+    for key,part in b['splits'].items():
+        row=table[key]
+        first=set(part['allowed_files'])
+        rest=set(row['allowed_files'])-first
+        check(first<=set(row['allowed_files']) and len(first)==len(part['allowed_files'])
+              and max(len(first),len(rest))<=4 and part['test_path'] in first
+              and row['test_path'] in rest,'split-files',key)
+        check(sum(part['time_breakdown'].values())==part['estimated_minutes']<=45,'split-duration',key)
 
 def assign(b,table,scope):
     a=b['allocation'][scope];at=a['slots']
@@ -246,14 +298,16 @@ def audit_day(b,p):
     check(p==timetable(b,p['scope'],p['case']),'calendar-stale',p['name'])
     return max(hours.values())
 def validate(b):
-    table,anc=basic(b);coverage(b,table,anc)
+    table,_=basic(b)
+    # File serialization cannot serve as evidence of business coverage.
+    check_business(b,table)
+    check_sections(b,table)
+    traced=check_trace(b)
     for name in NAMES:
         assign(b,table,name)
         check(b['critical'][name]==critical(b,name),'critical',name)
     check({(s['scope'],s['case'])for s in b['schedules']}=={(s,c)for s in NAMES for c in b['calendar']['cases']}and len(b['schedules'])==3,'three-calendars')
     all_files=list(owners(b))
-    for path,person,order in all_files:
-        check(all(left['id']in anc[right['id']]for left,right in zip(order,order[1:])),'write-order',path)
     meetings={p['name']:audit_day(b,p)for p in b['schedules']}
     routes=Counter(t['pg_pool'] for t in table.values()if not t['upstream'] and t['test_path'].endswith('.postgres.test.ts'))
     return dict(review_policy=b['agents']['review'],owner_reviewers=sum(t['reviewer']==t['owner']for t in table.values()),
@@ -262,8 +316,8 @@ def validate(b):
         active_edges=sum(len([q for q in t['depends_on'] if not table[q]['upstream']])for t in table.values()),
         direct_consumers=sum(bool(t['external_inputs'])for t in table.values()),
         sources_used=len({q for t in table.values()for q in t['external_inputs']}),
-        external_edges=sum(sum(bool(table[q]['upstream'])for q in t['depends_on'])for t in table.values() if not t['upstream']),
-        edges=sum(len(t['depends_on'])for t in table.values()),file_edges=sum(len(t['file_dependencies'])for t in table.values()),files=len(all_files),owners=len(b['team']),modules=len(b['modules']),mounts=len(b['mounts']),requirements=len(b['requirements']),mvp_requirements=sum(v['mvp']for v in b['requirements']),scenarios=len(b['scenarios']),milestones=len(b['milestones']),appointments=sum(len(p['days'])for p in b['schedules']),card_bookings=sum(p['totals']['tasks']for p in b['schedules']),max_minutes=meetings,
+        trace_nodes=len(traced),external_edges=sum(sum(bool(traced[q]['upstream'])for q in t['depends_on'])for t in traced.values() if not t['upstream']),
+        edges=sum(len(t['depends_on'])for t in traced.values()),file_edges=sum(len(t['file_dependencies'])for t in table.values()),files=len(all_files),owners=len(b['team']),modules=len(b['modules']),mounts=len(b['mounts']),requirements=len(b['requirements']),mvp_requirements=sum(v['mvp']for v in b['requirements']),scenarios=len(b['scenarios']),milestones=len(b['milestones']),appointments=sum(len(p['days'])for p in b['schedules']),card_bookings=sum(p['totals']['tasks']for p in b['schedules']),max_minutes=meetings,
         allocations={k:[v['lower'],v['length']]for k,v in b['allocation'].items()})
 def verify_artifacts(b):
     outputs={(HERE/file).resolve():content.encode()for file,content in files(b)}
@@ -296,6 +350,13 @@ def mutations(b):
         finally:obj[key]=prior
         done.append(reason)
     def check_links():coverage(b,table,anc)
+    probe(table['TASK-1121'],'logical_dependencies',[],'pilot-isolation',lambda:check_business(b,table))
+    probe(table['TASK-1333'],'external_inputs',['E35'],'external-inputs',check_links)
+    probe(table['TASK-1014'],'allowed_files',['packages/db/prisma/migrations/20200101000000_old/migration.sql'],'migration-version',lambda:check_trace(b))
+    probe(table['TASK-1033'],'test_path','packages/db/prisma/schema.prisma','executable-suite')
+    probe(table['TASK-1033'],'read_first',['packages/db/prisma/schema.prisma#L1 RemovedSymbol'],'source-anchor')
+    probe(b,'splits',{},'split-required',lambda:check_sections(b,table))
+    probe(b['splits']['TASK-1804'],'test_path',table['TASK-1804']['test_path'],'split-files',lambda:check_sections(b,table))
     probe(b['source_rules']['a2ui'],'sensitive',True,'surface-policy',check_links)
     probe(b['source_rules']['a2ui'],'actions',['chooseFormat','approve'],'surface-policy',check_links)
     probe(b['source_rules']['a2ui'],'hosts',['web','electron'],'surface-policy',check_links)
@@ -335,7 +396,7 @@ def mutations(b):
     probe(b['calendar'],'handoff_date','2027-01-01','handoff-calendar')
     probe(b,'allocation',dict(b['allocation'],full={}), 'increment-only')
     probe(table['TASK-2005'],'depends_on',['TASK-3016'],'upstream-isolation')
-    probe(table['TASK-3001'],'external_inputs',['A01'],'external-inputs')
+    probe(table['TASK-3001'],'external_inputs',['A01'],'external-inputs',check_links)
     probe(b['imports']['E09'],'specHash','0'*64,'source-version',check_links)
     probe(b['imports']['B10'],'dependencyCodes',['B09','B05','A15'],'handoff-dependencies',check_links)
     probe(b,'imports',dict(b['imports'],X9999={}), 'source-set',check_links)

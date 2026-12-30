@@ -39,7 +39,7 @@ import {
 import { Alert, I18nManager, Platform, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLiveStream } from "../../lib/api/roster-signals";
+import { useRosterSignals } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
@@ -101,6 +101,7 @@ import {
   useThreadVoiceCall,
 } from "../../lib/thread/thread-voice";
 import { liveEndRunError } from "../../lib/thread/thread-window";
+import { useLeaveDeletedChat } from "../../lib/thread/use-leave-deleted-chat";
 import { RunErrorSheet } from "../cards/run-error-sheet";
 import { ThreadComposer } from "../composer/thread-composer";
 import { SelectTextSheet } from "../messages/select-text-sheet";
@@ -179,7 +180,7 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
   const readOnly = readOnlyParam === "1";
   const requestedThreadId = typeof threadId === "string" && threadId ? threadId : undefined;
   const inGroup = Boolean(groupId);
-  useLiveStream(focused);
+  const leaveDeletedChat = useLeaveDeletedChat();
   const rootAvoidsKeyboard = useContext(CallKeyboardContext);
   const contentBottomInset = useContentBottomInset();
   const onCall = Boolean(botId) && call?.botId === botId;
@@ -265,7 +266,17 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
     groupId,
     name,
     activeBotId,
+    // Archived chats intentionally aren't in the active roster.
+    onBotMissing:
+      focused && !readOnly && !inGroup ? (id) => void leaveDeletedChat(id, []) : undefined,
   });
+  useRosterSignals(
+    () => {
+      if (botId && !readOnly && !inGroup) void refreshMentionBots();
+    },
+    focused,
+    "thread",
+  );
   const {
     routines: mentionRoutines,
     connectors: mentionConnectors,

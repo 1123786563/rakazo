@@ -23,7 +23,13 @@ name: Vault logins
     visible: "Confirm it's you"
     timeout: 10000
 - inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
-- tapOn: "Continue"
+- assertVisible:
+    text: "Continue"
+    enabled: true
+- pressKey: Enter
+- extendedWaitUntil:
+    notVisible: "Confirm it's you"
+    timeout: 10000
 - extendedWaitUntil:
     visible: "Save"
     timeout: 15000

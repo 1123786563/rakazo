@@ -16,6 +16,7 @@ keep their computer. Private Computers count toward `SANDBOX_MAX_COMPUTERS_PER_U
 | UI only, no computers                                   | `SANDBOX_PROVIDER=none`                                                                   | No provider credential; published-images Compose still requires `SANDBOX_SUPERVISOR_TOKEN`                                            |
 | Managed remote desktop                                  | `e2b` / `novita` / `daytona` / `createos` / `boat` / `boxd` / `instabox` / `digitalocean` | `SANDBOX_SUPERVISOR_TOKEN` (published-images Compose), matching API key (and optional URL knobs for Daytona/CreateOS/Boat)            |
 | One pod per computer on your own cluster                | `SANDBOX_PROVIDER=kubernetes`                                                             | API and worker running in the cluster, a namespace and a Role that can create, read, delete and exec into pods                        |
+| One private VM per computer on your CubeSandbox cluster | `SANDBOX_PROVIDER=cubesandbox`                                                            | Authenticated CubeAPI, a desktop template and a wildcard TLS domain on CubeProxy                                                      |
 | One app container per computer on your own Incus server | `SANDBOX_PROVIDER=incus`                                                                  | Incus API address, a client certificate restricted to one project, and a route from the API, worker and web to the computers' network |
 | One VM per computer on exe.dev                          | `SANDBOX_PROVIDER=exe`                                                                    | A tag-scoped exe.dev API token or SSH private key                                                                                     |
 | One VM per computer on an Apple silicon Mac             | `SANDBOX_PROVIDER=local-vm`                                                               | macOS 26 or newer and Apple's `container` runtime with its system service started                                                     |
@@ -31,7 +32,7 @@ Set `COMPUTER_SETTINGS_ENABLED=true` on the API to turn this on. Admins can then
 The API supplies the provider's field descriptors and validates values server-side. Credentials are encrypted in the secret store and
 never returned; a blank secret field keeps its saved value for the same provider and destination.
 Changing a URL requires credentials again. **Default** uses `SANDBOX_PROVIDER`.
-Docker, Kubernetes, Incus, exe.dev, desktop, fake, and none remain environment-only. Settings overrides are disabled
+Docker, Kubernetes, CubeSandbox, Incus, exe.dev, desktop, fake, and none remain environment-only. Settings overrides are disabled
 for desktop and fake deployments.
 
 The account form under **Settings → Computers → Cloud computer → Provider** offers only providers that declare support for account-owned computers.
@@ -344,6 +345,70 @@ rules:
 Bind it to the service account the API and worker run as with a `RoleBinding`. A NetworkPolicy
 that admits only the API, worker and web pods to the computer pods, and denies their egress to
 private ranges, is recommended.
+
+## `cubesandbox`
+
+Use this provider with an existing [CubeSandbox cluster](https://docs.cubesandbox.com/guide/multi-node-deploy).
+Rakazo runs one sandbox per Team or Private Computer. The cluster schedules each VM.
+The API and worker use the CubeSandbox Node SDK for lifecycle operations, commands and files.
+Rakazo starts each bot's desktop and routes screen and terminal access through its existing proxy.
+
+### Prepare a template
+
+The [desktop Dockerfile](../infra/sandboxes/computer/Dockerfile.cubesandbox) includes the Cube
+base image's Go `envd`, a non-root `user`, Chromium, Xvfb, noVNC and the tools needed to
+start a desktop offline. Build for the architecture of your compute nodes. Replace the registry
+and image tag in this example with a location the cluster can read.
+
+```sh
+image=registry.example.test/rakazo/cube-desktop:v1
+docker build -f infra/sandboxes/computer/Dockerfile.cubesandbox -t "$image" infra/sandboxes/computer
+docker push "$image"
+cubemastercli tpl create-from-image \
+  --image "$image" --alias rakazo-computer \
+  --cpu 2000 --memory 4096 --writable-layer-size 8Gi \
+  --expose-port 49983 --expose-port 6100 --probe 49983 --probe-path /health
+```
+
+The example reserves two virtual CPUs and 4 GiB of memory per computer. Adjust the
+[template](https://docs.cubesandbox.com/guide/tutorials/template-from-image) to your capacity.
+This example uses node-local storage. To resume a paused VM on another node, review the
+[cross-node storage requirements](https://docs.cubesandbox.com/guide/cross-node-snapshot/requirements)
+before building the template.
+Only `envd` (49983) needs to be ready at boot. The desktop gateway (6100) starts on demand.
+Keep both ports behind CubeProxy and block direct access to the node's forwarded ports.
+
+### Connect Rakazo
+
+Enable [CubeAPI authentication](https://docs.cubesandbox.com/guide/authentication) and restrict
+its management endpoint to the API and worker. Set the same values on both Rakazo services.
+The published-images Compose stack still requires its separate `SANDBOX_SUPERVISOR_TOKEN`.
+
+```env
+SANDBOX_PROVIDER=cubesandbox
+CUBE_API_URL=https://cube-api.example.test
+CUBE_API_KEY=<deployment-key>
+CUBE_TEMPLATE_ID=rakazo-computer
+CUBE_SANDBOX_DOMAIN=computers.example.test
+```
+
+Use a bare HTTPS origin for `CUBE_API_URL`. HTTP works on loopback for local tests.
+If the key, API URL or domain is missing, Rakazo starts with computers disabled.
+The template accepts an ID or alias and defaults to
+`rakazo-computer`. Use the same domain on CubeAPI (`--sandbox-domain`) and
+[CubeProxy](https://docs.cubesandbox.com/guide/https-and-domain). The API, worker and web
+must resolve `*.computers.example.test` to the proxy and trust its wildcard certificate on
+port 443. Allow WebSocket upgrades. A response with a different domain or no private traffic
+token fails before the first guest request.
+
+New sandboxes request private ingress and disabled internet access. Check the cluster's
+egress rules, DNS and network isolation before accepting untrusted workloads. Install tools
+in the template. Keep the management key out of the image and the guest environment.
+
+Idle computers pause. An explicit start reconnects to the saved sandbox. Keep the usual
+Rakazo workspace backups for recovery if a VM disappears. Before enabling this for users,
+verify a new file survives pause and resume, a screen and terminal open, revoking control
+ends input, and deleting the computer removes the VM.
 
 ## `incus`
 

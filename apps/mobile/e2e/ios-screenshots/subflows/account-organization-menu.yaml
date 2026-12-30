@@ -1,0 +1,19 @@
+appId: com.rakazo.app
+---
+- openLink: "rakazo:///account"
+# Spending and organization rows load separately. Wait for the sheet and rows
+# to settle so the previous tap target cannot become the Computers row.
+- extendedWaitUntil:
+    visible: "^(.*, )?Spending limit(, .*)?$"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "^Organization(, .*)?$"
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "^Organization(, .*)?$"
+- extendedWaitUntil:
+    visible: "Organization settings"
+    timeout: 15000

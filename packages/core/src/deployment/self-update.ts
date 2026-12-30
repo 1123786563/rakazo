@@ -4,7 +4,7 @@
  */
 import { githubUrl, REPOSITORY_ENV, resolveRepository } from "@rakazo/contracts";
 
-export const OFFICIAL_REPOSITORY = resolveRepository(process.env[REPOSITORY_ENV]);
+export const OFFICIAL_REPOSITORY = resolveRepository(globalThis.process?.env?.[REPOSITORY_ENV]);
 export const OFFICIAL_REPO_URL = githubUrl(OFFICIAL_REPOSITORY);
 /**
  * The upstream repository is moving to an organization. GitHub redirects the old address, so

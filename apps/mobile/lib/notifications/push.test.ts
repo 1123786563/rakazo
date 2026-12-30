@@ -128,6 +128,30 @@ describe("push registration on iOS", () => {
 });
 
 describe("push registration on Android", () => {
+  it("shares the prompt across inbox mounts and respects a denial until settings change", async () => {
+    Platform.OS = "android";
+    vi.mocked(Notifications.getPermissionsAsync).mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+    } as never);
+    const attempts = [registerPushToken(), registerPushToken()];
+    await vi.waitFor(() => expect(Notifications.requestPermissionsAsync).toHaveBeenCalled());
+    permission.resolve({ granted: false });
+    await Promise.all(attempts);
+    await registerPushToken();
+
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(Notifications.getExpoPushTokenAsync).not.toHaveBeenCalled();
+
+    vi.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: true } as never);
+    await registerPushToken();
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/notifications\/registerPush$/),
+      expect.anything(),
+    );
+  });
+
   it("does not ask again once notifications are allowed", async () => {
     Platform.OS = "android";
     vi.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: true } as never);

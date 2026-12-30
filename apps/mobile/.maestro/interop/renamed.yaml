@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+name: Use the chat after the desktop renames it
+---
+- extendedWaitUntil:
+    visible: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+    timeout: 45000
+- assertVisible:
+    text: "^${MARKER}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- takeScreenshot: renamed

@@ -1,6 +1,21 @@
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Locator, Page, Request, Response, Route, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import type { ThreadSnapshot } from "@rakazo/contracts";
 import { signupRequiresEmailVerification } from "@rakazo/core";
+
+export async function serveProductPhotos(page: Page) {
+  // The preview server only publishes bundled assets, not the gallery's fixture directory.
+  await page.route("https://images.example.test/**", (route) => {
+    const name = basename(new URL(route.request().url()).pathname);
+    if (name === "missing.webp") return route.fulfill({ status: 404 });
+    expect(name).toMatch(/^[a-z]+-\d+\.webp$/);
+    return route.fulfill({
+      path: fileURLToPath(new URL(`../fixtures/products/${name}`, import.meta.url)),
+    });
+  });
+}
 
 export function isRealSandboxProvider(provider = process.env.SANDBOX_PROVIDER) {
   return (
@@ -31,6 +46,22 @@ export async function rpc<T>(page: Page, procedure: string, body: unknown): Prom
     throw new Error(`${procedure} ${response.status()}: ${parsed.error?.message ?? "failed"}`);
   }
   return parsed.json as T;
+}
+
+export async function expectReply(page: Page, botId: string, text: string) {
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await rpc<ThreadSnapshot>(page, "threads/get", { botId });
+        const last = messages.at(-1);
+        return (
+          last?.role === "bot" &&
+          last.blocks.some((block) => block.kind === "text" && block.text.includes(text))
+        );
+      },
+      { message: `Offline bot stored a reply to ${text}`, timeout: 45000 },
+    )
+    .toBe(true);
 }
 
 /** The composer's attachment upload: raw bytes posted to `/api/artifacts`. */
@@ -106,6 +137,56 @@ export async function openEmailSignIn(page: Page) {
   await expect(email.or(choice)).toBeVisible();
   if (await choice.isVisible()) await choice.click();
   await expect(email).toBeVisible();
+}
+
+/** A password and a one-time code share a screen. Only submit the password form on this server. */
+export async function signInWithPassword(
+  page: Page,
+  origin: string,
+  email: string,
+  password: string,
+) {
+  expect(new URL(page.url()).origin).toBe(origin);
+  // A fresh desktop profile can still be resolving the default sign-up redirect.
+  await page.waitForURL(
+    (url) => url.origin === origin && /^\/sign-(in|up)(\/email)?$/.test(url.pathname),
+  );
+  if (new URL(page.url()).pathname.startsWith("/sign-up")) {
+    await page.getByRole("link", { name: "Sign in", exact: true }).click();
+    await page.waitForURL((url) => url.origin === origin && url.pathname.startsWith("/sign-in"));
+  }
+  await openEmailSignIn(page);
+  const form = page.locator('form:has(input[autocomplete="current-password"])');
+  await form.getByLabel("Email", { exact: true }).fill(email);
+  await form.getByLabel("Password", { exact: true }).fill(password);
+  const submit = form.locator('button[type="submit"]');
+  await expect(submit).toBeEnabled();
+  await expect
+    .poll(() =>
+      form.evaluate(
+        (element, expected) => {
+          const fields = new FormData(element as HTMLFormElement);
+          return (
+            fields.get("email") === expected.email && fields.get("password") === expected.password
+          );
+        },
+        { email, password },
+      ),
+    )
+    .toBe(true);
+  expect(new URL(page.url()).origin).toBe(origin);
+  const [response] = await Promise.all([
+    page.waitForResponse((result) => {
+      const url = new URL(result.url());
+      return (
+        url.origin === origin &&
+        url.pathname === "/api/auth/sign-in/email" &&
+        result.request().method() === "POST"
+      );
+    }),
+    form.getByLabel("Password", { exact: true }).press("Enter"),
+  ]);
+  expect(response.status()).toBe(200);
 }
 
 export async function signupThroughForm(

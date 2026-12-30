@@ -5,7 +5,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
-import { Config, Sandbox, SandboxNotFoundError } from "@cubesandbox/sdk";
+
+const { Config, Sandbox, SandboxNotFoundError } = await import("@cubesandbox/sdk");
 
 const workdir = await mkdtemp(join(tmpdir(), "exp-08-"));
 const file = join(workdir, "synthetic.bin");

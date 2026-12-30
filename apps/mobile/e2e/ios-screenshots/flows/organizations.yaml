@@ -6,13 +6,8 @@ name: Organizations
     file: ../subflows/sign-in.yaml
     env:
       RAKAZO_ACTIVE_EMAIL: ${RAKAZO_SCREENSHOT_EMAIL}
-- openLink: "rakazo:///account"
-- scrollUntilVisible:
-    element: "Organization.*"
-    direction: DOWN
-    timeout: 15000
 # The row opens a menu: the organizations, a new one, and the active one's settings.
-- tapOn: "Organization.*"
+- runFlow: ../subflows/account-organization-menu.yaml
 - extendedWaitUntil:
     visible: "New organization"
     timeout: 15000
@@ -50,14 +45,7 @@ name: Organizations
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 05-organization-inbox
-- openLink: "rakazo:///account"
-- extendedWaitUntil:
-    visible: "Organization.*"
-    timeout: 15000
-- tapOn: "Organization.*"
-- extendedWaitUntil:
-    visible: "Organization settings"
-    timeout: 15000
+- runFlow: ../subflows/account-organization-menu.yaml
 - tapOn: "Organization settings"
 - extendedWaitUntil:
     visible: ".*Members.*"
@@ -76,22 +64,17 @@ name: Organizations
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 07-organization-delete-confirm
-- openLink: "rakazo:///account"
-- extendedWaitUntil:
-    visible: "Organization.*"
-    timeout: 15000
-- tapOn: "Organization.*"
-- extendedWaitUntil:
-    visible: "Organization settings"
-    timeout: 15000
+- runFlow: ../subflows/account-organization-menu.yaml
 - tapOn: "Organization settings"
 - extendedWaitUntil:
     visible: ".*Members.*"
     timeout: 15000
 - tapOn: ".*Members.*"
 - extendedWaitUntil:
-    visible: "Invite"
+    visible: "^(.*, )?Invite$"
     timeout: 15000
+- assertVisible: "Search members"
+- assertVisible: "Owner"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 09-organization-members
@@ -108,8 +91,11 @@ name: Organizations
 - takeScreenshot: 09-organization-activity
 - openLink: "rakazo:///organization/models"
 - extendedWaitUntil:
-    visible: "Add model"
+    visible:
+      text: "^(.*, )?Add model$"
+      enabled: true
     timeout: 15000
+- assertVisible: "Models"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 10-organization-models

@@ -258,6 +258,8 @@ async function main() {
       port: apiPort,
       hostname: "127.0.0.1",
     });
+    // The desktop maintains a device socket alongside its HTTP session, as in the API server.
+    if (handles.handleUpgrade) server.on("upgrade", handles.handleUpgrade);
     await waitForHealth(`http://127.0.0.1:${apiPort}/health`, 15_000);
 
     try {
@@ -289,10 +291,12 @@ async function main() {
           },
         );
       } catch (error) {
-        const failedRuns = await handles.prisma.run.findMany({
-          where: { status: "failed" },
-          select: { id: true, error: true },
-        });
+        const failedRuns = await runAsSystem("diagnose failed e2e runs", () =>
+          handles.prisma.run.findMany({
+            where: { status: "failed" },
+            select: { id: true, error: true },
+          }),
+        );
         if (failedRuns.length) console.error("Failed agent runs:", failedRuns);
         throw error;
       }
@@ -317,7 +321,13 @@ async function main() {
         cleanupErrors.push(error);
         return [];
       });
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        // A failed native flow can leave a phone subscribed beyond the Playwright process.
+        if (process.env.E2E_INTEROP === "1" && "closeAllConnections" in server) {
+          server.closeAllConnections();
+        }
+      });
       if (activeRequests > 0) {
         await new Promise<void>((resolve) => requestWaiters.add(resolve));
       }

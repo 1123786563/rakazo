@@ -10,7 +10,12 @@ const adapters = createRequire(
   new URL("../../../../packages/adapters/package.json", import.meta.url),
 );
 export const { Client, Pool } = adapters("pg");
-export const { run, runMigrations, runOnce } = adapters("graphile-worker");
+const graphile = adapters("graphile-worker");
+export const { runMigrations } = graphile;
+// Match the production wakeup host. Shutdown must await completion writes before readback.
+const preset = { worker: { completeJobBatchDelay: 0, failJobBatchDelay: 0 } };
+export const run = (options) => graphile.run({ ...options, preset });
+export const runOnce = (options) => graphile.runOnce({ ...options, preset });
 
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 120000, stdio: "pipe" }).trim();
@@ -76,6 +81,7 @@ export async function isolated(work) {
         HOME: process.env.HOME,
         CI: "1",
         TZ: "UTC",
+        RAKAZO_ENV_FILE: "none",
         DATABASE_URL: url,
         DATABASE_MIGRATION_URL: url,
         REALTIME_DATABASE_URL: url,
@@ -95,11 +101,13 @@ export async function isolated(work) {
           });
         } catch (err) {
           const report = `${String(err.stdout || "")}\n${String(err.stderr || "")}`;
+          const reason = err.code ?? err.signal ?? err.status;
           throw Error(
-            report
-              .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[isolated]")
-              .replaceAll(password, "[ephemeral]")
-              .slice(-2200),
+            `${name} failed (${reason})\n` +
+              report
+                .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[isolated]")
+                .replaceAll(password, "[ephemeral]")
+                .slice(-2200),
           );
         }
       };

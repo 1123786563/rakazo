@@ -4,17 +4,14 @@ import {
   chooseOption,
   completeOnboarding,
   openBotPanel,
+  serveProductPhotos,
   signup,
 } from "./helpers/helpers";
 
 test.use({ colorScheme: "light", viewport: { width: 1280, height: 900 } });
 
 test("a sold-out product card offers a restock notification", async ({ page }, testInfo) => {
-  await page.route("https://images.example.test/**", async (route) =>
-    route.fulfill({
-      response: await page.request.get(new URL(route.request().url()).pathname),
-    }),
-  );
+  await serveProductPhotos(page);
   await page.goto("/e2e/fixtures/gallery.html?embed&scenario=restock&theme=light");
 
   const products = page.getByRole("list", { name: "Products" });

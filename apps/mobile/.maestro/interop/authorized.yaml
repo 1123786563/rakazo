@@ -1,0 +1,18 @@
+appId: ${APP_ID}
+name: An invited member reads the owner's shared chat
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "^(Chat actions|聊天操作|Create|创建)$"
+    timeout: 60000
+- openLink: "${APP_SCHEME}:///thread?spaceId=${SPACE_ID}&botId=${SHARED_ID}&name=${SHARED_NAME}"
+- runFlow:
+    when:
+      visible: "^(Open|打开)$"
+    commands:
+      - tapOn: "^(Open|打开)$"
+- extendedWaitUntil:
+    visible: "^${SHARED_LABEL}$"
+    timeout: 45000
+- assertVisible: "^(Message ${SHARED_NAME}|给 ${SHARED_NAME} 发消息)$"
+- takeScreenshot: 07-authorized

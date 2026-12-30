@@ -502,14 +502,12 @@ test("paired blinks last 160ms with uneven spacing and reduced motion opens the 
             : [],
         );
         const starts = closed.map((index) => frames[index - 1]!.computedOffset * period);
-        const durations = closed.map(
-          (index) =>
-            (frames[index + 2]!.computedOffset - frames[index - 1]!.computedOffset) * period,
-        );
+        const ends = closed.map((index) => frames[index + 2]!.computedOffset * period);
         return {
           period,
           count: closed.length,
-          durations,
+          starts,
+          ends,
           gaps: starts.map(
             (start, index) => (starts[(index + 1) % starts.length]! - start + period) % period,
           ),
@@ -525,7 +523,17 @@ test("paired blinks last 160ms with uneven spacing and reduced motion opens the 
     expect(bot.period).toBe(24000);
     expect(bot.paired).toBe(true);
     expect(new Set(bot.gaps.map(Math.round)).size).toBe(bot.count);
-    for (const duration of bot.durations) expect(duration).toBeCloseTo(160, 2);
+    // The build serializes each CSS percentage to four decimal places. Check both
+    // endpoints against the 160ms schedule at the precision the browser receives.
+    const frameTime = (ms: number) =>
+      process.env.E2E_WEB_BUILD === "1"
+        ? (Number(((ms * 100) / bot.period).toFixed(4)) * bot.period) / 100
+        : ms;
+    for (const [index, start] of bot.starts.entries()) {
+      const at = Math.round(start);
+      expect(start).toBeCloseTo(frameTime(at), 3);
+      expect(bot.ends[index]).toBeCloseTo(frameTime(at + 160), 3);
+    }
   }
   const eye = page
     .getByRole("img", { name: "Thinking", exact: true })

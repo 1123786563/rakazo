@@ -136,6 +136,27 @@ async function open() {
   await act(flush);
 }
 
+it("drops other members' activity as soon as the open log loses admin access", async () => {
+  const member = deferred<{ events: AuditEvent[]; nextCursor: null }>();
+  api.organizations = [organization({ role: "admin" })];
+  api.events
+    .mockResolvedValueOnce({
+      events: [event("other", { actorLabel: "Teammate" })],
+      nextCursor: null,
+    })
+    .mockReturnValueOnce(member.promise);
+  await open();
+  await vi.waitFor(() => expect(container.textContent).toContain("Teammate"));
+  api.organizations = [organization({ role: "member", canManage: false })];
+  await render();
+  expect(container.textContent).not.toContain("Teammate");
+  member.resolve({ events: [event("own", { actorLabel: "Reader" })], nextCursor: null });
+  await act(flush);
+  await vi.waitFor(() => expect(container.textContent).toContain("Reader"));
+  expect(api.events).toHaveBeenCalledTimes(2);
+  expect(container.textContent).not.toContain("Teammate");
+});
+
 it("lists the organization's audit log and loads older events on request", async () => {
   api.events
     .mockResolvedValueOnce({

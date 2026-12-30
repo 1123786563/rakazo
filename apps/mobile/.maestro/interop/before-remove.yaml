@@ -1,0 +1,20 @@
+appId: ${APP_ID}
+name: Open the other bot and confirm its message before deletion
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "^(Chat actions|聊天操作|Create|创建)$"
+    timeout: 60000
+- openLink: "${APP_SCHEME}:///thread?spaceId=${SPACE_ID}&botId=${CLEAN_ID}&name=${BOT}"
+- runFlow:
+    when:
+      visible: "^(Open|打开)$"
+    commands:
+      - tapOn: "^(Open|打开)$"
+- extendedWaitUntil:
+    visible: "^${MARKER}$"
+    timeout: 45000
+- assertVisible:
+    text: "^${MARKER}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- takeScreenshot: before-remove

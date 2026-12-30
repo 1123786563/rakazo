@@ -159,13 +159,14 @@ async function renderMail(waitForThreads = true) {
       </MemoryRouter>,
     ),
   );
-  if (waitForThreads) await onScreen(() => container.querySelector("li"));
+  if (waitForThreads)
+    await onScreen("the initial conversation list", () => container.querySelector("li"));
 }
 
 /** Waits inside `act` until something is on screen. */
-async function onScreen(find: () => Element | null) {
+async function onScreen(target: string, find: () => Element | null) {
   await act(async () => {
-    await vi.waitFor(() => expect(find()).not.toBeNull());
+    await vi.waitFor(() => expect(find(), `Waiting for ${target}`).not.toBeNull());
   });
 }
 
@@ -176,19 +177,21 @@ async function click(find: () => Element | null | undefined) {
 }
 
 async function openConversation(subject: string) {
-  await onScreen(() => container.querySelector("li"));
-  await click(() =>
+  const row = () =>
     Array.from(container.querySelectorAll<HTMLButtonElement>("li > button")).find((button) =>
       button.textContent?.includes(subject),
-    ),
-  );
+    ) ?? null;
+  await onScreen(`the conversation named ${subject}`, row);
+  await click(row);
   // The conversation is on screen once its header actions are.
-  await onScreen(() => container.querySelector('button[aria-label="Labels"]'));
+  await onScreen(`the label action for ${subject}`, () =>
+    container.querySelector('button[aria-label="Labels"]'),
+  );
 }
 
 async function openLabels() {
   await click(() => container.querySelector('button[aria-label="Labels"]'));
-  await onScreen(popover);
+  await onScreen("the conversation label menu", popover);
 }
 
 function popover() {
@@ -332,7 +335,9 @@ it("archives an open conversation from its header while its read receipt is stil
 it("archives another conversation from the list while a read receipt is still saving", async () => {
   await openUnread();
   await click(() => container.querySelector('button[aria-label="Back"]'));
-  await onScreen(() => container.querySelector("li"));
+  await onScreen("the conversation list after closing the reader", () =>
+    container.querySelector("li"),
+  );
 
   await click(() => rowButton(second.subject, "Archive"));
 
@@ -493,14 +498,14 @@ it("offers an inline email claim CTA when no bot mailboxes exist", async () => {
     Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "Give a bot an email address",
     ) ?? null;
-  await onScreen(findCta);
+  await onScreen("the mailbox setup action", findCta);
   await click(findCta);
 
   const findClaim = () =>
     Array.from(document.body.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "Claim",
     ) ?? null;
-  await onScreen(findClaim);
+  await onScreen("the email claim action", findClaim);
   await click(findClaim);
 
   expect(api.bots.claimEmailAddress).toHaveBeenCalledWith({ botId: "bot-1", name: "helper" });
@@ -509,7 +514,9 @@ it("offers an inline email claim CTA when no bot mailboxes exist", async () => {
 it("sends to the address inside a pasted name and address", async () => {
   await renderMail();
   await click(() => container.querySelector('button[aria-label="Compose"]'));
-  await onScreen(() => document.body.querySelector('input[placeholder="name@example.com"]'));
+  await onScreen("the recipient field", () =>
+    document.body.querySelector('input[placeholder="name@example.com"]'),
+  );
   const fill = (index: number, value: string) => {
     const field = document.body.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       '[role="dialog"] input, [role="dialog"] textarea',

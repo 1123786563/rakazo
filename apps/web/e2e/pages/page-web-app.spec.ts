@@ -203,14 +203,20 @@ export default function Deals() {
   await frame.getByLabel("Stage").selectOption("won");
   await frame.getByRole("button", { name: "Save" }).click();
   await expect(frame.getByText("$2000", { exact: true })).toBeVisible();
-  expect((await saved()).sort()).toEqual(["Bakery refit: won", "Garden design: won"]);
+  // The board updates optimistically; the list must also reflect the committed change.
+  await expect
+    .poll(async () => (await saved()).sort())
+    .toEqual(["Bakery refit: won", "Garden design: won"]);
 
   await frame.getByRole("button", { name: /Garden design/ }).click();
   await frame.getByRole("button", { name: "Delete" }).click();
   await expect(frame.getByText("$1200", { exact: true })).toBeVisible();
-  expect(await saved()).toEqual(["Bakery refit: won"]);
+  await expect.poll(saved).toEqual(["Bakery refit: won"]);
   await frame.getByRole("button", { name: "Undo" }).click();
   await expect(frame.getByText("$2000", { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await saved()).sort())
+    .toEqual(["Bakery refit: won", "Garden design: won"]);
 
   await page.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByText("Not for pages that show lists")).toBeVisible();

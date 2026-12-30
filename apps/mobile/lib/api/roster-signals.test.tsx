@@ -125,6 +125,23 @@ describe("useRosterSignals", () => {
     vi.unstubAllGlobals();
   });
 
+  it("refreshes the open thread on a roster change or reconnect but not on chat activity", async () => {
+    const refresh = vi.fn();
+    function Thread() {
+      useRosterSignals(refresh, true, "thread");
+      return null;
+    }
+    act(() => root.render(<Thread />));
+    await act(async () => streams[0]!.signal(true));
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => streams[0]!.signal());
+    expect(refresh).toHaveBeenCalledOnce();
+    act(() => appState.set("background"));
+    act(() => appState.set("active"));
+    await act(async () => streams[1]!.signal());
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it("refreshes shared pages changed during the first read", async () => {
     const first = deferred<string>();
     const queryKey = ["pageReviews/list", { cursor: "next" }];

@@ -25,7 +25,7 @@
 | Day 09 | D06  | 09:00      | [TASK-1601](../09-tasks/D06/TASK-1601.md) | D06        |
 | Day 09 | D09  | 09:00      | [TASK-1804](../09-tasks/D09/TASK-1804.md) | D09        |
 | Day 09 | D10  | 09:00      | [TASK-1904](../09-tasks/D10/TASK-1904.md) | D10        |
-| Day 10 | D01  | 09:00      | [TASK-1016](../09-tasks/D01/TASK-1016.md) | D01        |
+| Day 10 | D01  | 09:00      | [TASK-1010](../09-tasks/D01/TASK-1010.md) | D01        |
 | Day 10 | D04  | 09:00      | [TASK-1109](../09-tasks/D04/TASK-1109.md) | D04        |
 | Day 10 | D10  | 09:00      | [TASK-1918](../09-tasks/D10/TASK-1918.md) | D10        |
 | Day 11 | D01  | 09:00      | [TASK-1005](../09-tasks/D01/TASK-1005.md) | D01        |

@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type { RakazoDesktop } from "@rakazo/contracts";
-import { shownWindow } from "./shown-window.js";
+import { shownWindow } from "@rakazo/testkit/electron";
 
 const APP_MARKER = "Existing Rakazo instance ready";
 /**

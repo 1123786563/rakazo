@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { MODEL_REQUIRED_SEND_ERROR } from "@rakazo/core";
 import {
   captureScreenshot,
+  clickAndWaitForRpc,
   completeOnboarding,
   openUserSettings,
   rpc,
@@ -63,10 +64,12 @@ test("opens bot model settings when the inline picker cannot load", async ({ pag
   const chat = page.url();
   const settings = await openUserSettings(page);
   const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await toggle.click();
+  await clickAndWaitForRpc(page, toggle, "preferences/update");
   await expect(toggle).toBeChecked();
 
-  // Fail only the picker request, including the automatic reload after a chunk failure.
+  // Leave the settings document before intercepting its pending imports. Otherwise its
+  // recovery reload can cancel the navigation under test.
+  await page.goto("about:blank");
   const picker = /\/composer-model-picker(?:-[\w-]+\.js|\.tsx)(?:\?.*)?$/;
   await page.route(picker, (route) => route.abort());
   await page.goto(chat);
@@ -128,7 +131,7 @@ test("the chat's model can be changed from the message box once turned on", asyn
   const settings = await openUserSettings(page);
   const toggle = settings.getByTestId("composer-model-picker-toggle");
   await expect(toggle).not.toBeChecked();
-  await toggle.click();
+  await clickAndWaitForRpc(page, toggle, "preferences/update");
   await expect(toggle).toBeChecked();
   await toggle.scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "composer-model-picker-setting");
@@ -195,7 +198,7 @@ test("the message box lists each model's newest version first", async ({ page },
 
   const settings = await openUserSettings(page);
   const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await toggle.click();
+  await clickAndWaitForRpc(page, toggle, "preferences/update");
   await expect(toggle).toBeChecked();
   await page.goto(`/app/${botId}`);
   const picker = page.getByTestId("composer-bar").getByRole("button", { name: /^Model/ });
@@ -247,7 +250,7 @@ test("the message box lists each connection of a provider on its own", async ({
 
   const settings = await openUserSettings(page);
   const toggle = settings.getByTestId("composer-model-picker-toggle");
-  await toggle.click();
+  await clickAndWaitForRpc(page, toggle, "preferences/update");
   await expect(toggle).toBeChecked();
   await page.goto(`/app/${botId}`);
   const picker = page.getByTestId("composer-bar").getByRole("button", { name: /^Model/ });

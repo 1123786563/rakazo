@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import type { Dirent } from "node:fs";
 import { createWriteStream } from "node:fs";
@@ -9,13 +10,14 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { bestEffort } from "@rakazo/logging";
 import { runProcess } from "../cli/process.js";
+import { asSystem } from "../system-db.js";
 import { startIosScreenshotBackend } from "./ios-screenshot-backend.js";
-import { loadIosScreenshotCatalog } from "./ios-screenshot-catalog.js";
+import { isolatedFlows, loadIosScreenshotCatalog } from "./ios-screenshot-catalog.js";
 import { captureIosProviderLimitError } from "./ios-screenshot-error.js";
 import type { IosGallerySection } from "./ios-screenshot-gallery.js";
 import { renderIosScreenshotGallery } from "./ios-screenshot-gallery.js";
 import { assertPublishConfigured, publishIosGallery } from "./ios-screenshot-publish.js";
-import { seedIosScreenshotFixture } from "./ios-screenshot-seed.js";
+import { PAGE_TITLE, seedIosScreenshotFixture } from "./ios-screenshot-seed.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const CATALOG_DIR = path.join(ROOT, "apps", "mobile", "e2e", "ios-screenshots");
@@ -37,8 +39,9 @@ const DEFAULT_SCREEN_RELAY_PORT = 5180;
 const LOCAL_PASSWORD = "ios-screenshot-password-1234";
 
 async function main() {
-  const { sections: requested, publish } = parseArgs(process.argv.slice(2));
+  const { sections: requested, publish, isolatedRelease } = parseArgs(process.argv.slice(2));
   if (publish) {
+    if (isolatedRelease) throw new Error("Isolated simulator galleries stay local");
     // A partial run keeps older shots of the other sections, which must not go out as this run's.
     if (requested.length > 0) throw new Error("--publish needs a full run, without --section");
     assertPublishConfigured();
@@ -71,6 +74,7 @@ async function main() {
   const udid = await simulatorUdid();
   if (requested.length === 0) await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
+  const flowDir = isolatedRelease ? await isolatedFlows(CATALOG_DIR, outDir) : CATALOG_DIR;
 
   const screenRelayPort = await freeScreenRelayPort();
   const backend = await startIosScreenshotBackend({
@@ -78,21 +82,23 @@ async function main() {
     serverUrl,
     port: LOCAL_API_PORT,
     webOrigin: `http://127.0.0.1:${screenRelayPort}`,
-    dataDir: path.join(ROOT, ".tmp", "ios-screenshots-data"),
+    dataDir: isolatedRelease
+      ? path.join(outDir, ".fixtures")
+      : path.join(ROOT, ".tmp", "ios-screenshots-data"),
   });
   const { apiUrl, databaseUrl } = backend;
-  const metroPort = await freeMetroPort(udid);
-  const metro = await startMetro(apiUrl, outDir, metroPort);
+  const metroPort = isolatedRelease ? undefined : await freeMetroPort(udid);
+  const metro = metroPort ? await startMetro(apiUrl, outDir, metroPort) : undefined;
   const screenRelay = await startScreenRelay(apiUrl, outDir, screenRelayPort).catch(
     async (error: unknown) => {
-      metro.stop();
+      metro?.stop();
       await backend.stop();
       throw error;
     },
   );
   try {
-    await pointAppAtMetro(udid, metroPort);
-    await firstLaunch(udid, outDir);
+    if (metroPort) await pointAppAtMetro(udid, metroPort);
+    await firstLaunch(udid, outDir, flowDir);
     const fixture = await seedIosScreenshotFixture({
       apiUrl,
       databaseUrl,
@@ -103,6 +109,7 @@ async function main() {
       completeCheckout: backend.completeCheckout,
     });
     await captureSections({
+      flowDir,
       sections,
       udid,
       outDir,
@@ -128,16 +135,33 @@ async function main() {
       },
       botId: fixture.botId,
     });
+    if (sections.some((section) => section.id === "pages")) {
+      const prisma = asSystem(backend.prisma, "iOS screenshot page sharing check");
+      const restored = await prisma.page.count({
+        where: {
+          botId: fixture.botId,
+          title: PAGE_TITLE,
+          visibility: "private",
+          shareTokenHash: null,
+          shareSecretId: null,
+          spaceAccess: null,
+          grants: { none: {} },
+        },
+      });
+      await writeFile(path.join(outDir, "page-privacy.json"), JSON.stringify({ restored }));
+      assert.equal(restored, 1, "The screenshot page must be private again with no link or grants");
+    }
   } finally {
     screenRelay.stop();
-    metro.stop();
+    metro?.stop();
     await backend.stop();
-    await restoreAppMetro(udid);
+    if (metroPort) await restoreAppMetro(udid);
   }
   if (publish) console.log(`Published: ${await publishIosGallery(outDir, ROOT)}`);
 }
 
 async function captureSections(input: {
+  flowDir: string;
   sections: Awaited<ReturnType<typeof loadIosScreenshotCatalog>>;
   udid: string;
   outDir: string;
@@ -166,7 +190,7 @@ async function captureSections(input: {
           "--test-output-dir",
           path.join(work, "out"),
           ...Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
-          path.join(CATALOG_DIR, section.flow),
+          path.join(input.flowDir, section.flow),
         ],
         process.env,
       );
@@ -467,7 +491,7 @@ async function startServer(input: {
 }
 
 /** Launches the app and waits for its first bundle, which can take minutes to build. */
-async function firstLaunch(udid: string, outDir: string) {
+async function firstLaunch(udid: string, outDir: string, flowDir: string) {
   await runProcess(
     "maestro",
     [
@@ -477,7 +501,7 @@ async function firstLaunch(udid: string, outDir: string) {
       "--no-ansi",
       "--debug-output",
       path.join(outDir, ".maestro", "first-launch"),
-      path.join(CATALOG_DIR, "subflows", "first-launch.yaml"),
+      path.join(flowDir, "subflows", "first-launch.yaml"),
     ],
     process.env,
   );
@@ -486,9 +510,14 @@ async function firstLaunch(udid: string, outDir: string) {
 function parseArgs(argv: string[]) {
   const sections: string[] = [];
   let publish = false;
+  let isolatedRelease = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (!arg || arg === "--") continue;
+    if (arg === "--isolated-release") {
+      isolatedRelease = true;
+      continue;
+    }
     if (arg === "--section") {
       const value = argv[index + 1];
       if (!value) throw new Error("--section needs a name");
@@ -506,7 +535,7 @@ function parseArgs(argv: string[]) {
     }
     throw new Error(`Unknown argument ${arg}`);
   }
-  return { sections, publish };
+  return { sections, publish, isolatedRelease };
 }
 
 function requiredEnv(name: string) {
@@ -545,7 +574,7 @@ async function publishShots(work: string, dest: string) {
   const found = new Map<string, string>();
   await walk(work, async (file) => {
     const name = path.basename(file);
-    if (!/^\d{2}-[a-z0-9-]+\.png$/i.test(name)) return;
+    if (!/^\d{2}[a-z]?-[a-z0-9-]+\.png$/i.test(name)) return;
     found.set(name, file);
   });
   await rm(dest, { recursive: true, force: true });

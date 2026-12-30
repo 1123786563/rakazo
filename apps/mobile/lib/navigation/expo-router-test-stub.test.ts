@@ -8,6 +8,8 @@ const mobileRoot = join(import.meta.dirname, "../..");
 function* sourceFiles(dir: string): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    // Native build directories can contain generated third-party JavaScript and examples.
+    if (dir === mobileRoot && (entry.name === "ios" || entry.name === "android")) continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) yield* sourceFiles(path);
     else if (/\.tsx?$/.test(entry.name)) yield path;

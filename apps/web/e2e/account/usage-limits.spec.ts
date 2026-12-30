@@ -10,6 +10,10 @@ import {
   signup,
 } from "../helpers/helpers";
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 const hours = (count: number) => new Date(Date.now() + count * 3_600_000).toISOString();
 
 // Provider allowances are read with a real subscription sign-in, which e2e never has.

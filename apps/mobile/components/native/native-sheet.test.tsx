@@ -151,6 +151,7 @@ async function mount(node: ReactNode) {
   return Object.assign(root, { element });
 }
 beforeEach(async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
   mocks.missing = "";
   mocks.platform = "android";

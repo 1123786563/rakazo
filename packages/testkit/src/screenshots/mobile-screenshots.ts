@@ -13,12 +13,21 @@ import {
   PipedreamConnector,
   ThirdPartyConnectorEmulator,
 } from "@rakazo/adapters";
-import { callRequestClientNonce } from "@rakazo/core";
+import type {
+  Bot,
+  Me,
+  ModelCatalogEntry,
+  ModelCredential,
+  OrganizationList,
+} from "@rakazo/contracts";
+import { botModelKey, botModelState, callRequestClientNonce } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { createThreadMessage } from "@rakazo/db";
+import { asSystem, createThreadMessage } from "@rakazo/db";
 import { disposableDatabaseEnv } from "../cli/postgres.js";
 import { runProcess } from "../cli/process.js";
 import { sessionCookieHeader } from "../index.js";
+import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
+import { checkSplitView } from "./android-split-view.js";
 import { ensureMcpServer } from "./mcp-server-fixture.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -29,8 +38,10 @@ const EMAIL = "mobile-screenshots@example.test";
 const PASSWORD = "test-password-123";
 const API_PORT = 3110;
 const DEVICE_CONTROL_PORT = 3111;
-const HOST_API_URL = `http://127.0.0.1:${API_PORT}`;
-const DEVICE_CONTROL_URL = `http://127.0.0.1:${DEVICE_CONTROL_PORT}`;
+// The emulator reaches host loopback via 10.0.2.2. Keep the fixture off the LAN.
+const API_HOST = "127.0.0.1";
+const HOST_API_URL = `http://${API_HOST}:${API_PORT}`;
+const DEVICE_CONTROL_URL = `http://${API_HOST}:${DEVICE_CONTROL_PORT}`;
 const EXPAND_NOTIFICATIONS_URL = `${DEVICE_CONTROL_URL}/expand-notifications`;
 /** Files the native-features flow picks through the system photo and document pickers. */
 const PICKER_FILES = { image: "rakazo-fixture.png", pdf: "rakazo-fixture.pdf" };
@@ -39,7 +50,6 @@ const WEB_ORIGIN = "http://127.0.0.1:5180";
 const FLOWS: { name: string; window?: { size: string; density: string } }[] = [
   { name: "screenshots" },
   { name: "notification-demo" },
-  // Needs the signed-in app the notification demo leaves behind; restores English itself.
   { name: "ui-locale-zh-tw" },
   { name: "keyboard-lifecycle" },
   // An unfolded foldable, about 750dp wide, where the chat list sits beside the open chat.
@@ -56,6 +66,12 @@ type App = { request: (input: string, init?: RequestInit) => Response | Promise<
 /** Capture app screenshots and the notification demo against an isolated, disposable backend. */
 async function main() {
   process.chdir(ROOT);
+  const requested = new Set(process.argv.slice(2).filter((arg) => arg !== "--"));
+  if (process.env.MOBILE_KEYBOARD_ONLY === "true") requested.add("keyboard-lifecycle");
+  const flows = requested.size ? FLOWS.filter((flow) => requested.has(flow.name)) : FLOWS;
+  if (requested.size && flows.length !== requested.size) {
+    throw new Error(`Expected flow names from: ${FLOWS.map((flow) => flow.name).join(", ")}`);
+  }
   configureEnvironment();
   await rm(REPORT_DIR, { recursive: true, force: true });
   await rm(DATA_DIR, { recursive: true, force: true });
@@ -68,6 +84,7 @@ async function main() {
     stdio: "inherit",
   });
   const thirdParties = new ThirdPartyConnectorEmulator();
+  const marketplace = new PluginMarketplaceFixture(thirdParties.fetch);
   const pipedream = new PipedreamConnector(
     {
       clientId: "fake-client-id",
@@ -82,56 +99,116 @@ async function main() {
   const handles = await createApp({
     databaseUrl: process.env.DATABASE_URL!,
     dataDir: DATA_DIR,
-    apiHost: "0.0.0.0",
+    apiHost: API_HOST,
     apiUrl: HOST_API_URL,
     composio: new ComposioConnector({ client: new FakeComposioClient() }),
     pipedream,
     email: new EmailEmulator(),
     remoteConnectors: {
-      fetch: thirdParties.fetch,
+      fetch: marketplace.fetch,
       resolveHostname: thirdParties.resolveHostname,
     },
+    pluginRepoFetcher: marketplace.repo,
+    pluginMarketplaceRead: marketplace.index,
+    integrationsCatalogUrl: "https://catalog.example.test/",
   });
 
-  const fixture = await seedFixture(handles.app, handles.prisma);
+  const prisma = asSystem(handles.prisma, "Android screenshot fixture");
+  const fixture = await seedFixture(handles.app, prisma);
+  const original = await rpc<OrganizationList>(
+    handles.app,
+    fixture.cookie,
+    "organizations/list",
+    {},
+  );
   const server = serve({
     fetch: handles.app.fetch,
-    hostname: "0.0.0.0",
+    hostname: API_HOST,
     port: API_PORT,
   }) as Server;
-  const deviceControl = startDeviceControlServer(handles.app, handles.prisma, fixture);
+  const deviceControl = startDeviceControlServer(handles.app, prisma, fixture);
 
   try {
     await waitForHealth(`${HOST_API_URL}/health`, 15_000);
     await pushPickerFiles();
-    for (const { name: flow, window } of process.env.MOBILE_KEYBOARD_ONLY === "true"
-      ? [{ name: "keyboard-lifecycle", window: undefined }]
-      : FLOWS) {
-      // A failed reset is reported without hiding why the flow failed.
-      let flowFailed = false;
-      let flowError: unknown;
+    const results: { flow: string; status: "passed" | "failed" | "blocked"; ms: number }[] = [];
+    let resetFailed = false;
+    for (const { name: flow, window } of flows) {
+      if (resetFailed) {
+        results.push({ flow, status: "blocked", ms: 0 });
+        continue;
+      }
+      const start = performance.now();
+      let failed = false;
       try {
-        await settleApp();
         if (window) resizeEmulator(window.size, window.density);
-        await runFlow(flow, fixture);
-      } catch (error) {
-        flowFailed = true;
-        flowError = error;
+        await runFlow(flow, fixture, handles.app);
+        if (flow === "split-view") await checkSplitView(REPORT_DIR);
+        if (flow === "organizations") {
+          const { organizations } = await rpc<OrganizationList>(
+            handles.app,
+            fixture.cookie,
+            "organizations/list",
+            {},
+          );
+          const remaining = await prisma.organization.findMany({ select: { id: true } });
+          const personal = original.organizations[0];
+          if (
+            !personal ||
+            original.organizations.length !== 1 ||
+            organizations.length !== 1 ||
+            organizations[0]?.id !== personal.id ||
+            remaining.length !== 1 ||
+            remaining[0]?.id !== personal.id
+          ) {
+            console.error("Deleting Work must retain just the original organization");
+            failed = true;
+          }
+        }
+        if (flow === "notification-demo") {
+          const { botId, cookie } = fixture;
+          const { run } = await rpc<{ run: unknown }>(handles.app, cookie, "threads/get", {
+            botId,
+          });
+          const last = await prisma.run.findFirst({
+            where: { botId },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: { status: true },
+          });
+          if (run !== null || last?.status !== "cancelled") {
+            console.error("Expected the mobile stop message to cancel the persisted run");
+            failed = true;
+          }
+        }
+      } catch {
+        // runProcess includes fixture credentials in its command. Keep Maestro's diagnostics.
+        console.error(`Failed to run ${flow}. See the device log and Maestro report.`);
+        failed = true;
+      }
+      if (failed && flow === "notification-demo") {
+        // An interrupted demo leaves the scripted run working indefinitely.
+        await rpc(handles.app, fixture.cookie, "threads/stop", { botId: fixture.botId });
       }
       if (window) {
         try {
           resizeEmulator("reset", "reset");
         } catch (resetError) {
-          if (!flowFailed) throw resetError;
+          resetFailed = true;
           console.error("Could not reset the emulator window", resetError);
         }
       }
-      if (flowFailed) throw flowError;
+      results.push({
+        flow,
+        status: failed || resetFailed ? "failed" : "passed",
+        ms: Math.round(performance.now() - start),
+      });
     }
+    const ok = results.every((entry) => entry.status === "passed");
     await writeFile(
       path.join(REPORT_DIR, "summary.json"),
-      `${JSON.stringify({ ok: true }, null, 2)}\n`,
+      `${JSON.stringify({ ok, results }, null, 2)}\n`,
     );
+    if (!ok) throw new Error("Android screenshot verification failed. See summary.json.");
   } finally {
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
@@ -145,24 +222,41 @@ async function main() {
   }
 }
 
-/**
- * Stop the app left by the previous flow and let Android finish removing its task. A flow
- * that clears app data during that teardown has its fresh launch killed with the old task.
- */
-async function settleApp() {
-  execFileSync("adb", ["shell", "am", "force-stop", "com.rakazo.app"], { stdio: "inherit" });
-  await new Promise((resolve) => setTimeout(resolve, 10_000));
-}
-
 function resizeEmulator(size: string, density: string) {
   execFileSync("adb", ["shell", "wm", "size", size], { stdio: "inherit" });
   execFileSync("adb", ["shell", "wm", "density", density], { stdio: "inherit" });
 }
 
-async function runFlow(flow: string, fixture: Awaited<ReturnType<typeof seedFixture>>) {
+async function runFlow(flow: string, fixture: Awaited<ReturnType<typeof seedFixture>>, app: App) {
+  const modelEnv: string[] = [];
+  if (flow === "screenshots") {
+    const { cookie, botId } = fixture;
+    const [me, bot, catalog, credentials] = await Promise.all([
+      rpc<Me>(app, cookie, "me"),
+      rpc<Bot>(app, cookie, "bots/get", { botId }),
+      rpc<ModelCatalogEntry[]>(app, cookie, "models/list"),
+      rpc<ModelCredential[]>(app, cookie, "models/credentials"),
+    ]);
+    if (bot.modelProvider != null || bot.modelId != null || bot.modelCredentialId != null) {
+      throw new Error("Researcher must follow the Space default model");
+    }
+    const { choices, shownKey } = botModelState({
+      me,
+      catalog,
+      credentials,
+      modelKey: botModelKey(bot),
+    });
+    const label = choices.find((choice) => choice.key === shownKey)?.label;
+    if (!me.defaultProvider || !me.defaultModel || !shownKey || !label) {
+      throw new Error("Screenshot Space default model must resolve to a picker label");
+    }
+    const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    modelEnv.push("-e", `RAKAZO_SCREENSHOT_MODEL_ROW=Model, ${escapedLabel}`);
+  }
   await runProcess(
     "maestro",
     [
+      ...(process.env.ANDROID_SERIAL ? ["--device", process.env.ANDROID_SERIAL] : []),
       "test",
       "--no-ansi",
       "--flatten-debug-output",
@@ -182,6 +276,7 @@ async function runFlow(flow: string, fixture: Awaited<ReturnType<typeof seedFixt
       `RAKAZO_SCREENSHOT_PASSWORD=${PASSWORD}`,
       "-e",
       `RAKAZO_SCREENSHOT_BOT_ID=${fixture.botId}`,
+      ...modelEnv,
       "-e",
       `RAKAZO_SCREENSHOT_GROUP_ID=${fixture.groupId}`,
       "-e",
@@ -244,7 +339,7 @@ function startDeviceControlServer(
       },
     );
   });
-  server.listen(DEVICE_CONTROL_PORT, "127.0.0.1");
+  server.listen(DEVICE_CONTROL_PORT, API_HOST);
   return server;
 }
 
@@ -345,7 +440,7 @@ export function configureEnvironment() {
     SCREEN_PROXY_SECRET: "mobile-screenshot-screen-secret-32chars",
     BETTER_AUTH_URL: HOST_API_URL,
     WEB_ORIGIN,
-    API_HOST: "0.0.0.0",
+    API_HOST,
     API_PORT: String(API_PORT),
     API_URL: HOST_API_URL,
     DATA_DIR,

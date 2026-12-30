@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hash, livePlan, root } from "../../always-on/plan/plan.mjs";
-import { manifest, sources } from "../agents/handoff.mjs";
+import { compile, hash, root } from "../../always-on/plan/plan.mjs";
+import { effective, manifest, sources } from "../agents/handoff.mjs";
 import { book, convert, early, pilot, rows, seeds, tasks } from "./convert.mjs";
 import { probe } from "./probe.mjs";
 import { isolated, staging } from "./sandbox.mjs";
@@ -61,10 +61,14 @@ function auditEdges(conversion, plan) {
     for (const id of draft.map.get(spec.id).deps) {
       const previous = rows.get(origins.get(id)),
         d = plan.map.get(id);
-      const paths = c.files.filter((f) => d.files.includes(f));
+      const paths = c.files.filter(
+        (f) => d.files.includes(f) || conversion.original.map.get(id).files.includes(f),
+      );
       const sources = original.filter((k) => depId(k) === id);
       const why = paths.length
-        ? "文件写入"
+        ? paths.some((f) => d.files.includes(f))
+          ? "文件写入"
+          : "发布规格占用"
         : previous?.id === pilot
           ? "阶段"
           : !previous
@@ -140,7 +144,7 @@ function diagram(disk, plan, conversion) {
         c.files,
         c.minutes,
         c.command,
-        "保留原编号与证据，禁止重派",
+        c.suppliedBy ? c.suppliedBy + " 已提供导出，仅复验" : "保留原编号与证据，禁止重派",
         upstream.path,
       ]);
       continue;
@@ -172,7 +176,9 @@ function diagram(disk, plan, conversion) {
       c.files,
       c.minutes,
       c.command,
-      why,
+      c.files.some((f) => book.source_rules.path_gates.includes(f))
+        ? why + "，待原生路径规则兼容"
+        : why,
       path,
     ]);
   }
@@ -182,14 +188,27 @@ const totals = (values) =>
   Object.fromEntries([...Map.groupBy(values, (x) => x)].map(([k, v]) => [k, v.length]));
 export async function catalog(work, mode) {
   const disk = sources();
-  checkSource(disk);
+  const upstream = effective(disk);
+  checkSource(upstream);
   const old = JSON.parse(readFileSync(new URL("../../09-tasks/tasks.json", import.meta.url)));
   assert(old.tasks.every((t) => rows.has(t.id)));
-  const upstream = livePlan(disk);
   const conversion = convert(upstream),
     { specs, audit, mapped } = conversion;
+  const blocked = [];
+  for (const spec of specs) {
+    const restricted = spec.writes.some((f) => book.source_rules.path_gates.includes(f.slice(1)));
+    if (restricted) {
+      assert.throws(
+        () => compile(spec, true),
+        /限定实现文件路径/,
+        "路径规则已变，重新核查接入前置",
+      );
+      blocked.push(spec.id);
+    } else compile(spec, true);
+  }
   const api = await staging(work, upstream, specs);
-  const plan = api.livePlan(api.extend(disk, specs));
+  const published = api.extend(disk, specs);
+  const plan = api.livePlan(published, null);
   const seen = new Set();
   for (const a of audit) {
     assert(!seen.has(a.source));
@@ -202,20 +221,23 @@ export async function catalog(work, mode) {
       const c = plan.map.get(id);
       api.preflight(plan, c, { allowPlannedSource: true });
       assert.deepEqual(plan.ancestors.get(id), conversion.draft.ancestors.get(id));
+      assert.deepEqual(published.ancestors.get(id), conversion.original.ancestors.get(id));
     }
     assert(
       t.allowed_files.every((f) => a.targets.some((id) => plan.map.get(id).files.includes(f))),
     );
   }
   assert.deepEqual(seen, new Set(tasks.map((t) => t.id)));
-  const map = diagram(disk, plan, conversion),
+  const end = mapped.get("TASK-1534").at(-1);
+  assert.equal(plan.ancestors.get(end).size, plan.cards.length - 1, "最终验收遗漏任务");
+  const map = diagram(upstream, plan, conversion),
     edges = auditEdges(conversion, plan);
   if (mode === "--map") return map;
   if (mode === "--edges") return edges;
   if (mode === "--specs")
     return (
       JSON.stringify(
-        { mode: "REHEARSAL_ONLY", upstream: hash(JSON.stringify(manifest(disk))), specs },
+        { mode: "REHEARSAL_ONLY", upstream: hash(JSON.stringify(manifest(upstream))), specs },
         null,
         2,
       ) + "\n"
@@ -240,6 +262,10 @@ export async function catalog(work, mode) {
     actions: totals(audit.map((a) => a.action)),
     groups: totals(audit.flatMap((a) => a.targets.map(() => phase(rows.get(a.source))))),
     candidates: specs.length,
+    pathBlocked: blocked.length,
+    includingDependents: specs.filter((s) =>
+      blocked.some((key) => key === s.id || plan.ancestors.get(s.id).has(key)),
+    ).length,
     minutes: all.reduce((n, c) => n + c.minutes, 0),
     reviewMinutes: all.length * 15,
     upstreamEdges: upstream.cards.reduce((n, c) => n + c.deps.length, 0),

@@ -1,7 +1,7 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { UserMarkdownContext } from "@rakazo/chat-ui/user-markdown";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useContext } from "react";
 import { Pressable, View } from "react-native";
 import type { MobileMessage } from "../../lib/api/mobile-types";
@@ -12,11 +12,13 @@ import {
   textWithMentions,
   UserMentionsContext,
 } from "../../lib/messages/message-mentions";
+import { selectableTextFromMarkdown } from "../../lib/messages/selectable-text";
 import type { UserBubble } from "../../lib/messages/user-bubble";
 import { withUserBubble } from "../../lib/messages/user-bubble";
 import { useResolvedAppearance } from "../../lib/native/native";
 import type { MessageActionProps } from "../thread/message-bubble";
 import { MessageCaption } from "./message-caption";
+import { SpeakerLabel } from "./speaker-label";
 
 const OPEN_BOT_ACTION = "open-bot:";
 
@@ -33,7 +35,7 @@ export function MessageTextCard({
   quoteLines?: ReactNode;
   message: MobileMessage;
   outgoing: boolean;
-  speaker?: ReactNode;
+  speaker?: ComponentProps<typeof SpeakerLabel>;
   /** The bubble color of someone else in a shared chat. */
   tint?: string;
   actionProps: MessageActionProps;
@@ -84,10 +86,16 @@ export function MessageTextCard({
   ) : null;
   // Keep the quote buttons independently focusable. Each also carries the message actions.
   const Surface = surfaceGestures ? View : Pressable;
+  // Native Markdown doesn't expose its text to the accessible parent on iOS.
+  const replyLabel =
+    message.role === "bot"
+      ? [speaker?.name, selectableTextFromMarkdown(contentText)].filter(Boolean).join(". ")
+      : undefined;
   return (
     <Surface
       {...(quoteLines ? {} : actions)}
       accessible={!quoteLines}
+      accessibilityLabel={quoteLines ? undefined : replyLabel}
       onLongPress={surfaceGestures ? undefined : actionProps.onLongPress}
       style={{
         flexShrink: 1,
@@ -99,10 +107,10 @@ export function MessageTextCard({
         borderRadius: 20,
       }}
     >
-      {speaker}
+      {speaker ? <SpeakerLabel {...speaker} /> : null}
       {quoteLines}
       {quoteLines && caption ? (
-        <View accessible {...actions}>
+        <View accessible accessibilityLabel={replyLabel} {...actions}>
           {caption}
         </View>
       ) : (

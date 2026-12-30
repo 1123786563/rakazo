@@ -1,0 +1,26 @@
+appId: com.rakazo.app
+name: Trial access without a source grant
+---
+- runFlow: helpers/qa-account.yaml
+- tapOn: "Activity"
+- extendedWaitUntil:
+    visible: "^New goal(, .*)?$"
+    timeout: 30000
+- takeScreenshot: 01-goal-entry
+- tapOn: "^New goal(, .*)?$"
+- extendedWaitUntil:
+    visible: "(?i)Choose a private chat"
+    timeout: 15000
+- tapOn: "^Chief(, .*)?$"
+- extendedWaitUntil:
+    visible: "No authorized sources available in this chat[.]"
+    timeout: 15000
+- assertVisible: "Try again"
+- assertVisible: "Cancel"
+- takeScreenshot: 02-no-sources
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "(?i)Choose a private chat"
+    timeout: 15000
+- tapOn: "Cancel"
+- assertVisible: "^New goal(, .*)?$"

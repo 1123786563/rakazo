@@ -4,8 +4,8 @@ import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openLedger, teamPreview } from "../../always-on/plan/ledger.mjs";
-import { compile, dir, hash, livePlan, loadPlan } from "../../always-on/plan/plan.mjs";
-import { manifest, sources } from "../agents/handoff.mjs";
+import { compile, dir, hash, loadPlan } from "../../always-on/plan/plan.mjs";
+import { effective, manifest, sources } from "../agents/handoff.mjs";
 import { checkSource } from "./catalog.mjs";
 import { book, convert, early, pilot, rows, seeds, tasks } from "./convert.mjs";
 import { probe } from "./probe.mjs";
@@ -58,7 +58,7 @@ function validateMapping(upstream, plan, conversion) {
   assert.deepEqual(new Set(roots), seeds);
   assert.equal(tasks.filter((t) => t.scenarios.includes("E16")).length, 40);
   const sink = mapped.get("TASK-1534").at(-1);
-  assert([...ids].every((id) => id === sink || plan.ancestors.get(sink).has(id)));
+  assert.equal(plan.ancestors.get(sink).size, plan.cards.length - 1, "最终验收遗漏任务");
   const counts = specs
     .map((c) => [
       c.deliver.slice(0, 9),
@@ -216,9 +216,9 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
   original.close();
   const upstream = s.plan;
   const disk = sources();
-  checkSource(disk);
-  assert.deepEqual(upstream.cards, livePlan(disk).cards, "台账与磁盘规格不符");
-  const manifestNow = manifest(disk);
+  checkSource(upstream);
+  assert.deepEqual(upstream.cards, effective(disk, s.state).cards, "台账与磁盘规格不符");
+  const manifestNow = manifest(upstream);
   const changes = Object.keys(manifestNow).filter(
     (k) => manifestNow[k].specHash !== book.imports[k]?.specHash,
   );
@@ -254,6 +254,7 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
       native,
       disk.cards.filter((c) => c.extension).map((c) => c.spec),
     ),
+    null,
   );
   assert.deepEqual(altered.cards, upstream.cards);
   api.preflight(altered, altered.map.get("A01"));

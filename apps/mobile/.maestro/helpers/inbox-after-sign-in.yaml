@@ -1,0 +1,12 @@
+appId: com.rakazo.app
+---
+# On a cold Android login the permission sheet may arrive after the auth request returns.
+- extendedWaitUntil:
+    visible: "Researcher|Allow Rakazo to send you notifications.*"
+    timeout: 30000
+- tapOn:
+    id: ".*:id/permission_deny_button"
+    optional: true
+- extendedWaitUntil:
+    visible: "Researcher"
+    timeout: 30000

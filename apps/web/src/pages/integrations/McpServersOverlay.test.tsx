@@ -3,11 +3,11 @@
 import type { McpServer } from "@rakazo/contracts";
 import { MCP_OAUTH_CLIENT_REQUIRED } from "@rakazo/contracts";
 import { deferred } from "@rakazo/core/test-async";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectMcpOauth } from "../../lib/integrations/mcp-connect";
 import { SpaceRpcProvider } from "../../lib/query/space-rpc";
 import { McpServersOverlay } from "./McpServersOverlay";
@@ -218,6 +218,8 @@ vi.mock("@rakazo/ui-web", async () => {
 
 let client: QueryClient;
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  notifyManager.setNotifyFunction((notify) => act(notify));
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   access.all.mockReset().mockResolvedValue([]);
   mocks.agents.mockReset();
@@ -225,6 +227,10 @@ beforeEach(() => {
   organizations.current = { organizations: [], activeOrganizationId: null };
   api.spaces.list.mockReset().mockResolvedValue({ spaces: [] });
   api.me.mockReset().mockResolvedValue({ spaceId: "space_1" });
+});
+
+afterEach(() => {
+  notifyManager.setNotifyFunction((notify) => notify());
 });
 
 function overlay(editServerId?: string, stdioEnabled = true) {

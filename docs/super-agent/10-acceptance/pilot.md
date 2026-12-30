@@ -1,6 +1,6 @@
 # 试点凭据怎样交给技术负责人
 
-在四人试点中复核 [TASK-3014](../08-planning/tasks.md)、TASK-3015、[TASK-3016](../09-tasks/D03/TASK-3016.md) 的设备与构建凭据。现有的是 [七轮同机交互](../07-experiments/handoff/README.md) 和 [四轮 API 重启](../07-experiments/handoff/api-restart.md)。当前没有两台实体设备的签收记录。
+四人试点先核对 [TASK-3025](../09-tasks/D02/TASK-3025.md) 的真实重启记录，再分别复核 [TASK-3014](../09-tasks/D04/TASK-3014.md) 的批准回执和 [TASK-3015](../09-tasks/D05/TASK-3015.md) 的拒绝回执。最后由 [TASK-3016](../09-tasks/D03/TASK-3016.md) 确认两条记录属于同一候选构建。现有的[七轮同机交互](../07-experiments/handoff/README.md)和[四轮 API 重启](../07-experiments/handoff/api-restart.md)只提供实验依据。当前没有两台实体设备的签收记录。
 
 [校验器](pilot.mjs)是签收前的辅助工具。使用标准 Ed25519 验签演示如何从独立渠道给出签名者公钥。该封装可替换为团队已有的可信发布系统。不能靠填写 physical、判断两个字符串不同或持有自建签名来证明设备真实。TL 必须见证构建来源、设备实物、登录切换、事件发生顺序和销毁结果，在发布系统另行作出决定。
 

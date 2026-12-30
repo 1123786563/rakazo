@@ -2,7 +2,7 @@
 import type { SpaceMembers } from "@rakazo/contracts";
 import type { Deferred } from "@rakazo/core/test-async";
 import { deferred } from "@rakazo/core/test-async";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -101,6 +101,8 @@ let client: QueryClient;
 let userId: string | null = null;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  notifyManager.setNotifyFunction((notify) => act(notify));
   vi.clearAllMocks();
   host = document.createElement("div");
   document.body.append(host);
@@ -111,6 +113,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  notifyManager.setNotifyFunction((notify) => notify());
   host.remove();
 });
 

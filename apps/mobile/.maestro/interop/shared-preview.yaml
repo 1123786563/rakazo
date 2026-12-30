@@ -1,0 +1,13 @@
+appId: ${APP_ID}
+name: Read the owner's shared attachment before losing membership
+---
+- runFlow:
+    file: authorized.yaml
+    env:
+      SHARED_LABEL: "${SHARED_MESSAGE}"
+- assertVisible: "^Owner$"
+- tapOn: "^📎 ${FILE_STEM}[.]txt, ${FILE_BYTES} B$"
+- extendedWaitUntil:
+    visible: "^${FILE_BODY}$"
+    timeout: 30000
+- takeScreenshot: shared-preview

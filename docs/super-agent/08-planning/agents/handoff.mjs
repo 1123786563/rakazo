@@ -6,7 +6,16 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { validateReview, validateRun } from "../../always-on/plan/ledger.mjs";
-import { bookPath, dir, extend, hash, loadPlan, root } from "../../always-on/plan/plan.mjs";
+import {
+  bookPath,
+  dir,
+  extend,
+  hash,
+  livePlan,
+  loadPlan,
+  readSignalEntry,
+  root,
+} from "../../always-on/plan/plan.mjs";
 
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -21,6 +30,11 @@ export function sources() {
     .map((f) => read(join(dir, f)));
   return extend(loadPlan(), extensions);
 }
+// Match openLedger's handling of a new claim. Only the historical X0195 receipt
+// can select the older scope, which must then fail the frozen manifest check.
+export function effective(plan, state) {
+  return livePlan(plan, state?.get(readSignalEntry.id) ?? null);
+}
 export function manifest(plan) {
   return Object.fromEntries(
     plan.cards.map((c) => [
@@ -33,7 +47,10 @@ export function manifest(plan) {
         path: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
         dependencyCodes: c.deps,
         specHash: hash(c.text),
+        test: c.test,
+        writes: c.scope.map(({ file }) => file),
         regression: c.regression ?? null,
+        companions: (c.companionSuites ?? []).map((suite) => suite.test),
       },
     ]),
   );
@@ -49,6 +66,9 @@ export function snapshot(file) {
       .all()
       .map((x) => JSON.parse(x.spec));
     const state = new Map();
+    const submission = db.prepare(
+      "SELECT data FROM events WHERE card=? AND rev<? AND json_extract(data,'$.op')='submit' ORDER BY rev DESC LIMIT 1",
+    );
     for (const row of db
       .prepare(
         "SELECT card,rev,data,recorded FROM events JOIN (SELECT card,max(rev) rev FROM events GROUP BY card) USING(card,rev)",
@@ -56,6 +76,10 @@ export function snapshot(file) {
       .all()) {
       const event = JSON.parse(row.data);
       assert(event.id === row.card && event.rev === row.rev, "台账版本不符");
+      if (event.status === "accepted" && event.proof?.source) {
+        const prior = submission.get(row.card, row.rev);
+        if (prior) event.submitted = JSON.parse(prior.data).proof;
+      }
       state.set(row.card, { ...event, at: Date.parse(row.recorded.replace(" ", "T") + "Z") });
     }
     return { extensions, state };
@@ -64,7 +88,8 @@ export function snapshot(file) {
   }
 }
 
-export function inspect(plan, imports, log, base, contains, tasks) {
+export function inspect(published, imports, log, base, contains, tasks) {
+  const plan = effective(published, log?.state);
   const disk = manifest(plan);
   const mapped = Map.groupBy(
     tasks.filter((t) => t.upstream),
@@ -78,8 +103,7 @@ export function inspect(plan, imports, log, base, contains, tasks) {
     if (!spec || !row) return true;
     if (Object.entries(spec).some(([key, value]) => !isDeepStrictEqual(row[key], value)))
       return true;
-    if (!parts)
-      return !(id === "X0182" && plan.map.get(id).extension && isDeepStrictEqual(row.cards, []));
+    if (!parts) return !(plan.map.get(id).extension && isDeepStrictEqual(row.cards, []));
     if (
       !isDeepStrictEqual(
         row.cards,
@@ -87,9 +111,7 @@ export function inspect(plan, imports, log, base, contains, tasks) {
       )
     )
       return true;
-    const c = plan.map.get(id);
-    // A companion regression must run but never adds a write permission.
-    const allowed = new Set([c.test, ...c.writes.map((f) => f.replace(/^[+=]/, ""))]);
+    const allowed = new Set([spec.test, ...spec.writes]);
     return !isDeepStrictEqual(allowed, new Set(parts.flatMap((t) => t.allowed_files)));
   });
   const result = {
@@ -109,7 +131,7 @@ export function inspect(plan, imports, log, base, contains, tasks) {
   if (
     extensions.length !== extra.length ||
     extensions.some(
-      (s, i) => s.id !== extra[i].id || hash(JSON.stringify(s)) !== disk[s.id].specHash,
+      (s, i) => s.id !== extra[i].id || !isDeepStrictEqual(s, published.map.get(s.id).spec),
     ) ||
     [...state.keys()].some((id) => !plan.map.has(id))
   )
@@ -126,11 +148,23 @@ export function inspect(plan, imports, log, base, contains, tasks) {
           row.cardHash === disk[c.id].specHash &&
           Number.isFinite(row.at),
       );
-      validateRun(c, row.run);
-      validateReview(c, row.proof);
+      validateRun(c, row.run, row.proof.head);
+      const source = row.proof.source;
+      if (source) {
+        assert.deepEqual(source, row.submitted?.source);
+        assert.equal(row.proof.head, row.submitted.head);
+        assert.equal(row.proof.sourceHead, source.head);
+        assert(contains(source.base, source.head) && contains(source.head, row.base));
+      }
+      validateReview(c, row.proof, false, source);
       assert(c.deps.every((k) => state.get(k)?.status === "accepted"));
       const inputs = Object.fromEntries(c.deps.map((k) => [k, state.get(k).proof.head]));
-      assert.deepEqual(row.inputs ?? {}, inputs);
+      const recorded = { ...row.inputs };
+      // An older claim predates the entry-point edge. Match the native
+      // ledger's read-through only if its exact producer was in that base.
+      if (c.entry && !Object.hasOwn(recorded, c.entry) && contains(inputs[c.entry], row.base))
+        recorded[c.entry] = inputs[c.entry];
+      assert.deepEqual(recorded, inputs);
       latest = Math.max(latest, row.at);
       result.accepted++;
     } catch {
@@ -170,7 +204,7 @@ if (import.meta.main) {
   const [arg, ...rest] = process.argv.slice(2);
   assert(!rest.length, "只接受一个完整基线提交或 --manifest");
   const plan = sources();
-  const result = arg === "--manifest" ? manifest(plan) : live(plan, arg);
+  const result = arg === "--manifest" ? manifest(effective(plan)) : live(plan, arg);
   console.log(JSON.stringify(result, null, 2));
   if (arg && arg !== "--manifest" && result.status !== "READY") process.exitCode = 2;
 }

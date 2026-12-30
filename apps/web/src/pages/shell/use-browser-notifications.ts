@@ -298,6 +298,8 @@ export function useBrowserNotifications(
         else if (isReadChangeKind(frame.type)) void spaceChanged(frame.type);
         else if (frame.alert) show(frame.alert);
       },
+      // A membership refusal inside an open stream has no new HTTP status. Recheck even in a hidden tab.
+      () => rosterRef.current?.changed(true),
     );
     return () => {
       stop();
