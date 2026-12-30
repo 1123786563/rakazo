@@ -127,8 +127,19 @@ assert.deepEqual(online.current, restored);
 const attempts = {};
 for (const [step, expected] of Object.entries(retrySteps)) await iosStep(step, expected, attempts);
 const actions = apkActions(code);
+const interrupted = actions.some((entry) =>
+  ["relay-confirm-login", "relay-launch"].includes(entry.action),
+);
+if (interrupted) {
+  // Still check every later step. An interrupted device run must not pass the full check.
+  process.exitCode = 1;
+  console.error("Android required recovery. Preserving the failed attempt.");
+  screenshot("android/server-before-login.png");
+}
 assert.deepEqual(
-  actions.map(({ action }) => action),
+  actions
+    .filter((entry) => entry.action !== "relay-launch")
+    .map((entry) => (entry.action === "relay-confirm-login" ? "relay-login" : entry.action)),
   ["relay-login", "relay-send", "relay-retry", "relay-restore", "relay-end-session", "relay-quit"],
 );
 for (const name of [
@@ -161,5 +172,9 @@ for (const surface of ["web", "desktop"]) {
 assert.deepEqual(json("closure.json"), { activeSessions: 0 });
 cleanExit(actions, attempts, [documents[0].pid, documents[4].pid]);
 console.log(
-  JSON.stringify({ clients, rows: ids.length, attempts, desktop: delivery.mode, hashes }, null, 2),
+  JSON.stringify(
+    { clients, rows: ids.length, attempts, desktop: delivery.mode, interrupted, hashes },
+    null,
+    2,
+  ),
 );

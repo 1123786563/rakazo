@@ -5,29 +5,14 @@
     "context": "fresh",
     "role": "review",
     "access": "read-only",
-    "key": [
-      "id",
-      "revision",
-      "head"
-    ],
+    "key": ["id", "revision", "head"],
     "blocking": "dependents-and-shared-writes",
     "reuse": false
   },
   "owner_reviewers": 1019,
   "review_slots": 1019,
   "pools": {
-    "always-on": [
-      "D01",
-      "D02",
-      "D03",
-      "D04",
-      "D05",
-      "D06",
-      "D07",
-      "D08",
-      "D09",
-      "D10"
-    ]
+    "always-on": ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10"]
   },
   "postgres_routes": {
     "always-on": 81
@@ -59,10 +44,7 @@
     "increment-conservative": 375
   },
   "allocations": {
-    "increment": [
-      81,
-      81
-    ]
+    "increment": [81, 81]
   },
   "typed_additions": 102,
   "rejected_mutations": [
