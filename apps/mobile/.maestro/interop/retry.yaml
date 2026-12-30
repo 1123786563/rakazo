@@ -1,0 +1,14 @@
+appId: ${APP_ID}
+name: Reopen the chat after the server accepts a send but loses its response
+---
+- stopApp
+- launchApp
+- runFlow: open-personal-chat.yaml
+- extendedWaitUntil:
+    visible: "^${PHONE_MESSAGE}$"
+    timeout: 45000
+- assertVisible:
+    text: "^${PHONE_MESSAGE}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- assertNotVisible: "^(Send|发送)$"
+- takeScreenshot: recovered-send

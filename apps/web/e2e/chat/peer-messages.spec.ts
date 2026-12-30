@@ -313,7 +313,11 @@ test(
     await expect(page.getByTestId("composer-bar")).toBeVisible({ timeout: 60_000 });
     await page.goto(chiefPath);
     await chiefComposer.fill("message the bot named Researcher saying which city peer-fold-beta");
+    const stored = page.waitForResponse(
+      (response) => response.url().includes("/rpc/threads/send") && response.ok(),
+    );
     await chiefComposer.press("Enter");
+    await stored;
     await expect(page.getByTestId("composer-bar")).toBeVisible({ timeout: 60_000 });
     await page.goto(`/app/${researcher.id}`);
     const researcherTranscript = page.getByTestId("transcript");

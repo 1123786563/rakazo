@@ -1,0 +1,13 @@
+appId: ${APP_ID}
+name: Read the final model reply from another client in the signed-in app
+---
+- assertTrue: "${/^[A-Za-z0-9]+$/.test(EXPECTED_REPLY)}"
+- launchApp
+- runFlow: open-personal-chat.yaml
+- extendedWaitUntil:
+    visible: "^${EXPECTED_REPLY}$"
+    timeout: 75000
+- assertVisible:
+    text: "^${EXPECTED_REPLY}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- takeScreenshot: real-verify-final

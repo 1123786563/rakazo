@@ -1,0 +1,7 @@
+appId: com.rakazo.app
+---
+- runFlow:
+    when:
+      visible: ".*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+    commands:
+      - tapOn: "^(不允许|Don['’]t [Aa]llow)$"

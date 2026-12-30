@@ -35,10 +35,10 @@ name: Auth
 - takeScreenshot: 02-email-sign-in
 - tapOn: "Email"
 - inputText: ${RAKAZO_SCREENSHOT_EMAIL}
+- tapOn: "Sign in to Rakazo"
 - tapOn: "Password"
 - inputText: "wrong-password"
-- hideKeyboard
-- tapOn: "Sign in"
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Invalid email or password|Invalid credentials|Could not sign in"
     timeout: 20000
@@ -53,10 +53,12 @@ name: Auth
     timeout: 3000
 - takeScreenshot: 04-custom-server
 - tapOn:
-    text: "http.*|https.*"
-    optional: true
+    id: "server-address"
 - eraseText: 80
 - inputText: "::::"
+- assertVisible: "^::::$"
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn: "Save"
 - extendedWaitUntil:
     visible: "That doesn.*look like a URL|Could not reach that server|That URL did not look like a Rakazo server|Enter a server URL"

@@ -23,3 +23,9 @@ name: New account
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-paywall-yearly
+# The free account cannot reach the normal account settings.
+- tapOn: "Account"
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Sign in to Rakazo"
+    timeout: 20000

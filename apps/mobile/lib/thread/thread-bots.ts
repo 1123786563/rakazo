@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc } from "../api/api";
 import type { MobileBot, MobileGroup } from "../api/mobile-types";
+import { captureSessionScope } from "../api/verified-scope";
 import { retainUnchangedBotRoster } from "../bots/bot-roster";
 import { loadSavedInbox } from "../inbox/saved-chats";
 import { queryClient, rpcQuery } from "../query/query";
@@ -13,18 +14,20 @@ export function useThreadBots({
   groupId,
   name,
   activeBotId,
+  onBotMissing,
 }: {
   botId?: string;
   groupId?: string;
   name?: string;
   /** The bot whose chat is open now, read when a refresh answers. */
   activeBotId: RefObject<string | undefined>;
+  onBotMissing?: (id: string) => void;
 }) {
   const router = useRouter();
   const routeName = useRef(name);
   routeName.current = name;
-  const activeTarget = useRef({ botId, groupId });
-  activeTarget.current = { botId, groupId };
+  const activeTarget = useRef({ botId, groupId, onBotMissing });
+  activeTarget.current = { botId, groupId, onBotMissing };
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -53,6 +56,7 @@ export function useThreadBots({
   const refreshMentionBots = useCallback(async () => {
     if (!botId && !groupId) return;
     const generation = ++mentionBotsRefreshGeneration.current;
+    const inScope = captureSessionScope();
     const targetBotId = botId;
     const isCurrent = () =>
       mounted.current &&
@@ -63,7 +67,7 @@ export function useThreadBots({
       const bots = await rpc("bots/list");
       // Apply any successful response that is still the newest applied so far.
       // A later failed refresh must not discard an earlier success.
-      if (generation < mentionBotsAppliedGeneration.current) return;
+      if (!inScope() || generation < mentionBotsAppliedGeneration.current) return;
       queryClient.setQueryData(read.queryKey, bots);
       if (!isCurrent() || targetBotId !== activeBotId.current) return;
       mentionBotsAppliedGeneration.current = generation;
@@ -71,9 +75,14 @@ export function useThreadBots({
       setRosterSource("live");
       if (targetBotId) {
         const next = bots.find((bot) => bot.id === targetBotId);
+        if (!next) {
+          if (generation === mentionBotsRefreshGeneration.current)
+            activeTarget.current.onBotMissing?.(targetBotId);
+          return;
+        }
         // Read the route name from a ref so renaming does not recreate this
         // callback (and restart the SSE subscription that depends on it).
-        if (next?.name && next.name !== routeName.current) {
+        if (next.name && next.name !== routeName.current) {
           router.setParams({ name: next.name });
         }
       }
@@ -82,7 +91,7 @@ export function useThreadBots({
       // inbox, so a saved chat offline keeps its bot's colour and avatar.
       if (mentionBotsAppliedGeneration.current !== 0) return;
       const saved = await loadSavedInbox();
-      if (!saved || mentionBotsAppliedGeneration.current !== 0) return;
+      if (!saved || !inScope() || mentionBotsAppliedGeneration.current !== 0) return;
       if (!isCurrent() || targetBotId !== activeBotId.current) return;
       // Nothing from this chat has applied yet, so the saved inbox replaces the cached roster.
       setMentionBots(saved.bots);

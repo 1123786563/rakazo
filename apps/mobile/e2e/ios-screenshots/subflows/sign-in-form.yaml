@@ -1,0 +1,23 @@
+appId: com.rakazo.app
+---
+- runFlow:
+    when:
+      visible: "Sign up for Rakazo"
+    commands:
+      - tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Sign in to Rakazo"
+    timeout: 15000
+- tapOn: "Email"
+- inputText: ${RAKAZO_ACTIVE_EMAIL}
+- tapOn: "Sign in to Rakazo"
+- tapOn: "Password"
+- inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    notVisible: "Sign in to Rakazo"
+    timeout: 40000
+- runFlow: decline-notifications.yaml
+- tapOn:
+    text: "Not Now|以后|暂不"
+    optional: true

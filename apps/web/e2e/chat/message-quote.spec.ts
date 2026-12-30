@@ -76,7 +76,9 @@ test("selecting a text span quotes it into a reply", async ({ page }, testInfo) 
   const composer = page.getByRole("combobox", { name: /Message/ });
   const quoteButton = page.getByTestId("quote-selection");
 
-  const sourceText = `quote-source-${stamp} shows **forty two percent** growth`;
+  // Text selection sees the rendered Markdown. Keep literal markers in code and
+  // select a separately formatted word in the second quote.
+  const sourceText = `quote-source-${stamp} shows \`**forty two percent**\` **growth**`;
   await composer.fill(sourceText);
   await composer.press("Enter");
   const sourceRow = transcript
@@ -89,6 +91,8 @@ test("selecting a text span quotes it into a reply", async ({ page }, testInfo) 
     .filter({ hasText: `done. i handled: quote-source-${stamp}` })
     .first();
   await expect(sourceRow).toBeVisible({ timeout: 20_000 });
+  await expect(sourceRow.locator("code")).toHaveText("**forty two percent**");
+  await expect(sourceRow.locator("strong")).toHaveText("growth");
   // The chat shows the send before the server stores it, and only the stored message can be quoted.
   await expectStoredSend(sourceRow);
   // Escape in the composer stops a working bot before it reaches the pill, so let the run finish.

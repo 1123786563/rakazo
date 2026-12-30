@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { RunsListOutput, ThreadSnapshot } from "@rakazo/contracts";
 import { isTerminal } from "@rakazo/core";
 import { computerNetworkNameFor } from "@rakazo/sandbox-supervisor/computer-spec";
@@ -46,6 +47,7 @@ async function main() {
     await waitForWorker(compose, 60_000);
     await waitForComposeHealth(compose, "web", 60_000);
 
+    const worker = compose(["ps", "--quiet", "worker"], true).trim();
     compose(["stop", "worker"]);
     cookie = await signup(baseUrl);
     const bot = await rpc<{ id: string }>(baseUrl, cookie, "bots/create", {
@@ -60,18 +62,40 @@ async function main() {
       botId: bot.id,
       text: "write a file in your home called notes/result.txt that says topology-recovery-ok",
     });
-    const queued = await rpc<ThreadSnapshot>(baseUrl, cookie, "threads/get", { botId: bot.id });
-    if (queued.run?.id !== sent.runId || queued.run.status !== "queued") {
-      throw new Error(
-        `run was not left queued while worker was stopped: ${JSON.stringify(queued.run)}`,
-      );
-    }
-
-    compose(["start", "worker"]);
     const completed = await waitForRun(baseUrl, cookie, bot.id, sent.runId, 90_000);
     if (completed.runId !== sent.runId || completed.status !== "completed") {
-      throw new Error(`worker did not complete queued run: ${JSON.stringify(completed)}`);
+      throw new Error(`API did not finish the run with the worker stopped: ${completed.status}`);
     }
+    const interrupted = await rpc<{ runId: string }>(baseUrl, cookie, "threads/send", {
+      botId: bot.id,
+      text: "work for 20 seconds",
+    });
+    await waitForStartedRun(baseUrl, cookie, bot.id, interrupted.runId);
+    compose(["stop", "--timeout", "45", "api"]);
+    const queued = readRunLease(compose, interrupted.runId);
+    if (queued.status !== "queued" || !queued.released) {
+      throw new Error(`API did not hand back the interrupted run: ${JSON.stringify(queued)}`);
+    }
+    // Compose could start the API dependency and let it take the run back.
+    docker(["start", worker]);
+    const deadline = Date.now() + 90_000;
+    let finished = readRunLease(compose, interrupted.runId);
+    while (!isTerminal(finished.status) && Date.now() < deadline) {
+      await delay(500);
+      finished = readRunLease(compose, interrupted.runId);
+    }
+    if (
+      finished.status !== "completed" ||
+      !finished.released ||
+      !(finished.fence > queued.fence) ||
+      compose(["ps", "--quiet", "api"], true).trim()
+    ) {
+      throw new Error(`Worker failed to recover the run alone: ${JSON.stringify(finished)}`);
+    }
+    compose(["start", "api"]);
+    await waitForHealth(baseUrl, 120_000);
+    const recovered = await waitForRun(baseUrl, cookie, bot.id, interrupted.runId, 90_000);
+    if (recovered.status !== "completed") throw new Error("Recovery missing from run history");
     const file = await rpc<{ content: string }>(baseUrl, cookie, "computer/readFile", {
       botId: bot.id,
       path: "notes/result.txt",
@@ -107,8 +131,12 @@ async function main() {
             "supervisor",
             "docker-computer",
           ],
-          recovery: "queued while worker stopped, completed after worker restart",
-          runId: sent.runId,
+          immediateRunId: sent.runId,
+          recovery: "started on API, handed back at shutdown, completed by worker alone",
+          queued,
+          finished,
+          history: recovered.status,
+          runId: interrupted.runId,
         },
         null,
         2,
@@ -172,6 +200,39 @@ async function rpc<T>(baseUrl: string, cookie: string, procedure: string, input:
     throw new Error(`${procedure} failed ${response.status}: ${parsed.error?.message ?? text}`);
   }
   return parsed.json as T;
+}
+
+function readRunLease(compose: (args: string[], capture?: boolean) => string, runId: string) {
+  const rows = compose(
+    [
+      "exec",
+      "-T",
+      "postgres",
+      "psql",
+      "-U",
+      "rakazo",
+      "-d",
+      "rakazo",
+      "-Atc",
+      'SELECT id, status, "leaseOwner" IS NULL, "leaseFence" FROM runs',
+    ],
+    true,
+  );
+  for (const row of rows.trim().split("\n")) {
+    const [id, status, released, fence] = row.split("|");
+    if (id === runId && status) return { status, released: released === "t", fence: Number(fence) };
+  }
+  throw new Error(`Missing run ${runId} during recovery`);
+}
+
+async function waitForStartedRun(baseUrl: string, cookie: string, botId: string, runId: string) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const { run } = await rpc<ThreadSnapshot>(baseUrl, cookie, "threads/get", { botId });
+    if (run?.id === runId && run.status === "running" && run.startedAt) return;
+    await delay(300);
+  }
+  throw new Error(`API did not start run ${runId}`);
 }
 
 async function waitForRun(
@@ -314,7 +375,7 @@ function isolatedSupervisorNetworks(supervisorId: string, projectName: string): 
   return Object.keys(networks).filter((name) => name !== `${projectName}_default`);
 }
 
-function removeManagedComputers(
+export function removeManagedComputers(
   compose: (args: string[], capture?: boolean) => string,
   projectName: string,
 ) {
@@ -425,7 +486,9 @@ function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

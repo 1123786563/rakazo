@@ -15,6 +15,10 @@ export interface SandboxProviderOptions {
   supervisorUrl?: string;
   supervisorToken?: string;
   e2bApiKey?: string;
+  cubeApiUrl?: string;
+  cubeApiKey?: string;
+  cubeTemplateId?: string;
+  cubeSandboxDomain?: string;
   novitaApiKey?: string;
   sandboxTemplate?: string;
   onUnsafeStop?: (providerRef: string) => Promise<void>;

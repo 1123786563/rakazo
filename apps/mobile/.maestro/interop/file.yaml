@@ -1,0 +1,29 @@
+appId: ${APP_ID}
+name: Read the desktop upload and resume the viewer from the background
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "^(Chat actions|聊天操作|Create|创建)$"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "^(Create|创建)$"
+    commands:
+      - tapOn: ".*${PERSONAL_BOT}.*"
+- extendedWaitUntil:
+    visible: "^${FILE_MESSAGE}$"
+    timeout: 45000
+- assertVisible: "^(Message ${PERSONAL_BOT}|给 ${PERSONAL_BOT} 发消息)$"
+- tapOn: "^📎 ${FILE_STEM}[.]txt, ${FILE_BYTES} B$"
+- extendedWaitUntil:
+    visible: "^${FILE_BODY}$"
+    timeout: 30000
+- takeScreenshot: 10-preview
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "^${FILE_BODY}$"
+    timeout: 30000
+- takeScreenshot: 11-resumed
+- stopApp

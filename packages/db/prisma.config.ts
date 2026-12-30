@@ -5,9 +5,11 @@ import { config } from "dotenv";
 import { defineConfig } from "prisma/config";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const rootEnv = path.resolve(here, "../../.env");
-if (existsSync(rootEnv)) config({ path: rootEnv });
-config();
+if (process.env.RAKAZO_ENV_FILE !== "none") {
+  const rootEnv = path.resolve(here, "../../.env");
+  if (existsSync(rootEnv)) config({ path: rootEnv });
+  config();
+}
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

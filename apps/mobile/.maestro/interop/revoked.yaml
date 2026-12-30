@@ -1,0 +1,26 @@
+appId: ${APP_ID}
+name: A removed member cannot reopen the shared chat
+---
+- extendedWaitUntil:
+    notVisible: "^(Owner, )?${SHARED_MESSAGE}$"
+    timeout: 45000
+- assertNotVisible: "^(Message ${SHARED_NAME}|给 ${SHARED_NAME} 发消息)$"
+- openLink: "${APP_SCHEME}:///thread?spaceId=${SPACE_ID}&botId=${SHARED_ID}&name=${SHARED_NAME}"
+- runFlow:
+    when:
+      visible: "^(Open|打开)$"
+    commands:
+      - tapOn: "^(Open|打开)$"
+- extendedWaitUntil:
+    visible: "^(Could not switch spaces|无法切换空间|Could not open this chat|无法打开此聊天)$"
+    timeout: 45000
+- assertNotVisible: "^(Owner, )?${SHARED_MESSAGE}$"
+- assertNotVisible: "^(Message ${SHARED_NAME}|给 ${SHARED_NAME} 发消息)$"
+- takeScreenshot: 08-revoked
+- tapOn: "^(Return to inbox|返回收件箱)$"
+- extendedWaitUntil:
+    visible: ".*${PERSONAL_BOT}.*"
+    timeout: 30000
+- assertNotVisible: ".*${SHARED_NAME}.*"
+- takeScreenshot: 09-personal
+- stopApp

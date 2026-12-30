@@ -3,8 +3,9 @@ name: Rakazo mobile screenshots
 tags:
   - screenshots
 ---
+- runFlow: helpers/reset-test-app.yaml
 - launchApp:
-    clearState: true
+    stopApp: false
     permissions:
       notifications: deny
 
@@ -40,13 +41,7 @@ tags:
 - inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
 - hideKeyboard
 - tapOn: "Sign in"
-- tapOn:
-    text: "Don’t allow"
-    optional: true
-
-- extendedWaitUntil:
-    visible: "Researcher"
-    timeout: 30000
+- runFlow: helpers/inbox-after-sign-in.yaml
 - takeScreenshot: "04-inbox"
 
 - tapOn: "Activity"
@@ -115,15 +110,65 @@ tags:
 
 - openLink: "rakazo:///voice"
 - extendedWaitUntil:
+    visible: "Provider"
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible: "Scripted"
+    commands:
+      - tapOn: "Provider"
+      - tapOn: "Scripted"
+- extendedWaitUntil:
     visible: "Scripted"
     timeout: 10000
 - takeScreenshot: "12-voice"
 
 - openLink: "rakazo:///integrations"
 - extendedWaitUntil:
-    visible: "Search apps"
+    visible:
+      id: "registered-mcp-server"
     timeout: 10000
+- assertVisible: "Add custom"
+- assertVisible: "Docs search"
 - takeScreenshot: "13-integrations"
+- tapOn:
+    id: ".*:id/search_button"
+- extendedWaitUntil:
+    visible:
+      id: ".*:id/search_src_text"
+    timeout: 10000
+- takeScreenshot: "13b-search-apps"
+- inputText: "Issue"
+- extendedWaitUntil:
+    notVisible: "Docs search"
+    timeout: 10000
+- assertVisible: "Issue tracker"
+- takeScreenshot: "13c-matching-server"
+- tapOn:
+    id: ".*:id/search_close_btn"
+- extendedWaitUntil:
+    visible: "Docs search"
+    timeout: 10000
+- assertVisible: "Issue tracker"
+- hideKeyboard
+# The first press clears the query. With an empty query the same native control
+# collapses search, whereas the toolbar's Up button leaves this screen.
+- runFlow:
+    when:
+      visible:
+        id: ".*:id/search_src_text"
+    commands:
+      - tapOn:
+          id: ".*:id/search_close_btn"
+- extendedWaitUntil:
+    notVisible:
+      id: ".*:id/search_src_text"
+    timeout: 10000
+- assertVisible: "Docs search"
+- assertVisible: "Issue tracker"
+- assertVisible: "Add custom"
+- takeScreenshot: "13d-search-closed"
+
 - tapOn: "Add custom"
 - tapOn: "MCP server"
 - extendedWaitUntil:
@@ -215,8 +260,7 @@ tags:
 - assertVisible: "Advanced"
 - tapOn: "Advanced"
 - assertVisible: "Model"
-# Label includes the resolved space model, e.g. "Space default (OpenAI: …)".
-- assertVisible: "Space default.*"
+- assertVisible: "^${RAKAZO_SCREENSHOT_MODEL_ROW}$"
 - takeScreenshot: "17-bot-settings"
 
 - openLink: "rakazo:///computer?botId=${RAKAZO_SCREENSHOT_BOT_ID}&name=Researcher"

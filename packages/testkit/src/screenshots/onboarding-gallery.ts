@@ -1,8 +1,8 @@
+import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { createWriteStream, existsSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -19,13 +19,17 @@ import {
   MessagingTeamChatEmulator,
   ThirdPartyConnectorEmulator,
 } from "@rakazo/adapters";
+import type { Me } from "@rakazo/contracts";
 import { EXPERIMENTS } from "@rakazo/contracts";
+import { MODEL_REQUIRED_SEND_ERROR } from "@rakazo/core";
 import { createDb } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
-import { disposableDatabaseEnv } from "../cli/postgres.js";
+import { disposableDatabaseEnv, startPostgres } from "../cli/postgres.js";
 import { runProcess } from "../cli/process.js";
 import { createModelConnectionFixtureFetch } from "../model-connection-fixture.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
+import { asSystem } from "../system-db.js";
+import { isolatedFlows } from "./ios-screenshot-catalog.js";
 import { ensurePlan } from "./ios-screenshot-seed.js";
 import type { OnboardingGallerySection } from "./render-onboarding-gallery.js";
 import { renderOnboardingGallery } from "./render-onboarding-gallery.js";
@@ -51,8 +55,32 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (!args.isolatedRelease) return capture(args);
+  if (args.out || process.env.CI_POSTGRES_URL) {
+    throw new Error("The isolated gallery creates both its database and its output directory");
+  }
+  if (
+    args.surfaces.includes("mobile") &&
+    !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(process.env.SIM_UDID ?? "")
+  ) {
+    throw new Error("Set SIM_UDID to the simulator with the catalog build");
+  }
+  await mkdir(path.join(ROOT, ".tmp"), { recursive: true });
+  const out = await mkdtemp(path.join(ROOT, ".tmp", "onboarding-qa."));
+  console.log(`Results in ${out}`);
+  const db = await startPostgres();
+  try {
+    await capture({ ...args, out }, db.getConnectionUri());
+  } finally {
+    await db.stop();
+  }
+}
+
+async function capture(args: ReturnType<typeof parseArgs>, isolatedUrl?: string) {
   const serverUrl =
-    process.env.DATABASE_URL?.trim() || "postgres://rakazo:rakazo@127.0.0.1:54318/postgres";
+    isolatedUrl ||
+    process.env.DATABASE_URL?.trim() ||
+    "postgres://rakazo:rakazo@127.0.0.1:54318/postgres";
   const outDir = path.resolve(args.out || path.join(ROOT, "test-report", "onboarding-gallery"));
   await mkdir(outDir, { recursive: true });
   const existingManifestPath = path.join(outDir, "manifest.json");
@@ -67,9 +95,11 @@ async function main() {
   const backend = await startOnboardingBackend({
     root: ROOT,
     serverUrl,
-    port: API_PORT,
+    port: args.isolatedRelease && args.surfaces.includes("mobile") ? 3110 : API_PORT,
     webOrigin: `http://127.0.0.1:${WEB_PORT}`,
-    dataDir: path.join(ROOT, ".tmp", "onboarding-gallery-data"),
+    dataDir: args.isolatedRelease
+      ? path.join(outDir, "data")
+      : path.join(ROOT, ".tmp", "onboarding-gallery-data"),
   });
 
   const sections: OnboardingGallerySection[] = [];
@@ -80,11 +110,10 @@ async function main() {
         for (const walkthroughVariant of EXPERIMENTS["onboarding-walkthrough"]) {
           sections.push(
             await captureWebWalkthroughVariant({
+              ...backend,
               walkthroughVariant,
-              apiUrl: backend.apiUrl,
+              headed: args.isolatedRelease,
               webUrl: `http://127.0.0.1:${WEB_PORT}`,
-              databaseUrl: backend.databaseUrl,
-              completeCheckout: backend.completeCheckout,
               outDir,
             }),
           );
@@ -94,7 +123,16 @@ async function main() {
       }
     }
 
-    if (args.surfaces.includes("mobile")) {
+    if (args.surfaces.includes("mobile") && args.isolatedRelease) {
+      sections.push(
+        await captureIosOnboarding({
+          ...backend,
+          udid: process.env.SIM_UDID!,
+          outDir,
+          flowDir: await isolatedFlows(CATALOG_DIR, outDir),
+        }),
+      );
+    } else if (args.surfaces.includes("mobile")) {
       const udid = await simulatorUdid();
       const metroPort = await freeMetroPort();
       const metro = await startMetro(backend.apiUrl, outDir, metroPort);
@@ -118,10 +156,8 @@ async function main() {
         await pointAppAtMetro(udid, metroPort);
         sections.push(
           await captureIosOnboarding({
+            ...backend,
             udid,
-            apiUrl: backend.apiUrl,
-            databaseUrl: backend.databaseUrl,
-            completeCheckout: backend.completeCheckout,
             outDir,
           }),
         );
@@ -213,8 +249,20 @@ async function startOnboardingBackend(input: {
     pluginMarketplaceRead: marketplace.index,
     integrationsCatalogUrl: "https://catalog.example.test/",
   });
+  const sends: { status: number; modelRequired: boolean }[] = [];
   const server = serve({
-    fetch: handles.app.fetch,
+    async fetch(request, env) {
+      const response = await handles.app.fetch(request, env);
+      if (request.method === "POST" && new URL(request.url).pathname === "/rpc/threads/send") {
+        const status = response.status;
+        sends.push({
+          status,
+          modelRequired:
+            status === 400 && (await response.clone().text()).includes(MODEL_REQUIRED_SEND_ERROR),
+        });
+      }
+      return response;
+    },
     hostname: "127.0.0.1",
     port: input.port,
   }) as Server;
@@ -224,6 +272,38 @@ async function startOnboardingBackend(input: {
     databaseUrl,
     completeCheckout: (customerId: string) => {
       billing.completeByokCheckout(customerId);
+    },
+    async verifySurvey(user: Awaited<ReturnType<typeof createOnboardingUser>>, directory: string) {
+      const me = await rpc<Me>(apiUrl, user.headers, "me");
+      assert.equal(me.needsSignupSurvey, false);
+      const survey = await asSystem(
+        handles.prisma,
+        "onboarding gallery survey",
+      ).signupSurvey.findUniqueOrThrow({
+        where: { userId: user.userId },
+        select: { use: true, teamSize: true },
+      });
+      assert.deepEqual(
+        survey,
+        user.variant === "classic"
+          ? { use: null, teamSize: null }
+          : { use: "work", teamSize: "2-10" },
+      );
+      await writeFile(path.join(directory, "survey.json"), JSON.stringify(survey));
+    },
+    async verifyMissingModel(userId: string, directory: string) {
+      const prisma = asSystem(handles.prisma, "onboarding gallery refused send");
+      const thread = await prisma.thread.findFirstOrThrow({
+        where: { bot: { userId, name: "Chief" } },
+        select: { _count: { select: { messages: { where: { role: "user" } } } } },
+      });
+      const persisted = thread._count.messages;
+      await writeFile(
+        path.join(directory, "send.json"),
+        `${JSON.stringify({ sends, persisted }, null, 2)}\n`,
+      );
+      assert.deepEqual(sends, [{ status: 400, modelRequired: true }]);
+      assert.equal(persisted, 0);
     },
     async stop() {
       await new Promise<void>((resolve) => {
@@ -235,14 +315,16 @@ async function startOnboardingBackend(input: {
   };
 }
 
-async function captureWebWalkthroughVariant(input: {
-  walkthroughVariant: "classic" | "walkthrough";
-  apiUrl: string;
-  webUrl: string;
-  databaseUrl: string;
-  completeCheckout: (customerId: string) => void;
-  outDir: string;
-}): Promise<OnboardingGallerySection> {
+type OnboardingBackend = Awaited<ReturnType<typeof startOnboardingBackend>>;
+
+async function captureWebWalkthroughVariant(
+  input: OnboardingBackend & {
+    walkthroughVariant: "classic" | "walkthrough";
+    headed: boolean;
+    webUrl: string;
+    outDir: string;
+  },
+): Promise<OnboardingGallerySection> {
   const id = `web-${input.walkthroughVariant}`;
   const title =
     input.walkthroughVariant === "classic"
@@ -254,21 +336,23 @@ async function captureWebWalkthroughVariant(input: {
   await mkdir(sectionDir, { recursive: true });
   await mkdir(rawVideoDir, { recursive: true });
 
-  const user = await createUserInExperimentBuckets(
+  const user = await createOnboardingUser(
     input.apiUrl,
     input.databaseUrl,
-    { "onboarding-walkthrough": input.walkthroughVariant },
+    input.walkthroughVariant,
     "web",
   );
 
   const webRequire = createRequire(path.join(ROOT, "apps", "web", "package.json"));
   const { chromium } = webRequire("@playwright/test") as typeof import("@playwright/test");
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(input.headed ? { channel: "chrome", headless: false } : {});
   const shots: { name: string; src: string }[] = [];
   let errorMessage: string | undefined;
 
   const snap = async (page: import("@playwright/test").Page, name: string) => {
-    await page.waitForTimeout(350);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     const filename = `${name}.png`;
     await page.screenshot({ path: path.join(sectionDir, filename) });
     shots.push({ name: filename, src: `${id}/${filename}` });
@@ -277,26 +361,36 @@ async function captureWebWalkthroughVariant(input: {
   let videoPath: string | undefined;
   try {
     const context = await browser.newContext({
+      locale: "en-US",
       viewport: { width: 1280, height: 800 },
       recordVideo: { dir: rawVideoDir, size: { width: 1280, height: 800 } },
     });
     const page = await context.newPage();
     try {
-      await page.goto(`${input.webUrl}/sign-up`, { waitUntil: "networkidle" });
+      await page.goto(`${input.webUrl}/sign-up`);
+      await page.getByRole("heading", { name: "Create your account" }).waitFor();
       await snap(page, "01-sign-up");
 
-      await page.goto(`${input.webUrl}/sign-in`, { waitUntil: "networkidle" });
-      const emailToggle = page.getByRole("button", { name: /Sign in with email/i });
-      if (await emailToggle.isVisible().catch(() => false)) await emailToggle.click();
-      await page.getByLabel("Email", { exact: true }).fill(user.email);
+      await page.goto(`${input.webUrl}/sign-in`);
+      const emailToggle = page.getByRole("button", { name: "Continue with email" });
+      const email = page.getByLabel("Email", { exact: true });
+      await email.or(emailToggle).first().waitFor();
+      if (!(await email.isVisible())) await emailToggle.click();
+      await email.fill(user.email);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
       await page.getByRole("button", { name: /^Sign in$/i }).click();
 
       await page.getByTestId("billing-paywall").waitFor({ timeout: 20_000 });
       await snap(page, "02-paywall");
 
-      await completeUserPlan(input.apiUrl, input.databaseUrl, user, input.completeCheckout);
-      await page.goto(`${input.webUrl}/app`, { waitUntil: "networkidle" });
+      await completeUserPlan(
+        input.apiUrl,
+        input.databaseUrl,
+        user,
+        input.completeCheckout,
+        sectionDir,
+      );
+      await page.goto(`${input.webUrl}/app`);
 
       if (input.walkthroughVariant === "walkthrough") {
         await page.getByRole("heading", { name: "Meet your AI team" }).waitFor({ timeout: 20_000 });
@@ -346,8 +440,9 @@ async function captureWebWalkthroughVariant(input: {
 
       await page.getByRole("heading", { name: /Connect a model/i }).waitFor({ timeout: 20_000 });
       await snap(page, "10-connect-model");
+      await input.verifySurvey(user, sectionDir);
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : String(error);
+      errorMessage = galleryFailure(error, user.email);
       await snap(page, "99-failure-state").catch(() => undefined);
     } finally {
       const video = page.video();
@@ -371,13 +466,13 @@ async function captureWebWalkthroughVariant(input: {
   };
 }
 
-async function captureIosOnboarding(input: {
-  udid: string;
-  apiUrl: string;
-  databaseUrl: string;
-  completeCheckout: (customerId: string) => void;
-  outDir: string;
-}): Promise<OnboardingGallerySection> {
+async function captureIosOnboarding(
+  input: OnboardingBackend & {
+    udid: string;
+    flowDir?: string;
+    outDir: string;
+  },
+): Promise<OnboardingGallerySection> {
   const id = "ios-mobile";
   const sectionDir = path.join(input.outDir, id);
   const workPre = path.join(input.outDir, ".maestro", "onboarding-pre");
@@ -389,15 +484,15 @@ async function captureIosOnboarding(input: {
   await mkdir(workPre, { recursive: true });
   await mkdir(workPost, { recursive: true });
 
-  const mobileUser = await createUserInExperimentBuckets(
+  const mobileUser = await createOnboardingUser(
     input.apiUrl,
     input.databaseUrl,
-    { "onboarding-walkthrough": "walkthrough" },
+    "walkthrough",
     "mobile",
   );
   const email = mobileUser.email;
   const videoFile = path.join(sectionDir, "flow.mp4");
-  const recorder = startSimulatorRecording(input.udid, videoFile);
+  const recorder = input.flowDir ? undefined : startSimulatorRecording(input.udid, videoFile);
 
   let errorMessage: string | undefined;
   try {
@@ -417,13 +512,19 @@ async function captureIosOnboarding(input: {
         `RAKAZO_ONBOARDING_EMAIL=${email}`,
         "-e",
         `RAKAZO_ONBOARDING_PASSWORD=${PASSWORD}`,
-        path.join(CATALOG_DIR, "flows", "onboarding-pre-checkout.yaml"),
+        path.join(input.flowDir ?? CATALOG_DIR, "flows", "onboarding-pre-checkout.yaml"),
       ],
       process.env,
     );
 
-    // Complete checkout for the brand-new mobile account so Phase 2 shows post-payment onboarding.
-    await completeUserPlan(input.apiUrl, input.databaseUrl, mobileUser, input.completeCheckout);
+    await input.verifySurvey(mobileUser, sectionDir);
+    await completeUserPlan(
+      input.apiUrl,
+      input.databaseUrl,
+      mobileUser,
+      input.completeCheckout,
+      sectionDir,
+    );
 
     await runProcess(
       "maestro",
@@ -437,25 +538,31 @@ async function captureIosOnboarding(input: {
         path.join(workPost, "debug"),
         "--test-output-dir",
         path.join(workPost, "out"),
-        path.join(CATALOG_DIR, "flows", "onboarding-post-checkout.yaml"),
+        path.join(input.flowDir ?? CATALOG_DIR, "flows", "onboarding-post-checkout.yaml"),
       ],
       process.env,
     );
+    await input.verifyMissingModel(mobileUser.userId, sectionDir);
   } catch (error) {
-    errorMessage = error instanceof Error ? error.message : String(error);
+    errorMessage = galleryFailure(error, email);
   } finally {
-    await recorder.stop();
+    await recorder?.stop();
   }
 
   const shots = await collectMaestroShots([workPre, workPost], sectionDir, id);
   return {
     id,
     title: "iOS Mobile — full onboarding",
-    subtitle: "Fresh signup (billing enabled, needsModel=true, real model catalog)",
+    subtitle: "Verified account (billing enabled, needsModel=true, offline model catalog)",
     video: existsSync(videoFile) ? `${id}/flow.mp4` : undefined,
     shots,
     error: errorMessage,
   };
+}
+
+function galleryFailure(error: unknown, email: string) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replaceAll(PASSWORD, "[redacted]").replaceAll(email, "[redacted]");
 }
 
 function startSimulatorRecording(udid: string, outputPath: string) {
@@ -506,10 +613,10 @@ async function finalizeVideo(rawWebm: string, mp4Target: string, sectionId: stri
   }
 }
 
-async function createUserInExperimentBuckets(
+async function createOnboardingUser(
   apiUrl: string,
   databaseUrl: string,
-  desired: Partial<{ [K in keyof typeof EXPERIMENTS]: (typeof EXPERIMENTS)[K][number] }>,
+  variant: "classic" | "walkthrough",
   surface: "web" | "mobile",
 ) {
   const db = createDb(databaseUrl, { applicationName: "onboarding-gallery" });
@@ -531,24 +638,17 @@ async function createUserInExperimentBuckets(
         .map((c) => c.split(";")[0])
         .join("; ");
       const headers = { cookie: cookies };
-      const me = await rpc<{ userId: string }>(apiUrl, headers, "me");
-      const matches = (Object.entries(desired) as [keyof typeof EXPERIMENTS, string][]).every(
-        ([key, variant]) => {
-          const variants = EXPERIMENTS[key];
-          const bucket =
-            createHash("sha256").update(`${key}:${me.userId}`).digest()[0]! % variants.length;
-          return variants[bucket] === variant;
-        },
-      );
-      if (matches) {
-        await db.prisma.user.update({
+      const me = await rpc<Me>(apiUrl, headers, "me");
+      assert.equal(me.needsSignupSurvey, true, "New billing accounts need a signup survey");
+      if (me.onboardingWalkthrough === (variant === "walkthrough")) {
+        await asSystem(db.prisma, "onboarding gallery account").user.update({
           where: { id: me.userId },
           data: { signupSurface: surface, emailVerified: true },
         });
-        return { email, userId: me.userId, headers };
+        return { email, userId: me.userId, headers, variant };
       }
     }
-    throw new Error(`Could not find user matching buckets ${JSON.stringify(desired)}`);
+    throw new Error(`Could not find a new account in the ${variant} group`);
   } finally {
     await db.prisma.$disconnect();
     await db.pool.end();
@@ -560,17 +660,49 @@ async function completeUserPlan(
   databaseUrl: string,
   user: { userId: string; headers: Record<string, string> },
   completeCheckout: (customerId: string) => void,
+  sectionDir: string,
 ) {
   const db = createDb(databaseUrl, { applicationName: "onboarding-gallery-plan" });
   try {
+    const prisma = asSystem(db.prisma, "onboarding gallery plan");
+    const status = () =>
+      rpc<{ access: boolean; state: string }>(apiUrl, user.headers, "billing/status");
+    const before = await status();
+    assert.equal(before.access, false, "A fresh account must still need a plan");
     await ensurePlan({
       apiUrl,
       headers: user.headers,
-      prisma: db.prisma,
+      prisma,
       complete: completeCheckout,
       userId: user.userId,
       trial: true,
     });
+    const after = await status();
+    assert.equal(after.access, true);
+    const member = await prisma.member.findFirstOrThrow({
+      where: { userId: user.userId },
+      select: { organizationId: true },
+    });
+    const plan = await prisma.billingAccount.findUniqueOrThrow({
+      where: { organizationId: member.organizationId },
+      select: { status: true, subscriptionId: true },
+    });
+    assert.ok(plan.subscriptionId);
+    assert.equal(plan.status, "trialing");
+    assert.equal(after.state, plan.status);
+    await writeFile(
+      path.join(sectionDir, "plan.json"),
+      `${JSON.stringify(
+        {
+          accessBefore: before.access,
+          accessAfter: after.access,
+          state: after.state,
+          stored: plan.status,
+        },
+        null,
+        2,
+      )}\n`,
+    );
   } finally {
     await db.prisma.$disconnect();
     await db.pool.end();
@@ -815,13 +947,15 @@ async function startServer(input: {
   throw new Error(`${input.name} did not start; see ${input.log}\n${tail.slice(-800)}`);
 }
 
-function parseArgs(argv: string[]): { surfaces: Surface[]; out?: string } {
+function parseArgs(argv: string[]) {
+  let isolatedRelease = false;
   const surfaces: Surface[] = [];
   let out: string | undefined;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg || arg === "--") continue;
-    if (arg === "--mobile") surfaces.push("mobile");
+    if (arg === "--isolated-release") isolatedRelease = true;
+    else if (arg === "--mobile") surfaces.push("mobile");
     else if (arg === "--web") surfaces.push("web");
     else if (arg === "--out") {
       out = argv[i + 1];
@@ -832,7 +966,8 @@ function parseArgs(argv: string[]): { surfaces: Surface[]; out?: string } {
       throw new Error(`Unknown argument ${arg}`);
     }
   }
-  return { surfaces: surfaces.length ? surfaces : ["web", "mobile"], out };
+  if (!surfaces.length) surfaces.push("web", "mobile");
+  return { surfaces, out, isolatedRelease };
 }
 
 main().catch((error) => {

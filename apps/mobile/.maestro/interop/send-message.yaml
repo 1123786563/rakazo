@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+---
+- tapOn: "^(Message ${BOT}|给 ${BOT} 发消息)$"
+- inputText: ${PHONE_MESSAGE}
+# The send button stays above the keyboard even when a multiline draft fills the editor.
+- assertVisible:
+    id: chat-composer
+    text: "^${PHONE_MESSAGE}$"
+# Multiline input resizes the composer. Wait for the final enabled button bounds.
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    text: "^(Send|发送)$"
+    enabled: true
+# The composer still exposes its placeholder to VoiceOver while a draft exists.
+- extendedWaitUntil:
+    notVisible: "^(Send|发送)$"
+    timeout: 20000
+- assertVisible:
+    text: "^${PHONE_MESSAGE}$"
+    above: "^(Message ${BOT}|给 ${BOT} 发消息)$"

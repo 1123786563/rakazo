@@ -11,6 +11,10 @@ const boatSandbox = process.env.SANDBOX_PROVIDER === "boat";
 // two minutes; all remaining feature, visual, and edge-case specs (plus any test tagged @nightly)
 // run every night in nightly-verification.yml.
 const skipNightly = Boolean(process.env.E2E_SKIP_NIGHTLY);
+const interop = process.env.E2E_INTEROP === "1";
+const runId = interop ? process.env.INTEROP_RUN_ID : undefined;
+if (runId && !/^[a-z0-9]{6}$/.test(runId)) throw new Error("Invalid interop run ID");
+const interopOutput = runId ? `../../.tmp/interop-qa/artifacts/${runId}` : "../../.tmp/interop-qa";
 // Nightly pulls these long specs into their own jobs so they do not share a shard and set the floor.
 const skipHeavy = process.env.E2E_SKIP_HEAVY === "1";
 const heavySpecs = ["page-browser", "pages"];
@@ -46,6 +50,7 @@ const blobOptions = process.env.E2E_SHARD_NAME
 const reporters = [
   ...(process.env.CI ? ([["github"]] as const) : []),
   ["list"] as const,
+  ...(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME ? ([["json"]] as const) : []),
   process.env.GITHUB_ACTIONS
     ? (["blob", blobOptions] as const)
     : (["html", { open: "never", outputFolder: "../../playwright-report" }] as const),
@@ -64,7 +69,9 @@ if (skipNightly) {
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: skipNightly ? prSmokeSpecs : undefined,
+  // A prepared native device and the Electron build are only present on interop runners.
+  testMatch: interop ? "**/*.interop.ts" : skipNightly ? prSmokeSpecs : undefined,
+  outputDir: interop ? `${interopOutput}/playwright` : undefined,
   testIgnore: ignoredSpecs.length ? ignoredSpecs : undefined,
   grepInvert: skipNightly ? /@nightly/ : undefined,
   forbidOnly: Boolean(process.env.CI),
@@ -82,7 +89,9 @@ export default defineConfig({
         : undefined,
   timeout: boatSandbox ? 600_000 : realSandbox ? 300_000 : 120_000,
   expect: { timeout: boatSandbox ? 300_000 : realSandbox ? 90_000 : 20_000 },
-  reporter: reporters,
+  reporter: interop
+    ? [["list"], ["json", { outputFile: `${interopOutput}/playwright.json` }]]
+    : reporters,
   use: {
     baseURL,
     trace: "retain-on-failure",
@@ -92,7 +101,11 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "pnpm dev",
+    // The release smoke can serve the built app to exercise lazy chunks without Vite's dev optimizer.
+    command:
+      process.env.E2E_WEB_BUILD === "1"
+        ? "pnpm run build --outDir ../../.tmp/web-e2e-build --emptyOutDir && pnpm exec vite preview --outDir ../../.tmp/web-e2e-build --host 127.0.0.1 --strictPort"
+        : "pnpm dev",
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

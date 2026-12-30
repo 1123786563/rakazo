@@ -385,7 +385,9 @@ describe("kubernetes exec stdin backpressure", () => {
       expect(pressure.max).toBeGreaterThanOrEqual(STDIN_HIGH_WATER_BYTES);
       expect(pulls.pulls).toBeLessThan(FILE_COUNT);
       expect(pressure.max).toBeLessThanOrEqual(STDIN_WINDOW_BYTES);
-      await vi.advanceTimersByTimeAsync(BULK_TRANSFER_TIMEOUT_MS + RAW_EXEC_TIMEOUT_GRACE_MS - 1);
+      // The socket cannot drain. Run the pressure checks without yielding the event loop per tick.
+      vi.advanceTimersByTime(BULK_TRANSFER_TIMEOUT_MS + RAW_EXEC_TIMEOUT_GRACE_MS - 1);
+      await vi.advanceTimersByTimeAsync(0);
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(settled).toBe(true);

@@ -5,6 +5,10 @@ name: Onboarding post-checkout
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
+    visible: "Personal|No runs yet|Chief|Connect a model|Account|Settings|Not now|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+    timeout: 30000
+- runFlow: ../subflows/decline-notifications.yaml
+- extendedWaitUntil:
     visible: "Personal|No runs yet|Chief|Connect a model|Account|Settings|Not now"
     timeout: 30000
 - waitForAnimationToEnd:
@@ -34,6 +38,9 @@ name: Onboarding post-checkout
       - waitForAnimationToEnd:
           timeout: 2000
 
+- extendedWaitUntil:
+    visible: "^Chief(, .*)?$"
+    timeout: 15000
 - takeScreenshot: 10-inbox
 
 # Open first-time model connect screen (shows top 6 popular providers directly + More providers).
@@ -46,34 +53,50 @@ name: Onboarding post-checkout
 - takeScreenshot: 11-connect-model
 
 # Dismiss the Models sheet to return to inbox and try messaging a bot before connecting a model.
-- tapOn:
-    text: "Close"
-    optional: true
-- swipe:
-    direction: DOWN
-    duration: 400
+- tapOn: "Dismiss"
 - extendedWaitUntil:
-    visible: "Chief|Personal|No runs yet"
+    visible: "^Chief(, .*)?$"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 2000
+- tapOn: "^Chief(, .*)?$"
+- extendedWaitUntil:
+    visible: "Message Chief"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn: "Message Chief"
+- inputText: "Hello!"
+- hideKeyboard
+- tapOn:
+    text: "Send"
+    enabled: true
+- extendedWaitUntil:
+    notVisible: "Send"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Connect a model"
+    timeout: 15000
+- assertVisible: "Hello!.*Not sent[.] No model"
+- assertVisible: "Add an AI model to keep chatting"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 12-first-chat-no-model
 
-- runFlow:
-    when:
-      visible: "Chief"
-    commands:
-      - tapOn: "Chief"
-      - extendedWaitUntil:
-          visible: "Message Chief"
-          timeout: 15000
-      - waitForAnimationToEnd:
-          timeout: 2000
-      - tapOn: "Message Chief"
-      - inputText: "Hello!"
-      - tapOn: "Send"
-      - extendedWaitUntil:
-          visible: "Connect a model"
-          timeout: 15000
-      - waitForAnimationToEnd:
-          timeout: 2000
-      - takeScreenshot: 12-first-chat-no-model
+# A refused message remains in the outbox across restarts. Remove only this attempt
+# so the next account does not have to confirm losing unsent messages.
+- tapOn: "Not Now"
+- extendedWaitUntil:
+    notVisible: "Add an AI model to keep chatting"
+    timeout: 15000
+- longPressOn: "Hello!.*Not sent[.] No model"
+- assertVisible: "Add model"
+- assertVisible: "Cancel"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Hello!.*Not sent[.] No model"
+    timeout: 15000
+- assertVisible: "Message Chief"
+- assertNotVisible: "Delete"
+- assertNotVisible: "Connect a model"
+- takeScreenshot: 13-refused-send-removed

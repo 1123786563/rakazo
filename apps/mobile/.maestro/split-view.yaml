@@ -4,8 +4,9 @@ tags:
   - screenshots
 ---
 # The runner resizes the emulator to an unfolded-foldable window (about 750dp wide) first.
+- runFlow: helpers/reset-test-app.yaml
 - launchApp:
-    clearState: true
+    stopApp: false
     permissions:
       notifications: deny
 - extendedWaitUntil:
@@ -27,12 +28,7 @@ tags:
 - inputText: ${RAKAZO_SCREENSHOT_PASSWORD}
 - hideKeyboard
 - tapOn: "Sign in"
-- tapOn:
-    text: "Don’t allow"
-    optional: true
-- extendedWaitUntil:
-    visible: "Researcher"
-    timeout: 30000
+- runFlow: helpers/inbox-after-sign-in.yaml
 # Writer and Support are pinned in the fixture, so the list starts with their tiles.
 - takeScreenshot: "30-split-inbox"
 
@@ -49,6 +45,9 @@ tags:
 - tapOn:
     text: "Writer"
     index: 0
+- extendedWaitUntil:
+    visible: "Message Writer"
+    timeout: 15000
 - waitForAnimationToEnd
 - assertVisible: "Hide chats"
 - takeScreenshot: "32-split-switched"
@@ -62,7 +61,7 @@ tags:
 
 # A late notification prompt would swallow the drag.
 - tapOn:
-    text: "Don’t allow"
+    id: ".*:id/permission_deny_button"
     optional: true
 # Drag the divider to the right; the list widens.
 - swipe:
@@ -70,4 +69,6 @@ tags:
     end: "60%, 50%"
     duration: 1500
 - waitForAnimationToEnd
+- assertVisible: "Hide chats"
+- assertVisible: "Message Writer"
 - takeScreenshot: "34-split-list-widened"

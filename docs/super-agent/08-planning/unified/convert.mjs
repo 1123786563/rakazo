@@ -3,14 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { graph, root } from "../../always-on/plan/plan.mjs";
+import { sources } from "../agents/handoff.mjs";
 
 export const book = JSON.parse(readFileSync(new URL("../backlog.json", import.meta.url)));
 export const rows = new Map(book.tasks.map((t) => [t.id, t]));
 export const tasks = book.tasks.filter((t) => t.scope === "increment");
 export const pilot = book.pilot.gate;
-export const early = new Set(
-  ["1001", "1206", "1301", "1302", "1402", "1805", "1902"].map((n) => "TASK-" + n),
-);
+export const early = new Set(book.source_rules.private_roots);
 export const seeds = new Set(["TASK-3001", "TASK-3003", "TASK-3004", ...early]);
 const anchors = {
   pilot: "apps/api/src/router-test-support.ts appHandler",
@@ -107,6 +106,7 @@ function spec(t, id, number, deps, writes, test, existingTest) {
             : { A: "G1", B: "G6", C: "G3", D: "G4", E: "G5" }[lane];
   const q = t.time_breakdown;
   const costs = [q.reading, q.coding, q.testing, q.correction, q.submission];
+  const gatePath = t.allowed_files.find((f) => book.source_rules.path_gates.includes(f));
   const gate = early.has(t.id)
     ? "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。"
     : t.acceptance_role === "TL"
@@ -133,7 +133,7 @@ function spec(t, id, number, deps, writes, test, existingTest) {
     writes,
     test,
     deliver: clean(t.id + " · " + t.objective),
-    good: clean("正例应满足：" + t.acceptance_criteria[0]),
+    good: clean("验收要求：" + t.acceptance_criteria.join("。")),
     bad: clean("拒绝边界应满足：" + t.exceptions),
     contract: clean("输入与输出约定 " + t.input_contract + " / " + t.output_contract),
     input: { fixture: t.input_example },
@@ -143,88 +143,51 @@ function spec(t, id, number, deps, writes, test, existingTest) {
       "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：" + t.exceptions,
     ),
     limit: clean(
-      gate + " 参阅 docs/super-agent/09-tasks/" + t.owner + "/" + t.id + ".md。" + t.preconditions,
+      gate +
+        " " +
+        (gatePath ? "原生写入规则尚未支持 " + gatePath + "，获批兼容后才能导入。" : "") +
+        " 参阅 docs/super-agent/09-tasks/" +
+        t.owner +
+        "/" +
+        t.id +
+        ".md。" +
+        t.preconditions,
     ),
     existingTest,
   };
 }
 
-// One test per spec. The four schema edits must also include a targeted regression.
-const schemaTests = {
-  "TASK-1033": "plan",
-  "TASK-1034": "step",
-  "TASK-1035": "dependency",
-  "TASK-1036": "evidence",
-};
+// The budget keeps one source row. The two submitted parts have disjoint
+// ownership, separate tests and a mandatory review between them.
 function sections(t) {
-  const model = schemaTests[t.id];
-  if (model) {
-    const test = "packages/db/src/super-agent/" + model + "-mapping.test.ts";
+  const first = book.splits[t.id];
+  if (!first) {
+    if (t.mode !== "schema") return [t];
+    // The source calendar uses 45-minute slots. Retain the extra Prisma
+    // validation and client generation budget in the executable candidate.
+    const q = t.time_breakdown;
     return [
       {
         ...t,
-        test_path: test,
-        allowed_files: [...t.allowed_files, test],
-        estimated_minutes: 60,
-        time_breakdown: { reading: 6, coding: 21, testing: 23, correction: 6, submission: 4 },
-        implementation_steps: [
-          ...t.implementation_steps.map((s) => s.replace("只改 schema", "限定模型改动")),
-          "在指定测试中核对生成的 Prisma 元数据与本卡业务复合键或关系，加入错配输入的负例。",
-        ],
+        estimated_minutes: t.estimated_minutes + 15,
+        time_breakdown: { ...q, testing: q.testing + 15 },
       },
     ];
   }
-  if (!["TASK-1804", "TASK-1908"].includes(t.id)) return [t];
-  const web = t.id === "TASK-1804";
-  const first = web
-    ? ["packages/ui-web/package.json", "pnpm-lock.yaml"]
-    : t.allowed_files.slice(0, 1);
-  const test = web
-    ? "packages/ui-web/src/assistant/theme-load.test.tsx"
-    : "apps/mobile/lib/assistant/detail-query.test.ts";
-  const title = web ? "验证主题依赖延迟加载与回退" : "按身份和目标隔离详情读取";
-  const good = web
-    ? "显式启用时可解析主题，关闭时无 DOM 注入"
-    : "只有当前会话的授权详情能够进入缓存";
-  const bad = web ? "缺失主题时保留现有表面" : "换账号后丢弃上一请求的迟到结果";
+  const second = t.allowed_files.filter((f) => !first.allowed_files.includes(f));
+  assert(first.allowed_files.includes(first.test_path) && second.includes(t.test_path));
+  assert(first.allowed_files.every((f) => t.allowed_files.includes(f)));
   return [
-    {
-      ...t,
-      title,
-      objective: title,
-      allowed_files: [...first, test],
-      test_path: test,
-      acceptance_criteria: [good, bad],
-      exceptions: bad,
-      input_contract: web ? "enabled: boolean" : "scope: Scope, detail: Detail",
-      output_contract: web ? "可用主题或原界面" : "当前授权详情或空",
-      input_example: web ? { enabled: false } : { previous: "s1", current: "s2" },
-      expected_result: web ? "existing" : null,
-      implementation_steps: [
-        web
-          ? "更新主题依赖与锁文件，用合成页面测试显式加载和回退。"
-          : "只实现详情读取与撤权清理，路由留给后续卡。",
-        good,
-        bad,
-      ],
-      estimated_minutes: 35,
-      time_breakdown: { reading: 5, coding: 13, testing: 10, correction: 4, submission: 3 },
-    },
-    {
-      ...t,
-      allowed_files: t.allowed_files.filter((f) => !first.includes(f)),
-      implementation_steps: [
-        web
-          ? "使用前置锁定的主题版本，禁止再次改依赖。"
-          : "复用前置详情读取模块，仅做页面与路由接线。",
-        ...t.implementation_steps,
-      ],
-    },
+    { ...t, ...first, objective: first.title },
+    { ...t, allowed_files: second },
   ];
 }
 
 export function convert(upstream, advance = true) {
   assert.equal(rows.size, book.tasks.length);
+  // extend() checks the published graph before livePlan() applies runtime
+  // handoffs. X0195 still reserves the DB export there even after B20 supplied it.
+  const published = sources();
   const seen = new Set(),
     order = [],
     visiting = new Set();
@@ -264,16 +227,15 @@ export function convert(upstream, advance = true) {
     if (!bypass && t.milestone !== "M0" && t.depends_on.some((k) => early.has(k)))
       deps.add(mapped.get(pilot).at(-1));
     const locks = [];
-    for (const file of t.allowed_files) {
-      if (bypass)
+    if (bypass) {
+      for (const file of t.allowed_files)
         assert(
-          !existsSync(join(root, file)) && !upstream.writes.has(file) && !prior.has(file),
+          !existsSync(join(root, file)) &&
+            !published.writes.has(file) &&
+            !upstream.writes.has(file) &&
+            !prior.has(file),
           file,
         );
-      for (const key of upstream.writes.get(file) ?? []) {
-        deps.add(key);
-        locks.push(key);
-      }
     }
     const parts = sections(t);
     for (const part of parts) {
@@ -284,6 +246,14 @@ export function convert(upstream, advance = true) {
         .filter((f) => f !== test)
         .map((f) => (exists(f) ? "=" : "+") + f);
       const inputs = targets.length ? [targets.at(-1)] : [...deps];
+      for (const file of part.allowed_files) {
+        for (const plan of [published, upstream]) {
+          for (const key of plan.writes.get(file) ?? []) {
+            if (!inputs.includes(key)) inputs.push(key);
+            locks.push(key);
+          }
+        }
+      }
       specs.push(spec(part, id, number, inputs, writes, test, exists(test)));
       for (const f of part.allowed_files) prior.set(f, id);
       targets.push(id);
@@ -295,26 +265,30 @@ export function convert(upstream, advance = true) {
       action:
         targets.length > 1
           ? "SPLIT"
-          : schemaTests[t.id] || bypass || locks.length
+          : t.mode === "schema" || bypass || locks.length
             ? "REBASE"
             : "MIGRATE",
       locks: [...new Set(locks)],
       bypass,
     });
   }
-  const draft = graph([
-    ...upstream.cards,
-    ...specs.map((c) => ({ ...c, files: [...c.writes.map((f) => f.slice(1)), c.test] })),
-  ]);
+  const additions = specs.map((c) => ({
+    ...c,
+    files: [...c.writes.map((f) => f.slice(1)), c.test],
+  }));
+  const draft = graph([...upstream.cards, ...additions]);
+  const original = graph([...published.cards, ...additions]);
   const rawCount = specs.reduce((n, c) => n + c.deps.length, 0);
   for (const c of specs) {
     // Preserve every commit that an agent must materialize directly, including same-file writers.
-    const retained = c.deps.filter(
-      (d) =>
-        !c.deps.some((other) => draft.ancestors.get(other).has(d)) ||
-        draft.map.get(d).files.some((f) => draft.map.get(c.id).files.includes(f)),
+    const retained = c.deps.filter((d) =>
+      [original, draft].some(
+        (plan) =>
+          !c.deps.some((other) => plan.ancestors.get(other).has(d)) ||
+          plan.map.get(d).files.some((f) => plan.map.get(c.id).files.includes(f)),
+      ),
     );
     c.deps = retained;
   }
-  return { mapped, specs, audit, rawCount, draft };
+  return { mapped, specs, audit, rawCount, draft, original };
 }

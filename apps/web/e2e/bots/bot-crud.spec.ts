@@ -272,6 +272,14 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await openBotSettings(page);
   await descriptionInput.fill("Builds durable, source-backed research briefs.");
   await descriptionInput.blur();
+  await expect
+    .poll(async () => {
+      const bot = await rpc<{ description: string }>(page, "bots/get", {
+        botId: deletedBotPath.split("/").at(-1),
+      });
+      return bot.description;
+    })
+    .toBe("Builds durable, source-backed research briefs.");
   await expect(botList.getByRole("button", { name: /^Atlas/ })).toBeVisible();
   await expect(page.getByPlaceholder("Message Atlas")).toBeVisible();
   await captureScreenshot(page, testInfo, "28-edited-bot-profile");

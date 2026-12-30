@@ -1,0 +1,5 @@
+appId: ${APP_ID}
+name: Connect to the isolated server and exchange a message
+---
+- runFlow: sign-in.yaml
+- runFlow: send.yaml

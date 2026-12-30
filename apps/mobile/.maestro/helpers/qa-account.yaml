@@ -1,0 +1,79 @@
+appId: com.rakazo.app
+---
+- runFlow: reset-test-app.yaml
+- launchApp:
+    stopApp: false
+    permissions:
+      notifications: deny
+
+- extendedWaitUntil:
+    visible: "Sign up for Rakazo|Sign in to Rakazo"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Sign up for Rakazo"
+    commands:
+      - assertVisible: "Name"
+      - tapOn: "Sign in"
+- runFlow:
+    when:
+      true: ${typeof RAKAZO_MOBILE_API_URL !== "undefined" && RAKAZO_MOBILE_API_URL != null && RAKAZO_MOBILE_API_URL.trim() !== ""}
+    file: server.yaml
+- assertVisible: "Sign in to Rakazo"
+- tapOn: "Email"
+- inputText: ${RAKAZO_E2E_EMAIL}
+- hideKeyboard
+- tapOn: "Password"
+- inputText: ${RAKAZO_E2E_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+# iOS can present either system sheet first and reveal the other after dismissal.
+- repeat:
+    times: 2
+    while:
+      notVisible: "^Create$"
+    commands:
+      - extendedWaitUntil:
+          visible: "^(Create|保存密码？|Save Password[?]|Not Now|以后)$|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+          timeout: 60000
+      - runFlow:
+          when:
+            visible: ".*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+          commands:
+            - tapOn: "^(不允许|Don['’]t [Aa]llow|DON['’]T ALLOW)$"
+      - runFlow:
+          when:
+            visible: "^(保存密码？|Save Password[?])$"
+          commands:
+            # A tap on the system password sheet can be acknowledged without
+            # dismissing it. Reopen the signed-in app without saving the password.
+            - stopApp
+            - launchApp
+- extendedWaitUntil:
+    visible: "Create"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "^(Switch to .+ time[?]|No runs yet|Support Rakazo|Chief(, .*)?)$"
+    timeout: 30000
+# The other device may have already set this account's timezone.
+- runFlow:
+    when:
+      visible: "^Switch to .+ time[?]$"
+    commands:
+      - tapOn: "^Keep$"
+      - assertNotVisible: "^Switch to .+ time[?]$"
+- runFlow:
+    when:
+      visible: "Support Rakazo"
+    commands:
+      - tapOn: "Not now"
+      - assertNotVisible: "Support Rakazo"
+# The iOS bundle can restore Activity even after clearing app data.
+- runFlow:
+    when:
+      visible: "^No runs yet$"
+    commands:
+      - tapOn: "^Activity$"
+- extendedWaitUntil:
+    visible: "^Chief(, .*)?$"
+    timeout: 30000

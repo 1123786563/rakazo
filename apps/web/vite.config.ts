@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 import path from "node:path";
 import { lingui } from "@lingui/vite-plugin";
 import { buildIdAt } from "@rakazo/contracts/client-build";
@@ -28,7 +29,8 @@ import { dedupeTldtsTrie } from "./server/tldts-trie.js";
 export default defineConfig(({ command, mode }) => {
   // Names this build in every API request; the dev server has none, so the handshake stays off.
   const buildId = command === "build" ? buildIdAt(new Date()) : "";
-  const rootEnv = loadEnv(mode, path.resolve(import.meta.dirname, "../.."), "");
+  const isolated = process.env.RAKAZO_ENV_FILE === "none";
+  const rootEnv = loadEnv(mode, isolated ? false : path.resolve(import.meta.dirname, "../.."), "");
   const webPort = Number(process.env.WEB_PORT ?? rootEnv.WEB_PORT ?? 5173);
   const settings = webServerSettings(
     (name) => process.env[name] ?? rootEnv[name],
@@ -40,9 +42,20 @@ export default defineConfig(({ command, mode }) => {
   let proxyHosts: readonly string[] | true = [];
   const proxy = apiProxy(api, () => proxyHosts);
   return {
+    envDir: isolated ? false : undefined,
+    // Lightning CSS DirSelector (1 << 2) substitutes :lang() for :dir(), which loses dir="auto".
+    css: { lightningcss: { exclude: 1 << 2 } },
+    // The settings overlay loads the QR encoder lazily. Optimize it before a tab opens Settings.
+    optimizeDeps: { include: ["uqr"] },
     build: {
       sourcemap: true,
       rolldownOptions: {
+        // Standalone Playwright pages are only entry points for the E2E build.
+        ...(process.env.E2E_WEB_BUILD === "1" && {
+          input: globSync(["index.html", "e2e/fixtures/*.html"], { cwd: import.meta.dirname })
+            .sort()
+            .map((file) => path.resolve(import.meta.dirname, file)),
+        }),
         output: {
           codeSplitting: {
             // Shared chunks that build schemas run before the entry chunk's body, so the Zod

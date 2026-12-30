@@ -337,6 +337,27 @@ describe("thread cards", () => {
     );
   }
 
+  it("exposes a direct reply's Markdown as text on the accessible message action target", () => {
+    renderBlocks([text("The **trip code** is Maple308.")], {
+      actionProps: { accessibilityActions: [{ name: "reply", label: "Reply" }] },
+    });
+    const bubble = container.querySelector('[data-actions="reply"]');
+    expect(bubble?.getAttribute("aria-label")).toBe("The trip code is Maple308.");
+  });
+
+  it("announces a group reply's body together with its bot and keeps its actions", () => {
+    renderBlocks([text("The **launch plan** is ready.")], {
+      groupId: "team",
+      botName: "Writer",
+      showBotSenderName: true,
+      actionProps: { accessibilityActions: [{ name: "reply", label: "Reply" }] },
+    });
+    const bubble = container.querySelector('[data-actions="reply"]');
+    expect(bubble?.getAttribute("aria-label")).toEqual(
+      expect.stringMatching(/Writer.*The launch plan is ready\./),
+    );
+  });
+
   it.each(["user", "bot"] as const)(
     "keeps %s image attachments outside the caption and file bubbles",
     (role) => {

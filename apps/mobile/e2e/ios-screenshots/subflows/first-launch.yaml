@@ -2,17 +2,21 @@ appId: com.rakazo.app
 ---
 # A link left from building the app can leave iOS asking to open it.
 - tapOn:
-    text: "Cancel"
+    text: "Cancel|取消"
     optional: true
 # A debug build loads its JavaScript from Metro on launch.
 - launchApp:
     stopApp: true
 # The first bundle can take a few minutes to build.
 - extendedWaitUntil:
-    visible: "Sign up for Rakazo|Sign in to Rakazo|Account|Settings|.*How did you hear about us.*"
+    visible: "Sign up for Rakazo|Sign in to Rakazo|Account|Settings|Chat actions|.*How did you hear about us.*|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
     timeout: 300000
+- runFlow: decline-notifications.yaml
+- extendedWaitUntil:
+    visible: "Sign up for Rakazo|Sign in to Rakazo|Account|Settings|Chat actions|.*How did you hear about us.*"
+    timeout: 40000
 # A fresh simulator asks before opening the app's first link; answer it once for every flow.
 - openLink: "rakazo:///"
 - tapOn:
-    text: "Open"
+    text: "Open|打开"
     optional: true

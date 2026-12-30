@@ -7,12 +7,12 @@ import path from "node:path";
 import type { ElectronApplication } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type { RakazoDesktop } from "@rakazo/contracts";
+import { shownWindow } from "@rakazo/testkit/electron";
 import { prepareHostComputer } from "../src/main/this-computer/host-computer.js";
 import {
   hostConfigIdentity,
   STACK_HOST_CONFIG_FILE,
 } from "../src/main/this-computer/stack-config.js";
-import { shownWindow } from "./shown-window.js";
 
 const APP_MARKER = "Local Rakazo stack ready";
 const IMAGE_TAG = "v9.9.9";

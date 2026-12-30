@@ -92,7 +92,9 @@ export async function staging(work, plan, extra) {
   writeFileSync(join(mirror, ".git/objects/info/alternates"), objects + "\n");
   for (const path of [
     "plan.mjs",
+    "preparations.json",
     "ledger.mjs",
+    "run-report.mjs",
     "parallel.mjs",
     "team.mjs",
     "books.mjs",
@@ -116,17 +118,14 @@ export async function staging(work, plan, extra) {
       JSON.stringify(extraPaths) +
       ".includes(value.slice(1))))",
   );
-  const count =
-    "plan.ancestors.get(end[0]).size === plan.cards.filter((c) => !c.extension).length - 1";
-  const required =
-    "plan.cards.every((c) => c.extension || c.id === end[0] || plan.ancestors.get(end[0]).has(c.id))";
-  assert(after.includes(count) || after.includes(required), "上游预检已变化，请重新核对");
-  writeFileSync(compiler, after.replace(count, required));
+  writeFileSync(compiler, after);
   for (const c of [...plan.cards, ...extra]) {
-    for (const file of [c.path, ...c.writes.map((s) => s.slice(1)), c.test, c.regression].filter(
-      Boolean,
-    )) {
-      assert(/^(?:apps|packages|infra)\/|^pnpm-lock\.yaml$/.test(file) && !file.includes(".."));
+    for (const file of [c.path, ...(c.files ?? [...c.writes.map((s) => s.slice(1)), c.test])]) {
+      assert(
+        (/^(?:apps|packages|infra)\/|^pnpm-lock\.yaml$/.test(file) ||
+          (c.id === "A10" && file === "scripts/checks/no-hand-rolled-leases.test.mjs")) &&
+          !file.includes(".."),
+      );
       if (existsSync(join(root, file)) && !existsSync(join(mirror, file))) {
         mkdirSync(dirname(join(mirror, file)), { recursive: true });
         cpSync(join(root, file), join(mirror, file));

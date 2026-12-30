@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ThreadSnapshot } from "@rakazo/contracts";
+import type { PageDetail, PageImageSource, ThreadSnapshot } from "@rakazo/contracts";
+import { pageShareTokenFromSlug, SHARED_PAGE_PATH_PREFIX } from "@rakazo/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BotIntroHarness } from "../discard-bot-intro.js";
 import { discardBotIntroFromCreate } from "../discard-bot-intro.js";
@@ -183,6 +184,100 @@ describeAttachments("chat attachments", () => {
       contentBase64: Buffer.alloc(10 * 1024 * 1024 + 1, 1).toString("base64"),
     });
     expect(oversize.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("revokes a page's shared content and picture without removing either for its owner", async () => {
+    const email = `page-guest-${stamp}@rakazo.test`;
+    const owner = await signup(app, `page-owner-${stamp}@rakazo.test`, "Page Owner");
+    const guest = await signup(app, email, "Invited Reader");
+    const db = asSystem(botIntroHarness!.prisma);
+    const { userId } = await rpc<{ userId: string }>(app, guest, "me");
+    await db.user.update({ where: { id: userId }, data: { emailVerified: true } });
+    const bot = await rpc<{ id: string }>(app, owner, "bots/create", {
+      name: "Page Author",
+      title: "Page Author",
+      description: "",
+      instructions: "",
+      notifyOnFinish: true,
+    });
+    const image = await rpc<{ id: string }>(app, owner, "artifacts/create", {
+      botId: bot.id,
+      name: "pixel.png",
+      mimeType: "image/png",
+      contentBase64:
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+    });
+    const title = "Synthetic trip";
+    const source = `const App = () => (
+      <Page title="${title}">
+        <Metrics metrics={[{ value: "42", label: "Original trip notes" }]} />
+        <Image src="image:pixel" alt="Pixel" />
+      </Page>
+    );
+    export default App;
+    `;
+    await sendAndWait(app, owner, bot.id, {
+      text: `call save_page with ${JSON.stringify({ title, source, images: { pixel: image.id } })}`,
+    });
+    const { id: pageId } = await db.page.findFirstOrThrow({ where: { botId: bot.id, title } });
+    const readOwner = () => rpc<PageDetail>(app, owner, "pages/get", { pageId, link: true });
+    const original = await readOwner();
+    expect(original.code).toContain("Original trip notes");
+    expect(original.images.pixel).toEqual(expect.any(String));
+    const picture = { pageId, version: original.version, imageId: original.images.pixel! };
+    const readOwnerImage = () => rpc<PageImageSource>(app, owner, "pageReviews/image", picture);
+    const originalImage = await readOwnerImage();
+    expect(originalImage.src).toMatch(/^data:image\/webp;base64,.+/);
+
+    const share = (visibility: "link" | "people" | "private") =>
+      rpc<{ shareUrl: string | null }>(app, owner, "pages/setVisibility", { pageId, visibility });
+    const { shareUrl } = await share("link");
+    const slug = new URL(shareUrl!).pathname.split("/").pop()!;
+    const token = pageShareTokenFromSlug(slug);
+    expect(token).toEqual(expect.any(String));
+    const publicPath = `${SHARED_PAGE_PATH_PREFIX}${token}`;
+    const imagePath = `${publicPath}/images/${picture.imageId}`;
+    const { shareSecretId } = await db.page.findUniqueOrThrow({ where: { id: pageId } });
+    expect(shareSecretId).toEqual(expect.any(String));
+    expect(await db.secret.count({ where: { id: shareSecretId! } })).toBe(1);
+    const opened = await app.request(publicPath);
+    expect(opened.status).toBe(200);
+    expect(await opened.json()).toMatchObject({ code: original.code, images: original.images });
+    const openedImage = await app.request(imagePath);
+    expect(openedImage.status).toBe(200);
+    expect(await openedImage.json()).toEqual(originalImage);
+
+    await share("people");
+    expect((await app.request(publicPath)).status).toBe(404);
+    expect((await app.request(imagePath)).status).toBe(404);
+    const { id: grantId } = await rpc<{ id: string }>(app, owner, "pageReviews/grant", {
+      pageId,
+      email,
+    });
+    expect(await db.pageGrant.findUnique({ where: { id: grantId } })).toMatchObject({ userId });
+    expect(await rpc(app, guest, "pageReviews/get", { pageId })).toMatchObject({
+      code: original.code,
+      images: original.images,
+    });
+    expect(await rpc(app, guest, "pageReviews/image", picture)).toEqual(originalImage);
+
+    await share("private");
+    expect((await raw(app, guest, "pageReviews/get", { pageId })).status).toBe(404);
+    expect((await raw(app, guest, "pageReviews/image", picture)).status).toBe(404);
+    expect(await readOwner()).toMatchObject({
+      visibility: "private",
+      shareUrl: null,
+      code: original.code,
+      images: original.images,
+    });
+    expect(await readOwnerImage()).toEqual(originalImage);
+    expect(await db.page.findUniqueOrThrow({ where: { id: pageId } })).toMatchObject({
+      visibility: "private",
+      shareTokenHash: null,
+      shareSecretId: null,
+    });
+    expect(await db.secret.count({ where: { id: shareSecretId! } })).toBe(0);
+    expect(await db.pageGrant.count({ where: { pageId } })).toBe(0);
   });
 
   async function createUploadClient(emailPrefix: string, label: string) {

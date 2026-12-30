@@ -44,8 +44,7 @@ vi.mock("../api/api", () => ({
   currentApiBase: () => "https://app.example.test",
   selectedSpaceId: () => state.selected,
 }));
-vi.mock("../inbox/publish-home-bots", () => ({ selectWidgetSpace: state.selectSpace }));
-vi.mock("../spaces/organizations", () => ({ selectSpaceAcrossOrganizations: state.selectSpace }));
+vi.mock("../inbox/publish-home-bots", () => ({ selectLinkedSpace: state.selectSpace }));
 vi.mock("../api/verified-scope", () => ({ verifiedScope: state.verify }));
 vi.mock("../native/native", () => ({ useMobileTokens: () => ({}) }));
 vi.mock("../auth/auth-routing", () => ({ replaceWithSignIn: state.signIn }));
@@ -124,7 +123,7 @@ it("switches to the requested space before showing the thread", async () => {
     return true;
   });
   await render();
-  expect(state.selectSpace).toHaveBeenCalledWith("space-2");
+  expect(state.selectSpace).toHaveBeenCalledWith("space-2", null, expect.any(AbortSignal));
   expect(container.textContent).toBe("thread:user-1");
 });
 

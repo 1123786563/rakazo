@@ -359,6 +359,7 @@ beforeEach(() => {
   vi.mocked(rpc.me).mockResolvedValue(account("deepseek", "deepseek-chat"));
   models.list.mockResolvedValue([deepseekEntry]);
   models.credentials.mockResolvedValue([]);
+  models.probeOpenAiCompatible.mockResolvedValue({ models: [] });
   const noMedia = { options: [], selected: null };
   models.media.mockResolvedValue({ image: noMedia, video: noMedia });
   autoReview.get.mockResolvedValue({
@@ -401,6 +402,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
   vi.clearAllMocks();
@@ -1177,6 +1179,7 @@ it("filters the models a probe found and keeps a hidden tick", async () => {
 });
 
 it("lists saved models as checked rows before the server is probed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const view = await renderCompatible({
     ...compatibleCredential,
     enabledModelIds: ["model-a", "model-b"],
@@ -1185,6 +1188,7 @@ it("lists saved models as checked rows before the server is probed", async () =>
     expect(modelCheckbox(view.container, "model-b").checked).toBe(true);
     await click(view.container.querySelector('[role="combobox"][aria-label="Models from server"]'));
     expect(pickerOptions()).toEqual(["model-a", "model-b", "Other model…"]);
+    expect(models.probeOpenAiCompatible).not.toHaveBeenCalled();
   } finally {
     await view.unmount();
   }

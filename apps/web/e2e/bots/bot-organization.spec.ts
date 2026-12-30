@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   activeBotId,
   captureScreenshot,
+  clickAndWaitForRpc,
   completeOnboarding,
   rpc,
   signup,
@@ -166,9 +167,11 @@ test("bots can be reordered by drag or keyboard and keep that order", async ({ p
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await staleListReady;
 
-  const reorderSaved = page.waitForResponse(
-    (response) => response.url().includes("/rpc/bots/reorder") && response.ok(),
-  );
+  const waitForReorder = () =>
+    page.waitForResponse(
+      (response) => response.url().includes("/rpc/bots/reorder") && response.ok(),
+    );
+  const reorderSaved = waitForReorder();
   await sidebar
     .locator(`[data-roster-bot-id="${beta.id}"]`)
     .dragTo(sidebar.locator(`[data-roster-bot-id="${chiefId}"]`));
@@ -181,8 +184,10 @@ test("bots can be reordered by drag or keyboard and keep that order", async ({ p
 
   const betaRow = sidebar.locator(`[data-roster-bot-id="${beta.id}"]`);
   await betaRow.focus();
+  const keyboardSaved = waitForReorder();
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(order).toEqual([chiefId, beta.id, alpha.id]);
+  await keyboardSaved;
   await page.reload();
   await expect.poll(order).toEqual([chiefId, beta.id, alpha.id]);
 
@@ -208,9 +213,7 @@ test("bots can be reordered by drag or keyboard and keep that order", async ({ p
     .dragTo(sidebar.locator(`[data-roster-bot-id="${chiefId}"]`));
   await rejectedReorderStarted;
 
-  const queuedReorderSaved = page.waitForResponse(
-    (response) => response.url().includes("/rpc/bots/reorder") && response.ok(),
-  );
+  const queuedReorderSaved = waitForReorder();
   await sidebar
     .locator(`[data-roster-bot-id="${beta.id}"]`)
     .dragTo(sidebar.locator(`[data-roster-bot-id="${chiefId}"]`));
@@ -504,7 +507,11 @@ test("a snoozed bot leaves the list until it is unsnoozed", async ({ page }, tes
   const snoozeMenu = page.getByRole("menu", { name: "Snooze", exact: true });
   await expect(snoozeMenu).toBeVisible();
   await captureScreenshot(page, testInfo, "snooze-menu");
-  await snoozeMenu.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+  await clickAndWaitForRpc(
+    page,
+    snoozeMenu.getByRole("menuitem", { name: /^Tomorrow/ }),
+    "threads/snooze",
+  );
 
   await expect(bot).toHaveCount(0);
   const shelf = sidebar.getByRole("button", { name: /^Snoozed/ });

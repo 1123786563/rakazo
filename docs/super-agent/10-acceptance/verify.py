@@ -131,7 +131,9 @@ def check_planning(book, options):
     if not options.fixtures:
         archive.pop("fixtures")
     require(actual == archive, "planned outputs")
-    require(len(actual["rejected_mutations"]) == 72, "mutation count")
+    require(len(actual["rejected_mutations"]) == 79 and
+            {"pilot-isolation","migration-version","source-anchor","split-files","executable-suite"}
+            <=set(actual["rejected_mutations"]), "planning guard coverage")
     require(actual["typed_additions"] == 102, "sample compilation")
     trials = js("08-planning/trials/try.mjs")
     recorded = load("08-planning/trials/measured.json")
@@ -283,7 +285,9 @@ def main():
     p.add_argument("--fixtures",action="store_true",help="逐卡启动样例读取进程")
     p.add_argument("--postgres",action="store_true",help="在现有共享实例的一次性库重测 SQL")
     p.add_argument("--bridge",type=Path,help="已安装的独立 AG-UI 桥目录")
-    p.add_argument("--prototypes-only", action="store_true", help="仅离线重判原型存档，跳过排期和发布检查")
+    scope=p.add_mutually_exclusive_group()
+    scope.add_argument("--prototypes-only", action="store_true", help="仅离线重判原型存档，跳过排期和发布检查")
+    scope.add_argument("--planning-only", action="store_true", help="仅复核当前任务、依赖、排期、工作簿与隔离回放存档")
     args=p.parse_args()
     if args.prototypes_only:
         if args.fixtures or args.postgres or args.bridge:
@@ -292,6 +296,12 @@ def main():
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
     book=load("08-planning/backlog.json")
+    if args.planning_only:
+        if args.postgres or args.bridge:
+            p.error("--planning-only cannot run PostgreSQL or the installed bridge")
+        print(json.dumps(dict(production="NOT_VERIFIED",unified=check_unified(book),
+                              plan=check_planning(book,args)),ensure_ascii=False,indent=2))
+        return
     report = {"production":"NOT_VERIFIED","research":py("01-research/evidence/verify.py")}
     report["native"] = js("07-experiments/pi-first/check.mjs")
     require(report["native"]["native"]["sdkResolutions"]==0 and report["native"]["portCases"]>=43,"native and enterprise")

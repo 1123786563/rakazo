@@ -38,7 +38,7 @@ RAKAZO_EXTRA_AUTH_ORIGINS=   # 额外允许登录和调用 API 的来源；见�
 SIGNUPS_ENABLED=true
 SIGNUP_ALLOWLIST=you@example.com,@company.com
 SCIM_BEARER_TOKEN=        # 允许身份提供商增删账号；见“登录与账号”
-SANDBOX_PROVIDER=docker   # none、docker、e2b、novita、daytona、createos、boat、boxd、instabox、digitalocean、wuying、incus、exe、local-vm、kubernetes、railway；desktop 在本主机上运行命令；fake 仅用于 pnpm test。各提供商自己的密钥见 .env.example
+SANDBOX_PROVIDER=docker   # none、docker、e2b、cubesandbox、novita、daytona、createos、boat、boxd、instabox、digitalocean、wuying、incus、exe、local-vm、kubernetes、railway；desktop 在本主机上运行命令；fake 仅用于 pnpm test。各提供商自己的密钥见 .env.example
 AGENT_RUNTIME=pi          # scripted 仅用于 pnpm test
 WAKEUP_DRIVER=graphile
 SANDBOX_IDLE_MS=600000    # 空闲 10 分钟后暂停或停止；0 表示禁用空闲休眠
@@ -51,6 +51,10 @@ MAX_TOOL_CALLS_PER_TURN=  # 可选的 Pi 单轮工具调用熔断值；未设置
 RAKAZO_MESSAGE_USER_MAX_CHARS=500 # message_user 的长度上限；旁白仍为 500
 # RAKAZO_BOT_MEMORY_MAX_KB=4 # 兼容旧版的 KB 上限，同时覆盖两项设置（默认存储 16,000 个字符，提示词包含 4,000 个字符）
 E2B_API_KEY=              # SANDBOX_PROVIDER=e2b 时使用
+CUBE_API_URL=             # SANDBOX_PROVIDER=cubesandbox 时填写 CubeAPI 的 HTTPS 地址
+CUBE_API_KEY=             # 仅用于 API 和 worker
+CUBE_SANDBOX_DOMAIN=      # CubeProxy 泛域名的后缀，例如 computers.example.test
+CUBE_TEMPLATE_ID=         # 可选的桌面模板 ID 或别名，默认为 rakazo-computer
 NOVITA_API_KEY=           # SANDBOX_PROVIDER=novita 时使用；需先构建其模板
 DAYTONA_API_KEY=          # SANDBOX_PROVIDER=daytona 时使用
 CREATEOS_SANDBOX_API_KEY= # SANDBOX_PROVIDER=createos 时使用

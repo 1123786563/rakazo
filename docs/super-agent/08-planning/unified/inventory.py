@@ -59,6 +59,7 @@ def removed(key):
     raise ValueError('未解释的删除 '+key)
 
 def category(key):
+    if key=='09-tasks/README.md':return '任务导航','保留','区分历史归档、预算来源和原生领取入口'
     if key.startswith(PROTECTED):return '保护区快照','保留','其维护者管理，本轮不读取实时内容'
     if key in {'01-research/evidence/research-delta.tsv','01-research/evidence/dependencies.tsv','01-research/evidence/inputs.tsv','01-research/evidence/workspace.tsv'}:
         return '研究输入快照','重新生成','01-research/evidence/collect.py'

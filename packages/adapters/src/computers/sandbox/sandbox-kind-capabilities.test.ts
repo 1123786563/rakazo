@@ -32,6 +32,7 @@ const EXPECTED: Record<KnownSandboxKind, Row> = {
   none: [false, false, false, false, DEFAULT_SCREEN, "never", false, false],
   docker: [true, true, false, false, DEFAULT_SCREEN, "always", false, true],
   e2b: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
+  cubesandbox: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   novita: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   daytona: [true, true, false, false, DEFAULT_SCREEN, "never", true, false],
   createos: [false, true, false, false, DEFAULT_SCREEN, "never", true, false],

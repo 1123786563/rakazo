@@ -4,6 +4,7 @@ import { deferred } from "@rakazo/core/test-async";
 import {
   captureScreenshot,
   completeOnboarding,
+  expectStoredSend,
   openUserSettings,
   rpc,
   signup,
@@ -19,7 +20,19 @@ async function send(page: Page, text: string) {
   const composer = page.getByRole("combobox", { name: /Message/ });
   await composer.fill(text);
   await composer.press("Enter");
-  await expect(page.getByTestId("message-user-bubble").filter({ hasText: text })).toBeVisible();
+  const bubble = page.getByTestId("message-user-bubble").filter({ hasText: text });
+  await expect(bubble).toBeVisible();
+  await expectStoredSend(page.locator("[data-message-id]").filter({ has: bubble }));
+}
+
+async function expectAuthor(page: Page, text: string, name: string) {
+  const row = page.locator("[data-message-id]").filter({
+    has: page.getByTestId("message-user-bubble").filter({ hasText: text }),
+  });
+  // The visible name shares its element with a decorative initial.
+  const label = row.getByText(name);
+  await expect(label).toBeVisible();
+  await expect(label).toMatchAriaSnapshot(`- text: ${name}`);
 }
 
 test("an owner invites someone by link and both see the space's members", async ({
@@ -143,10 +156,10 @@ test("an owner invites someone by link and both see the space's members", async 
   await openBotInSpace(inviteePage, home.id, bot.id, "Family");
   await expect(familyRow(inviteePage)).not.toHaveAttribute("data-roster-unread", "true");
   await send(inviteePage, "Make it vegetarian please");
-  await expect(inviteePage.getByText("Ada Owner", { exact: true })).toBeVisible();
+  await expectAuthor(inviteePage, "Can you plan dinner for Saturday?", "Ada Owner");
   await captureScreenshot(inviteePage, testInfo, "shared-thread-invitee");
   await ownerPage.reload();
-  await expect(ownerPage.getByText("Bob Invitee", { exact: true })).toBeVisible();
+  await expectAuthor(ownerPage, "Make it vegetarian please", "Bob Invitee");
   // The Space with someone from outside is marked in the sidebar, for screen readers too.
   const homeHeading = ownerPage
     .locator("aside")
