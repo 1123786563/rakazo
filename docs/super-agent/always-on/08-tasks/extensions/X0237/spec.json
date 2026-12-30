@@ -1,0 +1,42 @@
+{
+  "number": 237,
+  "module": "runtime",
+  "id": "X0237",
+  "lane": "C",
+  "title": "固定子运行回传中的证据主键",
+  "stage": "G0",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    5,
+    13,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "isolation",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/result-key.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/result-key.test.ts",
+  "deliver": "TASK-3004 · 固定子运行回传中的证据主键。同版同一步得到相同的 JSON 元组键 [\"t1\",1,\"A\"]。",
+  "good": "验收要求：同版同一步得到相同的 JSON 元组键 [\"t1\",1,\"A\"]。。缺少步骤或非正整数修订拒绝，换修订键必须变化。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：缺少步骤或非正整数修订拒绝，换修订键必须变化。",
+  "contract": "输入与输出约定 resultKey(p:{task:string,revision:number,step:string}) → string / string",
+  "input": {
+    "fixture": {
+      "task": "t1",
+      "revision": 1,
+      "step": "A"
+    }
+  },
+  "expected": "预期观测值 \"[\\\"t1\\\",1,\\\"A\\\"]\"。",
+  "method": "在 result-key.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 依次校验三个分量，编码为三元数组，保留原始字符串，避免连接符歧义。 按输出契约对照正反两组，检查缺少步骤或非正整数修订拒绝，换修订键必须变化。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：缺少步骤或非正整数修订拒绝，换修订键必须变化。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D02/TASK-3004.md。",
+  "existingTest": false
+}

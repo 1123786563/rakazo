@@ -24,6 +24,13 @@ function snapshot(card, read) {
   return hash(JSON.stringify(card.files.map((file) => [file, hash(read(file))])));
 }
 
+// The card files as Git stores them at one exact commit, independent of the checkout.
+export function revisionFiles(card, cwd, head) {
+  return snapshot(card, (file) =>
+    execFileSync("git", ["show", `${head}:${file}`], { cwd, maxBuffer: 16 * 1024 * 1024 }),
+  );
+}
+
 export function workspaceFiles(card, cwd = root) {
   return snapshot(card, (file) => {
     const path = join(cwd, file);
@@ -258,9 +265,7 @@ export function verifyRevision(card, proof, cwd = root, source) {
       git(cwd, "show", head + ":" + file),
     );
   }
-  const committed = snapshot(card, (file) =>
-    execFileSync("git", ["show", head + ":" + file], { cwd, maxBuffer: 16 * 1024 * 1024 }),
-  );
+  const committed = revisionFiles(card, cwd, head);
   assert.equal(committed, workspaceFiles(card, cwd), "工作文件与验收提交不一致");
   return committed;
 }

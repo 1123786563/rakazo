@@ -32,32 +32,28 @@ const own = (plan, id) => {
 };
 export const current = (state, id) => state.get(id) ?? { id, rev: 0, status: "ready" };
 export const poolBranch = (actor, id, rev) => `always-on/pool-${actor}-${id}-r${rev}`;
-const detail = (s) => typeof s === "string" && s.trim().length >= 4 && s.length <= 500;
+export const detail = (s) => typeof s === "string" && s.trim().length >= 4 && s.length <= 500;
 const digest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const commit = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
+const execution = (head) => ({ head, suites: new Set(), reports: new Set() });
+const listed = (v) => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length;
 
 // Temporary development gate. Formal acceptance always requires CI.
 export function developmentHead(row) {
   if (row?.status === "accepted") return row.proof.head;
-  if (
-    row?.status === "review" &&
-    row.local &&
-    (row.local.context === "fresh" ||
-      (!row.inputs && row.localRun && row.local.head === row.proof.head))
-  )
-    return row.local.head;
+  if (row?.status !== "review" || !row.local) return;
+  const legacy = !row.inputs && row.localRun && row.local.head === row.proof.head;
+  if (row.local.context === "fresh" || legacy) return row.local.head;
 }
 export function missingDependencies(plan, state, c, preparing = false) {
   const dependencies = preparing ? preparationAncestors(plan, c) : plan.ancestors.get(c.id);
-  return [...dependencies].filter((d) => {
-    const row = state.get(d);
-    return (
-      !developmentHead(row) ||
-      Object.entries(row.inputs ?? {}).some(
+  return [...dependencies].filter(
+    (d) =>
+      !developmentHead(state.get(d)) ||
+      Object.entries(state.get(d).inputs ?? {}).some(
         ([key, head]) => developmentHead(state.get(key)) !== head,
-      )
-    );
-  });
+      ),
+  );
 }
 function approvedSlice(plan, state, row) {
   const c = own(plan, row.id);
@@ -70,9 +66,7 @@ function approvedSlice(plan, state, row) {
     row.cardHash === hash(c.text) &&
     row.inputs &&
     activePreparation(plan, c, row) &&
-    Object.entries(row.inputs).every(
-      ([id, head]) => head && developmentHead(state.get(id)) === head,
-    )
+    Object.entries(row.inputs).every(([k, h]) => h && developmentHead(state.get(k)) === h)
   );
 }
 
@@ -88,11 +82,8 @@ function assignments(plan, state, members) {
   }
   const ready = plan.ordered.filter((c) => {
     const row = current(state, c.id);
-    return (
-      row.status === "ready" &&
-      !missingDependencies(plan, state, c).length &&
-      (!row.prepared || approvedSlice(plan, state, row))
-    );
+    const ok = row.status === "ready" && !missingDependencies(plan, state, c).length;
+    return ok && (!row.prepared || approvedSlice(plan, state, row));
   });
   ready.sort((a, b) => Number(reserved.has(b.id)) - Number(reserved.has(a.id)));
   const normal = matchCards(ready, free, minutes, reserved);
@@ -105,9 +96,8 @@ function assignments(plan, state, members) {
     for (const id of c.deps) {
       const author = state.get(id).owner;
       if (!free.has(author) || normal.has(author) || author === reviewer[c.lane]) continue;
-      const previous = own(plan, id);
-      if (previous.test !== c.test || !c.files.every((file) => previous.files.includes(file)))
-        continue;
+      const prior = own(plan, id);
+      if (prior.test !== c.test || !c.files.every((file) => prior.files.includes(file))) continue;
       normal.set(author, c);
       pinned.set(c.id, author);
       continuations.set(author, id);
@@ -176,14 +166,7 @@ function assignments(plan, state, members) {
   }
   fill(ready, picks);
   fill(parallel, parallelPicks);
-  return {
-    ready,
-    reserved,
-    picks,
-    continuations,
-    parallel,
-    parallelPicks,
-  };
+  return { ready, reserved, picks, continuations, parallel, parallelPicks };
 }
 
 // Count each waiting card once per unresolved root, even across diamond dependencies.
@@ -530,7 +513,7 @@ export function transition(plan, state, request, members = initialMembers()) {
     assert(detail(note), "规格重基线必须说明原因");
     return { ...prev, actor, op, rev: rev + 1, cardHash, note, at: undefined };
   }
-  if (["submit", "review-local", "accept"].includes(op)) {
+  if (["submit", "review-local", "accept", "review-source"].includes(op)) {
     if (preparing) {
       assert(op !== "accept", "预做不能正式验收");
       assert(activePreparation(plan, card, prev), "预做范围已失效，请核对规则后重新领取");
@@ -547,7 +530,9 @@ export function transition(plan, state, request, members = initialMembers()) {
   if (!claiming && op !== "rebase-spec") {
     assert.equal(prev.cardHash, cardHash, id + " 卡片已变，请用原规格核对");
     const reviewing = ["accept", "review-local", "reject", "release"].includes(op);
-    assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");
+    const source = op === "review-source" && `review-${id}-source-r${rev + 1}`;
+    if (source) assert.equal(actor, source, "非本版本的新复核身份");
+    else assert.equal(actor, reviewing ? prev.reviewer : prev.owner, "非本卡指定人员");
   }
   const owner = claiming ? actor : prev.owner;
   const claimBranch = op === "submit" ? prev.checkout?.branch : prev.claimBranch;
@@ -556,35 +541,29 @@ export function transition(plan, state, request, members = initialMembers()) {
       (prev.op === "release" || prev.prepared ? undefined : prev.reviewer) ??
       reviewerFor(card, owner, members, prev))
     : prev.reviewer;
+  const inputs = claiming && preparing ? preparationInputs(plan, card) : card.deps;
   const event = {
     id,
     actor,
     op,
     rev: rev + 1,
     cardHash,
-    ...(preparing
-      ? {
-          preparing: true,
-          preparationHash:
-            claiming || op === "submit"
-              ? preparationHash(preparation(plan, card))
-              : prev.preparationHash,
-        }
-      : {}),
-    ...(preparedHead
-      ? { preparedHead, preparedBy: prev.prepared ? prev.owner : prev.preparedBy }
-      : {}),
+    ...(preparing && {
+      preparing: true,
+      preparationHash:
+        claiming || op === "submit"
+          ? preparationHash(preparation(plan, card))
+          : prev.preparationHash,
+    }),
+    ...(preparedHead && { preparedHead, preparedBy: prev.prepared ? prev.owner : prev.preparedBy }),
     inputs: claiming
-      ? Object.fromEntries(
-          (preparing ? preparationInputs(plan, card) : card.deps).map((key) => [
-            key,
-            developmentHead(state.get(key)),
-          ]),
-        )
+      ? Object.fromEntries(inputs.map((key) => [key, developmentHead(state.get(key))]))
       : prev.inputs,
     owner,
     reviewer: inspector,
-    ...(claimBranch && ["submit", "review-local", "accept"].includes(op) ? { claimBranch } : {}),
+    ...(claimBranch && ["submit", "review-local", "accept", "review-source"].includes(op)
+      ? { claimBranch }
+      : {}),
     // A retry may already contain a commit from the first attempt.
     base:
       claiming && (integrating || !prev.base || prev.op === "release") ? request.base : prev.base,
@@ -677,33 +656,52 @@ export function transition(plan, state, request, members = initialMembers()) {
           ? { reviewer: "review-" + id + "-r" + event.rev, fallback: inspector }
           : {}),
       };
+    case "review-source": {
+      const rv = request.sourceReview;
+      const prior = prev.sourceReview;
+      const ready = prev.status === "review" && !preparing && !prev.prepared;
+      const fresh = prev.local?.context === "fresh" && rv?.context === "fresh";
+      assert(ready && fresh, "须为待 CI 本地复核");
+      assert(rv.reviewer === actor && rv.rev === rev + 1, "须使用简报给出的新复核身份");
+      assert(
+        commit(rv.head) && rv.head !== prev.local.head && rv.head !== prior?.head,
+        "核定提交无效或重复",
+      );
+      // A replay may sit on a newer commit as long as its protected files did not change.
+      assert(!prior || rv.files !== prior.files, "与最近一次核定相比来源未变化，不能重复登记");
+      assert(listed(rv.changed), "缺少已核定的来源变化");
+      assert.deepEqual(rv.source, prev.proof?.source, "核定的原始来源不符");
+      validateRun(workCard(plan, card, prev), request.run, rv.head, execution(rv.head));
+      assert.deepEqual(rv.run, request.run, "核定测试结果须来自本次运行");
+      return {
+        ...event,
+        proof: prev.proof,
+        local: prev.local,
+        run: prev.run,
+        localRun: prev.localRun,
+        status: "review",
+        sourceReview: rv,
+      };
+    }
     case "review-local":
     case "accept": {
       assert.equal(prev.status, "review", "需先提交复核");
       const work = workCard(plan, card, prev);
-      validateRun(work, run, proof?.head);
-      assert.equal(run.files, prev.run.files, "文件已变，退回重验");
-      assert.equal(run.passed, prev.run.passed, "复验用例数量变化，退回重验");
-      if (work.regression) {
-        assert.equal(run.regression.passed, prev.run.regression?.passed, "配套回归用例数已变化");
-        assert.equal(run.regression.files, prev.run.regression?.files, "配套回归文件已变化");
+      const rv = prev.sourceReview;
+      const pinnedRun = rv?.run ?? prev.run;
+      validateRun(work, run, rv?.head ?? proof?.head, rv ? execution(rv.head) : undefined);
+      assert.equal(run.files, pinnedRun.files, "文件已变，退回重验");
+      assert.equal(run.passed, pinnedRun.passed, "复验用例数量变化，退回重验");
+      const extras = (run.companions ?? []).map((n, i) => [n, pinnedRun.companions[i]]);
+      if (work.regression) extras.unshift([run.regression, pinnedRun.regression]);
+      for (const [next, old] of extras) {
+        assert.equal(next.passed, old?.passed, "配套回归用例数已变化");
+        assert.equal(next.files, old?.files, "配套回归文件已变化");
       }
-      work.companionSuites?.forEach((_, index) => {
-        assert.equal(
-          run.companions[index].passed,
-          prev.run.companions[index].passed,
-          "配套回归用例数已变化",
-        );
-        assert.equal(
-          run.companions[index].files,
-          prev.run.companions[index].files,
-          "配套回归文件已变化",
-        );
-      });
       const local = op === "review-local";
       validateReview(card, proof, local, prev.proof.source);
       if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
-      const head = prev.local?.head ?? prev.proof.head;
+      const head = rv?.head ?? prev.local?.head ?? prev.proof.head;
       if (head) assert.equal(proof.head, head, "复核提交与送验不符");
       if (local) {
         assert(!prev.local, "本版本已本地复核，等待真实 CI");
@@ -730,7 +728,21 @@ export function transition(plan, state, request, members = initialMembers()) {
           localRun: run,
         };
       }
-      return { ...event, status: "accepted", run, proof };
+      if (!rv) return { ...event, status: "accepted", run, proof };
+      // CI must name the revalidated commit; the delivery keeps its submitted identity.
+      assert.deepEqual(proof.source, prev.proof.source, "验收来源与原始来源不符");
+      assert.equal(proof.sourceHead, prev.proof.source.head, "验收来源头与原始来源不符");
+      const accepted = { ...proof, head: prev.proof.head };
+      validateReview(card, accepted, false, prev.proof.source);
+      const acceptance = { rev: event.rev, actor, ci: proof, run };
+      return {
+        ...event,
+        status: "accepted",
+        run: prev.run,
+        proof: accepted,
+        localRun: prev.localRun,
+        sourceReview: { ...rv, acceptance },
+      };
     }
     default:
       throw Error("未知操作 " + op);
@@ -798,10 +810,8 @@ export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
         process.pid,
       );
     });
-    return () =>
-      db
-        .prepare("DELETE FROM standby WHERE actor=? AND workspace=? AND pid=?")
-        .run(actor, workspace, process.pid);
+    const release = db.prepare("DELETE FROM standby WHERE actor=? AND workspace=? AND pid=?");
+    return () => release.run(actor, workspace, process.pid);
   }
   function members() {
     const result = initialMembers();
@@ -839,12 +849,8 @@ export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
     const latest = lastReadSignal.get(readSignalEntry.id);
     return livePlan(extend(loadBase(), specs()), latest ? JSON.parse(latest.data) : null);
   };
-  function insert(spec) {
-    db.prepare("INSERT INTO additions(number,spec) VALUES(?,?)").run(
-      spec.number,
-      JSON.stringify(spec),
-    );
-  }
+  const insertSql = "INSERT INTO additions(number,spec) VALUES(?,?)";
+  const insert = (spec) => db.prepare(insertSql).run(spec.number, JSON.stringify(spec));
   function sync(incoming) {
     return atomic(() => {
       const rows = specs(),
@@ -880,18 +886,13 @@ export function openLedger(baseOrLoad, file, { readOnly = false } = {}) {
       const number = 1 + Math.max(...base.cards.map((c) => c.number), ...rows.map((c) => c.number));
       const id = "X" + String(number).padStart(4, "0");
       const candidate = compile({ ...input, number, id }, true);
-      for (const existing of rows) {
-        if (
-          isDeepStrictEqual(
-            { ...candidate.spec, id: existing.id, number: existing.number },
-            existing,
-          )
-        )
+      const { spec } = candidate;
+      for (const existing of rows)
+        if (isDeepStrictEqual({ ...spec, id: existing.id, number: existing.number }, existing))
           return { id: existing.id, added: false };
-      }
-      const draft = livePlan(extend(base, [...rows, candidate.spec]));
+      const draft = livePlan(extend(base, [...rows, spec]));
       preflight(draft, candidate);
-      insert(candidate.spec);
+      insert(spec);
       return { id, added: true };
     });
   }
