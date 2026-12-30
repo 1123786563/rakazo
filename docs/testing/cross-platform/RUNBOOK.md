@@ -195,6 +195,26 @@ node --import tsx "$interop/verify-relay.mjs" "$run" > "$run/verification.json"
 node --import tsx "$interop/check-relay-control.mjs" "$run" > "$run/negative-control.json"
 ```
 
+## M01.R 丢失真实发送响应与四端恢复
+
+另开空栈，复用 X01.R 的终端 A、B、C 和函数。Web 只在 T3 独立隐私标签中操作。移动端分别用 Maestro 和 APKsim。桌面从后台进程执行。下文 R 代表 `plan.json` 中的 code。每个步骤必须看到上一条命令的完成信息。A 的 `Not accepted`、C 的 `Step failed` 都是未通过，不能从文件名或进程尚存推断成功。
+
+1. 在 Web 登录并新建 `RelayR`，进入聊天，在 C 运行 `relay_desktop`。两个窗口从此保持在原会话。A 在 `status` 确认订阅后输入 `drop web`，Web 只发送一次 `BrowserR`。A 在看到两次请求、第一次 dropped 和第二次 delivered 且回复完成时输入 `retry`。这条命令只核对回执。它不会发消息。若页面明确显示失败且保留原草稿，先重载确认，再提交这份未改动的草稿。已收到回执时不能手工再发。C 输入 `read browser`，Web 做 `retry-web` 取证。
+2. B 执行 `relay_ios sign-in`。A 确认活动订阅后输入 `drop ios`。B 执行 `relay_ios send`。A 检查 `status` 和 `history`，C 输入 `read iphone`，Web 做 `retry-ios` 取证。B 执行 `relay_ios retry` 验证重开。A 在当前提交得到第二次回执后输入 `retry`。保存的两份尝试必须是同一 nonce 和 runId。
+3. B 执行 `relay_android login`，A 输入 `drop android`，B 执行 `relay_android send`。重复上一步的 A 核对，C 读出命令改为 `read android`，Web 用 `retry-android`，B 用 `relay_android retry`。桌面进程号和两个页面的时间原点必须各自稳定，且两端都按原顺序新增一对消息。不得刷新来触发接收。
+4. A 输入 `cut web desktop`，确认 Web 已离线后，在 C 输入 `rename`。A 输入 `drop desktop`，C 输入 `retry` 发送 `GapwebR`。桌面记录自动恢复或失败后重载原草稿的路径。A 验证 `retry`，在拒绝计数增加后用 `restore` 恢复 Web，等待同一页面出现新名字和回复后输入 `check`。C 输入 `read retry`，Web 做 `retry-desktop` 取证。
+5. 按顺序执行 `relay_ios restore`、`relay_android restore`、C 的 `reopen`，重载 Web 并取证 `retry-restart`。A 用 `receipts` 核对 4 个独立客户端、4 份提交、4 个运行、4 条回复，最多允许一张首条选择卡，重开后历史完全一致。
+6. Web 删除本轮改名的 Bot。进入原始 Chief 发送 `RetainedR`，等回复完成，A 输入 `closed removed` 并保存 Web 端 `retained.png`，C 输入 `removed`。B 依次执行 `relay_ios end-session` 和 `relay_android end-session`，每次后 A 分别执行 `closed ios` 和 `closed android`。随后 B 执行 `relay_android quit`。
+7. Web 依次做 `signed-in`、退出、`signed-out` 取证。生成取证表达式时使用 `relay_web signed-in --retained` 或 `relay_web signed-out --retained`，保存时仍用 `--save`。保存 `signed-out.png` 后 A 输入 `closed web`。C 输入 `logout`，成功后输入 `quit`。等桌面退出后，A 输入 `closed desktop`。检查栈正常退出、临时目录已移除，然后在 B 校验。
+
+```bash
+node --import tsx "$interop/verify-retries.mjs" "$run" > "$run/retry-report.json"
+```
+
+每次 Web 取证使用上节同名步骤的只读表达式、`--save` 和同名 PNG，记录保存在 `web/`。浏览器自动重发与显示草稿后手动重发分开记录，CI 的特定断网用例另要求出现草稿和重载恢复。手动重复点击不是恢复步骤。
+
+APKsim 在登录完成后中断且从未发送时，只有同一服务器、原实例、同一 APK、有本轮登录前截图和已登录聊天标记时才能执行 `relay_android confirm-login`。已经登录的进程崩溃后，可显式用 `APKSIM_RENDERER=software relay_android launch` 重新拉起停止的原实例。必须重新执行受阻的读回或重启检查，严禁重做已提交的发送。恢复操作会保留失败判定，完整重测应使用新栈。所有安卓调用仍由 `ANDROID_CLI_APKSIM=1 android apksim` 完成。
+
 ## X02 在同一台服务器接续真实模型对话
 
 准备一个本机运行、已加载权重的 Chat Completions 服务。模型服务仅监听回环地址，禁止转发给收费提供方。选用已经缓存的模型，关闭在线下载。记录权重版本、服务进程和启动参数，保留不含请求正文的模型用量日志。Web、API 分别使用本机 5195 和 3195 端口。关闭占用这两个端口的本轮测试实例后再开新轮次。

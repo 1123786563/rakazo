@@ -40,6 +40,7 @@ if (import.meta.main) {
   const out = await mkdtemp(path.join(dir, `${step}-`));
   const variables = {
     APP_ID: ios ? "com.rakazo.app.interop" : "com.rakazo.app",
+    APP_SCHEME: ios ? "rakazointerop" : "rakazo",
     BOT: step === "renamed" ? renamed : bot,
     MARKER: markers[platform],
     PREVIOUS: ios ? markers.desktop : markers.ios,
@@ -47,7 +48,6 @@ if (import.meta.main) {
   if (step === "authorized" || step === "revoked") {
     const shared = await read("shared");
     Object.assign(variables, {
-      APP_SCHEME: ios ? "rakazointerop" : "rakazo",
       SPACE_ID: shared.spaceId,
       SHARED_ID: shared.botId,
       SHARED_NAME: shared.name,
@@ -60,7 +60,6 @@ if (import.meta.main) {
     const target = await read("remove");
     Object.assign(variables, { SPACE_ID: target.spaceId, CLEAN_ID: target.botId });
     Object.assign(variables, {
-      APP_SCHEME: ios ? "rakazointerop" : "rakazo",
       BOT: `Clean${code}`,
       MARKER: `Transient${code}`,
       PERSONAL_BOT: `Clean${code}`,

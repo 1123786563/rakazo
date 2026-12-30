@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { appendFileSync } from "node:fs";
 import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -109,7 +110,7 @@ export async function launchBackgroundDesktop(out, profile, initialize) {
 
   if (initialize) await writeFile(path.join(userData.resolved, "ui-locale.txt"), "en");
 
-  return _electron.launch({
+  const app = await _electron.launch({
     args: ["--disable-renderer-backgrounding", await backgroundEntry(output.resolved)],
     executablePath: desktopRequire("electron"),
     cwd: desktop,
@@ -121,6 +122,20 @@ export async function launchBackgroundDesktop(out, profile, initialize) {
       RAKAZO_WEB_URL: originAllowed,
     },
   });
+  // Playwright can finish close() successfully after the process was killed.
+  const child = app.process();
+  child.once("exit", (code, signal) => {
+    const event = { pid: child.pid, code, signal };
+    appendFileSync(
+      path.join(output.resolved, "electron-exits.jsonl"),
+      `${JSON.stringify(event)}\n`,
+    );
+    if (code !== 0 || signal !== null) {
+      console.error("Electron did not exit normally", code, signal);
+      process.exitCode = 1;
+    }
+  });
+  return app;
 }
 
 export async function runRealDesktop({

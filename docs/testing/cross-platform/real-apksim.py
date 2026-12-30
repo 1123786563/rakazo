@@ -555,11 +555,14 @@ def launch(apk):
         return
     os.umask(0o077)
     launch_env = dict(ENV)
+    renderer = os.environ.get("APKSIM_RENDERER", "auto")
+    if renderer not in ("auto", "software"):
+        raise CheckFailed("expected an auto or software renderer")
     if sys.platform == "darwin":
         launch_env["LD_LIBRARY_PATH"] = library_path()
     with (HERE / f"launch-{time.time_ns()}.log").open("xb") as log:
         process = subprocess.Popen(
-            [*CLI, str(apk), "--instance", INSTANCE, "--headless"],
+            [*CLI, str(apk), "--instance", INSTANCE, "--headless", "--renderer", renderer],
             env=launch_env, stdin=subprocess.DEVNULL, stdout=log,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
@@ -611,7 +614,17 @@ def relay(action, apk, run):
             return len(rows) == 1 and precedes(rows, find(nodes, composer))
         wait_for("one exact message above the composer", visible)
 
-    if action in ("relay-login", "relay-confirm-login"):
+    if action == "relay-launch":
+        # Reopen only a previous, stopped instance. The failed step still needs to run.
+        if not (HERE / "actions.jsonl").exists():
+            raise CheckFailed("initial login is required before recovery")
+        try:
+            control("ping")
+        except CheckFailed:
+            launch(apk)
+        else:
+            raise CheckFailed("refusing to replace an active QA instance")
+    elif action in ("relay-login", "relay-confirm-login"):
         account = json.loads((run / "private/account.json").read_text())
         if not re.fullmatch(r"qa[a-f0-9]{16}@example\.test", account["email"]):
             raise CheckFailed("expected a synthetic relay account")
@@ -792,7 +805,8 @@ def main():
                      "goal-trial", "smoke", "organizations", "relay-login", "relay-send", "relay-offline", "relay-read", "relay-reopen",
                      "relay-rename", "relay-authorized", "relay-revoked", "relay-file", "relay-before-remove",
                      "relay-removed", "relay-restored", "relay-sign-out", "relay-quit",
-                     "relay-retry", "relay-restore", "relay-end-session", "relay-confirm-login"))
+                     "relay-retry", "relay-restore", "relay-end-session", "relay-confirm-login",
+                     "relay-launch"))
     parser.add_argument("--run", required=True, type=Path, help="dedicated local QA directory")
     parser.add_argument("--instance", required=True, help="dedicated rakazo-qa-* instance")
     parser.add_argument("--url", required=True, help="explicit HTTP IPv4 loopback origin and port")

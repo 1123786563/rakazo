@@ -3,6 +3,17 @@ name: Check the deleted bot is gone and end only this app session
 ---
 - launchApp
 - extendedWaitUntil:
+    visible: "^(Create|创建|Message Chief|给 Chief 发消息)$"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "^(Message Chief|给 Chief 发消息)$"
+    commands:
+      - extendedWaitUntil:
+          visible: "^${RETAINED}$"
+          timeout: 30000
+      - tapOn: "^(Back|返回)$"
+- extendedWaitUntil:
     visible: "^(Create|创建)$"
     timeout: 60000
 - extendedWaitUntil:
