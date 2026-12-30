@@ -279,20 +279,22 @@ node "$board" review-local "$reviewer" A01 "$rev" ".tmp/$reviewer-local.json"
 
 ## 来源变化的重新核定
 
-只对 [integrated-source.mjs](integrated-source.mjs) 中明确登记的历史来源开放：卡片当前版本是通过独立本地复核、尚待正式 CI 的完整版本，且登记的原始来源文件在集成分支上已被后续提交改动。没有登记来源、切片预做、已验收、前置或输入失效、规格已变均不开放。未重新核定的记录保持原行为，来源文件变化时归集继续失败。
+只对 [integrated-source.mjs](integrated-source.mjs) 中明确登记的历史来源开放：卡片当前版本是通过独立本地复核、尚待正式 CI 的完整版本，登记的原始来源文件在集成分支上已被后续提交改动，并且完整祖先集合中每个带历史来源的前置都已对当前 tip 重新校验通过。没有登记来源、切片预做、已验收、前置或输入失效、规格已变、前置来源失效或尚未核定均不开放。未重新核定的记录保持原行为，来源文件变化时归集继续失败。
 
 ```sh
-# 只读：列出原来源差量、已变化来源路径、旧审核到当前集成提交的差异、写权、测试、pgOwner 与新复核身份
+# 只读：列出原来源差量、已变化来源路径、比对基线到当前集成提交的差异、写权、测试、pgOwner 与新复核身份
 node "$board" source-brief B31 16
 # 在新上下文、干净且停在简报 head 的独立检出里只读复核后登记
 node "$board" review-source review-B31-source-r17 B31 16 .tmp/review-source.json
 ```
 
-- 简报包含 `head`（未检出的 `always-on/integration` 精确 SHA）、`expected` 与 `base`（旧审核头）、`source`（登记来源范围）、`changed`（已变化的受保护来源文件）、`range.commits`、原独立复核 `original`、`files`（写权）、`test`、`command`、`companionSuites`、`pgOwner` 和唯一的新身份 `reviewer`。`source-brief` 以只读方式打开台账，不运行测试也不写事件。
+- 前置门禁：`source-brief`、`review-source`（含直接调用）、事务写入前与后续正式 `accept` 共用 `integrate` 的单卡来源校验（`sourceConflict`），逐个核对带历史来源前置的原始有效规格、输入绑定、真实提交可达、登记来源与当前 tip；任一失效即拒绝并列出卡号，只检查不归集、不清理其他卡。集成分支的占用判定同样复用 `integrate`。
+- 简报包含 `head`（未检出的 `always-on/integration` 精确 SHA）、`expected`（比对基线：首次为旧审核头，再次核定时为最近一次核定提交）、`base`（旧审核头）、`originalHead`（原送验头）、`source`（登记来源范围）、`changed`（相对基线已变化的受保护来源文件）、`range.commits`、`original`、`files`（写权）、`test`、`command`、`companionSuites`、`pgOwner` 和唯一的新身份 `reviewer`。`original` 只保留客观事实：原独立复核的 `rev`、`actor`（原生身份 `review-卡号-r<送审版本>`）、`base`、`head` 与原测试回执的命令、用例数、文件与输出摘要；旧结论和自评（`observed` 等）不进入新复核。`source-brief` 以只读方式打开台账，不运行测试也不写事件。
 - 复核者在不检出集成分支的独立检出中切到简报的精确 `head`，保持工作树干净，按 `original` 与原来源差量核对变化，独立设计正反例和真实故障对照，并复跑指定测试及全部配套套件。凭据 JSON 只能包含 `context`（必须为 `fresh`）、`head`、`changed`、`observed`、`normal`、`fault`、`control` 以及本卡需要的 `surface`；不得提交 `run`、`ci` 或来源字段。
-- `review-source` 校验身份、版本、规格、前置与输入、登记来源链、真实集成 tip 与干净检出后，调用原生 `verify`/`validateRun` 在新提交上重新执行全部测试和伴随套件，记录 `head`、受保护来源文件摘要和全部卡内文件摘要，禁止复用旧通过或摘要。事务写入前再次核对规格、版本、前置、HEAD、来源范围与集成分支 tip；任一变化或竞争均拒绝。
-- 核定只追加一条 `review-source` 原生事件，保留原 `owner`、`reviewer`、`proof`、`local`、`run`、`inputs`、`claimBranch` 与原开发头，不签收 CI，不改变后继依赖的输入。写入成功后立即单卡核对归集结果，不归集其他卡。
-- 归集与后续 `accept` 仍校验原始来源链、最新有效核定和全部受保护文件；只有核定提交在目标历史内且当前来源文件与核定版本摘要一致时解除该来源差异。再漂移继续阻断，须重新执行 `source-brief` 与 `review-source`。`B31` 的补充提交规则保持不变。正式验收仍要求原 CI 与前置门槛，并须以简报核定后的提交重新取得 CI；旧提交的 CI 不能验收新内容。
+- `review-source` 先核对原始 fresh 审核：历史 `review-local` 事件的身份与版本、`local` 和 `localRun` 与当前记录一致，`local`、`localRun` 与送验 `run` 都是各自固定提交上的回执（旧记录允许没有 `execution`）。随后调用原生 `verify`/`validateRun`（新运行必须带 `execution`）并复用 `verifyRevision`，要求复跑的卡内文件、主套件和全部伴随、回归摘要与核定提交的固定 Git 对象完全一致；`git status` 看不出的改动（如 `assume-unchanged`）同样拒绝。事务写入前再次核对规格、HEAD、来源范围、前置与集成分支 tip；任一变化或竞争均拒绝。
+- 核定只追加一条 `review-source` 原生事件，保留原 `owner`、`reviewer`、`proof`、`local`、`run`、`localRun`、`inputs`、`claimBranch` 与原开发头，不签收 CI，不改变后继依赖的输入。`sourceReview` 保存核定提交、`expected`、已变化的来源路径、来源文件摘要、复核结论、新运行和 `previous`（上一次核定的版本、提交与原复核身份）。已核定的同一提交，或相对最近一次核定没有变化的提交，都按重放拒绝；再漂移（包括恢复为原始内容）以最近一次核定提交为基线重新开放，不会无解。写入成功后立即单卡核对归集结果，不归集其他卡。
+- 归集与后续 `accept` 仍校验原始来源链、最新有效核定、原始回执和全部受保护文件；只有核定提交在目标历史内且当前来源文件与核定版本摘要一致时解除该来源差异。再漂移继续阻断，须重新执行 `source-brief` 与 `review-source`。`B31` 的补充提交规则保持不变。
+- 正式验收必须在重新核定的精确 HEAD 上用原生 `verify`/`validateRun`/`verifyRevision` 重跑，并核对前置、文件与实际 CI 提交；旧提交的 CI 或运行、缺失或不符的 `execution`、文件摘要、来源、前置一律拒绝。签收后原交付身份不变：`proof.head`、原 `run`、`localRun`、原来源、`inputs` 与开发头仍是原送验提交，后继输入和规划交接继续一致；核定 SHA、真实 CI 提交与记录以及本次验收重跑保存在独立的 `sourceReview.acceptance`（`rev`、`actor`、`ci`、`run`）。
 - 竞争失败、测试失败或检出被改动时事件不会写入。重新检出干净的精确 `head` 后重跑即可；漂移后重新读简报，不要手改台账或事件。历史回执不需要迁移。
 
 ## 实时任务看板

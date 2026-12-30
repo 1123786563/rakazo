@@ -35,6 +35,8 @@ export const poolBranch = (actor, id, rev) => `always-on/pool-${actor}-${id}-r${
 export const detail = (s) => typeof s === "string" && s.trim().length >= 4 && s.length <= 500;
 const digest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const commit = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
+const execution = (head) => ({ head, suites: new Set(), reports: new Set() });
+const listed = (v) => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length;
 
 // Temporary development gate. Formal acceptance always requires CI.
 export function developmentHead(row) {
@@ -164,14 +166,7 @@ function assignments(plan, state, members) {
   }
   fill(ready, picks);
   fill(parallel, parallelPicks);
-  return {
-    ready,
-    reserved,
-    picks,
-    continuations,
-    parallel,
-    parallelPicks,
-  };
+  return { ready, reserved, picks, continuations, parallel, parallelPicks };
 }
 
 // Count each waiting card once per unresolved root, even across diamond dependencies.
@@ -663,23 +658,28 @@ export function transition(plan, state, request, members = initialMembers()) {
       };
     case "review-source": {
       const rv = request.sourceReview;
+      const prior = prev.sourceReview;
       const ready = prev.status === "review" && !preparing && !prev.prepared;
       const fresh = prev.local?.context === "fresh" && rv?.context === "fresh";
       assert(ready && fresh, "须为待 CI 本地复核");
       assert(rv.reviewer === actor && rv.rev === rev + 1, "须使用简报给出的新复核身份");
       assert(
-        commit(rv.head) && rv.head !== prev.local.head && rv.head !== prev.sourceReview?.head,
+        commit(rv.head) && rv.head !== prev.local.head && rv.head !== prior?.head,
         "核定提交无效或重复",
       );
+      // A replay may sit on a newer commit as long as its protected files did not change.
+      assert(!prior || rv.files !== prior.files, "与最近一次核定相比来源未变化，不能重复登记");
+      assert(listed(rv.changed), "缺少已核定的来源变化");
       assert.deepEqual(rv.source, prev.proof?.source, "核定的原始来源不符");
-      validateRun(workCard(plan, card, prev), request.run, rv.head);
+      validateRun(workCard(plan, card, prev), request.run, rv.head, execution(rv.head));
       assert.deepEqual(rv.run, request.run, "核定测试结果须来自本次运行");
-      const kept = { proof: prev.proof, local: prev.local, run: prev.run };
       return {
         ...event,
-        ...kept,
+        proof: prev.proof,
+        local: prev.local,
+        run: prev.run,
+        localRun: prev.localRun,
         status: "review",
-        ...(prev.localRun && { localRun: prev.localRun }),
         sourceReview: rv,
       };
     }
@@ -689,25 +689,15 @@ export function transition(plan, state, request, members = initialMembers()) {
       const work = workCard(plan, card, prev);
       const rv = prev.sourceReview;
       const pinnedRun = rv?.run ?? prev.run;
-      validateRun(work, run, proof?.head);
+      validateRun(work, run, rv?.head ?? proof?.head, rv ? execution(rv.head) : undefined);
       assert.equal(run.files, pinnedRun.files, "文件已变，退回重验");
       assert.equal(run.passed, pinnedRun.passed, "复验用例数量变化，退回重验");
-      if (work.regression) {
-        assert.equal(run.regression.passed, pinnedRun.regression?.passed, "配套回归用例数已变化");
-        assert.equal(run.regression.files, pinnedRun.regression?.files, "配套回归文件已变化");
+      const extras = (run.companions ?? []).map((n, i) => [n, pinnedRun.companions[i]]);
+      if (work.regression) extras.unshift([run.regression, pinnedRun.regression]);
+      for (const [next, old] of extras) {
+        assert.equal(next.passed, old?.passed, "配套回归用例数已变化");
+        assert.equal(next.files, old?.files, "配套回归文件已变化");
       }
-      work.companionSuites?.forEach((_, index) => {
-        assert.equal(
-          run.companions[index].passed,
-          pinnedRun.companions[index].passed,
-          "配套回归用例数已变化",
-        );
-        assert.equal(
-          run.companions[index].files,
-          pinnedRun.companions[index].files,
-          "配套回归文件已变化",
-        );
-      });
       const local = op === "review-local";
       validateReview(card, proof, local, prev.proof.source);
       if (prev.base) assert.equal(proof.base, prev.base, "验收基线与领取时不符");
@@ -738,10 +728,21 @@ export function transition(plan, state, request, members = initialMembers()) {
           localRun: run,
         };
       }
-      // Formal acceptance needs CI for the revalidated commit, never the old build's CI.
-      const newCi = proof.head !== prev.local?.head && rv?.run?.execution?.head === proof.head;
-      assert(!rv || newCi, "正式验收须为重新核定的提交取得 CI");
-      return { ...event, status: "accepted", run, proof, ...(rv && { sourceReview: rv }) };
+      if (!rv) return { ...event, status: "accepted", run, proof };
+      // CI must name the revalidated commit; the delivery keeps its submitted identity.
+      assert.deepEqual(proof.source, prev.proof.source, "验收来源与原始来源不符");
+      assert.equal(proof.sourceHead, prev.proof.source.head, "验收来源头与原始来源不符");
+      const accepted = { ...proof, head: prev.proof.head };
+      validateReview(card, accepted, false, prev.proof.source);
+      const acceptance = { rev: event.rev, actor, ci: proof, run };
+      return {
+        ...event,
+        status: "accepted",
+        run: prev.run,
+        proof: accepted,
+        localRun: prev.localRun,
+        sourceReview: { ...rv, acceptance },
+      };
     }
     default:
       throw Error("未知操作 " + op);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { git, verify, workspaceFiles } from "./evidence.mjs";
+import { git, verify, verifyRevision, workspaceFiles } from "./evidence.mjs";
+import { integrationHead } from "./integrate.mjs";
 import {
   driftFiles,
   expectedSourceBaseline,
@@ -7,10 +8,18 @@ import {
   sourceNeedsSurface,
   sourceReviewer,
   sources,
+  unresolvedSources,
+  validReceipt,
   verifiedSourceReview,
   verifyOriginalSource,
 } from "./integrated-source.mjs";
-import { current, detail, developmentHead, missingDependencies, validateRun } from "./ledger.mjs";
+import {
+  current,
+  detail,
+  developmentHead,
+  missingDependencies,
+  validateReview,
+} from "./ledger.mjs";
 import { verifyPlanUnchanged, workCard } from "./parallel.mjs";
 import { hash } from "./plan.mjs";
 
@@ -25,22 +34,9 @@ const proofFields = new Set([
   "control",
   "surface",
 ]);
-
-export function integrationTip(cwd, ref = "refs/heads/always-on/integration") {
-  const tip = git(cwd, "rev-parse", "--verify", `${ref}^{commit}`);
-  assert.match(tip, /^[a-f0-9]{40}$/, "集成分支不存在");
-  let symbolic = true;
-  try {
-    git(cwd, "symbolic-ref", "-q", ref);
-  } catch {
-    symbolic = false;
-  }
-  assert(!symbolic, "集成分支不能是符号引用");
-  assert(
-    !git(cwd, "worktree", "list", "--porcelain").split("\n").includes(`branch ${ref}`),
-    "集成分支正在使用",
-  );
-  return tip;
+// The integration branch must be a free, real branch, judged exactly as integration does.
+export function integrationTip(cwd) {
+  return integrationHead((...args) => git(cwd, ...args));
 }
 
 function inputsInHistory(cwd, row) {
@@ -50,7 +46,12 @@ function inputsInHistory(cwd, row) {
   }
 }
 
-function originalReview(history, row) {
+function reachable(cwd, head, tip, label) {
+  assert.equal(git(cwd, "merge-base", head, tip), head, `${label}不在集成历史内`);
+  return head;
+}
+
+function originalReview(history, row, card, work, cwd, source) {
   const event = [...history]
     .reverse()
     .find(
@@ -61,16 +62,29 @@ function originalReview(history, row) {
         entry.local?.base === row.base,
     );
   assert(event, "缺少原始独立复核事件");
+  assert.equal(
+    event.rev,
+    row.sourceReview ? row.sourceReview.review?.rev : row.rev,
+    "原独立复核版本不符",
+  );
+  // The original reviewer is the native identity of the submission, never the lane letter.
+  assert.equal(event.actor, `review-${row.id}-r${event.rev - 1}`, "原独立复核身份不符");
+  assert.equal(event.id, row.id, "原独立复核身份不符");
+  assert.deepEqual(event.local, row.local, "原独立复核凭据与记录不符");
+  assert.deepEqual(event.localRun, row.localRun, "原测试回执与复核事件不符");
+  validateReview(card, row.local, true, source);
+  validReceipt(work, row.localRun, cwd, row.local.head, true);
+  validReceipt(work, row.run, cwd, row.proof.head, true);
   return {
     rev: event.rev,
     actor: event.actor,
     head: event.local.head,
     base: event.local.base,
-    local: event.local,
     run: event.localRun,
   };
 }
 
+// Nothing a successor depends on moves during a revalidation.
 function checkState({ plan, state, card, row, rev, cwd, registry }) {
   assert(registry.get(card.id), `${card.id} 没有登记的历史来源，不能重新核定`);
   assert.equal(row.rev, rev, "版本已变化，请先核对 history");
@@ -85,22 +99,71 @@ function checkState({ plan, state, card, row, rev, cwd, registry }) {
   if (row.sourceReview) verifiedSourceReview(cwd, row, workCard(plan, card, row), registry);
 }
 
-export function sourceBrief({ plan, state, history, cwd, id, rev, registry = sources }) {
-  const card = plan.map.get(id);
-  assert(card, `没有这张卡 ${id}`);
-  const row = current(state, id);
+// The next review compares against the most recent revalidation, or the original review
+// when there is none. A tip that changes nothing since then is a replay.
+function nextBaseline(cwd, row, tip) {
+  if (row.sourceReview) return reachable(cwd, row.sourceReview.head, tip, "最近一次核定");
+  const expected = expectedSourceBaseline(cwd, row, tip);
+  assert.equal(expected, row.local.head, "原审核头与来源基线不符");
+  return expected;
+}
+
+function changedSince(cwd, row, expected, tip, files) {
+  assert.notEqual(tip, expected, "该提交已核定，不能重复登记");
+  const changed = driftFiles(cwd, expected, tip, files);
+  assert(
+    changed.length > 0,
+    row.sourceReview
+      ? "与最近一次核定相比来源未变化，不能重复登记"
+      : "来源文件未发生变化，无需重新核定",
+  );
+  return changed;
+}
+
+// Every prerequisite with a historical source must still hold its registered scope, inputs,
+// real commits and current tip before a dependent opens or records a new review.
+export function assertPrerequisites(cwd, plan, state, card, tip, registry = sources) {
+  const unresolved = unresolvedSources(cwd, plan, state, card, tip, registry);
+  assert(
+    !unresolved.length,
+    `前置的来源失效或未核定 ${unresolved.map(([key, why]) => `${key}（${why}）`).join("；")}`,
+  );
+}
+
+// Formal acceptance rechecks every source-bearing prerequisite against the live tip.
+export function assertSourcePrerequisites({ plan, state, card, cwd, registry }) {
+  assertPrerequisites(cwd, plan, state, card, integrationTip(cwd), registry);
+}
+
+// Shared by the read-only brief and the recorded review.
+function opening({ plan, state, history, cwd, card, row, rev, registry }) {
   checkState({ plan, state, card, row, rev, cwd, registry });
   const work = workCard(plan, card, row);
   const source = verifyOriginalSource(cwd, work, row, registry);
   inputsInHistory(cwd, row);
   const tip = integrationTip(cwd);
-  assert.equal(git(cwd, "merge-base", row.base, tip), row.base, "原审核提交不在集成历史内");
-  const original = originalReview(history, row);
-  const expected = expectedSourceBaseline(cwd, row, tip);
-  assert.equal(expected, row.local.head, "原审核头与来源基线不符");
-  const changed = driftFiles(cwd, expected, tip, source.files);
-  assert(changed.length > 0, "来源文件未发生变化，无需重新核定");
-  assert.notEqual(row.sourceReview?.head, tip, "该提交已核定，不能重复登记");
+  reachable(cwd, row.base, tip, "原审核提交");
+  assertPrerequisites(cwd, plan, state, card, tip, registry);
+  const original = originalReview(history, row, card, work, cwd, source);
+  const expected = nextBaseline(cwd, row, tip);
+  return { work, source, tip, original, expected };
+}
+
+export function sourceBrief({ plan, state, history, cwd, id, rev, registry = sources }) {
+  const card = plan.map.get(id);
+  assert(card, `没有这张卡 ${id}`);
+  const row = current(state, id);
+  const { work, source, tip, original, expected } = opening({
+    plan,
+    state,
+    history,
+    cwd,
+    card,
+    row,
+    rev,
+    registry,
+  });
+  const changed = changedSince(cwd, row, expected, tip, source.files);
   const commits = git(cwd, "log", "--format=%H", `${expected}..${tip}`, "--", ...source.files)
     .split("\n")
     .filter(Boolean);
@@ -125,18 +188,12 @@ export function sourceBrief({ plan, state, history, cwd, id, rev, registry = sou
       actor: original.actor,
       base: original.base,
       head: original.head,
-      observed: original.local.observed,
-      ...(original.local.surface !== undefined ? { surface: original.local.surface } : {}),
-      ...(original.run
-        ? {
-            run: {
-              command: original.run.command,
-              passed: original.run.passed,
-              files: original.run.files,
-              output: original.run.output,
-            },
-          }
-        : {}),
+      run: {
+        command: original.run.command,
+        passed: original.run.passed,
+        files: original.run.files,
+        output: original.run.output,
+      },
     },
     inputs: row.inputs,
     pgOwner: state.get(card.id)?.owner ?? card.lane,
@@ -149,8 +206,8 @@ export function sourceBrief({ plan, state, history, cwd, id, rev, registry = sou
     companionSuites: companions,
     files: work.files,
     instruction:
-      "仅在所列精确 head 的干净独立检出中只读复核：核对原始来源差量、已变化的来源路径，读 from..head 的提交与差异；" +
-      "在全新的独立上下文复跑本卡测试" +
+      "仅在所列精确 head 的干净独立检出中只读复核：核对原来源差量、已变化的来源路径与前置来源，" +
+      "读 from..head 的提交与差异；在全新的独立上下文复跑本卡测试" +
       (companions.length ? "及全部配套套件" : "") +
       "，检查正反例、真实故障对照与适用端证据。完成后只以 reviewer 身份运行 review-source，" +
       "凭据只含 context、head、changed、observed、normal、fault、control 与必要 surface。" +
@@ -171,8 +228,16 @@ export function prepareSourceReview({
   pgOwner,
   registry = sources,
 }) {
-  checkState({ plan, state, card, row, rev, cwd, registry });
-  const work = workCard(plan, card, row);
+  const { work, source, tip, original, expected } = opening({
+    plan,
+    state,
+    history,
+    cwd,
+    card,
+    row,
+    rev,
+    registry,
+  });
   assert.equal(actor, sourceReviewer(card.id, rev + 1), "须使用简报给出的新复核身份");
   assert(
     actor !== row.owner &&
@@ -199,10 +264,6 @@ export function prepareSourceReview({
   if (Object.hasOwn(proof, "surface")) assert(detail(proof.surface), "surface 证据无效");
   assert.notEqual(proof.normal, proof.fault, "正反例不可相同");
   if (sourceNeedsSurface(card)) assert(detail(proof.surface), "本卡需要对应端或联合演练的证据");
-  const source = verifyOriginalSource(cwd, work, row, registry);
-  inputsInHistory(cwd, row);
-  const original = originalReview(history, row);
-  const tip = integrationTip(cwd);
   assert.equal(proof.head, tip, "须在未检出的集成分支精确 SHA 上复核");
   assert.equal(git(cwd, "rev-parse", "HEAD"), tip, "复核检出必须停在简报 head");
   assert.equal(
@@ -210,21 +271,17 @@ export function prepareSourceReview({
     "",
     "复核检出必须干净",
   );
-  const expected = expectedSourceBaseline(cwd, row, tip);
-  assert.equal(expected, row.local.head, "原审核头与来源基线不符");
-  const changed = driftFiles(cwd, expected, tip, source.files);
-  assert(changed.length > 0, "来源文件未发生变化，无需重新核定");
+  const changed = changedSince(cwd, row, expected, tip, source.files);
   assert(Array.isArray(proof.changed), "缺少已覆盖的变更来源路径");
   assert.equal(new Set(proof.changed).size, proof.changed.length, "变更来源路径重复");
   assert.deepEqual([...proof.changed].sort(), changed, "凭据须完整且仅列出已变化的来源路径");
-  assert.notEqual(row.sourceReview?.head, tip, "该提交已核定，不能重复登记");
   const files = sourceDigest(cwd, tip, source.files);
+  const committed = verifyRevision(work, { base: row.base, head: tip }, cwd, source);
   const run = verify(work, cwd, pgOwner, tip);
-  validateRun(work, run, tip);
+  validReceipt(work, run, cwd, tip);
+  assert.equal(run.files, committed, "核定复跑与固定提交文件不符");
   assert.equal(run.files, workspaceFiles(work, cwd), "复验前后文件不一致");
-  assert.notEqual(run.files, row.run?.files, "核定摘要不得复用旧运行");
-  assert.notEqual(run.files, row.localRun?.files, "核定摘要不得复用原复核");
-  assert.notEqual(run.files, row.sourceReview?.run?.files, "核定摘要不得复用上次核定");
+  assert.equal(git(cwd, "rev-parse", "HEAD"), tip, "测试期间提交已变化");
   const sourceReview = {
     reviewer: actor,
     rev: rev + 1,
@@ -235,6 +292,15 @@ export function prepareSourceReview({
     expected,
     source: row.proof.source,
     review: { rev: original.rev, actor: original.actor, head: original.head, base: original.base },
+    ...(row.sourceReview
+      ? {
+          previous: {
+            rev: row.sourceReview.rev,
+            head: row.sourceReview.head,
+            review: row.sourceReview.review,
+          },
+        }
+      : {}),
     changed,
     files,
     observed: proof.observed,
@@ -254,7 +320,13 @@ export function prepareSourceReview({
       "复核检出已不干净",
     );
     assert.equal(workspaceFiles(work, cwd), run.files, "测试期间卡内文件发生变化");
+    assert.equal(
+      verifyRevision(work, { base: row.base, head: tip }, cwd, source),
+      run.files,
+      "测试期间提交文件发生变化",
+    );
     verifyOriginalSource(cwd, work, row, registry);
+    assertPrerequisites(cwd, plan, state, card, tip, registry);
     assert.equal(sourceDigest(cwd, tip, source.files), files, "核定文件摘要已变");
     assert.deepEqual(driftFiles(cwd, expected, tip, source.files), changed, "来源范围已变化");
   };

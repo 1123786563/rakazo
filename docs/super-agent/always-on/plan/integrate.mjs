@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { verifySourceTip } from "./integrated-source.mjs";
+import { sourceConflict } from "./integrated-source.mjs";
 import { developmentHead, missingDependencies, poolBranch } from "./ledger.mjs";
 import { root } from "./plan.mjs";
 
@@ -119,7 +119,7 @@ function worktreeUsage(git) {
   return { common, occupied, detached, idle };
 }
 
-function integrationHead(git) {
+export function integrationHead(git) {
   const branches = branchRefs(git, main, ref);
   const branch = branches.find(({ name }) => name === ref);
   if (!branch) throw Error("集成分支不存在");
@@ -157,14 +157,11 @@ export function integrate({ plan, state }, apply = false, options = {}) {
   for (const card of eligible) {
     const row = state.get(card.id);
     const head = developmentHead(row);
-    if (row.proof?.source) {
-      try {
-        verifySourceTip(cwd, row, row.proof.source.files, tip, card, registry);
-      } catch (error) {
-        conflicts.push([card.id, error.message]);
-        stale.add(card.id);
-        continue;
-      }
+    const conflict = sourceConflict(cwd, card, row, tip, registry);
+    if (conflict) {
+      conflicts.push([card.id, conflict]);
+      stale.add(card.id);
+      continue;
     }
     // Check previously collected sources without collecting a prerequisite for this review.
     if (only !== undefined && card.id !== only) continue;

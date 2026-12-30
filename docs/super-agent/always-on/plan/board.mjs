@@ -36,7 +36,11 @@ import {
   simulate,
   taskName,
 } from "./plan.mjs";
-import { prepareSourceReview, sourceBrief } from "./source-revalidation.mjs";
+import {
+  assertSourcePrerequisites,
+  prepareSourceReview,
+  sourceBrief,
+} from "./source-revalidation.mjs";
 import { draftHint, sprint } from "./sprint.mjs";
 import { take } from "./take.mjs";
 import { expansion, reviewerFor, tenPersonSchedule } from "./team.mjs";
@@ -479,6 +483,11 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       const work = workCard(plan, c, before);
       request.proof = input(arg);
       assert(!Object.hasOwn(request.proof, "source"), "来源由计划核定");
+      // Acceptance and its write transaction recheck every source-bearing prerequisite.
+      const acceptancePrerequisites =
+        op === "accept" &&
+        (before.sourceReview || git(root, "branch", "--list", "always-on/integration"));
+      if (acceptancePrerequisites) assertSourcePrerequisites({ plan, state, card: c, cwd: root });
       const source =
         op === "accept" && before.sourceReview
           ? revalidatedSource(root, work, before)
@@ -517,6 +526,7 @@ async function main([op = "status", actor, id, version, arg, ...extra]) {
       // Another writer may hold SQLite while the claim branch or integration ref moves.
       beforeInsert = (live) => {
         verifyPlanUnchanged(plan, live, c, before.preparing);
+        if (acceptancePrerequisites) assertSourcePrerequisites({ plan, state, card: c, cwd: root });
         if (!committed) return;
         if (source) {
           assert.equal(
