@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { git, validateScope } from "./evidence.mjs";
-import { developmentHead } from "./ledger.mjs";
+import { detail, developmentHead, validateRun } from "./ledger.mjs";
+import { hash } from "./plan.mjs";
 
 // Only these historical changesets are eligible. Adjacent changes remain visible
 // to the reviewer but are never credited as work on this card.
-const sources = new Map([
+export const sources = new Map([
   [
     "B35",
     [
@@ -164,11 +165,11 @@ export function verifySourceRange(cwd, card, row, head, start) {
     "",
     "来源文件已变，须重新核定",
   );
-  verifySourceTip(cwd, row, files);
+  verifySourceTip(cwd, row, files, undefined, card);
   return { base, head, files, excluded: paths.filter((f) => !files.includes(f)) };
 }
 
-export function verifySourceTip(cwd, row, files, tip) {
+export function verifySourceTip(cwd, row, files, tip, card, registry = sources) {
   const { base } = row;
   const target =
     tip ?? git(cwd, "rev-parse", "--verify", "refs/heads/always-on/integration^{commit}");
@@ -176,19 +177,173 @@ export function verifySourceTip(cwd, row, files, tip) {
   assert(Array.isArray(files) && files.length, "缺少来源文件清单");
   assert.equal(git(cwd, "merge-base", base, target), base, "复验提交缺少来源或前置");
   // Only the exact, already reviewed B31 follow-up can account for its own integrated patch.
-  const reviewed = row.id === "B31" && developmentHead(row);
-  const expected =
-    reviewed &&
-    reviewed !== base &&
-    reviewed === row.proof.head &&
-    git(cwd, "merge-base", reviewed, target) === reviewed
-      ? reviewed
-      : base;
+  let expected = expectedSourceBaseline(cwd, row, target);
+  if (row.sourceReview) {
+    assert(card, "重新核定须核对本卡规格");
+    const rv = verifiedSourceReview(cwd, row, card, registry);
+    assert.deepEqual(files, rv.source.files, "来源文件清单不符");
+    assert.equal(git(cwd, "merge-base", rv.head, target), rv.head, "重新核定的提交不在目标历史内");
+    assert.equal(sourceDigest(cwd, target, files), rv.files, "重新核定后来源文件已变，须重新核定");
+    expected = rv.head;
+  }
   assert.equal(
     git(cwd, "diff", "--name-only", "--no-renames", expected, target, "--", ...files),
     "",
-    "集成分支的来源文件已变，须重新核定",
+    row.sourceReview ? "重新核定后来源文件已变，须重新核定" : "集成分支的来源文件已变，须重新核定",
   );
+}
+
+export const sourceReviewer = (id, rev) => `review-${id}-source-r${rev}`;
+
+const sourceReviewFields = new Set([
+  "reviewer",
+  "rev",
+  "context",
+  "head",
+  "base",
+  "originalHead",
+  "expected",
+  "source",
+  "review",
+  "changed",
+  "files",
+  "observed",
+  "normal",
+  "fault",
+  "control",
+  "surface",
+  "run",
+]);
+
+export function sourceNeedsSurface(card) {
+  return (
+    card.stage === "G7" ||
+    card.files.some((file) => file.endsWith(".tsx") || /^apps\/(?:desktop|mobile|web)\//.test(file))
+  );
+}
+
+export function sourceDigest(cwd, rev, files) {
+  return hash(JSON.stringify(files.map((file) => [file, git(cwd, "rev-parse", `${rev}:${file}`)])));
+}
+
+export function driftFiles(cwd, expected, head, files) {
+  return git(cwd, "diff", "--name-only", "--no-renames", expected, head, "--", ...files)
+    .split("\n")
+    .filter(Boolean);
+}
+
+export function expectedSourceBaseline(cwd, row, target) {
+  const { base } = row;
+  const reviewed = row.id === "B31" && developmentHead(row);
+  return reviewed &&
+    reviewed !== base &&
+    reviewed === row.proof.head &&
+    git(cwd, "merge-base", reviewed, target) === reviewed
+    ? reviewed
+    : base;
+}
+
+function storedBaseline(cwd, row, rv) {
+  const reviewed = row.id === "B31" && rv.originalHead;
+  return reviewed && reviewed !== rv.base && git(cwd, "merge-base", reviewed, rv.head) === reviewed
+    ? reviewed
+    : rv.base;
+}
+
+// Checks the registered historical source against Git without a checkout at the reviewed head.
+export function verifyOriginalSource(cwd, card, row, registry = sources) {
+  const entry = registry.get(card.id);
+  assert(entry, `${card.id} 没有登记的历史来源，不能重新核定`);
+  assert.equal(row.cardHash, entry[1], "历史来源的规格或版本不符");
+  if (card.text !== undefined) assert.equal(row.cardHash, hash(card.text), "当前规格与记录不符");
+  const source = row.proof?.source;
+  assert(
+    source && Array.isArray(source.files) && Array.isArray(source.excluded),
+    "缺少原始来源记录",
+  );
+  const [head, , start, preparedHead] = entry;
+  assert.equal(source.head, head, "原始来源提交不符");
+  assert.equal(row.preparedHead, preparedHead, "原始预做版本不符");
+  const ancestor = (sha, tip) => {
+    assert.match(sha ?? "", /^[0-9a-f]{40}$/, "缺少完整提交号");
+    assert.equal(git(cwd, "merge-base", sha, tip), sha, "原始来源缺少历史或前置");
+  };
+  const base = start ?? git(cwd, "rev-parse", `${head}^`);
+  assert.equal(source.base, base, "原始来源基线不符");
+  ancestor(base, head);
+  ancestor(head, row.base);
+  for (const id of card.deps ?? []) ancestor(row.inputs?.[id], row.base);
+  const paths = changedFiles(cwd, base, head);
+  const files = paths.filter((file) => card.files.includes(file));
+  validateScope(card, files);
+  assert.deepEqual(source.files, files, "原始来源文件清单不符");
+  assert.deepEqual(
+    source.excluded,
+    paths.filter((file) => !files.includes(file)),
+    "原始来源排除清单不符",
+  );
+  return { base, head, files, excluded: paths.filter((file) => !files.includes(file)) };
+}
+
+export function verifiedSourceReview(cwd, row, card, registry = sources) {
+  const rv = row.sourceReview;
+  assert(rv && typeof rv === "object" && !Array.isArray(rv), "缺少原生重新核定记录");
+  assert(
+    Object.keys(rv).every((key) => sourceReviewFields.has(key)),
+    "核定记录含未知字段",
+  );
+  assert.equal(rv.reviewer, sourceReviewer(row.id, rv.rev), "核定身份与版本不符");
+  assert.equal(rv.context, "fresh", "核定须使用全新独立上下文");
+  assert.match(rv.head ?? "", /^[0-9a-f]{40}$/, "核定提交号无效");
+  assert.match(rv.base ?? "", /^[0-9a-f]{40}$/, "核定基线无效");
+  assert.equal(rv.originalHead, rv.review?.head, "核定的原复核头不符");
+  if (row.status === "accepted") {
+    assert.equal(row.op, "accept", "核定记录须来自原生验收");
+    assert(row.rev > rv.rev, "核定记录版本不符");
+    assert.equal(row.proof?.head, rv.head, "正式验收提交与核定不符");
+  } else {
+    assert.equal(row.status, "review", "核定状态不符");
+    assert.equal(row.op, "review-source", "核定记录须来自原生复核事件");
+    assert.equal(row.actor, rv.reviewer, "核定身份不符");
+    assert.equal(row.rev, rv.rev, "核定版本不符");
+    assert.equal(row.local?.context, "fresh", "缺少原始独立复核");
+    assert.equal(developmentHead(row), rv.originalHead, "核定的开发头不符");
+  }
+  assert.equal(rv.base, row.base, "核定的原审核头不符");
+  assert.equal(rv.review?.base, rv.base, "核定的原复核基线不符");
+  assert(detail(rv.review?.actor), "缺少原独立复核身份");
+  assert.deepEqual(rv.source, row.proof?.source, "核定的原始来源不符");
+  assert(Array.isArray(rv.changed) && rv.changed.length, "缺少已核定的来源变化");
+  assert.equal(new Set(rv.changed).size, rv.changed.length, "已核定的来源变化重复");
+  assert(/^[a-f0-9]{64}$/.test(rv.files ?? ""), "缺少核定文件摘要");
+  const source = verifyOriginalSource(cwd, card, row, registry);
+  const expected = storedBaseline(cwd, row, rv);
+  assert.equal(rv.expected, expected, "核定的比对基线不符");
+  assert.deepEqual(
+    [...rv.changed].sort(),
+    driftFiles(cwd, expected, rv.head, source.files),
+    "核定的变更路径与差异不符",
+  );
+  assert.equal(git(cwd, "merge-base", rv.base, rv.head), rv.base, "核定提交缺少原审核历史");
+  assert.equal(sourceDigest(cwd, rv.head, source.files), rv.files, "核定的文件摘要不符");
+  for (const key of ["observed", "normal", "fault", "control"])
+    assert(detail(rv[key]), "核定缺少结论或正反例");
+  assert.notEqual(rv.normal, rv.fault, "核定正反例不可相同");
+  if (sourceNeedsSurface(card)) assert(detail(rv.surface), "本卡需要对应端或联合演练的证据");
+  validateRun(card, rv.run, rv.head);
+  return rv;
+}
+
+export function revalidatedSource(cwd, card, row, registry = sources) {
+  if (!row.sourceReview) return;
+  const rv = verifiedSourceReview(cwd, row, card, registry);
+  assert.equal(git(cwd, "rev-parse", "HEAD"), rv.head, "正式验收须在重新核定的提交上复验");
+  assert.equal(
+    git(cwd, "status", "--porcelain", "--untracked-files=normal"),
+    "",
+    "正式验收须使用干净检出",
+  );
+  return rv.source;
 }
 
 export function hasIntegratedPreparation(cwd, slice, base, preparedHead) {

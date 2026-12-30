@@ -136,6 +136,7 @@ export function integrate({ plan, state }, apply = false, options = {}) {
     only,
     cwd = root,
     includeTrees = true,
+    registry,
   } = typeof options === "boolean" ? { includeTrees: options } : options;
   const git = gitAt.bind(null, cwd);
   const previous = integrationHead(git);
@@ -158,7 +159,7 @@ export function integrate({ plan, state }, apply = false, options = {}) {
     const head = developmentHead(row);
     if (row.proof?.source) {
       try {
-        verifySourceTip(cwd, row, row.proof.source.files, tip);
+        verifySourceTip(cwd, row, row.proof.source.files, tip, card, registry);
       } catch (error) {
         conflicts.push([card.id, error.message]);
         stale.add(card.id);
