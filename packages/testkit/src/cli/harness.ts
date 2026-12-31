@@ -9,12 +9,12 @@ import { createModelConnectionFixtureFetch } from "../model-connection-fixture.j
 import { pinLocalSecretStore } from "../pin-secret-store.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
 import { selectBalancedE2eShard } from "./e2e-shards.js";
+import { selectIntegrationSuites } from "./integration-suites.js";
 import { startPostgres } from "./postgres.js";
 import { runProcess } from "./process.js";
 
 loadRootEnv();
-
-if (!process.env.VERIFY_PROVIDERS) pinLocalSecretStore();
+if (!process.env.VERIFY_PROVIDERS) pinLocalSecretStore(); // keeps the integration flag on line 19 for the plan's published task-book links
 
 const integration = process.argv.includes("--integration");
 const e2e = process.argv.includes("--e2e");
@@ -148,13 +148,8 @@ async function main() {
         "packages/testkit/src/product/connections.test.ts",
         "packages/testkit/src/product/bot-secrets.test.ts",
       ];
-      // Share one database migration across filters, but never silently skip a missing suite.
-      const selected = new Set(specs.length ? [] : suites);
-      for (const spec of specs) {
-        const matches = suites.filter((suite) => suite.includes(spec));
-        if (!matches.length) throw new Error(`No integration suite matches ${spec}`);
-        for (const suite of matches) selected.add(suite);
-      }
+      // Share one database migration across filters.
+      const selected = selectIntegrationSuites(suites, specs);
       // Files run in parallel, each on its own copy of the migrated database (pin-test-env.ts).
       const boardReport = process.env.RAKAZO_BOARD_VITEST_REPORT;
       const reporters = boardReport

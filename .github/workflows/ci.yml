@@ -85,13 +85,15 @@ jobs:
             .tmp/goals-ui.*/web-*.png
             .tmp/goals-ui.*/desktop-pilot.png
 
+  # The pilot suites refuse any database but the shared PostgreSQL wrapper's temporary one, so
+  # the Postgres journeys leave them out and this job runs them for the same revisions: main and
+  # same-repository QA branches.
   always-on-pilot-evidence:
     name: Always-on pilot PostgreSQL evidence
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.number == 8 &&
-      github.head_ref == 'qa/cross-platform-always-on-pilot'
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'qa/cross-platform-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
