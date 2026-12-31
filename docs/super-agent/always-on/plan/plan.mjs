@@ -490,6 +490,10 @@ export function livePlan(plan, readSignalRow) {
   for (const id of ["D29", "D32"]) integration.get(id).push("B30");
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
+    // A test-only successor that explicitly follows the card owning the same
+    // test revises that test; consumers already take the original card.
+    if (!extra.writes.length && extra.deps.some((dep) => plan.map.get(dep)?.test === extra.test))
+      continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
     if (
       extra.test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts"

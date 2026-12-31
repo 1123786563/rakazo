@@ -409,3 +409,96 @@ test("C33 uses the private host fixture without changing the takeover contract",
   assert.deepEqual(JSON.parse(card.text), { ...JSON.parse(published.map.get("C33").text), test });
   assert.deepEqual(card.deps, ["C30", "C32", "C22", "D32", "X0222"]);
 });
+
+function revision(spec, number) {
+  return {
+    ...spec,
+    number,
+    id: `X${String(number).padStart(4, "0")}`,
+    deps: [spec.id],
+    writes: [],
+    existingTest: true,
+  };
+}
+
+test("test-only successor revisions do not become integration inputs or alter existing cards", () => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const baseline = livePlan(extend(base, extensions));
+  const nextNumber = Math.max(...extensions.map((spec) => spec.number)) + 1;
+  const revisions = ["X0201", "X0185"].map((id, index) =>
+    revision(
+      extensions.find((spec) => spec.id === id),
+      nextNumber + index,
+    ),
+  );
+  const live = livePlan(extend(base, [...extensions, ...revisions]));
+
+  for (const card of baseline.cards) {
+    const current = live.map.get(card.id);
+    assert.deepEqual(current.deps, card.deps, card.id);
+    assert.equal(hash(current.text), hash(card.text), card.id);
+    assert.deepEqual(
+      [...live.ancestors.get(card.id)].toSorted(),
+      [...baseline.ancestors.get(card.id)].toSorted(),
+      card.id,
+    );
+  }
+  for (const [target, consumer] of [
+    ["X0201", "C18"],
+    ["X0185", "B20"],
+  ]) {
+    const successor = revisions.find((spec) => spec.deps[0] === target);
+    assert.deepEqual(live.map.get(successor.id).deps, [target]);
+    assert(!live.map.get(consumer).deps.includes(successor.id), consumer);
+    assert(live.map.get(consumer).deps.includes(target), consumer);
+    assert(!live.ancestors.get(consumer).has(successor.id), consumer);
+  }
+
+  const original = extensions.find((spec) => spec.id === "X0201");
+  const probeNumber = Math.max(...base.cards.map((card) => card.number)) + 1;
+  const probe = {
+    ...original,
+    number: probeNumber,
+    id: `X${String(probeNumber).padStart(4, "0")}`,
+    deps: [],
+    writes: [],
+    existingTest: false,
+  };
+  assert(
+    livePlan(extend(base, [probe]))
+      .map.get("C18")
+      .deps.includes(probe.id),
+  );
+});
+
+test("a test-only successor registers in the ledger without changing existing cards", (t) => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const ledger = openLedger(base, ":memory:");
+  t.after(() => ledger.close());
+  assert.equal(ledger.sync(extensions).length, extensions.length);
+  const before = ledger.snapshot();
+  const original = extensions.find((spec) => spec.id === "X0201");
+  const draft = revision(original, original.number);
+  delete draft.id;
+  delete draft.number;
+  const saved = ledger.add(draft);
+  assert.equal(saved.added, true);
+  assert(!before.plan.map.has(saved.id));
+  assert.equal(ledger.add(draft).added, false);
+  const after = ledger.snapshot();
+  assert.equal(after.plan.cards.length, before.plan.cards.length + 1);
+  assert.deepEqual(after.plan.map.get(saved.id).deps, [original.id]);
+  assert.deepEqual(after.plan.map.get(saved.id).files, [original.test]);
+  for (const card of before.plan.cards) {
+    const current = after.plan.map.get(card.id);
+    assert.deepEqual(current.deps, card.deps, card.id);
+    assert.equal(hash(current.text), hash(card.text), card.id);
+    assert.deepEqual(
+      [...after.plan.ancestors.get(card.id)].toSorted(),
+      [...before.plan.ancestors.get(card.id)].toSorted(),
+      card.id,
+    );
+  }
+});
