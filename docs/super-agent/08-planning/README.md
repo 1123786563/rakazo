@@ -6,7 +6,7 @@
 
 [从 Always-on 交接](handoff.md) · [首次试点](tasks.md) · [每日计划](daily-schedule.md) · [Excel](project-plan.xlsx) · [全部卡片 CSV](backlog.csv) · [时段 CSV](calendar.csv) · [完整依赖](dependency-graph.md) · [校验归档](verified.json)
 
-任务和排期的唯一来源为 [backlog.json](backlog.json)。每个任务对象同时拥有责任人、读写范围、样本、命令、交付物、独立审核和验收条件。工作簿、CSV、按人分组的 Markdown、三套增量安排和场景均为派生视图。在 Excel 改格子不会回写排期。
+跨项目执行请从[统一工程入口](../../engineering/README.md)开始。本目录的增量预算来源为 [backlog.json](backlog.json)。每个任务对象同时拥有责任人、读写范围、样本、命令、交付物、独立审核和验收条件。工作簿、CSV、按人分组的 Markdown、三套增量安排和场景均为派生视图。在 Excel 改格子不会回写排期。
 
 [同一任务池和独立审核](agents/README.md) · [历史并发试验](../07-experiments/agents/README.md) · [统一编排、候选卡、依赖和隔离验证](unified/README.md)。
 
@@ -23,7 +23,7 @@
 - [全量追溯图](dependency-graph.md)含 557 个历史只读分片、53 个没有分片的原卡和 462 个增量来源。[统一编排](unified/README.md)按真实原卡合并分片、按写入范围拆分两项增量，共 234 + 464 个节点。两图用途不同，不能相加。只有正式领取回执授予写权。
 - 以实际运行时依赖核对交接。保留所有上游回归入口，配套测试不会自动成为增量写权。按业务边独立检查试点、挂载和场景覆盖，再检查共享文件交接。TASK-1121、TASK-1404 显式等待 TASK-3016。
 - TASK-1014、1015、1017、1016、1018 按新迁移版本顺序交付。证据表和依赖边都引用步骤表。沿用现有日历先做证据表，再做依赖边，最后复核四表策略。交接前再比对最新迁移，发现新占用时重新排号。
-- [接入条件](handoff.md)列出仍需原生规则支持的三条路径。现阶段没有正式导入、领卡或实施。
+- [接入条件](handoff.md)列出仍需原生规则支持的三条路径。已登记的增量见[登记对照](../../projects/super-agent/registrations.json)，其余只作候选。
 
 ## 在仓库根校验
 
@@ -32,7 +32,7 @@
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
 p=docs/super-agent/08-planning
-node "$p/agents/handoff.mjs"
+pnpm orchestrate status --live
 python3 -B "$p/forecast.py" --self-test
 node "$p/unified/catalog.mjs" --check
 python3 -B "$p/verify.py" --mutations --fixtures

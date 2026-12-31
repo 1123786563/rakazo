@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { replayBase } from "../../../../tools/orchestration/reconcile.mjs";
 import { compile, hash, root } from "../../always-on/plan/plan.mjs";
-import { effective, manifest, sources } from "../agents/handoff.mjs";
+import { effective, manifest } from "../agents/handoff.mjs";
 import { book, convert, early, pilot, rows, seeds, tasks } from "./convert.mjs";
 import { probe } from "./probe.mjs";
 import { isolated, staging } from "./sandbox.mjs";
@@ -187,12 +188,12 @@ function diagram(disk, plan, conversion) {
 const totals = (values) =>
   Object.fromEntries([...Map.groupBy(values, (x) => x)].map(([k, v]) => [k, v.length]));
 export async function catalog(work, mode) {
-  const disk = sources();
+  const disk = replayBase();
   const upstream = effective(disk);
   checkSource(upstream);
   const old = JSON.parse(readFileSync(new URL("../../09-tasks/tasks.json", import.meta.url)));
   assert(old.tasks.every((t) => rows.has(t.id)));
-  const conversion = convert(upstream),
+  const conversion = convert(upstream, true, disk),
     { specs, audit, mapped } = conversion;
   const blocked = [];
   for (const spec of specs) {

@@ -5,6 +5,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
+import { registrationManifest } from "../../../../tools/orchestration/registrations.mjs";
 import { validateReview, validateRun } from "../../always-on/plan/ledger.mjs";
 import {
   bookPath,
@@ -44,7 +45,7 @@ export function manifest(plan) {
         title: c.title,
         stage: c.stage,
         minutes: c.minutes,
-        path: "docs/super-agent/always-on/08-tasks/" + bookPath(c),
+        path: `docs/super-agent/always-on/08-tasks/${bookPath(c)}`,
         dependencyCodes: c.deps,
         specHash: hash(c.text),
         test: c.test,
@@ -80,7 +81,7 @@ export function snapshot(file) {
         const prior = submission.get(row.card, row.rev);
         if (prior) event.submitted = JSON.parse(prior.data).proof;
       }
-      state.set(row.card, { ...event, at: Date.parse(row.recorded.replace(" ", "T") + "Z") });
+      state.set(row.card, { ...event, at: Date.parse(`${row.recorded.replace(" ", "T")}Z`) });
     }
     return { extensions, state };
   } finally {
@@ -185,7 +186,18 @@ export function inspect(published, imports, log, base, contains, tasks) {
   };
 }
 
-export function live(plan, head, book = read(new URL("../backlog.json", import.meta.url))) {
+export const publishedBook = read(new URL("../backlog.json", import.meta.url));
+
+export function registered(plan, log, receipts) {
+  return registrationManifest(
+    plan,
+    publishedBook,
+    () => manifest(effective(plan, log?.state)),
+    receipts,
+  );
+}
+
+export function live(plan, head, book = publishedBook) {
   const path = join(
     git("rev-parse", "--path-format=absolute", "--git-common-dir"),
     "always-on-plan.sqlite",
@@ -198,7 +210,9 @@ export function live(plan, head, book = read(new URL("../backlog.json", import.m
     );
     base = { head, at: Number(git("show", "-s", "--format=%ct", head)) * 1000 };
   }
-  return inspect(plan, book.imports, snapshot(path), base, ancestor, book.tasks);
+  const log = snapshot(path);
+  const imports = book === publishedBook ? registered(plan, log) : book.imports;
+  return inspect(plan, imports, log, base, ancestor, book.tasks);
 }
 if (import.meta.main) {
   const [arg, ...rest] = process.argv.slice(2);

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "always-on",
+  "title": "持续委托",
+  "goal": "在有工作时启动委托，保留授权、恢复和交付证据。",
+  "branch": "always-on/integration",
+  "adapter": "native"
+}

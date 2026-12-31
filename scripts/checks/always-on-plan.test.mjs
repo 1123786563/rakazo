@@ -158,6 +158,7 @@ test("any two writers of a file need a dependency even in different waves", () =
 function installBoard(cwd) {
   const fixturePlan = join(cwd, "docs/super-agent/always-on/plan");
   cpSync(dir, fixturePlan, { recursive: true, dereference: true });
+  cpSync(join(dir, "../../../engineering/team.json"), join(cwd, "docs/engineering/team.json"));
   cpSync(join(dir, "../mechanisms.md"), join(fixturePlan, "../mechanisms.md"));
   cpSync(join(dir, "../rollout.md"), join(fixturePlan, "../rollout.md"));
   symlinkSync(resolve(dir, "../../../../scripts"), join(cwd, "scripts"), "dir");
@@ -1182,10 +1183,8 @@ test("goal routes share the mandatory PostgreSQL authorization companion in orde
 
 function assertSubagentTarget(target) {
   assert.deepEqual(target, {
-    providerInstanceId: "codex",
-    driverKind: "codex",
-    model: "gpt-6.2-sol",
-    options: { reasoningEffort: "low", serviceTier: "default" },
+    providerInstanceId: "claudeAgent",
+    model: "claude-sonnet-5-5",
   });
 }
 
@@ -1202,7 +1201,7 @@ test("handoff reflects shared claims and preserves rejection details after local
   db.apply(request("claim", 0, { base: review.base }));
   const implementation = mine().items[0];
   assert.deepEqual(implementation.swarm.files, first.files);
-  assert.equal(implementation.swarm.parallelism, "max");
+  assert.equal(implementation.swarm.parallelism, 1);
   assertSubagentTarget(implementation.delegate.target);
   db.apply(submit(1));
   assert.equal(mine().items[0].swarm, undefined);

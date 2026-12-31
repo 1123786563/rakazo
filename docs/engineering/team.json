@@ -1,0 +1,8 @@
+{
+  "coordinator": "codex",
+  "seats": 20,
+  "target": {
+    "providerInstanceId": "claudeAgent",
+    "model": "claude-sonnet-5-5"
+  }
+}

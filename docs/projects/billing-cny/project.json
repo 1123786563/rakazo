@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "billing-cny",
+  "title": "人民币计费",
+  "goal": "验证从人民币充值、授权和预占到扣费、退款及对账的完整流程。",
+  "branch": "pay/integration",
+  "adapter": "billing"
+}

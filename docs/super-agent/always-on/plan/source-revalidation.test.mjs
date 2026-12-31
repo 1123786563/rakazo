@@ -462,6 +462,7 @@ test("the CLI issues a read-only brief and records only a clean review at the in
     before(cwd) {
       const plan = join(cwd, "docs/super-agent/always-on/plan");
       cpSync(dir, plan, { recursive: true, dereference: true });
+      cpSync(join(dir, "../../../engineering/team.json"), join(cwd, "docs/engineering/team.json"));
       cpSync(join(dir, "../mechanisms.md"), join(plan, "../mechanisms.md"));
       cpSync(join(dir, "../rollout.md"), join(plan, "../rollout.md"));
       cpSync(join(dir, "../08-tasks/extensions"), join(plan, "../08-tasks/extensions"), {
@@ -1358,6 +1359,7 @@ test("the CLI refuses dependent briefs and acceptances while a source prerequisi
   const publishedBase = "736b9dfbb270f84de66e9f47806695a4c09cb21b";
   const plan = join(cwd, "docs/super-agent/always-on/plan");
   cpSync(dir, plan, { recursive: true, dereference: true });
+  cpSync(join(dir, "../../../engineering/team.json"), join(cwd, "docs/engineering/team.json"));
   cpSync(join(dir, "../mechanisms.md"), join(plan, "../mechanisms.md"));
   cpSync(join(dir, "../rollout.md"), join(plan, "../rollout.md"));
   cpSync(join(dir, "../08-tasks/extensions"), join(plan, "../08-tasks/extensions"), {

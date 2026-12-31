@@ -183,11 +183,10 @@ function sections(t) {
   ];
 }
 
-export function convert(upstream, advance = true) {
+export function convert(upstream, advance = true, published = sources()) {
   assert.equal(rows.size, book.tasks.length);
   // extend() checks the published graph before livePlan() applies runtime
   // handoffs. X0195 still reserves the DB export there even after B20 supplied it.
-  const published = sources();
   const seen = new Set(),
     order = [],
     visiting = new Set();

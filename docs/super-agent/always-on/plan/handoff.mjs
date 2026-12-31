@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import team from "../../../engineering/team.json" with { type: "json" };
 import { developmentHead, next } from "./ledger.mjs";
 import { activePreparation, preparation } from "./parallel.mjs";
 import { dir, hash, taskName } from "./plan.mjs";
@@ -46,12 +47,7 @@ export function handoff({ plan, state, members }, actor) {
         ? {
             delegate: {
               mode: "async",
-              target: {
-                driverKind: "codex",
-                providerInstanceId: "codex",
-                model: "gpt-6.2-sol",
-                options: { reasoningEffort: "low", serviceTier: "default" },
-              },
+              target: team.target,
               ...(review ? { role: "review" } : {}),
             },
           }
@@ -59,7 +55,7 @@ export function handoff({ plan, state, members }, actor) {
       ...(implement
         ? {
             swarm: {
-              parallelism: "max",
+              parallelism: 1,
               files: slice?.files ?? card.files,
               ...(slice ? { scope: slice.scope } : {}),
               inputs: row.inputs,

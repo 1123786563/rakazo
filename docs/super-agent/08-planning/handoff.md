@@ -1,6 +1,8 @@
 # 把增量接入现有任务池
 
-当前只有[候选映射](unified/mapping.tsv)和[隔离验证](unified/README.md)。正式切换另需用户确认。实时状态、开发解锁、回执和看板都由 [Always-on](../always-on/plan/README.md) 管理。本目录无长期进程或第二份进度文件。
+使用 [统一入口](../../engineering/README.md) 的 `pnpm orchestrate status --live` 查看已登记增量的交接检查。本文以下内容仅记录最初接入前的核对和演练，不能据此重复接入。
+
+原计划只有[候选映射](unified/mapping.tsv)和[隔离验证](unified/README.md)。正式切换另需用户确认。实时状态、开发解锁、回执和看板都由 [Always-on](../always-on/plan/README.md) 管理。本目录无长期进程或第二份进度文件。
 
 ## 切换前复核
 

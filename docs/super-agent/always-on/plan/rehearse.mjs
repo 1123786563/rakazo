@@ -83,6 +83,7 @@ try {
   ])
     copy(join(lab, name));
   for (const c of plan.cards) copy(join(lab, "../08-tasks", bookPath(c)));
+  copy("docs/engineering/team.json");
   copy("scripts/checks/no-unreferenced-exports.mjs");
   copy("scripts/checks/ratchets.mjs");
   copy("scripts/checks/file-kinds.mjs");

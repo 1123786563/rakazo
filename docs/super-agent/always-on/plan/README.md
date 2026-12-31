@@ -1,14 +1,16 @@
 # Always-on 任务领取与扩编
 
+[两条开发线的收尾与 20 席只读演练](delivery/README.md)可核对计费和 Super Agent 的实际余量、分拆卡点并预演合并。正式领卡仍使用本页流程。
+
 等前置超过五分钟，按[拆分、并行与草稿交接](sprint.md)推进下一项，领取和解锁以共享台账为准。
 
-新版送验由开发者本人异步派出空白上下文审核 Agent。按[派审协议](agents/README.md#送验即异步派审)执行。本文原有跨人复核示例仅用于旧记录和正式验收。
+送验后由 Codex 主控分配空白上下文的 Claude 审核席位。按[派审协议](agents/README.md#送验即异步派审)执行。本文原有跨人复核示例仅用于旧记录和正式验收。
 
 从[全部任务书](../08-tasks/index.md)选题。开发者看第 4 至 10 节，复核者看第 10 至 13 节。每张卡都是一份能单独交接的 Markdown。初始五个人可以各取一张。后续按已复核的依赖领取，不必等同批其他人。
 
-在办卡保持原归属。新增 [F](agents/F.md)、[G](agents/G.md)、[H](agents/H.md)、[I](agents/I.md)、[J](agents/J.md) 可以逐个上线。每人有[独立启动提示词](agents/README.md)，共用[一个 PostgreSQL 容器](agents/README.md#共享-postgresql)。
+在办卡保持原归属。新增 [F](agents/F.md)、[G](agents/G.md)、[H](agents/H.md)、[I](agents/I.md)、[J](agents/J.md) 可以逐个上线。每人有[身份交接说明](agents/README.md)，共用[一个 PostgreSQL 容器](agents/README.md#共享-postgresql)。
 
-[十人逐卡分工](ten.md)保留原任务编号、依赖、工时与文件范围。下表的复核人负责旧记录及后续正式验收。新卡由作者另派空白上下文审核。
+[十人逐卡分工](ten.md)保留原任务编号、依赖、工时与文件范围。下表的复核人负责旧记录及后续正式验收。新卡由主控另派空白上下文审核。
 
 [五人排期与共享文件](schedule.md) · [验收手册](acceptance.md) · [对照实验](experiments.md) · [研究总览](../README.md) · [产品待决项](../decisions.md)
 
@@ -299,15 +301,7 @@ node "$board" review-source review-B31-source-r17 B31 16 .tmp/review-source.json
 
 ## 实时任务看板
 
-从仓库根目录运行：
-
-```sh
-node docs/super-agent/always-on/plan/live-board.mjs
-```
-
-打开命令输出的本机地址。看板只读共享台账，在领卡、送验、阻塞或审核登记后推送更新。先看影响后续的任务，点击后查看只差该卡的后继、预做范围和完整前置。成员一栏可展开已通过预做、等待集成的任务。已送审只代表台账已收到提交，审核是否在跑需核对宿主会话。
-
-需要离线分享时，使用 `node docs/super-agent/always-on/plan/live-board.mjs --snapshot > board-snapshot.html` 导出当前快照。
+用 `pnpm orchestrate board --live --serve` 查看三项目统一看板。单独核实原生工作树、预做范围和成员推荐时可用 [live-board.mjs](live-board.mjs) 的诊断视图。所有本机状态仅供内部核对，不要上传含本地信息的快照。
 
 ### 本地归集与清理
 

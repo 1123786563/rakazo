@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "super-agent",
+  "title": "跨端助手",
+  "goal": "在同一委托中完成规划、执行、审批、跨设备接续和交付。",
+  "branch": "always-on/integration",
+  "adapter": "increment"
+}

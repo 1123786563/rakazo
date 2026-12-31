@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "receipt-total",
+  "title": "按收据编号汇总已确认的整数金额",
+  "phase": "首批",
+  "module": "收据",
+  "minutes": 35,
+  "deps": [],
+  "paths": ["receipt.py", "test_receipt.py"],
+  "resources": [],
+  "requirements": ["R01"],
+  "checks": ["behavior"],
+  "test": "python3 -B -m unittest test_receipt",
+  "detail": {
+    "goal": "同一收据重投时，用户看到的合计保持不变。",
+    "read": "查阅 R01 的输入样本和金额单位。",
+    "steps": "按编号去重，忽略待确认收据，对冲突金额返回领域错误。",
+    "positive": "一张 30 分收据收到两次，另一张 20 分，合计 50 分。",
+    "negative": "把第二次的 30 分改为 31 分，必须拒绝冲突。",
+    "acceptance": "从汇总入口验证正常、重投和冲突三条路径，记录提交与测试结果。",
+    "decisions": "D01 以整数分表示金额。",
+    "risk": "重投可能重复入账。",
+    "limits": "仅处理离线样本，不连接真实商户。"
+  }
+}

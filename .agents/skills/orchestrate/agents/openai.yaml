@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rakazo 工程编排"
+  short_description: "统一管理项目任务、并行派工、独立审核、集成验收与故障恢复"
+  default_prompt: "请使用 $orchestrate 盘点 Rakazo 任务、核查卡点并生成并行执行计划。"

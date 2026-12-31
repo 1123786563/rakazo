@@ -1,0 +1,170 @@
+{
+  "X0235": {
+    "source": "TASK-3001",
+    "candidate": "X0235",
+    "specHash": "6341aef38c09df6ccbc32e550b2a36439355ae9873201b64439cefa3ed99980c",
+    "bookHash": "2ff746922aba18f6b031fadeb303408a8c253f9e9b49fa0eca6af571083e9971"
+  },
+  "X0236": {
+    "source": "TASK-3003",
+    "candidate": "X0236",
+    "specHash": "ba25c14499805d23708ac532f834218ee1f12c351b26efb9411406f3425a139e",
+    "bookHash": "33048ac742f7139733aed884c7edc4fac9cdc1ff1617d52631168939fa311a51"
+  },
+  "X0237": {
+    "source": "TASK-3004",
+    "candidate": "X0237",
+    "specHash": "925c2e82cf9722706a03e99f730e1d017af95f5903f521a47a945dd5e74bc031",
+    "bookHash": "73f9acde70a1432b7be0dcc1b78f78336d5e7d1cb86abb8dbfa7b7a119367961"
+  },
+  "X0238": {
+    "source": "TASK-1001",
+    "candidate": "X0238",
+    "specHash": "fb8057d19e6f00783e4f84696a72e9e00db49280b63f684b9b4cbe581706936c",
+    "bookHash": "2d86d03a249953518e09a4ea517d4b271e91eb0553f42dea9fda85ea8aa4f6dd"
+  },
+  "X0239": {
+    "source": "TASK-1206",
+    "candidate": "X0239",
+    "specHash": "1d2a88a52939c351f7068abb894e6aa77d272498209faa3d896f8761c1a81de2",
+    "bookHash": "531c58527afcd91edaa26bdfb3b867ce303f4ccdf617691524dc70058ed7b0ff"
+  },
+  "X0240": {
+    "source": "TASK-1301",
+    "candidate": "X0240",
+    "specHash": "bac06150be389166c3661afd862f686df48fd1a2e700df0b2a69bcb2c6776f5d",
+    "bookHash": "8cf3c4ff3a5813fef99ae096ac319575666462b17a095b44beba52890a26a5ab"
+  },
+  "X0241": {
+    "source": "TASK-1302",
+    "candidate": "X0241",
+    "specHash": "60190c5db1252ce85609ae2d991689b7ed5e9f81b2293ca178185d5d17911e32",
+    "bookHash": "b9fae172f9d6faf1b01ae0dd31be2716bb5326c326013bec6b144cb2a19c22a1"
+  },
+  "X0242": {
+    "source": "TASK-1402",
+    "candidate": "X0242",
+    "specHash": "c8914acffe61c5fbddd9913f510679b766c6a11b78561186db0d83993582f894",
+    "bookHash": "9f862787c038c5709f0a309643fa2ef108eeb0bc643eb1627d4b4ba7ff886f5d"
+  },
+  "X0243": {
+    "source": "TASK-1805",
+    "candidate": "X0243",
+    "specHash": "8039dac3074443265aca8a0e5b325b30a07e2e62f65369a798e6f6aaa4d8ff0d",
+    "bookHash": "e690c146a359efdc3cdf4266bcaacf4fa49392ebff307dcac6e442aa987c83da"
+  },
+  "X0244": {
+    "source": "TASK-1902",
+    "candidate": "X0244",
+    "specHash": "61fee17b465c5c4e8e9ecefe4353e02117e76b2fc02eaee65ccbc4f006a7bf14",
+    "bookHash": "4b76116d6ae5f66b8151fbcece42e427ef034b01f4a2e0aca1b61e3df3bfc487"
+  },
+  "X0245": {
+    "source": "TASK-3002",
+    "candidate": "X0245",
+    "specHash": "0a5d4118281ba4276ac4b8a155552daaad12dd38a592256a9adfcdeee982a677",
+    "bookHash": "8e433f76e508cc467a84bea444351b3bd23f81605de2edb1b4756ab49c37e55b"
+  },
+  "X0246": {
+    "source": "TASK-3011",
+    "candidate": "X0248",
+    "specHash": "da1e2c8a466cd6f326480e05356b933ec8f003cab78d0391b3a675d451118f08",
+    "bookHash": "3f290dae49b757f2db83dd38c4bc8a638862616715597b5c5f726f71479aedf4"
+  },
+  "X0247": {
+    "source": "TASK-3006",
+    "candidate": "X0252",
+    "specHash": "9127ada469be3e41aaf42cb4111c21421d8facbeb96a4f94d4abf565c32b0a50",
+    "bookHash": "3990ac7fe6a92d780dd8a456dbea48fe15a000d53369e43725c413a1cee4e38b"
+  },
+  "X0248": {
+    "source": "TASK-3010",
+    "candidate": "X0249",
+    "specHash": "a3277078586735f7b7ee67992348d7b01612b3b8e07813babf97cf90f9e21479",
+    "bookHash": "b1474757bb54dd3a224fb11778d1b2d923719fbff87744a814313a0faac69774"
+  },
+  "X0249": {
+    "source": "TASK-3018",
+    "candidate": "X0255",
+    "specHash": "c01e8fec4f1f053000d53ac975002e37d379d54b43eea86b6c17bdfbdc26665c",
+    "bookHash": "df3decc7f02c443f9d86955604aaafabec0c077e75a6b7a62c76096eb904eecb"
+  },
+  "X0250": {
+    "source": "TASK-3005",
+    "candidate": "X0246",
+    "specHash": "e74a8605870eac64bfecc27e4a907b640017157abf8edd049e7c577c1f5fed82",
+    "bookHash": "3756526b4b144978ea5fb47580a542527bd8793a3dce9658896cd42ef98263b3"
+  },
+  "X0251": {
+    "source": "TASK-3012",
+    "candidate": "X0250",
+    "specHash": "f6cfbe17068db1c573bea8b661c8460f00b4126ae6e6c2c15ec764fce7c67c26",
+    "bookHash": "dbfc5e7a15400d13cce82cf7b5964168064f6e36e39c5996ffaca2afb751fa23"
+  },
+  "X0252": {
+    "source": "TASK-3007",
+    "candidate": "X0247",
+    "specHash": "63755a7f58d1661822c2810df4ca0ab2e24b7dcfe4d9fa93077982d8c096ac6d",
+    "bookHash": "ced678b94a3c54f386ad37a6b7c797097fdd85bd196550435b0d5c1aa92d39ed"
+  },
+  "X0253": {
+    "source": "TASK-3008",
+    "candidate": "X0251",
+    "specHash": "d18ecc6ce1f60b46b1e610a53061db8f7d11ff459669642f7174e4e64d40186b",
+    "bookHash": "6f1daf581531d66edb2702049913717b5140ebf80af0ad966adbeaa868ed83d9"
+  },
+  "X0254": {
+    "source": "TASK-3017",
+    "candidate": "X0257",
+    "specHash": "fa839073350cf62736bf2b83a7bb2d4098fd31c6b5fb0acc58d0a54527f3738f",
+    "bookHash": "dbe7f85eeeed6f52c285e7ab1236fc9fa1acebe6c50f298cad94e2e7e5ad6c45"
+  },
+  "X0255": {
+    "source": "TASK-3022",
+    "candidate": "X0258",
+    "specHash": "16e361320258a45bb55e75ce0c260924031123228675a8a3a7e8b3f7e78942b3",
+    "bookHash": "90d9d88a50c662571c0b542b152d01c57b15059f5ba3cf35b5f8cda4623f5205"
+  },
+  "X0256": {
+    "source": "TASK-3009",
+    "candidate": "X0253",
+    "specHash": "7fd8c80325726169d9619ce80661f39c74024df113f2cf6981e883b9c60ddd02",
+    "bookHash": "83085ef273976d3305d804bba8060575a84496a264e22dcb6b1614de9118bc88"
+  },
+  "X0257": {
+    "source": "TASK-3013",
+    "candidate": "X0254",
+    "specHash": "a0a76e2c101ab33e39df78c0fb48adf5fb2ab50c548459b443089d8d9aa832ba",
+    "bookHash": "378858d4d769bd4a3271bdf30715a849c98c6bb54eef360c4bcbb4806b451e86"
+  },
+  "X0258": {
+    "source": "TASK-3019",
+    "candidate": "X0256",
+    "specHash": "bd72dc3d66dddd0e52fa5352c60b854ba995a3509eed15faf8c4bf701ec069a9",
+    "bookHash": "61944b2e49ef3b63fa1ef9392adc3f0129a42bcff27a0d1a8c465f410a6f75a8"
+  },
+  "X0259": {
+    "source": "TASK-3020",
+    "candidate": "X0259",
+    "specHash": "d77de94baab75e4bea64ff2f7f4b72624a40031a0a337f26e2e84e6b2d4c8bdc",
+    "bookHash": "9b9140cb91453b09c28e9462bfd162d796b5b7305ce1db426164d19826ff371b"
+  },
+  "X0260": {
+    "source": "TASK-3021",
+    "candidate": "X0260",
+    "specHash": "9b7ee47849fc97ee446d0e29d392fa872f2bc4e40289f31da754ce911d8f0a2b",
+    "bookHash": "304a20eb261a9cb3be3ce4463082a8b3471158662fa94a391ef77100bd130545"
+  },
+  "X0261": {
+    "source": "TASK-3023",
+    "candidate": "X0261",
+    "specHash": "951144bbb3ad50edfcc3fdf148bc655cb5f5262b6b4285619b0030ea44aea679",
+    "bookHash": "0abfdc2a36e5c2d5500b7f98193eaca991e74f137b62e5132ea833ee2ce9700b"
+  },
+  "X0262": {
+    "source": "TASK-3024",
+    "candidate": "X0262",
+    "specHash": "1713d0f9c17afea2bebb584aeb1f7a157853d486a250d651990a14de82db2975",
+    "bookHash": "b1ad1a89532ea7085121beb55e07718d59e5bc95420c579787a4fb696ea4e0ef"
+  }
+}

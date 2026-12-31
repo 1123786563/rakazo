@@ -1,0 +1,12 @@
+{
+  "task": "receipts/receipt-total",
+  "head": "<经过验证的完整提交>",
+  "command": "python3 -B -m unittest test_receipt",
+  "status": "passed",
+  "run": "<本次独立测试运行的引用>",
+  "observed": "30 分收据重投一次，加 20 分得到 50 分",
+  "negative": "同一编号从 30 分变为 31 分时抛出冲突错误",
+  "regression": "在集成提交上重新运行完整收据套件",
+  "acceptance": "R01 的重投与拒绝行为均符合预期",
+  "checks": { "behavior": "<集成后行为测试结果的引用>" }
+}

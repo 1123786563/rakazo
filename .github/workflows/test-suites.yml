@@ -200,6 +200,11 @@ jobs:
       - name: App Store review submission tests
         if: steps.areas.outputs.all_packages != 'false'
         run: node --test .github/scripts/app-store-review.test.mjs
+      - name: Orchestration and portable task catalog
+        run: |
+          python3 -B -m unittest discover -s tools/orchestration
+          node --test tools/orchestration/*.test.mjs
+          pnpm orchestrate validate
       - name: Script tests
         run: node --test scripts/lazy-vendors.test.mjs scripts/checks/*.test.mjs scripts/release/*.test.mjs scripts/exploratory-qa/*.test.mjs
 

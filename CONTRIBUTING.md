@@ -2,6 +2,12 @@
 
 Thanks for helping improve Rakazo. Keep changes focused and testable.
 
+## Plan and verify work
+
+Use the [engineering workflow](docs/engineering/README.md) and [project directory](docs/projects/README.md)
+for coordinated work. Run `pnpm orchestrate validate` to check definitions and
+`pnpm orchestrate board` for a local view. A fresh checkout does not contain private delivery records.
+
 ## Run locally
 
 Follow the [source checkout setup](README.md#local-development-source-checkout) for prerequisites,

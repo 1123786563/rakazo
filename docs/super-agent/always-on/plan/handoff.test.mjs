@@ -3,14 +3,12 @@ import { test } from "node:test";
 import { handoff } from "./handoff.mjs";
 import { loadPlan } from "./plan.mjs";
 
-test("implementation and fallback review emit the explicit standard Codex target", () => {
+test("implementation and fallback review emit the shared Claude target", () => {
   const plan = loadPlan();
   const card = plan.map.get("A01");
   const target = {
-    driverKind: "codex",
-    providerInstanceId: "codex",
-    model: "gpt-6.2-sol",
-    options: { reasoningEffort: "low", serviceTier: "default" },
+    providerInstanceId: "claudeAgent",
+    model: "claude-sonnet-5-5",
   };
 
   for (const [status, action, extra] of [

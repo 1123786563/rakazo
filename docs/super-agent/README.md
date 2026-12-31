@@ -4,7 +4,7 @@
 
 **第一阶段采用 Pi 与 Rakazo 原生编排。** Pi 负责模型提案和工具回合，Rakazo 负责任务拆解、并行、授权、恢复和交付。Mastra 只在独立兼容实验中加载。后续企业版可通过两个中性接口接入。[已确认的决定](08-decisions/ADR-021.md) · [禁载实测](07-experiments/pi-first/README.md) · [企业接口](05-contracts/enterprise.md)
 
-**工程派工只认 [Always-on](always-on/plan/README.md)。** [统一编排与隔离回放](08-planning/unified/README.md)汇总迁移、首批候选和切换条件。十个 Code Agent 共用现有任务池。实际领取人每版发起空白上下文的独立审核。历史双容器试验见[实验记录](07-experiments/agents/README.md)。
+**工程入口**　[项目知识与任务来源](../projects/super-agent/README.md) · [统一编排与管理页面](../engineering/README.md) · [原生台账](always-on/plan/README.md)。查阅当期派工请使用 `pnpm orchestrate status --live`。下文历史排期不授予领取权。
 
 **正式产品先验证一条真实委托。** 已在隔离环境用真实 Rakazo 服务、PostgreSQL、两个 Pi 子运行与本机模型生成同一份报告，桌面退出后由其他登录会话审批和取件。两个实体设备尚未签收，开放式规划仍有失败。正式试点等待上游交接，完整产品仍未验收。
 
@@ -26,9 +26,13 @@
 
 ## 采用哪份计划
 
+[候选转换与隔离回放](08-planning/unified/README.md) · [原生并发实验](07-experiments/agents/README.md)
+
+以下是历史规划口径。实际范围和依赖以[项目交接说明](../projects/super-agent/handoff.md)及实时台账为准。
+
 从[任务目录](09-tasks/README.md)按编号查任务书、上游交付和文件写入顺序。
 
-[切换前核对](08-planning/handoff.md)覆盖 234 张上游原卡。557 个只读分片对应其中 181 张，其余 53 张直接引用。462 张增量卡转换为 464 张候选，尚未进入实时台账。以下是保持原范围、等全部交接再开工的预算对照。Day 01 按交接后首个上海工作日计算。
+[切换前核对](08-planning/handoff.md)覆盖 234 张上游原卡。557 个只读分片对应其中 181 张，其余 53 张直接引用。462 张增量卡转换为 464 张候选，其中一部分已有[正式登记](../projects/super-agent/registrations.json)。以下是保持原范围、等全部交接再开工的预算对照。Day 01 按交接后首个上海工作日计算。
 
 | 情形                                          | 增量卡 | 主责和独立审核 | 试点签收 | 十线启动 | MVP    | 完整验收 | 单列技术负责人 |
 | --------------------------------------------- | -----: | -------------- | -------- | -------- | ------ | -------- | -------------- |

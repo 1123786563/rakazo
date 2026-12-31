@@ -131,7 +131,7 @@ def basic(b):
     return table,ancestors
 @cache
 def manifest():
-    return json.loads(subprocess.check_output(['node',HERE/'agents/handoff.mjs','--manifest'],cwd=ROOT))
+    return json.loads(subprocess.check_output(['node',ROOT/'tools/orchestration/reconcile.mjs','--baseline'],cwd=ROOT))
 def coverage(b,table,anc):
     check(all(b['modules'].values())and set(b['modules'])=={f'K{i:02}'for i in range(1,21)}and {t['module'] for t in table.values() if t['kind']=='implementation'}==set(b['modules']),'modules')
     req,scens,stages=[ids(b[k])for k in ('requirements','scenarios','milestones')]
