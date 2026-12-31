@@ -9,6 +9,11 @@ import { createModelConnectionFixtureFetch } from "../model-connection-fixture.j
 import { pinLocalSecretStore } from "../pin-secret-store.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
 import { selectBalancedE2eShard } from "./e2e-shards.js";
+import {
+  generatorEnvironment,
+  recordGeneratedClient,
+  reusedGeneratedClient,
+} from "./generate-cache.js";
 import { selectIntegrationSuites } from "./integration-suites.js";
 import { startPostgres } from "./postgres.js";
 import { runProcess } from "./process.js";
@@ -30,6 +35,8 @@ const [e2eSpec] = specs;
 const e2eGrep = grepArg?.slice("--grep=".length);
 const shard = shardArg?.slice("--shard=".length);
 const agentRuntime = runtimeArg?.slice("--runtime=".length) ?? "scripted";
+// Read before this file sets CI and the database variables below.
+const generateEnv = generatorEnvironment(process.env);
 
 if (Number(integration) + Number(e2e) !== 1) {
   throw new Error("Pass exactly one of --integration or --e2e");
@@ -41,6 +48,9 @@ if (!["fake", "e2b", "novita", "daytona", "boat", "boxd", "instabox"].includes(s
 }
 if (integration && sandboxProvider !== "fake") {
   throw new Error("Integration tests only support the fake sandbox");
+}
+if (process.argv.includes("--generate-cache") && (!integration || process.env.CI)) {
+  throw new Error("--generate-cache is only for local integration tests");
 }
 if (agentRuntime !== "pi" && agentRuntime !== "scripted") {
   throw new Error('Runtime must be "pi" or "scripted"');
@@ -131,7 +141,13 @@ async function main() {
     }
     process.env.CI = "1";
 
-    execSync("pnpm --filter @rakazo/db generate", { stdio: "inherit", env: process.env });
+    const generateCache = process.argv.includes("--generate-cache");
+    if (generateCache && reusedGeneratedClient(process.cwd(), generateEnv)) {
+      console.log("Reused the generated Prisma client of this checkout");
+    } else {
+      execSync("pnpm --filter @rakazo/db generate", { stdio: "inherit", env: process.env });
+      if (generateCache) recordGeneratedClient(process.cwd(), generateEnv);
+    }
     execSync("pnpm db:migrate", { stdio: "inherit", env: process.env });
 
     if (integration) {
