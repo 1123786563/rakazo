@@ -7,21 +7,13 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 18, 9, 5, 3],
   "deps": [],
   "symbol": "useSpaceChanges",
   "path": "apps/mobile/lib/api/roster-signals.ts",
   "line": 227,
   "evidence": "product",
-  "writes": [
-    "+apps/mobile/lib/assistant/identity.ts"
-  ],
+  "writes": ["+apps/mobile/lib/assistant/identity.ts"],
   "test": "apps/mobile/lib/assistant/identity.test.ts",
   "deliver": "TASK-1902 · 隔离原生缓存与草稿的身份键。同域重连键不变",
   "good": "验收要求：同域重连键不变。任意一项变化均不得共享草稿",
@@ -30,24 +22,9 @@
   "input": {
     "fixture": {
       "scopes": [
-        [
-          "demo",
-          "session1",
-          "s1",
-          "g1"
-        ],
-        [
-          "demo",
-          "session1",
-          "s1",
-          "g1"
-        ],
-        [
-          "demo",
-          "session2",
-          "s1",
-          "g1"
-        ]
+        ["demo", "session1", "s1", "g1"],
+        ["demo", "session1", "s1", "g1"],
+        ["demo", "session2", "s1", "g1"]
       ]
     }
   },

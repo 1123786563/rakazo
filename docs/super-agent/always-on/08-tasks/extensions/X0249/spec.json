@@ -7,23 +7,13 @@
   "stage": "G0",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    5,
-    23,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0247"
-  ],
+  "costs": [5, 23, 9, 5, 3],
+  "deps": ["X0247"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "recovery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/receipt.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/receipt.ts"],
   "test": "packages/testkit/src/super-agent/pilot/receipt.postgres.test.ts",
   "deliver": "TASK-3018 · 为试点回传保存一次 PostgreSQL 收据。相同载荷重复提交只新增一条，返回 inserted 和 duplicate。",
   "good": "验收要求：相同载荷重复提交只新增一条，返回 inserted 和 duplicate。。同一键的不同内容返回 conflict，原数据不变。。指定断言和类型检查通过，写入范围无额外文件。",
@@ -32,10 +22,7 @@
   "input": {
     "fixture": {
       "key": "[\"t1\",1,\"A\"]",
-      "part": [
-        "A",
-        "C"
-      ]
+      "part": ["A", "C"]
     }
   },
   "expected": "预期观测值 \"inserted\"。",

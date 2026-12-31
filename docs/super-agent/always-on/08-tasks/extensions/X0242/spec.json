@@ -7,21 +7,13 @@
   "stage": "G3",
   "mechanism": "M05",
   "journey": "J04",
-  "costs": [
-    5,
-    13,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 13, 9, 5, 3],
   "deps": [],
   "symbol": "SpaceChangeKind",
   "path": "packages/contracts/src/spaces/space.ts",
   "line": 157,
   "evidence": "recovery",
-  "writes": [
-    "+packages/core/src/super-agent/revision.ts"
-  ],
+  "writes": ["+packages/core/src/super-agent/revision.ts"],
   "test": "packages/core/src/super-agent/revision.test.ts",
   "deliver": "TASK-1402 · 保持十进制修订的准确顺序。前者更大，输出 1",
   "good": "验收要求：前者更大，输出 1。前导零、负数或超出 int64 拒绝",

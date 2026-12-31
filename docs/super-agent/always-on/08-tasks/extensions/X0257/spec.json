@@ -7,18 +7,8 @@
   "stage": "G7",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0253",
-    "X0256",
-    "X0248"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0253", "X0256", "X0248"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,

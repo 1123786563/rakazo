@@ -7,21 +7,13 @@
   "stage": "G5",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 18, 9, 5, 3],
   "deps": [],
   "symbol": "ShellPage",
   "path": "apps/web/src/pages/Shell.tsx",
   "line": 93,
   "evidence": "product",
-  "writes": [
-    "+packages/ui-web/src/assistant/layout.ts"
-  ],
+  "writes": ["+packages/ui-web/src/assistant/layout.ts"],
   "test": "packages/ui-web/src/assistant/layout.test.ts",
   "deliver": "TASK-1805 · 按有效宽度选择页面结构。依次单列、抽屉、抽屉、宽屏",
   "good": "验收要求：依次单列、抽屉、抽屉、宽屏。极窄宽度仍有可达返回入口",
@@ -29,12 +21,7 @@
   "contract": "输入与输出约定 selectLayout(width:number) → Layout / Layout",
   "input": {
     "fixture": {
-      "widths": [
-        759,
-        760,
-        1159,
-        1160
-      ]
+      "widths": [759, 760, 1159, 1160]
     }
   },
   "expected": "预期观测值 [\"single\",\"drawer\",\"drawer\",\"wide\"]。",

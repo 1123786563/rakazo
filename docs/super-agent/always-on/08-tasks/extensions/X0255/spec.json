@@ -7,24 +7,13 @@
   "stage": "G0",
   "mechanism": "M04",
   "journey": "J04",
-  "costs": [
-    5,
-    23,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0253",
-    "X0254"
-  ],
+  "costs": [5, 23, 9, 5, 3],
+  "deps": ["X0253", "X0254"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "product",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/model.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/model.ts"],
   "test": "packages/testkit/src/super-agent/pilot/model.test.ts",
   "deliver": "TASK-3022 · 用实际模型测试入口注册试点只读工具回合。既有测试模型入口调用 helperCalls 并返回同一回合两个动作。",
   "good": "验收要求：既有测试模型入口调用 helperCalls 并返回同一回合两个动作。。未知身份和缺少批准范围均拒绝，禁止回落到真实外部请求。。指定断言和类型检查通过，写入范围无额外文件。",
@@ -33,10 +22,7 @@
   "input": {
     "fixture": {
       "role": "parent",
-      "steps": [
-        "A",
-        "B"
-      ]
+      "steps": ["A", "B"]
     }
   },
   "expected": "预期观测值 {\"type\":\"tools\",\"names\":[\"run_subagent\",\"run_subagent\"]}。",

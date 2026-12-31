@@ -7,24 +7,13 @@
   "stage": "G0",
   "mechanism": "M04",
   "journey": "J04",
-  "costs": [
-    5,
-    23,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0255",
-    "X0261"
-  ],
+  "costs": [5, 23, 9, 5, 3],
+  "deps": ["X0255", "X0261"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "product",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/server.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/server.ts"],
   "test": "packages/testkit/src/super-agent/pilot/server.postgres.test.ts",
   "deliver": "TASK-3024 · 把试点步骤装入现有测试应用的同一回合。试验模式下 createApp 复用测试连接、Pi 和 EvalServices，能观测两路读取和一次待批准。",
   "good": "验收要求：试验模式下 createApp 复用测试连接、Pi 和 EvalServices，能观测两路读取和一次待批准。。非试验连接、未设置的临时库或真实外部出口必须拒绝启动。。指定断言和类型检查通过，写入范围无额外文件。。只安装工作区依赖即可运行 Pi 主回合和两个子运行，外部规划 SDK 加载次数为零。",

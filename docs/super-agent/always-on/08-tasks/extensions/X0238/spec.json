@@ -7,21 +7,13 @@
   "stage": "G3",
   "mechanism": "M04",
   "journey": "J03",
-  "costs": [
-    5,
-    13,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 13, 9, 5, 3],
   "deps": [],
   "symbol": "saveRunTurnCheckpoint",
   "path": "packages/db/src/runs/run-turn-checkpoint.ts",
   "line": 87,
   "evidence": "inference",
-  "writes": [
-    "+packages/contracts/src/super-agent/plan.ts"
-  ],
+  "writes": ["+packages/contracts/src/super-agent/plan.ts"],
   "test": "packages/contracts/src/super-agent/plan.test.ts",
   "deliver": "TASK-1001 · 约束步骤的稳定标识。保留 read-a 原值",
   "good": "验收要求：保留 read-a 原值。97 字符或换行符抛 invalid_step",

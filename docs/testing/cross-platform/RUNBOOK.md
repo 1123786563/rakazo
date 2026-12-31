@@ -397,10 +397,7 @@ bash docs/testing/cross-platform/run-checkout.sh server
 
 ```js
 (async () => {
-  if (
-    location.href !==
-    "http://127.0.0.1:5195/integrations/callback?checkout=success"
-  )
+  if (location.href !== "http://127.0.0.1:5195/integrations/callback?checkout=success")
     throw Error("Wrong return page");
   const response = await fetch("/rpc/me", {
     method: "POST",
@@ -408,8 +405,7 @@ bash docs/testing/cross-platform/run-checkout.sh server
     body: JSON.stringify({ json: {} }),
   });
   const links = document.querySelectorAll("a");
-  if (links.length !== 1 || response.status !== 401)
-    throw Error("Check the browser profile");
+  if (links.length !== 1 || response.status !== 401) throw Error("Check the browser profile");
   return JSON.stringify({
     status: response.status,
     visible: document.visibilityState,

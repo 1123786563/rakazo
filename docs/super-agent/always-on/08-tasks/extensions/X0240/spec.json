@@ -7,21 +7,13 @@
   "stage": "G3",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    5,
-    13,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 13, 9, 5, 3],
   "deps": [],
   "symbol": "claimRun",
   "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
   "line": 599,
   "evidence": "recovery",
-  "writes": [
-    "+packages/core/src/super-agent/fences.ts"
-  ],
+  "writes": ["+packages/core/src/super-agent/fences.ts"],
   "test": "packages/core/src/super-agent/fences.test.ts",
   "deliver": "TASK-1301 · 分别核对四类执行版本。四项一致返回 true",
   "good": "验收要求：四项一致返回 true。分别单改一项均返回 false",

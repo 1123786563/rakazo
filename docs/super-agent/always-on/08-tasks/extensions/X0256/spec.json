@@ -7,24 +7,13 @@
   "stage": "G0",
   "mechanism": "M05",
   "journey": "J04",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0247",
-    "X0252"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0247", "X0252"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "recovery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/join.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/join.ts"],
   "test": "packages/testkit/src/super-agent/pilot/join.test.ts",
   "deliver": "TASK-3009 · 在汇合时拒绝两份相同的读者结果。重复 a 不能放行，收到 b 后才允许一次合并。",
   "good": "验收要求：重复 a 不能放行，收到 b 后才允许一次合并。。未知键、旧修订和同键不同摘要不可进入报告。。指定断言和类型检查通过，写入范围无额外文件。",
@@ -32,14 +21,8 @@
   "contract": "输入与输出约定 canJoin(expected:string[],arrived:string[]) → boolean / boolean",
   "input": {
     "fixture": {
-      "expected": [
-        "a",
-        "b"
-      ],
-      "arrived": [
-        "a",
-        "a"
-      ]
+      "expected": ["a", "b"],
+      "arrived": ["a", "a"]
     }
   },
   "expected": "预期观测值 false。",

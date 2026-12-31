@@ -7,24 +7,13 @@
   "stage": "G0",
   "mechanism": "M05",
   "journey": "J04",
-  "costs": [
-    5,
-    23,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0256",
-    "X0249"
-  ],
+  "costs": [5, 23, 9, 5, 3],
+  "deps": ["X0256", "X0249"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "recovery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/claim.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/claim.ts"],
   "test": "packages/testkit/src/super-agent/pilot/claim.postgres.test.ts",
   "deliver": "TASK-3019 · 在第二份结果进入时只授予一次汇合权。两个独立连接争最后一份收据，更新计数分别为 1 和 0。",
   "good": "验收要求：两个独立连接争最后一份收据，更新计数分别为 1 和 0。。缺任一路或 revision 已过期均返回 false。。指定断言和类型检查通过，写入范围无额外文件。",
