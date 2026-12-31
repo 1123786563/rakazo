@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { graph, root } from "../../always-on/plan/plan.mjs";
+import { graph, hash, root } from "../../always-on/plan/plan.mjs";
+import { pins } from "../../../../tools/orchestration/registrations.mjs";
 import { sources } from "../agents/handoff.mjs";
 
 export const book = JSON.parse(readFileSync(new URL("../backlog.json", import.meta.url)));
@@ -10,6 +11,31 @@ export const rows = new Map(book.tasks.map((t) => [t.id, t]));
 export const tasks = book.tasks.filter((t) => t.scope === "increment");
 export const pilot = book.pilot.gate;
 export const early = new Set(book.source_rules.private_roots);
+const bySource = new Map();
+for (const [id, receipt] of Object.entries(pins)) {
+  assert(!bySource.has(receipt.source), receipt.source + " 重复登记");
+  bySource.set(receipt.source, { ...receipt, id });
+}
+const disk = { exists: (f) => existsSync(join(root, f)), read: (f) => readFileSync(join(root, f)) };
+// Called for each private root. A registered one stays a rehearsal candidate;
+// its files are its own only when a registration names this task and the
+// published native identity matches that receipt. Anything else on a private
+// path is foreign: an unregistered file, a placeholder or a tampered book.
+export function landing(t, io = disk) {
+  const pin = bySource.get(t.id);
+  if (!pin) {
+    for (const file of t.allowed_files) assert(!io.exists(file), file + " 未登记却有文件");
+    return null;
+  }
+  const dir = "docs/super-agent/always-on/08-tasks/extensions/" + pin.id;
+  const spec = JSON.parse(io.read(dir + "/spec.json"));
+  assert.equal(hash(JSON.stringify(spec)), pin.specHash, pin.id + " 登记规格哈希不符");
+  const bookFile = "docs/super-agent/09-tasks/" + t.owner + "/" + t.id + ".md";
+  assert(io.exists(bookFile), bookFile + " 缺失");
+  assert.equal(hash(io.read(bookFile)), pin.bookHash, bookFile + " 与登记不符");
+  for (const file of t.allowed_files) assert(io.exists(file), file + " 已登记但缺失");
+  return { candidate: pin.candidate, native: pin.id, spec };
+}
 export const seeds = new Set(["TASK-3001", "TASK-3003", "TASK-3004", ...early]);
 const anchors = {
   pilot: "apps/api/src/router-test-support.ts appHandler",
@@ -226,20 +252,23 @@ export function convert(upstream, advance = true, published = sources()) {
     if (!bypass && t.milestone !== "M0" && t.depends_on.some((k) => early.has(k)))
       deps.add(mapped.get(pilot).at(-1));
     const locks = [];
+    const native = bypass ? landing(t) : null;
     if (bypass) {
-      for (const file of t.allowed_files)
+      for (const file of t.allowed_files) {
+        assert(!upstream.writes.has(file) && !prior.has(file), file);
+        // The only card that may already publish this path is the row's own native identity.
         assert(
-          !existsSync(join(root, file)) &&
-            !published.writes.has(file) &&
-            !upstream.writes.has(file) &&
-            !prior.has(file),
+          [...(published.writes.get(file) ?? [])].every((key) => native?.native === key),
           file,
         );
+      }
     }
     const parts = sections(t);
     for (const part of parts) {
       const id = "X" + String(++number).padStart(4, "0");
-      const exists = (f) => prior.has(f) || upstream.writes.has(f) || existsSync(join(root, f));
+      // A landed module reproduces its registered spec, written before the files existed.
+      const exists = (f) =>
+        prior.has(f) || upstream.writes.has(f) || (!native && existsSync(join(root, f)));
       const test = part.test_path;
       const writes = part.allowed_files
         .filter((f) => f !== test)
@@ -248,15 +277,25 @@ export function convert(upstream, advance = true, published = sources()) {
       for (const file of part.allowed_files) {
         for (const plan of [published, upstream]) {
           for (const key of plan.writes.get(file) ?? []) {
+            // The registered native card is not a rehearsal node; its files are self.
+            if (key === native?.native) continue;
             if (!inputs.includes(key)) inputs.push(key);
             locks.push(key);
           }
         }
       }
-      specs.push(spec(part, id, number, inputs, writes, test, exists(test)));
+      const card = spec(part, id, number, inputs, writes, test, exists(test));
+      specs.push(card);
+      if (native?.candidate === id)
+        assert.deepEqual(
+          card,
+          { ...native.spec, id: card.id, number: card.number },
+          id + " 已登记规格与再生结果不符",
+        );
       for (const f of part.allowed_files) prior.set(f, id);
       targets.push(id);
     }
+    if (native) assert.deepEqual(targets, [native.candidate], t.id + " 登记候选不符");
     mapped.set(t.id, targets);
     audit.push({
       source: t.id,
@@ -269,6 +308,7 @@ export function convert(upstream, advance = true, published = sources()) {
             : "MIGRATE",
       locks: [...new Set(locks)],
       bypass,
+      landed: !!native,
     });
   }
   const additions = specs.map((c) => ({
