@@ -85,6 +85,107 @@ jobs:
             .tmp/goals-ui.*/web-*.png
             .tmp/goals-ui.*/desktop-pilot.png
 
+  # PR #8 of the same-repository always-on pilot branch owes read-only CI evidence for four
+  # PostgreSQL suites. They run against one isolated temporary database of the shared local
+  # manager, including a Prisma client generated from a fixed older revision. No secrets, no
+  # writes, no artifacts and no network calls beyond the install and the runner's database.
+  always-on-pilot-evidence:
+    name: Always-on pilot PostgreSQL evidence (PR #8)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.number == 8 &&
+      github.head_ref == 'qa/cross-platform-always-on-pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      RAKAZO_ENV_FILE: none
+      EVIDENCE: ${{ github.workspace }}/.tmp/always-on-pilot-evidence
+      PREVIOUS: 5e4fa8b4d3233b2572e2043949ed5d98c73fbfea
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # The previous Prisma client is generated from a fixed older revision.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-workspace
+      - name: Generate the current Prisma client
+        run: pnpm db:generate
+      - name: Generate the previous Prisma client
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE" packages/db/.tmp
+          git cat-file -e "$PREVIOUS:packages/db/prisma/schema.prisma"
+          old=$(mktemp -d "$PWD/packages/db/.tmp/a27.XXXXXXXX")
+          # Same method as docs/testing/always-on/run-always-on.sh.
+          git archive "$PREVIOUS:packages/db" src prisma/schema.prisma prisma.config.ts package.json \
+            | tar -xf - -C "$old"
+          (
+            cd "$old"
+            env -i "PATH=$PATH" "HOME=$HOME" LANG=en_US.UTF-8 CI=1 NODE_ENV=test \
+              RAKAZO_ENV_FILE=none VITEST_MAX_WORKERS=2 ../../node_modules/.bin/prisma generate
+          ) 2>&1 | tee "$EVIDENCE/previous-client.log"
+          test -f "$old/src/generated/prisma/client.ts"
+          echo "Previous client $PREVIOUS generated at $old"
+          echo "A27_PREVIOUS=${old##*/}" >> "$GITHUB_ENV"
+      - name: Run the four PostgreSQL suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RAKAZO_BOARD_VITEST_REPORT="$EVIDENCE/postgres.json"
+          node docs/super-agent/always-on/plan/agents/pg.mjs qa-local run pnpm test:integration \
+            --spec=packages/db/src/goals/mixed-version.postgres.test.ts \
+            --spec=packages/testkit/src/super-agent/pilot/receipt.postgres.test.ts \
+            --spec=packages/testkit/src/super-agent/pilot/claim.postgres.test.ts \
+            --spec=packages/testkit/src/super-agent/pilot/server.postgres.test.ts \
+            2>&1 | tee "$EVIDENCE/postgres.log"
+      - name: Check the Vitest report
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module - "$EVIDENCE" <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const expected = [
+            "packages/db/src/goals/mixed-version.postgres.test.ts",
+            "packages/testkit/src/super-agent/pilot/receipt.postgres.test.ts",
+            "packages/testkit/src/super-agent/pilot/claim.postgres.test.ts",
+            "packages/testkit/src/super-agent/pilot/server.postgres.test.ts",
+          ].sort();
+          const file = process.argv[2] + "/postgres.json";
+          const result = JSON.parse(readFileSync(file, "utf8"));
+          assert.ok(result.success, "vitest reported a failure");
+          assert.equal(result.numFailedTests, 0, "failed tests");
+          assert.equal(result.numPendingTests, 0, "skipped tests");
+          assert.equal(result.numPassedTests, result.numTotalTests, "tests that did not pass");
+          const suites = result.testResults.map((suite) => ({
+            path: suite.name.slice(process.cwd().length + 1),
+            status: suite.status,
+            tests: suite.assertionResults,
+          }));
+          assert.deepEqual(suites.map((suite) => suite.path).sort(), expected, "suites that ran");
+          let passed = 0;
+          let previousClient = 0;
+          for (const suite of suites) {
+            const run = suite.tests.filter((test) => test.status === "passed");
+            assert.equal(suite.status, "passed", suite.path);
+            assert.ok(run.length > 0, suite.path + " ran no test");
+            assert.equal(run.length, suite.tests.length, suite.path + " did not pass every test");
+            previousClient += run.filter((test) =>
+              test.ancestorTitles.includes("A27 both clients"),
+            ).length;
+            console.log(`${suite.path}: ${run.length} passed`);
+            passed += run.length;
+          }
+          assert.ok(previousClient > 0, "no test ran against the previous client");
+          console.log(`Vitest report ${file}`);
+          const summary = { files: suites.length, passed, previousClient };
+          console.log(JSON.stringify(summary));
+          NODE
+
   windows-renderer:
     name: Desktop renderer (Windows)
     needs: changes
