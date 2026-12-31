@@ -13,8 +13,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  generateAndRecordClient,
   generatorEnvironment,
-  recordGeneratedClient,
   reusedGeneratedClient,
 } from "./generate-cache.js";
 
@@ -37,9 +37,10 @@ function write(file: string, content: string) {
 }
 
 function generate() {
-  write(`${output}/client.ts`, "export const client = 1;\n");
-  write(`${output}/models/User.ts`, "export class User {}\n");
-  recordGeneratedClient(tree, {});
+  generateAndRecordClient(tree, {}, () => {
+    write(`${output}/client.ts`, "export const client = 1;\n");
+    write(`${output}/models/User.ts`, "export class User {}\n");
+  });
 }
 
 let counter = 0;
@@ -117,6 +118,45 @@ describe("generated client cache", () => {
     expect(reusedGeneratedClient(tree, {})).toBe(true);
   });
 
+  it("reuses the same generated code across isolated board databases", () => {
+    const isolated = (db: string) =>
+      generatorEnvironment({
+        CI_POSTGRES_URL: db,
+        RAKAZO_BOARD_POSTGRES_URL: db,
+        DATABASE_URL: db,
+        DATABASE_MIGRATION_URL: db,
+      });
+    generate();
+    generateAndRecordClient(tree, isolated("first"), () =>
+      write(`${output}/client.ts`, "unchanged"),
+    );
+    expect(reusedGeneratedClient(tree, isolated("second"))).toBe(true);
+    expect(reusedGeneratedClient(tree, { DATABASE_URL: "separate" })).toBe(false);
+  });
+
+  it("rejects an output link even when the linked bytes are unchanged", () => {
+    generate();
+    const client = path.join(tree, output, "client.ts");
+    write("other-client.ts", readFileSync(client, "utf8"));
+    unlinkSync(client);
+    symlinkSync(path.join(tree, "other-client.ts"), client);
+    expect(reusedGeneratedClient(tree, {})).toBe(false);
+  });
+
+  it("does not publish a generation that straddled a schema edit", () => {
+    generateAndRecordClient(tree, {}, () => {
+      write(`${output}/client.ts`, "old client");
+      write("packages/db/prisma/schema.prisma", schema + "\nmodel Changed { id Int @id }\n");
+    });
+    expect(reusedGeneratedClient(tree, {})).toBe(false);
+    expect(() =>
+      generateAndRecordClient(tree, {}, () => {
+        throw new Error("generation failed");
+      }),
+    ).toThrow("generation failed");
+    expect(reusedGeneratedClient(tree, {})).toBe(false);
+  });
+
   it("accounts for generator variables and ignores unrelated ones", () => {
     generate();
     expect(reusedGeneratedClient(tree, generatorEnvironment({ PATH: "/bin" }))).toBe(true);
@@ -149,6 +189,8 @@ describe("generated client cache", () => {
 
     const record = path.join(tree, "test-report/generate-cache.json");
     const saved = readFileSync(record, "utf8");
+    writeFileSync(record, JSON.stringify({ ...JSON.parse(saved), format: -1 }));
+    expect(reusedGeneratedClient(tree, {})).toBe(false);
     writeFileSync(record, saved.slice(0, -3));
     expect(reusedGeneratedClient(tree, {})).toBe(false);
     writeFileSync(record, saved);
@@ -156,7 +198,9 @@ describe("generated client cache", () => {
 
     unlinkSync(path.join(tree, "node_modules/prisma/package.json"));
     expect(reusedGeneratedClient(tree, {})).toBe(false);
-    expect(() => recordGeneratedClient(tree, {})).not.toThrow();
+    expect(() =>
+      generateAndRecordClient(tree, {}, () => write(`${output}/client.ts`, "generated")),
+    ).not.toThrow();
     expect(readdirSync(path.join(tree, "test-report"))).toEqual(["generate-cache.json"]);
     expect(readFileSync(record, "utf8")).toBe(saved);
   });
@@ -164,7 +208,7 @@ describe("generated client cache", () => {
   it("stores neither generator variable values nor temporary files", () => {
     generate();
     const env = generatorEnvironment({ PRISMA_TOKEN: "hunter2", HOME: "/home" });
-    recordGeneratedClient(tree, env);
+    generateAndRecordClient(tree, env, () => write(`${output}/client.ts`, "generated"));
     const record = path.join(tree, "test-report/generate-cache.json");
     expect(readFileSync(record, "utf8")).not.toContain("hunter2");
     expect(reusedGeneratedClient(tree, {})).toBe(false);

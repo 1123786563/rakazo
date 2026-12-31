@@ -10,8 +10,8 @@ import { pinLocalSecretStore } from "../pin-secret-store.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
 import { selectBalancedE2eShard } from "./e2e-shards.js";
 import {
+  generateAndRecordClient,
   generatorEnvironment,
-  recordGeneratedClient,
   reusedGeneratedClient,
 } from "./generate-cache.js";
 import { selectIntegrationSuites } from "./integration-suites.js";
@@ -145,8 +145,11 @@ async function main() {
     if (generateCache && reusedGeneratedClient(process.cwd(), generateEnv)) {
       console.log("Reused the generated Prisma client of this checkout");
     } else {
-      execSync("pnpm --filter @rakazo/db generate", { stdio: "inherit", env: process.env });
-      if (generateCache) recordGeneratedClient(process.cwd(), generateEnv);
+      const generate = () => {
+        execSync("pnpm --filter @rakazo/db generate", { stdio: "inherit", env: process.env });
+      };
+      if (generateCache) generateAndRecordClient(process.cwd(), generateEnv, generate);
+      else generate();
     }
     execSync("pnpm db:migrate", { stdio: "inherit", env: process.env });
 

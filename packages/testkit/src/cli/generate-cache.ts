@@ -11,7 +11,7 @@ import {
 import { createRequire } from "node:module";
 import path from "node:path";
 
-const format = 1;
+const format = 2;
 // Generator packages whose installed copy, not only the version, decides the output.
 const generatorPackages = ["prisma", "@prisma/client"];
 // What prisma.config.ts and the generator can read. Values are hashed where they are read.
@@ -21,7 +21,17 @@ const generatorVariable =
 type Environment = Record<string, string | undefined>;
 
 export function generatorEnvironment(env: Environment): Environment {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => generatorVariable.test(name)));
+  const inputs = Object.fromEntries(
+    Object.entries(env).filter(([name]) => generatorVariable.test(name)),
+  );
+  // The wrapper rotates these URLs with every disposable database. They configure
+  // the migration, not the generated client. Keep any separate override in the key.
+  const database = env.RAKAZO_BOARD_POSTGRES_URL;
+  if (database && database === env.CI_POSTGRES_URL) {
+    if (inputs.DATABASE_URL === database) delete inputs.DATABASE_URL;
+    if (inputs.DATABASE_MIGRATION_URL === database) delete inputs.DATABASE_MIGRATION_URL;
+  }
+  return inputs;
 }
 
 // A hit needs the record for this tree, these inputs and the whole output still on disk.
@@ -32,21 +42,32 @@ export function reusedGeneratedClient(tree: string, env: Environment): boolean {
     const record = JSON.parse(readFileSync(recordFile, "utf8"));
     const key = inputKey(tree, env);
     const output = key && outputDirectory(tree);
-    return record.format === format && record.key === key && output
-      ? record.output === outputDigest(path.join(tree, output))
-      : false;
+    if (
+      !output ||
+      record.format !== format ||
+      record.key !== key ||
+      typeof record.output !== "string"
+    )
+      return false;
+    return record.output === outputDigest(path.join(tree, output)) && key === inputKey(tree, env);
   } catch {
     return false;
   }
 }
 
-// Records a finished generation; the temporary file and rename keep readers off a half record.
-export function recordGeneratedClient(tree: string, env: Environment): void {
+// Do not associate output generated from an older schema with a newer input.
+export function generateAndRecordClient(
+  tree: string,
+  env: Environment,
+  generate: () => void,
+): void {
+  const key = inputKey(tree, env);
+  generate();
+  if (!key) return;
   try {
     const output = outputDirectory(tree);
-    const key = inputKey(tree, env);
-    const digest = output && key ? outputDigest(path.join(tree, output)) : null;
-    if (!digest) return;
+    const digest = output && outputDigest(path.join(tree, output));
+    if (!digest || key !== inputKey(tree, env)) return;
     const recordDir = path.join(tree, "test-report");
     mkdirSync(recordDir, { recursive: true });
     const recordFile = path.join(recordDir, "generate-cache.json");
@@ -64,7 +85,7 @@ function outputDirectory(tree: string): string | null {
   const generators = [...schema.matchAll(/^generator\s+\w+\s*\{[^}]*\}/gm)];
   const block = generators.length === 1 ? generators[0]![0] : "";
   const output = /^\s*output\s*=\s*"([^"]+)"/m.exec(block)?.[1];
-  return output ? path.posix.normalize(path.posix.join("packages/db/prisma", output)) : null;
+  return output === "../src/generated/prisma" ? "packages/db/src/generated/prisma" : null;
 }
 
 function inputKey(tree: string, env: Environment): string | null {
@@ -79,7 +100,7 @@ function inputKey(tree: string, env: Environment): string | null {
     ]) {
       hash.update(`${file}\0`).update(readFileSync(path.join(tree, file)));
     }
-    // The only other file the generator's configuration loads.
+    // Package-local config can add variables after the harness loaded the root environment.
     const localEnv = "packages/db/.env";
     if (lstatSync(path.join(tree, localEnv), { throwIfNoEntry: false })) {
       hash.update(`${localEnv}\0`).update(readFileSync(path.join(tree, localEnv)));
@@ -112,6 +133,11 @@ function outputDigest(directory: string): string | null {
         }
       }
     };
+    if (
+      !lstatSync(directory).isDirectory() ||
+      !lstatSync(path.join(directory, "client.ts")).isFile()
+    )
+      return null;
     walk(directory);
     return hash.digest("hex");
   } catch {
