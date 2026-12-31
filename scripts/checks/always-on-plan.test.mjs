@@ -965,7 +965,7 @@ test("an extension sharing a file must follow every earlier writer, including ot
   t.after(() => db.close());
   const original = addition("one");
   const { id } = db.add(original);
-  const second = { ...addition("two"), test: original.test };
+  const second = { ...addition("two"), test: original.test, existingTest: true };
   assert.throws(() => db.add(second), /未交接/);
   const after = db.add({ ...second, deps: [id] });
   assert(!next(db.plan(), db.state(), "A").ready.includes(after.id));

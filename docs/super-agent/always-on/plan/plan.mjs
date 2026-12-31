@@ -395,6 +395,12 @@ export function extend(base, specs) {
     ids.add(c.id);
     last = c.number;
   }
+  const all = new Map([...base.cards, ...extras].map((c) => [c.id, c]));
+  for (const c of extras)
+    assert(
+      c.writes.length || c.existingTest || !c.deps.some((dep) => all.get(dep)?.test === c.test),
+      c.id + " 只改同一测试文件的后继必须声明 existingTest=true",
+    );
   const plan = graph([...base.cards, ...extras], base.preparations);
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
@@ -492,7 +498,11 @@ export function livePlan(plan, readSignalRow) {
     if (!extra.extension) continue;
     // A test-only successor that explicitly follows the card owning the same
     // test revises that test; consumers already take the original card.
-    if (!extra.writes.length && extra.deps.some((dep) => plan.map.get(dep)?.test === extra.test))
+    if (
+      !extra.writes.length &&
+      extra.existingTest &&
+      extra.deps.some((dep) => plan.map.get(dep)?.test === extra.test)
+    )
       continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
     if (
