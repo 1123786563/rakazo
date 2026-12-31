@@ -134,6 +134,21 @@ describe("generated client cache", () => {
     expect(reusedGeneratedClient(tree, { DATABASE_URL: "separate" })).toBe(false);
   });
 
+  it("keeps independent overrides and unpaired database addresses in the cache key", () => {
+    generate();
+    const board = { RAKAZO_BOARD_POSTGRES_URL: "run", CI_POSTGRES_URL: "run" };
+    for (const key of ["DATABASE_URL", "DATABASE_MIGRATION_URL"]) {
+      for (const env of [
+        { ...board, [key]: "override" },
+        { RAKAZO_BOARD_POSTGRES_URL: "run", [key]: "run" },
+        { CI_POSTGRES_URL: "run", [key]: "run" },
+        { ...board, CI_POSTGRES_URL: "other", [key]: "run" },
+      ]) {
+        expect(reusedGeneratedClient(tree, generatorEnvironment(env))).toBe(false);
+      }
+    }
+  });
+
   it("rejects an output link even when the linked bytes are unchanged", () => {
     generate();
     const client = path.join(tree, output, "client.ts");
@@ -148,6 +163,8 @@ describe("generated client cache", () => {
       write(`${output}/client.ts`, "old client");
       write("packages/db/prisma/schema.prisma", schema + "\nmodel Changed { id Int @id }\n");
     });
+    expect(reusedGeneratedClient(tree, {})).toBe(false);
+    write("packages/db/prisma/schema.prisma", schema);
     expect(reusedGeneratedClient(tree, {})).toBe(false);
     expect(() =>
       generateAndRecordClient(tree, {}, () => {

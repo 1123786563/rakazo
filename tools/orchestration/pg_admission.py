@@ -104,12 +104,20 @@ def run(state, args, load):
     script = verify / "docs/super-agent/always-on/plan/agents/pg.mjs"
     if not script.is_file() or not os.access(state / "pg-only/docker", os.X_OK):
         raise ValueError("Missing the billing checkout or the shared PostgreSQL guard")
-    kind = purpose(args, Path.cwd() == verify and os.environ.get("RAKAZO_PAY_INTEGRATING") == "1")
+    kind = purpose(args, Path.cwd().samefile(verify) and os.environ.get("RAKAZO_PAY_INTEGRATING") == "1")
     start = time.monotonic()
     count = 1 if load >= 6 * (os.cpu_count() or 10) else 3
     env = dict(os.environ, VITEST_MAX_WORKERS="1", RAYON_NUM_THREADS="1", GOMAXPROCS="1")
     env.pop("RAKAZO_PAY_FULL_SUITE", None)
-    env["PATH"] = os.pathsep.join([str(state / "pg-only"), str(state / "bin"), env["PATH"]])
+    # bin/pnpm routes integration commands back through this gate. Once admitted, use
+    # the underlying pnpm for both the command and any nested package scripts.
+    pnpm = state / "tools/node_modules/pnpm/pnpm"
+    entry = state / "bin/pnpm"
+    if entry.is_file() and not os.access(pnpm, os.X_OK):
+        raise ValueError("Missing the billing controller's pnpm executable")
+    if Path(args[0]).is_absolute() and Path(args[0]).resolve() == entry.resolve():
+        args = ["pnpm", *args[1:]]
+    env["PATH"] = os.pathsep.join([str(state / "pg-only"), str(pnpm.parent), env["PATH"]])
     # A lower global PG_JOBS for one line would block the other at the shared queue head.
     # Billing concurrency is local. The existing pg.mjs owns the cross-line limit.
     with take_seat(state, kind != "general", count) as seat:

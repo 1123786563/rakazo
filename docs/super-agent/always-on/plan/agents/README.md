@@ -140,7 +140,25 @@ run_board next "$me"
 
 如需调整并发，各工作树统一设置 `RAKAZO_BOARD_PG_JOBS`。自定上限与默认 15 槽不同时，只执行原有的全局名额限制，显式设置 `RAKAZO_BOARD_PG_BULK=1` 也不会申请批量许可。降低上限前先让已有作业结束。`0` 关闭名额限制，供[多连接隔离实验](check-pg.mjs)同时到达屏障使用。
 
-协调人可在尚未加入委托迁移的主工作区准备一次只含历史迁移的临时模板。用 `node "$plan/agents/pg.mjs" PlanTemplate run node "$plan/agents/pg-prefix.mjs" prepare` 建立，结束后用同一命令将 `prepare` 换为 `clear` 清理。模板不允许连接，最多使用 12 小时。各工作树的直接集成测试和看板验证先核对历史迁移，再复制到本次临时库，仍执行迁移命令并应用新增迁移。历史文件变化、存在新增的延迟迁移或未找到模板时使用空库。如果自编故障对照脚本会在同一检出先运行完整迁移，可从该检出用 `RAKAZO_BOARD_PG_PREFIX=1` 显式复用同一份历史迁移。脚本会改历史迁移、切换目录或切换迁移来源时不要设这个变量。需要验证全新安装时，在包装器前设置 `RAKAZO_BOARD_PG_FRESH=1`。包装器结束时只在本次随机库及其派生副本内合并清理工作，完全退出后才归还验证名额。
+### 历史迁移模板
+
+协调人从存放包装器的工作树根运行。每个控制器只管理自己 `.tmp` 下的一份记录。持续委托用 `ao`，计费用 `billing`。两份模板分别固定到 493 和 520 条历史迁移，之后的迁移仍由每轮测试执行。
+
+```sh
+plan="$PWD/docs/super-agent/always-on/plan"
+line=ao
+RAKAZO_BOARD_PG_FRESH=1 node "$plan/agents/pg.mjs" PlanTemplate run node "$plan/agents/pg-prefix.mjs" refresh "$line"
+```
+
+第一次使用和过期后重建都用 `refresh`。它只接受空库，核对迁移目录和执行记录，检查业务表为空后封存新模板。有效期为 12 小时，到期前拒绝覆盖。记录损坏或控制器身份不符时先排查，勿手动改时间或库名。结束时从原工作树运行 `node "$plan/agents/pg.mjs" PlanTemplate run node "$plan/agents/pg-prefix.mjs" clear`。旧工作区没有委托迁移时仍可用 `prepare` 建立整段模板。
+
+直接运行 `pnpm test:integration`、`pnpm run test:integration` 和本计划的看板验证时，包装器先核对当前检出的历史。记录缺失、过期、历史变化或存在新增延迟迁移时使用空库。每次运行都保留独立临时库，清理完成后归还名额。检查 `.tmp/always-on-pg-timing.jsonl` 的 `template` 和 `cleanupResult` 可确认实际命中与清理情况。
+
+- 用空库验证全新安装时设置 `RAKAZO_BOARD_PG_FRESH=1`。
+- 故障对照脚本仅在同一检出先运行完整迁移时可显式设置 `RAKAZO_BOARD_PG_PREFIX=1`。脚本会改历史文件、切换目录或替换迁移来源时保留默认行为。
+- 本地反复执行同一工作树的集成测试时，可在测试命令加 `--generate-cache`。生成输入和本地客户端文件全部匹配才复用，迁移照常执行。CI 和端到端测试禁止此选项。
+
+### 运行单卡验证
 
 ```sh
 shared=$(git rev-parse --path-format=absolute --git-common-dir)
