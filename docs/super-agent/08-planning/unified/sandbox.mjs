@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { dir, hash, root } from "../../always-on/plan/plan.mjs";
+import { compile, dir, hash, root } from "../../always-on/plan/plan.mjs";
 
 export async function isolated(run) {
   for (const key of [
@@ -70,14 +70,43 @@ export function fingerprint(file) {
   }
 }
 
-// Proposed change is limited to write paths in a temporary copy of the native compiler.
-// Input anchors, tests, commands and the number of writable files keep their existing rules.
+// Write paths outside the native rule. Input anchors, tests, commands and the number
+// of writable files keep their existing rules.
 export const extraPaths = [
   "pnpm-lock.yaml",
   "infra/sandboxes/cubesandbox/template.Dockerfile",
   "apps/mobile/app/(settings)/integrations.tsx",
 ];
-export async function staging(work, plan, extra) {
+export const gated = (spec) => spec.writes.some((f) => extraPaths.includes(f.slice(1)));
+
+// Ask the working tree's compiler which of the paths it already accepts for extension
+// cards. Any other refusal, a pass outside these paths, or a partial pass stops the run.
+export function nativeSupport(spec) {
+  compile(spec, true);
+  const accepts = (file) => {
+    try {
+      compile({ ...spec, writes: ["=" + file] }, true);
+      return true;
+    } catch (e) {
+      if (/限定实现文件路径/.test(e.message)) return false;
+      throw e;
+    }
+  };
+  assert(
+    !accepts("README.md"),
+    "原生编译器放行了精确路径以外的写入，重新核查路径规则",
+  );
+  const native = extraPaths.filter(accepts);
+  assert(
+    native.length === 0 || native.length === extraPaths.length,
+    "原生编译器只放行部分精确路径，无法判定：" + JSON.stringify(native),
+  );
+  return native;
+}
+
+// An empty `native` patches write paths in a temporary copy of the native compiler.
+// Otherwise the copy stays byte-identical to the working tree.
+export async function staging(work, plan, extra, native = []) {
   const mirror = join(work, "mirror"),
     folder = join(mirror, "docs/super-agent/always-on/plan");
   mkdirSync(folder, { recursive: true });
@@ -107,18 +136,23 @@ export async function staging(work, plan, extra) {
     cpSync(join(dir, path), join(folder, path), { recursive: true });
   }
   const compiler = join(folder, "plan.mjs");
-  const before = readFileSync(compiler, "utf8"),
-    needle = "filePath.test(value.slice(1))";
-  assert.equal(before.split(needle).length, 2);
-  const after = before.replace(
-    needle,
-    "(" +
-      needle +
-      " || (extension && " +
-      JSON.stringify(extraPaths) +
-      ".includes(value.slice(1))))",
-  );
-  writeFileSync(compiler, after);
+  if (native.length) assert.deepEqual([...native].toSorted(), [...extraPaths].toSorted());
+  else {
+    const before = readFileSync(compiler, "utf8"),
+      needle = "filePath.test(value.slice(1))";
+    assert.equal(before.split(needle).length, 2);
+    writeFileSync(
+      compiler,
+      before.replace(
+        needle,
+        "(" +
+          needle +
+          " || (extension && " +
+          JSON.stringify(extraPaths) +
+          ".includes(value.slice(1))))",
+      ),
+    );
+  }
   for (const c of [...plan.cards, ...extra]) {
     for (const file of [c.path, ...(c.files ?? [...c.writes.map((s) => s.slice(1)), c.test])]) {
       assert(
@@ -142,5 +176,6 @@ export async function staging(work, plan, extra) {
   );
   const api = Object.assign({}, ...modules);
   assert.equal(api.root, realpathSync(mirror));
+  for (const file of extraPaths) api.compile({ ...extra[0], writes: ["=" + file] }, true);
   return api;
 }

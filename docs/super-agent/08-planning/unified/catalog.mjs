@@ -7,7 +7,7 @@ import { compile, hash, root } from "../../always-on/plan/plan.mjs";
 import { effective, manifest } from "../agents/handoff.mjs";
 import { book, convert, early, pilot, rows, seeds, tasks } from "./convert.mjs";
 import { probe } from "./probe.mjs";
-import { isolated, staging } from "./sandbox.mjs";
+import { extraPaths, gated, isolated, nativeSupport, staging } from "./sandbox.mjs";
 
 export function checkSource(plan) {
   const current = manifest(plan);
@@ -177,9 +177,7 @@ function diagram(disk, plan, conversion) {
       c.files,
       c.minutes,
       c.command,
-      c.files.some((f) => book.source_rules.path_gates.includes(f))
-        ? why + "，待原生路径规则兼容"
-        : why,
+      why,
       path,
     ]);
   }
@@ -195,10 +193,15 @@ export async function catalog(work, mode) {
   assert(old.tasks.every((t) => rows.has(t.id)));
   const conversion = convert(upstream, true, disk),
     { specs, audit, mapped } = conversion;
+  assert.deepEqual(
+    [...book.source_rules.path_gates].toSorted(),
+    [...extraPaths].toSorted(),
+    "计划限制的路径已变，重新核查接入前置",
+  );
+  const native = specs.some(gated) ? nativeSupport(specs[0]) : [];
   const blocked = [];
   for (const spec of specs) {
-    const restricted = spec.writes.some((f) => book.source_rules.path_gates.includes(f.slice(1)));
-    if (restricted) {
+    if (gated(spec) && !native.length) {
       assert.throws(
         () => compile(spec, true),
         /限定实现文件路径/,
@@ -207,7 +210,7 @@ export async function catalog(work, mode) {
       blocked.push(spec.id);
     } else compile(spec, true);
   }
-  const api = await staging(work, upstream, specs);
+  const api = await staging(work, upstream, specs, native);
   const published = api.extend(disk, specs);
   const plan = api.livePlan(published, null);
   const seen = new Set();
