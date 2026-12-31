@@ -47,7 +47,8 @@ export const bookPath = (c) =>
 const ids = /^(?:[A-E]\d{2}|X\d{4,})$/;
 const filePath =
   /^(?:apps|packages)\/[a-z0-9-]+\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/;
-const extensionWritePaths = [
+// Exact paths outside that pattern that extension cards may write. The draft preflight shares it.
+export const extensionWritePaths = [
   "pnpm-lock.yaml",
   "infra/sandboxes/cubesandbox/template.Dockerfile",
   "apps/mobile/app/(settings)/integrations.tsx",
