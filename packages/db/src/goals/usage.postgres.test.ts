@@ -456,12 +456,12 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
       FROM "model_credit_accounts" WHERE "organizationId" = ${organizationId}`;
 
   it.each([
-    { organizationId: otherOrganizationId },
-    { spaceId: randomUUID() },
-    { userId: randomUUID() },
-    { provider: "other-provider" },
-    { model: "other-model" },
-  ])("rejects a call credit entry with %o before writing", async (wrong) => {
+    ["organization", { organizationId: otherOrganizationId }],
+    ["space", { spaceId: randomUUID() }],
+    ["user", { userId: randomUUID() }],
+    ["provider", { provider: "other-provider" }],
+    ["model", { model: "other-model" }],
+  ] as const)("rejects a call credit entry with the wrong %s before writing", async (_, wrong) => {
     const fixture = await funded();
     const creditId = await seedCredit(fixture, wrong);
     await consume(fixture);
@@ -570,14 +570,14 @@ describePostgres("measured goal usage (PostgreSQL)", () => {
   });
 
   it.each([
-    { currency: "eur" },
-    { pricingVersion: "legacy-price" },
-    { model: "legacy-model" },
-    { provider: "legacy-provider" },
-    { fundingSource: "operator" },
-    { spaceId: randomUUID() },
-    { userId: randomUUID() },
-  ])("rejects mismatched mirror %o on replay", async (data) => {
+    ["currency", { currency: "eur" }],
+    ["pricing version", { pricingVersion: "legacy-price" }],
+    ["model", { model: "legacy-model" }],
+    ["provider", { provider: "legacy-provider" }],
+    ["funding source", { fundingSource: "operator" }],
+    ["space", { spaceId: randomUUID() }],
+    ["user", { userId: randomUUID() }],
+  ] as const)("rejects a mismatched mirror %s on replay", async (_, data) => {
     const fixture = await funded();
     await consume(fixture);
     await expect(recordUsageFor(fixture, 5n)).resolves.toBe("inserted");
