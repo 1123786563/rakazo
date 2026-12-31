@@ -85,12 +85,8 @@ jobs:
             .tmp/goals-ui.*/web-*.png
             .tmp/goals-ui.*/desktop-pilot.png
 
-  # PR #8 of the same-repository always-on pilot branch owes read-only CI evidence for four
-  # PostgreSQL suites. They run against one isolated temporary database of the shared local
-  # manager, including a Prisma client generated from a fixed older revision. No secrets, no
-  # writes, no artifacts and no network calls beyond the install and the runner's database.
   always-on-pilot-evidence:
-    name: Always-on pilot PostgreSQL evidence (PR #8)
+    name: Always-on pilot PostgreSQL evidence
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -108,7 +104,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          # The previous Prisma client is generated from a fixed older revision.
           fetch-depth: 0
       - uses: ./.github/actions/setup-workspace
       - name: Generate the current Prisma client
@@ -149,12 +144,13 @@ jobs:
           node --input-type=module - "$EVIDENCE" <<'NODE'
           import assert from "node:assert/strict";
           import { readFileSync } from "node:fs";
-          const expected = [
-            "packages/db/src/goals/mixed-version.postgres.test.ts",
-            "packages/testkit/src/super-agent/pilot/receipt.postgres.test.ts",
-            "packages/testkit/src/super-agent/pilot/claim.postgres.test.ts",
-            "packages/testkit/src/super-agent/pilot/server.postgres.test.ts",
-          ].sort();
+          const mixed = "packages/db/src/goals/mixed-version.postgres.test.ts";
+          const expected = new Map([
+            [mixed, 5],
+            ["packages/testkit/src/super-agent/pilot/receipt.postgres.test.ts", 4],
+            ["packages/testkit/src/super-agent/pilot/claim.postgres.test.ts", 5],
+            ["packages/testkit/src/super-agent/pilot/server.postgres.test.ts", 7],
+          ]);
           const file = process.argv[2] + "/postgres.json";
           const result = JSON.parse(readFileSync(file, "utf8"));
           assert.ok(result.success, "vitest reported a failure");
@@ -166,21 +162,22 @@ jobs:
             status: suite.status,
             tests: suite.assertionResults,
           }));
-          assert.deepEqual(suites.map((suite) => suite.path).sort(), expected, "suites that ran");
+          assert.deepEqual(suites.map((suite) => suite.path).sort(), [...expected.keys()].sort(), "suites that ran");
           let passed = 0;
           let previousClient = 0;
           for (const suite of suites) {
             const run = suite.tests.filter((test) => test.status === "passed");
             assert.equal(suite.status, "passed", suite.path);
-            assert.ok(run.length > 0, suite.path + " ran no test");
+            assert.equal(run.length, expected.get(suite.path), suite.path + " test count");
             assert.equal(run.length, suite.tests.length, suite.path + " did not pass every test");
-            previousClient += run.filter((test) =>
-              test.ancestorTitles.includes("A27 both clients"),
-            ).length;
+            if (suite.path === mixed) {
+              previousClient = run.filter((test) => test.ancestorTitles.includes("A27 both clients")).length;
+            }
             console.log(`${suite.path}: ${run.length} passed`);
             passed += run.length;
           }
-          assert.ok(previousClient > 0, "no test ran against the previous client");
+          assert.equal(previousClient, 4, "missing previous-client checks");
+          assert.equal(passed, result.numTotalTests, "inconsistent test total");
           console.log(`Vitest report ${file}`);
           const summary = { files: suites.length, passed, previousClient };
           console.log(JSON.stringify(summary));
