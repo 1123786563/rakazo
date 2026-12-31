@@ -279,6 +279,7 @@ export async function catalog(work, mode) {
     rootCount: all.filter((c) => !c.deps.length).length,
     privateOnly: early.size,
     landed: audit.filter((a) => a.landed).map((a) => a.targets[0]),
+    pendingLanding: audit.filter((a) => a.pendingLanding).map((a) => a.targets[0]),
     types: totals(
       edges
         .trim()
