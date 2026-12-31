@@ -2,10 +2,17 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { constants, getPriority, setPriority } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { dir, hash, isDeveloper, root } from "../plan.mjs";
@@ -154,7 +161,11 @@ export function migrationPrefix(directory, last) {
 // The board runs its suites from its root, not from the caller's directory.
 // Every other command is matched exactly; anything else starts from an empty database.
 function templateTarget(command, args, env, cwd = process.cwd(), boardRoot = root) {
-  if (env.RAKAZO_BOARD_PG_FRESH === "1" || env.RAKAZO_DB_PACKAGE_DIR || env.RAKAZO_DEPLOYED_MIGRATIONS)
+  if (
+    env.RAKAZO_BOARD_PG_FRESH === "1" ||
+    env.RAKAZO_DB_PACKAGE_DIR ||
+    env.RAKAZO_DEPLOYED_MIGRATIONS
+  )
     return { reason: "fresh" };
   const executable = basename(command);
   const board =
@@ -163,7 +174,16 @@ function templateTarget(command, args, env, cwd = process.cwd(), boardRoot = roo
     ["verify", "submit", "review-local", "accept"].includes(args[1]);
   const integration =
     executable === "pnpm" && args[args[0] === "run" ? 1 : 0] === "test:integration";
-  if (board) return { tree: boardRoot };
+  if (board) {
+    try {
+      // Another plan can resolve a different root even when invoked from the same directory.
+      if (realpathSync(resolve(cwd, args[0])) === join(dir, "board.mjs"))
+        return { tree: boardRoot };
+    } catch {
+      // A missing script cannot establish its migration source.
+    }
+    return { reason: "ineligible" };
+  }
   if (integration || env.RAKAZO_BOARD_PG_PREFIX === "1") return { tree: cwd };
   return { reason: "ineligible" };
 }
@@ -172,10 +192,7 @@ function templateTarget(command, args, env, cwd = process.cwd(), boardRoot = roo
 function hasHistory(tree, record) {
   try {
     if (typeof record.last !== "string") return false;
-    const current = migrationPrefix(
-      join(tree, "packages/db/prisma/migrations"),
-      record.last,
-    );
+    const current = migrationPrefix(join(tree, "packages/db/prisma/migrations"), record.last);
     return current?.count === record.count && current.fingerprint === record.fingerprint;
   } catch {
     return false;
@@ -205,6 +222,7 @@ export async function testTemplate(
   }
   const { id, fingerprint } = record ?? {};
   if (
+    typeof id !== "string" ||
     !/^\w+$/.test(id) ||
     !/^[a-f0-9]{64}$/.test(fingerprint) ||
     !hasHistory(target.tree, record)

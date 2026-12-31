@@ -8,7 +8,7 @@ import { migrationPrefix, temporaryDatabase, testTemplate } from "./pg.mjs";
 const file = join(tmpdir(), "pg-eligibility-" + process.pid + ".json");
 // A name that passes the wrapper's own ownership rule.
 const id = temporaryDatabase("PlanTemplate");
-const board = "/plan/board.mjs";
+const board = join(import.meta.dirname, "../board.mjs");
 
 function checkout(t, files = { "0001_init": "", "0002_bot_parent": "" }) {
   const tree = mkdtempSync(join(tmpdir(), "pg-eligibility-tree-"));
@@ -73,7 +73,10 @@ test("board acceptance and both integration spellings copy a matching template",
     );
   }
   assert.equal(client.calls.length, 8);
-  assert.deepEqual(client.calls[0].values[1], "always-on-clean-prefix-" + baseline(tree).fingerprint);
+  assert.deepEqual(
+    client.calls[0].values[1],
+    "always-on-clean-prefix-" + baseline(tree).fingerprint,
+  );
 });
 
 test("the board matches its own root, not the caller's directory", async (t) => {
@@ -83,24 +86,54 @@ test("the board matches its own root, not the caller's directory", async (t) => 
   const client = sealedClient();
   const args = [board, "accept", "C", "A01", "2", "proof.json"];
 
-  assert.deepEqual(
-    await lookup(client, "node", args, {}, { cwd: drifted, boardRoot: clean }),
-    { reason: "hit", id },
-  );
-  assert.deepEqual(
-    await lookup(client, "node", args, {}, { cwd: clean, boardRoot: drifted }),
-    { reason: "incompatible" },
-  );
+  assert.deepEqual(await lookup(client, "node", args, {}, { cwd: drifted, boardRoot: clean }), {
+    reason: "hit",
+    id,
+  });
+  assert.deepEqual(await lookup(client, "node", args, {}, { cwd: clean, boardRoot: drifted }), {
+    reason: "incompatible",
+  });
   // An integration run reads the history where it starts.
   assert.deepEqual(
-    await lookup(client, "pnpm", ["run", "test:integration"], {}, { cwd: drifted, boardRoot: clean }),
+    await lookup(
+      client,
+      "pnpm",
+      ["run", "test:integration"],
+      {},
+      { cwd: drifted, boardRoot: clean },
+    ),
     { reason: "incompatible" },
   );
   // A tree without migrations is never a hit.
   assert.deepEqual(
-    await lookup(client, "node", args, {}, { cwd: drifted, boardRoot: join(tmpdir(), "pg-eligibility-absent") }),
+    await lookup(
+      client,
+      "node",
+      args,
+      {},
+      { cwd: drifted, boardRoot: join(tmpdir(), "pg-eligibility-absent") },
+    ),
     { reason: "incompatible" },
   );
+});
+
+test("a board from another checkout cannot borrow this plan's migration history", async (t) => {
+  const tree = checkout(t);
+  writeRecord(t, tree);
+  const client = sealedClient();
+  const foreign = join(tree, "board.mjs");
+  writeFileSync(foreign, "");
+  for (const path of [foreign, "./board.mjs", "missing/board.mjs"]) {
+    assert.deepEqual(
+      await lookup(client, "node", [path, "accept"], {}, { cwd: tree, boardRoot: tree }),
+      { reason: "ineligible" },
+    );
+  }
+  assert.deepEqual(
+    await lookup(client, "node", ["probe.mjs"], { RAKAZO_BOARD_PG_PREFIX: "0" }, { cwd: tree }),
+    { reason: "ineligible" },
+  );
+  assert.equal(client.calls.length, 0);
 });
 
 test("other worktrees hit only while their own history matches", async (t) => {
@@ -110,12 +143,18 @@ test("other worktrees hit only while their own history matches", async (t) => {
   const client = sealedClient();
 
   // Same history in a different checkout: the record prepared here applies there too.
+  assert.deepEqual(await lookup(client, "pnpm", ["run", "test:integration"], {}, { cwd: other }), {
+    reason: "hit",
+    id,
+  });
   assert.deepEqual(
-    await lookup(client, "pnpm", ["run", "test:integration"], {}, { cwd: other }),
-    { reason: "hit", id },
-  );
-  assert.deepEqual(
-    await lookup(client, "node", [board, "accept", "C", "A01"], {}, { cwd: other, boardRoot: other }),
+    await lookup(
+      client,
+      "node",
+      [board, "accept", "C", "A01"],
+      {},
+      { cwd: other, boardRoot: other },
+    ),
     { reason: "hit", id },
   );
 
@@ -175,7 +214,11 @@ test("unsupported commands, opt-outs and opt-ins keep their exact meaning", asyn
   }
   assert.equal(client.calls.length, 0);
 
-  for (const key of ["RAKAZO_BOARD_PG_FRESH", "RAKAZO_DB_PACKAGE_DIR", "RAKAZO_DEPLOYED_MIGRATIONS"]) {
+  for (const key of [
+    "RAKAZO_BOARD_PG_FRESH",
+    "RAKAZO_DB_PACKAGE_DIR",
+    "RAKAZO_DEPLOYED_MIGRATIONS",
+  ]) {
     for (const [command, args] of [
       ["pnpm", ["run", "test:integration"]],
       ["node", [board, "accept", "C", "A01"]],
