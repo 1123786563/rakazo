@@ -10,7 +10,7 @@ import { checkSource } from "./catalog.mjs";
 import { book, convert, early, pilot, rows, seeds, tasks } from "./convert.mjs";
 import { probe } from "./probe.mjs";
 import { simulate } from "./replay.mjs";
-import { fingerprint, staging, withSnapshot } from "./sandbox.mjs";
+import { fingerprint, gated, nativeSupport, staging, withSnapshot } from "./sandbox.mjs";
 
 const gateCheck = /联合验收遗漏独立分支/;
 function refused(fn, re) {
@@ -225,12 +225,13 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
   const before = teamPreview(s);
   const prep = convert(upstream),
     { specs } = prep;
+  const nativePaths = specs.some(gated) ? nativeSupport(specs[0]) : [];
   const rejected = [];
   for (const spec of specs)
     try {
       compile(spec, true);
     } catch (e) {
-      assert.match(e.message, /限定实现文件路径/);
+      assert(nativePaths.length === 0 && gated(spec) && /限定实现文件路径/.test(e.message));
       rejected.push(spec.deliver.slice(0, 9));
     }
   const trial = join(work, "native.sqlite");
@@ -246,7 +247,7 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
     db0.close();
   }
   if (nativeFailure) assert.deepEqual(fingerprint(trial), baseline);
-  const api = await staging(work, upstream, specs);
+  const api = await staging(work, upstream, specs, nativePaths);
   const native = api.loadPlan();
   assert.equal(native.stamp, base.stamp);
   const altered = api.livePlan(
@@ -364,6 +365,7 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
       },
       original: {
         nativeFailure,
+        nativePaths,
         rejected,
         originalAncestors: base.ancestors.get(end).size,
         liveAncestors: upstream.ancestors.get(end).size,
