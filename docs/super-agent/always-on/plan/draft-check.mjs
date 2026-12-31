@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { extensionWritePaths } from "./plan.mjs";
 
 function runGit(cwd, env, args, input) {
   const result = spawnSync(
@@ -63,11 +64,14 @@ function readPatch(cwd, common, id, patchPath) {
   }
 }
 
-function safePath(path) {
-  return path.split("/").every((part) => /^[\w.-]+$/.test(part) && !/^\.(?:\.|git)?$/i.test(part));
+function safePath(path, extension) {
+  return (
+    path.split("/").every((part) => /^[\w.-]+$/.test(part) && !/^\.(?:\.|git)?$/i.test(part)) ||
+    (extension && extensionWritePaths.includes(path))
+  );
 }
 
-function appliedFiles(raw) {
+function appliedFiles(raw, extension) {
   const records = raw.split("\0");
   const files = [];
   for (let i = 0; i < records.length - 1; ) {
@@ -75,7 +79,8 @@ function appliedFiles(raw) {
     const oldPath = records[i++];
     const rename = status.startsWith("R");
     const path = rename ? records[i++] : oldPath;
-    if (!safePath(path) || !safePath(oldPath)) return { files, reason: "path" };
+    if (!safePath(path, extension) || !safePath(oldPath, extension))
+      return { files, reason: "path" };
     const change = { A: "add", M: "modify", D: "delete", R: "rename", T: "type-change" }[status[0]];
     files.push({ path, change, ...(rename ? { from: oldPath } : {}) });
     if (![before, after].every((mode) => /^(?:000000|100644|100755)$/.test(mode))) {
@@ -136,7 +141,7 @@ export function checkDraft(cwd, card, patchPath) {
     .split("\0")
     .filter(Boolean)
     .map((row) => row.split("\t").slice(2).join("\t"));
-  if (!paths.every(safePath)) return reject("path");
+  if (!paths.every((path) => safePath(path, card.extension))) return reject("path");
   result.files = [...new Set(paths)].map((path) => ({ path, change: "unknown" }));
   if (paths.some((path) => !card.files.includes(path))) return reject("scope");
 
@@ -175,7 +180,7 @@ export function checkDraft(cwd, card, patchPath) {
       "--",
     ]);
     if (raw === undefined) return reject("repository");
-    const { files, reason } = appliedFiles(raw);
+    const { files, reason } = appliedFiles(raw, card.extension);
     result.files = files;
     if (reason) return reject(reason);
     for (const { path, from, change } of files) {
