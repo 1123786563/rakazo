@@ -7,24 +7,13 @@
   "stage": "G0",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0236",
-    "X0248"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0236", "X0248"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "delivery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/artifact.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/artifact.ts"],
   "test": "packages/testkit/src/super-agent/pilot/artifact.test.ts",
   "deliver": "TASK-3012 · 比较另一台设备下载的附件与服务端收据。下载字节的 SHA-256 与服务端记录相同。",
   "good": "验收要求：下载字节的 SHA-256 与服务端记录相同。。空响应、登录 HTML 和改动一个字节都失败。。指定断言和类型检查通过，写入范围无额外文件。",
@@ -32,11 +21,7 @@
   "contract": "输入与输出约定 verifyBytes(data:Uint8Array,digest:string) → boolean / boolean",
   "input": {
     "fixture": {
-      "bytes": [
-        97,
-        98,
-        99
-      ],
+      "bytes": [97, 98, 99],
       "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     }
   },

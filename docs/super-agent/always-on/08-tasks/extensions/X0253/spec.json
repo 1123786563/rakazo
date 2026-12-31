@@ -7,23 +7,13 @@
   "stage": "G0",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0250"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0250"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "recovery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/retry.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/retry.ts"],
   "test": "packages/testkit/src/super-agent/pilot/retry.test.ts",
   "deliver": "TASK-3008 · 重读局部失败时保留已成功的两份资料。仅允许 C 当前失败的一次只读补偿。",
   "good": "验收要求：仅允许 C 当前失败的一次只读补偿。。权限失效、未知写入或第二次临时失败均停止。。指定断言和类型检查通过，写入范围无额外文件。",

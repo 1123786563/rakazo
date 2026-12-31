@@ -7,21 +7,13 @@
   "stage": "G4",
   "mechanism": "M06",
   "journey": "J09",
-  "costs": [
-    5,
-    23,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 23, 9, 5, 3],
   "deps": [],
   "symbol": "assembleRunTurn",
   "path": "packages/adapters/src/runs/assembly/run-assembly.ts",
   "line": 94,
   "evidence": "retrieval",
-  "writes": [
-    "+packages/adapters/src/super-agent/context.ts"
-  ],
+  "writes": ["+packages/adapters/src/super-agent/context.ts"],
   "test": "packages/adapters/src/super-agent/context.test.ts",
   "deliver": "TASK-1206 · 按步骤裁剪输入材料。上下文只有 A",
   "good": "验收要求：上下文只有 A。B 或父审批令牌不能出现在序列化请求",
@@ -30,13 +22,8 @@
   "input": {
     "fixture": {
       "request": {
-        "allowed": [
-          "A"
-        ],
-        "visible": [
-          "A",
-          "B"
-        ]
+        "allowed": ["A"],
+        "visible": ["A", "B"]
       }
     }
   },

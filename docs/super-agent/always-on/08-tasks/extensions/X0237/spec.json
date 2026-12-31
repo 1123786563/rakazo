@@ -7,21 +7,13 @@
   "stage": "G0",
   "mechanism": "M04",
   "journey": "J04",
-  "costs": [
-    5,
-    13,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 13, 9, 5, 3],
   "deps": [],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "isolation",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/result-key.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/result-key.ts"],
   "test": "packages/testkit/src/super-agent/pilot/result-key.test.ts",
   "deliver": "TASK-3004 · 固定子运行回传中的证据主键。同版同一步得到相同的 JSON 元组键 [\"t1\",1,\"A\"]。",
   "good": "验收要求：同版同一步得到相同的 JSON 元组键 [\"t1\",1,\"A\"]。。缺少步骤或非正整数修订拒绝，换修订键必须变化。。指定断言和类型检查通过，写入范围无额外文件。",

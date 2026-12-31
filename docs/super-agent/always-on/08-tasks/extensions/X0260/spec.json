@@ -7,23 +7,13 @@
   "stage": "G0",
   "mechanism": "M10",
   "journey": "J07",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0259"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0259"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "delivery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/attach.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/attach.ts"],
   "test": "packages/testkit/src/super-agent/pilot/attach.test.ts",
   "deliver": "TASK-3021 · 把报告写入回执转换为一次附件请求。收到 save 成功才发 comparison.md 对应的 attach_file 参数。",
   "good": "验收要求：收到 save 成功才发 comparison.md 对应的 attach_file 参数。。写失败、错误工具 id、已经处理过的结果都不生成附件。。指定断言和类型检查通过，写入范围无额外文件。",

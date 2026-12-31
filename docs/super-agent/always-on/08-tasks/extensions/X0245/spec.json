@@ -7,23 +7,13 @@
   "stage": "G0",
   "mechanism": "M04",
   "journey": "J03",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0235"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0235"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "inference",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/readers.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/readers.ts"],
   "test": "packages/testkit/src/super-agent/pilot/readers.test.ts",
   "deliver": "TASK-3002 · 约束模型提议的两路只读分工。单组提案按稳定顺序分成 A、C 和 B 两组。",
   "good": "验收要求：单组提案按稳定顺序分成 A、C 和 B 两组。。漏项、重叠、第三组和未知来源均拒绝。。指定断言和类型检查通过，写入范围无额外文件。",
@@ -31,18 +21,8 @@
   "contract": "输入与输出约定 readers(proposal:string[][], allowed:string[]) → [string[],string[]] / [string[],string[]]",
   "input": {
     "fixture": {
-      "proposal": [
-        [
-          "A.json",
-          "B.json",
-          "C.json"
-        ]
-      ],
-      "allowed": [
-        "A.json",
-        "B.json",
-        "C.json"
-      ]
+      "proposal": [["A.json", "B.json", "C.json"]],
+      "allowed": ["A.json", "B.json", "C.json"]
     }
   },
   "expected": "预期观测值 [[\"A.json\",\"C.json\"],[\"B.json\"]]。",

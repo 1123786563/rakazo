@@ -7,23 +7,13 @@
   "stage": "G0",
   "mechanism": "M09",
   "journey": "J04",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0237"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0237"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "recovery",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/readback.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/readback.ts"],
   "test": "packages/testkit/src/super-agent/pilot/readback.test.ts",
   "deliver": "TASK-3006 · 保存一个可从运行记录重建的读者结果。丢弃首次进程状态后按业务键重新取得 abc。",
   "good": "验收要求：丢弃首次进程状态后按业务键重新取得 abc。。同键异内容报 conflict，缺失只返回 null，不能伪造完成。。指定断言和类型检查通过，写入范围无额外文件。",

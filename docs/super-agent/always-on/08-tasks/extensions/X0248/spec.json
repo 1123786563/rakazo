@@ -7,16 +7,8 @@
   "stage": "G7",
   "mechanism": "M12",
   "journey": "J03",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
-  "deps": [
-    "X0235"
-  ],
+  "costs": [5, 18, 9, 5, 3],
+  "deps": ["X0235"],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
@@ -29,20 +21,9 @@
   "contract": "输入与输出约定 assertReport(days:string[],gaps:number[],sources:string[]) → void / void",
   "input": {
     "fixture": {
-      "days": [
-        "2026-12-01",
-        "2026-12-08",
-        "2026-12-16"
-      ],
-      "gaps": [
-        7,
-        8
-      ],
-      "sources": [
-        "A.json",
-        "B.json",
-        "C.json"
-      ]
+      "days": ["2026-12-01", "2026-12-08", "2026-12-16"],
+      "gaps": [7, 8],
+      "sources": ["A.json", "B.json", "C.json"]
     }
   },
   "expected": "预期观测值 null。",

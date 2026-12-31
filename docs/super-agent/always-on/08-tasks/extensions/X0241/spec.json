@@ -7,21 +7,13 @@
   "stage": "G6",
   "mechanism": "M03",
   "journey": "J02",
-  "costs": [
-    5,
-    13,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 13, 9, 5, 3],
   "deps": [],
   "symbol": "parseBackgroundJob",
   "path": "packages/adapter-kit/src/background-jobs.ts",
   "line": 490,
   "evidence": "timers",
-  "writes": [
-    "+packages/core/src/super-agent/backup.ts"
-  ],
+  "writes": ["+packages/core/src/super-agent/backup.ts"],
   "test": "packages/core/src/super-agent/backup.test.ts",
   "deliver": "TASK-1302 · 计算单次后备唤醒时间。得到 10:02:30",
   "good": "验收要求：得到 10:02:30。负余量或溢出拒绝",

@@ -7,21 +7,13 @@
   "stage": "G0",
   "mechanism": "M04",
   "journey": "J03",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 18, 9, 5, 3],
   "deps": [],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
   "line": 46,
   "evidence": "inference",
-  "writes": [
-    "+packages/testkit/src/super-agent/pilot/inventory.ts"
-  ],
+  "writes": ["+packages/testkit/src/super-agent/pilot/inventory.ts"],
   "test": "packages/testkit/src/super-agent/pilot/inventory.test.ts",
   "deliver": "TASK-3001 · 从三份授权资料构造试点清单。只产生按名称排序的 A.json、B.json、C.json。",
   "good": "验收要求：只产生按名称排序的 A.json、B.json、C.json。。重复、绝对路径、空字节或非白名单资料直接报 invalid_input。。指定断言和类型检查通过，写入范围无额外文件。",

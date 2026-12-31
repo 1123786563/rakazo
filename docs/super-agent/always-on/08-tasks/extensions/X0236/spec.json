@@ -7,13 +7,7 @@
   "stage": "G7",
   "mechanism": "M10",
   "journey": "J09",
-  "costs": [
-    5,
-    18,
-    9,
-    5,
-    3
-  ],
+  "costs": [5, 18, 9, 5, 3],
   "deps": [],
   "symbol": "appHandler",
   "path": "apps/api/src/router-test-support.ts",
