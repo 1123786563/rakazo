@@ -81,6 +81,7 @@ function clientFor(state) {
       }
       const match = /^CREATE DATABASE "(\w+)" TEMPLATE "(\w+)"(.*)$/.exec(sql);
       if (match) {
+        if (state.beforeCreate) state.beforeCreate(match[1]);
         state.databases.set(match[1], {
           tables: state.databases.get(match[2]).tables,
           applied: [],
@@ -106,16 +107,12 @@ function clientFor(state) {
       // `present` limits the business tables the deployed history has.
       if (sql.includes("to_regclass"))
         return { rows: [{ id: !current.present || current.present.includes(params[0]) }] };
-      assert(sql.startsWith("(select count(*)"), "unexpected statement " + sql);
+      const check = /^SELECT NOT EXISTS \(SELECT 1 FROM (\w+\.\w+)\) AS empty$/.exec(sql);
+      assert(check, "unexpected statement " + sql);
       // Like the server, a table the history does not have cannot be counted.
-      for (const part of sql.split(", "))
-        assert(
-          !current.present || current.present.includes(/from (\S+)\)$/.exec(part)[1]),
-          "relation does not exist " + part,
-        );
-      const empty = Object.fromEntries(sql.split(", ").map((part) => [part, 0]));
-      if (current.rows) empty[Object.keys(empty).at(-1)] = current.rows;
-      return { rows: [empty] };
+      assert(!current.present || current.present.includes(check[1]), "missing table " + check[1]);
+      const occupied = current.rows && (!current.occupied || current.occupied === check[1]);
+      return { rows: [{ empty: !occupied }] };
     }
   };
 }
@@ -277,7 +274,12 @@ for (const line of lines) {
 
   test(`${line}: the first template is built from the approved history without any record`, async (t) => {
     const h = harness(t, line);
-    rmSync(h.file);
+    rmSync(dirname(h.file), { recursive: true });
+    h.state.beforeCreate = (id) => {
+      const staged = JSON.parse(readFileSync(h.file + "." + id, "utf8"));
+      assert.equal(staged.id, id);
+      assert.equal(staged.fingerprint, boundary.fingerprint);
+    };
     await h.controller.refresh(line);
     const record = JSON.parse(readFileSync(h.file, "utf8"));
     assert.deepEqual(Object.keys(record).sort(), ["count", "expires", "fingerprint", "id", "last"]);
@@ -327,7 +329,7 @@ for (const line of lines) {
     await refuses(h, "模板来源必须是空库", { detail: "and no migration runs" });
     assert.equal(h.state.deployed.length, 0);
     h = harness(t, line);
-    h.state.databases.get(h.source).rows = 2;
+    Object.assign(h.state.databases.get(h.source), { rows: 2, occupied: "public.organization" });
     await assert.rejects(h.controller.refresh(line), /不能带业务数据/);
     assert.deepEqual([...h.state.databases.keys()], [h.previous.id, h.source]);
     assert.equal(readFileSync(h.file, "utf8"), JSON.stringify(h.previous));
@@ -355,7 +357,7 @@ test("an unpublished staging file is removed with its own template, other files 
   const orphan = temporaryDatabase("PlanTemplate");
   const stale = join(h.file, "..", name + "." + orphan);
   h.state.databases.set(orphan, { allow: false, tag: seal(approvedHistory.ao.fingerprint) });
-  writeFileSync(stale, JSON.stringify({ id: orphan, fingerprint: approvedHistory.ao.fingerprint }));
+  writeFileSync(stale, JSON.stringify({ ...h.previous, id: orphan }));
   const foreign = join(h.file, "..", name + ".someone-elses");
   writeFileSync(foreign, "not a record");
   const stray = join(h.file, "..", name + "." + temporaryDatabase("PlanTemplate"));
@@ -363,10 +365,15 @@ test("an unpublished staging file is removed with its own template, other files 
   writeFileSync(stray, JSON.stringify({ id: "postgres", fingerprint: "f".repeat(64) }));
   const notes = join(h.file, "..", name + ".notes.json");
   writeFileSync(notes, "{}");
+  const unrelated = temporaryDatabase("A");
+  const untouched = h.file + "." + unrelated;
+  h.state.databases.set(unrelated, { allow: false, tag: seal(approvedHistory.ao.fingerprint) });
+  writeFileSync(untouched, JSON.stringify({ ...h.previous, id: unrelated }));
   await h.controller.refresh("ao");
   assert.equal(h.state.databases.has(orphan), false, "its own sealed template is dropped");
   assert.equal(existsSync(stale), false);
-  for (const file of [foreign, stray, notes]) assert.equal(existsSync(file), true, file);
+  assert(h.state.databases.has(unrelated));
+  for (const file of [foreign, stray, notes, untouched]) assert.equal(existsSync(file), true, file);
 });
 
 test("a staging file that names the published template is left alone", async (t) => {
@@ -426,6 +433,7 @@ test("the previous template is retired only after the new record is in place", a
   });
   const record = JSON.parse(readFileSync(h.file, "utf8"));
   assert.notEqual(record.id, h.previous.id);
+  assert.equal(h.state.databases.get(record.id)?.tag, seal(approvedHistory.ao.fingerprint));
   assert.ok(h.state.databases.has(h.previous.id), "an unverified template is never dropped");
 });
 
@@ -436,6 +444,7 @@ test("a concurrent refresh that publishes first keeps its record and template", 
   await assert.rejects(h.controller.refresh("ao"), /已被其他刷新更改/);
   assert.equal(readFileSync(h.file, "utf8"), other);
   assert.deepEqual([...h.state.databases.keys()].sort(), [h.previous.id, h.source].sort());
+  assert.deepEqual(readdirSync(dirname(h.file)), [basename(h.file)]);
 });
 
 test("refresh repeats only after the new template expires again and retires each predecessor", async (t) => {

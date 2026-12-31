@@ -141,18 +141,10 @@ export function prefixController({
         names,
         "已执行的迁移与固定的历史目录不一致",
       );
-      const present = [];
-      for (const table of businessTables)
-        if ((await client.query("SELECT to_regclass($1) AS id", [table])).rows[0].id)
-          present.push(table);
-      if (present.length) {
-        const { rows } = await client.query(
-          present.map((table) => `(select count(*)::int from ${table})`).join(", "),
-        );
-        assert(
-          Object.values(rows[0]).every((n) => n === 0),
-          "模板来源不能带业务数据",
-        );
+      for (const table of businessTables) {
+        if (!(await client.query("SELECT to_regclass($1) AS id", [table])).rows[0].id) continue;
+        const result = await client.query(`SELECT NOT EXISTS (SELECT 1 FROM ${table}) AS empty`);
+        assert.equal(result.rows[0].empty, true, "模板来源不能带业务数据");
       }
     } finally {
       await client.end();
@@ -215,8 +207,9 @@ export function prefixController({
       if (!file.startsWith(name + ".") || id === published) continue;
       const path = join(dirname(prefixFile), file);
       try {
-        const record = JSON.parse(readFileSync(path, "utf8"));
+        const { record } = readRecord(path);
         assert.equal(record?.id, id, "临时文件不指向自己的模板");
+        validateDatabase(at(id), "PlanTemplate");
         if (await sealed(record)) await drop(id);
       } catch (error) {
         console.error("保留历史迁移模板的临时文件", path, error.message);
@@ -253,6 +246,7 @@ export function prefixController({
         "历史迁移目录与已核准的 " + line + " 范围不符，或含新增的延迟迁移",
       );
     unchanged();
+    mkdirSync(dirname(prefixFile), { recursive: true });
     await sweep(previous?.record.id);
     const names = history(directory, boundary.last);
     const scratch = mkdtempSync(join(dirname(prefixFile), "prefix-history-"));
@@ -262,6 +256,7 @@ export function prefixController({
       expires: now() + lifetime,
     };
     const staged = prefixFile + "." + record.id;
+    let stagedHere = false;
     let made = false;
     let published = false;
     try {
@@ -276,17 +271,19 @@ export function prefixController({
       assert.deepEqual(migrationPrefix(migrationsDir), boundary);
       await build(migrationsDir, names);
       unchanged();
+      // Leave a recovery record even if the process stops inside seal().
+      writeFileSync(staged, JSON.stringify(record), { flag: "wx" });
+      stagedHere = true;
       await seal(record);
       made = true;
       // A concurrent refresh that published first keeps its record and template.
       assert.equal(current()?.text, previous?.text, "历史迁移模板记录已被其他刷新更改");
-      writeFileSync(staged, JSON.stringify(record), { flag: "wx" });
       renameSync(staged, prefixFile);
       published = true;
       if (previous && (await sealed(previous.record))) await drop(previous.record.id);
       console.log("历史迁移模板已刷新", boundary.count, { line, expires: record.expires });
     } catch (error) {
-      if (made) await discard(record.id);
+      if (made && !published) await discard(record.id);
       throw published
         ? new Error(
             "新记录已发布，但上一模板 " + previous.record.id + " 未能删除：" + error.message,
@@ -296,6 +293,7 @@ export function prefixController({
           )
         : error;
     } finally {
+      if (stagedHere && !published) rmSync(staged, { force: true });
       rmSync(scratch, { recursive: true, force: true });
     }
   }
