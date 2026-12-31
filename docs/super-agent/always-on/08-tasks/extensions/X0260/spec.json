@@ -1,0 +1,43 @@
+{
+  "number": 260,
+  "module": "sync",
+  "id": "X0260",
+  "lane": "B",
+  "title": "把报告写入回执转换为一次附件请求",
+  "stage": "G0",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0259"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "delivery",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/attach.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/attach.test.ts",
+  "deliver": "TASK-3021 · 把报告写入回执转换为一次附件请求。收到 save 成功才发 comparison.md 对应的 attach_file 参数。",
+  "good": "验收要求：收到 save 成功才发 comparison.md 对应的 attach_file 参数。。写失败、错误工具 id、已经处理过的结果都不生成附件。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：写失败、错误工具 id、已经处理过的结果都不生成附件。",
+  "contract": "输入与输出约定 attachAfterSave(id:string,ok:boolean) → {name:string,path:string}|null / {name:string,path:string}|null",
+  "input": {
+    "fixture": {
+      "id": "save",
+      "ok": true
+    }
+  },
+  "expected": "预期观测值 {\"name\":\"comparison.md\",\"path\":\"comparison.md\"}。",
+  "method": "在 attach.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 对照 save 和 share 两个工具回执，对首次 save 成功构造固定文件名的附件引用。 按输出契约对照正反两组，检查写失败、错误工具 id、已经处理过的结果都不生成附件。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：写失败、错误工具 id、已经处理过的结果都不生成附件。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D04/TASK-3021.md。",
+  "existingTest": false
+}

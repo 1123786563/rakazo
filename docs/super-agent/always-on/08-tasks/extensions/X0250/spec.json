@@ -1,0 +1,49 @@
+{
+  "number": 250,
+  "module": "backend",
+  "id": "X0250",
+  "lane": "D",
+  "title": "让试点读取器只看到本组文件名",
+  "stage": "G0",
+  "mechanism": "M06",
+  "journey": "J09",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0245"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "retrieval",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/context.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/context.test.ts",
+  "deliver": "TASK-3005 · 让试点读取器只看到本组文件名。唯一工具为 read_file，唯一文件为 B.json。",
+  "good": "验收要求：唯一工具为 read_file，唯一文件为 B.json。。拒绝未知来源，输出不出现其他两组正文、路径和外发工具。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：拒绝未知来源，输出不出现其他两组正文、路径和外发工具。",
+  "contract": "输入与输出约定 readerView(group:string[], inventory:string[]) → {tools:string[],files:string[]} / {tools:string[],files:string[]}",
+  "input": {
+    "fixture": {
+      "group": [
+        "B.json"
+      ],
+      "inventory": [
+        "A.json",
+        "B.json",
+        "C.json"
+      ]
+    }
+  },
+  "expected": "预期观测值 {\"tools\":[\"read_file\"],\"files\":[\"B.json\"]}。",
+  "method": "在 context.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 按 group 顺序锁定 files，结果的 tools 仅允许 read_file。 从冻结分组重建独立对象，只赋值 file allowlist 和 read_file。 按输出契约对照正反两组，检查拒绝未知来源，输出不出现其他两组正文、路径和外发工具。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：拒绝未知来源，输出不出现其他两组正文、路径和外发工具。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D03/TASK-3005.md。",
+  "existingTest": false
+}

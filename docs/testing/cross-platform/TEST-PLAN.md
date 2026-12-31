@@ -2,6 +2,8 @@
 
 首轮基线为 `33312b8409`。当前四端联测基于 main 的 `7d0661133c46cc9b96427547dddbb82ea9eb6c54` 加本地工作区改动。候选分支为 `qa/cross-platform-validation`，按工作流实际检出的 SHA 区分远端结果。主机为 macOS 27.3.1 arm64，Node 初始版本 26.13.1，后续改用符合仓库 engines 的 26.15.1。使用 pnpm 12.18.0、Vitest 5.1.2、Playwright 1.66.0、Electron 45.7.0、Expo 58.1.2、RN 0.88.2、Maestro 2.14.0。CI 的 setup-workspace 使用 Node 24。
 
+2026-12-31 的增量轮以 `always-on/control-O7hNR8` 的 `c3a5eb47a5292eabe397161014267cd22e7f847d` 为基线；相对上一轮基线 `0de267fab9`，代码只多了依赖覆盖、CubeSandbox 适配器与文档。范围收敛为真实模型四端接力（X02）加 Maestro 直连 APKsim 的可行性原型（M02）。四端产物全部从 HEAD 重建：Web 用 T3 Code 预览浏览器的无痕配置，桌面用后台窗口（不占指针），iOS 用 Maestro，Android 用 `ANDROID_CLI_APKSIM=1 android apksim`。数据库不新建容器，在共享容器里为本轮建一次性库。风险分级、清理和用例沿用下文，执行命令见 RUNBOOK 的“2026-12-31 当前 HEAD 复跑”，结果见 TEST-REPORT 的同名小节。
+
 1. 先跑共享接口和 PostgreSQL 回归。Testkit 启动临时数据库并迁移，每个集成用例文件使用独立数据库副本。Always-on 回档套件另用专用临时库。使用离线模型、虚构账号和支付模拟器。
 2. Web 用 Playwright 获得真实浏览器证据。Electron 复用 PR CI 的 Electron 测试检查应用窗口和本地栈。本机只执行本轮指定的真实交互。常规 Web 与 Electron E2E 在 PR CI 执行，前序本机套件另列为历史证据。
 3. 移动端共享 Maestro 业务流程，iOS 模拟器运行独立签名包。本轮 Android 由 APKsim 的原生接口驱动，同步核对服务端记录。标准模拟器的历史 Maestro 结果单列。仓库的 Android 截图工作流面向截图旅程，iOS simulator 构建工作流面向构建可行性。两者均需另跑业务冒烟。

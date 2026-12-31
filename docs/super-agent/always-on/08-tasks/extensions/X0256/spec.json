@@ -1,0 +1,50 @@
+{
+  "number": 256,
+  "module": "runtime",
+  "id": "X0256",
+  "lane": "C",
+  "title": "在汇合时拒绝两份相同的读者结果",
+  "stage": "G0",
+  "mechanism": "M05",
+  "journey": "J04",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0247",
+    "X0252"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "recovery",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/join.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/join.test.ts",
+  "deliver": "TASK-3009 · 在汇合时拒绝两份相同的读者结果。重复 a 不能放行，收到 b 后才允许一次合并。",
+  "good": "验收要求：重复 a 不能放行，收到 b 后才允许一次合并。。未知键、旧修订和同键不同摘要不可进入报告。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：未知键、旧修订和同键不同摘要不可进入报告。",
+  "contract": "输入与输出约定 canJoin(expected:string[],arrived:string[]) → boolean / boolean",
+  "input": {
+    "fixture": {
+      "expected": [
+        "a",
+        "b"
+      ],
+      "arrived": [
+        "a",
+        "a"
+      ]
+    }
+  },
+  "expected": "预期观测值 false。",
+  "method": "在 join.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 使用 resultKey 和 recoverRow 逐个检查本版的预期键。只在最后一个缺口填满时返回允许。 按输出契约对照正反两组，检查未知键、旧修订和同键不同摘要不可进入报告。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：未知键、旧修订和同键不同摘要不可进入报告。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D02/TASK-3009.md。",
+  "existingTest": false
+}

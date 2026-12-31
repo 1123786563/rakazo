@@ -1,0 +1,46 @@
+{
+  "number": 249,
+  "module": "runtime",
+  "id": "X0249",
+  "lane": "C",
+  "title": "为试点回传保存一次 PostgreSQL 收据",
+  "stage": "G0",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [
+    5,
+    23,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0247"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "recovery",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/receipt.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/receipt.postgres.test.ts",
+  "deliver": "TASK-3018 · 为试点回传保存一次 PostgreSQL 收据。相同载荷重复提交只新增一条，返回 inserted 和 duplicate。",
+  "good": "验收要求：相同载荷重复提交只新增一条，返回 inserted 和 duplicate。。同一键的不同内容返回 conflict，原数据不变。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：同一键的不同内容返回 conflict，原数据不变。",
+  "contract": "输入与输出约定 savePart(key:string,part:string[]) → \"inserted\"|\"duplicate\"|\"conflict\" / \"inserted\"|\"duplicate\"|\"conflict\"",
+  "input": {
+    "fixture": {
+      "key": "[\"t1\",1,\"A\"]",
+      "part": [
+        "A",
+        "C"
+      ]
+    }
+  },
+  "expected": "预期观测值 \"inserted\"。",
+  "method": "在 receipt.postgres.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 正例从空表开始，第二次提交同一材料返回 duplicate。替换 part 中一项并保留键，返回 conflict。 沿用试验独立临时关系，在一个事务完成 INSERT ON CONFLICT 与内容比较。复用现有库包装器。 按输出契约对照正反两组，检查同一键的不同内容返回 conflict，原数据不变。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：同一键的不同内容返回 conflict，原数据不变。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D02/TASK-3018.md。",
+  "existingTest": false
+}

@@ -1,0 +1,48 @@
+{
+  "number": 254,
+  "module": "runtime",
+  "id": "X0254",
+  "lane": "C",
+  "title": "在试点适配器生成两条 Pi 只读调用",
+  "stage": "G0",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0250"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "product",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/calls.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/calls.test.ts",
+  "deliver": "TASK-3017 · 在试点适配器生成两条 Pi 只读调用。同一个工具回合内产生两个 run_subagent 调用，名称分别为 Alpha、Beta。",
+  "good": "验收要求：同一个工具回合内产生两个 run_subagent 调用，名称分别为 Alpha、Beta。。禁止第三个帮助者或子级递归创建任务。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：禁止第三个帮助者或子级递归创建任务。",
+  "contract": "输入与输出约定 helperCalls(groups:[string[],string[]]) → {name:string,args:{task:string,name:string}}[] / {name:string,args:{task:string,name:string}}[]",
+  "input": {
+    "fixture": [
+      [
+        "A.json",
+        "C.json"
+      ],
+      [
+        "B.json"
+      ]
+    ]
+  },
+  "expected": "预期观测值 [{\"name\":\"run_subagent\",\"args\":{\"name\":\"Alpha\",\"task\":\"核对以下工作区文件的日期和产品变化。只读本组资料。\\n[\\\"A.json\\\",\\\"C.json\\\"]\"}},{\"name\":\"run_subagent\",\"args\":{\"name\":\"Beta\",\"task\":\"核对以下工作区文件的日期和产品变化。只读本组资料。\\n[\\\"B.json\\\"]\"}}]。",
+  "method": "在 calls.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 沿用已有协议桥的 assignment 规则，把受限分组转换成两个不同名称的调用对象，不直接写数据库。 按输出契约对照正反两组，确认拒绝第三个帮助者或子级递归创建任务。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：禁止第三个帮助者或子级递归创建任务。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D03/TASK-3017.md。",
+  "existingTest": false
+}

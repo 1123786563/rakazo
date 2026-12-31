@@ -1,0 +1,44 @@
+{
+  "number": 258,
+  "module": "runtime",
+  "id": "X0258",
+  "lane": "C",
+  "title": "在第二份结果进入时只授予一次汇合权",
+  "stage": "G0",
+  "mechanism": "M05",
+  "journey": "J04",
+  "costs": [
+    5,
+    23,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0256",
+    "X0249"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "recovery",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/claim.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/claim.postgres.test.ts",
+  "deliver": "TASK-3019 · 在第二份结果进入时只授予一次汇合权。两个独立连接争最后一份收据，更新计数分别为 1 和 0。",
+  "good": "验收要求：两个独立连接争最后一份收据，更新计数分别为 1 和 0。。缺任一路或 revision 已过期均返回 false。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：缺任一路或 revision 已过期均返回 false。",
+  "contract": "输入与输出约定 claim(task:string,version:number) → boolean / boolean",
+  "input": {
+    "fixture": {
+      "task": "report",
+      "version": 1
+    }
+  },
+  "expected": "预期观测值 true。",
+  "method": "在 claim.postgres.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 正例有两份不同来源的已核对结果，初始尚未领取。首位成功返回 true，另一个连接必须返回 false。 按任务先锁唯一行，重读两份收据，用 joined=false 的条件更新行数判定执行权。 按输出契约对照正反两组，检查缺任一路或 revision 已过期均返回 false。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：缺任一路或 revision 已过期均返回 false。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D02/TASK-3019.md。",
+  "existingTest": false
+}
