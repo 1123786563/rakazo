@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, watch } from "node:fs";
 import { createServer } from "node:http";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { handoff, restartProgram, trackProgram } from "./handoff.mjs";
 import { developmentHead, openLedger, teamPreview } from "./ledger.mjs";
 import { activePreparation, preparation } from "./parallel.mjs";
@@ -97,7 +97,10 @@ function render(data) {
   );
 }
 
-if (process.argv[2] === "--snapshot") {
+if (process.argv[2] === "--summary") {
+  const { totals, agents } = boardData();
+  process.stdout.write(JSON.stringify({ totals, agents }));
+} else if (process.argv[2] === "--snapshot") {
   process.stdout.write(render(boardData()));
 } else {
   const clients = new Set();
@@ -110,7 +113,8 @@ if (process.argv[2] === "--snapshot") {
   let draftWatcher;
   function invalidate() {
     cached = undefined;
-    scheduled ??= setTimeout(() => {
+    if (scheduled) return;
+    scheduled = setTimeout(() => {
       scheduled = undefined;
       if (outdated()) {
         for (const item of watchers) item.close();
@@ -158,7 +162,7 @@ if (process.argv[2] === "--snapshot") {
   watchDrafts();
   const port = Number(process.argv[2] ?? 4378);
   const server = createServer((req, res) => {
-    const host = "127.0.0.1:" + server.address().port;
+    const host = `127.0.0.1:${server.address().port}`;
     res.setHeader("Cache-Control", "no-store");
     if (req.headers.host !== host || req.method !== "GET") {
       res.writeHead(403).end();
@@ -184,5 +188,5 @@ if (process.argv[2] === "--snapshot") {
       res.writeHead(404).end();
     }
   });
-  server.listen(port, "127.0.0.1", () => console.log("http://127.0.0.1:" + server.address().port));
+  server.listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${server.address().port}`));
 }

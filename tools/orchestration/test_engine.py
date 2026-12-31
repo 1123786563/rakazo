@@ -6,6 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from breakdown import assess
 from catalog import authored_queue
 from demo import IMPLEMENTATION, TESTS, demo, fixture, run_suite
 from dispatch import batch, request
@@ -117,6 +118,29 @@ class Journal(unittest.TestCase):
         )
         self.assertEqual(self.act("take", actor="w2", seat=3)["id"], "a")
 
+    def test_split_accounts_for_extra_reviews_merges_and_shared_resources(self):
+        card = {
+            **study("demo"),
+            "minutes": 200,
+            "mode": "code",
+            "paths": ["one", "two", "third"],
+        }
+        parts = [
+            {"goal": "scope one", "paths": ["one"], "minutes": 90},
+            {"goal": "scope two", "paths": ["two"], "minutes": 90},
+        ]
+        estimate = assess(card, parts, 20)
+        self.assertEqual(estimate["recommendation"], "split")
+        self.assertGreater(estimate["savedMinutes"], 0)
+        self.assertEqual(estimate["remainingPaths"], ["third"])
+        self.assertEqual(estimate["addedSeatMinutes"], 2 * (5 + 15 + 3 + 15) + 5)
+        blocked = assess({**card, "resources": ["one-writer"]}, parts, 20)
+        self.assertEqual(blocked["recommendation"], "keep")
+        self.assertEqual(blocked["serializedWriters"], 2)
+        for update in [{"paths": ["one"]}, {"minutes": False}, {"minutes": 0}]:
+            with self.assertRaises(ValueError):
+                assess(card, [parts[0], {**parts[1], **update}], 20)
+
     def test_batch_is_idempotent_and_honors_dependencies(self):
         register(self.path, self.root, [study("a"), {**study("b"), "deps": ["a"]}])
         preview = batch(self.root, self.path, 20, dry_run=True)
@@ -152,6 +176,8 @@ class Workflow(unittest.TestCase):
     def test_example_runs_production_path(self):
         report = demo()
         self.assertEqual(report["status"], "done")
+        self.assertEqual(report["splitAdvice"]["recommendation"], "keep")
+        self.assertLess(report["splitAdvice"]["savedMinutes"], 0)
         self.assertNotEqual(report["integrated"], report["head"])
         self.assertEqual(
             report["events"],
@@ -221,14 +247,14 @@ class Workflow(unittest.TestCase):
             git(
                 root,
                 "update-ref",
-                "refs/heads/integration/unified",
+                "refs/heads/integration/receipts",
                 other,
                 preview["tip"],
             )
             with self.assertRaisesRegex(ValueError, "移动"):
                 act("integrate", expected=preview["tip"])
             self.assertEqual(view(path)["tasks"][key]["status"], "approved")
-            self.assertEqual(git(root, "rev-parse", "integration/unified"), other)
+            self.assertEqual(git(root, "rev-parse", "integration/receipts"), other)
             act("integrate", expected=other)
             with self.assertRaisesRegex(ValueError, "回执"):
                 act("verify", proof=proof)

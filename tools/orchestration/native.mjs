@@ -1,13 +1,14 @@
 // Read one consistent snapshot. Never initialize or mutate the production ledger.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import {
   effective,
   inspect,
   manifest,
+  publishedBook,
+  registered,
   snapshot,
 } from "../../docs/super-agent/08-planning/agents/handoff.mjs";
 import {
@@ -19,14 +20,6 @@ import {
 import { extend, loadPlan } from "../../docs/super-agent/always-on/plan/plan.mjs";
 
 const dir = "docs/super-agent/always-on/08-tasks/extensions";
-// The same old list that the native handoff and reconcile.mjs read from this checkout.
-const checkoutBook = () =>
-  JSON.parse(
-    readFileSync(
-      new URL("../../docs/super-agent/08-planning/backlog.json", import.meta.url),
-      "utf8",
-    ),
-  );
 const commit = (value) => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 // A lane letter or an independent review identity, never a handle or other free text.
 const actor = (value) =>
@@ -67,7 +60,7 @@ function eventsAt(file) {
   }
 }
 
-export function read(ledger, base, book = checkoutBook()) {
+export function read(ledger, base, book = publishedBook) {
   assert(commit(base), "基线须为完整 40 位小写提交号");
   const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
   const contains = (a, b) =>
@@ -122,17 +115,14 @@ export function read(ledger, base, book = checkoutBook()) {
       Array.isArray(book.tasks),
     "旧清单格式不符",
   );
-  // The native handoff verdict. It stops at SPEC_CHANGED; the per-card flag below keeps
-  // that verdict visible instead of counting the cards away or dropping the check.
-  const verdict = inspect(
-    published,
-    book.imports,
-    log,
-    { head: base, at: 1000 * Number(git("show", "-s", "--format=%ct", base)) },
-    contains,
-    book.tasks,
-  );
-  const changed = new Set(verdict.changed);
+  const baseline = { head: base, at: 1000 * Number(git("show", "-s", "--format=%ct", base)) };
+  // The native handoff reads the same old list twice. The historical comparison keeps
+  // SPEC_CHANGED on the cards it names; a verified registration receipt lets the live
+  // verdict read the evidence instead of counting those cards away.
+  const native = (imports) => inspect(published, imports, log, baseline, contains, book.tasks);
+  const legacy = native(book.imports);
+  const verdict = book === publishedBook ? native(registered(published, log)) : legacy;
+  const changed = new Set(legacy.changed);
   assert(
     [...changed].every((id) => specs[id]),
     `旧清单差异含未登记卡 ${[...changed].filter((id) => !specs[id]).join(" ")}`,

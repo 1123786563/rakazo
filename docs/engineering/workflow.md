@@ -9,7 +9,7 @@ Codex 持有写入编排台账的职责。每个 Claude 只处理当前交给它
 1. 确认本轮目标、可写范围及交付截止时间。用 `pnpm orchestrate validate` 核验规格，用 `status --live`、`history` 和 `handoff` 核验交接。只有仓库数据时使用 `status`，不推断旧项目进度。
 2. 从 `report --live` 找到最长依赖链，检查本轮重点、在途工作、复核积压、写入冲突和外部条件。决定哪些任务应复用证据，哪些可拆为契约核对、对照样本和真实入口测试。
 3. 先跑下面的一组预览。旧项目的准备包只可核实证据。通用项目从定义和提交建立领取范围。再次登记相同任务保留历史，修改过的任务定义不能覆盖原编号。
-4. 核准后对相同命令加 `--apply`。首次启用已完成双线交接的 `integration/unified` 时，另传 `--joint-proof <本地回执>`。回执包含 `head`、`status` 为 `passed`，以及 `checks` 对象，键是每个联合场景的编号，值是已复核的同版证据引用。台账保存交接提交和回执摘要，后续基线必须仍包含该提交。
+4. 核准后对相同命令加 `--apply`。预览中的 `requires=joint-handoff` 表示需完成联合验收。首次启用已完成双线交接的 `integration/unified` 时，另传 `--joint-proof <本地回执>`。回执包含 `head`、`status` 为 `passed`，以及 `checks` 对象，键是每个联合场景的编号，值是已复核的同版证据引用。台账保存交接提交和回执摘要，后续基线必须仍包含该提交。
 
 ```sh
 pnpm orchestrate start --prepare
@@ -69,9 +69,14 @@ pnpm orchestrate verify "$id" --proof "$afterMerge"
 当一个独立卡点阻塞较多后继时，先核实原作者停止修改，估算节省的关键链时间，再从在办任务拆出[子项](templates/parts.json)。每项有独立目标，默认只读。代码子项的 `paths` 必须来自原范围且互斥，可提供单独的 `test`。已有提交不能因拆分遗失。
 
 ```sh
+pnpm orchestrate split "$id" --parts "$parts" --dry-run
 pnpm orchestrate split "$id" --actor "$actor" --token "$token" --parts "$parts"
 pnpm orchestrate collapse "$id" --note "$reason"
 ```
+
+预演不需要领取。对尚未登记的原生任务，传入项目限定编号和 `--live` 读取本机记录。结果只用于评估，原卡写权仍由原主控核准。每项可给 `minutes` 估算净开发时间，全部省略则把父卡估时均摊给各子项和父项。只读准备包按 15 分钟起算。尽量显式估算，已做过的工作不用重算。
+
+`savedMinutes` 为此卡局部可节省的墙钟分钟，`addedSeatMinutes` 为额外占用的席位分钟。每个子项按 5 分钟阅读、15 分钟独立审核，写入项再加 3 分钟归集和 15 分钟回归。父项另加 5 分钟汇总。共享独占资源的子项依次排入。预演假设空闲席位足够，不预测项目整体一定提前。运行中分配前应复核是否位于关键路径和实际席位占用。建议保留整卡时仍可按已确认的故障边界拆分。
 
 拆分后释放父席位。只有子项全未领取时才可以合回。每个子项独立复核，代码子项还要归集和重新验证。全部完成后主卡重新排队，汇总子项结果，只能修改剩余范围。没有剩余文件时对固定基线做整体验证。最终复核通过前保持后继关闭。
 

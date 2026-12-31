@@ -94,6 +94,7 @@ def studies(data):
             "title": p["goal"],
             "project": c["project"],
             "mode": "study",
+            "minutes": 15,
             "priority": len(data["packets"]) - rank,
             "paths": [],
             "resources": [],
@@ -145,6 +146,7 @@ def build_catalog(root=ROOT, live=False, detail=True):
         check(BUILTINS.keys() <= projects.keys(), "内置项目声明缺失")
     inputs = {}
     native_check = {}
+    native_team = {}
     records = []
     if BUILTINS.keys() <= projects.keys():
         if live:
@@ -220,9 +222,24 @@ def build_catalog(root=ROOT, live=False, detail=True):
         native_check = json.loads(
             subprocess.check_output(["node", HERE / "reconcile.mjs"], cwd=ROOT)
         )
+        native_team = json.loads(
+            subprocess.check_output(
+                [
+                    "node",
+                    root / "docs/super-agent/always-on/plan/live-board.mjs",
+                    "--summary",
+                ],
+                cwd=root,
+            )
+        )
+        check(
+            native_team["totals"]["total"] == native_check["total"],
+            "原生看板与登记数量不符",
+        )
         for label in ("accepted", "pendingCI"):
             check(
-                native_check[label]
+                native_team["totals"][label]
+                == native_check[label]
                 == sum(
                     c["status"] == label
                     for k, c in cards.items()
@@ -246,7 +263,7 @@ def build_catalog(root=ROOT, live=False, detail=True):
                 all(c["detail"].get(k, "").strip() for k in FIELDS),
                 c["uid"] + " 任务详情缺失",
             )
-    impact = annotate(cards)
+    impact = annotate(cards, cutover=current["cutover"])
     for c in records:
         c["needs"] = [cards[k]["uid"] for k in c["deps"]]
         c["waiting"] = [cards[k]["uid"] for k in c["deps"] if not cards[k]["done"]]
@@ -267,11 +284,12 @@ def build_catalog(root=ROOT, live=False, detail=True):
         "projects": projects,
         "cards": cards,
         "uids": uids,
-        "aliases":aliases(cards),
+        "aliases": aliases(cards),
         "impact": impact,
         "runtime": current,
         "inputs": inputs,
         "handoff": native_check,
+        "nativeTeam": native_team,
         "billingEvidence": billing_summary,
     }
     if detail:

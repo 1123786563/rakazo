@@ -38,7 +38,7 @@ observe(
     /^(?:always-on-plan|orchestration)\.sqlite(?:-wal)?$/.test(name) || name === "packed-refs",
 );
 observe(join(root, "docs/projects"), (name) => name.endsWith(".json"), true);
-observe(join(root, "docs/engineering"), (name) => name === "team.json");
+observe(join(root, "docs/engineering"), (name) => ["team.json", "acceptance.json"].includes(name));
 for (const path of [
   "docs/billing-cny",
   "docs/super-agent/always-on/08-tasks",
@@ -49,10 +49,16 @@ for (const path of [
   observe(join(root, path), (name) => /\.(?:json|tsv|csv|md)$/.test(name), true);
 }
 if (live) {
+  observe(
+    join(common, "always-on-drafts"),
+    (name) => /(?:notes\.md|change\.patch)$/.test(name),
+    true,
+  );
   observe(state, (name) => /\.(?:jsonl?|csv|md)$/.test(name));
   observe(
     join(common, "refs/heads"),
-    (name) => ["main", "pay/integration", "always-on/integration"].includes(name),
+    (name) =>
+      ["main", "pay/integration", "always-on/integration", "integration/unified"].includes(name),
     true,
   );
 }

@@ -905,7 +905,6 @@
   "packages/testkit/src/flows/spreadsheet-analysis/spreadsheet-analysis.ts:matchedMonths",
   "packages/testkit/src/flows/spreadsheet-analysis/spreadsheet-analysis.ts:seriesIn",
   "packages/testkit/src/flows/standing-rules/standing-rules.ts:STOP_GRACE_SECONDS",
-  "packages/testkit/src/flows/trip-plan/trip-plan.ts:BUDGET",
   "packages/testkit/src/flows/trip-plan/trip-plan.ts:FIRST_BUDGET",
   "packages/testkit/src/flows/trip-plan/trip-plan.ts:TRIP_DAYS",
   "packages/testkit/src/flows/trip-plan/trip-plan.ts:VENUES",

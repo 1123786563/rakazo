@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from projects import DESTINATION
 from schedule import graph
 
 RESTRICTED = {
@@ -11,11 +12,18 @@ RESTRICTED = {
 }
 
 
-def annotate(cards):
+def annotate(cards, *, cutover=None):
     impact = Counter()
     for key in graph(cards):
         c = cards[key]
         gates = {g for d in c["deps"] for g in cards[d]["holds"]}
+        if (
+            not cutover
+            and c.get("adapter") == "tasks"
+            and c["branch"] == DESTINATION
+            and not c["done"]
+        ):
+            gates.add("joint-handoff")
         if c["status"] == "UNREGISTERED":
             gates.add("native-registration")
             if c["source"] == "TASK-3025":

@@ -12,28 +12,50 @@ ASSETS = HERE / "board"
 
 
 def evidence_lines(item):
-    names={
-        "localReview":"本地审核","ci":"CI 通过证据","merged":"已合入基线",
-        "result":"实施回执","review":"独立复核","postmerge":"集成后验证",
-        "accepted":"原台账确认","inputs":"前置版本","records":"记录一致",
-        "specChanged":"历史清单有差异","active":"原生在途","auxOpen":"辅助复核在途",
-        "integrated":"归集回执","acceptance":"验收回执",
+    names = {
+        "localReview": "本地审核",
+        "ci": "CI 通过证据",
+        "merged": "已合入基线",
+        "result": "实施回执",
+        "review": "独立复核",
+        "postmerge": "集成后验证",
+        "accepted": "原台账确认",
+        "inputs": "前置版本",
+        "records": "记录一致",
+        "specChanged": "历史清单有差异",
+        "active": "原生在途",
+        "auxOpen": "辅助复核在途",
+        "integrated": "归集回执",
+        "acceptance": "验收回执",
     }
-    values={True:"有",False:"无","current":"匹配","stale":"已过期","pass":"通过",
-        "fail":"未通过","none":"未记录","verified":"已验证","readonly":"只读核验"}
-    return [[name,values.get(item[key],"待核对")] for key,name in names.items() if key in item]
+    values = {
+        True: "有",
+        False: "无",
+        "current": "匹配",
+        "stale": "已过期",
+        "pass": "通过",
+        "fail": "未通过",
+        "none": "未记录",
+        "verified": "已验证",
+        "readonly": "只读核验",
+    }
+    return [
+        [name, values.get(item[key], "待核对")]
+        for key, name in names.items()
+        if key in item
+    ]
 
 
 def excerpts(card):
-    fields={}
-    for name,raw in card.get("detail",{}).items():
-        body=LINK.sub(lambda item:item[1],raw).replace("**","")
-        if name=="goal":
-            blocks=body.split("\n\n")
-            if len(blocks)>1 and blocks[0].endswith(card["title"]):
+    fields = {}
+    for name, raw in card.get("detail", {}).items():
+        body = LINK.sub(lambda item: item[1], raw).replace("**", "")
+        if name == "goal":
+            blocks = body.split("\n\n")
+            if len(blocks) > 1 and blocks[0].endswith(card["title"]):
                 blocks.pop(0)
-            body="\n\n".join(blocks)
-        fields[name]=body
+            body = "\n\n".join(blocks)
+        fields[name] = body
     return fields
 
 
@@ -71,9 +93,9 @@ def projection(data):
         {"status": "external", "title": "原生任务", "seat": r["seat"], "at": r["at"]}
         for r in runtime["external"]
     )
-    names={}
-    for alias,key in data["aliases"].items():
-        names.setdefault(key,[]).append(alias)
+    names = {}
+    for alias, key in data["aliases"].items():
+        names.setdefault(key, []).append(alias)
     cards = []
     for card in data["cards"].values():
         row = {
@@ -81,9 +103,9 @@ def projection(data):
             for k, v in card.items()
             if k not in {"digest", "pins", "history", "deps", "priorWriters"}
         }
-        row["aliases"]=names[card["id"]]
-        row["evidence"]=evidence_lines(card.get("evidence",{}))
-        row["detail"]=excerpts(card)
+        row["aliases"] = names[card["id"]]
+        row["evidence"] = evidence_lines(card.get("evidence", {}))
+        row["detail"] = excerpts(card)
         row["history"] = [
             {k: e.get(k) for k in ("rev", "at", "op", "status", "head")}
             for e in card.get("history", [])
@@ -93,12 +115,17 @@ def projection(data):
         "mode": data["mode"],
         "acceptance": data["acceptance"],
         "checkpoints": data["checkpoints"],
+        "target": data["target"],
+        "transition": data["transition"],
+        "adopted": bool(runtime["cutover"]),
+        "dictionary": json.loads((ASSETS / "labels.json").read_text()),
         "capacity": TEAM["seats"],
         "time": datetime.now().astimezone().isoformat(timespec="seconds"),
         "projects": data["projects"],
         "cards": cards,
         "runs": runs,
         "team": team,
+        "nativeTeam": data.get("nativeTeam", {}),
         "paused": runtime["paused"],
         "merges": data["merges"],
         "heads": data["heads"],

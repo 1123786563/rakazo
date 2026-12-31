@@ -1,6 +1,6 @@
 # Rakazo 工程编排
 
-[项目目录](../projects/README.md) · [主控操作手册](workflow.md) · [任务与验收模板](templates/README.md) · [联合验收](testing.md) · [迁移与恢复](migration.md) · [仓库技能](../../.agents/skills/orchestrate/SKILL.md)
+[项目目录](../projects/README.md) · [主控操作手册](workflow.md) · [任务与验收模板](templates/README.md) · [联合验收](testing.md) · [迁移与恢复](migration.md) · [实验与选型](experiments.md) · [仓库技能](../../.agents/skills/orchestrate/SKILL.md)
 
 **先查任务，再给写权。** Codex 负责拆解、协调、复核安排和归集。[团队配置](team.json)给 Claude 最多 20 个并发席位。调查、开发、返工、独立审核和测试共用这个上限。席位是并发容量，项目、模块和原生责任组另行记录。
 

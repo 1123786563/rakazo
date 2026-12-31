@@ -13,23 +13,15 @@ also reads ``backlog.json`` for the first stage of a two-stage task.
 """
 
 import csv
+import hashlib
 import json
 import os
 import re
 from collections import Counter, namedtuple
 from pathlib import Path
 
-FIELDS = (
-    "goal",
-    "read",
-    "steps",
-    "positive",
-    "negative",
-    "acceptance",
-    "decisions",
-    "risk",
-    "limits",
-)
+from projects import FIELDS
+
 GAP = {
     "goal": "原卡未单列任务目标，交接前核对。",
     "read": "原卡未单列开始前需要阅读的材料，交接前核对。",
@@ -370,13 +362,19 @@ def book_key(book, root):
     )
 
 
-def read(path):
+def read(path, digest=None):
     if path is None:
         return None
     try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError, ValueError):
+        raw = path.read_bytes()
+        content = raw.decode("utf-8")
+    except (OSError, UnicodeError) as exc:
+        if digest:
+            raise ValueError("固定任务书不可读 " + path.name) from exc
         return None
+    if digest and hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("提取详情时任务书已变更 " + path.name)
+    return content
 
 
 class Sources:
@@ -571,8 +569,8 @@ def classify(bag, text, tag):
         bag.add("negative", f"{tag} · 失败或禁止句", sentence, scan=False)
 
 
-def route(bag, sec, kind, found):
-    """Place one templated section; ``found["later"]`` marks text of another stage."""
+def route(bag, sec, kind, plan):
+    """Place one templated section; ``plan["later"]`` marks text of another stage."""
     key, whole = sec.key, "\n".join(sec.lines).strip()
     if kind == "meta":
         for label, body in blocks(sec.lines):
@@ -580,20 +578,20 @@ def route(bag, sec, kind, found):
                 bag.add(field, f"{key} · {label}", body)
         return
     if kind in FIELDS:
-        later = found["later"] if key in ("实现步骤", "实施步骤") else ""
+        later = plan["later"] if key in ("实现步骤", "实施步骤") else ""
         bag.add(kind, key + later, whole)
         return
     if kind is None:
         free(bag, sec, key, free_fields(key))
         return
-    tag = key + found["later"] if kind in LATER else key
+    tag = key + plan["later"] if kind in LATER else key
     chunks = blocks(sec.lines)
     bag.add(PRIMARY[kind], tag, whole)
     for label, body in chunks:
         for field in EXTRACT.get(label, ()):
             if field != PRIMARY[kind]:
                 bag.add(field, f"{tag} · {label}", body)
-    if kind == "io" and not (found["segment"] == 1 and found["row"]):
+    if kind == "io" and not (plan["segment"] == 1 and plan["row"]):
         bag.add("positive", f"{tag}（正例样本）", whole)
     elif kind == "test":
         for sentence in sentences(
@@ -602,11 +600,11 @@ def route(bag, sec, kind, found):
             bag.add("negative", f"{tag} · 反例要求", sentence, scan=False)
     elif kind == "expected":
         classify(bag, whole, tag)
-    elif kind == "criteria" and found["agent"]:
+    elif kind == "criteria" and plan["agent"]:
         for item in checkbox(chunks):
             field = "negative" if NEG_CRITERION.search(item) else "positive"
             bag.add(field, f"{tag} · 验收项", item, scan=False)
-    other_stage = kind == "split" and found["segment"] == 2
+    other_stage = kind == "split" and plan["segment"] == 2
     if PRIMARY[kind] != "acceptance" and not other_stage:
         for command in commands(sec.lines):
             bag.add("acceptance", f"{tag} · 命令", command, scan=False)
@@ -617,11 +615,11 @@ def segments(lines):
     groups, steps, bullet = [], [], False
     for line in lines:
         stripped = line.strip()
-        found = FILE_ITEM.fullmatch(stripped)
-        if found:
+        item = FILE_ITEM.fullmatch(stripped)
+        if item:
             if not bullet:
                 groups.append([])
-            groups[-1].append(found[1])
+            groups[-1].append(item[1])
             bullet = True
         else:
             bullet = False
@@ -630,13 +628,13 @@ def segments(lines):
     return (groups[0] if groups else []), (groups[1] if len(groups) > 1 else []), steps
 
 
-def plan(card, sections, sources, path, shared):
+def placement(card, sections, sources, path, shared):
     """Where the sheet places this card: one stage of a split, a shared sheet, or all."""
     first, second, steps, split = [], [], [], False
-    found = next((sec for sec in sections if role(sec.key) == "split"), None)
-    if found:
+    split_at = next((sec for sec in sections if role(sec.key) == "split"), None)
+    if split_at:
         split = True
-        first, second, steps = segments(found.lines)
+        first, second, steps = segments(split_at.lines)
     paths = {p for p in card.get("paths") or [] if isinstance(p, str)}
     hit = [bool(paths & set(files)) for files in (first, second)]
     number = (1 if hit[0] else 2) if hit[0] != hit[1] else None
@@ -653,24 +651,24 @@ def plan(card, sections, sources, path, shared):
     }
 
 
-def stages(found):
+def stages(plan):
     """This card's stage: its files go before the shared text, the other stage is named."""
-    if found["segment"] is None:
+    if plan["segment"] is None:
         hint = "当前记录的写入路径对应不到任务书两段文件清单中的唯一一段，以“当前记录写入范围”为准。"
         return {"limits": [("分两次送验 · 分段提示", hint)]}
-    own = "第一段" if found["segment"] == 1 else "第二段"
-    both = (("第一段", found["first"]), ("第二段", found["second"]))
+    own = "第一段" if plan["segment"] == 1 else "第二段"
+    both = (("第一段", plan["first"]), ("第二段", plan["second"]))
     out = {"limits": []}
     for name, files in both if own == "第一段" else both[::-1]:
         if files:
             mine = "本段" if name == own else "属同书另一段"
             body = "\n".join(f"- `{path}`" for path in files)
             out["limits"].append((f"分两次送验 · {name}文件（{mine}）", body))
-    if found["segment"] != 1:
+    if plan["segment"] != 1:
         return out
-    if found["steps"]:
-        out["steps"] = [("分两次送验 · 第一段步骤", "\n".join(found["steps"]))]
-    row = found["row"]
+    if plan["steps"]:
+        out["steps"] = [("分两次送验 · 第一段步骤", "\n".join(plan["steps"]))]
+    row = plan["row"]
     if row:
         numbered = "\n".join(
             f"{n}. {step}" for n, step in enumerate(row["implementation_steps"], 1)
@@ -707,7 +705,7 @@ def stages(found):
 def sheet(bag, card, text, path, sources, shared):
     """Route every section of one task sheet; return its H1 titles."""
     titles, sections = parse_book(text)
-    found = plan(card, sections, sources, path, shared)
+    plan = placement(card, sections, sources, path, shared)
     parent = None
     for sec in sections:
         if sec.level <= 1:
@@ -715,9 +713,9 @@ def sheet(bag, card, text, path, sources, shared):
             continue
         kind = role(sec.key) or (parent if sec.level >= 3 else None)
         parent = kind
-        route(bag, sec, kind, found)
-    if found["split"]:
-        for field, pairs in stages(found).items():
+        route(bag, sec, kind, plan)
+    if plan["split"]:
+        for field, pairs in stages(plan).items():
             bag.prepend(field, *pairs)
     return titles
 
@@ -819,7 +817,7 @@ def detail(card, root, sources, shared):
     path = Path(book) if isinstance(book, str) and book else None
     if path is not None and not path.is_absolute():
         path = root / path
-    text = read(path)
+    text = read(path, card.get("digest"))
     titles = sheet(bag, card, text, path, sources, shared) if text else []
     row = sources.dispatch(book_key(book, root))
     if text:
@@ -839,10 +837,10 @@ def detail(card, root, sources, shared):
             "goal",
             ("任务书不可读", f"拿不到任务书（book={book}），以下内容只来自当前记录。"),
         )
-    found = bag.render(GAP if text else UNREADABLE)
-    if found["positive"] == found["negative"]:
-        found["positive"] = "原卡只把目标写成一句拒绝条件，未另列正例，交接前核对。"
-    return found
+    result = bag.render(GAP if text else UNREADABLE)
+    if result["positive"] == result["negative"]:
+        result["positive"] = "原卡只把目标写成一句拒绝条件，未另列正例，交接前核对。"
+    return result
 
 
 def enrich(cards, root):

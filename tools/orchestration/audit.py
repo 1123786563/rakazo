@@ -29,7 +29,7 @@ PRESERVE = {
 
 def action(card):
     if card["done"]:
-        return "复用签收证据"
+        return "复用本地核验记录" if card["status"] == "VERIFIED" else "复用签收证据"
     status = card["status"]
     if status == "pendingCI":
         return "补齐同版 CI 与平台证据"
@@ -87,7 +87,7 @@ def audit(data, important):
         if c["minutes"] > 120 and not c["done"]:
             findings.append("评估可独立验证的子项")
         c["priorityBand"] = (
-            "已交付"
+            ("已验证" if c["status"] == "VERIFIED" else "已交付")
             if c["done"]
             else "关键路径"
             if k in important

@@ -157,6 +157,29 @@ with transaction(location(Path.cwd()),True) as cx:
         author = cli(
             "take", stale["id"], "--actor", "replacement", "--seat", str(stale["seat"])
         )
+        parts = root / "parts.json"
+        parts.write_text(json.dumps([{"goal": "positive"}, {"goal": "negative"}]))
+        before = cli("history")
+        estimate = cli("split", author["id"], "--parts", parts, "--dry-run")
+        check(
+            estimate["applied"] is False and cli("history") == before,
+            "预演不应修改领取记录",
+        )
+        check(
+            "租约"
+            in cli(
+                "split",
+                author["id"],
+                "--parts",
+                parts,
+                "--actor",
+                "replacement",
+                "--token",
+                "invalid",
+                success=False,
+            ),
+            "错误凭据拆卡",
+        )
         cli("bind", author["id"], *identity(author), "--note", "offline-author")
         cli("submit", author["id"], *identity(author), "--note", "observed")
         check(not cli("dispatch"), "允许同席位自审")
@@ -176,6 +199,7 @@ with transaction(location(Path.cwd()),True) as cx:
             "processesPerRound": seats,
             "singleTaskWinners": len(single),
             "uniqueTasks": len(workers),
+            "splitPreviewReadOnly": True,
             "crashRollback": True,
             "oldLeaseRejected": True,
             "pauseResume": True,

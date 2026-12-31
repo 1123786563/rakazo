@@ -11,6 +11,7 @@ pnpm orchestrate init receipts --title 离线收据 --goal '确认收据只能�
 pnpm orchestrate add receipts docs/engineering/templates/task.json
 pnpm orchestrate validate
 pnpm orchestrate show receipts/receipt-total --markdown
+pnpm orchestrate split receipts/receipt-total --parts docs/engineering/templates/parts.json --dry-run
 pnpm orchestrate start --project receipts
 ```
 

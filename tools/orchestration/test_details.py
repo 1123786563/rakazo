@@ -1,18 +1,15 @@
 """Behavior of ``details.enrich`` on synthetic sheets; real sheets guard template drift."""
 
-import importlib.util
 import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+import details
+from sources import sha
+
 REPO = Path(__file__).resolve().parents[2]
-_spec = importlib.util.spec_from_file_location(
-    "details", Path(__file__).with_name("details.py")
-)
-details = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(details)
 BILL = "docs/billing-cny/08-tasks/backend"
 AGENT = "docs/super-agent/09-tasks/D02"
 DISPATCH = "执行编号,任务书,修订类别,范围修订,只读核对,验证方式,决策,联合验收\n"
@@ -198,6 +195,7 @@ node docs/super-agent/08-planning/card.mjs TASK-8001
 
 - [ ] 旧入口仍可访问
 - [ ] 加载失败回到现有表面
+- [ ] 越界写入被拒绝
 
 ## 交付物 `deliverables`
 
@@ -234,12 +232,20 @@ PROSE = """# S-EXAMPLE · 只有一个标题的散文卡
 ## 验收
 
 - 运行 `pnpm exec vitest run a.test.ts`，核对成功与拒绝分支。
+
+## 范围和行为
+
+浮点乘积会丢精度是已知风险。
+
+## 验证
+
+从 `/Users/someone/state/bin/pnpm checks` 起依次执行。
 """
 
 
-def card(book, **more):
+def card(book, id="pay/X", **more):
     return {
-        "id": "pay/X",
+        "id": id,
         "title": "合成卡",
         "book": book,
         "paths": [],
@@ -286,7 +292,7 @@ class Details(unittest.TestCase):
         cards = {f"id/{n}": dict(record) for n in range(shared)}
         before = [set(c) for c in cards.values()]
         self.assertIsNone(details.enrich(cards, self.root))
-        for found, keys in zip(cards.values(), before):
+        for found, keys in zip(cards.values(), before, strict=True):
             self.assertEqual(set(found), keys | {"detail"})
         return [c["detail"] for c in cards.values()]
 
@@ -298,6 +304,19 @@ class Details(unittest.TestCase):
             self.assertNotIn("\0", value)
             self.assertNotIn("/Users/", value)
         self.assertNotEqual(detail["positive"].strip(), detail["negative"].strip())
+
+    def test_rejects_a_source_changed_between_snapshot_and_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "task.md"
+            source.write_text(TEMPLATE)
+            item = {**card("task.md"), "digest": sha(source)}
+            source.write_text(TEMPLATE + "\n已改版")
+            with self.assertRaisesRegex(ValueError, "任务书已变更"):
+                details.enrich({"demo": item}, root)
+            source.unlink()
+            with self.assertRaisesRegex(ValueError, "固定任务书不可读"):
+                details.enrich({"demo": item}, root)
 
     def test_card_with_detail_is_left_alone(self):
         kept = card("none.md", detail={"goal": "已有人写好"})
@@ -388,9 +407,11 @@ class Details(unittest.TestCase):
         inside = self.write(f"{BILL}/TASK-9001.md", TEMPLATE)
         outside = self.write("local/sheet.md", TEMPLATE)
         cards = {
-            "pay/looks-billing": card(agent, paths=["packages/ui-web/surface.tsx"]),
-            "candidate/looks-agent": card(inside),
-            "pay/outside": card(outside),
+            "pay/looks-billing": card(
+                agent, id="pay/looks-billing", paths=["packages/ui-web/surface.tsx"]
+            ),
+            "candidate/looks-agent": card(inside, id="candidate/looks-agent"),
+            "pay/outside": card(outside, id="pay/outside"),
         }
         self.write(
             "docs/billing-cny/plan/dispatch.csv",
@@ -406,9 +427,8 @@ class Details(unittest.TestCase):
         )
         self.assertNotIn("派工表", "\n".join(agent_sheet.values()))
         self.assertIn("docs/x.md", billing_sheet["limits"])
-        self.assertIn(
-            "【派工表关联决策】\nD03（决策表无此编号）", billing_sheet["decisions"]
-        )
+        self.assertIn("【派工表关联决策 · ", billing_sheet["decisions"])
+        self.assertIn("\nD03（决策表无此编号）", billing_sheet["decisions"])
         self.assertNotIn("派工表", loose["limits"])
         self.assertNotIn("派工表", "\n".join(loose.values()))
         for detail in (agent_sheet, billing_sheet, loose):
@@ -475,6 +495,9 @@ class Details(unittest.TestCase):
         self.assertNotIn("theme-load.test.tsx", two["acceptance"])
         self.assertNotIn("第二段内容", "\n".join(two.values()))
         self.assertIn("复用第一段的私有加载函数", two["steps"])
+        self.assertIn("旧入口仍可访问", two["positive"])
+        self.assertIn("越界写入被拒绝", two["negative"])
+        self.assertNotIn("越界写入被拒绝", two["positive"])
         self.assertIn(
             "AssistantSurface(props:SurfaceProps) → ReactNode", two["positive"]
         )
@@ -541,7 +564,10 @@ class Details(unittest.TestCase):
             found["decisions"],
         )
         self.assertIn("核对成功与拒绝分支", found["acceptance"])
+        self.assertIn("核对成功与拒绝分支", found["negative"])
+        self.assertIn("浮点乘积会丢精度是已知风险", found["risk"])
         self.assertIn("保留原有行为", found["positive"])
+        self.assertIn("从 `~/state/bin/pnpm checks` 起依次执行。", found["acceptance"])
 
     def test_parser_ignores_code_and_reads_headings_and_labels(self):
         text = "# T\n\n## 1. 任务目标 `objective`\n\n- **风险**　浮点。\n\n- 输入和预期　1 分。\n\n```md\n## 假标题\n```\n"

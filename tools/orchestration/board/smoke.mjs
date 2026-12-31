@@ -32,6 +32,7 @@ try {
       if (!r.url().startsWith("file:")) errors.push("unexpected network request");
     });
     await page.goto(pathToFileURL(resolve(file)).href);
+    const live = (await page.locator("#stamp").textContent()).includes("本机快照");
     const button = (name) => page.getByRole("button", { name, exact: true });
     const assertFits = async () =>
       assert(
@@ -68,10 +69,10 @@ try {
     await assertFits();
     await button("清除筛选").click();
     await page.getByLabel("搜索任务").fill("candidate/X0249");
-    assert.equal(await page.locator("#list .row").count(),1);
+    assert.equal(await page.locator("#list .row").count(), 1);
     await page.locator("#list .row").first().click();
-    await panel.getByText("来源与版本",{exact:true}).click();
-    assert.match(await panel.innerText(),/ao\/X0248/);
+    await panel.getByText("来源与版本", { exact: true }).click();
+    assert.match(await panel.textContent(), /ao\/X0248/);
     await page.keyboard.press("Escape");
     await page.getByLabel("搜索任务").fill("no such task in this project");
     assert.equal(await page.locator("#list .row").count(), 0);
@@ -79,9 +80,22 @@ try {
       await button(name).click();
       assert.equal(await page.locator("main h1").textContent(), name);
       await assertFits();
-      if(name==="审核与集成"){
-        await page.getByRole("heading",{name:"联合验收",exact:true}).waitFor();
-        const first=page.locator("section").filter({hasText:"联合验收"}).locator("summary").first();
+      if (name === "执行席位") {
+        const teams = page.locator("main summary").filter({ hasText: "原生分工" });
+        if (live) {
+          await teams.click();
+          await page.getByText("原生组 J", { exact: false }).last().waitFor();
+          await assertFits();
+        }
+      }
+      if (name === "审核与集成") {
+        await page.getByRole("heading", { name: "联合验收", exact: true }).waitFor();
+        if (live) await page.getByRole("heading", { name: "两线交接", exact: true }).waitFor();
+        const first = page
+          .locator("section")
+          .filter({ hasText: "联合验收" })
+          .locator("summary")
+          .first();
         await first.click();
         await assertFits();
       }

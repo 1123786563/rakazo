@@ -4,9 +4,10 @@ import secrets
 import subprocess
 import time
 
+from breakdown import assess, overlaps
 from gitops import ancestor, baseline, git, integrate, receipt, submission, unchanged
 from ledger import load, record, transaction
-from projects import NAME, text
+from projects import DESTINATION, NAME, text
 from sources import HERE, check, read
 
 TEAM = read(HERE.parents[1] / "docs/engineering/team.json")
@@ -32,12 +33,18 @@ def register(path, root, cards, *, cutover=None, replace_studies=False):
     with transaction(path, True) as db:
         state = load(db)
         control = state.pop("@control", {"id": "@control", "paused": False})
-        if cutover:
+        requires_cutover = any(
+            c["mode"] == "code" and c.get("branch") == DESTINATION for c in cards
+        )
+        check(not cutover or requires_cutover, "仅统一分支可接收联合验收回执")
+        if requires_cutover:
+            cutover = cutover or control.get("cutover")
+            check(cutover, "首次登记统一分支前需通过两线交接和联合验收")
             if control.get("cutover"):
                 check(cutover == control["cutover"], "交接记录已变化")
             else:
                 check(
-                    git(root, "rev-parse", "refs/heads/integration/unified")
+                    git(root, "rev-parse", "refs/heads/" + DESTINATION)
                     == cutover["tip"],
                     "交接基线已移动",
                 )
@@ -65,7 +72,7 @@ def register(path, root, cards, *, cutover=None, replace_studies=False):
                 check(
                     card["adapter"] == "tasks" and card["pins"], "仅通用项目可申请写入"
                 )
-                if cutover:
+                if card["branch"] == DESTINATION:
                     card = {**card, "cutover": cutover["tip"]}
                 baseline(root, card)
             else:
@@ -94,10 +101,6 @@ def register(path, root, cards, *, cutover=None, replace_studies=False):
         for card in cards:
             check(set(card["deps"]) <= state.keys(), card["id"] + " 缺少已登记前置")
     return sorted(seen)
-
-
-def overlaps(a, b):
-    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
 
 
 def blocked_by(state, row):
@@ -198,48 +201,29 @@ def split(db, state, row, parts, actor):
         row["status"] == "working" and not row.get("children"),
         "只能拆分尚未拆开的在办任务",
     )
-    check(isinstance(parts, list) and 2 <= len(parts) <= 20, "每次拆为 2 至 20 项")
     parent = row["card"]
-    goals = set()
-    claimed = set()
+    impact = assess(parent, parts, TEAM["seats"])
     children = []
     for i, part in enumerate(parts, 1):
-        check(
-            isinstance(part, dict) and not set(part) - {"goal", "paths", "test"},
-            "只接受目标、文件范围和验证项",
-        )
-        goal = part.get("goal")
-        check(text(goal) and goal.strip() not in goals, "子项需要不同的可验收目标")
-        goals.add(goal.strip())
+        goal = part["goal"]
         paths = part.get("paths", [])
-        check(
-            isinstance(paths, list)
-            and all(text(p) for p in paths)
-            and len(set(paths)) == len(paths)
-            and set(paths) <= set(parent["paths"]) - claimed,
-            "写入不可越权或重叠",
-        )
-        check(
-            not any(overlaps(a, b) for a in paths for b in claimed), "子项写入范围重叠"
-        )
-        claimed.update(paths)
         key = row["id"] + "~" + str(row["rev"]) + "." + str(i)
         child = {
             **parent,
             "id": key,
             "parent": row["id"],
             "title": goal,
+            "minutes": impact["childMinutes"][i - 1],
             "paths": paths,
             "mode": "code" if paths else "study",
             "resources": parent["resources"] if paths else [],
             "base": row["base"],
             "test": part.get("test", parent["test"]),
         }
-        check(text(child["test"]), "缺少验证项")
         entry = fresh(child, row["priority"] + 1)
         record(db, entry, "split-child", actor)
         children.append(key)
-    row.update(status="waiting", children=children)
+    row.update(status="waiting", children=children, splitImpact=impact)
     unassign(row)
 
 
@@ -290,6 +274,7 @@ def discard_attempt(db, state, row, note):
         "authorSeat",
         "aggregate",
         "children",
+        "splitImpact",
         "outcomes",
         "remaining",
         "resumeAs",
@@ -313,6 +298,7 @@ def coordinator(db, state, row, cmd, note, now):
             and all(state[k]["rev"] == 1 for k in row["children"]),
             "只合回从未领取的拆分项",
         )
+        row.pop("splitImpact", None)
         for k in row.pop("children"):
             state[k]["status"] = "cancelled"
             record(db, state[k], "collapse-child", note=note)

@@ -24,7 +24,7 @@ def graph(cards):
     return order
 
 
-def jobs(cards, speed=1, m3=True, advance=False, *, dynamic=False):
+def jobs(cards, speed=1, m3=True, advance=False, *, dynamic=False, review_prep=False):
     """Expand cards into (minutes, deps, resources) jobs for the simulator.
 
     Cards are keyed `<lane>/<name>` and carry phase, status, done, minutes, paths and deps.
@@ -35,24 +35,49 @@ def jobs(cards, speed=1, m3=True, advance=False, *, dynamic=False):
     owner serialization; dependencies, write paths, migrations and reviews stay.
     """
     graph(cards)
+    # Keep the handoff out of published source dependencies. Only the forecast
+    # needs to order follow-on work behind the last closures on both lines.
+    legacy = {
+        key
+        for key, c in cards.items()
+        if c.get("adapter") in {"billing", "native", "increment"}
+        and not c["done"]
+        and (m3 or c["phase"] != "M3")
+    }
+    terminal = legacy.difference(d for key in legacy for d in cards[key]["deps"])
+    joint = {k + "/close" for k in terminal}
     work = {}
     for k, c in cards.items():
         if c["done"] or (not m3 and c["phase"] == "M3"):
             continue
         lane = k.split("/")[0]
         deps = {d + "/close" for d in c["deps"] if not cards[d]["done"]}
+        waiting = "joint-handoff" in c.get("holds", ())
+        if waiting:
+            deps.update(joint)
         previous = c.get("migrationAfter")
         if previous:
             check(previous in cards, k + " 的前一次迁移不在卡集内")
             if not cards[previous]["done"]:
                 deps.add(previous + "/close")
-        if c["status"] == "pendingCI":
+        if c["status"] in ("pendingCI", "integrated"):
             work[k + "/close"] = (15, deps, set())
             continue
-        if c["status"] not in ("REVIEWING", "IMPLEMENTED", "AWAITING_HANDOFF"):
+        branch = c.get("branch") or INTEGRATES_INTO.get(lane, lane)
+        if c["status"] == "approved":
+            work[k + "/close"] = (3, deps, {"merge:" + branch})
+            continue
+        if c["status"] not in (
+            "REVIEWING",
+            "IMPLEMENTED",
+            "AWAITING_HANDOFF",
+            "review",
+            "reviewing",
+        ):
             duration = ceil(c["minutes"] * speed)
             if (
                 advance
+                and not waiting
                 and c["phase"] == "M1"
                 and not c.get("migration")
                 and not c.get("dispatchHold")
@@ -60,9 +85,12 @@ def jobs(cards, speed=1, m3=True, advance=False, *, dynamic=False):
                 and duration > 40
             ):
                 # Move effort, never remove a gate. Only read-only research can run early.
-                work[k + "/contract"] = (15, set(), set())
-                work[k + "/negative"] = (15, set(), set())
-                deps.update([k + "/contract", k + "/negative"])
+                for phase in ("contract", "negative"):
+                    prep = k + "/" + phase
+                    work[prep] = (15, set(), set())
+                    if review_prep:
+                        work[prep + "-review"] = (15, {prep}, set())
+                    deps.add(prep + "-review" if review_prep else prep)
                 duration -= 30
             resources = {p.rstrip("/") for p in c["paths"]}
             resources |= {"resource:" + r for r in c.get("resources") or ()}
@@ -72,7 +100,6 @@ def jobs(cards, speed=1, m3=True, advance=False, *, dynamic=False):
                 )
             work[k + "/build"] = (duration, deps, resources)
             deps = {k + "/build"}
-        branch = c.get("branch") or INTEGRATES_INTO.get(lane, lane)
         work[k + "/review"] = (15, deps, set())
         work[k + "/close"] = (3, {k + "/review"}, {"merge:" + branch})
     return work
@@ -168,16 +195,22 @@ def simulate(
             }
             if k in db_jobs and db_limit and db_active >= db_limit:
                 continue
-            if stage == "review":
+            is_review = stage == "review" or stage.endswith("-review")
+            if is_review:
                 if review_limit and reviews >= review_limit:
                     continue
-                pool.discard(owners.get(parent))
+                author_job = (
+                    parent + "/build"
+                    if stage == "review"
+                    else k.removesuffix("-review")
+                )
+                pool.discard(owners.get(author_job))
             if not pool:
                 continue
             actor = min(pool)
-            if stage == "build":
-                owners[parent] = actor
-            elif stage == "review":
+            if not is_review:
+                owners[k] = actor
+            else:
                 reviews += 1
                 review_peak = max(review_peak, reviews)
                 review_wait += now - ready_at[k]
@@ -194,13 +227,15 @@ def simulate(
             timeline.append((now, now + minutes, actor, k))
             peak = max(peak, len(busy))
         check(busy, "没有可用席位或独立审核者")
-        queue_peak = max(queue_peak, sum(item.endswith("/review") for item in ready))
+        queue_peak = max(
+            queue_peak, sum(item.endswith(("/review", "-review")) for item in ready)
+        )
         if db_limit and db_active == db_limit:
             db_wait += (busy[0][0] - now) * len(db_jobs.intersection(ready))
         now = busy[0][0]
         while busy and busy[0][0] == now:
             _, k, actor = heappop(busy)
-            if k.endswith("/review"):
+            if k.endswith(("/review", "-review")):
                 reviews -= 1
             if k in db_jobs:
                 db_active -= 1

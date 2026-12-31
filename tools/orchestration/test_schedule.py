@@ -4,12 +4,14 @@ import itertools
 import unittest
 from collections import defaultdict
 
+from milestones import capacity, checkpoints
 from schedule import graph, jobs, simulate
 
 
 def card(**kw):
     base = {
         "project": "demo",
+        "module": "scope",
         "title": "t",
         "phase": "M1",
         "status": "PENDING",
@@ -320,6 +322,28 @@ class Scheduler(unittest.TestCase):
         self.assertEqual(
             split(minutes=41), {"p/blocked/contract", "p/blocked/negative"}
         )
+
+    def test_readonly_preparation_review_costs_time_and_uses_a_fresh_seat(self):
+        cards = cards_of(card(id="p/gate"), card(id="p/next", deps=["p/gate"]))
+        base = simulate(jobs(cards, advance=True), seats=3)
+        work = jobs(cards, advance=True, review_prep=True)
+        result = simulate(work, seats=3, review_limit=1)
+        timeline = verify(self, work, result, seats=3)
+        self.assertEqual(result["load"], base["load"] + 30)
+        self.assertEqual(result["reviewPeak"], 1)
+        at_48 = capacity(cards, result)
+        self.assertEqual(
+            at_48["tasks"] - at_48["late"], checkpoints(cards, result)[-1]["closed"]
+        )
+        self.assertEqual(at_48["extraReviews"], 2)
+        self.assertEqual(
+            capacity(cards, result, hours=1)["remainingByProject"], {"demo": 2}
+        )
+        for step in ["p/next/contract", "p/next/negative"]:
+            self.assertNotEqual(timeline[step][2], timeline[step + "-review"][2])
+            self.assertLessEqual(
+                timeline[step + "-review"][1], timeline["p/next/build"][0]
+            )
 
     def test_m3_speed_and_finished_migration_predecessor(self):
         cards = cards_of(

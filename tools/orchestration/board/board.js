@@ -11,70 +11,7 @@ let byId,
   selection,
   graphId;
 const limit = 25;
-const labels = {
-  external: "原生在途",
-  accepted: "已签收",
-  VERIFIED: "本地已验证",
-  pendingCI: "待 CI",
-  PENDING: "待开发",
-  UNREGISTERED: "未登记",
-  M3_OFF: "扩展未开放",
-  UNKNOWN: "进度未知",
-  BLOCKED: "阻塞",
-  AWAITING_HANDOFF: "等待交接",
-  RUNNING: "在办",
-  REVIEWING: "复核中",
-  IMPLEMENTED: "待复核",
-  NEEDS_FIX: "需修复",
-  ready: "待领取",
-  working: "执行中",
-  review: "待复核",
-  reviewing: "复核中",
-  approved: "待归集",
-  integrated: "待回归",
-  done: "已签收",
-  blocked: "阻塞",
-  waiting: "等待子项",
-  PLANNED: "未启动",
-  claimed: "已领取",
-  cancelled: "已取消",
-  APPROVED: "待归集",
-  MERGED: "待验证",
-  PARTIAL: "待续做",
-};
-const gates = {
-  "pilot-restart": "真实重启证据",
-  "owner-proof": "负责人核验",
-  "writer-compatibility": "写入路径兼容",
-  "native-registration": "原生登记",
-  "upstream-handoff": "上游交接",
-  M3: "扩展开放",
-  "dispatch-hold": "暂停派工",
-};
-const policies = {
-  pool: "按责任组",
-  dynamic: "动态分配",
-  advance: "提前准备",
-  active: "关闭扩展",
-  fixed: "两线各十席",
-  five: "五席",
-  ten: "十席",
-  half: "开发用时 50%",
-  fast: "开发用时 30%",
-  fifo: "按就绪顺序",
-  review4: "四席复核",
-  db2: "两个测试库",
-  db4: "四个测试库",
-  folder: "按目录加锁",
-};
-const names = {
-  overview: "交付总览",
-  tasks: "任务库",
-  flow: "依赖与排程",
-  team: "执行席位",
-  quality: "审核与集成",
-  events: "变更记录",
-};
+const { labels, gates, policies, names } = data.dictionary;
 const icons = {
   overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   tasks: "M9 5h12M9 12h12M9 19h12M2 4l2 2 3-4M2 11l2 2 3-4M2 18l2 2 3-4",
@@ -295,7 +232,7 @@ function overview() {
   const active = section("阻塞影响范围", div("rows", ...blocks), small("含后继，按项去重"));
   const scenario = section(
     "排程对照",
-    scenarioBars(["pool", "dynamic", "advance"]),
+    scenarioBars(["pool", "dynamic", "advance", "reviewed"]),
     button("查看依赖", () => go("flow"), "tool", "flow"),
   );
   scenario.append(node("p", "muted", "48 小时目标 · 未计外部等待和联合验收"));
@@ -708,7 +645,7 @@ function flow() {
     const f = data.forecast;
     main.append(
       section(
-        "计费历史重采样",
+        "计费历史重采样 · 动态分配",
         div(
           "stats",
           ...Object.entries(f.percentiles).map(([k, n]) =>
@@ -719,10 +656,25 @@ function flow() {
       ),
     );
   }
+  if (data.target?.tasks) {
+    const { tasks, late, lowerBoundMinutes, seatMinutes } = data.target;
+    main.append(
+      section(
+        "48 小时容量",
+        div(
+          "stats",
+          metric("模拟收尾", `${tasks - late} / ${tasks}`, "准备项独立复核"),
+          metric("工时需求", duration(data.runs.reviewed.load), "累计席时"),
+          metric("满载容量", duration(seatMinutes), "累计席时"),
+          metric("用时下限", duration(lowerBoundMinutes), "受总量和依赖约束"),
+        ),
+      ),
+    );
+  }
   if (data.checkpoints?.length)
     main.append(
       disclosure(
-        "48 小时内的模拟检查点",
+        "48 小时模拟 · 提前准备并独立复核",
         rows(data.checkpoints, (r) =>
           div(
             "row",
@@ -781,6 +733,22 @@ function team() {
       small(`${busy.length} / ${data.capacity}`),
     ),
   );
+  const { totals, agents } = data.nativeTeam;
+  if (totals) {
+    main.append(
+      disclosure(
+        `原生分工 · ${totals.claimed} 项已领 · ${totals.drafts} 份提前稿 · ${totals.ready} 项可领`,
+        rows(agents, (a) => {
+          const suggestion = byId.get(`ao/${a.suggested}`);
+          const title = `原生组 ${a.id}`;
+          const summary = `${a.items.length} 项在途 · ${a.drafts.length} 份提前稿`;
+          return suggestion
+            ? item(title, suggestion.title, () => detail(suggestion), null, true)
+            : div("row", title, small(summary));
+        }),
+      ),
+    );
+  }
   const resting = data.team.filter((t) => !t.seat);
   if (resting.length)
     main.append(
@@ -810,6 +778,31 @@ function team() {
 }
 function quality() {
   main.append(node("h1", "", names.quality));
+  const stage = data.transition;
+  if (stage) {
+    const lines = Object.entries(stage.unresolved).map(([id, states]) => {
+      const open = Object.values(states).reduce((sum, n) => sum + n, 0);
+      return item(
+        projects[id].title,
+        open ? `尚有 ${open} 张待交付` : "来源任务已核对",
+        () => go("tasks", { project: id }),
+        null,
+        true,
+      );
+    });
+    const progress = data.adopted
+      ? "已登记联合验收"
+      : stage.readyForJointTests
+        ? "可开始同版联合验收"
+        : stage.sourcesAccepted
+          ? "等待归集分支"
+          : "等待两线收尾";
+    const branch = stage.tip ? `目标提交 ${stage.tip.slice(0, 12)}` : "尚未创建统一分支";
+    main.append(
+      section("两线交接", div("rows", ...lines), small(progress)),
+      node("p", "muted", branch),
+    );
+  }
   const issues = data.cards.filter((c) =>
     [
       "BLOCKED",
@@ -838,9 +831,12 @@ function quality() {
     ),
   );
   const titles = {
-    "ao+pay": "持续委托优先",
-    "pay+ao": "计费优先",
-    "main+pay+ao": "从主分支分段合并",
+    "ao+pay": "持续委托与计费",
+    "pay+ao": "计费与持续委托",
+    "main+pay+ao": "主分支 → 计费 → 持续委托",
+    "main+ao+pay": "主分支 → 持续委托 → 计费",
+    "ao+pay+main": "持续委托 → 计费 → 主分支",
+    "pay+ao+main": "计费 → 持续委托 → 主分支",
   };
   main.append(
     section(

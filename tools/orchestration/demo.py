@@ -5,8 +5,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+from breakdown import assess
 from catalog import authored_queue
-from engine import change, register
+from engine import TEAM, change, register
 from gitops import git
 from ledger import location, view
 from projects import add_task, dump, init_project
@@ -42,12 +43,18 @@ def fixture(root):
     git(root, "config", "user.email", "fixture@example.invalid")
     git(root, "config", "commit.gpgsign", "false")
     git(root, "config", "core.hooksPath", str(root / "empty-hooks"))
-    folder = init_project("receipts", "离线收据", "R01 同一收据只合计一次。", root=root)
+    folder = init_project(
+        "receipts",
+        "离线收据",
+        "R01 同一收据只合计一次。",
+        "integration/receipts",
+        root=root,
+    )
     task = read(ROOT / "docs/engineering/templates/task.json")
     uid = add_task("receipts", task, root)
     git(root, "add", str(folder))
     git(root, "commit", "-qm", "Define receipt requirement and acceptance cases")
-    git(root, "branch", "integration/unified")
+    git(root, "branch", "integration/receipts")
     register(location(root), root, authored_queue(root, "receipts"))
     return uid
 
@@ -91,6 +98,11 @@ def demo():
             return change(root, path, command, uid, **args)
 
         dev = act("take", actor="author", seat=1)
+        split = assess(
+            dev["card"],
+            read(ROOT / "docs/engineering/templates/parts.json"),
+            TEAM["seats"],
+        )
         (root / "receipt.py").write_text(IMPLEMENTATION)
         (root / "test_receipt.py").write_text(TESTS)
         git(root, "add", "receipt.py", "test_receipt.py")
@@ -117,6 +129,7 @@ def demo():
         check(state["tasks"][uid]["status"] == "done", "未签收")
         return {
             "task": uid,
+            "splitAdvice": split,
             "base": dev["base"],
             "head": head,
             "integrated": merged,

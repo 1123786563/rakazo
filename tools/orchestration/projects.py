@@ -8,8 +8,9 @@ from pathlib import Path, PurePosixPath
 
 from sources import ROOT, check, read, sha
 
+DESTINATION = "integration/unified"
 BUILTINS = {"billing-cny": "billing", "always-on": "native", "super-agent": "increment"}
-FIELDS = {
+FIELDS = (
     "goal",
     "read",
     "steps",
@@ -19,7 +20,7 @@ FIELDS = {
     "decisions",
     "risk",
     "limits",
-}
+)
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}")
 BASE = {"version", "id", "title", "goal", "branch", "adapter"}
@@ -158,7 +159,7 @@ def validate_task(task):
     detail = task["detail"]
     check(
         isinstance(detail, dict)
-        and set(detail) == FIELDS
+        and set(detail) == set(FIELDS)
         and all(text(v) for v in detail.values()),
         "请填完任务详情和验收边界",
     )
@@ -197,7 +198,7 @@ def authored(projects, root=ROOT):
             }
 
 
-def init_project(name, title=None, goal=None, branch="integration/unified", root=ROOT):
+def init_project(name, title=None, goal=None, branch=DESTINATION, root=ROOT):
     check(
         SLUG.fullmatch(name)
         and name not in {*BUILTINS, "pay", "ao", "candidate", "prep"},

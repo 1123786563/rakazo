@@ -199,7 +199,7 @@ if __name__ == "__main__":
         (self.root / "other.txt").write_text("unrelated")
         git(self.root, "add", "other.txt")
         git(self.root, "commit", "-qm", "Other seat")
-        git(self.root, "update-ref", "refs/heads/integration/unified", "HEAD", before)
+        git(self.root, "update-ref", "refs/heads/integration/receipts", "HEAD", before)
         accepted = self.integrate(parent)
         self.assertEqual(accepted["status"], "done")
         self.assertNotEqual(accepted["integrated"], before)

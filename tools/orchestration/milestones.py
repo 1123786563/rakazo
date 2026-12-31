@@ -48,8 +48,13 @@ def checkpoints(cards, run):
                 closed += 1
                 if stop > previous:
                     modules[cards[parent]["module"]] += 1
-            if kind == "review" and start > now:
-                available = ends.get(parent + "/build")
+            if (kind == "review" or kind.endswith("-review")) and start > now:
+                prior = (
+                    parent + "/build"
+                    if kind == "review"
+                    else job.removesuffix("-review")
+                )
+                available = ends.get(prior)
                 if available is None:
                     deps = cards[parent]["deps"] + [cards[parent].get("migrationAfter")]
                     available = max(
@@ -68,3 +73,30 @@ def checkpoints(cards, run):
         )
         previous = now
     return rows
+
+
+def capacity(cards, run, hours=48):
+    """Separate person-time capacity from the serial path. Neither is a promise."""
+    closing = [
+        (job.rsplit("/", 1)[0], stop)
+        for _, stop, _, job in run["timeline"]
+        if job.endswith("/close")
+    ]
+    late = [cards[k] for k, stop in closing if stop > hours * 60]
+    return {
+        "hours": hours,
+        "tasks": len(closing),
+        "late": len(late),
+        "remainingByProject": dict(Counter(c["project"] for c in late)),
+        "remainingByPhase": dict(Counter(c["phase"] for c in late)),
+        "criticalByProject": dict(
+            Counter(cards[k]["project"] for k in run["critical"])
+        ),
+        "seatMinutes": run["seats"] * hours * 60,
+        "lowerBoundMinutes": max(
+            run["criticalMinutes"], (run["load"] + run["seats"] - 1) // run["seats"]
+        ),
+        "extraReviews": sum(
+            job.endswith("-review") for _, _, _, job in run["timeline"]
+        ),
+    }

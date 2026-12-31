@@ -1,8 +1,9 @@
-// Offline fixtures: an isolated repository, a synthetic ledger and a synthetic old list.
+// Offline fixtures: an isolated repository and a synthetic ledger, read against a
+// synthetic old list or the one published in this checkout.
 import assert, { AssertionError } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -13,10 +14,8 @@ import { extend, loadPlan } from "../../docs/super-agent/always-on/plan/plan.mjs
 import { read } from "./native.mjs";
 
 const script = fileURLToPath(new URL("./native.mjs", import.meta.url));
-const published = new URL(
-  "../../docs/super-agent/always-on/08-tasks/extensions/",
-  import.meta.url,
-);
+const home = process.cwd();
+const published = new URL("../../docs/super-agent/always-on/08-tasks/extensions/", import.meta.url);
 const backlog = new URL("../../docs/super-agent/08-planning/backlog.json", import.meta.url);
 const entry = new URL("X0181/spec.json", published);
 const digest = (text) => createHash("sha256").update(text).digest("hex");
@@ -33,20 +32,24 @@ const bookOf = ({ plan, hashes }) => ({
   imports: Object.fromEntries(
     Object.entries(hashes).map(([id, row]) => [
       id,
-      { ...row, cards: plan.map.get(id).extension ? [] : ["T-" + id] },
+      { ...row, cards: plan.map.get(id).extension ? [] : [`T-${id}`] },
     ]),
   ),
   tasks: Object.entries(hashes)
     .filter(([id]) => !plan.map.get(id).extension)
-    .map(([id, row]) => ({ id: "T-" + id, upstream: id, allowed_files: [row.test, ...row.writes] })),
+    .map(([id, row]) => ({
+      id: `T-${id}`,
+      upstream: id,
+      allowed_files: [row.test, ...row.writes],
+    })),
 });
 const runOf = (c) => ({
   command: c.command,
   exit: 0,
   skipped: 0,
   passed: 2,
-  files: digest("files " + c.test),
-  output: digest("output " + c.test),
+  files: digest(`files ${c.test}`),
+  output: digest(`output ${c.test}`),
   ...(c.regression ? { regression: runOf(c.regressionSuite) } : {}),
   ...(c.companionSuites ? { companions: c.companionSuites.map(runOf) } : {}),
 });
@@ -54,10 +57,11 @@ const runOf = (c) => ({
 function chain({ plan, hashes }, id) {
   const c = plan.map.get(id);
   const events = [];
-  // The claim fields that transition() copies into every later event.
-  let held = {}, base, proof, run;
+  // The claim and submission fields that transition() copies into every later event.
+  const held = {},
+    sent = {};
   const proofOf = (head, extra = {}) => ({
-    base,
+    base: held.base,
     head,
     normal: "正例描述",
     fault: "反例描述",
@@ -87,17 +91,16 @@ function chain({ plan, hashes }, id) {
     events,
     step,
     claim(at, inputs, fields = {}) {
-      (base = at), (held = { base: at, ...(inputs && { inputs }) });
+      Object.assign(held, { base: at, ...(inputs && { inputs }) });
       return step("claim", "claimed", fields);
     },
     submit(head, fields = {}) {
-      (run = runOf(c)), (proof = proofOf(head));
-      return step("submit", "review", { proof, run, ...fields });
+      Object.assign(sent, { proof: proofOf(head), run: runOf(c) });
+      return step("submit", "review", { ...sent, ...fields });
     },
     local: (head, fields = {}) =>
       step("review-local", "review", {
-        proof,
-        run,
+        ...sent,
         local: proofOf(head, { context: "fresh" }),
         localRun: runOf(c),
         ...fields,
@@ -128,22 +131,21 @@ const depsFirst = (plan, id) => {
   visit(id);
   return order;
 };
+const without = (record, ...keys) =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 const tweak = (events, id, rev, change) =>
   events.map((e) => (e.id === id && e.rev === rev ? change(structuredClone(e)) : e));
 const cli = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 
 function fixture(t, additions) {
-  const home = process.cwd(),
-    env = process.env;
+  const env = process.env;
   const repo = mkdtempSync(join(tmpdir(), "native-"));
   t.after(() => {
     process.env = env;
     process.chdir(home);
     rmSync(repo, { recursive: true, force: true });
   });
-  process.env = Object.fromEntries(
-    Object.entries(env).filter(([key]) => !key.startsWith("GIT_")),
-  );
+  process.env = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_")));
   process.chdir(repo);
   const git = (...args) =>
     execFileSync("git", args, {
@@ -327,7 +329,10 @@ test("keeps SPEC_CHANGED on the cards it names without dropping them", (t) => {
   const { A02, ...rest } = complete.imports;
 
   const out = read(ledger, f.base, { ...complete, imports: rest });
-  assert.deepEqual(Object.keys(out).filter((id) => out[id].evidence.specChanged), ["A02"]);
+  assert.deepEqual(
+    Object.keys(out).filter((id) => out[id].evidence.specChanged),
+    ["A02"],
+  );
   assert.equal(out.A02.status, "pendingCI");
   assert.equal(out.A01.status, "accepted");
 
@@ -345,8 +350,9 @@ test("keeps SPEC_CHANGED on the cards it names without dropping them", (t) => {
       task.upstream === "A02" ? { ...task, allowed_files: [] } : task,
     ),
   };
+  const drifted = read(ledger, f.base, drift);
   assert.deepEqual(
-    Object.keys(read(ledger, f.base, drift)).filter((id) => read(ledger, f.base, drift)[id].evidence.specChanged),
+    Object.keys(drifted).filter((id) => drifted[id].evidence.specChanged),
     ["A02"],
   );
   assert.throws(
@@ -368,8 +374,7 @@ test("rejects an acceptance that the native handoff rules reject", (t) => {
   a02.local(f.base);
   a02.accept(f.base);
   const rows = [...a01.events, ...a02.events];
-  const run = (events, book = bookOf(m), dates) =>
-    read(f.ledger(events, { dates }), f.base, book);
+  const run = (events, book = bookOf(m), dates) => read(f.ledger(events, { dates }), f.base, book);
   const invalid = (id) => new RegExp(`原生签收证据无效 ${id}`);
 
   const out = run(rows);
@@ -392,7 +397,10 @@ test("rejects an acceptance that the native handoff rules reject", (t) => {
     ["A01", 3, (e) => ({ ...e, local: {} })],
     ["A02", 4, (e) => ({ ...e, cardHash: "0".repeat(64) })],
   ])
-    assert.throws(() => run(tweak(rows, id, rev, change)), new RegExp(`^${id}`));
+    assert.throws(
+      () => run(tweak(rows, id, rev, change)),
+      (error) => error.code === "ERR_ASSERTION" && error.message.includes(id),
+    );
   assert.throws(() => run(rows, bookOf(m), { "A01/3": "unreadable" }), invalid("A01"));
   // An acceptance cannot stand on a dependency that fell back to submitted.
   const fallen = rows.filter((e) => !(e.id === "A01" && e.op === "accept"));
@@ -406,7 +414,7 @@ test("binds an integrated source to its submission and the claim base", (t) => {
   const m = model([]);
   const f = fixture(t, []);
   const { root, delivered, side } = f.commits;
-  const source = ([from, head], bind = () => {}) => {
+  const source = ([from, head], bind = (events) => events) => {
     const a01 = chain(m, "A01");
     a01.claim(f.base);
     a01.submit(head);
@@ -415,8 +423,7 @@ test("binds an integrated source to its submission and the claim base", (t) => {
     a01.local(head);
     a01.accept(head);
     Object.assign(a01.events.at(-1).proof, { source: origin, sourceHead: head });
-    bind(a01.events);
-    return a01.events;
+    return bind(a01.events);
   };
   const run = (events) => read(f.ledger(events), f.base, bookOf(m));
 
@@ -431,8 +438,7 @@ test("binds an integrated source to its submission and the claim base", (t) => {
         proof: { ...e.proof, source: { base: delivered, head: f.base }, sourceHead: f.base },
       })),
     (events) => tweak(events, "A01", 4, (e) => ({ ...e, proof: { ...e.proof, head: root } })),
-    (events) =>
-      tweak(events, "A01", 4, (e) => ({ ...e, proof: { ...e.proof, sourceHead: root } })),
+    (events) => tweak(events, "A01", 4, (e) => ({ ...e, proof: { ...e.proof, sourceHead: root } })),
     // The submission did not record the source.
     (events) =>
       tweak(events, "A01", 2, (e) => ({ ...e, proof: { ...e.proof, source: undefined } })),
@@ -457,25 +463,23 @@ test("reads an entry-point input through only from the claim base", (t) => {
       ),
     );
     // A18 was claimed before the entry edge existed, so its claim lacks that input.
-    return rows.map((e) =>
-      e.id === "A18" ? { ...e, inputs: change({ ...e.inputs }) } : e,
-    );
+    return rows.map((e) => (e.id === "A18" ? { ...e, inputs: change({ ...e.inputs }) } : e));
   };
-  const legacy = (inputs) => (delete inputs.X0181, inputs);
+  const legacy = (inputs) => without(inputs, "X0181");
   const run = (events) => read(f.ledger(events), f.base, bookOf(m));
 
   const out = run(build(f.commits.delivered, legacy));
   assert.equal(out.A18.status, "accepted");
   assert.equal(out.A18.evidence.inputs, "current");
   assert.equal(out.X0181.status, "accepted");
+  // Only a delivery commit that the baseline contains counts as merged.
+  assert.equal(out.X0181.evidence.merged, true);
+  assert.equal(out.A18.evidence.merged, false);
   // The exact producer was not in that base, so nothing may be read through.
   assert.throws(() => run(build(f.commits.side, legacy)), /原生签收证据无效 A18/);
   // Only the entry edge is read through. Any other missing or stale input blocks.
   assert.throws(
-    () =>
-      run(
-        build(f.commits.delivered, (inputs) => (delete inputs.A15, legacy(inputs))),
-      ),
+    () => run(build(f.commits.delivered, (inputs) => without(inputs, "A15", "X0181"))),
     /原生签收证据无效 A18/,
   );
   assert.throws(
@@ -513,7 +517,7 @@ test("rejects a local review that the native rules reject", (t) => {
     [3, (e) => ({ ...e, local: { ...e.local, head: f.commits.delivered } })],
     [3, (e) => ({ ...e, local: { ...e.local, context: "same" } })],
     [3, (e) => ({ ...e, local: { ...e.local, observed: "" } })],
-    [2, (e) => ({ ...e, run: { ...e.run, passed: 1 } })],
+    [3, (e) => ({ ...e, run: { ...e.run, passed: 1 } })],
   ])
     assert.throws(
       () => run(tweak(a02.events, "A02", rev, change)),
@@ -552,9 +556,6 @@ test("validates the ledger, the baseline and the published registrations", (t) =
     assert.equal(run.status, 1, args.join(" "));
     assert.match(run.stderr, /用法/);
   }
-  const ok = cli(ledger, f.base);
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.deepEqual(JSON.parse(ok.stdout), read(ledger, f.base));
   // A registration exists only once both the ledger and the baseline carry it.
   const spec = JSON.parse(readFileSync(entry, "utf8"));
   assert.throws(
@@ -562,8 +563,56 @@ test("validates the ledger, the baseline and the published registrations", (t) =
     /分支与台账的登记数量不同/,
   );
   const g = fixture(t, [spec]);
-  assert.throws(() => read(g.ledger([]), g.base), /分支与台账的登记数量不同/);
+  assert.throws(() => read(g.ledger([], { additions: [] }), g.base), /分支与台账的登记数量不同/);
+  // The published registration must be the one the ledger recorded.
+  const drifted = { ...spec, title: "drifted" };
+  assert.throws(
+    () => read(g.ledger([], { additions: [drifted] }), g.base, bookOf(model([drifted]))),
+    (error) => error.code === "ERR_ASSERTION" && error.message.includes("X0181"),
+  );
   const out = read(g.ledger([]), g.base, bookOf(model([spec])));
   assert.equal(out.X0181.status, "ready");
   assert.equal(out.X0181.rev, 0);
+});
+
+test("reads the evidence through verified registrations and keeps the historical change", (t) => {
+  const imports = Object.keys(JSON.parse(readFileSync(backlog, "utf8")).imports);
+  const receipts = Object.keys(
+    JSON.parse(
+      readFileSync(
+        new URL("../../docs/projects/super-agent/registrations.json", import.meta.url),
+        "utf8",
+      ),
+    ),
+  );
+  const specs = readdirSync(published, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/spec.json`, published), "utf8")));
+  const m = model(specs);
+  const f = fixture(t, specs);
+  const a01 = chain(m, "A01");
+  a01.claim(f.commits.root, undefined);
+  a01.submit(f.commits.delivered);
+  a01.accept(f.commits.delivered);
+  const a02 = chain(m, "A02");
+  a02.claim(f.commits.delivered, { A01: f.commits.delivered });
+  a02.submit(f.base);
+  a02.local(f.base);
+  a02.accept(f.base);
+  const rows = [...a01.events, ...a02.events];
+
+  // The default old list: every registration receipt is verified before it counts.
+  const out = read(f.ledger(rows), f.base);
+  assert.equal(Object.keys(out).length, imports.length + receipts.length);
+  assert.equal(out.A02.status, "accepted");
+  assert.equal(out.A01.evidence.specChanged, false);
+  // The historical comparison still names every card that only a receipt bridges.
+  const bridged = Object.keys(out).filter((id) => out[id].evidence.specChanged);
+  assert.deepEqual(bridged.sort(), receipts.sort());
+  for (const id of bridged) assert.deepEqual([out[id].status, out[id].rev], ["ready", 0]);
+  const failed = tweak(rows, "A02", 4, (e) => ({ ...e, inputs: {} }));
+  assert.throws(() => read(f.ledger(failed), f.base), /原生签收证据无效 A02/);
+  const run = cli(f.ledger(rows), f.base);
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), out);
 });

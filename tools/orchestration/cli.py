@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from books import book, export
+from breakdown import assess
 from catalog import authored_queue, build_catalog, resolve, studies, summary
 from demo import demo
 from dispatch import TEAM, batch, request
@@ -88,12 +89,15 @@ def parser():
     p.add_argument("--out", type=Path, default=ROOT / ".tmp/orchestration")
     p = subs.add_parser("inventory", help="按 Git 基线检查迁移与断链")
     p.add_argument("--base", default="HEAD")
+    p.add_argument(
+        "--moves", type=Path, help="用旧路径到目标路径的 JSON 映射做只读预演"
+    )
     p.add_argument("--out", type=Path, default=ROOT / ".tmp/orchestration")
     p = subs.add_parser("init", help="创建通用项目")
     p.add_argument("name")
     p.add_argument("--title")
     p.add_argument("--goal")
-    p.add_argument("--branch", default="integration/unified")
+    p.add_argument("--branch", default=DESTINATION)
     p = subs.add_parser("add", help="从结构化任务文件登记定义")
     p.add_argument("project")
     p.add_argument("file", type=Path)
@@ -132,11 +136,11 @@ def parser():
             "collapse",
             "reopen",
         }:
-            p.add_argument("--actor", required=True)
+            p.add_argument("--actor", required=name != "split")
             if name == "take":
                 p.add_argument("--seat", required=True, type=int)
             else:
-                p.add_argument("--token", required=True)
+                p.add_argument("--token", required=name != "split")
         if name in {"submit", "verify", "approve"}:
             p.add_argument("--proof", type=Path, required=name == "verify")
         if name == "submit":
@@ -145,6 +149,12 @@ def parser():
             p.add_argument("--apply", metavar="EXPECTED_TIP")
         if name == "split":
             p.add_argument("--parts", type=Path, required=True)
+            p.add_argument(
+                "--dry-run",
+                action="store_true",
+                help="比较工时与冲突，不领取或变更任何状态",
+            )
+            p.add_argument("--live", action="store_true", help="预演时核对本机来源")
         if name not in {"renew", "take", "verify", "integrate", "split"}:
             p.add_argument("--note", default="")
     return main
@@ -219,13 +229,24 @@ def main(a):
         (folder / "migration.json").write_text(dump(result))
         return {"folder": str(folder), **result}
     if cmd == "inventory":
-        from inventory import inventory
+        from inventory import write_inventory
 
-        rows = inventory(ROOT, a.base)
-        path = new_folder(a.out) / "inventory.json"
-        path.write_text(dump(rows))
+        rows, details, folder = write_inventory(
+            ROOT, a.base, read(a.moves) if a.moves else None, new_folder(a.out)
+        )
         return {
-            "inventory": str(path),
+            "inventory": str(folder / "inventory.json"),
+            "report": str(folder / "report.md"),
+            "commit": details["meta"]["commit"],
+            "newIssues": len(details["events"]),
+            "conflicts": sum(bool(r.get("conflict")) for r in rows),
+            "unreferenced": sum("referrers" not in r for r in rows),
+            "newPinDifferences": sum(
+                item["baselineMatched"] is not False
+                for r in rows
+                for item in r.get("pin_differences", [])
+            ),
+            "mismatchedPins": sum(r.get("pin_ok") is False for r in rows),
             "count": len(rows),
             "broken": sum(bool(r["broken"]) for r in rows),
         }
@@ -241,6 +262,19 @@ def main(a):
     path = location(ROOT)
     if cmd == "history":
         return view(path)
+    if cmd == "split" and a.dry_run:
+        row = view(path)["tasks"].get(a.id)
+        card = (
+            row["card"]
+            if row
+            else resolve(build_catalog(live=a.live, detail=False), a.id)
+        )
+        return {
+            "id": card["id"],
+            "applied": False,
+            "impact": assess(card, read(a.parts), TEAM["seats"]),
+        }
+
     if not (cmd == "start" and not a.apply or cmd == "dispatch" and a.dry_run):
         check(
             common(ROOT).resolve()
@@ -256,10 +290,17 @@ def main(a):
         for card in cards:
             card["transport"] = "t3"
         cutover = None
-        if a.apply and a.project and cards and cards[0]["branch"] == DESTINATION:
-            cutover = view(path)["cutover"] or release(
-                build_catalog(live=True, detail=False), a.joint_proof
-            )
+        if a.project and cards and cards[0]["branch"] == DESTINATION:
+            cutover = view(path)["cutover"]
+            if not cutover and not a.apply:
+                return {
+                    "applied": False,
+                    "preview": [c["id"] for c in cards],
+                    "requires": "joint-handoff",
+                    "team": TEAM,
+                }
+            if not cutover:
+                cutover = release(build_catalog(live=True, detail=False), a.joint_proof)
         ids = (
             register(path, ROOT, cards, cutover=cutover, replace_studies=a.prepare)
             if a.apply
@@ -282,6 +323,9 @@ def main(a):
     if cmd == "integrate":
         kwargs["expected"] = kwargs.pop("apply")
     if cmd == "split":
+        check(not kwargs.pop("live"), "--live 仅供预演查询原卡")
+        kwargs.pop("dry_run")
+        check(a.actor and a.token, "实际拆分需要 --actor 和 --token")
         kwargs["parts"] = read(a.parts)
     row = change(ROOT, path, cmd, uid, **kwargs)
     if cmd == "take":

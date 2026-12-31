@@ -4,10 +4,8 @@ import subprocess
 from collections import Counter
 
 from gitops import ancestor, git
-from projects import BUILTINS
+from projects import BUILTINS, DESTINATION
 from sources import ROOT, check, read, sha
-
-DESTINATION = "integration/unified"
 
 
 def remaining(data):
