@@ -278,6 +278,7 @@ export async function catalog(work, mode) {
     probes: Object.values(review).reduce((a, b) => a + b, 0),
     rootCount: all.filter((c) => !c.deps.length).length,
     privateOnly: early.size,
+    landed: audit.filter((a) => a.landed).map((a) => a.targets[0]),
     types: totals(
       edges
         .trim()
