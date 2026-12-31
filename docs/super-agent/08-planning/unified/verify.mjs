@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openLedger, teamPreview } from "../../always-on/plan/ledger.mjs";
-import { compile, dir, hash, loadPlan } from "../../always-on/plan/plan.mjs";
+import { compile, dir, graph, hash, loadPlan, root } from "../../always-on/plan/plan.mjs";
 import { effective, manifest, sources } from "../agents/handoff.mjs";
 import { checkSource } from "./catalog.mjs";
 import { book, convert, early, pilot, rows, seeds, tasks } from "./convert.mjs";
 import { probe } from "./probe.mjs";
 import { simulate } from "./replay.mjs";
-import { fingerprint, gated, nativeSupport, staging, withSnapshot } from "./sandbox.mjs";
+import {
+  additions,
+  fingerprint,
+  gated,
+  nativeSupport,
+  restrict,
+  staging,
+  withSnapshot,
+} from "./sandbox.mjs";
 
 const gateCheck = /联合验收遗漏独立分支/;
 function refused(fn, re) {
@@ -21,11 +29,17 @@ function refused(fn, re) {
   });
   return message;
 }
-function validateMapping(upstream, plan, conversion) {
+// `registered` are the ledger's own cards. The rest of the mapping is new work.
+function validateMapping(upstream, plan, conversion, registered) {
   const { mapped, audit, specs, draft } = conversion;
   const ids = new Set(specs.map((s) => s.id));
+  const targets = [...mapped.values()].flat();
   assert.equal(mapped.size, tasks.length);
-  assert.equal(new Set([...mapped.values()].flat()).size, ids.size);
+  assert.equal(new Set(targets).size, targets.length);
+  assert.deepEqual(
+    new Set(targets.filter((id) => !ids.has(id))),
+    new Set(registered.map((s) => s.id)),
+  );
   assert.equal(plan.cards.length, upstream.cards.length + ids.size);
   const gate = mapped.get(pilot).at(-1);
   const all = [...upstream.cards].map((c) => c.id);
@@ -52,7 +66,8 @@ function validateMapping(upstream, plan, conversion) {
     for (const id of targets) {
       assert.deepEqual(plan.ancestors.get(id), draft.ancestors.get(id));
       assert(plan.map.get(id).minutes <= 60);
-      assert(!all.includes(id));
+      assert(ids.has(id) || registered.some((s) => s.id === id), id + " 目标不在本次转换中");
+      assert(!ids.has(id) || !all.includes(id));
     }
   }
   assert.deepEqual(new Set(roots), seeds);
@@ -90,14 +105,17 @@ function validateMapping(upstream, plan, conversion) {
       .length,
   };
 }
-function nativeFlow(api, file, base, specs, id) {
+// One card's lifecycle on a copy of the snapshot that also receives the opening batch.
+function nativeFlow(api, file, base, specs, candidates) {
   const db = api.openLedger(base, file);
   db.sync(specs);
   const s = db.snapshot();
-  const actor = [...s.members.keys()].find((k) =>
-    api.next(s.plan, s.state, k, s.members).ready.includes(id),
-  );
-  assert(actor);
+  const ready = (id) =>
+    [...s.members.keys()].find((k) => api.next(s.plan, s.state, k, s.members).ready.includes(id));
+  const card = candidates.find((c) => ready(c.id));
+  assert(card, "合成台账中没有可领取的候选卡");
+  const { id } = card;
+  const actor = ready(id);
   const claim = { op: "claim", actor, id, rev: 0, base: "1".repeat(40) };
   const c = s.plan.map.get(id);
   const run = {
@@ -208,6 +226,68 @@ function nativeFlow(api, file, base, specs, id) {
   }
 }
 
+// The ledger holds the frozen upstream plus any registered extension cards. Registered
+// cards must be exactly the conversion's cards for their source tasks, and the unregistered
+// remainder is numbered after them. No registrations leaves the conversion unchanged.
+function registeredPlan(upstream, copy) {
+  const frozen = new Set(Object.keys(book.imports));
+  const frozenPlan = restrict(upstream, frozen);
+  assert.equal(frozenPlan.cards.length, frozen.size, "上游缺少冻结任务");
+  const stored = additions(copy);
+  const registered = stored.filter((s) => !book.imports[s.id]);
+  const extra = upstream.cards.filter((c) => !frozen.has(c.id));
+  assert.deepEqual(
+    extra.map((c) => c.id),
+    registered.map((s) => s.id),
+    "台账增补与登记记录不符",
+  );
+  const last = Math.max(...frozenPlan.cards.map((c) => c.number));
+  for (const [i, spec] of registered.entries()) {
+    assert.equal(spec.number, last + 1 + i, spec.id + " 登记编号不连续");
+    assert.equal(spec.id, "X" + String(spec.number).padStart(4, "0"));
+    assert.deepEqual(
+      upstream.map.get(spec.id),
+      compile(spec, true),
+      spec.id + " 台账与登记规格不符",
+    );
+  }
+  return { frozen, frozenPlan, registered, stored };
+}
+// A file that landed after registration changes only its write mode and test flag.
+const landed = (file) => existsSync(join(root, file));
+function registeredDrift(spec, prior, label, frozen, registered) {
+  const move = (id) => {
+    if (frozen.has(id)) return id;
+    const next = label.get(id);
+    assert(next && registered.has(next), prior.id + " 前置进入未登记部分 " + id);
+    return next;
+  };
+  const { writes, existingTest, deps, ...now } = spec;
+  const { writes: oldWrites, existingTest: oldTest, deps: oldDeps, ...old } = prior;
+  assert.deepEqual(
+    { ...now, id: prior.id, number: prior.number },
+    old,
+    prior.id + " 已登记内容与当前转换不一致",
+  );
+  assert.equal(writes.length, oldWrites.length, prior.id + " 写范围已变化");
+  writes.forEach((w, i) => {
+    const o = oldWrites[i];
+    assert(
+      w === o || (w[0] === "=" && o[0] === "+" && w.slice(1) === o.slice(1) && landed(w.slice(1))),
+      prior.id + " 写入路径已变化 " + w,
+    );
+  });
+  assert(
+    existingTest === oldTest || (existingTest && !oldTest && landed(spec.test)),
+    prior.id + " 测试文件已变化",
+  );
+  assert.deepEqual(
+    deps.map(move).toSorted(),
+    [...oldDeps].toSorted(),
+    prior.id + " 前置与当前转换不一致",
+  );
+}
+
 export async function rehearse({ work, copy, capturedAt }, quick = false) {
   const base = loadPlan(),
     baseline = fingerprint(copy),
@@ -216,15 +296,74 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
   original.close();
   const upstream = s.plan;
   const disk = sources();
-  checkSource(upstream);
-  assert.deepEqual(upstream.cards, effective(disk, s.state).cards, "台账与磁盘规格不符");
-  const manifestNow = manifest(upstream);
+  const { frozen, frozenPlan, registered, stored } = registeredPlan(upstream, copy);
+  const registeredIds = new Set(registered.map((x) => x.id));
+  checkSource(frozenPlan);
+  const onDisk = effective(disk, s.state).cards;
+  assert.deepEqual(
+    onDisk.filter((c) => upstream.map.has(c.id)),
+    upstream.cards,
+    "台账与磁盘规格不符",
+  );
+  // Full conversion of the frozen upstream: the registered cards are its opening batch
+  // and the unregistered remainder is numbered after them.
+  const publishedFrozen = restrict(disk, frozen);
+  const full = convert(frozenPlan, true, publishedFrozen);
+  const bySource = new Map(registered.map((x) => [x.deliver, x]));
+  const label = new Map();
+  let next = registered.at(-1)?.number ?? Math.max(...frozenPlan.cards.map((c) => c.number));
+  for (const c of full.specs)
+    label.set(c.id, bySource.get(c.deliver)?.id ?? "X" + String(++next).padStart(4, "0"));
+  const converted = new Set(full.specs.map((c) => c.id));
+  const move = (id) => {
+    assert(frozen.has(id) || converted.has(id), "未知编号 " + id);
+    return label.get(id) ?? id;
+  };
+  for (const prior of registered) {
+    const spec = full.specs.find((c) => c.deliver === prior.deliver);
+    assert(spec, prior.id + " 不在当前转换中");
+    registeredDrift(spec, prior, label, frozen, registeredIds);
+  }
+  const relabel = (c) => ({
+    ...c,
+    id: label.get(c.id),
+    number: Number(label.get(c.id).slice(1)),
+    deps: c.deps.map(move),
+  });
+  const remap = (conversion) => ({
+    ...conversion,
+    specs: conversion.specs.filter((c) => !bySource.has(c.deliver)).map(relabel),
+    mapped: new Map([...conversion.mapped].map(([k, t]) => [k, t.map(move)])),
+    audit: conversion.audit.map((a) => ({ ...a, targets: a.targets.map(move) })),
+  });
+  const tail = remap(full);
+  const prep = {
+    ...tail,
+    draft: graph([
+      ...upstream.cards,
+      ...tail.specs.map((c) => ({
+        ...c,
+        files: [...c.writes.map((f) => f.slice(1)), c.test],
+      })),
+    ]),
+  };
+  const { specs } = prep;
+  // Books already on disk without a ledger record must be exactly the opening tail.
+  assert(
+    full.specs.slice(0, registered.length).every((c) => bySource.has(c.deliver)),
+    "已登记卡片不是转换的起始批次",
+  );
+  const onDiskTail = onDisk.filter((c) => c.extension && !upstream.map.has(c.id));
+  assert.deepEqual(
+    onDiskTail.map((c) => c.spec),
+    specs.slice(0, onDiskTail.length),
+    "磁盘未登记书籍与当前转换不符",
+  );
+  const manifestNow = manifest(frozenPlan);
   const changes = Object.keys(manifestNow).filter(
     (k) => manifestNow[k].specHash !== book.imports[k]?.specHash,
   );
   const before = teamPreview(s);
-  const prep = convert(upstream),
-    { specs } = prep;
   const nativePaths = specs.some(gated) ? nativeSupport(specs[0]) : [];
   const rejected = [];
   for (const spec of specs)
@@ -250,13 +389,7 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
   const api = await staging(work, upstream, specs, nativePaths);
   const native = api.loadPlan();
   assert.equal(native.stamp, base.stamp);
-  const altered = api.livePlan(
-    api.extend(
-      native,
-      disk.cards.filter((c) => c.extension).map((c) => c.spec),
-    ),
-    null,
-  );
+  const altered = api.livePlan(api.extend(native, stored), null);
   assert.deepEqual(altered.cards, upstream.cards);
   api.preflight(altered, altered.map.get("A01"));
   const end = altered.waves.at(-1).filter(Boolean)[0];
@@ -291,9 +424,28 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
       /循环依赖/,
     ),
   );
+  // Two cards with no handoff between them that would write the same test file.
+  let writer, other;
+  for (const [i, c] of specs.entries()) {
+    other = specs
+      .slice(i + 1)
+      .find(
+        (d) =>
+          !prep.draft.ancestors.get(d.id).has(c.id) && !prep.draft.ancestors.get(c.id).has(d.id),
+      );
+    if (other) {
+      writer = c;
+      break;
+    }
+  }
+  assert(other);
   controls.push(
     refused(
-      () => api.extend(altered, [first, { ...specs[1], test: first.test }]),
+      () =>
+        api.extend(
+          altered,
+          specs.map((c) => (c === other ? { ...c, test: writer.test } : c)),
+        ),
       /未交接的写入者/,
     ),
   );
@@ -322,7 +474,7 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
     assert.deepEqual(snap.members, s.members);
     const after = fingerprint(test);
     for (const key of ["events", "members", "standby"]) assert.deepEqual(after[key], baseline[key]);
-    const graph = validateMapping(upstream, combined, prep);
+    const graph = validateMapping(upstream, combined, prep, registered);
     const dynamic = api.teamPreview(snap);
     const poses = Object.fromEntries(
       [...s.members].map(([actor, roles]) => {
@@ -367,6 +519,8 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
         nativeFailure,
         nativePaths,
         rejected,
+        registered: registered.length,
+        tail: specs.length,
         originalAncestors: base.ancestors.get(end).size,
         liveAncestors: upstream.ancestors.get(end).size,
       },
@@ -394,19 +548,20 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
     db.close();
   }
   if (!quick) {
-    const published = api.extend(disk, specs);
-    for (const c of published.cards.slice(disk.cards.length)) api.publish(published, c);
+    const books = api.extend(disk, specs.slice(onDiskTail.length));
+    for (const c of books.cards.slice(disk.cards.length)) api.publish(books, c);
     assert.deepEqual(
       api.onDisk(native).sort((a, b) => a.number - b.number),
-      published.cards.filter((c) => c.extension).map((c) => c.spec),
+      books.cards.filter((c) => c.extension).map((c) => c.spec),
     );
-    report.experiment.books = specs.length;
+    report.experiment.books = full.specs.length;
+    copyFileSync(copy, join(work, "synthetic.sqlite"));
     report.experiment.flow = nativeFlow(
       api,
       join(work, "synthetic.sqlite"),
       native,
-      [...disk.cards.filter((c) => c.extension).map((c) => c.spec), ...specs.slice(0, seeds.size)],
-      first.id,
+      [...stored, ...specs.slice(0, seeds.size)],
+      specs.slice(0, seeds.size),
     );
     const wave = join(work, "waves.sqlite");
     copyFileSync(copy, wave);
@@ -417,9 +572,12 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
         [0, 10],
         [10, 28],
         [28, 32],
-        [32, specs.length],
+        [32, full.specs.length],
       ]) {
-        const group = specs.slice(start, end);
+        const group = specs.slice(
+          Math.max(0, start - registered.length),
+          Math.max(0, end - registered.length),
+        );
         if (start < 28) assert(group.every((c) => !rows.get(c.deliver.slice(0, 9)).preconditions));
         if (start === 28)
           assert(group.every((c) => rows.get(c.deliver.slice(0, 9)).acceptance_role === "TL"));
@@ -431,15 +589,22 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
     } finally {
       importTest.close();
     }
-    const standard = convert(upstream, false);
+    // The whole-increment counterfactual starts before any card was registered, so it
+    // keeps the conversion's own numbers.
+    const standard = convert(frozenPlan, false, publishedFrozen);
+    const origin = {
+      ...s,
+      plan: frozenPlan,
+      state: new Map([...s.state].filter(([id]) => frozen.has(id))),
+    };
+    const arm = (name) =>
+      ["serial", "pilot"].includes(name) ? [origin, api, standard] : [s, api, prep];
     report.unresolved = simulate(s, api, prep, "bounded");
     report.sensitivity = [];
     for (const variation of [1, 2, 3]) {
       for (const name of ["serial", "afterG4", "afterG6"]) {
         const { aoEnd, minutes, utilization, stalled } = simulate(
-          s,
-          api,
-          name === "serial" ? standard : prep,
+          ...arm(name),
           name,
           true,
           variation,
@@ -461,9 +626,7 @@ export async function rehearse({ work, copy, capturedAt }, quick = false) {
       "afterG5",
       "afterG6",
       "eager",
-    ].map((name) =>
-      simulate(s, api, ["serial", "pilot"].includes(name) ? standard : prep, name, true),
-    );
+    ].map((name) => simulate(...arm(name), name, true));
   }
   assert.deepEqual(fingerprint(copy), baseline);
   return { report, prep, combined, upstream };

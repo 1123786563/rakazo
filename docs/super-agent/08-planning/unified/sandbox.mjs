@@ -69,6 +69,43 @@ export function fingerprint(file) {
     db.close();
   }
 }
+// Additions recorded in the private snapshot, in ledger number order.
+export function additions(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db
+      .prepare("SELECT spec FROM additions ORDER BY number")
+      .all()
+      .map((r) => JSON.parse(r.spec));
+  } finally {
+    db.close();
+  }
+}
+// The part of a plan that only the kept cards own. Used for the frozen upstream.
+export function restrict(plan, keep) {
+  const cut = (value) =>
+    Array.isArray(value)
+      ? value.filter((id) => keep.has(id))
+      : new Set([...value].filter((id) => keep.has(id)));
+  const own = (table) =>
+    new Map([...table].filter(([id]) => keep.has(id)).map(([id, value]) => [id, cut(value)]));
+  const only = (list) => list.filter((x) => keep.has(typeof x === "string" ? x : x.id));
+  return {
+    ...plan,
+    cards: plan.cards.filter((c) => keep.has(c.id)),
+    map: new Map([...plan.map].filter(([id]) => keep.has(id))),
+    ancestors: own(plan.ancestors),
+    children: own(plan.children),
+    preparations: new Map([...plan.preparations].filter(([id]) => keep.has(id))),
+    writes: new Map(
+      [...plan.writes].map(([file, ids]) => [file, cut(ids)]).filter(([, ids]) => ids.length),
+    ),
+    ordered: only(plan.ordered),
+    critical: only(plan.critical),
+    order: only(plan.order),
+    waves: plan.waves.map((wave) => only(wave.filter(Boolean))),
+  };
+}
 
 // Write paths outside the native rule. Input anchors, tests, commands and the number
 // of writable files keep their existing rules.
@@ -92,10 +129,7 @@ export function nativeSupport(spec) {
       throw e;
     }
   };
-  assert(
-    !accepts("README.md"),
-    "原生编译器放行了精确路径以外的写入，重新核查路径规则",
-  );
+  assert(!accepts("README.md"), "原生编译器放行了精确路径以外的写入，重新核查路径规则");
   const native = extraPaths.filter(accepts);
   assert(
     native.length === 0 || native.length === extraPaths.length,
