@@ -184,6 +184,44 @@ jobs:
           const summary = { files: suites.length, passed, previousClient };
           console.log(JSON.stringify(summary));
           NODE
+      # The recovery suite needs its own temporary database and writes its own report, so it runs
+      # separately from the four suites above and fails this job on its own.
+      - name: Run the pilot recovery suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RAKAZO_BOARD_VITEST_REPORT="$EVIDENCE/recovery.json"
+          node docs/super-agent/always-on/plan/agents/pg.mjs qa-local run pnpm test:integration \
+            --spec=packages/testkit/src/super-agent/pilot/recovery.postgres.test.ts \
+            2>&1 | tee "$EVIDENCE/recovery.log"
+      - name: Check the recovery Vitest report
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module - "$EVIDENCE" <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const recovery = "packages/testkit/src/super-agent/pilot/recovery.postgres.test.ts";
+          const file = process.argv[2] + "/recovery.json";
+          const result = JSON.parse(readFileSync(file, "utf8"));
+          assert.ok(result.success, "vitest reported a failure");
+          assert.equal(result.numFailedTests, 0, "failed tests");
+          assert.equal(result.numPendingTests, 0, "skipped tests");
+          assert.equal(result.numTotalTests, 2, "tests that ran");
+          assert.equal(result.numPassedTests, 2, "tests that passed");
+          const suites = result.testResults.map((suite) => ({
+            path: suite.name.slice(process.cwd().length + 1),
+            status: suite.status,
+            tests: suite.assertionResults,
+          }));
+          assert.deepEqual(suites.map((suite) => suite.path), [recovery], "suites that ran");
+          const suite = suites[0];
+          assert.equal(suite.status, "passed", suite.path);
+          assert.equal(suite.tests.length, 2, suite.path + " test count");
+          assert.ok(suite.tests.every((test) => test.status === "passed"), suite.path + " did not pass every test");
+          console.log(`${suite.path}: ${suite.tests.length} passed`);
+          console.log(`Vitest report ${file}`);
+          NODE
 
   windows-renderer:
     name: Desktop renderer (Windows)
