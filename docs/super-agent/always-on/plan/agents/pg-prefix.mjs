@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { root } from "../plan.mjs";
 import { migrationPrefix, prefixFile, temporaryDatabase, validateDatabase } from "./pg.mjs";
@@ -57,6 +57,13 @@ async function deployFromWorkspace(input) {
   const { deployMigrations } = await fromWorkspace("@rakazo/db");
   return deployMigrations(input);
 }
+
+// Business rows never enter a template. An older history may lack some of these tables.
+const businessTables = [
+  "public.organization",
+  "public.model_credit_accounts",
+  "rakazo_private.rls_bypass_keys",
+];
 
 export function prefixController({
   dbPackageDir,
@@ -134,12 +141,19 @@ export function prefixController({
         names,
         "已执行的迁移与固定的历史目录不一致",
       );
-      const empty = await client.query(
-        "select (select count(*)::int from organization) as orgs, " +
-          "(select count(*)::int from model_credit_accounts) as wallets, " +
-          "(select count(*)::int from rakazo_private.rls_bypass_keys) as keys",
-      );
-      assert.deepEqual(empty.rows, [{ orgs: 0, wallets: 0, keys: 0 }], "模板来源不能带业务数据");
+      const present = [];
+      for (const table of businessTables)
+        if ((await client.query("SELECT to_regclass($1) AS id", [table])).rows[0].id)
+          present.push(table);
+      if (present.length) {
+        const { rows } = await client.query(
+          present.map((table) => `(select count(*)::int from ${table})`).join(", "),
+        );
+        assert(
+          Object.values(rows[0]).every((n) => n === 0),
+          "模板来源不能带业务数据",
+        );
+      }
     } finally {
       await client.end();
     }
@@ -171,33 +185,66 @@ export function prefixController({
     console.log("历史迁移模板已就绪", baseline.count);
   }
 
+  // The published record, or null when this workspace has none. A damaged one is never replaced.
+  function current() {
+    try {
+      return readRecord(prefixFile);
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
   async function clear() {
-    const { record } = readRecord(prefixFile);
+    const { text, record } = current() ?? {};
+    assert(record, "没有历史迁移模板可清理");
     validateDatabase(at(record.id), "PlanTemplate");
     if (await sealed(record)) await drop(record.id);
+    // Only the record read above is removed, never one published since.
+    assert.equal(readFileSync(prefixFile, "utf8"), text, "历史迁移模板记录已被其他操作更改");
     unlinkSync(prefixFile);
   }
 
-  // Rebuilds an expired template from its approved history. The previous record and template stay
-  // until the new template is sealed, so a failed refresh leaves the shared state as it was.
+  // A crash between sealing and publishing leaves `<record file>.<id>` beside the record. Only a
+  // file that names itself, whose template is gone or provably this controller's, and that the
+  // record does not point at is removed; anything else stays where it is.
+  async function sweep(published) {
+    const name = basename(prefixFile);
+    for (const file of readdirSync(dirname(prefixFile))) {
+      const id = file.slice(name.length + 1);
+      if (!file.startsWith(name + ".") || id === published) continue;
+      const path = join(dirname(prefixFile), file);
+      try {
+        const record = JSON.parse(readFileSync(path, "utf8"));
+        assert.equal(record?.id, id, "临时文件不指向自己的模板");
+        if (await sealed(record)) await drop(id);
+      } catch (error) {
+        console.error("保留历史迁移模板的临时文件", path, error.message);
+        continue;
+      }
+      unlinkSync(path);
+    }
+  }
+
+  // Rebuilds an expired template from its approved history, or builds it once for a workspace
+  // that has no record yet. An existing record must be expired and match the approved history,
+  // and it and its template stay in place until the new template is sealed.
   async function refresh(line) {
     const boundary = approvedHistory[line];
     assert(boundary, "refresh 后请写 ao 或 billing");
     assert(fresh, "刷新需要在 RAKAZO_BOARD_PG_FRESH=1 的运行内执行，来源必须是不含模板的空库");
-    // Held by this session until it ends, so one refresh runs at a time and a crash releases it.
-    assert.equal(
-      (await admin.query("SELECT pg_try_advisory_lock(20270310) AS taken")).rows[0].taken,
-      true,
-      "另一个刷新正在执行",
-    );
-    const { text, record: previous } = readRecord(prefixFile);
-    assert(previous.expires <= now(), "历史迁移模板仍在有效期内，不能刷新");
-    assert.deepEqual(
-      boundaryOf(previous),
-      boundary,
-      "上一记录不是已核准的 " + line + " 历史迁移模板",
-    );
-    validateDatabase(at(previous.id), "PlanTemplate");
+    const previous = current();
+    if (previous) {
+      assert(previous.record.expires <= now(), "历史迁移模板仍在有效期内，不能刷新");
+      assert.deepEqual(
+        boundaryOf(previous.record),
+        boundary,
+        "上一记录不是已核准的 " + line + " 历史迁移模板",
+      );
+      validateDatabase(at(previous.record.id), "PlanTemplate");
+      // The old template is only retired when it is provably this controller's.
+      await sealed(previous.record);
+    }
     const directory = join(dbPackageDir, "prisma/migrations");
     const unchanged = () =>
       assert.deepEqual(
@@ -206,8 +253,7 @@ export function prefixController({
         "历史迁移目录与已核准的 " + line + " 范围不符，或含新增的延迟迁移",
       );
     unchanged();
-    // The old template is only retired when it is provably this controller's.
-    await sealed(previous);
+    await sweep(previous?.record.id);
     const names = history(directory, boundary.last);
     const scratch = mkdtempSync(join(dirname(prefixFile), "prefix-history-"));
     const record = {
@@ -215,42 +261,55 @@ export function prefixController({
       ...boundary,
       expires: now() + lifetime,
     };
+    const staged = prefixFile + "." + record.id;
     let made = false;
     let published = false;
     try {
       // Only the approved history is deployed; later migrations keep running per database.
       const migrationsDir = join(scratch, "migrations");
-      mkdirSync(migrationsDir);
-      for (const name of [...names, "migration_lock.toml"])
-        cpSync(join(directory, name), join(migrationsDir, name), { recursive: true });
+      const wanted = new Set([...names, "migration_lock.toml"]);
+      cpSync(directory, migrationsDir, {
+        recursive: true,
+        filter: (path) =>
+          path === directory || wanted.has(path.slice(directory.length + 1).split("/")[0]),
+      });
       assert.deepEqual(migrationPrefix(migrationsDir), boundary);
       await build(migrationsDir, names);
       unchanged();
       await seal(record);
       made = true;
       // A concurrent refresh that published first keeps its record and template.
-      assert.equal(readFileSync(prefixFile, "utf8"), text, "历史迁移模板记录已被其他刷新更改");
-      writeFileSync(prefixFile + "." + record.id, JSON.stringify(record), { flag: "wx" });
-      renameSync(prefixFile + "." + record.id, prefixFile);
-      made = false;
+      assert.equal(current()?.text, previous?.text, "历史迁移模板记录已被其他刷新更改");
+      writeFileSync(staged, JSON.stringify(record), { flag: "wx" });
+      renameSync(staged, prefixFile);
       published = true;
-      if (await sealed(previous)) await drop(previous.id);
+      if (previous && (await sealed(previous.record))) await drop(previous.record.id);
       console.log("历史迁移模板已刷新", boundary.count, { line, expires: record.expires });
     } catch (error) {
       if (made) await discard(record.id);
       throw published
-        ? new Error("新记录已发布，但上一模板 " + previous.id + " 未能删除：" + error.message, {
-            cause: error,
-          })
+        ? new Error(
+            "新记录已发布，但上一模板 " + previous.record.id + " 未能删除：" + error.message,
+            {
+              cause: error,
+            },
+          )
         : error;
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   }
 
+  // Every operation holds this session lock to its end, so one runs at a time and a crash
+  // releases it: a cleared or prepared record is never replaced underneath the other.
   const run = async (operation, ...args) => {
     await admin.connect();
     try {
+      assert.equal(
+        (await admin.query("SELECT pg_try_advisory_lock(20270310) AS taken")).rows[0].taken,
+        true,
+        "另一个刷新正在执行",
+      );
       return await operation(...args);
     } finally {
       await admin.end();
