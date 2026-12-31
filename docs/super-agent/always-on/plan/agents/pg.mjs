@@ -151,40 +151,80 @@ export function migrationPrefix(directory, last) {
   return { last: prefix.at(-1), count: prefix.length, fingerprint: digest.digest("hex") };
 }
 
-async function testTemplate(client, command, args, env) {
-  if (
-    env.RAKAZO_BOARD_PG_FRESH === "1" ||
-    env.RAKAZO_DB_PACKAGE_DIR ||
-    env.RAKAZO_DEPLOYED_MIGRATIONS
-  )
-    return;
-  const integration = basename(command) === "pnpm" && args[0] === "test:integration";
+// The board runs its suites from its root, not from the caller's directory.
+// Every other command is matched exactly; anything else starts from an empty database.
+function templateTarget(command, args, env, cwd = process.cwd(), boardRoot = root) {
+  if (env.RAKAZO_BOARD_PG_FRESH === "1" || env.RAKAZO_DB_PACKAGE_DIR || env.RAKAZO_DEPLOYED_MIGRATIONS)
+    return { reason: "fresh" };
+  const executable = basename(command);
   const board =
-    basename(command) === "node" &&
+    executable === "node" &&
     basename(args[0] ?? "") === "board.mjs" &&
-    ["verify", "submit", "review-local"].includes(args[1]);
-  if (!integration && !board && env.RAKAZO_BOARD_PG_PREFIX !== "1") return;
-  if (!existsSync(prefixFile)) return;
+    ["verify", "submit", "review-local", "accept"].includes(args[1]);
+  const integration =
+    executable === "pnpm" && args[args[0] === "run" ? 1 : 0] === "test:integration";
+  if (board) return { tree: boardRoot };
+  if (integration || env.RAKAZO_BOARD_PG_PREFIX === "1") return { tree: cwd };
+  return { reason: "ineligible" };
+}
+
+// The template holds this checkout's history only while every historical file still matches.
+function hasHistory(tree, record) {
   try {
-    const record = JSON.parse(readFileSync(prefixFile, "utf8"));
-    const { id, fingerprint, expires } = record;
-    if (!Number.isFinite(expires) || expires <= Date.now()) return;
-    validateDatabase(url(id), "PlanTemplate");
-    if (!/^\w+$/.test(id) || !/^[a-f0-9]{64}$/.test(fingerprint)) return;
+    if (typeof record.last !== "string") return false;
     const current = migrationPrefix(
-      join(process.cwd(), "packages/db/prisma/migrations"),
+      join(tree, "packages/db/prisma/migrations"),
       record.last,
     );
-    if (!current || current.count !== record.count || current.fingerprint !== fingerprint) return;
+    return current?.count === record.count && current.fingerprint === record.fingerprint;
+  } catch {
+    return false;
+  }
+}
+
+// Resolves to `hit` with the template id, or to the reason an empty database is used.
+export async function testTemplate(
+  client,
+  command,
+  args,
+  env,
+  { file = prefixFile, cwd, boardRoot, now = Date.now() } = {},
+) {
+  const target = templateTarget(command, args, env, cwd, boardRoot);
+  if (target.reason) return target;
+  if (!existsSync(file)) return { reason: "missing" };
+  let record;
+  try {
+    record = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    record = undefined;
+  }
+  if (record && typeof record === "object") {
+    const { expires } = record;
+    if (!Number.isFinite(expires) || expires <= now) return { reason: "expired" };
+  }
+  const { id, fingerprint } = record ?? {};
+  if (
+    !/^\w+$/.test(id) ||
+    !/^[a-f0-9]{64}$/.test(fingerprint) ||
+    !hasHistory(target.tree, record)
+  )
+    return { reason: "incompatible" };
+  try {
+    validateDatabase(url(id), "PlanTemplate");
+  } catch {
+    return { reason: "incompatible" };
+  }
+  try {
     const sealed = await client.query(
       "SELECT 1 FROM pg_database WHERE datname = $1 AND NOT datallowconn " +
         "AND shobj_description(oid, 'pg_database') = $2",
       [id, "always-on-clean-prefix-" + fingerprint],
     );
-    if (sealed.rowCount) return id;
+    return sealed.rowCount ? { reason: "hit", id } : { reason: "unverified" };
   } catch {
     // Missing, incompatible, or replaced templates always fall back to an empty database.
-    return;
+    return { reason: "unverified" };
   }
 }
 
@@ -498,6 +538,8 @@ async function run(actor, command, args, env) {
     testMs: null,
     cleanupMs: null,
     templateHit: false,
+    // fresh | ineligible | missing | expired | incompatible | unverified | hit | replaced
+    template: null,
     retained: false,
     interrupted: null,
   };
@@ -568,7 +610,8 @@ async function run(actor, command, args, env) {
     let session;
     try {
       await measure("createMs", async () => {
-        let template = await testTemplate(client, command, args, env);
+        const template = await testTemplate(client, command, args, env);
+        timing.template = template.reason;
         controller.signal.throwIfAborted();
         clusterId = await clusterIdentity(client);
         const existing = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [db]);
@@ -585,16 +628,16 @@ async function run(actor, command, args, env) {
           }
         };
         try {
-          await createDatabase(template);
+          await createDatabase(template.id);
         } catch (error) {
           // The sealed template can disappear after verification.
-          if (!template || error.code !== "3D000") throw error;
+          if (!template.id || error.code !== "3D000") throw error;
           controller.signal.throwIfAborted();
-          template = undefined;
+          timing.template = "replaced";
           await createDatabase();
         }
         created = true;
-        timing.templateHit = Boolean(template);
+        timing.templateHit = timing.template === "hit";
       });
       controller.signal.throwIfAborted();
       if (timing.templateHit)
