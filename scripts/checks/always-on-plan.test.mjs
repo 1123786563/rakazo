@@ -139,6 +139,70 @@ test("unusable or unsafe specifications cannot enter the board", () => {
     assert.throws(() => compile({ ...source, ...patch }), assert.AssertionError);
 });
 
+test("only extension cards may write the three exact handoff paths", () => {
+  const paths = [
+    "pnpm-lock.yaml",
+    "infra/sandboxes/cubesandbox/template.Dockerfile",
+    "apps/mobile/app/(settings)/integrations.tsx",
+  ];
+  const extension = { ...first.spec, id: "X9999", number: 9999 };
+  for (const file of paths) {
+    for (const prefix of ["=", "+"]) {
+      const card = compile({ ...extension, writes: [prefix + file] }, true);
+      assert.deepEqual(card.scope, [{ file, add: prefix === "+" }]);
+      assert(card.files.includes(file));
+    }
+    assert.throws(() => compile({ ...first.spec, writes: ["=" + file] }), /限定实现文件路径/);
+    assert.throws(() => compile({ ...extension, writes: [file] }, true), /限定实现文件路径/);
+  }
+  for (const file of [
+    "../pnpm-lock.yaml",
+    "pnpm-lock.yaml.bak",
+    "../infra/sandboxes/cubesandbox/template.Dockerfile",
+    "infra/external.Dockerfile",
+    "infra/sandboxes/cubesandbox/other.Dockerfile",
+    "infra/sandboxes/cubesandbox/template.Dockerfile.bak",
+    "infra/sandboxes/cubesandbox/template.dockerfile",
+    "apps/mobile/app/(other)/admin.tsx",
+    "apps/mobile/app/(settings)/other.tsx",
+    "apps/mobile/app/(Settings)/integrations.tsx",
+    "apps/mobile/app/(settings)/integrations.ts",
+    "apps/mobile/app/(settings)/integrations.tsx.bak",
+  ])
+    assert.throws(
+      () => compile({ ...extension, writes: ["=" + file] }, true),
+      /限定实现文件路径/,
+      file,
+    );
+  for (const write of ["xpnpm-lock.yaml", " pnpm-lock.yaml"])
+    assert.throws(
+      () => compile({ ...extension, writes: [write] }, true),
+      /限定实现文件路径/,
+      write,
+    );
+  assert.throws(
+    () => compile({ ...extension, test: "apps/mobile/lib/(settings)/integrations.test.tsx" }, true),
+    /指定安全的测试文件/,
+  );
+  assert.throws(
+    () =>
+      compile(
+        {
+          ...extension,
+          writes: [
+            "+packages/db/src/a.ts",
+            "+packages/db/src/b.ts",
+            "=pnpm-lock.yaml",
+            "+packages/db/src/c.ts",
+          ],
+        },
+        true,
+      ),
+    /实现文件上限/,
+  );
+  assert.throws(() => compile({ ...extension, command: "true" }, true), /禁止添加/);
+});
+
 test("any two writers of a file need a dependency even in different waves", () => {
   const second = { ...first, id: "B01", lane: "B" };
   assert.throws(() => graph([first, second]), /未交接/);

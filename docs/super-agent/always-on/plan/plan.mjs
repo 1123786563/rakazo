@@ -47,6 +47,11 @@ export const bookPath = (c) =>
 const ids = /^(?:[A-E]\d{2}|X\d{4,})$/;
 const filePath =
   /^(?:apps|packages)\/[a-z0-9-]+\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/;
+const extensionWritePaths = [
+  "pnpm-lock.yaml",
+  "infra/sandboxes/cubesandbox/template.Dockerfile",
+  "apps/mobile/app/(settings)/integrations.tsx",
+];
 // Restrict task proposals to the offline TypeScript suites in vitest.config.ts.
 const suites = [
   "packages/*/src/**/*.test.{ts,tsx}",
@@ -194,6 +199,7 @@ export function compile(input, extension = false) {
       typeof value === "string" &&
         /^[+=]/.test(value) &&
         (filePath.test(value.slice(1)) ||
+          (extension && extensionWritePaths.includes(value.slice(1))) ||
           (allowsActionAttemptCheck && value === actionAttemptCheck)) &&
         (!value.includes(".test.") || (allowsActionAttemptCheck && value === actionAttemptCheck)),
       id + " 限定实现文件路径",
