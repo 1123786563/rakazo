@@ -21,9 +21,11 @@ export function disposableDatabaseEnv(url: string) {
  * A disposable Postgres. CI can set CI_POSTGRES_URL to a workflow `services:` database that
  * starts beside checkout and install; otherwise Testcontainers pulls and starts one.
  * Image registries rate-limit shared CI runners per minute, so container pulls are retried.
+ * RAKAZO_TEST_POSTGRES_URL is the local equivalent: a fresh per-run database created on an
+ * already running Postgres, for hosts that must not start another container.
  */
 export async function startPostgres(signal?: AbortSignal): Promise<DisposablePostgres> {
-  const provided = process.env.CI_POSTGRES_URL?.trim();
+  const provided = (process.env.CI_POSTGRES_URL ?? process.env.RAKAZO_TEST_POSTGRES_URL)?.trim();
   if (provided) {
     return {
       getConnectionUri: () => provided,

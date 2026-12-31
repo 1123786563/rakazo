@@ -1,0 +1,47 @@
+{
+  "number": 255,
+  "module": "runtime",
+  "id": "X0255",
+  "lane": "C",
+  "title": "用实际模型测试入口注册试点只读工具回合",
+  "stage": "G0",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    5,
+    23,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0253",
+    "X0254"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "product",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/model.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/model.test.ts",
+  "deliver": "TASK-3022 · 用实际模型测试入口注册试点只读工具回合。既有测试模型入口调用 helperCalls 并返回同一回合两个动作。",
+  "good": "验收要求：既有测试模型入口调用 helperCalls 并返回同一回合两个动作。。未知身份和缺少批准范围均拒绝，禁止回落到真实外部请求。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：未知身份和缺少批准范围均拒绝，禁止回落到真实外部请求。",
+  "contract": "输入与输出约定 fixtureTurn(role:string,steps:string[]) → {type:string,names:string[]} / {type:string,names:string[]}",
+  "input": {
+    "fixture": {
+      "role": "parent",
+      "steps": [
+        "A",
+        "B"
+      ]
+    }
+  },
+  "expected": "预期观测值 {\"type\":\"tools\",\"names\":[\"run_subagent\",\"run_subagent\"]}。",
+  "method": "在 model.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 steps 是两组已核验的演练标识。names 为同一轮返回的工具名，工具参数由 helperCalls 生成。 在 startModelEmulator 注册 helperCalls 回调。通过已有 Pi 测试连接读取授权清单，关闭全部外部规划提供方。 按输出契约对照正反两组，检查未知身份和缺少批准范围均拒绝，禁止回落到真实外部请求。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：未知身份和缺少批准范围均拒绝，禁止回落到真实外部请求。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D03/TASK-3022.md。",
+  "existingTest": false
+}

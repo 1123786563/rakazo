@@ -1,0 +1,46 @@
+{
+  "number": 262,
+  "module": "runtime",
+  "id": "X0262",
+  "lane": "C",
+  "title": "把试点步骤装入现有测试应用的同一回合",
+  "stage": "G0",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    5,
+    23,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0255",
+    "X0261"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "product",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/server.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/server.postgres.test.ts",
+  "deliver": "TASK-3024 · 把试点步骤装入现有测试应用的同一回合。试验模式下 createApp 复用测试连接、Pi 和 EvalServices，能观测两路读取和一次待批准。",
+  "good": "验收要求：试验模式下 createApp 复用测试连接、Pi 和 EvalServices，能观测两路读取和一次待批准。。非试验连接、未设置的临时库或真实外部出口必须拒绝启动。。指定断言和类型检查通过，写入范围无额外文件。。只安装工作区依赖即可运行 Pi 主回合和两个子运行，外部规划 SDK 加载次数为零。",
+  "bad": "拒绝边界应满足：非试验连接、未设置的临时库或真实外部出口必须拒绝启动。",
+  "contract": "输入与输出约定 mountTrial(app:TestApp,scope:TrialScope) → {readers:number,approval:boolean} / {readers:number,approval:boolean}",
+  "input": {
+    "fixture": {
+      "scope": {
+        "synthetic": true,
+        "readers": 2
+      }
+    }
+  },
+  "expected": "预期观测值 {\"readers\":2,\"approval\":true}。",
+  "method": "在 server.postgres.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 由测试工厂注入已迁移临时库的 TestApp，样本仅传 scope。正式或缺少演练授权时拒绝装配。 按 boot(dispatch,fault) 把前置适配器注入测试应用的既有模型入口。仅增加受控试点所需的分派选择，不增加产品入口。 按输出契约对照正反两组，检查非试验连接、未设置的临时库或真实外部出口必须拒绝启动。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：非试验连接、未设置的临时库或真实外部出口必须拒绝启动。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D03/TASK-3024.md。",
+  "existingTest": false
+}

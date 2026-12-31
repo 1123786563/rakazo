@@ -2,20 +2,21 @@ appId: ${APP_ID}
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*|Create|创建|Message Chief|给 Chief 发消息)$|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
+    visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*|Create|创建|Message Chief|给 Chief 发消息|Can't reach the server\\.?|无法连接服务器。?)$|.*Rakazo.*(发送通知|[Ss]end [Yy]ou [Nn]otifications).*"
     timeout: 60000
 - runFlow: decline-notifications.yaml
 # iOS keeps a signed-in session across a data reset. Only the isolated QA bundle may sign it out.
+# A session left by an earlier round keeps its old server, which may now be unreachable.
 - runFlow:
     when:
       true: "${APP_ID === 'com.rakazo.app.interop'}"
     commands:
       - extendedWaitUntil:
-          visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*|Create|创建|Message Chief|给 Chief 发消息)$"
+          visible: "^(Use a custom server|使用自定义服务器|Custom server .*|自定义服务器 .*|Create|创建|Message Chief|给 Chief 发消息|Can't reach the server\\.?|无法连接服务器。?)$"
           timeout: 45000
       - runFlow:
           when:
-            visible: "^(Create|创建|Message Chief|给 Chief 发消息)$"
+            visible: "^(Create|创建|Message Chief|给 Chief 发消息|Can't reach the server\\.?|无法连接服务器。?)$"
           file: sign-out-account.yaml
           env:
             APP_SCHEME: rakazointerop

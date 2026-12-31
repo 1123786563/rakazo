@@ -1,0 +1,53 @@
+{
+  "number": 245,
+  "module": "runtime",
+  "id": "X0245",
+  "lane": "C",
+  "title": "约束模型提议的两路只读分工",
+  "stage": "G0",
+  "mechanism": "M04",
+  "journey": "J03",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0235"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "inference",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/readers.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/readers.test.ts",
+  "deliver": "TASK-3002 · 约束模型提议的两路只读分工。单组提案按稳定顺序分成 A、C 和 B 两组。",
+  "good": "验收要求：单组提案按稳定顺序分成 A、C 和 B 两组。。漏项、重叠、第三组和未知来源均拒绝。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：漏项、重叠、第三组和未知来源均拒绝。",
+  "contract": "输入与输出约定 readers(proposal:string[][], allowed:string[]) → [string[],string[]] / [string[],string[]]",
+  "input": {
+    "fixture": {
+      "proposal": [
+        [
+          "A.json",
+          "B.json",
+          "C.json"
+        ]
+      ],
+      "allowed": [
+        "A.json",
+        "B.json",
+        "C.json"
+      ]
+    }
+  },
+  "expected": "预期观测值 [[\"A.json\",\"C.json\"],[\"B.json\"]]。",
+  "method": "在 readers.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 只接受 Pi 提议的已授权清单。先完整核对范围，再用 partition 按已定宽度二分，拒绝漏项或重复。 按输出契约对照正反两组，检查漏项、重叠、第三组和未知来源均拒绝。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：漏项、重叠、第三组和未知来源均拒绝。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D03/TASK-3002.md。",
+  "existingTest": false
+}

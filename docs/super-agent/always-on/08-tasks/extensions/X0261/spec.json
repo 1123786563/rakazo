@@ -1,0 +1,44 @@
+{
+  "number": 261,
+  "module": "backend",
+  "id": "X0261",
+  "lane": "D",
+  "title": "按应用返回的附件 ID 申请一次合成备注审批",
+  "stage": "G0",
+  "mechanism": "M07",
+  "journey": "J06",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0246",
+    "X0260"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "approval",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/note.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/note.test.ts",
+  "deliver": "TASK-3023 · 按应用返回的附件 ID 申请一次合成备注审批。收到附件引用后只对 customer-1 提交一次 CRM_CREATE_NOTE 申请。",
+  "good": "验收要求：收到附件引用后只对 customer-1 提交一次 CRM_CREATE_NOTE 申请。。无附件或更换客户直接拒绝，禁止无批准执行。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：无附件或更换客户直接拒绝，禁止无批准执行。",
+  "contract": "输入与输出约定 requestNote(artifactId:string,record:string) → {recordId:string,text:string} / {recordId:string,text:string}",
+  "input": {
+    "fixture": {
+      "artifactId": "file-1",
+      "record": "customer-1"
+    }
+  },
+  "expected": "预期观测值 {\"recordId\":\"customer-1\",\"text\":\"三份测试材料已核对\"}。",
+  "method": "在 note.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 在 share 回执分支只生成合成客户的请求，测试以实际工具审批入口的等待状态为准。 按输出契约对照正反两组，检查无附件或更换客户直接拒绝，禁止无批准执行。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：无附件或更换客户直接拒绝，禁止无批准执行。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D05/TASK-3023.md。",
+  "existingTest": false
+}

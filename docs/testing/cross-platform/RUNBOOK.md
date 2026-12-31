@@ -397,7 +397,10 @@ bash docs/testing/cross-platform/run-checkout.sh server
 
 ```js
 (async () => {
-  if (location.href !== "http://127.0.0.1:5195/integrations/callback?checkout=success")
+  if (
+    location.href !==
+    "http://127.0.0.1:5195/integrations/callback?checkout=success"
+  )
     throw Error("Wrong return page");
   const response = await fetch("/rpc/me", {
     method: "POST",
@@ -405,7 +408,8 @@ bash docs/testing/cross-platform/run-checkout.sh server
     body: JSON.stringify({ json: {} }),
   });
   const links = document.querySelectorAll("a");
-  if (links.length !== 1 || response.status !== 401) throw Error("Check the browser profile");
+  if (links.length !== 1 || response.status !== 401)
+    throw Error("Check the browser profile");
   return JSON.stringify({
     status: response.status,
     visible: document.visibilityState,
@@ -588,3 +592,61 @@ env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 RAKAZO_ENV_FILE=none \
 ```
 
 在 `.tmp/migration-gate.*/states.txt` 核实 migrate 的状态为 exited 29，API 为 created 且无启动时间。第二次不引用故障配置，必须按部署手册验证实际启动、API 停止后的交接和历史读取。不要把第一条命令中 Compose 的非零值当成第二条通过。
+
+## 2026-12-31 当前 HEAD 复跑
+
+本段对应 `c3a5eb47a529` 的一轮真实模型接力，结果见[报告](TEST-REPORT.md)。所有命令在仓库根目录执行，只使用回环地址、合成账号与本地推理。
+
+### 开跑前的环境闸门
+
+- 主机负载与共享库延迟必须先看：`uptime` 的 1 分钟均值超过约 12，或 `docker exec rakazo-always-on-pg psql -U rakazo -d postgres -tAc 'select 1'` 超过约 1 秒时不要开跑。本轮主机负载 44–55、平凡查询 8–35 秒时，API 事务超时并返回 500，编排器在 `inspect` 时退出（QA-X192）。其他工作流占用共享库时，等它结束，不要另起容器。
+- pnpm 不在 PATH 时，用本机 pnpm 自管入口临时建一个可执行包装并前置 PATH；记录 `node -v`，本机不同 shell 分别给出 26.15.1 与 26.13.1。
+- 模型缺失且 huggingface.co 不可达时，可从 ModelScope 镜像取同一仓库，再比对 `model.safetensors` 的 sha256 与 Hugging Face LFS 指针一致（本轮 `2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f`）。启动 `mlx_lm.server --model <目录> --host 127.0.0.1 --port 8285`，用 `/v1/models` 确认就绪。
+
+### 数据库与编排器
+
+不新建容器时，在共享容器里为本轮建一个库，并把它交给 testkit（`startPostgres()` 认 `RAKAZO_TEST_POSTGRES_URL`，`CI_POSTGRES_URL` 的断言不受影响）：
+
+```bash
+db="rakazo_qa_r2_$(openssl rand -hex 4)"
+docker exec rakazo-always-on-pg psql -U rakazo -d postgres -tAc "CREATE DATABASE $db"
+out=".tmp/real-agent.r2$(openssl rand -hex 2)"; mkdir -p "$out"
+git rev-parse HEAD > "$out/head.txt"; node -v > "$out/node.txt"
+# 先按上文构建 Web，输出到 "$out/dist"
+: > .tmp/qa-r2/ctl.cmd
+( tail -f .tmp/qa-r2/ctl.cmd | env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 CI=1 \
+    RAKAZO_ENV_FILE=none EXPO_NO_DOTENV=1 NODE_ENV=test RAYON_NUM_THREADS=2 GOMAXPROCS=2 \
+    RAKAZO_TEST_POSTGRES_URL="postgres://rakazo:rakazo@127.0.0.1:5541/$db" \
+    node --import tsx apps/web/e2e/interop/real-model.mjs "$out" http://127.0.0.1:8285/v1 "$MODEL_ID" \
+    > "$out/stack.log" 2>&1 & )
+# 等到 stack.log 出现 Ready；之后用 echo inspect|verify|finish|quit >> .tmp/qa-r2/ctl.cmd 驱动
+```
+
+首轮若在 API 启动时报 `password authentication failed for user "rakazo_app"`，是集群级的 `rakazo_app` 口令刚被别的迁移改写；重开一个新目录和库再跑一次即可。
+
+### 四端顺序
+
+Web 用 T3 Code 浏览器的无痕配置、真实登录表单；桌面用 `real-client.mjs … desktop`（后台窗口，不可聚焦并忽略指针）；iOS 用 `real-client.mjs … ios`；Android 用 `real-apksim.py`，实例名 `rakazo-qa-<本轮编号>`。每端只发一次，发送后先看 `sends.json` 是否各多一条。
+
+- iOS 首次等待失败且画面是“无法连接服务器 / 重试”时，模拟器上留有上一轮指向旧端口的登录态。`sign-in.yaml` 现已识别该画面并走 `sign-out-account.yaml`；若仍失败，用账号深链接 `rakazointerop:///account` 手动签出后重跑，不要清空整个模拟器。
+- iOS 回复等待上限是 180 秒（`assert-model-reply.yaml`）。主机繁忙时本地模型可能接近该上限，先降负载，不要缩短断言。
+- Android 的 `login`/`confirm-login` 已修复 `binding` 未定义；`login` 中断后走 `confirm-login`，不要重复 `login`。
+- APKsim 实例在发送后自行退出（droidsim 状态码 3 表示 ANR）时，服务端运行可能停在 `queued`：先查数据库 `runs` 与 `messages`，再决定是否换新栈重跑。只读回读的恢复路径是 `APKSIM_RENDERER=software … launch`，然后 `verify`、`inspect`，禁止再次 `send`。
+
+### 构建备注
+
+- `build-ios-isolated.sh` 解析 SPM 包时会访问 github.com。不可达时把 `QA_DERIVED_DATA` 指向已含 `SourcePackages`（openiap 4.4.1）的派生数据目录，例如 `.tmp/release-qa/ios-build`，即可越过包解析。安装用 `xcrun simctl install <UDID> <app>`。
+- Android 冷构建在本机高负载下用了 47 分 40 秒；构建前确认 `apps/mobile/android` 已由 `expo prebuild` 生成，构建后记录 APK 的 sha256。
+
+### 收尾
+
+```bash
+node apps/web/e2e/interop/check-real-history.mjs "$out" "$MODEL_ID"   # 只读，需 private/history.json
+# finish 之后：verify-real-clients.mjs 带 send-*/verify-* 目录名；ANDROID_CLI_APKSIM=1 android apksim -- ctl "$instance" quit
+docker exec rakazo-always-on-pg psql -U rakazo -d postgres -tAc "DROP DATABASE IF EXISTS $db WITH (FORCE)"  # 只删本轮库名
+pkill -f 'mlx_lm.server'; pkill -f 'tail -f .tmp/qa-r2/ctl.cmd'
+```
+
+### Maestro 直连 APKsim（M02，已知受阻）
+
+`android apksim -- adbd` 可以把 APKsim 注册为 adb 设备，但 Maestro 2.14.0 的 Android 驱动依赖 `am instrument … &` 后台启动与 `tcp:` 探针，droidsim adbd 只接受单条命令，`tcp:` 探针在 adb server 传输下失败，直连传输在 `deviceInfo` 时断开。不要为让 Maestro 通过而修改全局 Maestro 安装；Android 的业务断言继续走 `real-apksim.py`，同一套 Maestro YAML 在标准 AVD 上验证。

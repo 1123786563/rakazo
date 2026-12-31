@@ -1,0 +1,51 @@
+{
+  "number": 252,
+  "module": "integration",
+  "id": "X0252",
+  "lane": "C",
+  "title": "验证两个真实子运行都有一次成功读且时间交叠",
+  "stage": "G7",
+  "mechanism": "M04",
+  "journey": "J04",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0250"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "isolation",
+  "writes": [],
+  "test": "packages/testkit/src/super-agent/pilot/overlap.test.ts",
+  "deliver": "TASK-3007 · 验证两个真实子运行都有一次成功读且时间交叠。交叠 11 个时间单位，两路各有成功读取。",
+  "good": "验收要求：交叠 11 个时间单位，两路各有成功读取。。零交叠、两条相同 Run 的重复事件或任一路无成功工具都应失败。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：零交叠、两条相同 Run 的重复事件或任一路无成功工具都应失败。",
+  "contract": "输入与输出约定 assertOverlap(runs:{id:string,start:number,end:number,reads:number}[]) → void / void",
+  "input": {
+    "fixture": [
+      {
+        "start": 9,
+        "end": 21,
+        "reads": 2,
+        "id": "1"
+      },
+      {
+        "start": 10,
+        "end": 25,
+        "reads": 1,
+        "id": "2"
+      }
+    ]
+  },
+  "expected": "预期观测值 null。",
+  "method": "在 overlap.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 从两条不同 Run 的时间和工具结果重算 min(end) 减 max(start)，用相邻但不重叠的样本验证拒绝。 按输出契约对照正反两组，检查零交叠、两条相同 Run 的重复事件或任一路无成功工具都应失败。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：零交叠、两条相同 Run 的重复事件或任一路无成功工具都应失败。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D04/TASK-3007.md。",
+  "existingTest": false
+}

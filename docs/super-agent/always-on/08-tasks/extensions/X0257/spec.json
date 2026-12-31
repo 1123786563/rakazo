@@ -1,0 +1,53 @@
+{
+  "number": 257,
+  "module": "integration",
+  "id": "X0257",
+  "lane": "C",
+  "title": "验证首个读者结束后重建聚合器仍仅生成一次附件",
+  "stage": "G7",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0253",
+    "X0256",
+    "X0248"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "recovery",
+  "writes": [],
+  "test": "packages/testkit/src/super-agent/pilot/restart.test.ts",
+  "deliver": "TASK-3013 · 验证首个读者结束后重建聚合器仍仅生成一次附件。重建后读回 a，等待 b，完整后恰好一个附件回执。",
+  "good": "验收要求：重建后读回 a，等待 b，完整后恰好一个附件回执。。被重放的 a 不可触发新文件，漏掉 b 不可判完成。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：被重放的 a 不可触发新文件，漏掉 b 不可判完成。",
+  "contract": "输入与输出约定 assertRestart(events:{role:string,step:string}[]) → void / void",
+  "input": {
+    "fixture": [
+      {
+        "role": "helper",
+        "step": "a"
+      },
+      {
+        "role": "restart",
+        "step": "a"
+      },
+      {
+        "role": "helper",
+        "step": "b"
+      }
+    ]
+  },
+  "expected": "预期观测值 null。",
+  "method": "在 restart.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 用持久化结果夹具替换聚合器实例，在同一回合日志重放 a 并补 b，断言旧结果复用和附件基数。 按输出契约对照正反两组，检查被重放的 a 不可触发新文件，漏掉 b 不可判完成。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：被重放的 a 不可触发新文件，漏掉 b 不可判完成。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D02/TASK-3013.md。",
+  "existingTest": false
+}
