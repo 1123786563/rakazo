@@ -1,0 +1,51 @@
+{
+  "number": 240,
+  "module": "runtime",
+  "id": "X0240",
+  "lane": "C",
+  "title": "分别核对四类执行版本",
+  "stage": "G3",
+  "mechanism": "M09",
+  "journey": "J04",
+  "costs": [
+    5,
+    13,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "claimRun",
+  "path": "packages/adapters/src/runs/lifecycle/run-lifecycle.ts",
+  "line": 599,
+  "evidence": "recovery",
+  "writes": [
+    "+packages/core/src/super-agent/fences.ts"
+  ],
+  "test": "packages/core/src/super-agent/fences.test.ts",
+  "deliver": "TASK-1301 · 分别核对四类执行版本。四项一致返回 true",
+  "good": "验收要求：四项一致返回 true。分别单改一项均返回 false",
+  "bad": "拒绝边界应满足：分别单改一项均返回 false",
+  "contract": "输入与输出约定 sameAuthority(saved:Epochs,live:Epochs) → boolean / boolean",
+  "input": {
+    "fixture": {
+      "saved": {
+        "generation": "2",
+        "grantEpoch": "3",
+        "planRevision": 4,
+        "fence": "8"
+      },
+      "live": {
+        "generation": "2",
+        "grantEpoch": "3",
+        "planRevision": 4,
+        "fence": "8"
+      }
+    }
+  },
+  "expected": "预期观测值 true。",
+  "method": "在 fences.test.ts 准备输入「generation=2,grantEpoch=3,planRevision=4,fence=8」，从 sameAuthority 观察结果。 逐字段比较，任何一项缺失时拒绝，字符串以完整值比较。 加入对照并核验结果。分别单改一项均返回 false。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：分别单改一项均返回 false",
+  "limit": "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。 参阅 docs/super-agent/09-tasks/D02/TASK-1301.md。",
+  "existingTest": false
+}

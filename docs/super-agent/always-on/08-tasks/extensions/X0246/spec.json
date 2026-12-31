@@ -1,0 +1,42 @@
+{
+  "number": 246,
+  "module": "integration",
+  "id": "X0246",
+  "lane": "D",
+  "title": "核对批准与拒绝对应的最终写入数",
+  "stage": "G7",
+  "mechanism": "M07",
+  "journey": "J06",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0236"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "approval",
+  "writes": [],
+  "test": "packages/testkit/src/super-agent/pilot/approval.test.ts",
+  "deliver": "TASK-3011 · 核对批准与拒绝对应的最终写入数。批准前零次，批准后一次，拒绝始终零次。",
+  "good": "验收要求：批准前零次，批准后一次，拒绝始终零次。。回合重放后出现第二份备注则失败。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：回合重放后出现第二份备注则失败。",
+  "contract": "输入与输出约定 assertEffect(approved:boolean,before:number,after:number) → void / void",
+  "input": {
+    "fixture": {
+      "approved": true,
+      "before": 0,
+      "after": 1
+    }
+  },
+  "expected": "预期观测值 null。",
+  "method": "在 approval.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 以接收端收据数核对决定，保留两个工具事件但一次接收的正确样本。 按输出契约对照正反两组，检查回合重放后出现第二份备注则失败。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：回合重放后出现第二份备注则失败。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D05/TASK-3011.md。",
+  "existingTest": false
+}

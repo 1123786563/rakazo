@@ -934,7 +934,8 @@ def main():
                     raise CheckFailed("missing this run's previous-client reply")
                 screenshot("recovered-login")
             (HERE / "login.json").write_text(json.dumps({
-                **binding, "customServerVerifiedBeforeCredentials": True,
+                **json.loads((HERE / "instance.json").read_text()),
+                "customServerVerifiedBeforeCredentials": True,
                 "personalChatComposerVisible": True, "recoveredAfterLogin": recovering,
             }, indent=2) + "\n")
         elif args.action == "restart":

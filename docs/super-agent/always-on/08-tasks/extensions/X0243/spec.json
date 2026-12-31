@@ -1,0 +1,45 @@
+{
+  "number": 243,
+  "module": "frontend",
+  "id": "X0243",
+  "lane": "E",
+  "title": "按有效宽度选择页面结构",
+  "stage": "G5",
+  "mechanism": "M10",
+  "journey": "J09",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "ShellPage",
+  "path": "apps/web/src/pages/Shell.tsx",
+  "line": 93,
+  "evidence": "product",
+  "writes": [
+    "+packages/ui-web/src/assistant/layout.ts"
+  ],
+  "test": "packages/ui-web/src/assistant/layout.test.ts",
+  "deliver": "TASK-1805 · 按有效宽度选择页面结构。依次单列、抽屉、抽屉、宽屏",
+  "good": "验收要求：依次单列、抽屉、抽屉、宽屏。极窄宽度仍有可达返回入口",
+  "bad": "拒绝边界应满足：极窄宽度仍有可达返回入口",
+  "contract": "输入与输出约定 selectLayout(width:number) → Layout / Layout",
+  "input": {
+    "fixture": {
+      "widths": [
+        759,
+        760,
+        1159,
+        1160
+      ]
+    }
+  },
+  "expected": "预期观测值 [\"single\",\"drawer\",\"drawer\",\"wide\"]。",
+  "method": "在 layout.test.ts 准备输入「759、760、1159、1160」，从 selectLayout 观察结果。 按设计稿选择单列、抽屉与常驻详情，保留用户收起偏好。 加入对照并核验结果。极窄宽度仍有可达返回入口。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：极窄宽度仍有可达返回入口",
+  "limit": "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。 参阅 docs/super-agent/09-tasks/D09/TASK-1805.md。",
+  "existingTest": false
+}

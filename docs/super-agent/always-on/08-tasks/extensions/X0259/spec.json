@@ -1,0 +1,44 @@
+{
+  "number": 259,
+  "module": "sync",
+  "id": "X0259",
+  "lane": "B",
+  "title": "把试点 A、B 两路结果转换成一次报告写入",
+  "stage": "G0",
+  "mechanism": "M10",
+  "journey": "J07",
+  "costs": [
+    5,
+    18,
+    9,
+    5,
+    3
+  ],
+  "deps": [
+    "X0248",
+    "X0258"
+  ],
+  "symbol": "appHandler",
+  "path": "apps/api/src/router-test-support.ts",
+  "line": 46,
+  "evidence": "delivery",
+  "writes": [
+    "+packages/testkit/src/super-agent/pilot/write.ts"
+  ],
+  "test": "packages/testkit/src/super-agent/pilot/write.test.ts",
+  "deliver": "TASK-3020 · 把试点 A、B 两路结果转换成一次报告写入。仅领取成功的回合生成目标为 comparison.md 的 write_file 参数。",
+  "good": "验收要求：仅领取成功的回合生成目标为 comparison.md 的 write_file 参数。。空报告、未领取或日期检查失败时不生成请求。。指定断言和类型检查通过，写入范围无额外文件。",
+  "bad": "拒绝边界应满足：空报告、未领取或日期检查失败时不生成请求。",
+  "contract": "输入与输出约定 writeRequest(report:string,claimed:boolean) → {path:string,content:string}|null / {path:string,content:string}|null",
+  "input": {
+    "fixture": {
+      "report": "fixture",
+      "claimed": true
+    }
+  },
+  "expected": "预期观测值 {\"path\":\"comparison.md\",\"content\":\"fixture\"}。",
+  "method": "在 write.test.ts 准备本卡给定输入与一个只改变边界条件的副本。 使用已经校验的 compose 输出和领取结果构造一次写参数，不开放用户路径。 按输出契约对照正反两组，检查空报告、未领取或日期检查失败时不生成请求。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：空报告、未领取或日期检查失败时不生成请求。",
+  "limit": "仅限所列文件并验证失败分支。 参阅 docs/super-agent/09-tasks/D04/TASK-3020.md。",
+  "existingTest": false
+}

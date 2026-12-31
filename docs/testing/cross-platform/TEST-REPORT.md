@@ -1,8 +1,64 @@
 # Rakazo 跨端质量验收
 
+**最新一轮（2026-12-31，HEAD `c3a5eb47a529`）的真实模型四端接力未通过，发布结论仍为暂缓。** Web、Electron、iOS 通过，Android 的回复没有落库，`verify` 与 `finish` 因共享库退化未执行。详见下一节。下一段是上一轮基线（`7d0661133c`）的结论，保留作对照。
+
 **发布结论为暂缓。** 同一账号的四端模型对话已跑通。四端断网恢复和前台删除已通过复测。离线支付协议和账本已复测。完整权限与持续集成仍须分别核对。本报告区分默认 Cloud 的公开入口与连接隔离测试服务的真实客户端。未向生产注册用户、写入数据或发起真实支付。
 
 测试基线为 main 的 `7d0661133c46cc9b96427547dddbb82ea9eb6c54` 加本地工作区修复。macOS arm64，Node 26.15.1，pnpm 12.18.0，PostgreSQL 18，Prisma 7.10.1。Linux 进程组另用 Debian、Node 24.24.0。提交信息、依赖和用例来源见[计划](TEST-PLAN.md)、[矩阵](TEST-MATRIX.md)与[具体用例](TEST-CASES.md)。`33312b8409` 等较早记录仅说明诊断经过。
+
+## 当前 HEAD 复测（`c3a5eb47a529`，2026-12-31）
+
+**本轮的真实模型四端接力没有通过。** Web、Electron、iOS 三段按顺序完成，Android 的发送被服务端受理一次（`sends.json` 四条、四个不同运行），但 APKsim 在渲染回复时主线程 ANR 退出，回复没有落库（第四条运行停在 `queued`）。随后主机负载（1 分钟均值 44–55，330 余个 node/bun 进程）把共享库 `rakazo-always-on-pg` 拖到平凡查询 8–26 秒，API 的 Prisma 事务在 24.7–26.1 秒超时（上限 15 秒），`threads/get` 返回 500，编排器在只读 `inspect` 时退出；`verify`（API 重启比对）与 `finish` 未执行。产品代码本轮未改；测试基础设施改了三个文件（见“缺陷与修复”）。未向生产注册用户、写入生产数据或发起真实支付；模型是回环上的本地推理。
+
+| 项          | 值                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 分支 / 提交 | `always-on/control-O7hNR8` / `c3a5eb47a5292eabe397161014267cd22e7f847d`；工作区原有 11 个未跟踪的 `docs/super-agent/always-on/08-tasks/extensions/X0249`–`X0259`，未触碰                                                                                                                                                                                                                                                                    |
+| 主机        | macOS 27.3.1 arm64，10 核，24 GB；Node v26.15.1（首次记录）与 v26.13.1（后续 nvm PATH），pnpm 12.18.0                                                                                                                                                                                                                                                                                                                                       |
+| 数据库      | 共享容器 `rakazo-always-on-pg`（postgres:18，127.0.0.1:5541），本轮一次性库 `rakazo_qa_r2_3ef6c011`，未新建容器                                                                                                                                                                                                                                                                                                                             |
+| 模型        | 本地 MLX `mlx-community/Qwen3-4B-Instruct-2507-4bit`（`model.safetensors` sha256 `2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f`；直连 huggingface.co 超时，改从 ModelScope 镜像下载 2.27 GB），`mlx_lm` 0.32.2 服务于 127.0.0.1:8285                                                                                                                                                                                    |
+| 工具        | Maestro 2.14.0，Xcode 27.3 (27C47)，iOS 27.2 iPhone 17e `4DA074C9-1EA9-438B-BD54-6BB810B9544B`，Android CLI 1.1.17205650（droidsim 0.1.0-bazel，API 37），Web 用 T3 Code 预览浏览器无痕配置                                                                                                                                                                                                                                                 |
+| 本轮构建    | 从 HEAD 重建：桌面 dist、Web dist（`VITE_DEFAULT_UI_LOCALE=en`）、iOS `com.rakazo.app.interop` Release 模拟器包（00:56；因 github.com 当时不可达，复用 `.tmp/release-qa/ios-build/SourcePackages` 里的 openiap 4.4.1 缓存，`main.jsbundle` 取自 HEAD）、Android `app-release.apk`（01:16，61,818,156 B，sha256 `c1d3377bc7685e76a2b9e6734a3df5c8f15345333e8010faf4900b3d73573e45`，versionCode 10 / 1.0.33，`BUILD SUCCESSFUL in 47m 40s`） |
+| 工件        | `.tmp/real-agent.r2603f/`（编排器退出时已删除 `private/account.json` 与桌面配置）、`.tmp/qa-r2/`（模型、构建日志、原型日志）                                                                                                                                                                                                                                                                                                                |
+
+### X02 四端真实模型接力（同一合成账号，Personal 空间的 Chief）
+
+`rounds.json` 固定四轮输入：首轮给出代码 `Coral319`，后续轮要求在原代码后追加 2/4/6/8，期望精确回复 `Coral3192`、`Coral3194`、`Coral3196`、`Coral3198`。每端只发送一次；后一端先确认前一端的精确回复再发送。
+
+| 端                       | 用例  | 结果               | 事实与证据                                                                                                                                                                                                                                                                                                                                                                                                 |                                 耗时 |
+| ------------------------ | ----- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----------------------------------: |
+| Web（T3 Code 无痕标签）  | X02.1 | 通过               | 真实表单登录；`Message Chief` 为空；发送一次；收到精确 `Coral3192`；`sends.json` 1 条                                                                                                                                                                                                                                                                                                                      |                   61 s（发送到回复） |
+| Electron（后台窗口）     | X02.2 | 通过               | `accessory` 策略，窗口不可聚焦并忽略指针；发送一次得 `Coral3194`；关闭并重启后 5 条消息 ID 顺序与 live 相同、`storedSendId` 一致；两个 Electron 进程 `code:0`、`requested:true`                                                                                                                                                                                                                            |                                159 s |
+| Expo iOS（Maestro）      | X02.3 | 通过（第二次尝试） | UI 切到 `127.0.0.1:3195` 并登录；发送前断言 `Coral3194` 可见；发送一次得 `Coral3196`（回复约 179 s，距 180 s 超时不足 1 s）；`stopApp`/`launchApp` 后仍见 `Coral3196`；`result.xml` tests=1 failures=0；4 张截图齐全；`sends.json` 3 条                                                                                                                                                                    | 397 s（成功轮）；首次尝试 253 s 失败 |
+| Expo Android（APKsim）   | X02.4 | 失败               | `launch` 16.6 s；`confirm-login` 3.5 s（恢复登录截图见 `Coral3196`）；发送被受理一次（`sends.json` 4 条，四个不同运行）；模型约 16 s 后返回 200；应用渲染回复时 ANR（`main thread unresponsive for 5089 ms`，主线程停在 `FabricUIManagerBinding.reportMount`，droidsim 退出码 3），`dump-views` 15 s 超时；`messages` 只有 seq 0–7（到 Android 用户消息），第四条运行 `45ed47cc-…` 状态 `queued`，无回复行 |                  143 s（发送到 ANR） |
+| 编排 `verify` / `finish` | X02.5 | 受阻               | `inspect` 得到 `threads/get` 500（`AssertionError: threads/get returned 500`）后编排器退出；日志见 Prisma 事务 24.7–26.1 s（上限 15 s）、`db.pool.saturated`（pool.max=8，`wait_ms` 达 38 s）、“database unavailable; backing off … timeout exceeded when trying to connect”；同时主机负载 44–55，共享库 `select 1` 8–26 s                                                                                 |                                    — |
+
+发送回执 `sends.json`：`cmyacj5tc000bdp71gawj9yk5`、`a9dab416-26e9-4a92-8c08-41f3b136321d`、`b349fad3-f680-4dfe-87c5-35e5fbd64d63`、`45ed47cc-fd6b-41db-8049-74089731d4f1`，四个不同运行。数据库 `runs` 前三条 `completed`、第四条 `queued`（模型均为 `openai-compatible`）。
+
+**跨端一致性判定：部分成立，不能登记为四端通过。** 顺序接力、前序回复可见（桌面见 `Coral3192`，iOS 见 `Coral3194`，Android 恢复登录截图见 `Coral3196`）、无重复发送、桌面重启与 iOS 重启后读回一致，均有回执；但 Android 没有收到并显示 `Coral3198`，第四条运行没有完成，`verify`（API 重启后的前后回执比对）也没有执行。
+
+### 缺陷与修复
+
+- QA-X190（P1，测试脚本）：`docs/testing/cross-platform/real-apksim.py` 的 `login`/`confirm-login` 写 `login.json` 时引用了 `bound_action` 的局部变量 `binding`（提交 `05ac9252ad` 引入），两个动作必崩 `NameError`。改为从已校验的 `android/instance.json` 读回绑定；`python3 -m py_compile` 通过，`confirm-login` 实测通过。
+- QA-X191（P1，测试脚本）：`apps/mobile/.maestro/interop/sign-in.yaml` 只处理“已登录且可见 Create/Message Chief”的旧会话；上一轮遗留在模拟器上的会话指向已关闭的 `127.0.0.1:3196`，应用停在“无法连接服务器/重试”，流程等不到登录页。首轮 iOS 因此失败；用应用的账号深链接（`rakazointerop:///account` → Sign out，同 `sign-out-account.yaml`）清掉旧会话后第二次通过。已把 `Can't reach the server.?`/`无法连接服务器。?` 加进三处等待与签出触发条件，`maestro check-syntax` 0 错误；更新后的流程本身未在“旧服务器不可达”路径上重放（该路径由临时 cleanup 流程等效执行）。
+- QA-X192（P1，环境/共享库）：其他工作流占满主机（330 余个 node/bun 进程，负载 44–55）时，共享 PostgreSQL 平凡查询 8–26 s，API 连接池耗尽并返回 500，导致 `inspect` 崩溃、`verify`/`finish` 未执行。未修复；`pg.mjs` 的槽位协调是 always-on 流水线对此的规避，本轮 QA 没有走该入口。
+- QA-X193（P1，Android APKsim）：回复到达时 ANR（`FabricUIManagerBinding.reportMount` 5.1 s 无响应，droidsim 退出码 3）。与既有 QA-X139、QA-X162、QA-X181、QA-X187 同类；未定位到产品代码根因，真实设备未验证。
+- QA-X194（P1，编排/数据库）：第四条运行在模型 200 后仍为 `queued`、未持久化回复；与同秒的 `threads/get` 事务超时发生在同一退化窗口内，无法区分产品缺陷与纯环境后果，未复现。
+- QA-X195（P0，CI/主分支）：`main` 最新 `ci` 运行 [52734646898](https://github.com/1123786563/rakazo/actions/runs/52734646898) 在 `Tests / Postgres journeys (4/6)` 失败：`packages/testkit/src/product/authorization.test.ts` 的 “removes a departing Space member's group access without changing the group roster” 报 `spaces/members/remove 500`；其余 5 个库分片、6 个单元分片、进程组、静态检查、lint/typecheck 通过。`nightly-verification` 最近四晚连续失败（如 [52663354661](https://github.com/1123786563/rakazo/actions/runs/52663354661)）：6 个 Web E2E 分片、heavy pages、营销站截图与合并任务失败，表现是系统性的 `toBeVisible` 找不到元素，本轮未归类。`qa` 分支在 `cf188c357a` 的 `ci` 运行 [52734586767](https://github.com/1123786563/rakazo/actions/runs/52734586767) 为 success，但测试任务全部因路径过滤 skipped（`cf188c357a..HEAD` 只改 always-on 文档），不能算测试通过。
+
+### Maestro 直连 APKsim 原型（M02，受阻）
+
+`ANDROID_CLI_APKSIM=1 android apksim -- adbd --headless --instance rakazo-qa-r2` 能把 apksim 注册为 adb 设备 `emulator-5554`（或 `--no-register --port 15555` 后 `adb connect`），`adb install -r` 与 `am start` 均成功。Maestro 2.14.0 仍不能驱动它：
+
+1. 原版 `maestro --device emulator-5554 hierarchy` 报 `AndroidInstrumentationSetupFailure`。根因：droidsim adbd 的 shell 只接受单条命令，Maestro 发的是 `am instrument … AndroidJUnitRunner &`，被拒：`/system/bin/sh: droidsim adbd runs single commands only: shell operator '&' (docs/ADB.md 5.1)`。
+2. 仅改一个常量的 Maestro 副本（`.tmp/qa-r2/maestro-apksim/`，`AndroidDriver.class` 内 ` &\n` 换成两个空格）：instrumentation 能起，driver 监听 127.0.0.1:7001；但 `awaitLaunch` 反复调用 `isDriverReachable`（`dadb.open("tcp:7001")`，经 adb server transport）始终失败，jstack 停在 `AndroidDriver.awaitLaunch:165`。
+3. 改走 `adb connect` 直连 adbd 并 `--device 127.0.0.1:5555`（或单传输 `--port 15555`）：gRPC 能连上并发出 `deviceInfo`，随即 `Device server died during 'deviceInfo' … UNAVAILABLE`（连接寿命 278–834 ms）；再次运行一直挂到超时。
+
+结论：Maestro 不能可靠驱动 APKsim；Android 继续用 `android apksim` 的 `ctl`/`input`（`real-apksim.py`），同一套 Maestro 断言可在标准 AVD 上跑（需 `INTEROP_ANDROID=emulator-N`）。原型日志在 `.tmp/qa-r2/proto/`。
+
+### 其他
+
+- `packages/testkit/src/cli/postgres.ts`：`startPostgres()` 增认 `RAKAZO_TEST_POSTGRES_URL`（每次运行在既有 Postgres 上新建的一次性库），让 testkit e2e 在“不新建容器”的前提下拿到独立库；`CI_POSTGRES_URL` 语义不变，`withClientApi`/`cloud.interop.ts` 对它的断言不受影响。本轮只在 `real-model.mjs` 路径上验证。
+- 未在本轮运行：单元/集成套件（主机负载下未跑；`test-report/*/summary.json` 仍是 12-28/12-29 的旧记录）、Web 与桌面常规 Playwright 套件（按仓库约定留给 CI，状态见 QA-X195）、`check-real-history.mjs` 的 7 项回执反例（需要 `private/history.json`，编排器崩溃前未写出）、X02.F 第五次真实提交对照（需要第二轮接力与可用数据库）。
 
 ## 候选分支复测
 

@@ -123,3 +123,14 @@
 | X02.0–5、X02.C、X02.D、X02.F | `docs/testing/cross-platform/run-real-model.sh`、`real-apksim.py`、`apps/mobile/.maestro/interop/real-model.yaml`、`apps/web/e2e/interop/` 下的 `real-model.mjs`、`real-client.mjs`、`verify-real-clients.mjs`、`check-real-history.mjs`、`verify-real-duplicate.mjs`                                                                                  | 本地真实模型、四方独立登录、顺序发信、重启后读回。分别做回执变体与真实额外提交。标准 Android Maestro 和 APKsim 分开验收。                                                                                                                                           |
 
 PR 的普通 Playwright、nightly、截图工作流和互通入口分别归档。每次记录实际选中的 job、套件与原生平台；互通依赖 `E2E_INTEROP`，构建与截图产物只能证明相应构建和截图场景。发布文档只保留合成标记和脱敏工件索引。
+
+## 2026-12-31 当前 HEAD 复测覆盖
+
+基线 `c3a5eb47a529`。Web、桌面、iOS 与 Android 均为 HEAD 构建。判定依据见[报告](TEST-REPORT.md)，用例定义见[用例](TEST-CASES.md)。
+
+| 用例                                 | 优先级 | Web                                  | Electron                              | Android / iOS                                                                     | 共享证据                                                                 |
+| ------------------------------------ | ------ | ------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| X02.1–X02.5 真实模型四端接力（复测） | P0     | 通过：T3 Code 无痕标签真实登录，61 s | 通过：后台窗口，159 s，重启后顺序一致 | iOS 通过（Maestro，397 s）；Android 失败（APKsim ANR，回复未落库）；`verify` 受阻 | `sends.json` 四条不同运行；数据库 `runs` 三条 `completed`、一条 `queued` |
+| M02 Maestro 直连 APKsim              | P1     | 不适用                               | 不适用                                | 受阻：adbd 拒绝 shell `&`；改常量后探针失败；直连传输在 `deviceInfo` 断开         | `.tmp/qa-r2/proto/`                                                      |
+| X02.RC APKsim 登录回执恢复           | P1     | 不适用                               | 不适用                                | Android 通过（`confirm-login` 3.5 s）                                             | `android/login.json`、`recovered-login.png`                              |
+| X02.IR iOS 旧会话恢复                | P1     | 不适用                               | 不适用                                | iOS 待执行：流程已改，`check-syntax` 0 错误                                       | 设备侧等效路径由 `cleanup-before-rerun/` 证明                            |

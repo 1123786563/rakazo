@@ -1,0 +1,42 @@
+{
+  "number": 241,
+  "module": "sync",
+  "id": "X0241",
+  "lane": "B",
+  "title": "计算单次后备唤醒时间",
+  "stage": "G6",
+  "mechanism": "M03",
+  "journey": "J02",
+  "costs": [
+    5,
+    13,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "parseBackgroundJob",
+  "path": "packages/adapter-kit/src/background-jobs.ts",
+  "line": 490,
+  "evidence": "timers",
+  "writes": [
+    "+packages/core/src/super-agent/backup.ts"
+  ],
+  "test": "packages/core/src/super-agent/backup.test.ts",
+  "deliver": "TASK-1302 · 计算单次后备唤醒时间。得到 10:02:30",
+  "good": "验收要求：得到 10:02:30。负余量或溢出拒绝",
+  "bad": "拒绝边界应满足：负余量或溢出拒绝",
+  "contract": "输入与输出约定 protectUntil(start:Date,timeout:number,margin:number) → Date / Date",
+  "input": {
+    "fixture": {
+      "start": "2026-12-16T10:00:00Z",
+      "timeout": 120000,
+      "margin": 30000
+    }
+  },
+  "expected": "预期观测值 \"2026-12-16T10:02:30Z\"。",
+  "method": "在 backup.test.ts 准备输入「10:00，120 秒超时，30 秒余量」，从 protectUntil 观察结果。 只计算本次尝试的保护截止，使用统一毫秒单位。 加入对照并核验结果。负余量或溢出拒绝。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：负余量或溢出拒绝",
+  "limit": "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。 参阅 docs/super-agent/09-tasks/D02/TASK-1302.md。",
+  "existingTest": false
+}

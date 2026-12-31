@@ -1,0 +1,48 @@
+{
+  "number": 239,
+  "module": "backend",
+  "id": "X0239",
+  "lane": "D",
+  "title": "按步骤裁剪输入材料",
+  "stage": "G4",
+  "mechanism": "M06",
+  "journey": "J09",
+  "costs": [
+    5,
+    23,
+    9,
+    5,
+    3
+  ],
+  "deps": [],
+  "symbol": "assembleRunTurn",
+  "path": "packages/adapters/src/runs/assembly/run-assembly.ts",
+  "line": 94,
+  "evidence": "retrieval",
+  "writes": [
+    "+packages/adapters/src/super-agent/context.ts"
+  ],
+  "test": "packages/adapters/src/super-agent/context.test.ts",
+  "deliver": "TASK-1206 · 按步骤裁剪输入材料。上下文只有 A",
+  "good": "验收要求：上下文只有 A。B 或父审批令牌不能出现在序列化请求",
+  "bad": "拒绝边界应满足：B 或父审批令牌不能出现在序列化请求",
+  "contract": "输入与输出约定 stepContext(request:ContextSpec) → ContextPart[] / ContextPart[]",
+  "input": {
+    "fixture": {
+      "request": {
+        "allowed": [
+          "A"
+        ],
+        "visible": [
+          "A",
+          "B"
+        ]
+      }
+    }
+  },
+  "expected": "预期观测值 {\"included\":[\"A\"]}。",
+  "method": "在 context.test.ts 准备输入「允许 A，父线程含 A、B」，从 stepContext 观察结果。 用授权引用白名单重新装配材料，排除父工具历史与凭据。 加入对照并核验结果。B 或父审批令牌不能出现在序列化请求。",
+  "mutation": "在隔离副本只移除实现中的保护，保留测试并复现故障，恢复保护后复测。故障条件：B 或父审批令牌不能出现在序列化请求",
+  "limit": "仅限未接线的新模块与离线测试，禁止公开导出、接入产品或外发。 参阅 docs/super-agent/09-tasks/D03/TASK-1206.md。",
+  "existingTest": false
+}
