@@ -66,13 +66,17 @@ export class ResendEmailProvider implements TransactionalEmailProvider {
     const signal = AbortSignal.timeout(this.timeoutMs);
     // Reuse only within this delivery: a later sign-in request must get a new email.
     const idempotencyKey = randomUUID();
-    const { from, replyTo, cc, ...rest } = message;
+    const { from, replyTo, cc, to, subject, text, html, headers } = message;
     const reply = replyTo ?? this.config.replyTo;
     const body = JSON.stringify({
       from: from ?? this.config.from,
       ...(reply ? { reply_to: reply } : {}),
       ...(cc?.length ? { cc } : {}),
-      ...rest,
+      to,
+      subject,
+      text,
+      html,
+      headers,
     });
     let retryable = true;
     let retryAfterMs: number | undefined;

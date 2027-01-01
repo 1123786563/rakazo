@@ -229,6 +229,19 @@ SMTP_URL=smtps://smtp-user:replace-with-password@smtp.example.com:465
 EMAIL_FROM=Rakazo <no-reply@example.com>
 ```
 
+### Tencent Cloud SES
+
+Set `EMAIL_PROVIDER=tencent-ses` and `EMAIL_FROM` to an approved sender. Provide
+`TENCENT_SES_CONFIG` through server secrets on the API and worker. It is a JSON object
+with `secretId`, `secretKey`, `region` (for example, `ap-guangzhou`), `linkOrigin` (the public HTTPS origin), and `templates`.
+Set the `verify-email` and `reset-password` entries in `templates` to their respective
+approved numeric SES template IDs. Each approved template writes the HTTPS origin and its fixed route prefix
+literally (`/api/auth/verify-email?` or `/api/auth/reset-password/`), followed by
+`{{suffix}}`. The adapter checks the origin and route before supplying the suffix. Grant the credential only SES SendEmail permission.
+
+This adapter covers registration verification and password reset. Use SMTP or
+Resend if your deployment also needs other transactional or lifecycle emails.
+
 Set `EMAIL_REPLY_TO` to send replies somewhere other than `EMAIL_FROM`.
 
 `EMAIL_PROVIDER=smtp` is optional: an existing `SMTP_URL` continues to select SMTP when no provider

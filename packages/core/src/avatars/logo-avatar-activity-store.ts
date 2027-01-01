@@ -58,8 +58,14 @@ export function createLogoAvatarActivityStore() {
   let activities = new Map<string, LogoAvatarActivity>();
   let backgroundOnly = new Set<string>();
   let stamp = 0;
+  // Short-lived feedback only for observed foreground completions, never hydrated history.
+  const celebrations = new Map<string, ReturnType<typeof setTimeout>>();
+  function stopCelebrating(id: string) {
+    clearTimeout(celebrations.get(id));
+    celebrations.delete(id);
+  }
 
-  const publish = () => {
+  const publish = (completed?: string) => {
     const grouped = new Map<string, { signals: LogoAvatarSignals; stamp: number }[]>();
     const next = new Map<string, LogoAvatarActivity>();
     const nextBackgroundOnly = new Set<string>();
@@ -92,7 +98,21 @@ export function createLogoAvatarActivityStore() {
         next.set(botId, latest?.signals.status === "failed" ? "error" : "idle");
       }
     }
+    for (const id of celebrations.keys()) {
+      if (next.get(id) !== "idle") stopCelebrating(id);
+    }
+    if (completed && listeners.size && next.get(completed) === "idle") {
+      stopCelebrating(completed);
+      celebrations.set(
+        completed,
+        setTimeout(() => {
+          celebrations.delete(completed);
+          for (const listener of listeners) listener();
+        }, 1300),
+      );
+    }
     if (
+      !completed &&
       next.size === activities.size &&
       [...next].every(([botId, value]) => activities.get(botId) === value) &&
       nextBackgroundOnly.size === backgroundOnly.size &&
@@ -144,6 +164,9 @@ export function createLogoAvatarActivityStore() {
       return () => {
         listeners.delete(listener);
       };
+    },
+    isCelebrating(botId: string) {
+      return celebrations.has(botId);
     },
     getActivity(botId: string, status?: string): LogoAvatarActivity {
       const known = activities.get(botId);
@@ -197,7 +220,13 @@ export function createLogoAvatarActivityStore() {
             thread.runs.delete(runId);
         }
       }
-      publish();
+      const succeeded =
+        event.type === "run.completed" &&
+        !signals.background &&
+        signals.status === "completed" &&
+        previous &&
+        isRunWorking(previous.signals.status);
+      publish(succeeded ? event.botId : undefined);
     },
     resetSource(source: string) {
       for (const threadId of sources.get(source) ?? []) {

@@ -1237,6 +1237,9 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+      tencentcloud-sdk-nodejs-ses:
+        specifier: 4.1.271
+        version: 4.1.271(supports-color@8.1.1)
       typebox:
         specifier: 1.4.9
         version: 1.4.9
@@ -1451,6 +1454,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@aora-bot/engine':
+        specifier: 0.3.0
+        version: 0.3.0
       '@observablehq/plot':
         specifier: 0.6.19
         version: 0.6.19
@@ -1758,6 +1764,9 @@ importers:
 
   packages/ui-web:
     dependencies:
+      '@aora-bot/engine':
+        specifier: 0.3.0
+        version: 0.3.0
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1901,6 +1910,10 @@ packages:
     peerDependenciesMeta:
       zod:
         optional: true
+
+  '@aora-bot/engine@0.3.0':
+    resolution: {integrity: sha512-GGimloisaH7+NyMKXKsTjc83lty9WntJyf0pP8F9+SWXojR1zzoNeX/DB63RVI3UO5cyGhnt/XiscmUvWyCQJA==}
+    engines: {node: '>=20'}
 
   '@archildata/api-types@0.0.127':
     resolution: {integrity: sha512-i2jcrvbep0NRD6ITUgk1mfsaetjMoftToBxlyhR8VJQN3TtsyqwL/pe7IkzpflnDei+kJy76RPONcmBtIDS+IQ==}
@@ -9748,6 +9761,10 @@ packages:
     resolution: {integrity: sha512-gIXjKqtFuWEgzFRJA9WCQeSJLZDjgJUOMCMzxtvFq/37KojM1BFGufqsCy0r4qSQmYLsZYMeyRqzIWOMup03sw==}
     engines: {node: '>=14'}
 
+  form-data@3.0.6:
+    resolution: {integrity: sha512-YQnCyTB/cBPL5n6gEv4M2kcbjMNzRJKO+Ax3tMcFg9VivDd7cA5QV92cgDczeqBYBvsD2EMlFFXpCUGku1lE6g==}
+    engines: {node: '>= 6'}
+
   form-data@4.0.6:
     resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
     engines: {node: '>= 6'}
@@ -10151,6 +10168,10 @@ packages:
 
   ini@1.3.8:
     resolution: {integrity: sha512-JV/yugV2uzW5iMRSiZAyDtQd+nxtUnjeLt0acNdw98kKLrvuRVyB80tsREOE7yvGVgalhZ6RNXCmEHkUKBKxew==}
+
+  ini@2.0.0:
+    resolution: {integrity: sha512-7PnF4oN3CvZF23ADhA5wRaYEQpJ8qygSkbtTXWBeXWXmEVRXK+1ITciHWwHhsjv1TmW0MgacIv6hEi5pX5NQdA==}
+    engines: {node: '>=10'}
 
   inline-style-parser@0.2.7:
     resolution: {integrity: sha512-Nb2ctOyNR8DqQoR0OwRG95uNWIC0C1lCgf5Naz5H6Ji72KZ8OcFZLz2P5sNgwlyoJ8Yif11oMuYs5pBQa86csA==}
@@ -13170,6 +13191,14 @@ packages:
     resolution: {integrity: sha512-yYrrsWnrXMcdsnu/7YMYAofM1ktpL5By7vZhf15CrXijWWrEYZks5AXBudalfSWJLlnen/QUJUB5aoB0kqZUGA==}
     engines: {node: '>=6.0.0'}
 
+  tencentcloud-sdk-nodejs-common@4.1.220:
+    resolution: {integrity: sha512-FlRJzgFYqSz1blKyN39Jhy/WdK3VuyFkn2+naKJfpwWcSpLF0F9AqSzPAtgorb5/Ezs8sLmFSCuaqFcCw+uIWw==}
+    engines: {node: '>=10'}
+
+  tencentcloud-sdk-nodejs-ses@4.1.271:
+    resolution: {integrity: sha512-ayFQsDQzyOZKI2HinrdEaKbzJizJcH+j1SwMWynFdodHgL8a1+Sq280xCjHNPIZPAFa8M+Jc1qCCqPvIEiHKCg==}
+    engines: {node: '>=10'}
+
   terminal-link@2.1.1:
     resolution: {integrity: sha512-un0FmiRUQNr5PJqy9kP7c40F5BOfpGlYTrxonDChEZB7pzZxRNp/bt+ymiy9/npwXya9KH99nJ/GXFIiUkYGFQ==}
     engines: {node: '>=8'}
@@ -13322,6 +13351,9 @@ packages:
   tsconfig-paths@4.2.0:
     resolution: {integrity: sha512-NoZ4roiN7LnbKn9QqE1amc9DJfzvZXxF4xDavcOWt1BPkdx+m+0gJuPM+S0vCe7zTJMYUP0R8pO2XMr+Y8oLIg==}
     engines: {node: '>=6'}
+
+  tslib@1.13.0:
+    resolution: {integrity: sha512-i/6DQjL8Xf3be4K/E6Wgpekn5Qasl1usyw++dAA35Ue5orEn65VIxOA+YvNNl9HV3qv70T7CNwjODHZrLwvd1Q==}
 
   tslib@1.14.1:
     resolution: {integrity: sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg==}
@@ -13656,6 +13688,11 @@ packages:
 
   uuid@14.0.3:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
+    hasBin: true
+
+  uuid@9.0.1:
+    resolution: {integrity: sha512-b+1eJOlsR9K8HJpow9Ok3fiWOWSIcIzXodvv0rQjVoOVNpWMpxf1wZNpt4y9h10odCNrqnYp1OBzRktckBe3sA==}
+    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
     hasBin: true
 
   v8-compile-cache-lib@3.0.1:
@@ -14352,6 +14389,8 @@ snapshots:
       standardwebhooks: 1.1.1
     optionalDependencies:
       zod: 4.6.7(patch_hash=289c9c22eb38400a627c1552516c94baad0a7df2bf272de26e772e32de4856fd)
+
+  '@aora-bot/engine@0.3.0': {}
 
   '@archildata/api-types@0.0.127(@bufbuild/protobuf@2.17.0)':
     optionalDependencies:
@@ -23546,6 +23585,14 @@ snapshots:
       cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
+  form-data@3.0.6:
+    dependencies:
+      asynckit: 0.4.0
+      combined-stream: 1.0.8
+      es-set-tostringtag: 2.1.0
+      hasown: 2.0.4
+      mime-types: 2.1.35
+
   form-data@4.0.6:
     dependencies:
       asynckit: 0.4.0
@@ -24048,6 +24095,8 @@ snapshots:
   inherits@2.0.4: {}
 
   ini@1.3.8: {}
+
+  ini@2.0.0: {}
 
   inline-style-parser@0.2.7: {}
 
@@ -27659,6 +27708,29 @@ snapshots:
       mkdirp: 0.5.6
       rimraf: 2.6.3(patch_hash=1b30e5d0ce36523c367005554cbe5931e3b321535c90276673d238f929a06a98)
 
+  tencentcloud-sdk-nodejs-common@4.1.220(supports-color@8.1.1):
+    dependencies:
+      form-data: 3.0.6
+      get-stream: 6.0.1
+      https-proxy-agent: 5.0.1(supports-color@8.1.1)
+      ini: 2.0.0
+      is-stream: 2.0.1
+      json-bigint: 1.0.0
+      node-fetch: 2.7.0
+      tslib: 1.13.0
+      uuid: 9.0.1
+    transitivePeerDependencies:
+      - encoding
+      - supports-color
+
+  tencentcloud-sdk-nodejs-ses@4.1.271(supports-color@8.1.1):
+    dependencies:
+      tencentcloud-sdk-nodejs-common: 4.1.220(supports-color@8.1.1)
+      tslib: 1.13.0
+    transitivePeerDependencies:
+      - encoding
+      - supports-color
+
   terminal-link@2.1.1:
     dependencies:
       ansi-escapes: 4.3.2
@@ -27819,6 +27891,8 @@ snapshots:
       json5: 2.2.3
       minimist: 1.2.8
       strip-bom: 3.0.0
+
+  tslib@1.13.0: {}
 
   tslib@1.14.1: {}
 
@@ -28095,6 +28169,8 @@ snapshots:
   uuid@11.1.1: {}
 
   uuid@14.0.3: {}
+
+  uuid@9.0.1: {}
 
   v8-compile-cache-lib@3.0.1: {}
 

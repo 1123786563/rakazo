@@ -20,6 +20,23 @@ describe("configuredEmailProvider", () => {
     ).toBe("resend");
   });
 
+  it("selects Tencent SES explicitly and rejects missing template configuration", () => {
+    const env = { ...smtp, emailProvider: "tencent-ses" };
+    expect(() => configuredEmailProvider(env)).toThrow("TENCENT_SES_CONFIG");
+    expect(
+      configuredEmailProvider({
+        ...env,
+        tencentSesConfig: JSON.stringify({
+          secretId: "test-id",
+          secretKey: "test-key",
+          region: "ap-guangzhou",
+          linkOrigin: "https://app.example.test",
+          templates: { "verify-email": 1, "reset-password": 2 },
+        }),
+      })?.describe().id,
+    ).toBe("tencent-ses");
+  });
+
   it("rejects unknown or incomplete configurations instead of disabling recovery silently", () => {
     expect(() => configuredEmailProvider({ ...smtp, emailProvider: "typo" })).toThrow(
       "EMAIL_PROVIDER",

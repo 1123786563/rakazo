@@ -1,10 +1,10 @@
-import type { Actor, Bot } from "@rakazo/contracts";
-import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
+import type { Actor, Bot, BotAvatarSet } from "@rakazo/contracts";
+import { FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { BotCreationLockedError, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 
-const FIRST_BOT_NAME = "Chief";
+const LEGACY_FIRST_BOT_NAME = "Chief";
 /** Also the key earlier web clients created it with, so their Chief is found, never duplicated. */
 
 type BotCreate = {
@@ -12,6 +12,7 @@ type BotCreate = {
   description: string;
   instructions: string;
   notifyOnFinish: boolean;
+  avatarSet?: BotAvatarSet;
   color?: string;
   spawnKey?: string;
 };
@@ -49,7 +50,7 @@ async function existingFirstBot(prisma: PrismaClient, actor: Actor): Promise<str
     where: {
       spaceId: actor.spaceId,
       archivedAt: null,
-      OR: [{ spawnKey: FIRST_BOT_SPAWN_KEY }, { name: FIRST_BOT_NAME }],
+      OR: [{ spawnKey: FIRST_BOT_SPAWN_KEY }, { name: LEGACY_FIRST_BOT_NAME }],
     },
     select: { id: true, spawnKey: true },
     orderBy: { createdAt: "asc" },
@@ -65,11 +66,12 @@ async function createFirstBot(deps: FirstBotDeps, actor: Actor): Promise<string 
   let bot: Bot;
   try {
     bot = await deps.createBot(actor, {
-      name: FIRST_BOT_NAME,
+      name: "派小妥",
       description: "",
       instructions: "",
       notifyOnFinish: true,
-      color: BOT_COLOR_LIST.find((color) => color.id === "orange")?.hex,
+      avatarSet: "xiaotuo",
+      color: "#FF681A",
       spawnKey: FIRST_BOT_SPAWN_KEY,
     });
   } catch (error) {

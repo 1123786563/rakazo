@@ -1,7 +1,15 @@
 import * as z from "zod";
 
 /** Per-bot set. Missing values belong to the original renderer. */
-export const BotAvatarSetSchema = z.enum(["organic", "graphic", "matte", "birds", "rakazo"]);
+export const BotAvatarSetSchema = z.enum([
+  "organic",
+  "graphic",
+  "matte",
+  "birds",
+  "xiaotuo",
+  "aora",
+  "rakazo",
+]);
 export type BotAvatarSet = z.infer<typeof BotAvatarSetSchema>;
 export const DEFAULT_NEW_BOT_AVATAR_SET: BotAvatarSet = "organic";
 
@@ -21,7 +29,7 @@ export function canCreateAvatarDesigner(generation?: {
 }
 
 export function isIllustratedSet(set?: string | null) {
-  return set === "graphic" || set === "matte" || set === "birds";
+  return set === "graphic" || set === "matte" || set === "birds" || set === "aora";
 }
 
 export interface BotColorDef {
@@ -159,7 +167,81 @@ export const AVATAR_HATS = [
   "beanie",
 ] as const;
 export const BIRD_OUTFITS = ["pilot", "gardener", "dj", "artist", "sailor", "ranger"] as const;
+export const AORA_CHARACTERS = [
+  "dot",
+  "mochi",
+  "pip",
+  "byte",
+  "momo",
+  "bao",
+  "teal",
+  "tato",
+  "hexa",
+  "tri",
+  "gemma",
+  "nimbo",
+  "dew",
+  "leafy",
+  "bloom",
+  "lucky",
+  "sprout",
+  "shroom",
+  "oak",
+  "pokey",
+  "aubie",
+  "nashi",
+  "pomme",
+  "berry",
+  "cheri",
+  "avo",
+  "melo",
+  "pud",
+  "toasty",
+  "scoop",
+  "cuppy",
+  "fry",
+  "candy",
+  "patty",
+  "twinkle",
+  "luv",
+  "ember",
+  "chime",
+  "jelly",
+  "beep",
+  "luna",
+  "boba",
+  "orbi",
+  "nook",
+  "chatty",
+  "joy",
+  "lumi",
+  "finn",
+  "inky",
+  "roly",
+  "puff",
+  "miso",
+  "hop",
+  "bruno",
+  "chirp",
+  "waddle",
+  "oink",
+  "rusty",
+  "leo",
+  "hammy",
+  "prickle",
+  "koko",
+  "flap",
+  "kiki",
+  "maru",
+  "zip",
+  "fuzz",
+  "lulu",
+  "cinder",
+  "sooty",
+  "ashy",
+] as const;
 export interface AvatarWardrobe {
+  character?: (typeof AORA_CHARACTERS)[number];
   prop: (typeof AVATAR_PROPS)[number];
   hat: (typeof AVATAR_HATS)[number];
   outfit: (typeof BIRD_OUTFITS)[number];
@@ -173,14 +255,16 @@ export function parseWardrobe(
   const [color, suffix, extra] = value.split("::wear_");
   if (!color || !suffix || extra !== undefined || !HEX_COLOR.test(color)) return;
   const parts = suffix.split(".");
-  if (parts.length !== 3) return;
+  if (parts.length !== 3 && parts.length !== 4) return;
+  const character = AORA_CHARACTERS.find((v) => v === parts[3]);
+  if (parts.length === 4 && !character) return;
   const prop = AVATAR_PROPS.find((v) => v === parts[0]);
   const hat = AVATAR_HATS.find((v) => v === parts[1]);
   const outfit = BIRD_OUTFITS.find((v) => v === parts[2]);
-  if (prop && hat && outfit) return { color, wardrobe: { prop, hat, outfit } };
+  if (prop && hat && outfit) return { color, wardrobe: { prop, hat, outfit, character } };
 }
-export function wardrobeValue(color: string, { prop, hat, outfit }: AvatarWardrobe) {
-  return `${color}::wear_${prop}.${hat}.${outfit}`;
+export function wardrobeValue(color: string, { prop, hat, outfit, character }: AvatarWardrobe) {
+  return `${color}::wear_${prop}.${hat}.${outfit}${character ? `.${character}` : ""}`;
 }
 
 export type ParsedBotAvatar =

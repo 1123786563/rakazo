@@ -3,6 +3,9 @@ const labels: Record<string, { id: string; message: string }> = {
   rakazo: /* i18n */ { id: "Minimal", message: "Minimal" },
   graphic: /* i18n */ { id: "Graphic", message: "Graphic" },
   matte: /* i18n */ { id: "Matte", message: "Matte" },
+  xiaotuo: /* i18n */ { id: "派小妥", message: "派小妥" },
+  aora: /* i18n */ { id: "Aora Bot", message: "Aora Bot" },
+  character: /* i18n */ { id: "Character", message: "Character" },
   birds: /* i18n */ { id: "Birds", message: "Birds" },
   hat: /* i18n */ { id: "Headwear", message: "Headwear" },
   prop: /* i18n */ { id: "Accessory", message: "Accessory" },
@@ -39,6 +42,10 @@ const labels: Record<string, { id: string; message: string }> = {
 };
 
 export function avatarMessage(key: string, group?: string) {
+  if (group === "character") {
+    const name = key.charAt(0).toUpperCase() + key.slice(1);
+    return { id: name, message: name };
+  }
   if (key === "none" && group) return labels[group === "hat" ? "noHat" : "noProp"]!;
   return labels[key] ?? labels.avatar!;
 }

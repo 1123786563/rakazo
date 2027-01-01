@@ -90,7 +90,7 @@ describe("offline recovery", () => {
     expect(win.loadFile).toHaveBeenCalledTimes(1);
     expect(offlineStateFor(webContents)).toMatchObject({
       isCloud: true,
-      host: "app.rakazo.com",
+      host: new URL(RAKAZO_CLOUD_URL).hostname,
       detail: "Timed out reaching that address.",
       retrying: false,
     });

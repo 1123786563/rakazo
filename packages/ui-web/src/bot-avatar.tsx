@@ -24,10 +24,11 @@ import {
   SHIPPED_BOT_AVATAR_SHAPES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
   shippedBotAvatarShapePath,
+  xiaotuoPortrait,
 } from "@rakazo/core";
 import type { ComponentProps, CSSProperties } from "react";
 import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from "react";
-import { useBotAvatarActivity } from "./bot-avatar-activity.js";
+import { useAvatarCelebration, useBotAvatarActivity } from "./bot-avatar-activity.js";
 import { useAvatarGaze } from "./hooks/use-avatar-gaze.js";
 import { useAvatarMotionVisibility } from "./hooks/use-avatar-motion-visibility.js";
 import { syncAvatarAnimations } from "./lib/sync-avatar-animations.js";
@@ -130,6 +131,8 @@ export const BotAvatar = memo(function BotAvatar({
         {portrait ? (
           <Suspense fallback={null}>
             <IllustratedAvatar
+              activity={activity}
+              status={status}
               animate={moving && visible && !reducedMotion}
               avatarSet={avatarSet}
               color={color}
@@ -174,6 +177,18 @@ export const BotAvatar = memo(function BotAvatar({
     );
   }
 
+  if (shapeIndex === undefined && !imageUrl && avatarSet === "xiaotuo") {
+    return (
+      <XiaotuoAvatar
+        key={effectiveId}
+        identity={effectiveId}
+        size={size}
+        activity={activity}
+        status={status}
+        className={className}
+      />
+    );
+  }
   if (shapeIndex === undefined && avatarSet === "rakazo") {
     const Avatar = activity === undefined ? LiveLogoAvatar : LogoAvatar;
     return (
@@ -214,6 +229,35 @@ export const BotAvatar = memo(function BotAvatar({
     />
   );
 });
+
+function XiaotuoAvatar({
+  identity,
+  size,
+  activity,
+  status,
+  className,
+}: Pick<BotAvatarProps, "status" | "className" | "activity"> & { identity: string; size: number }) {
+  const live = useBotAvatarActivity(identity, status);
+  const { ref, visible, reducedMotion } = useAvatarMotionVisibility<HTMLImageElement>(size >= 24);
+  const expression = activity ?? live;
+  const celebrating = useAvatarCelebration(identity);
+  const svg = xiaotuoPortrait(
+    expression,
+    activity === undefined && celebrating,
+    visible && !reducedMotion,
+  );
+  return (
+    <img
+      ref={ref}
+      alt=""
+      className={cn("shrink-0", className)}
+      data-activity={expression}
+      width={size}
+      height={size}
+      src={`data:image/svg+xml,${encodeURIComponent(svg)}`}
+    />
+  );
+}
 
 /** Only live Rakazo consumers subscribe to public activity updates. */
 function LiveLogoAvatar({

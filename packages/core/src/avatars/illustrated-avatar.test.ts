@@ -1,7 +1,12 @@
 import { isBotAvatarValue, parseBotAvatarValue } from "@rakazo/contracts";
 import { expect, it } from "vitest";
 import { botLookWithColor, newBotLookInput } from "../bots/bot-look.js";
-import { illustratedAvatar, restoredAvatarColor, wardrobeChoices } from "./illustrated-avatar.js";
+import {
+  aoraPortrait,
+  illustratedAvatar,
+  restoredAvatarColor,
+  wardrobeChoices,
+} from "./illustrated-avatar.js";
 
 it("starts graphic and matte bots plain with none selected until customized", () => {
   for (const set of ["matte", "graphic"] as const) {
@@ -50,7 +55,7 @@ it("keeps uploaded avatars and explicit studio shapes; never embeds arbitrary in
 });
 
 it("restores an automatic wardrobe and imported palette color under a new bot id", () => {
-  for (const avatarSet of ["birds", "graphic", "matte"]) {
+  for (const avatarSet of ["birds", "graphic", "matte", "aora"]) {
     const color = restoredAvatarColor({ id: "old", color: "violet", avatarSet });
     expect(isBotAvatarValue(color)).toBe(true);
     const before = illustratedAvatar(avatarSet, "violet", "old");
@@ -58,4 +63,21 @@ it("restores an automatic wardrobe and imported palette color under a new bot id
     expect(illustratedAvatar(avatarSet, color, "new")).toEqual(before);
     expect(restoredAvatarColor({ id: "new", color, avatarSet })).toBe(color);
   }
+});
+
+it("keeps the selected Aora character across recoloring and identity changes", () => {
+  const choices = wardrobeChoices("aora", "#FF781C", "first")[0]!.items;
+  const cat = choices.find((choice) => choice.item === "miso")!;
+  expect(illustratedAvatar("aora", cat.value, "second")).toBe(cat.art);
+  const blue = botLookWithColor(cat.value, "#2A92FE");
+  expect(illustratedAvatar("aora", blue, "second")).toContain('fill="#2A92FE"');
+  expect(isBotAvatarValue(blue.replace("miso", "unknown"))).toBe(false);
+});
+
+it("refreshes a cached Aora face on activity changes and restores its idle expression", () => {
+  const face = (activity: "idle" | "thinking" | "writing") =>
+    aoraPortrait("#FF781C", "bot", activity);
+  const idle = face("idle");
+  expect(new Set([idle, face("thinking"), face("writing")]).size).toBe(3);
+  expect(face("idle")).toBe(idle);
 });

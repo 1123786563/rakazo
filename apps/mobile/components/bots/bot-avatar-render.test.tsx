@@ -162,6 +162,25 @@ describe("BotAvatar", () => {
     expect(view.querySelector('[aria-label="Working"]')).toBeNull();
   });
 
+  it("keeps the Xiaotuo portrait while composing and respects a custom photo", () => {
+    const view = render("#FF681A", "xiaotuo", { motion: "running", composing: true });
+    expect(view.querySelector("svg")).not.toBeNull();
+    act(() =>
+      root?.render(<BotAvatar avatarSet="xiaotuo" color="data:image/png;base64,YQ==" size={42} />),
+    );
+    expect(view.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,YQ==");
+  });
+
+  it("keeps the Aora face visible while composing instead of swapping in typing dots", () => {
+    const view = render("#3EC5A8", "aora", {
+      status: "running",
+      motion: "running",
+      composing: true,
+    });
+    expect(view.querySelector("svg")).not.toBeNull();
+    expect(view.querySelector('[aria-label="Working"]')).toBeNull();
+  });
+
   it("distinguishes an active illustrated bot from its typing dots", () => {
     const props = {
       status: "running",

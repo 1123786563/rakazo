@@ -1,11 +1,28 @@
 import type { LogoAvatarActivity } from "@rakazo/core";
 import { logoAvatarStatusActivity } from "@rakazo/core";
 import type { ReactNode } from "react";
-import { createContext, startTransition, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  startTransition,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 export interface BotAvatarActivitySource {
   subscribe(listener: () => void): () => void;
+  isCelebrating?(botId: string): boolean;
   getActivity(botId: string, status?: string): LogoAvatarActivity;
+}
+export function useAvatarCelebration(identity: string) {
+  const source = useContext(Activity);
+  return useSyncExternalStore(
+    source.subscribe,
+    () => source.isCelebrating?.(identity) ?? false,
+    () => false,
+  );
 }
 const emptySource: BotAvatarActivitySource = {
   subscribe: () => () => {},

@@ -284,7 +284,7 @@ export function verificationEmail(
         {say("This link expires in one hour. If you did not register, ignore this email.")}
       </FinePrint>
     </>,
-  );
+  ).then((email) => ({ ...email, template: { kind: "verify-email", url: url } }));
 }
 
 export function signInCodeEmail(
@@ -327,7 +327,7 @@ export function passwordResetEmail(
         )}
       </FinePrint>
     </>,
-  );
+  ).then((email) => ({ ...email, template: { kind: "reset-password", url: resetUrl } }));
 }
 
 export function accountDeletionEmail(

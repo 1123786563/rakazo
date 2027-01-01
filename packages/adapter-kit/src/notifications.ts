@@ -39,6 +39,8 @@ export interface TransactionalEmail {
   /** Where replies go, instead of the provider's configured reply-to address. */
   replyTo?: string;
   subject: string;
+  /** Structured content for delivery services requiring preapproved templates. */
+  template?: { kind: "verify-email" | "reset-password"; url: string };
   text: string;
   html?: string;
   headers?: Record<string, string>;

@@ -95,6 +95,7 @@
     "sendblue": "3.24.8",
     "sharp": "0.35.6",
     "smol-toml": "1.9.1",
+    "tencentcloud-sdk-nodejs-ses": "4.1.271",
     "typebox": "1.4.9",
     "undici": "8.14.1",
     "werift": "0.29.4",

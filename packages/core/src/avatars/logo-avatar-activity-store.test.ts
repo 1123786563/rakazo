@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LogoAvatarEvent } from "./logo-avatar-activity.js";
 import { createLogoAvatarActivityStore } from "./logo-avatar-activity-store.js";
 
@@ -18,6 +18,30 @@ const snapshot = (cursor: number) => ({
 });
 
 describe("live logo avatar activity store", () => {
+  it("celebrates only a live successful foreground run and settles back to idle", () => {
+    vi.useFakeTimers();
+    try {
+      const store = createLogoAvatarActivityStore();
+      const changed = vi.fn();
+      store.subscribe(changed);
+      store.hydrate("chat", snapshot(0));
+      store.apply("chat", event(1, "run.cancelled"));
+      expect(store.isCelebrating("bot-a")).toBe(false);
+      store.apply("chat", event(2, "run.started", { trigger: "tickets" }, "hidden"));
+      store.apply("chat", event(3, "run.completed", {}, "hidden"));
+      expect(store.isCelebrating("bot-a")).toBe(false);
+      store.apply("chat", event(4, "run.started", { trigger: "user" }, "visible"));
+      store.apply("chat", event(5, "run.completed", {}, "visible"));
+      expect(store.isCelebrating("bot-a")).toBe(true);
+      changed.mockClear();
+      vi.advanceTimersByTime(1500);
+      expect(store.isCelebrating("bot-a")).toBe(false);
+      expect(changed).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("preserves a known tool when a second feed hydrates the same cursor", () => {
     const s = createLogoAvatarActivityStore();
     s.hydrate("chat", snapshot(0));

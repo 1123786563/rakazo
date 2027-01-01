@@ -1,10 +1,12 @@
 import type { TransactionalEmailProvider } from "@rakazo/adapter-kit";
 import { ResendEmailProvider } from "../providers/email/resend/resend-email.js";
 import { SmtpEmailProvider } from "../providers/email/smtp/smtp-email.js";
+import { TencentSesEmailProvider } from "../providers/email/tencent-ses/tencent-ses-email.js";
 
 export type EmailProviderConfig = {
   provider?: string;
   apiKey?: string;
+  tencentSesConfig?: string;
   from?: string;
   replyTo?: string;
   smtpUrl?: string;
@@ -19,6 +21,7 @@ export function emailProviderConfigFromEnv(
   return {
     provider: value(source.EMAIL_PROVIDER),
     apiKey: value(source.EMAIL_API_KEY),
+    tencentSesConfig: value(source.TENCENT_SES_CONFIG),
     from: value(source.EMAIL_FROM),
     replyTo: value(source.EMAIL_REPLY_TO),
     smtpUrl: value(source.SMTP_URL),
@@ -46,8 +49,10 @@ export function configuredEmailProvider(
         from: config.from ?? "",
         replyTo: config.replyTo,
       });
+    case "tencent-ses":
+      return new TencentSesEmailProvider(config);
     default:
-      throw new Error("EMAIL_PROVIDER must be none, smtp, or resend");
+      throw new Error("EMAIL_PROVIDER must be none, smtp, resend, or tencent-ses");
   }
 }
 

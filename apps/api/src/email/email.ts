@@ -11,11 +11,15 @@ import { getLogger } from "@rakazo/logging";
 import type { AppEnv } from "../env.js";
 
 export function configuredEmailProvider(
-  env: Pick<AppEnv, "emailProvider" | "emailApiKey" | "emailFrom" | "emailReplyTo" | "smtpUrl">,
+  env: Pick<
+    AppEnv,
+    "emailProvider" | "emailApiKey" | "emailFrom" | "emailReplyTo" | "smtpUrl" | "tencentSesConfig"
+  >,
 ): TransactionalEmailProvider | undefined {
   return providerFor({
     provider: env.emailProvider,
     apiKey: env.emailApiKey,
+    tencentSesConfig: env.tencentSesConfig,
     from: env.emailFrom,
     replyTo: env.emailReplyTo,
     smtpUrl: env.smtpUrl,

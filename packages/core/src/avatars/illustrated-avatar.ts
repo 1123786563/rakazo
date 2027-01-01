@@ -1,5 +1,8 @@
+import type { CharacterState } from "@aora-bot/engine";
+import { castMember, renderStaticSvg } from "@aora-bot/engine";
 import type { AvatarWardrobe, BotAvatarSet } from "@rakazo/contracts";
 import {
+  AORA_CHARACTERS,
   AVATAR_HATS,
   AVATAR_PROPS,
   BIRD_OUTFITS,
@@ -11,6 +14,8 @@ import {
 import { ellipse, group as g, line, pair, path } from "./avatar-svg.js";
 import { birdArt } from "./bird-art.js";
 import { resolvePersonaColorDef, shippedHash } from "./bot-avatar-colors.js";
+
+import type { LogoAvatarActivity } from "./logo-avatar-activity.js";
 
 export const avatarPackSamples = [
   wardrobeValue("#FF781C", { prop: "mail", hat: "none", outfit: "pilot" }),
@@ -39,9 +44,18 @@ export function restoredAvatarColor({
   color: string;
   avatarSet?: string | null;
 }) {
-  if (!isIllustratedSet(avatarSet) || parseWardrobe(color)) return color;
+  if (!isIllustratedSet(avatarSet)) return color;
+  const saved = parseWardrobe(color);
+  if (saved && (avatarSet !== "aora" || saved.wardrobe.character)) return color;
   const parsed = parseBotAvatarValue(color);
-  return parsed.kind === "color" ? wardrobeValue(parsed.color, avatarWardrobe(id, color)) : color;
+  if (parsed.kind !== "color") return color;
+  const wardrobe = avatarWardrobe(id, color);
+  if (avatarSet === "aora") wardrobe.character = aoraCharacter(wardrobe, id);
+  return wardrobeValue(parsed.color, wardrobe);
+}
+
+function aoraCharacter(wardrobe: AvatarWardrobe, identity: string) {
+  return wardrobe.character ?? AORA_CHARACTERS[shippedHash(identity) % AORA_CHARACTERS.length]!;
 }
 
 export function wardrobeChoices(set: BotAvatarSet, value: string, identity: string) {
@@ -51,12 +65,12 @@ export function wardrobeChoices(set: BotAvatarSet, value: string, identity: stri
   const color = resolvePersonaColorDef(identity, parsed.color).hex;
   function group<K extends keyof AvatarWardrobe>(
     key: K,
-    items: readonly AvatarWardrobe[K][],
-    preview?: (item: AvatarWardrobe[K]) => string,
+    items: readonly Required<AvatarWardrobe>[K][],
+    preview?: (item: Required<AvatarWardrobe>[K]) => string,
   ): {
     key: K;
     items: {
-      item: AvatarWardrobe[keyof AvatarWardrobe];
+      item: Required<AvatarWardrobe>[keyof AvatarWardrobe];
       selected: boolean;
       value: string;
       art: string;
@@ -74,6 +88,10 @@ export function wardrobeChoices(set: BotAvatarSet, value: string, identity: stri
         };
       }),
     };
+  }
+  if (set === "aora") {
+    wardrobe.character = aoraCharacter(wardrobe, identity);
+    return [group("character", AORA_CHARACTERS)];
   }
   if (set === "birds") return [group("outfit", BIRD_OUTFITS)];
   return set === "graphic" || set === "matte"
@@ -104,16 +122,60 @@ function mix(hex: string, target: number, amount: number) {
     )
   );
 }
+const expressions = {
+  idle: "happy",
+  reading: "reading",
+  writing: "writing",
+  thinking: "thinking",
+  computer: "searching",
+  working: "working",
+  waiting: "waiting",
+  error: "confused",
+} satisfies Record<LogoAvatarActivity, CharacterState>;
+
+export function aoraOptions(value: string, identity: string, activity: LogoAvatarActivity) {
+  const parsed = parseBotAvatarValue(value);
+  if (parsed.kind !== "color") return;
+  const id = aoraCharacter(avatarWardrobe(identity, value), identity);
+  const color = resolvePersonaColorDef(identity, parsed.color).hex;
+  return {
+    shape: castMember(id)!.shape,
+    ink: { flat: color.toLowerCase() === "#ffffff" ? "#dde4ef" : color },
+    eyeColor: "#191828",
+    state: expressions[activity],
+  };
+}
+
+// Bound the cache to one rendering per shape as colors and expressions change.
+const aoraArt = new Map<string, { fill: string; state: CharacterState; svg: string }>();
+
+export function aoraPortrait(value: string, identity: string, activity: LogoAvatarActivity) {
+  const options = aoraOptions(value, identity, activity);
+  if (!options) return;
+  const {
+    shape,
+    state,
+    ink: { flat: fill },
+  } = options;
+  const cached = aoraArt.get(shape);
+  if (cached?.fill === fill && cached.state === state) return cached.svg;
+  const svg = renderStaticSvg(options);
+  aoraArt.set(shape, { fill, state, svg });
+  return svg;
+}
+
 export function illustratedAvatar(
   set: string | undefined,
   value: string,
   identity: string,
   animate = false,
 ) {
+  if (set === "aora") return aoraPortrait(value, identity, "idle");
   if (!isIllustratedSet(set)) return;
   const parsed = parseBotAvatarValue(value);
   if (parsed.kind !== "color") return;
-  const { prop, hat, outfit } = avatarWardrobe(identity, value);
+  const wardrobe = avatarWardrobe(identity, value);
+  const { prop, hat, outfit } = wardrobe;
   const color = resolvePersonaColorDef(identity, parsed.color).hex;
   const fill = color.toLowerCase() === "#ffffff" ? "#dde4ef" : color;
   const dark = mix(fill, 0, 0.24);

@@ -186,3 +186,52 @@ it("renders generic work elsewhere when the open chat is idle, preserving live d
   expect(live().dataset.activity).toBe("idle");
   expect(live().dataset.working).toBe("false");
 });
+
+it("keeps the Aora character mounted through activity changes and stops it at thumbnail size", async () => {
+  const show = async (activity: "reading" | "writing", size: number) => {
+    await act(async () =>
+      root.render(
+        <BotAvatar
+          identity="bot-a"
+          color="#10B981"
+          avatarSet="aora"
+          activity={activity}
+          size={size}
+        />,
+      ),
+    );
+  };
+  await show("reading", 48);
+  await vi.waitFor(() => expect(container.querySelector("svg")).toBeTruthy());
+  const character = container.querySelector("svg");
+  await show("writing", 48);
+  expect(container.querySelector("svg")).toBe(character);
+  await show("writing", 20);
+  expect(container.querySelector("svg")).toBeNull();
+  expect(container.querySelector("img")).toBeTruthy();
+});
+
+it("shows the default assistant's live thinking and success portraits without replacing photos", async () => {
+  await act(async () =>
+    root.render(
+      <BotAvatarActivityProvider source={webLogoAvatarActivity}>
+        <BotAvatar identity="bot-a" color="#FF681A" avatarSet="xiaotuo" />
+        <BotAvatar identity="photo" color="data:image/png;base64,YQ==" avatarSet="xiaotuo" />
+      </BotAvatarActivityProvider>,
+    ),
+  );
+  const avatar = () => container.querySelector("img")!;
+  const idle = avatar().src;
+  expect(idle).toMatch(/^data:image\/svg\+xml,/);
+  expect(container.querySelectorAll("img")[1]?.src).toBe("data:image/png;base64,YQ==");
+  await act(async () => webLogoAvatarActivity.hydrate("chat", snapshot));
+  const working = avatar().src;
+  expect(working).not.toBe(idle);
+  await act(async () =>
+    webLogoAvatarActivity.apply("chat", event(1, "thread.meta", { activity: { thinking: true } })),
+  );
+  expect(avatar().src).not.toBe(working);
+  await act(async () => webLogoAvatarActivity.apply("chat", event(2, "run.completed")));
+  expect(avatar().dataset.activity).toBe("idle");
+  expect(avatar().src).not.toBe(idle);
+});

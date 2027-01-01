@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { BotAvatarSet } from "@rakazo/contracts";
+import { parseBotAvatarValue } from "@rakazo/contracts";
 import type { AvatarEyes, AvatarMotionMode, LogoAvatarActivity } from "@rakazo/core";
 import {
   AVATAR_LID_CLOSE,
@@ -25,8 +26,9 @@ import {
   SHIPPED_BOT_AVATAR_EYES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
   usesLogoAvatar,
+  xiaotuoPortrait,
 } from "@rakazo/core";
-import { illustratedAvatar } from "@rakazo/core/illustrated-avatar";
+import { aoraPortrait, illustratedAvatar } from "@rakazo/core/illustrated-avatar";
 import { memo, useSyncExternalStore } from "react";
 import { Image, Pressable, View } from "react-native";
 import Animated, {
@@ -138,6 +140,13 @@ export function AvatarArtwork({ xml, size }: { xml: string; size: number }) {
 
 /** Missing set metadata deliberately preserves every existing avatar. */
 export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
+  if (
+    (props.avatarSet === "xiaotuo" ||
+      (props.avatarSet === "aora" && props.motion && props.motion !== "static")) &&
+    parseBotAvatarValue(props.color).kind === "color"
+  ) {
+    return <LivePortrait {...props} />;
+  }
   const portrait = illustratedAvatar(props.avatarSet, props.color, props.identity || props.color);
   if (portrait) {
     const { size = 54, muted = false, status } = props;
@@ -156,6 +165,69 @@ export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
   }
   return <LegacyBotAvatar {...props} />;
 });
+
+function LivePortrait({
+  avatarSet,
+  identity,
+  color,
+  status,
+  activity,
+  composing,
+  motion = "static",
+  size = 54,
+  muted = false,
+}: BotAvatarProps) {
+  const live = useSyncExternalStore(
+    mobileLogoAvatarActivity.subscribe,
+    () => mobileLogoAvatarActivity.getActivity(identity ?? "", status),
+    (): LogoAvatarActivity => "idle",
+  );
+  const celebrating = useSyncExternalStore(
+    mobileLogoAvatarActivity.subscribe,
+    () => avatarSet === "xiaotuo" && mobileLogoAvatarActivity.isCelebrating(identity ?? ""),
+    () => false,
+  );
+  const expression = activity ?? (composing ? "writing" : live);
+  const state =
+    expression === "idle" || expression === "waiting" || expression === "error"
+      ? "idle"
+      : "working";
+  const onScreen = useAvatarOnScreen();
+  const reducedMotion = useReducedMotion();
+  const settling = useSettling(state);
+  const clock = avatarClock({
+    mode: motion,
+    onScreen,
+    hasEyes: true,
+    size,
+    state,
+    settling,
+    reducedMotion,
+  });
+  const life = useLife(
+    state,
+    clock === "running" ? clock : "still",
+    size,
+    motion,
+    identity || color,
+  );
+  const style = useBodyStyle(life, size);
+  const xml =
+    avatarSet === "xiaotuo"
+      ? xiaotuoPortrait(expression, activity === undefined && celebrating)
+      : aoraPortrait(color, identity || color, expression)!;
+  return (
+    <View style={{ width: size, height: size }}>
+      <Animated.View style={style}>
+        <AvatarArtwork xml={xml} size={size} />
+      </Animated.View>
+      {isRunWorking(status) && expression !== "writing" ? (
+        <WorkingDot size={size} muted={muted} />
+      ) : null}
+      {muted ? <MutedBadge size={size} /> : null}
+    </View>
+  );
+}
 
 function RakazoBotAvatar({
   color,

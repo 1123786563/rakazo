@@ -43,13 +43,14 @@ describe("account email templates", () => {
   const url = "https://app.example.test/verify?token=fake-token&callbackURL=%2Fsign-in";
 
   it.each([
-    ["verification", () => verificationEmail("user@example.test", url)],
+    ["verify-email", () => verificationEmail("user@example.test", url)],
     [
-      "password reset",
+      "reset-password",
       () => passwordResetEmail({ id: "user-1", email: "user@example.test", name: "Test" }, url),
     ],
-  ] as const)("preserves the exact %s link in HTML and text", async (_name, create) => {
+  ] as const)("preserves the exact %s link in HTML and text", async (kind, create) => {
     const message = await create();
+    expect(message.template).toEqual({ kind, url });
     expect(message.to).toBe("user@example.test");
     expect(message.text).toContain(url);
     expect(message.html).toContain(`href="${url.replaceAll("&", "&amp;")}"`);

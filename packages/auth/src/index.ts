@@ -276,7 +276,9 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     prisma,
     env.directoryProvisioning,
   );
-  const emailCodeSignIn = Boolean(env.email) && env.passwordAuth !== false;
+  const accountCodeEmail =
+    env.email?.describe().capabilities.accountCodes === false ? undefined : env.email;
+  const emailCodeSignIn = Boolean(accountCodeEmail) && env.passwordAuth !== false;
   const relyingParty =
     env.passwordAuth === false
       ? null
@@ -529,13 +531,13 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       // After account switching, so an app's return carries the cookies it changed as well.
       exactSignIn(),
       accountSecurity(
-        env.email,
+        accountCodeEmail,
         emailLocaleOf,
         env.oidc?.name,
         env.oidc?.issuer,
         env.passwordAuth !== false,
       ),
-      identityConfirmation(env.email, emailLocaleOf),
+      identityConfirmation(accountCodeEmail, emailLocaleOf),
       ...(discovery ? [discovery.plugin] : []),
       ...(emailCodeSignIn
         ? [

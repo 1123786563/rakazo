@@ -1,0 +1,55 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>派伴 · 派小妥</title>
+<style>
+body{margin:0;text-align:center;font-family:system-ui,sans-serif;color:var(--foreground, #242120)}
+svg{display:block;width:min(100%,350px);margin:auto}
+nav{display:flex;justify-content:center;gap:3px;flex-wrap:wrap;padding:6px 0}
+button{font:inherit;font-size:14px;border:0;background:none;color:inherit;cursor:pointer;border-radius:20px;padding:8px clamp(7px,1.5%,15px)}
+button:hover{background:var(--secondary,#eee)}
+button[aria-pressed=true]{background:var(--foreground,#242120);color:var(--background,white)}
+</style>
+<svg viewBox="0 0 400 380" role="img" aria-label="派小妥，头顶对勾的橙色伙伴">
+<ellipse id="shade" cx="200" cy="333" rx="90" ry="8" fill="#b75b20" opacity=".13"/>
+<g id="bot" fill="#ff681a">
+<path id="tick" d="M173 102L210 133Q240 90 274 66" stroke="#ff681a" fill="none" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M164 130H236C294 130 323 169 323 222S291 304 237 304H163C107 304 77 274 77 222S110 130 164 130Z"/>
+<g id="face" stroke="#241a17" stroke-linecap="round" fill="none">
+<path stroke="#ffd324" stroke-width="15" d="M124 233h15M261 233h15"/>
+<g id="eyes" stroke-width="14"><path id="eye" d="M161 196v17M239 196v17"/></g>
+<path id="mouth" stroke-width="8" d="M185 228Q200 247 215 228"/>
+<path id="happy" fill="#261b19" stroke-width="5" d="M179 225Q200 221 221 225C218 264 182 264 179 225Z"/>
+<path id="tongue" stroke="none" fill="#ff958c" d="M187 243Q200 230 213 243Q201 262 187 243"/>
+<path id="brow" stroke-width="6" d="M229 174q15 -5 25 7"/>
+</g></g>
+<g id="fx" fill="#ffae00"></g></svg>
+<nav aria-label="派小妥的表情"></nav>
+<script>
+const el=id=>document.getElementById(id), tr=(id,t)=>el(id).setAttribute('transform',t), sin=Math.sin,pi=Math.PI
+let mode=0,start=performance.now(),frozen=false
+const buttons=['轮播','待命','思考','执行','完成','休息'].map((name,i)=>{
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>{mode=i;start=performance.now();frozen=false};document.querySelector('nav').append(b);return b})
+function draw(t){
+const s=mode?mode-1:Math.floor(t/2.4)%5,u=t%2.4,w=u*pi/1.2,a=Math.max(0,sin(w/2))**2,
+think=s===1,run=s===2,done=s===3,sleep=s===4,
+jump=done?Math.max(0,sin(w*2))*a:0,
+y=-4*sin(w)-(run?12*a*Math.abs(sin(w*3)):36*jump)+(sleep?15*a:0),
+r=think?13*a:run?5*sin(w*3)*a:done?-9*jump:0,
+k=1+.022*sin(w)-.09*sleep*a+.055*jump-.04*run*a*Math.cos(w*6)
+buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode))
+tr('bot',`translate(200 ${304+y}) scale(${1/k} ${k}) translate(-200 -304) rotate(${r} 200 217)`)
+tr('tick',`rotate(${4*sin(w*2)+r*.7+run*14*sin(4*w)*a} 210 133)`)
+tr('shade',`translate(200 0) scale(${1+y/120} 1) translate(-200 0)`)
+tr('face',`translate(${think?14*a:run?10*a:0} ${think?-14*a:sleep?8*a:0})`)
+let smile=done&&u>.18&&u<2.25,closed=sleep&&u>.15&&u<2.25
+el('eye').setAttribute('d',smile?'M146 207q14 -27 29 0M225 207q14 -27 29 0':closed?'M146 204q14 19 29 0M225 204q14 19 29 0':'M161 196v17M239 196v17')
+el('eyes').setAttribute('stroke-width',smile||closed?9:15)
+tr('eyes',`translate(0 204) scale(1 ${closed||smile?1:1-.94*Math.exp(-(((u-.79)/.065)**2))}) translate(0 -204)`)
+for(let id of ['happy','tongue'])el(id).style.display=smile?'':'none'
+el('brow').style.opacity=think?a:0
+el('mouth').style.display=smile?'none':''
+el('mouth').setAttribute('d',think&&a>.18?'M196 232a4 5 0 1 0 8 0a4 5 0 1 0 -8 0':run?'M191 231h18':'M185 228Q200 247 215 228')
+el('fx').innerHTML=[0,1,2].map(i=>{let v=(u/1.2+i/3)%1
+return think?`<circle cx="${296+i*24}" cy="${93-i*9}" r="${a*(6+3*sin(w*2-i))}"/>`:smile?`<path transform="translate(${[54,332,360][i]} ${[129,78,189][i]}) scale(${a*(1+.4*sin(w*3+i))})" d="M0 -22Q2 -2 17 0Q2 2 0 22Q-2 2 -17 0Q-2 -2 0 -22"/>`:sleep?`<path transform="translate(${298+48*v} ${140-87*v}) scale(${sin(pi*v)*a})" stroke="#ba9174" stroke-width="5" stroke-linejoin="round" fill="none" d="M-9 -9H9L-9 9H9"/>`:run?`<rect x="${58-45*v}" y="${180+i*35}" width="30" height="7" rx="4" opacity="${a*sin(pi*v)}"/>`:''}).join('')
+}
+function frame(now){if(!frozen)draw((now-start)/1000);requestAnimationFrame(frame)}
+draw(0);requestAnimationFrame(frame)
+</script></html>

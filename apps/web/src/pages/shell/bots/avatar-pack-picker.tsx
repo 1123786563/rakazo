@@ -60,9 +60,14 @@ export function AvatarPackPicker({
             className="flex items-center gap-2 rounded-lg p-2 text-label font-medium hover:bg-accent aria-pressed:bg-secondary"
           >
             <div className="flex gap-1">
-              {samples.map(({ color, identity }) => (
+              {samples.map(({ color, identity }, index) => (
                 <BotAvatar
                   key={color}
+                  activity={
+                    set === "xiaotuo"
+                      ? (["idle", "thinking", "working"] as const)[index]
+                      : undefined
+                  }
                   size={36}
                   color={color}
                   avatarSet={set}

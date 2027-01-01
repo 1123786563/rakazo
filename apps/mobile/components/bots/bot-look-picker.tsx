@@ -92,42 +92,44 @@ export function BotLookPicker({
           </View>
         </View>
       ) : null}
-      <View>
-        {labeled ? <Label>{t`Color`}</Label> : null}
-        <View accessibilityRole="radiogroup" style={grid}>
-          {BOT_COLORS.map((option, index) => {
-            const selected = !photo && color.toLowerCase() === option.toLowerCase();
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="radio"
-                accessibilityLabel={t`Color ${ph({ number: index + 1 })}`}
-                accessibilityState={{ checked: selected, disabled }}
-                disabled={disabled}
-                onPress={() => onChange(botLookWithColor(value, option))}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 20,
-                  padding: 3,
-                  borderWidth: 2,
-                  borderColor: selected ? tokens.foreground : "transparent",
-                }}
-              >
-                <View
+      {avatarSet !== "xiaotuo" ? (
+        <View>
+          {labeled ? <Label>{t`Color`}</Label> : null}
+          <View accessibilityRole="radiogroup" style={grid}>
+            {BOT_COLORS.map((option, index) => {
+              const selected = !photo && color.toLowerCase() === option.toLowerCase();
+              return (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityLabel={t`Color ${ph({ number: index + 1 })}`}
+                  accessibilityState={{ checked: selected, disabled }}
+                  disabled={disabled}
+                  onPress={() => onChange(botLookWithColor(value, option))}
                   style={{
-                    flex: 1,
+                    width: 40,
+                    height: 40,
                     borderRadius: 20,
-                    backgroundColor: option,
-                    borderWidth: 1,
-                    borderColor: tokens.border,
+                    padding: 3,
+                    borderWidth: 2,
+                    borderColor: selected ? tokens.foreground : "transparent",
                   }}
-                />
-              </Pressable>
-            );
-          })}
+                >
+                  <View
+                    style={{
+                      flex: 1,
+                      borderRadius: 20,
+                      backgroundColor: option,
+                      borderWidth: 1,
+                      borderColor: tokens.border,
+                    }}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      ) : null}
       {wardrobe.length > 0 ? (
         <View style={{ gap: 16 }}>
           <Pressable

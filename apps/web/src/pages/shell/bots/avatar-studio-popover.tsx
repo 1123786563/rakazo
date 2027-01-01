@@ -134,33 +134,35 @@ export function BotLookPicker({
         </div>
       ) : null}
 
-      <div>
-        {organicIdentities ? null : (
-          <div className="mb-2 text-caption text-muted-foreground">
-            <Trans>Color</Trans>
+      {avatarSet !== "xiaotuo" ? (
+        <div>
+          {organicIdentities ? null : (
+            <div className="mb-2 text-caption text-muted-foreground">
+              <Trans>Color</Trans>
+            </div>
+          )}
+          <div className="grid grid-cols-6 place-items-center gap-2">
+            {BOT_COLORS.map((color) => {
+              const selected = currentColor.toLowerCase() === color.toLowerCase() && !photo;
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => onChange(botLookWithColor(value, color))}
+                  aria-label={t`Color ${color}`}
+                  aria-pressed={selected}
+                  className={`size-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring ${
+                    selected
+                      ? "scale-105 border-transparent ring-2 ring-foreground ring-offset-2 ring-offset-popover"
+                      : "border-border"
+                  }`}
+                  style={{ backgroundColor: color }}
+                />
+              );
+            })}
           </div>
-        )}
-        <div className="grid grid-cols-6 place-items-center gap-2">
-          {BOT_COLORS.map((color) => {
-            const selected = currentColor.toLowerCase() === color.toLowerCase() && !photo;
-            return (
-              <button
-                key={color}
-                type="button"
-                onClick={() => onChange(botLookWithColor(value, color))}
-                aria-label={t`Color ${color}`}
-                aria-pressed={selected}
-                className={`size-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring ${
-                  selected
-                    ? "scale-105 border-transparent ring-2 ring-foreground ring-offset-2 ring-offset-popover"
-                    : "border-border"
-                }`}
-                style={{ backgroundColor: color }}
-              />
-            );
-          })}
         </div>
-      </div>
+      ) : null}
       {wardrobe.length > 0 ? (
         <Disclosure
           defaultOpen={!organicIdentities}
