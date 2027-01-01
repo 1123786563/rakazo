@@ -116,9 +116,7 @@ export function supplementImports(
     let bytes;
     try {
       bytes =
-        base && git
-          ? git("show", `${base}:${entry.book}`)
-          : readFileSync(join(top(), entry.book));
+        base && git ? git("show", `${base}:${entry.book}`) : readFileSync(join(top(), entry.book));
     } catch {
       assert.fail(`${id} 缺少已提交的原生增补任务书`);
     }
@@ -152,9 +150,7 @@ export function replayBase(plan = sources()) {
   return extend(
     loadPlan(),
     plan.cards
-      .filter(
-        (card) => card.extension && !pins[card.id] && !Object.hasOwn(extras, card.id),
-      )
+      .filter((card) => card.extension && !pins[card.id] && !Object.hasOwn(extras, card.id))
       .map((card) => card.spec),
   );
 }
@@ -166,10 +162,8 @@ if (import.meta.main && process.argv[2] === "--baseline") {
   replayBase(plan);
   console.log(JSON.stringify(manifest(effective(plan))));
 } else if (import.meta.main) {
-  const git = (...args) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  const text = (...args) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" });
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const text = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   const head = git("rev-parse", "refs/heads/always-on/integration");
   const file = join(
     git("rev-parse", "--path-format=absolute", "--git-common-dir"),

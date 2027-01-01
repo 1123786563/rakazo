@@ -118,8 +118,7 @@ export function read(ledger, base, book = publishedBook) {
   );
   const baseline = { head: base, at: 1000 * Number(git("show", "-s", "--format=%ct", base)) };
   const ids = new Set(Object.keys(supplements()));
-  const pinned =
-    book === publishedBook ? registered(unpinned(published, ids), log) : null;
+  const pinned = book === publishedBook ? registered(unpinned(published, ids), log) : null;
   const extras = supplementImports(plan, specs, {
     history: book.imports,
     base,
@@ -130,10 +129,7 @@ export function read(ledger, base, book = publishedBook) {
   // verdict read the evidence instead of counting those cards away.
   const native = (imports) => inspect(published, imports, log, baseline, contains, book.tasks);
   const legacy = native(book.imports);
-  const verdict =
-    book === publishedBook
-      ? native({ ...pinned, ...extras })
-      : legacy;
+  const verdict = book === publishedBook ? native({ ...pinned, ...extras }) : legacy;
   const changed = new Set(legacy.changed);
   assert(
     [...changed].every((id) => specs[id]),
