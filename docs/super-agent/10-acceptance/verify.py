@@ -94,7 +94,8 @@ def check_unified(book):
     registered = proof["original"]["registered"]
     tail = proof["original"]["tail"]
     require(registered + tail == plan["candidates"], "registered split")
-    require((plan["pathBlocked"] == 0) == (len(proof["original"]["nativePaths"]) == 3) and
+    expected_paths = [] if plan["pathBlocked"] else book["source_rules"]["path_gates"]
+    require(sorted(proof["original"]["nativePaths"]) == sorted(expected_paths) and
             len(proof["original"]["rejected"]) == plan["pathBlocked"], "native paths")
     model = proof["graph"]
     require(model["graph"]==plan["upstream"]+plan["candidates"] and model["childCards"]==tail
