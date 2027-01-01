@@ -10,6 +10,7 @@ const settings = z.object({
     return url?.protocol === "https:" && url.origin === value;
   }),
   templates: z.object({
+    "account-code": z.number().int().positive().optional(),
     "verify-email": z.number().int().positive(),
     "reset-password": z.number().int().positive(),
   }),
@@ -44,22 +45,20 @@ export class TencentSesEmailProvider implements TransactionalEmailProvider {
       id: "tencent-ses",
       contractVersion: "1",
       adapterVersion: "0.1.0",
-      capabilities: { transactional: true, accountCodes: false },
+      capabilities: {
+        transactional: true,
+        accountCodes: Boolean(this.settings.templates["account-code"]),
+      },
     };
   }
 
   async send(message: TransactionalEmail): Promise<void> {
     const template = message.template;
     if (!template) throw new Error("Tencent SES requires an approved template for this email");
-    const url = URL.parse(template.url);
-    if (url?.origin !== this.settings.linkOrigin || url.username || url.password) {
-      throw new Error("Tencent SES account link must match the approved HTTPS origin");
-    }
-    const prefix = linkPrefixes[template.kind];
-    const path = url.pathname + url.search;
-    if (!path.startsWith(prefix) || path.length === prefix.length || url.hash) {
-      throw new Error("Tencent SES account link must match the approved template route");
-    }
+    const templateID = this.settings.templates[template.kind];
+    if (!templateID) throw new Error("Tencent SES template is not configured for this email");
+    const data =
+      template.kind === "account-code" ? { code: template.code } : this.linkData(template);
     this.client ??= this.loadClient();
     const client = await this.client;
     const replyTo = message.replyTo ?? this.options.replyTo;
@@ -72,8 +71,8 @@ export class TencentSesEmailProvider implements TransactionalEmailProvider {
         Subject: message.subject,
         TriggerType: 1,
         Template: {
-          TemplateID: this.settings.templates[template.kind],
-          TemplateData: JSON.stringify({ suffix: path.slice(prefix.length) }),
+          TemplateID: templateID,
+          TemplateData: JSON.stringify(data),
         },
       });
       if (result.MessageId) return;
@@ -85,6 +84,19 @@ export class TencentSesEmailProvider implements TransactionalEmailProvider {
       }
     }
     throw new Error("Tencent SES did not confirm email acceptance");
+  }
+
+  private linkData(template: Extract<TransactionalEmail["template"], { url: string }>) {
+    const url = URL.parse(template.url);
+    if (url?.origin !== this.settings.linkOrigin || url.username || url.password) {
+      throw new Error("Tencent SES account link must match the approved HTTPS origin");
+    }
+    const prefix = linkPrefixes[template.kind];
+    const path = url.pathname + url.search;
+    if (!path.startsWith(prefix) || path.length === prefix.length || url.hash) {
+      throw new Error("Tencent SES account link must match the approved template route");
+    }
+    return { suffix: path.slice(prefix.length) };
   }
 
   private async loadClient() {

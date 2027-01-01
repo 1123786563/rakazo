@@ -1,7 +1,13 @@
-import type { CredentialProviderConnection, RpcOutput } from "@rakazo/contracts";
+import type { BotAvatarSet, CredentialProviderConnection, RpcOutput } from "@rakazo/contracts";
 import { itemHttpsSites, parseCreditBudget } from "@rakazo/contracts";
 import type { ExistingBotLook } from "@rakazo/core";
-import { createMessagingLinkGuard, newBotLook, reseedBotLook } from "@rakazo/core";
+import {
+  createMessagingLinkGuard,
+  newBotLook,
+  newBotLookInput,
+  newBotPreviewIdentity,
+  reseedBotLook,
+} from "@rakazo/core";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTimeout } from "./hooks.js";
 
@@ -54,7 +60,13 @@ export function useMemberBudget() {
 }
 
 /** Reseed when the target changes or finishes loading, until the person chooses a look. */
-export function useNewBotLook(spaceId: string | undefined, targetBots: readonly ExistingBotLook[]) {
+export function useNewBotLook(
+  spaceId: string | undefined,
+  targetBots: readonly ExistingBotLook[],
+  defaultSet: BotAvatarSet,
+) {
+  const [chosenSet, chooseSet] = useState<BotAvatarSet>();
+  const avatarSet = chosenSet ?? defaultSet;
   const [look, setLook] = useState(() => newBotLook(targetBots));
   const userPickedLook = useRef(false);
   const lookSpace = useRef(spaceId);
@@ -69,7 +81,13 @@ export function useNewBotLook(spaceId: string | undefined, targetBots: readonly 
     setLook((current) => reseedBotLook(current, targetBots));
   }, [spaceId, targetBots]);
   return {
-    look,
+    avatarSet,
+    chooseSet,
+    identity: newBotPreviewIdentity(avatarSet, look),
+    appearance: {
+      ...newBotLookInput(avatarSet, look),
+      ...(chosenSet && chosenSet !== defaultSet ? { chosenAvatarSet: chosenSet } : {}),
+    },
     pickLook(color: string, picked?: string) {
       userPickedLook.current = true;
       setLook((current) => ({ ...current, color, identity: picked ?? current.identity }));

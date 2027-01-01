@@ -304,7 +304,7 @@ export function signInCodeEmail(
         {say("This code expires in ten minutes. If you did not request it, ignore this email.")}
       </FinePrint>
     </>,
-  );
+  ).then((email) => ({ ...email, template: { kind: "account-code", code } }));
 }
 
 export function passwordResetEmail(
@@ -349,7 +349,7 @@ export function accountDeletionEmail(
         )}
       </FinePrint>
     </>,
-  );
+  ).then((email) => ({ ...email, template: { kind: "account-code", code } }));
 }
 
 export function identityCodeEmail(
@@ -369,5 +369,5 @@ export function identityCodeEmail(
         {say("This code expires in ten minutes. If you did not request it, ignore this email.")}
       </FinePrint>
     </>,
-  );
+  ).then((email) => ({ ...email, template: { kind: "account-code", code } }));
 }

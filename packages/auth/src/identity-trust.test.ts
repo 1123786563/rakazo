@@ -59,6 +59,7 @@ function fixture({
 } & Pick<
   AuthEnv,
   | "admitsSignup"
+  | "registrationCodeRequired"
   | "blockDisposableEmails"
   | "afterDeleteSession"
   | "afterReplaceSession"
@@ -951,6 +952,26 @@ describe("email code sign-in", () => {
     expect(await f.sessionFor(body.token)).toMatchObject({ user: { emailVerified: true } });
     expect(bootstrapSessionSpace).toHaveBeenCalledTimes(1);
     expect((await f.codeSignIn(code)).status).toBe(400);
+  });
+
+  it("requires a code before creating an email account without locking out existing accounts", async () => {
+    const f = fixture({ registrationCodeRequired: true });
+    const denied = await f.signup();
+    expect(await denied.json()).toMatchObject({ code: "REGISTRATION_CODE_REQUIRED" });
+    expect(f.data.user).toHaveLength(0);
+    expect(f.data.session).toHaveLength(0);
+
+    expect((await f.sendCode()).status).toBe(200);
+    expect(f.data.user).toHaveLength(0);
+    const code = f.lastCode();
+    expect(f.messages[0]?.template).toEqual({ kind: "account-code", code });
+    expect((await f.codeSignIn(code)).status).toBe(200);
+    expect(f.data.user).toMatchObject([{ emailVerified: true }]);
+    expect((await f.codeSignIn(code)).status).toBe(400);
+
+    const existing = "existing@example.test";
+    await f.legacyAccount(existing);
+    expect((await f.signin(existing)).status).toBe(200);
   });
 
   it("answers a code request without waiting for delivery", async () => {

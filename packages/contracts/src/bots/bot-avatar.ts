@@ -106,7 +106,12 @@ export const BOT_COLOR_LIST: readonly BotColorDef[] = [
   },
 ];
 
+export const XIAOTUO_ORANGE = "#FF681A";
 export const BOT_COLORS: readonly string[] = BOT_COLOR_LIST.map((color) => color.hex);
+const xiaotuoColors: readonly string[] = [XIAOTUO_ORANGE, ...BOT_COLORS];
+export function botAvatarColors(set: BotAvatarSet) {
+  return set === "xiaotuo" ? xiaotuoColors : BOT_COLORS;
+}
 
 /** Matches the eight shipped mascot shapes in `@rakazo/core`. */
 export const BOT_AVATAR_SHAPE_COUNT = 8;
@@ -240,8 +245,136 @@ export const AORA_CHARACTERS = [
   "sooty",
   "ashy",
 ] as const;
+// The original 71 remain the stable pool for bots without an explicit choice.
+const savedCharacters = [
+  ...AORA_CHARACTERS,
+  ...[
+    "floaty",
+    "gourdy",
+    "coal",
+    "flitter",
+    "bubbles",
+    "hatty",
+    "twisty",
+    "creaky",
+    "wisp",
+    "knotty",
+    "patch",
+    "resty",
+    "corny",
+    "wraps",
+    "rattle",
+    "dangle",
+    "hoot",
+    "pail",
+    "wick",
+    "cape",
+    "witchmochi",
+    "lanternmiso",
+    "nightcapluna",
+    "xm-tree",
+    "xm-snowman",
+    "xm-ginger",
+    "xm-deer",
+    "xm-stocking",
+    "xm-cane",
+    "xm-globe",
+    "xm-santa",
+    "xm-cocoa",
+    "xm-bauble",
+    "xm-mochi-hat",
+    "xm-chirp-hat",
+    "xm-waddle-scarf",
+    "xm-miso-antlers",
+    "xm-kiki-muffs",
+    "xm-pokey-mittens",
+    "xm-pud-holly",
+    "xm-chime-holly",
+    "sf-tangyuan",
+    "sf-hongbao",
+    "sf-firecracker",
+    "sf-fu",
+    "sf-nian",
+    "sf-knot",
+    "sf-orange",
+    "sf-goat",
+    "sf-koi",
+    "sf-ingot",
+    "sf-kiki-tiger",
+    "sf-waddle-scarf",
+    "sf-hop-lantern",
+    "sf-maru-collar",
+    "sf-mochi-fu",
+    "sf-lulu-crackers",
+    "sf-nook-couplets",
+    "sf-chirp-lion",
+    "ma-mooncake",
+    "ma-rabbit",
+    "ma-lantern",
+    "ma-osmanthus",
+    "ma-moon",
+    "ma-pomelo",
+    "ma-skylantern",
+    "ma-crab",
+    "ma-mochi-ears",
+    "ma-hop-cake",
+    "ma-chirp-cake",
+    "ma-lulu-pin",
+    "ma-kiki-pin",
+    "ma-miso-lamp",
+    "ma-waddle-lamp",
+    "ma-bao-hat",
+    "ma-pip-hat",
+    "ea-dapple",
+    "ea-wicker",
+    "ea-cocoa",
+    "ea-crunchy",
+    "ea-posy",
+    "ea-breezy",
+    "ea-peeky",
+    "ea-hop-crown",
+    "ea-chirp-shell",
+    "ea-mochi-ears",
+    "ea-momo-ears",
+    "ea-waddle-shell",
+    "ea-kiki-crown",
+    "ea-lulu-bow",
+    "ea-hammy-basket",
+    "sm-popsicle",
+    "sm-coconut",
+    "sm-ring",
+    "sm-castle",
+    "sm-fan",
+    "sm-ice",
+    "sm-pineapple",
+    "sm-shell",
+    "sm-cicada",
+    "sm-miso-shades",
+    "sm-waddle-goggles",
+    "sm-chirp-hat",
+    "sm-hop-hat",
+    "sm-bruno-melon",
+    "sm-koko-lei",
+    "sm-leo-sunscreen",
+    "sm-scoop-shades",
+    "vl-bonbon",
+    "vl-rose",
+    "vl-cherub",
+    "vl-ring",
+    "vl-dove",
+    "vl-dipped",
+    "vl-mochi-stickers",
+    "vl-miso-bowtie",
+    "vl-waddle-bowtie",
+    "vl-bruno-rose",
+    "vl-hop-glasses",
+    "vl-oink-stickers",
+    "vl-kiki-letter",
+    "vl-chirp-headband",
+  ],
+] as const;
 export interface AvatarWardrobe {
-  character?: (typeof AORA_CHARACTERS)[number];
+  character?: (typeof savedCharacters)[number];
   prop: (typeof AVATAR_PROPS)[number];
   hat: (typeof AVATAR_HATS)[number];
   outfit: (typeof BIRD_OUTFITS)[number];
@@ -256,7 +389,7 @@ export function parseWardrobe(
   if (!color || !suffix || extra !== undefined || !HEX_COLOR.test(color)) return;
   const parts = suffix.split(".");
   if (parts.length !== 3 && parts.length !== 4) return;
-  const character = AORA_CHARACTERS.find((v) => v === parts[3]);
+  const character = savedCharacters.find((v) => v === parts[3]);
   if (parts.length === 4 && !character) return;
   const prop = AVATAR_PROPS.find((v) => v === parts[0]);
   const hat = AVATAR_HATS.find((v) => v === parts[1]);

@@ -70,6 +70,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   firstAccountSetup?: boolean;
   deploymentVoice?: DeploymentVoice;
   passwordAuth?: boolean;
+  registrationCodeRequired?: boolean;
   /** Opt-in Have I Been Pwned check for new passwords. Default off: it calls an outside service. */
   breachedPasswordCheck?: boolean;
   oidc?: OidcConfig;
@@ -391,6 +392,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   let sandboxOptions: SandboxProviderOptions | undefined;
   return {
     passwordAuth,
+    registrationCodeRequired: source.AUTH_SIGNUP_REQUIRE_EMAIL_CODE === "true",
     breachedPasswordCheck: source.AUTH_BREACHED_PASSWORD_CHECK_ENABLED === "true",
     oidc,
     social,

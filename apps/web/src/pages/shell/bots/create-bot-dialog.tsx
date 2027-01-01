@@ -3,13 +3,7 @@ import { useNewBotLook } from "@rakazo/chat-ui/settings";
 import type { BotAvatarSet, Space } from "@rakazo/contracts";
 import { BOT_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import type { ExistingBotLook } from "@rakazo/core";
-import {
-  chooseSpaceId,
-  existingBotsForSpace,
-  newBotLookInput,
-  newBotPreviewIdentity,
-  ORGANIC_PREVIEW_IDENTITIES,
-} from "@rakazo/core";
+import { chooseSpaceId, existingBotsForSpace, ORGANIC_PREVIEW_IDENTITIES } from "@rakazo/core";
 import {
   BotAvatar,
   Button,
@@ -34,6 +28,7 @@ import { BotLookPicker } from "./avatar-studio-popover";
 export interface CreateBotDialogInput {
   name: string;
   color: string;
+  chosenAvatarSet?: BotAvatarSet;
   /** Reserve the logo preview's persistent seed through creation and retries. */
   id?: string;
   /** The organic family the preview drew; omitted when a studio shape is picked. */
@@ -44,7 +39,7 @@ export interface CreateBotDialogInput {
 
 /** Mounted only while open; the parent unmounts it from `onCancel` or after `onCreate`. */
 export function CreateBotDialog({
-  avatarSet,
+  avatarSet: defaultSet,
   bots = [],
   spaces,
   currentSpaceId,
@@ -73,9 +68,11 @@ export function CreateBotDialog({
     spaces,
     !spaceId || spaceId === currentSpaceId ? bots : undefined,
   );
-  const { look, pickLook } = useNewBotLook(spaceId, targetBots);
-  const identity = newBotPreviewIdentity(avatarSet, look);
-  const appearance = newBotLookInput(avatarSet, look);
+  const { avatarSet, chooseSet, identity, appearance, pickLook } = useNewBotLook(
+    spaceId,
+    targetBots,
+    defaultSet,
+  );
   // Creating the bot closes this dialog, so a success keeps it held.
   const save = useSave({ save: onCreate, closesScreen: true });
   const submitting = save.pending;
@@ -168,6 +165,7 @@ export function CreateBotDialog({
               identity={identity}
               organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
               avatarSet={avatarSet}
+              onAvatarSetChange={chooseSet}
               onChange={pickLook}
             />
           </fieldset>

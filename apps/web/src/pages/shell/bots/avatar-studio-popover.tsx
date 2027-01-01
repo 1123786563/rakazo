@@ -1,17 +1,20 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { useAvatarWardrobe } from "@rakazo/chat-ui/avatar-wardrobe";
 import type { BotAvatarSet } from "@rakazo/contracts";
-import { parseWardrobe } from "@rakazo/contracts";
+import { botAvatarColors, parseWardrobe } from "@rakazo/contracts";
 import {
   botLookState,
   botLookWithColor,
   botLookWithShape,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
 } from "@rakazo/core";
-import { wardrobeChoices } from "@rakazo/core/illustrated-avatar";
-import { avatarLabel, wardrobeSummaryLabel } from "@rakazo/i18n/avatar-label";
 import {
-  BOT_COLORS,
+  aoraCollectionOptions,
+  avatarLabel,
+  wardrobeSummaryLabel,
+} from "@rakazo/i18n/avatar-label";
+import {
   BotAvatar,
   Dialog,
   DialogContent,
@@ -21,6 +24,7 @@ import {
   DialogTitle,
   Disclosure,
   defaultBotAvatarValue,
+  OptionSelect,
   Tabs,
   TabsContent,
   TabsList,
@@ -63,12 +67,11 @@ export function BotLookPicker({
     color: currentColor,
     defaultLook: isDefaultLook,
   } = botLookState(value);
-  const wardrobe = wardrobeChoices(avatarSet, value, identity ?? "");
+  const { wardrobe, collection, browse } = useAvatarWardrobe(avatarSet, value, identity);
   const wardrobeSummary = wardrobeSummaryLabel(avatarSet);
 
   return (
     <div className="space-y-4">
-      {/* Only one bot's own editor overrides the account's set; a new bot takes the default. */}
       {onAvatarSetChange ? (
         <div className="flex items-center justify-between text-label">
           <Trans>Icon set</Trans>
@@ -134,42 +137,55 @@ export function BotLookPicker({
         </div>
       ) : null}
 
-      {avatarSet !== "xiaotuo" ? (
-        <div>
-          {organicIdentities ? null : (
-            <div className="mb-2 text-caption text-muted-foreground">
-              <Trans>Color</Trans>
-            </div>
-          )}
-          <div className="grid grid-cols-6 place-items-center gap-2">
-            {BOT_COLORS.map((color) => {
-              const selected = currentColor.toLowerCase() === color.toLowerCase() && !photo;
-              return (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => onChange(botLookWithColor(value, color))}
-                  aria-label={t`Color ${color}`}
-                  aria-pressed={selected}
-                  className={`size-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring ${
-                    selected
-                      ? "scale-105 border-transparent ring-2 ring-foreground ring-offset-2 ring-offset-popover"
-                      : "border-border"
-                  }`}
-                  style={{ backgroundColor: color }}
-                />
-              );
-            })}
+      <div>
+        {organicIdentities ? null : (
+          <div className="mb-2 text-caption text-muted-foreground">
+            <Trans>Color</Trans>
           </div>
+        )}
+        <div className="grid grid-cols-6 place-items-center gap-2">
+          {botAvatarColors(avatarSet).map((color) => {
+            const selected = currentColor.toLowerCase() === color.toLowerCase() && !photo;
+            return (
+              <button
+                key={color}
+                type="button"
+                onClick={() => onChange(botLookWithColor(value, color))}
+                aria-label={t`Color ${color}`}
+                aria-pressed={selected}
+                className={`size-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring ${
+                  selected
+                    ? "scale-105 border-transparent ring-2 ring-foreground ring-offset-2 ring-offset-popover"
+                    : "border-border"
+                }`}
+                style={{ backgroundColor: color }}
+              />
+            );
+          })}
         </div>
-      ) : null}
+      </div>
       {wardrobe.length > 0 ? (
         <Disclosure
-          defaultOpen={!organicIdentities}
+          defaultOpen={avatarSet === "aora" || !organicIdentities}
           summary={wardrobeSummary}
           summaryClassName="text-caption text-muted-foreground"
           contentClassName="mt-3 space-y-4"
         >
+          {avatarSet === "aora" ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-caption text-muted-foreground">
+                <Trans>Theme</Trans>
+              </span>
+              <OptionSelect
+                aria-label={t`Theme`}
+                size="sm"
+                className="w-fit"
+                value={collection}
+                options={aoraCollectionOptions().map(({ key, label }) => ({ value: key, label }))}
+                onValueChange={browse}
+              />
+            </div>
+          ) : null}
           {wardrobe.map(({ key, items }) => (
             <div key={key}>
               {wardrobe.length > 1 ? (

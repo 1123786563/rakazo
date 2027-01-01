@@ -52,16 +52,25 @@ async function ico(input: Buffer, name: string, sizes: number[]) {
   await writeFile(path(name), Buffer.concat([header, ...frames]));
 }
 
+const mascot = path("packages/ui-tokens/assets/xiaotuo.svg");
+const tabIcon = await sharp(mascot).png().toBuffer();
+const launcher = await sharp(mascot)
+  .resize(772)
+  .extend({ top: 126, bottom: 126, left: 126, right: 126, background: "#fff8ec" })
+  .flatten({ background: "#fff8ec" })
+  .png()
+  .toBuffer();
 for (const app of ["web", "www"]) {
   const publicDir = `apps/${app}/public`;
-  await png(rounded, `${publicDir}/favicon-16x16.png`, 16);
-  await png(rounded, `${publicDir}/favicon-32x32.png`, 32);
-  await png(rounded, `${publicDir}/favicon.png`, 128);
-  await png(square, `${publicDir}/apple-touch-icon.png`, 180);
-  await png(square, `${publicDir}/icon-192.png`, 192);
-  await png(square, `${publicDir}/icon-512.png`, 512);
-  await ico(rounded, `${publicDir}/favicon.ico`, [16, 32, 48]);
+  await png(tabIcon, `${publicDir}/favicon-16x16.png`, 16);
+  await png(tabIcon, `${publicDir}/favicon-32x32.png`, 32);
+  await png(tabIcon, `${publicDir}/favicon.png`, 128);
+  await png(launcher, `${publicDir}/apple-touch-icon.png`, 180);
+  await png(launcher, `${publicDir}/icon-192.png`, 192);
+  await png(launcher, `${publicDir}/icon-512.png`, 512);
+  await ico(tabIcon, `${publicDir}/favicon.ico`, [16, 32, 48]);
 }
+if (process.argv.includes("--website-only")) process.exit(0);
 await mkdir(path("apps/www/public/brand"), { recursive: true });
 await png(rounded, "apps/www/public/brand/rakazo-mark.png", 256);
 // The site header shows the mark at 36px; 72px covers 2x screens.

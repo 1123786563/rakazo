@@ -11,7 +11,7 @@ const CACHE_PLACEHOLDER = "__RAKAZO_SW_CACHE__";
 
 export function webManifest() {
   const icons = [192, 512].map((size) => ({
-    src: `/icon-${size}.png`,
+    src: `/icon-${size}.png?v=xiaotuo1`,
     sizes: `${size}x${size}`,
     type: "image/png",
   }));

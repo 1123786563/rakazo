@@ -123,6 +123,7 @@ export interface AuthEnv {
   analytics?: ProductAnalytics;
   partnerProgram?: PartnerProgram;
   passwordAuth?: boolean;
+  registrationCodeRequired?: boolean;
   /** Opt-in: rejects new passwords found in Have I Been Pwned. Calls an outside service. */
   breachedPasswordCheck?: boolean;
   oidc?: OidcConfig;
@@ -279,6 +280,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
   const accountCodeEmail =
     env.email?.describe().capabilities.accountCodes === false ? undefined : env.email;
   const emailCodeSignIn = Boolean(accountCodeEmail) && env.passwordAuth !== false;
+  const registrationCodeRequired = env.registrationCodeRequired === true;
+  if (registrationCodeRequired && !emailCodeSignIn) {
+    throw new Error("AUTH_SIGNUP_REQUIRE_EMAIL_CODE requires email code delivery");
+  }
   const relyingParty =
     env.passwordAuth === false
       ? null
@@ -551,7 +556,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 // answers at once, so waiting would reveal which addresses are admitted.
                 void emailLocaleOf({ email }, ctx?.headers)
                   .then(async (locale) =>
-                    env.email?.send(await signInCodeEmail(email, otp, locale)),
+                    accountCodeEmail?.send(await signInCodeEmail(email, otp, locale)),
                   )
                   .catch((error) => env.onEmailError?.(error));
               },
@@ -691,6 +696,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             throw new APIError("BAD_REQUEST", {
               code: "REGISTRATION_CLOSED",
               message: "Registration is closed",
+            });
+          }
+          if (registrationCodeRequired) {
+            throw new APIError("BAD_REQUEST", {
+              code: "REGISTRATION_CODE_REQUIRED",
+              message: "Registration requires an email verification code",
             });
           }
           const email = String(ctx.body?.email ?? "");
@@ -1045,6 +1056,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
   authContext = auth.$context;
   return Object.assign(auth, {
     emailCodeSignIn,
+    registrationCodeRequired,
     registrationOpen: (headers: Headers) => admission(headers).enabled,
     /** Encrypts OAuth tokens stored before encryption was enabled. Safe to rerun. */
     encryptStoredOAuthTokens: async () => encryptStoredOAuthTokens(prisma, await tokenKey()),

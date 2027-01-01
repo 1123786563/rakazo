@@ -1,21 +1,26 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { useAvatarWardrobe } from "@rakazo/chat-ui/avatar-wardrobe";
 import type { BotAvatarSet } from "@rakazo/contracts";
-import { BOT_COLORS } from "@rakazo/contracts";
+import { botAvatarColors } from "@rakazo/contracts";
 import {
   botLookState,
   botLookWithColor,
   botLookWithShape,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
 } from "@rakazo/core";
-import { wardrobeChoices } from "@rakazo/core/illustrated-avatar";
-import { avatarLabel, wardrobeSummaryLabel } from "@rakazo/i18n/avatar-label";
+import {
+  aoraCollectionOptions,
+  avatarLabel,
+  wardrobeSummaryLabel,
+} from "@rakazo/i18n/avatar-label";
 import { typeScale } from "@rakazo/ui-tokens";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { useMobileTokens } from "../../lib/native/native";
+import { MenuPicker } from "../ui/menu-picker";
 import { Chevron } from "../ui/row-accessories";
 import { AvatarArtwork, BotAvatar } from "./bot-avatar";
 
@@ -44,8 +49,9 @@ export function BotLookPicker({
   const tokens = useMobileTokens();
   const { photo, shapeIndex: shape, color, defaultLook } = botLookState(value);
   const labeled = !organicIdentities;
-  const [wardrobeOpen, setWardrobeOpen] = useState(!organicIdentities);
-  const wardrobe = wardrobeChoices(avatarSet, value, identity ?? "");
+  const [expanded, setWardrobeOpen] = useState<boolean>();
+  const wardrobeOpen = expanded ?? (avatarSet === "aora" || !organicIdentities);
+  const { wardrobe, collection, browse } = useAvatarWardrobe(avatarSet, value, identity);
   const wardrobeSummary = wardrobeSummaryLabel(avatarSet);
 
   return (
@@ -92,50 +98,48 @@ export function BotLookPicker({
           </View>
         </View>
       ) : null}
-      {avatarSet !== "xiaotuo" ? (
-        <View>
-          {labeled ? <Label>{t`Color`}</Label> : null}
-          <View accessibilityRole="radiogroup" style={grid}>
-            {BOT_COLORS.map((option, index) => {
-              const selected = !photo && color.toLowerCase() === option.toLowerCase();
-              return (
-                <Pressable
-                  key={option}
-                  accessibilityRole="radio"
-                  accessibilityLabel={t`Color ${ph({ number: index + 1 })}`}
-                  accessibilityState={{ checked: selected, disabled }}
-                  disabled={disabled}
-                  onPress={() => onChange(botLookWithColor(value, option))}
+      <View>
+        {labeled ? <Label>{t`Color`}</Label> : null}
+        <View accessibilityRole="radiogroup" style={grid}>
+          {botAvatarColors(avatarSet).map((option, index) => {
+            const selected = !photo && color.toLowerCase() === option.toLowerCase();
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="radio"
+                accessibilityLabel={t`Color ${ph({ number: index + 1 })}`}
+                accessibilityState={{ checked: selected, disabled }}
+                disabled={disabled}
+                onPress={() => onChange(botLookWithColor(value, option))}
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
+                  padding: 3,
+                  borderWidth: 2,
+                  borderColor: selected ? tokens.foreground : "transparent",
+                }}
+              >
+                <View
                   style={{
-                    width: 40,
-                    height: 40,
+                    flex: 1,
                     borderRadius: 20,
-                    padding: 3,
-                    borderWidth: 2,
-                    borderColor: selected ? tokens.foreground : "transparent",
+                    backgroundColor: option,
+                    borderWidth: 1,
+                    borderColor: tokens.border,
                   }}
-                >
-                  <View
-                    style={{
-                      flex: 1,
-                      borderRadius: 20,
-                      backgroundColor: option,
-                      borderWidth: 1,
-                      borderColor: tokens.border,
-                    }}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
+                />
+              </Pressable>
+            );
+          })}
         </View>
-      ) : null}
+      </View>
       {wardrobe.length > 0 ? (
         <View style={{ gap: 16 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: wardrobeOpen }}
-            onPress={() => setWardrobeOpen((open) => !open)}
+            onPress={() => setWardrobeOpen(!wardrobeOpen)}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -149,6 +153,16 @@ export function BotLookPicker({
             </Text>
             <Chevron expanded={wardrobeOpen} size={12} />
           </Pressable>
+          {wardrobeOpen && avatarSet === "aora" ? (
+            <MenuPicker
+              label={t`Theme`}
+              plain
+              choices={aoraCollectionOptions()}
+              value={collection}
+              disabled={disabled}
+              onChange={browse}
+            />
+          ) : null}
           {wardrobeOpen
             ? wardrobe.map(({ key, items }) => (
                 <View key={key}>

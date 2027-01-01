@@ -1,12 +1,18 @@
-import { isBotAvatarValue, parseBotAvatarValue } from "@rakazo/contracts";
+import { ALL_CAST_IDS, castMember } from "@aora-bot/engine";
+import { isBotAvatarValue, parseBotAvatarValue, parseWardrobe } from "@rakazo/contracts";
 import { expect, it } from "vitest";
 import { botLookWithColor, newBotLookInput } from "../bots/bot-look.js";
 import {
+  aoraCollection,
+  aoraCollections,
+  aoraOptions,
   aoraPortrait,
   illustratedAvatar,
   restoredAvatarColor,
   wardrobeChoices,
 } from "./illustrated-avatar.js";
+import { notificationAvatarSource } from "./notification-avatar.js";
+import { xiaotuoPortrait } from "./xiaotuo.js";
 
 it("starts graphic and matte bots plain with none selected until customized", () => {
   for (const set of ["matte", "graphic"] as const) {
@@ -80,4 +86,39 @@ it("refreshes a cached Aora face on activity changes and restores its idle expre
   const idle = face("idle");
   expect(new Set([idle, face("thinking"), face("writing")]).size).toBe(3);
   expect(face("idle")).toBe(idle);
+});
+
+it("uses the same customized Xiaotuo in chat and notifications through activity changes", () => {
+  const color = "#2A92FE::wear_coffee.wizard.pilot";
+  const idle = xiaotuoPortrait(color, "idle");
+  expect(
+    decodeURIComponent(notificationAvatarSource({ id: "bot", color, avatarSet: "xiaotuo" })),
+  ).toBe(`data:image/svg+xml,${idle}`);
+  for (const activity of ["idle", "thinking", "working", "error"] as const) {
+    const portrait = xiaotuoPortrait(color, activity);
+    expect(portrait).toContain("#2A92FE");
+    expect(portrait).not.toEqual(xiaotuoPortrait(color.replace("wizard", "none"), activity));
+    expect(portrait).not.toEqual(xiaotuoPortrait(color.replace("coffee", "none"), activity));
+  }
+});
+
+it("can pick every shipped Aora member, then reopen the right collection under a new identity without loading resources", () => {
+  const picked = new Set<string>();
+  for (const theme of aoraCollections) {
+    const group = wardrobeChoices("aora", "#FF781C", "sample", theme.id)[0]!;
+    expect(group.items.length).toBe(theme.cast.length);
+    for (const { item, value, art } of group.items) {
+      expect(parseWardrobe(value)?.wardrobe.character).toBe(item);
+      const saved = newBotLookInput("aora", {
+        color: botLookWithColor(value, "#2A92FE"),
+        id: "new",
+        identity: "new",
+      }).color;
+      expect(aoraCollection(saved)).toBe(theme.id);
+      expect(aoraOptions(saved, "new", "working")?.shape).toBe(castMember(item)!.shape);
+      expect(art).toContain("<svg");
+      picked.add(item);
+    }
+  }
+  expect(picked).toEqual(new Set(ALL_CAST_IDS));
 });

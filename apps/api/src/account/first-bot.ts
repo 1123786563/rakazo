@@ -1,5 +1,5 @@
 import type { Actor, Bot, BotAvatarSet } from "@rakazo/contracts";
-import { FIRST_BOT_SPAWN_KEY } from "@rakazo/contracts";
+import { FIRST_BOT_SPAWN_KEY, XIAOTUO_ORANGE } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { BotCreationLockedError, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
@@ -71,7 +71,7 @@ async function createFirstBot(deps: FirstBotDeps, actor: Actor): Promise<string 
       instructions: "",
       notifyOnFinish: true,
       avatarSet: "xiaotuo",
-      color: "#FF681A",
+      color: XIAOTUO_ORANGE,
       spawnKey: FIRST_BOT_SPAWN_KEY,
     });
   } catch (error) {

@@ -27,23 +27,16 @@ import {
   xiaotuoPortrait,
 } from "@rakazo/core";
 import type { ComponentProps, CSSProperties } from "react";
-import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useState } from "react";
 import { useAvatarCelebration, useBotAvatarActivity } from "./bot-avatar-activity.js";
 import { useAvatarGaze } from "./hooks/use-avatar-gaze.js";
 import { useAvatarMotionVisibility } from "./hooks/use-avatar-motion-visibility.js";
+import IllustratedAvatar from "./illustrated-avatar.js";
 import { syncAvatarAnimations } from "./lib/sync-avatar-animations.js";
 import { cn } from "./lib/utils.js";
 import { drawWorkingAvatar } from "./lib/working-avatar-clock.js";
 import { LogoAvatar } from "./logo-avatar.js";
 import "./styles.css";
-
-const IllustratedAvatar = lazy(() =>
-  import("./illustrated-avatar.js").catch(() => ({
-    default: ({ color, identity, size }: BotAvatarProps) => (
-      <BotAvatar color={color} identity={identity} size={size} activity="idle" />
-    ),
-  })),
-);
 
 export type { BotColorDef };
 export { BOT_COLOR_LIST, BOT_COLORS, DEFAULT_BOT_AVATAR_COLOR, resolvePersonaColorDef };
@@ -129,17 +122,15 @@ export const BotAvatar = memo(function BotAvatar({
         style={{ width: size, height: size }}
       >
         {portrait ? (
-          <Suspense fallback={null}>
-            <IllustratedAvatar
-              activity={activity}
-              status={status}
-              animate={moving && visible && !reducedMotion}
-              avatarSet={avatarSet}
-              color={color}
-              identity={effectiveId}
-              size={size}
-            />
-          </Suspense>
+          <IllustratedAvatar
+            activity={activity}
+            status={status}
+            animate={moving && visible && !reducedMotion}
+            avatarSet={avatarSet}
+            color={color}
+            identity={effectiveId}
+            size={size}
+          />
         ) : (
           <div className="rakazo-bot-avatar-picture relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-border bg-secondary">
             <img
@@ -180,6 +171,7 @@ export const BotAvatar = memo(function BotAvatar({
   if (shapeIndex === undefined && !imageUrl && avatarSet === "xiaotuo") {
     return (
       <XiaotuoAvatar
+        color={color}
         key={effectiveId}
         identity={effectiveId}
         size={size}
@@ -231,17 +223,22 @@ export const BotAvatar = memo(function BotAvatar({
 });
 
 function XiaotuoAvatar({
+  color,
   identity,
   size,
   activity,
   status,
   className,
-}: Pick<BotAvatarProps, "status" | "className" | "activity"> & { identity: string; size: number }) {
+}: Pick<BotAvatarProps, "color" | "status" | "className" | "activity"> & {
+  identity: string;
+  size: number;
+}) {
   const live = useBotAvatarActivity(identity, status);
   const { ref, visible, reducedMotion } = useAvatarMotionVisibility<HTMLImageElement>(size >= 24);
   const expression = activity ?? live;
   const celebrating = useAvatarCelebration(identity);
   const svg = xiaotuoPortrait(
+    color,
     expression,
     activity === undefined && celebrating,
     visible && !reducedMotion,

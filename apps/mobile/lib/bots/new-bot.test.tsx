@@ -207,6 +207,16 @@ it("does not substitute the active Space when an explicit creation target disapp
   expect(askForModelBeforeFirstBot).not.toHaveBeenCalled();
 });
 
+it("sends a per-bot Aora choice when creating from an Original account", async () => {
+  await start();
+  await act(async () => button("Aora Bot")!.click());
+  await act(async () => button("Create")!.click());
+  expect(createInboxBot.mock.calls[0]?.[0].input).toMatchObject({
+    chosenAvatarSet: "aora",
+    id: expect.any(String),
+  });
+});
+
 it("creates once on a double tap, through the save's send, and holds the form meanwhile", async () => {
   params.current = { spaceId: "space-work" };
   rpc.mockImplementation(async (path, _input, options) => {

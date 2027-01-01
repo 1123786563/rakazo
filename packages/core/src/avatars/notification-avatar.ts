@@ -52,7 +52,7 @@ export function notificationAvatarSource(
     viewBox = SHIPPED_BOT_AVATAR_VIEWBOX;
     body = `<path d="${shippedBotAvatarShapePath(parsed.shapeIndex)}" fill="${color}"/>${barEyes(SHIPPED_BOT_AVATAR_EYES, botEyeInk(color, tokens))}`;
   } else if (bot.avatarSet === "xiaotuo") {
-    return `data:image/svg+xml,${encodeURIComponent(xiaotuoPortrait("idle"))}`;
+    return `data:image/svg+xml,${encodeURIComponent(xiaotuoPortrait(bot.color, "idle"))}`;
   } else if (bot.avatarSet === "rakazo") {
     const fill = logoAvatarTraits(bot.id, color).color;
     const { width, height, leftCx, rightCx, cy } = LOGO_AVATAR_EYES;

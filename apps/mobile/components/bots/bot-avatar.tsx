@@ -214,7 +214,7 @@ function LivePortrait({
   const style = useBodyStyle(life, size);
   const xml =
     avatarSet === "xiaotuo"
-      ? xiaotuoPortrait(expression, activity === undefined && celebrating)
+      ? xiaotuoPortrait(color, expression, activity === undefined && celebrating)
       : aoraPortrait(color, identity || color, expression)!;
   return (
     <View style={{ width: size, height: size }}>

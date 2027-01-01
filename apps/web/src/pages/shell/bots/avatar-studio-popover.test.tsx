@@ -125,6 +125,30 @@ describe("selectable bot icon sets", () => {
     expect(document.querySelector(`img[src="${photo}"]`)).toBeNull();
   });
 
+  it("reopens a saved seasonal collection and can select a different member", async () => {
+    const color = "#2A92FE::wear_none.none.pilot.sf-hongbao";
+    await render(color, "aora");
+    await click("Customize bot avatar");
+    expect(button("Theme").textContent).toContain("Spring Festival");
+    expect(button("Dollop").getAttribute("aria-pressed")).toBe("false");
+    await click("Dollop");
+    expect(changed.mock.lastCall?.[0]).toBe("#2A92FE::wear_none.none.pilot.sf-tangyuan");
+  });
+
+  it("keeps Xiaotuo dressed when recolored and removes each item independently", async () => {
+    await render("#FF681A", "xiaotuo");
+    await click("Customize bot avatar");
+    await click("Headphones");
+    await click("Coffee");
+    await click("Color #2A92FE");
+    expect(changed.mock.lastCall?.[0]).toMatch(/^#2A92FE::wear_coffee\.headphones\./);
+    await click("No headwear");
+    expect(changed.mock.lastCall?.[0]).toMatch(/^#2A92FE::wear_coffee\.none\./);
+    await click("No accessory");
+    await click("Color #FF681A");
+    expect(changed.mock.lastCall?.[0]).toMatch(/^#FF681A::wear_none\.none\./);
+  });
+
   it("leaves plain defaults unpinned when clicked again and keeps accessories auto-expanded on edit", async () => {
     await render("#FF781C", "graphic");
     await click("Customize bot avatar");

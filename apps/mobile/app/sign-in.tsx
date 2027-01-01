@@ -177,7 +177,8 @@ export default function SignIn() {
   const codeFlow = Boolean(reset?.passwordAuth && reset.emailCode && mode !== "forgot");
   // A blank password asks for an emailed code, so code-only accounts need no toggle.
   const codeStep = codeFlow && flow.step === "code";
-  const usingCode = codeFlow && (codeStep || !password);
+  const registrationCode = mode === "up" && reset?.registrationCodeRequired;
+  const usingCode = codeFlow && (registrationCode || codeStep || !password);
   const chooser = Boolean(
     reset?.passwordAuth && providers.length > 0 && !emailStep && mode !== "forgot" && !codeStep,
   );
@@ -640,7 +641,7 @@ export default function SignIn() {
                             </Text>
                           </Pressable>
                         ) : null}
-                        {mode !== "forgot" ? (
+                        {mode !== "forgot" && !registrationCode ? (
                           <View
                             style={{
                               marginTop: 12,

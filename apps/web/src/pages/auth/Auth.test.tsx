@@ -422,6 +422,26 @@ it("signs in with an emailed code when the password is blank", async () => {
   expect(button("Working…").disabled).toBe(true);
 });
 
+it("uses only the emailed code path during required-code registration", async () => {
+  vi.mocked(fetchAuthCapabilities).mockResolvedValue({
+    ...codeCapabilities,
+    registrationCodeRequired: true,
+  });
+  vi.mocked(authClient.emailOtp.sendVerificationOtp).mockResolvedValue({
+    data: { success: true },
+    error: null,
+  } as never);
+  await render("up");
+  await enter(host.querySelector('input[name="email"]'), "new@example.com");
+  expect(host.querySelector('input[type="password"]')).toBeNull();
+  await submit();
+  expect(authClient.emailOtp.sendVerificationOtp).toHaveBeenCalledWith({
+    email: "new@example.com",
+    type: "sign-in",
+  });
+  expect(host.querySelector('input[aria-label="Code"]')).not.toBeNull();
+});
+
 it("keeps an invite as the destination when switching to sign-in", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue(codeCapabilities);
   await render("up", `/?next=${encodeURIComponent("/invite/token-1")}`);

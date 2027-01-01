@@ -239,8 +239,14 @@ approved numeric SES template IDs. Each approved template writes the HTTPS origi
 literally (`/api/auth/verify-email?` or `/api/auth/reset-password/`), followed by
 `{{suffix}}`. The adapter checks the origin and route before supplying the suffix. Grant the credential only SES SendEmail permission.
 
-This adapter covers registration verification and password reset. Use SMTP or
-Resend if your deployment also needs other transactional or lifecycle emails.
+For code-based registration, add the approved numeric `account-code` template ID.
+Use a generic security-code template with `{{code}}`; Rakazo supplies the subject for
+sign-in, identity confirmation, or account deletion. Enable
+`AUTH_SIGNUP_REQUIRE_EMAIL_CODE=true` to require a verified code before creating
+an account by email. New accounts sign in by code, and existing accounts can continue
+using their passwords. Set this flag only with a provider that supports account codes.
+
+Use SMTP or Resend if your deployment also needs other transactional or lifecycle emails.
 
 Set `EMAIL_REPLY_TO` to send replies somewhere other than `EMAIL_FROM`.
 

@@ -131,7 +131,8 @@ export function AuthPage({
   const useCode =
     Boolean(reset?.passwordAuth && reset.emailCode) && mode !== "forgot" && !firstAccountSetup;
   // A blank password asks for an emailed code, so code-only accounts need no toggle.
-  const codeMode = useCode && !password;
+  const registrationCode = mode === "up" && reset?.registrationCodeRequired && !firstAccountSetup;
+  const codeMode = useCode && (registrationCode || !password);
   const codeStep = useCode && flow.step === "code";
   const providers = reset ? signInProviders(reset) : [];
   const chooser = Boolean(
@@ -682,7 +683,7 @@ export function AuthPage({
                       {emailTypoHint}
                     </div>
                   )}
-                  {mode !== "forgot" && !codeStep ? (
+                  {mode !== "forgot" && !codeStep && !registrationCode ? (
                     <div className="mt-4 w-full">
                       <Label htmlFor={passwordFieldId} className="text-muted-foreground">
                         <Trans>Password</Trans>

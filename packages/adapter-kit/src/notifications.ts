@@ -40,7 +40,9 @@ export interface TransactionalEmail {
   replyTo?: string;
   subject: string;
   /** Structured content for delivery services requiring preapproved templates. */
-  template?: { kind: "verify-email" | "reset-password"; url: string };
+  template?:
+    | { kind: "account-code"; code: string }
+    | { kind: "verify-email" | "reset-password"; url: string };
   text: string;
   html?: string;
   headers?: Record<string, string>;

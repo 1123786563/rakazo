@@ -107,7 +107,7 @@ describe("CreateBotDialog", () => {
     expect(button("Create").disabled).toBe(false);
   });
 
-  it("draws the account's set without offering another, and leaves the set to the server", async () => {
+  it("uses the account default unless another set is chosen", async () => {
     const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
     await render(onCreate);
     expect(document.querySelector('[role="tablist"]')).toBeNull();
@@ -117,8 +117,22 @@ describe("CreateBotDialog", () => {
     await typeName("Scout");
     await click(button("Create"));
     expect(onCreate.mock.lastCall?.[0]).toMatchObject({ name: "Scout", avatarFamily: family });
-    expect(onCreate.mock.lastCall?.[0]).not.toHaveProperty("avatarSet");
+    expect(onCreate.mock.lastCall?.[0]).not.toHaveProperty("chosenAvatarSet");
     expect(onCreate.mock.lastCall?.[0]).not.toHaveProperty("id");
+  });
+
+  it("saves the picked Aora character for a new bot without changing the account default", async () => {
+    const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
+    await render(onCreate);
+    await click(button("Icon set Original"));
+    await click(button("Aora Bot"));
+    await click(button("Miso"));
+    await typeName("Scout");
+    await click(button("Create"));
+    expect(onCreate.mock.lastCall?.[0]).toMatchObject({
+      chosenAvatarSet: "aora",
+      color: expect.stringMatching(/\.miso$/),
+    });
   });
 
   it("sends the Rakazo preview id without an organic family", async () => {

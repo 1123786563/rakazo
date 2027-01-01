@@ -61,6 +61,9 @@ export default defineConfig(({ command, mode }) => {
             // Shared chunks that build schemas run before the entry chunk's body, so the Zod
             // config only lands in time when it ships inside Zod's own chunk.
             groups: [
+              // The engine manifest also names dynamic imports. Keep all locally registered
+              // themes in the same static chunk so switching characters needs no fetch.
+              { name: "avatar-engine", test: /[/]node_modules[/]@aora-bot[/]engine[/]/ },
               { name: "zod", test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-config\.ts$/ },
               // Group schemas already loaded by the shell so related definitions compress together.
               {
