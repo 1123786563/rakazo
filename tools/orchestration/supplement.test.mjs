@@ -55,6 +55,7 @@ function extra(id, number, deps, test, title, mutation) {
     costs: [10, 15, 35, 20, 10],
     title,
     writes: [],
+    existingTest: true,
     test,
     deliver: `只整理 ${deps[0]} 既有测试的参数化写法，不改变实现或断言范围。`,
     good: `原有正例与拒绝用例全部保留，${id} 的新标签在报告中唯一可辨。`,
