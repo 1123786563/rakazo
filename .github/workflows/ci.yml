@@ -52,6 +52,7 @@ jobs:
     uses: ./.github/workflows/test-suites.yml
     with:
       runner: ubuntu-latest
+      full_postgres: true
 
   client-trial:
     name: Web and Electron goal permissions
