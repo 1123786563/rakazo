@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { claim } from "./claim.js";
 import { createTestApp, mountTrial } from "./server.js";
+import { pilotTestDatabase } from "./trial-database.js";
 
 /**
  * One pilot process of `recovery.postgres.test.ts`, which starts it as its own child on the
@@ -31,6 +32,7 @@ const redact = (text: string) =>
   text.replaceAll(/postgres:\/\/[^@\s]*@/g, "postgres://<redacted>@");
 
 async function run(mode: Mode, task: string, revision: string): Promise<Report> {
+  pilotTestDatabase();
   if (mode === "claim") {
     return { mode, ok: true, claim: await claim(task, Number(revision)) };
   }

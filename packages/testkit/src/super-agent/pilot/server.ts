@@ -29,6 +29,7 @@ import { requestNote } from "./note.js";
 import { prepareReceiptStore, savePart } from "./receipt.js";
 import { resultKey } from "./result-key.js";
 import { retryRead } from "./retry.js";
+import { trialDatabase } from "./trial-database.js";
 import { writeRequest } from "./write.js";
 
 /** The one origin the trial application answers on; anything else is external egress. */
@@ -65,11 +66,6 @@ const TRIAL_SOURCES = [
 ] as const;
 const SOURCE_NAMES = TRIAL_SOURCES.map((source) => `${source.source}.json`);
 
-/** The shared PostgreSQL container answers on one loopback address with a named database. */
-const SHARED_POSTGRES = { host: "127.0.0.1", port: "5541" };
-/** A temporary database, optionally followed by the hexadecimal suffix of a test copy. */
-const TEMPORARY_DATABASE =
-  /^(rakazo_(?:[a-j]_[0-9a-f]{32}|x[0-9a-f]{12}_[0-9a-f]{20}))(?:_([0-9a-f]{21,32}))?$/;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const PLANNING_SDK = /(?:^|[/\\])(?:@mastra[/\\]|mastra(?:$|[/\\]))/i;
 
@@ -202,60 +198,8 @@ function requireTrialConnection(app: TestApp): void {
   }
 }
 
-type TemporaryDatabase = { name: string; template: string; copy: boolean };
-
-/** Reads a shared-PG temporary database URL, or the test copy the framework made of it. */
-function temporaryDatabase(url: string | undefined, label: string): TemporaryDatabase {
-  if (!url) {
-    refuse("FORBIDDEN", "temporary_database_required", `${label} is not set`);
-  }
-  const parsed = URL.parse(url!);
-  const match =
-    parsed?.protocol === "postgres:" &&
-    parsed.hostname === SHARED_POSTGRES.host &&
-    parsed.port === SHARED_POSTGRES.port &&
-    parsed.search === "" &&
-    parsed.hash === ""
-      ? TEMPORARY_DATABASE.exec(parsed.pathname.slice(1))
-      : null;
-  if (!match) {
-    refuse("FORBIDDEN", "temporary_database_required", `${label} is not a temporary database`);
-  }
-  const name = parsed!.pathname.slice(1);
-  return { name, template: match[1]!, copy: match[2] !== undefined };
-}
-
-/** The wrapper's temporary database must be set and be the database the app is connected to. */
 async function requireTemporaryDatabase(app: TestApp): Promise<string> {
-  const wrapper = temporaryDatabase(
-    process.env.RAKAZO_BOARD_POSTGRES_URL,
-    "the wrapper's temporary database",
-  );
-  if (wrapper.copy) {
-    refuse(
-      "FORBIDDEN",
-      "temporary_database_required",
-      "the wrapper's temporary database must not be a test copy",
-    );
-  }
-  const trial = temporaryDatabase(app.databaseUrl, "the trial database");
-  if (trial.template !== wrapper.template) {
-    refuse(
-      "FORBIDDEN",
-      "temporary_database_required",
-      "the trial database is not the wrapper's temporary database or its test copy",
-    );
-  }
-  const ownerUrl = process.env.DATABASE_MIGRATION_URL;
-  if (temporaryDatabase(ownerUrl, "the trial owner database").name !== trial.name) {
-    refuse(
-      "FORBIDDEN",
-      "temporary_database_required",
-      "the owner database is not the trial database",
-    );
-  }
-  // PostgreSQL keeps 63 bytes of an identifier, so a test copy's name may be cut short.
-  const expected = trial.name.slice(0, 63);
+  const { name: expected, ownerUrl } = trialDatabase(app.databaseUrl);
   const live = await asSystem(app.handles.prisma).$queryRaw<Array<{ name: string }>>`
     SELECT current_database() AS name`;
   if (live[0]?.name !== expected) {
@@ -265,7 +209,7 @@ async function requireTemporaryDatabase(app: TestApp): Promise<string> {
       `the app is connected to ${live[0]?.name ?? "no database"}, not ${expected}`,
     );
   }
-  return ownerUrl!;
+  return ownerUrl;
 }
 
 /** Refuses every request to load an external planning SDK and counts the attempts. */

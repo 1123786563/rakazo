@@ -6,11 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prepareClaimStore } from "./claim.js";
 import { prepareReceiptStore } from "./receipt.js";
 import { resultKey } from "./result-key.js";
+import { pilotTestDatabase } from "./trial-database.js";
 
-const databaseUrl = process.env.DATABASE_URL;
-const ownerUrl = process.env.DATABASE_MIGRATION_URL;
-const describePostgres =
-  process.env.VERIFY_DATABASE === "1" && databaseUrl && ownerUrl ? describe : describe.skip;
+const describePostgres = process.env.VERIFY_DATABASE === "1" ? describe : describe.skip;
 
 // The card's task and plan revision, and the two reader receipts its round joins on.
 const TASK = "report";
@@ -54,9 +52,12 @@ describePostgres("pilot recovery across a process crash (PostgreSQL)", () => {
   const running = new Set<PilotProcess>();
 
   beforeAll(async () => {
-    owner = createDb(ownerUrl!, { applicationName: "pilot-recovery-test" });
-    await prepareReceiptStore(ownerUrl!);
-    await prepareClaimStore(ownerUrl!);
+    const { ownerUrl, name } = pilotTestDatabase();
+    owner = createDb(ownerUrl, { applicationName: "pilot-recovery-test" });
+    const live = await owner.pool.query<{ name: string }>("SELECT current_database() AS name");
+    if (live.rows[0]?.name !== name) throw new Error("Recovery database changed");
+    await prepareReceiptStore(ownerUrl);
+    await prepareClaimStore(ownerUrl);
     await owner.pool.query(`
       CREATE TABLE IF NOT EXISTS pilot_claim.grants (
         task text NOT NULL,
@@ -100,9 +101,9 @@ describePostgres("pilot recovery across a process crash (PostgreSQL)", () => {
     // A test that failed or timed out may still have a pilot process on the database.
     for (const child of running) await end(child);
     if (held) await setLock(false);
-    holder.release();
-    await owner.pool.query("DROP SCHEMA IF EXISTS pilot_claim CASCADE");
-    await owner.pool.query("DROP SCHEMA IF EXISTS pilot_receipt CASCADE");
+    // The wrapper removes the private copy, including any partially prepared stores.
+    if (!owner) return;
+    holder?.release();
     await owner.prisma.$disconnect();
     await owner.pool.end();
   });
