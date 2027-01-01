@@ -9,6 +9,10 @@ on:
       runner:
         type: string
         required: true
+      full_postgres:
+        description: Run every Postgres shard on a cross-platform QA pull request
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -342,10 +346,10 @@ jobs:
           test "${{ needs.unit-tests-shard.result }}" = success &&
           test "${{ needs.unit-tests-processes.result }}" = success
 
-  # Main runs Postgres journeys before deployment.
+  # The GitHub caller opts same-repository QA branches into the same suite as main.
   test-integration-shard:
     name: Postgres journeys (${{ matrix.shard }}/${{ strategy.job-total }})
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || inputs.full_postgres
     runs-on: ${{ inputs.runner }}
     strategy:
       fail-fast: false
@@ -371,13 +375,12 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 10
     env:
-      # Main already ran the full suite. On a PR, fail open to running the focused
-      # suite if classifying the diff failed.
-      CHECK_COMPUTER: ${{ github.event_name == 'pull_request' && needs.changes.outputs.computer_lifecycle != 'false' }}
+      # Ordinary PRs still run the focused suite if classifying the diff failed.
+      CHECK_COMPUTER: ${{ github.event_name == 'pull_request' && !inputs.full_postgres && needs.changes.outputs.computer_lifecycle != 'false' }}
     steps:
       - run: >-
           test "${{ needs.test-integration-shard.result }}" = success ||
-          test "${{ github.event_name }}/${{ needs.test-integration-shard.result }}" = pull_request/skipped
+          test "${{ github.event_name }}/${{ inputs.full_postgres }}/${{ needs.test-integration-shard.result }}" = pull_request/false/skipped
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: env.CHECK_COMPUTER == 'true'

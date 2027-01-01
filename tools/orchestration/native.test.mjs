@@ -3,9 +3,17 @@
 import assert, { AssertionError } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -137,7 +145,7 @@ const tweak = (events, id, rev, change) =>
   events.map((e) => (e.id === id && e.rev === rev ? change(structuredClone(e)) : e));
 const cli = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 
-function fixture(t, additions) {
+function fixture(t, additions, supplements = null) {
   const env = process.env;
   const repo = mkdtempSync(join(tmpdir(), "native-"));
   t.after(() => {
@@ -165,6 +173,18 @@ function fixture(t, additions) {
     const path = join(repo, "docs/super-agent/always-on/08-tasks/extensions", spec.id);
     mkdirSync(path, { recursive: true });
     writeFileSync(join(path, "spec.json"), JSON.stringify(spec));
+  }
+  if (supplements) {
+    mkdirSync(join(repo, "docs/projects/super-agent"), { recursive: true });
+    writeFileSync(
+      join(repo, "docs/projects/super-agent/supplements.json"),
+      JSON.stringify(supplements, null, 2) + "\n",
+    );
+    for (const { book } of Object.values(supplements.cards)) {
+      const file = join(repo, book);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, readFileSync(new URL(`../../${book}`, import.meta.url)));
+    }
   }
   git("add", "-A");
   git("commit", "-q", "--allow-empty", "-m", "base");
@@ -585,11 +605,18 @@ test("reads the evidence through verified registrations and keeps the historical
       ),
     ),
   );
+  const supplementFile = new URL(
+    "../../docs/projects/super-agent/supplements.json",
+    import.meta.url,
+  );
+  const supplements = existsSync(supplementFile)
+    ? JSON.parse(readFileSync(supplementFile, "utf8"))
+    : { version: 1, cards: {} };
   const specs = readdirSync(published, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/spec.json`, published), "utf8")));
   const m = model(specs);
-  const f = fixture(t, specs);
+  const f = fixture(t, specs, Object.keys(supplements.cards).length ? supplements : null);
   const a01 = chain(m, "A01");
   a01.claim(f.commits.root, undefined);
   a01.submit(f.commits.delivered);
@@ -603,12 +630,13 @@ test("reads the evidence through verified registrations and keeps the historical
 
   // The default old list: every registration receipt is verified before it counts.
   const out = read(f.ledger(rows), f.base);
-  assert.equal(Object.keys(out).length, imports.length + receipts.length);
+  const extras = Object.keys(supplements.cards).sort();
+  assert.equal(Object.keys(out).length, imports.length + receipts.length + extras.length);
   assert.equal(out.A02.status, "accepted");
   assert.equal(out.A01.evidence.specChanged, false);
   // The historical comparison still names every card that only a receipt bridges.
   const bridged = Object.keys(out).filter((id) => out[id].evidence.specChanged);
-  assert.deepEqual(bridged.sort(), receipts.sort());
+  assert.deepEqual(bridged.sort(), [...receipts, ...extras].sort());
   for (const id of bridged) assert.deepEqual([out[id].status, out[id].rev], ["ready", 0]);
   const failed = tweak(rows, "A02", 4, (e) => ({ ...e, inputs: {} }));
   assert.throws(() => read(f.ledger(failed), f.base), /原生签收证据无效 A02/);

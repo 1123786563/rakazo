@@ -18,6 +18,7 @@ import {
   validateRun,
 } from "../../docs/super-agent/always-on/plan/ledger.mjs";
 import { extend, loadPlan } from "../../docs/super-agent/always-on/plan/plan.mjs";
+import { supplementImports, supplements, unpinned } from "./reconcile.mjs";
 
 const dir = "docs/super-agent/always-on/08-tasks/extensions";
 const commit = (value) => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
@@ -116,12 +117,19 @@ export function read(ledger, base, book = publishedBook) {
     "旧清单格式不符",
   );
   const baseline = { head: base, at: 1000 * Number(git("show", "-s", "--format=%ct", base)) };
+  const ids = new Set(Object.keys(supplements()));
+  const pinned = book === publishedBook ? registered(unpinned(published, ids), log) : null;
+  const extras = supplementImports(plan, specs, {
+    history: book.imports,
+    base,
+    git,
+  });
   // The native handoff reads the same old list twice. The historical comparison keeps
   // SPEC_CHANGED on the cards it names; a verified registration receipt lets the live
   // verdict read the evidence instead of counting those cards away.
   const native = (imports) => inspect(published, imports, log, baseline, contains, book.tasks);
   const legacy = native(book.imports);
-  const verdict = book === publishedBook ? native(registered(published, log)) : legacy;
+  const verdict = book === publishedBook ? native({ ...pinned, ...extras }) : legacy;
   const changed = new Set(legacy.changed);
   assert(
     [...changed].every((id) => specs[id]),

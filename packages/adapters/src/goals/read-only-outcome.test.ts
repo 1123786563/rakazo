@@ -71,16 +71,25 @@ describe("validateReadOnlyOutcome", () => {
     );
   });
 
-  it.each([
-    { kind: "draft" },
-    { kind: "draft", receipt: { ...receipt, persisted: true } },
-    { kind: "unchanged", receipt },
-    { kind: "unchanged", persisted: true },
-    { kind: "wait", reason: "source_unavailable", completed: true },
-    { kind: "wait", reason: "source_unavailable", receipt },
-    { kind: "wait", reason: " " },
-    { kind: "completed" },
-  ])("refuses malformed or persistence-claiming outcomes %o", (outcome) => {
+  const refusedOutcomes: [string, Record<string, unknown>][] = [
+    ["draft without a receipt", { kind: "draft" }],
+    [
+      "draft receipt claiming persistence",
+      { kind: "draft", receipt: { ...receipt, persisted: true } },
+    ],
+    ["unchanged with a receipt", { kind: "unchanged", receipt }],
+    ["unchanged claiming persistence", { kind: "unchanged", persisted: true }],
+    ["wait claiming completion", { kind: "wait", reason: "source_unavailable", completed: true }],
+    ["wait carrying a receipt", { kind: "wait", reason: "source_unavailable", receipt }],
+    ["wait with a blank reason", { kind: "wait", reason: " " }],
+    ["completed outcome", { kind: "completed" }],
+  ];
+
+  it.each(refusedOutcomes)("refuses: %s", (label, outcome) => {
+    expect.assertions(2);
+    const title = expect.getState().currentTestName;
+    const matching = refusedOutcomes.filter(([name]) => title?.endsWith(`: ${name}`));
+    expect(matching.map(([name]) => name)).toEqual([label]);
     expect(() => validateReadOnlyOutcome(current, { claim, ...outcome })).toThrow(ClientError);
   });
 });

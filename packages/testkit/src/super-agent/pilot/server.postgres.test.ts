@@ -8,8 +8,9 @@ import { prepareReceiptStore } from "./receipt.js";
 import { resultKey } from "./result-key.js";
 import type { TestApp, TrialObservation, TrialScope } from "./server.js";
 import { createTestApp, mountTrial } from "./server.js";
+import { pilotTestDatabase } from "./trial-database.js";
 
-const databaseAvailable = process.env.VERIFY_DATABASE === "1" && Boolean(process.env.DATABASE_URL);
+const databaseAvailable = process.env.VERIFY_DATABASE === "1";
 
 // The card's given input: the synthetic rehearsal with two reader paths.
 const sample: TrialScope = { synthetic: true, readers: 2 };
@@ -35,9 +36,7 @@ const expectedReport = [
 ].join("\n");
 
 function ownerUrl(): string {
-  const url = process.env.DATABASE_MIGRATION_URL;
-  if (!url) throw new Error("DATABASE_MIGRATION_URL is required");
-  return url;
+  return pilotTestDatabase().ownerUrl;
 }
 
 async function expectRefusal(app: TestApp, scope: unknown, code: string): Promise<void> {
@@ -103,11 +102,13 @@ async function pilotRows() {
 
 describe.skipIf(!databaseAvailable)("pilot trial mount (PostgreSQL)", () => {
   beforeAll(async () => {
-    const url = ownerUrl();
-    await prepareReceiptStore(url);
-    await prepareClaimStore(url);
+    const { ownerUrl: url, name } = pilotTestDatabase();
     const owner = createDb(url, { applicationName: "pilot-trial-test-owner" });
     try {
+      const live = await owner.pool.query<{ name: string }>("SELECT current_database() AS name");
+      if (live.rows[0]?.name !== name) throw new Error("Trial database changed");
+      await prepareReceiptStore(url);
+      await prepareClaimStore(url);
       // Database-side count of the updates that granted the join right, independent of claim.
       await owner.pool.query(`
         CREATE TABLE IF NOT EXISTS pilot_claim.grants (

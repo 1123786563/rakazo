@@ -52,6 +52,7 @@ jobs:
     uses: ./.github/workflows/test-suites.yml
     with:
       runner: ubuntu-latest
+      full_postgres: true
 
   client-trial:
     name: Web and Electron goal permissions
@@ -85,13 +86,15 @@ jobs:
             .tmp/goals-ui.*/web-*.png
             .tmp/goals-ui.*/desktop-pilot.png
 
+  # The pilot suites refuse any database but the shared PostgreSQL wrapper's temporary one, so
+  # the Postgres journeys leave them out and this job runs them for the same revisions: main and
+  # same-repository QA branches.
   always-on-pilot-evidence:
     name: Always-on pilot PostgreSQL evidence
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.number == 8 &&
-      github.head_ref == 'qa/cross-platform-always-on-pilot'
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'qa/cross-platform-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -181,6 +184,44 @@ jobs:
           console.log(`Vitest report ${file}`);
           const summary = { files: suites.length, passed, previousClient };
           console.log(JSON.stringify(summary));
+          NODE
+      # The recovery suite needs its own temporary database and writes its own report, so it runs
+      # separately from the four suites above and fails this job on its own.
+      - name: Run the pilot recovery suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RAKAZO_BOARD_VITEST_REPORT="$EVIDENCE/recovery.json"
+          node docs/super-agent/always-on/plan/agents/pg.mjs qa-local run pnpm test:integration \
+            --spec=packages/testkit/src/super-agent/pilot/recovery.postgres.test.ts \
+            2>&1 | tee "$EVIDENCE/recovery.log"
+      - name: Check the recovery Vitest report
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module - "$EVIDENCE" <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const recovery = "packages/testkit/src/super-agent/pilot/recovery.postgres.test.ts";
+          const file = process.argv[2] + "/recovery.json";
+          const result = JSON.parse(readFileSync(file, "utf8"));
+          assert.ok(result.success, "vitest reported a failure");
+          assert.equal(result.numFailedTests, 0, "failed tests");
+          assert.equal(result.numPendingTests, 0, "skipped tests");
+          assert.equal(result.numTotalTests, 2, "tests that ran");
+          assert.equal(result.numPassedTests, 2, "tests that passed");
+          const suites = result.testResults.map((suite) => ({
+            path: suite.name.slice(process.cwd().length + 1),
+            status: suite.status,
+            tests: suite.assertionResults,
+          }));
+          assert.deepEqual(suites.map((suite) => suite.path), [recovery], "suites that ran");
+          const suite = suites[0];
+          assert.equal(suite.status, "passed", suite.path);
+          assert.equal(suite.tests.length, 2, suite.path + " test count");
+          assert.ok(suite.tests.every((test) => test.status === "passed"), suite.path + " did not pass every test");
+          console.log(`${suite.path}: ${suite.tests.length} passed`);
+          console.log(`Vitest report ${file}`);
           NODE
 
   windows-renderer:

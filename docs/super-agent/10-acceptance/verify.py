@@ -91,12 +91,25 @@ def check_unified(book):
     require(plan["mapped"] == len(book["allocation"]["increment"]["slots"]), "source coverage")
     audit = py(folder+"inventory.py")
     require(audit["removed"]==1506 and audit["relocated"]==3, "inventory drift")
+    registered = proof["original"]["registered"]
+    tail = proof["original"]["tail"]
+    require(registered + tail == plan["candidates"], "registered split")
+    expected_paths = [] if plan["pathBlocked"] else book["source_rules"]["path_gates"]
+    require(sorted(proof["original"]["nativePaths"]) == sorted(expected_paths) and
+            len(proof["original"]["rejected"]) == plan["pathBlocked"], "native paths")
     model = proof["graph"]
-    require(model["graph"]==plan["upstream"]+plan["candidates"] and model["maxMinutes"]<=60, "unified graph")
-    require(model["rawEdges"]==plan["before"] and model["reducedEdges"]==plan["after"], "edge counts")
+    require(model["graph"]==plan["upstream"]+plan["candidates"] and model["childCards"]==tail
+            and model["maxMinutes"]<=60, "unified graph")
+    candidates = sorted((line.split("\t") for line in (PLAN/"unified"/"mapping.tsv").read_text().splitlines()[1:]
+                         if line.split("\t")[3] in {"MIGRATE","REBASE","SPLIT"}),
+                        key=lambda row: int(row[1][1:]))
+    require(len(candidates)==plan["candidates"], "mapping rows")
+    prefix_edges = sum(0 if row[5]=="—" else len(row[5].split(" ")) for row in candidates[:registered])
+    require(model["rawEdges"]==plan["before"] and model["reducedEdges"]+prefix_edges==plan["after"], "edge counts")
     require(sum(proof["probe"].values())==plan["probes"] and len(model["roots"])==10, "preparation")
     x=proof["experiment"]
-    require(x["added"]==x["books"]==sum(x["waves"])==plan["candidates"] and not x["reimport"], "round trip")
+    require(x["books"]==plan["candidates"] and x["added"]==tail and sum(x["waves"])==tail
+            and not x["reimport"], "round trip")
     require(x["flow"]["crash"]=="SIGKILL" and x["flow"]["restart"] and
             x["flow"]["ops"]==["claim","submit","reject","claim","submit","review-local"], "recovery")
     require(len(x["flow"]["rejected"])==6 and x["rollback"] and x["mismatch"], "fault injection")
@@ -104,7 +117,8 @@ def check_unified(book):
             [sum(c!="idle" for c in proof["pool"][k]) for k in ["oneCard","moreCards"]]==[1,4], "contention")
     require(not proof["preview"]["firstDisplaced"] and not proof["snapshot"]["sourceChanges"], "original team")
     by_name={s["scenario"]:s for s in proof["scenarios"]}
-    require(len(by_name)==12 and all(s["busy"]+s["idle"]==10*s["minutes"] and s["completed"]==plan["candidates"]
+    complete = lambda name: plan["candidates"] if name in {"serial","pilot"} else tail
+    require(len(by_name)==12 and all(s["busy"]+s["idle"]==10*s["minutes"] and s["completed"]==complete(s["scenario"])
             and s["peak"]<=10 and round(10*s["busy"]/s["minutes"],2)==s["utilization"] for s in by_name.values()),"replay")
     trials={(x["variation"],x["name"]):x for x in proof["sensitivity"]}
     require(len(trials)==9 and by_name["afterG6"]["aoEnd"]==by_name["serial"]["aoEnd"] and

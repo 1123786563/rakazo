@@ -47,6 +47,12 @@ export const bookPath = (c) =>
 const ids = /^(?:[A-E]\d{2}|X\d{4,})$/;
 const filePath =
   /^(?:apps|packages)\/[a-z0-9-]+\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/;
+// Exact paths outside that pattern that extension cards may write. The draft preflight shares it.
+export const extensionWritePaths = [
+  "pnpm-lock.yaml",
+  "infra/sandboxes/cubesandbox/template.Dockerfile",
+  "apps/mobile/app/(settings)/integrations.tsx",
+];
 // Restrict task proposals to the offline TypeScript suites in vitest.config.ts.
 const suites = [
   "packages/*/src/**/*.test.{ts,tsx}",
@@ -194,6 +200,7 @@ export function compile(input, extension = false) {
       typeof value === "string" &&
         /^[+=]/.test(value) &&
         (filePath.test(value.slice(1)) ||
+          (extension && extensionWritePaths.includes(value.slice(1))) ||
           (allowsActionAttemptCheck && value === actionAttemptCheck)) &&
         (!value.includes(".test.") || (allowsActionAttemptCheck && value === actionAttemptCheck)),
       id + " 限定实现文件路径",
@@ -395,6 +402,12 @@ export function extend(base, specs) {
     ids.add(c.id);
     last = c.number;
   }
+  const all = new Map([...base.cards, ...extras].map((c) => [c.id, c]));
+  for (const c of extras)
+    assert(
+      c.writes.length || c.existingTest || !c.deps.some((dep) => all.get(dep)?.test === c.test),
+      c.id + " 只改同一测试文件的后继必须声明 existingTest=true",
+    );
   const plan = graph([...base.cards, ...extras], base.preparations);
   // Keep the published baseline order, including each handoff. New work is independently eligible.
   return { ...plan, waves: base.waves, order: [...base.order, ...extras], stamp: base.stamp };
@@ -490,6 +503,14 @@ export function livePlan(plan, readSignalRow) {
   for (const id of ["D29", "D32"]) integration.get(id).push("B30");
   for (const extra of plan.cards) {
     if (!extra.extension) continue;
+    // A test-only successor that explicitly follows the card owning the same
+    // test revises that test; consumers already take the original card.
+    if (
+      !extra.writes.length &&
+      extra.existingTest &&
+      extra.deps.some((dep) => plan.map.get(dep)?.test === extra.test)
+    )
+      continue;
     for (const key of consumers.get(extra.test) ?? []) required.set(key, extra.id);
     if (
       extra.test === "packages/adapters/src/runs/tools/goal-group-approval-gate.postgres.test.ts"

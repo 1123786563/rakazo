@@ -24,6 +24,8 @@
 - 以实际运行时依赖核对交接。保留所有上游回归入口，配套测试不会自动成为增量写权。按业务边独立检查试点、挂载和场景覆盖，再检查共享文件交接。TASK-1121、TASK-1404 显式等待 TASK-3016。
 - TASK-1014、1015、1017、1016、1018 按新迁移版本顺序交付。证据表和依赖边都引用步骤表。沿用现有日历先做证据表，再做依赖边，最后复核四表策略。交接前再比对最新迁移，发现新占用时重新排号。
 - [接入条件](handoff.md)列出仍需原生规则支持的三条路径。已登记的增量见[登记对照](../../projects/super-agent/registrations.json)，其余只作候选。
+- 私有模块按登记对照保留候选编号。校验器核对原生编号、规格与任务书哈希、再生规格和写入归属。未登记的路径出现文件，或已登记模块只出现部分文件时，校验失败。
+- `catalog.mjs --check` 的 `landed` 列出文件齐全的已登记候选，`pendingLanding` 列出文件全缺的已登记候选。全缺可能源自先登记后开发，也可能源自文件被删除。目录检查只核实文件是否存在。实现内容、交付和验收以原生提交、测试及复核回执为准。
 
 ## 在仓库根校验
 
@@ -35,6 +37,7 @@ p=docs/super-agent/08-planning
 pnpm orchestrate status --live
 python3 -B "$p/forecast.py" --self-test
 node "$p/unified/catalog.mjs" --check
+node --test "$p/unified/convert.test.mjs"
 python3 -B "$p/verify.py" --mutations --fixtures
 python3 -B docs/super-agent/10-acceptance/verify.py --planning-only --fixtures
 node "$p/card.mjs" TASK-3005 --fixture

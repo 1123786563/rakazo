@@ -3,14 +3,14 @@
   "isolated": true,
   "production": "NOT_IMPORTED",
   "node": "v26.15.1",
-  "compilerHash": "c6d5426ea06616af0e34ddefa81adac83cc5d9013a50dd546b94eed45fbd2135",
-  "ledgerHash": "e104e85e81c2660127e2b11e125856cc9c69a71a582cd5d7e96c6be824b0f6d8",
+  "compilerHash": "b906d78bbd1144d5e5ce5f9dcbf6b3a3b4481b997806bb9c70286a3d516caf24",
+  "ledgerHash": "81c4b85e9437612486db4da471904ab3175ef2ed1c87a9d0432d808cbdd1fb3a",
   "snapshot": {
-    "capturedAt": "2026-12-29T15:45:20.567Z",
+    "capturedAt": "2026-12-31T21:18:36.954Z",
     "fingerprints": {
       "events": {
-        "rows": 1441,
-        "sha256": "c880d33631a8613db5eaa9491c0293549a3ed89f0c1ae1df23e021e317734334"
+        "rows": 1686,
+        "sha256": "8d9ad0391fbad015ca874ef45aaa722b8e114242ffec4bc3e21945f5a0ea0adc"
       },
       "members": {
         "rows": 5,
@@ -21,12 +21,12 @@
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
       "additions": {
-        "rows": 59,
-        "sha256": "f7754b5eb59f7014be98f45784ee074780284a64813100a90b461349c9020ba8"
+        "rows": 87,
+        "sha256": "3a5eb097d233368757c06344414763a428c5e23437a4d68a276f572178840e4e"
       }
     },
-    "accepted": 0,
-    "pendingCI": 234,
+    "accepted": 153,
+    "pendingCI": 109,
     "blocked": [],
     "claimed": {},
     "inReview": [],
@@ -36,46 +36,41 @@
   },
   "original": {
     "nativeFailure": null,
-    "rejected": [
-      "TASK-1503",
-      "TASK-1404",
-      "TASK-1832",
-      "TASK-1804",
-      "TASK-1431",
-      "TASK-1703",
-      "TASK-1603",
-      "TASK-1615",
-      "TASK-1920",
-      "TASK-1933",
-      "TASK-3327"
+    "nativePaths": [
+      "pnpm-lock.yaml",
+      "infra/sandboxes/cubesandbox/template.Dockerfile",
+      "apps/mobile/app/(settings)/integrations.tsx"
     ],
+    "rejected": [],
+    "registered": 28,
+    "tail": 436,
     "originalAncestors": 174,
     "liveAncestors": 228
   },
   "experiment": {
     "omitted": "联合验收遗漏独立分支",
     "controls": [
-      "X0235 限定实现文件路径",
-      "X0235 限定实现文件路径",
-      "X0235 限定实现文件路径",
-      "X0235 限定实现文件路径",
-      "X0235 检查卡片必填字段，禁止添加自定义执行命令",
-      "X0235 前置不存在或指向未来任务 X99999",
+      "X0263 限定实现文件路径",
+      "X0263 限定实现文件路径",
+      "X0263 限定实现文件路径",
+      "X0263 限定实现文件路径",
+      "X0263 检查卡片必填字段，禁止添加自定义执行命令",
+      "X0263 前置不存在或指向未来任务 X99999",
       "循环依赖 X1 → X2 → X1",
-      "packages/testkit/src/super-agent/pilot/inventory.test.ts 存在未交接的写入者 X0235 X0236"
+      "packages/testkit/src/super-agent/pilot/accept.test.ts 存在未交接的写入者 X0264 X0265"
     ],
-    "rollback": "X0236 源码入口已失效 apps/api/src/router-test-support.ts NoSuchSymbolForRollbackTest",
-    "mismatch": "同号规格冲突 X0235",
+    "rollback": "X0264 源码入口已失效 apps/api/src/router-test-support.ts NoSuchSymbolForRollbackTest",
+    "mismatch": "同号规格冲突 X0263",
     "unchanged": ["events", "members", "standby"],
     "reimport": 0,
-    "added": 464,
+    "added": 436,
     "books": 464,
     "flow": {
       "synthetic": true,
       "crash": "SIGKILL",
       "restart": true,
       "rejected": [
-        "过期版本，请先查看 history X0235",
+        "过期版本，请先查看 history X0263",
         "非本卡指定人员",
         "请使用 review-brief 在独立新上下文复核",
         "非本卡指定人员",
@@ -84,7 +79,7 @@
       ],
       "ops": ["claim", "submit", "reject", "claim", "submit", "review-local"]
     },
-    "waves": [10, 18, 4, 432]
+    "waves": [0, 0, 4, 432]
   },
   "graph": {
     "roots": [
@@ -99,18 +94,8 @@
       "TASK-1805",
       "TASK-1902"
     ],
-    "codeAndReviewPathMinutes": 2690,
+    "codeAndReviewPathMinutes": 2130,
     "critical": [
-      "X0235",
-      "X0245",
-      "X0246",
-      "X0247",
-      "X0253",
-      "X0256",
-      "X0259",
-      "X0260",
-      "X0261",
-      "X0262",
       "X0263",
       "X0264",
       "X0266",
@@ -148,27 +133,27 @@
       "X0698"
     ],
     "downstream": [
-      ["TASK-3001", 451],
-      ["TASK-3002", 448],
-      ["TASK-3005", 447],
-      ["TASK-3004", 445],
-      ["TASK-3006", 444],
-      ["TASK-3007", 443],
-      ["TASK-3010", 442],
-      ["TASK-3009", 442],
-      ["TASK-3018", 441],
-      ["TASK-3003", 440]
+      ["TASK-3025", 435],
+      ["TASK-3014", 433],
+      ["TASK-3015", 433],
+      ["TASK-3016", 432],
+      ["TASK-1002", 324],
+      ["TASK-1003", 318],
+      ["TASK-1004", 298],
+      ["TASK-1010", 295],
+      ["TASK-1401", 285],
+      ["TASK-1005", 263]
     ],
     "sourceCards": 462,
-    "childCards": 464,
+    "childCards": 436,
     "isolatedContracts": 7,
     "graph": 698,
-    "upstream": 234,
+    "upstream": 262,
     "rawEdges": 1552,
-    "reducedEdges": 1145,
+    "reducedEdges": 1118,
     "maxMinutes": 60,
     "boundToPilot": 432,
-    "upstreamLinked": 363
+    "upstreamLinked": 436
   },
   "probe": {
     "TASK-3001": 4,
@@ -186,202 +171,59 @@
     "actors": {
       "A": {
         "roles": ["A"],
-        "candidates": [
-          "TASK-1301",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "B": {
         "roles": ["B"],
-        "candidates": [
-          "TASK-1302",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "C": {
         "roles": ["C"],
-        "candidates": [
-          "TASK-3004",
-          "TASK-3001",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "D": {
         "roles": ["D"],
-        "candidates": [
-          "TASK-1206",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "E": {
         "roles": ["E"],
-        "candidates": [
-          "TASK-1902",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "F": {
         "roles": ["C", "E"],
-        "candidates": [
-          "TASK-1001",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "G": {
         "roles": ["A", "C"],
-        "candidates": [
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "H": {
         "roles": ["D", "E"],
-        "candidates": [
-          "TASK-3003",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "I": {
         "roles": ["B", "D"],
-        "candidates": [
-          "TASK-1805",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1402",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902"
-        ]
+        "candidates": ["TASK-3025"]
       },
       "J": {
         "roles": ["A", "B"],
-        "candidates": [
-          "TASK-1402",
-          "TASK-3001",
-          "TASK-3004",
-          "TASK-3003",
-          "TASK-1001",
-          "TASK-1206",
-          "TASK-1301",
-          "TASK-1302",
-          "TASK-1902",
-          "TASK-1805"
-        ]
+        "candidates": ["TASK-3025"]
       }
     },
     "existing": [],
-    "first": [
-      ["G", "TASK-3001"],
-      ["H", "TASK-3003"],
-      ["C", "TASK-3004"],
-      ["F", "TASK-1001"],
-      ["D", "TASK-1206"],
-      ["B", "TASK-1302"],
-      ["E", "TASK-1805"],
-      ["J", "TASK-1301"],
-      ["A", "TASK-1402"],
-      ["I", "TASK-1902"]
-    ],
+    "first": [["G", "TASK-3025"]],
     "firstDisplaced": [],
-    "full": [
-      ["G", "TASK-3001"],
-      ["C", "TASK-3004"],
-      ["H", "TASK-3003"],
-      ["F", "TASK-1001"],
-      ["D", "TASK-1206"],
-      ["B", "TASK-1302"],
-      ["E", "TASK-1902"],
-      ["J", "TASK-1402"],
-      ["A", "TASK-1301"],
-      ["I", "TASK-1805"]
-    ],
+    "full": [["G", "TASK-3025"]],
     "fullDisplaced": []
   },
   "unresolved": {
     "scenario": "bounded",
     "stalled": true,
-    "minutes": 560,
+    "minutes": 0,
     "blocked": [],
-    "incrementCompleted": 28,
+    "incrementCompleted": 0,
     "waitingFor": "external-receipts",
-    "firstChoices": [
-      ["G", "TASK-3001"],
-      ["C", "TASK-3004"],
-      ["H", "TASK-3003"],
-      ["F", "TASK-1001"],
-      ["D", "TASK-1206"],
-      ["B", "TASK-1302"],
-      ["E", "TASK-1805"],
-      ["J", "TASK-1301"],
-      ["A", "TASK-1402"],
-      ["I", "TASK-1902"]
-    ]
+    "firstChoices": []
   },
   "sensitivity": [
     {
@@ -395,15 +237,15 @@
       "variation": 1,
       "name": "afterG4",
       "aoEnd": 0,
-      "minutes": 3149,
-      "utilization": 61.97
+      "minutes": 2581,
+      "utilization": 71.29
     },
     {
       "variation": 1,
       "name": "afterG6",
       "aoEnd": 0,
-      "minutes": 3149,
-      "utilization": 61.97
+      "minutes": 2581,
+      "utilization": 71.29
     },
     {
       "variation": 2,
@@ -416,15 +258,15 @@
       "variation": 2,
       "name": "afterG4",
       "aoEnd": 0,
-      "minutes": 3118,
-      "utilization": 62.74
+      "minutes": 2573,
+      "utilization": 71.71
     },
     {
       "variation": 2,
       "name": "afterG6",
       "aoEnd": 0,
-      "minutes": 3118,
-      "utilization": 62.74
+      "minutes": 2573,
+      "utilization": 71.71
     },
     {
       "variation": 3,
@@ -437,15 +279,15 @@
       "variation": 3,
       "name": "afterG4",
       "aoEnd": 0,
-      "minutes": 3152,
-      "utilization": 62.3
+      "minutes": 2581,
+      "utilization": 71.67
     },
     {
       "variation": 3,
       "name": "afterG6",
       "aoEnd": 0,
-      "minutes": 3152,
-      "utilization": 62.3
+      "minutes": 2581,
+      "utilization": 71.67
     }
   ],
   "scenarios": [
@@ -511,413 +353,303 @@
     },
     {
       "scenario": "firstTen",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": null,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "bounded",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": null,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "overlap",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": null,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "afterG1",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": 0,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "afterG2",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": 0,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "afterG3",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": 0,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "afterG4",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": 0,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "afterG5",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": 0,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "afterG6",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": 0,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     },
     {
       "scenario": "eager",
-      "firstChoices": [
-        ["G", "TASK-3001"],
-        ["C", "TASK-3004"],
-        ["H", "TASK-3003"],
-        ["F", "TASK-1001"],
-        ["D", "TASK-1206"],
-        ["B", "TASK-1302"],
-        ["E", "TASK-1805"],
-        ["J", "TASK-1301"],
-        ["A", "TASK-1402"],
-        ["I", "TASK-1902"]
-      ],
+      "firstChoices": [["G", "TASK-3025"]],
       "aoEnd": 0,
-      "gateAt": 785,
+      "gateAt": 225,
       "admittedAt": null,
-      "minutes": 3115,
-      "busy": 19625,
-      "idle": 11525,
-      "utilization": 63,
-      "mean": 6.3,
+      "minutes": 2555,
+      "busy": 18505,
+      "idle": 7045,
+      "utilization": 72.43,
+      "mean": 7.24,
       "peak": 10,
       "codePeak": 10,
       "work": {
-        "A": 1780,
-        "B": 2070,
-        "C": 2055,
-        "D": 2020,
-        "E": 1915,
-        "F": 1910,
-        "G": 2330,
-        "H": 1935,
+        "A": 1745,
+        "B": 1915,
+        "C": 1895,
+        "D": 1855,
+        "E": 1835,
+        "F": 1795,
+        "G": 1995,
+        "H": 1895,
         "I": 1735,
-        "J": 1875
+        "J": 1840
       },
       "priorToAO": 0,
-      "starts": 464,
+      "starts": 436,
       "slices": 0,
-      "completed": 464
+      "completed": 436
     }
   ],
   "pool": {
@@ -947,8 +679,8 @@
       "edit while waiting preserved"
     ],
     "git": "git version 2.54.0 (Apple Git-157)",
-    "oneCard": ["A01", "idle", "idle", "idle", "idle", "idle", "idle", "idle", "idle", "idle"],
-    "moreCards": ["E01", "idle", "idle", "B01", "C01", "idle", "idle", "idle", "idle", "D01"]
+    "oneCard": ["idle", "idle", "idle", "idle", "idle", "idle", "idle", "idle", "A01", "idle"],
+    "moreCards": ["C01", "idle", "idle", "D01", "idle", "idle", "idle", "idle", "E01", "B01"]
   },
   "catalog": {
     "production": "NOT_IMPORTED",
@@ -969,8 +701,8 @@
       "负责人凭据": 67
     },
     "candidates": 464,
-    "pathBlocked": 11,
-    "includingDependents": 219,
+    "pathBlocked": 0,
+    "includingDependents": 0,
     "minutes": 19625,
     "reviewMinutes": 6960,
     "upstreamEdges": 634,
@@ -979,6 +711,8 @@
     "probes": 36,
     "rootCount": 10,
     "privateOnly": 7,
+    "landed": ["X0238", "X0239", "X0240", "X0241", "X0242", "X0243", "X0244"],
+    "pendingLanding": [],
     "types": {
       "阶段": 45,
       "实现": 690,
@@ -991,7 +725,7 @@
       "环境或外部凭据": 51,
       "拆分交接": 2
     },
-    "source": "0525efc6d99f38706a6c23b5b6853f55036f6ba4823cc5b7e41b08dccec8c650",
+    "source": "1c06efdc49f93c96f93e691d8598ec8af41a7c39d24f5088ff1fa925c0107000",
     "edges": "49116489b9e0dcb1188b7cf56f669010c2b85c784a4e1cf5972dda2ed3a0bbd8"
   }
 }

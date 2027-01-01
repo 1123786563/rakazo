@@ -141,11 +141,11 @@ describe("run activity copy", () => {
   });
 
   it.each([
-    undefined,
-    null,
-    [],
-    [{ kind: "invalid" }],
-    [{ kind: "text", text: "not a peer message" }],
+    [undefined],
+    [null],
+    [[]],
+    [[{ kind: "invalid" }]],
+    [[{ kind: "text", text: "not a peer message" }]],
   ])("fails closed when an agent message has no valid structured source: %j", (sourceBlocks) => {
     expect(
       activityPreview({

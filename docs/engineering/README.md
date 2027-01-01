@@ -65,6 +65,14 @@ pnpm orchestrate board --serve --live
 3. 验收后以 `always-on/integration` 为起点，纳入 `pay/integration` 与 `main`，在 `integration/unified` 固定同版提交做联合验收。正式分支切换和发布按授权执行。
 4. 后续开发从通过验收的统一分支领取。首次登记需要联合验收回执。其他独立项目可在自己的 `integration/*` 分支采用同一流程。
 
+## 并行实库验证
+
+20 个开发席位共用本机 PostgreSQL。每条线复用经过核准的历史迁移，每次验证仍建独立库。第一次建立模板、过期刷新和空库验证见[共享 PostgreSQL 操作说明](../super-agent/always-on/plan/agents/README.md#历史迁移模板)。
+
+计费控制器从当前任务的工作树调用 `python3 -B tools/orchestration/pg_admission.py pnpm test:integration --spec=文件路径`。入口依赖计费状态目录中的 `verify`、`bin`、`pg-only` 和 `receipts`。计费任务使用 3 个普通位置，另留 1 个给集成、迁移和订单验证。优先任务可以借用空闲的普通位置。主机一分钟负载达到逻辑核数的 6 倍时，新任务只用一个普通位置和预留位置。两线继续共用外层并发限制。
+
+每个文件单独给一个 `--spec=`。缺少筛选条件会在排队前退出，只有显式设置 `RAKAZO_PAY_FULL_SUITE=1` 才能省略筛选条件。空筛选始终拒绝。排队耗时看计费状态目录中的 `receipts/pg-priority.jsonl`，建库、测试、清理和模板命中原因看运行包装器所在工作树的 `.tmp/always-on-pg-timing.jsonl`。
+
 ## 修改编排工具后
 
 运行 `pnpm test:orchestration`、`pnpm orchestrate validate` 与 `pnpm checks`。改了规划转换时，另跑 `python3 -B docs/super-agent/10-acceptance/verify.py --planning-only --fixtures`。本地演练不会签收业务、获取真实商户权限或代替 CI。

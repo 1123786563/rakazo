@@ -5,10 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkDraft } from "../../docs/super-agent/always-on/plan/draft-check.mjs";
+import { compile, extensionWritePaths, read } from "../../docs/super-agent/always-on/plan/plan.mjs";
 
 const source = "src/goal.ts";
 const hook = "src/runtime.ts";
 const suite = "src/goal.test.ts";
+const lock = "pnpm-lock.yaml";
+const template = "infra/sandboxes/cubesandbox/template.Dockerfile";
+const screen = "apps/mobile/app/(settings)/integrations.tsx";
 const card = {
   id: "C18",
   files: [source, hook, suite],
@@ -20,7 +24,7 @@ const card = {
   required: [source, hook],
 };
 
-function fixture(t) {
+function fixture(t, active = card) {
   const temp = mkdtempSync(join(tmpdir(), "rakazo-draft-test-"));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const main = join(temp, "main");
@@ -39,15 +43,16 @@ function fixture(t) {
   writeFileSync(join(main, source), "original goal\n");
   writeFileSync(join(main, hook), "original runtime\n");
   writeFileSync(join(main, "src/outside.ts"), "outside\n");
-  git(main, "add", "src");
+  writeFileSync(join(main, lock), "lockfileVersion: 9\n");
+  git(main, "add", "src", lock);
   git(main, "-c", "commit.gpgSign=false", "commit", "-qm", "initial");
   git(main, "worktree", "add", "-qb", "author", cwd);
   const run = (...args) => git(cwd, ...args);
   const common = run("rev-parse", "--path-format=absolute", "--git-common-dir").trim();
-  const patchPath = join(common, "always-on-drafts", card.id, "change.patch");
+  const patchPath = join(common, "always-on-drafts", active.id, "change.patch");
   const indexPath = run("rev-parse", "--path-format=absolute", "--git-path", "index").trim();
   mkdirSync(dirname(patchPath), { recursive: true });
-  const check = (patch, selected = card) => {
+  const check = (patch, selected = active) => {
     writeFileSync(patchPath, patch);
     return checkDraft(cwd, selected, patchPath);
   };
@@ -119,4 +124,91 @@ test("preflight rejects out-of-scope paths, deletions, renames and nonregular fi
   rmSync(patchPath);
   symlinkSync(join(cwd, "src/outside.ts"), patchPath);
   assert.equal(checkDraft(cwd, card, patchPath).reason, "file-type");
+});
+
+const offlineSuite = "packages/core/src/assistant/connections.test.tsx";
+
+function handoffDraft(at, run, card) {
+  writeFileSync(join(at, lock), "lockfileVersion: 9\n# one more package\n");
+  const added = [template, screen, card.test];
+  for (const file of added) {
+    mkdirSync(join(at, dirname(file)), { recursive: true });
+    writeFileSync(join(at, file), "export {};\n");
+  }
+  run("add", "-N", ...added);
+  return run("diff", "--binary", "HEAD");
+}
+
+test("only extension cards preflight the three exact handoff paths", (t) => {
+  const spec = JSON.parse(read("../08-tasks/extensions/X0262/spec.json"));
+  const writes = ["=" + lock, "+" + template, "+" + screen];
+  const compiled = compile(
+    { ...spec, id: "X9999", number: 9999, deps: [], test: offlineSuite, writes },
+    true,
+  );
+  assert.deepEqual(extensionWritePaths, [lock, template, screen]);
+  assert.deepEqual(compiled.files, [...writes.map((w) => w.slice(1)), offlineSuite]);
+  assert.deepEqual(compiled.scope, [
+    { file: lock, add: false },
+    { file: template, add: true },
+    { file: screen, add: true },
+  ]);
+  const extension = { ...compiled, required: [], regression: undefined };
+  const { cwd, run, check } = fixture(t, extension);
+  const patch = handoffDraft(cwd, run, extension);
+  const full = check(patch);
+  assert.equal(full.status, "complete", JSON.stringify(full));
+  assert.deepEqual(full.missing, []);
+  assert.deepEqual(
+    full.files.map(({ path, change }) => path + ":" + change).sort(),
+    [lock + ":modify", template + ":add", screen + ":add", offlineSuite + ":add"].sort(),
+  );
+  // The same patch under a card without the extension flag stays rejected.
+  assert.equal(check(patch, { ...extension, extension: undefined }).reason, "path");
+  // The parenthesised path reaches the applied-file loop and its scope check.
+  const declaredModify = {
+    ...extension,
+    scope: extension.scope.map((entry) =>
+      entry.file === screen ? { file: screen, add: false } : entry,
+    ),
+  };
+  assert.equal(check(patch, declaredModify).reason, "change-kind");
+  // A path outside the card's own list is still a scope refusal.
+  assert.equal(
+    check(patch, { ...extension, files: extension.files.filter((f) => f !== lock) }).reason,
+    "scope",
+  );
+  for (const disguised of [
+    "apps/mobile/app/(other)/admin.tsx",
+    "apps/mobile/app/(Settings)/integrations.tsx",
+    "apps/mobile/app/(settings)/integrations.tsx.bak",
+    "apps/mobile/app/(settings)/other.tsx",
+    "apps/mobile/app/(settings)/integrations.ts",
+    "apps/mobile/app/(settings)/integrations.tsx.bak/integrations.tsx",
+  ]) {
+    const offered = {
+      ...extension,
+      files: [...extension.files, disguised],
+      scope: [...extension.scope, { file: disguised, add: true }],
+    };
+    const result = check(patch.replaceAll(screen, disguised), offered);
+    assert.equal(result.status, "invalid", disguised);
+    assert.equal(result.reason, "path", disguised);
+  }
+  for (const traversal of [
+    "../integrations.tsx",
+    "apps/mobile/app/(settings)/../integrations.tsx",
+    "apps/mobile/app/(settings)/./integrations.tsx",
+  ]) {
+    const offered = {
+      ...extension,
+      files: [...extension.files, traversal],
+      scope: [...extension.scope, { file: traversal, add: true }],
+    };
+    assert.notEqual(
+      check(patch.replaceAll(screen, traversal), offered).status,
+      "complete",
+      traversal,
+    );
+  }
 });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { hasOriginalReadSignal } from "./claim.mjs";
 import { validateScope } from "./evidence.mjs";
 import { onDisk } from "./extensions.mjs";
-import { openLedger } from "./ledger.mjs";
+import { missingDependencies, openLedger } from "./ledger.mjs";
 import { preparation, verifyPlanUnchanged } from "./parallel.mjs";
 import { extend, hash, livePlan, loadPlan } from "./plan.mjs";
 
@@ -408,4 +408,200 @@ test("C33 uses the private host fixture without changing the takeover contract",
   assert.equal(card.command, "pnpm test:integration --spec=" + test);
   assert.deepEqual(JSON.parse(card.text), { ...JSON.parse(published.map.get("C33").text), test });
   assert.deepEqual(card.deps, ["C30", "C32", "C22", "D32", "X0222"]);
+});
+
+function revision(spec, number, deps = [spec.id]) {
+  return {
+    ...spec,
+    number,
+    id: `X${String(number).padStart(4, "0")}`,
+    deps,
+    writes: [],
+    existingTest: true,
+  };
+}
+
+function draftOf(spec) {
+  const { id, number, ...input } = spec;
+  return input;
+}
+
+function extensionClosure(extensions, ids) {
+  const specs = new Map(extensions.map((spec) => [spec.id, spec]));
+  const chosen = new Set(ids);
+  const pending = [...ids];
+  while (pending.length) {
+    const spec = specs.get(pending.pop());
+    for (const dep of spec?.deps ?? [])
+      if (specs.has(dep) && !chosen.has(dep)) {
+        chosen.add(dep);
+        pending.push(dep);
+      }
+  }
+  return extensions.filter((spec) => chosen.has(spec.id));
+}
+
+function latestWriter(extensions, test) {
+  return extensions
+    .filter((spec) => spec.test === test)
+    .toSorted((a, b) => a.number - b.number)
+    .at(-1);
+}
+
+function assertCardsUnchanged(before, after) {
+  for (const card of before.cards) {
+    const current = after.map.get(card.id);
+    assert(current, card.id + " 意外消失");
+    assert.deepEqual(current.deps, card.deps, card.id);
+    assert.equal(hash(current.text), hash(card.text), card.id);
+    assert.deepEqual(
+      [...after.ancestors.get(card.id)].toSorted(),
+      [...before.ancestors.get(card.id)].toSorted(),
+      card.id,
+    );
+  }
+}
+
+test("test-only successor revisions do not become integration inputs or alter existing cards", () => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const fixture = extensionClosure(extensions, ["X0201", "X0185"]);
+  const baseline = livePlan(extend(base, fixture));
+  const nextNumber =
+    Math.max(...extensions.map((spec) => spec.number), ...baseline.cards.map((c) => c.number)) + 1;
+  const revisions = ["X0201", "X0185"].map((id, index) =>
+    revision(
+      extensions.find((spec) => spec.id === id),
+      nextNumber + index,
+    ),
+  );
+  const live = livePlan(extend(base, [...fixture, ...revisions]));
+  assertCardsUnchanged(baseline, live);
+
+  for (const [target, consumer] of [
+    ["X0201", "C18"],
+    ["X0185", "B20"],
+  ]) {
+    const successor = revisions.find((spec) => spec.deps[0] === target);
+    assert.deepEqual(live.map.get(successor.id).deps, [target]);
+    assert(!live.map.get(consumer).deps.includes(successor.id), consumer);
+    assert(live.map.get(consumer).deps.includes(target), consumer);
+    assert(!live.ancestors.get(consumer).has(successor.id), consumer);
+  }
+
+  const original = extensions.find((spec) => spec.id === "X0201");
+  const production = {
+    ...original,
+    number: nextNumber + 2,
+    id: `X${String(nextNumber + 2).padStart(4, "0")}`,
+    deps: ["X0201"],
+    writes: ["=packages/adapters/src/goals/read-only-outcome.ts"],
+  };
+  const published = livePlan(extend(base, [...fixture, production]));
+  assert.deepEqual(published.map.get(production.id).deps, ["X0201"]);
+  assert(published.map.get("C18").deps.includes(production.id));
+  assert(published.ancestors.get("C18").has(production.id));
+
+  const first = revisions.find((spec) => spec.deps[0] === "X0201");
+  const later = {
+    ...production,
+    number: nextNumber + 3,
+    id: `X${String(nextNumber + 3).padStart(4, "0")}`,
+    deps: [first.id],
+  };
+  const chained = livePlan(extend(base, [...fixture, ...revisions, later]));
+  assert.deepEqual(chained.map.get(later.id).deps, [first.id]);
+  assert(chained.map.get("C18").deps.includes(later.id));
+  assert(chained.map.get("C18").deps.includes("X0201"));
+  assert(!chained.map.get("C18").deps.includes(first.id));
+  assert(chained.ancestors.get("C18").has(first.id));
+
+  const probeNumber = Math.max(...base.cards.map((card) => card.number)) + 1;
+  const probe = {
+    ...original,
+    number: probeNumber,
+    id: `X${String(probeNumber).padStart(4, "0")}`,
+    deps: [],
+    writes: [],
+    existingTest: false,
+  };
+  assert(
+    livePlan(extend(base, [probe]))
+      .map.get("C18")
+      .deps.includes(probe.id),
+  );
+});
+
+test("test-only successor registrations stay compatible with published extensions", (t) => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const before = livePlan(extend(base, extensions), null);
+  const specs = [...base.cards.map((card) => card.spec), ...extensions];
+  const ledger = openLedger(base, ":memory:");
+  t.after(() => ledger.close());
+  assert.equal(ledger.sync(extensions).length, extensions.length);
+  const snapshot = ledger.snapshot();
+  assertCardsUnchanged(before, snapshot.plan);
+  let number = Math.max(...snapshot.plan.cards.map((card) => card.number));
+  const saved = [];
+  for (const target of ["X0201", "C35"]) {
+    const original = specs.find((spec) => spec.id === target);
+    const writer = latestWriter(specs, original.test);
+    const first = revision(writer, ++number, [writer.id]);
+    const result = ledger.add(draftOf(first));
+    assert.equal(result.added, true);
+    assert.equal(result.id, first.id);
+    assert(!snapshot.plan.map.has(result.id));
+    assert.equal(ledger.add(draftOf(first)).added, false);
+    const second = revision(original, ++number, [result.id]);
+    assert.equal(ledger.add(draftOf(second)).added, true);
+    assert.equal(ledger.add(draftOf(second)).added, false);
+    saved.push([first, second]);
+  }
+  const after = ledger.snapshot();
+  assert.equal(after.plan.cards.length, before.cards.length + saved.length * 2);
+  assertCardsUnchanged(before, after.plan);
+  assert.deepEqual(after.plan.map.get("C18").deps, before.map.get("C18").deps);
+  for (const [first, second] of saved) {
+    assert.deepEqual(after.plan.map.get(first.id).deps, [first.deps[0]]);
+    assert.deepEqual(after.plan.map.get(first.id).files, [first.test]);
+    assert.deepEqual(after.plan.map.get(second.id).deps, [first.id]);
+    assert(
+      missingDependencies(after.plan, after.state, after.plan.map.get(first.id)).includes(
+        first.deps[0],
+      ),
+    );
+    assert(
+      missingDependencies(after.plan, after.state, after.plan.map.get(second.id)).includes(
+        first.id,
+      ),
+    );
+  }
+});
+
+test("a test-only successor that denies an existing test path is rejected without touching the ledger", (t) => {
+  const base = loadPlan();
+  const extensions = onDisk(base);
+  const specs = [...base.cards.map((card) => card.spec), ...extensions];
+  const original = extensions.find((spec) => spec.id === "X0201");
+  const targets = [original, latestWriter(specs, original.test)].filter(
+    (spec, index, list) => list.findIndex((entry) => entry.id === spec.id) === index,
+  );
+  const nextNumber =
+    Math.max(...extensions.map((spec) => spec.number), ...base.cards.map((c) => c.number)) + 1;
+  for (const target of targets) {
+    const fake = { ...revision(target, nextNumber, [target.id]), existingTest: false };
+    assert.throws(() => extend(base, [...extensions, fake]), /existingTest/);
+    const ledger = openLedger(base, ":memory:");
+    t.after(() => ledger.close());
+    assert.equal(ledger.sync(extensions).length, extensions.length);
+    const before = ledger.snapshot();
+    assert.throws(() => ledger.add(draftOf(fake)), /existingTest/);
+    const after = ledger.snapshot();
+    assert.deepEqual(
+      after.plan.cards.map((card) => card.id),
+      before.plan.cards.map((card) => card.id),
+    );
+    assertCardsUnchanged(before.plan, after.plan);
+  }
 });

@@ -9,12 +9,17 @@ import { createModelConnectionFixtureFetch } from "../model-connection-fixture.j
 import { pinLocalSecretStore } from "../pin-secret-store.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
 import { selectBalancedE2eShard } from "./e2e-shards.js";
+import {
+  generateAndRecordClient,
+  generatorEnvironment,
+  reusedGeneratedClient,
+} from "./generate-cache.js";
+import { selectIntegrationSuites } from "./integration-suites.js";
 import { startPostgres } from "./postgres.js";
 import { runProcess } from "./process.js";
 
 loadRootEnv();
-
-if (!process.env.VERIFY_PROVIDERS) pinLocalSecretStore();
+if (!process.env.VERIFY_PROVIDERS) pinLocalSecretStore(); // keeps the integration flag on line 19 for the plan's published task-book links
 
 const integration = process.argv.includes("--integration");
 const e2e = process.argv.includes("--e2e");
@@ -30,6 +35,8 @@ const [e2eSpec] = specs;
 const e2eGrep = grepArg?.slice("--grep=".length);
 const shard = shardArg?.slice("--shard=".length);
 const agentRuntime = runtimeArg?.slice("--runtime=".length) ?? "scripted";
+// Read before this file sets CI and the database variables below.
+const generateEnv = generatorEnvironment(process.env);
 
 if (Number(integration) + Number(e2e) !== 1) {
   throw new Error("Pass exactly one of --integration or --e2e");
@@ -41,6 +48,9 @@ if (!["fake", "e2b", "novita", "daytona", "boat", "boxd", "instabox"].includes(s
 }
 if (integration && sandboxProvider !== "fake") {
   throw new Error("Integration tests only support the fake sandbox");
+}
+if (process.argv.includes("--generate-cache") && (!integration || process.env.CI)) {
+  throw new Error("--generate-cache is only for local integration tests");
 }
 if (agentRuntime !== "pi" && agentRuntime !== "scripted") {
   throw new Error('Runtime must be "pi" or "scripted"');
@@ -131,7 +141,16 @@ async function main() {
     }
     process.env.CI = "1";
 
-    execSync("pnpm --filter @rakazo/db generate", { stdio: "inherit", env: process.env });
+    const generateCache = process.argv.includes("--generate-cache");
+    if (generateCache && reusedGeneratedClient(process.cwd(), generateEnv)) {
+      console.log("Reused the generated Prisma client of this checkout");
+    } else {
+      const generate = () => {
+        execSync("pnpm --filter @rakazo/db generate", { stdio: "inherit", env: process.env });
+      };
+      if (generateCache) generateAndRecordClient(process.cwd(), generateEnv, generate);
+      else generate();
+    }
     execSync("pnpm db:migrate", { stdio: "inherit", env: process.env });
 
     if (integration) {
@@ -148,13 +167,8 @@ async function main() {
         "packages/testkit/src/product/connections.test.ts",
         "packages/testkit/src/product/bot-secrets.test.ts",
       ];
-      // Share one database migration across filters, but never silently skip a missing suite.
-      const selected = new Set(specs.length ? [] : suites);
-      for (const spec of specs) {
-        const matches = suites.filter((suite) => suite.includes(spec));
-        if (!matches.length) throw new Error(`No integration suite matches ${spec}`);
-        for (const suite of matches) selected.add(suite);
-      }
+      // Share one database migration across filters.
+      const selected = selectIntegrationSuites(suites, specs);
       // Files run in parallel, each on its own copy of the migrated database (pin-test-env.ts).
       const boardReport = process.env.RAKAZO_BOARD_VITEST_REPORT;
       const reporters = boardReport
