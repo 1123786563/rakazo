@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "orchestrate": "python3 -B tools/orchestration/cli.py",
-    "test:orchestration": "python3 -B -m unittest discover -s tools/orchestration && node --test scripts/checks/orchestration.test.mjs tools/orchestration/*.test.mjs docs/super-agent/always-on/plan/handoff.test.mjs docs/super-agent/always-on/plan/agents/pg-*.test.mjs",
+    "test:orchestration": "python3 -B -m unittest discover -s tools/orchestration && node --test scripts/checks/orchestration.test.mjs tools/orchestration/*.test.mjs docs/super-agent/always-on/plan/handoff.test.mjs docs/super-agent/always-on/plan/agents/pg-*.test.mjs docs/super-agent/08-planning/unified/convert.test.mjs",
     "setup:worktree": "node scripts/setup-worktree.mjs",
     "gallery": "pnpm --filter @rakazo/web dev --open /e2e/fixtures/gallery.html",
     "verify:web": "node scripts/verify-web.mjs",

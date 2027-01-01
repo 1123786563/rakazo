@@ -24922,7 +24922,7 @@
       "objective": "验收关停和恢复顺序。新写 0，原回执仍可查",
       "background": "断线不能证明先前请求失败，恢复应保持既有事实。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/03-architecture/recovery.md"
       ],
       "allowed_files": [
@@ -71532,7 +71532,7 @@
       "objective": "仅构造能暴露缺口的独立用例。按独立标签评估提醒。",
       "background": "投递、渠道确认与本人已读是不同事实。原卡 B29 的条件拆分。不能用点击替代原始标签。未知或延后记录保留分母说明，不能冒充正确静默。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/05-contracts/events.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0066.md"
       ],
@@ -71638,7 +71638,7 @@
       "objective": "按独立标签评估提醒。四种组合各一例时精确率和召回率均为 0.5。重复投递另计一项。TP、FP、FN、TN 各 1，precision 与 recall 各 0.5，重复数另为 1。",
       "background": "投递、渠道确认与本人已读是不同事实。原卡 B29 的条件拆分。不能用点击替代原始标签。未知或延后记录保留分母说明，不能冒充正确静默。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/05-contracts/events.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0066.md"
       ],
@@ -71746,7 +71746,7 @@
       "objective": "验证拒绝边界 · 按独立标签评估提醒。四种组合各一例时精确率和召回率均为 0.5。重复投递另计一项。",
       "background": "投递、渠道确认与本人已读是不同事实。原卡 B29 的条件拆分。不能用点击替代原始标签。未知或延后记录保留分母说明，不能冒充正确静默。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/05-contracts/events.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0066.md"
       ],
@@ -103514,7 +103514,7 @@
       "objective": "建立受控基线 · 两端同键创建后回读。两个端获得同一目标，一条创建决定、三份来源基线、零次外部投递。",
       "background": "同一个长期目标可跨多个批次，普通对话仍要独立工作。原卡 A33 的条件拆分。协议验证与两端界面证据分别保存。UI 通过情况需指向同提交 CI。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/05-contracts/interfaces.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0170.md"
       ],
@@ -103618,7 +103618,7 @@
       "objective": "验证原卡主路径 · 两端同键创建后回读。一次创建收据、三个绑定、一个目标，首次仅记基线，实际发送零次。两个端获得同一目标，一条创建决定、三份来源基线、零次外部投递。",
       "background": "同一个长期目标可跨多个批次，普通对话仍要独立工作。原卡 A33 的条件拆分。协议验证与两端界面证据分别保存。UI 通过情况需指向同提交 CI。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/05-contracts/interfaces.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0170.md"
       ],
@@ -103716,7 +103716,7 @@
       "objective": "验证拒绝边界 · 两端同键创建后回读。一次创建收据、三个绑定、一个目标，首次仅记基线，实际发送零次。",
       "background": "同一个长期目标可跨多个批次，普通对话仍要独立工作。原卡 A33 的条件拆分。协议验证与两端界面证据分别保存。UI 通过情况需指向同提交 CI。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/05-contracts/interfaces.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0170.md"
       ],
@@ -105040,7 +105040,7 @@
       "objective": "建立受控基线 · 验证关停与按能力回退。十项旅程版本可核对，停止新增后未决项有处理人，普通聊天与 Routine 仍可用，只形成待放行结论。",
       "background": "断线不能证明先前请求失败，恢复应保持既有事实。原卡 E35 的条件拆分。本卡只对冻结范围验收。新增工作独立列出，涉及上线范围时另建合并验收卡，产品负责人仍需明确放行。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/03-architecture/recovery.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0175.md"
       ],
@@ -105157,7 +105157,7 @@
       "objective": "验证原卡主路径 · 验证关停与按能力回退。关闭后无新目标工作，未结记录均有可回读的处理责任，原聊天和 Routine 冒烟通过。十项旅程版本可核对，停止新增后未决项有处理人，普通聊天与 Routine 仍可用，只形成待放行结论。",
       "background": "断线不能证明先前请求失败，恢复应保持既有事实。原卡 E35 的条件拆分。本卡只对冻结范围验收。新增工作独立列出，涉及上线范围时另建合并验收卡，产品负责人仍需明确放行。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/03-architecture/recovery.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0175.md"
       ],
@@ -105266,7 +105266,7 @@
       "objective": "验证拒绝边界 · 验证关停与按能力回退。关闭后无新目标工作，未结记录均有可回读的处理责任，原聊天和 Routine 冒烟通过。",
       "background": "断线不能证明先前请求失败，恢复应保持既有事实。原卡 E35 的条件拆分。本卡只对冻结范围验收。新增工作独立列出，涉及上线范围时另建合并验收卡，产品负责人仍需明确放行。",
       "read_first": [
-        "packages/testkit/src/cli/harness.ts#L19 integration",
+        "packages/testkit/src/cli/harness.ts#L24 integration",
         "docs/super-agent/03-architecture/recovery.md",
         "docs/super-agent/always-on/08-tasks/integration/TASK-0175.md"
       ],

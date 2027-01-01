@@ -670,7 +670,7 @@
 08-planning/agents/board.mjs	独立派发入口	迁移前见 1d0e1e05cf	按原件	删除	改用原生台账和隔离回放	git show 45bc47edbee121d8d29a45d9b6dbd10308ed26a0	—
 08-planning/agents/dispatch.json	历史试验	迁移前见 1d0e1e05cf	按原件	迁移	07-experiments/agents/dispatch.json	git show 956ca537d773b88a83a4f038e939ec45b19d295e	—
 08-planning/agents/dispatch.py	独立派发入口	迁移前见 1d0e1e05cf	按原件	删除	改用原生台账和隔离回放	git show 288024a4db724bc346bb175bf48e56995b02a503	—
-08-planning/agents/handoff.mjs	预算与校验	08-planning/handoff.md 08-planning/unified/catalog.mjs 08-planning/unified/convert.mjs 08-planning/unified/verify.mjs repo/scripts/checks/orchestration.test.mjs repo/tools/orchestration/native.mjs repo/tools/orchestration/native.test.mjs repo/tools/orchestration/reconcile.mjs	按原件	保留	验证输入、预算和工时	保留现件，按版本复原	—
+08-planning/agents/handoff.mjs	预算与校验	08-planning/handoff.md 08-planning/unified/catalog.mjs 08-planning/unified/convert.mjs 08-planning/unified/convert.test.mjs 08-planning/unified/verify.mjs repo/scripts/checks/orchestration.test.mjs repo/tools/orchestration/native.mjs repo/tools/orchestration/native.test.mjs repo/tools/orchestration/reconcile.mjs	按原件	保留	验证输入、预算和工时	保留现件，按版本复原	—
 08-planning/agents/initial.json	独立派发入口	迁移前见 1d0e1e05cf	按原件	删除	改用原生台账和隔离回放	git show 47cd0284f1a9144c1ce2f11a70616b615f9e3937	—
 08-planning/agents/integration.mjs	历史试验	迁移前见 1d0e1e05cf	按原件	迁移	07-experiments/agents/integration.mjs	git show fffd5c090d8afa1f8be8b60e5d3a4b9e5f77845e	—
 08-planning/agents/pg.mjs	历史试验	迁移前见 1d0e1e05cf	按原件	迁移	07-experiments/agents/pg.mjs	git show c3a5f1a9f7cab7ebdae9f7b1c35bd507f51b2bd9	—
@@ -715,7 +715,8 @@
 08-planning/unified/README.md	统一迁移验证	00-executive-summary.md 08-planning/README.md 08-planning/agents/README.md 08-planning/daily-schedule.md 08-planning/handoff.md 09-tasks/README.md 09-tasks/validation.md 10-acceptance/design-review.md 10-acceptance/release-checklist.md 10-acceptance/verification.md README.md	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
 08-planning/unified/assets.tsv	治理清单	08-planning/unified/README.md	是	重新生成	inventory.py	inventory.py	—
 08-planning/unified/catalog.mjs	统一迁移验证	08-planning/unified/README.md 08-planning/unified/verify.mjs	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
-08-planning/unified/convert.mjs	统一迁移验证	08-planning/unified/README.md 08-planning/unified/catalog.mjs 08-planning/unified/probe.mjs 08-planning/unified/replay.mjs 08-planning/unified/verify.mjs	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
+08-planning/unified/convert.mjs	统一迁移验证	08-planning/unified/README.md 08-planning/unified/catalog.mjs 08-planning/unified/convert.test.mjs 08-planning/unified/probe.mjs 08-planning/unified/replay.mjs 08-planning/unified/verify.mjs	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
+08-planning/unified/convert.test.mjs	统一迁移验证	repo/package.json	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
 08-planning/unified/dependencies.tsv	治理清单	08-planning/handoff.md 08-planning/team-ownership.md 08-planning/unified/README.md 09-tasks/README.md	是	重新生成	catalog.mjs	catalog.mjs	—
 08-planning/unified/evidence.json	统一迁移验证	08-planning/unified/README.md 10-acceptance/verification.md	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
 08-planning/unified/inventory.py	统一迁移验证	未见静态引用	按原件	保留	隔离重放、失败证据与切换依据	保留现件，按版本复原	—
