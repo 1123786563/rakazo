@@ -1,10 +1,12 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { MessagingSurface } from "@rakazo/adapter-kit";
 import { goalJobKey } from "@rakazo/adapter-kit";
 import {
@@ -29,7 +31,7 @@ import {
 import { prepareQuoteSnapshotKeys, storeQuoteSnapshotIn } from "@rakazo/db/goal-quote-snapshot";
 import { markResultReadIn } from "@rakazo/db/goal-read-position";
 import { unwrapJobPayload } from "@rakazo/logging";
-import { expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 
 type ExitPoint = "afterInbox" | "afterCheckpoint" | "beforeDelivery";
 type Reader = Pick<ReturnType<typeof createDb>["prisma"], "$queryRaw">;
@@ -270,23 +272,13 @@ async function recoverInbox(env: NodeJS.ProcessEnv) {
       childPid: number | undefined;
     })[] = [];
     for (const goalId of goalIds) {
-      child = spawn(
+      const started = startChild(
         process.execPath,
-        [
-          "--import",
-          "tsx",
-          "--input-type=module",
-          "-e",
-          ingestChild,
-          JSON.stringify({ sourceId: sources.get(goalId), dataDir }),
-        ],
-        {
-          cwd: new URL("../..", import.meta.url),
-          env,
-          stdio: ["ignore", "inherit", "inherit", "ipc"],
-        },
+        [(await childBundles).ingest, JSON.stringify({ sourceId: sources.get(goalId), dataDir })],
+        env,
       );
-      const exited = once(child, "exit");
+      child = started.child;
+      const exited = started.exited;
       await Promise.race([
         once(child, "message", { signal: AbortSignal.timeout(45_000) }),
         exited.then(([code, signal]) => {
@@ -630,19 +622,11 @@ async function crashSample({ api, worker, inspect, jobs, dataDir, env }: Checkpo
   const runId = batch.runId!;
   const backup = goalJobKey({ stage: "attempt", workId: runId, generation: "7" });
   const intent = { runId, batchId: batch.batchId, generation: "7", backupKey: backup.key };
-  const child = spawn(
+  const { child, exited } = startChild(
     process.execPath,
-    [
-      "--import",
-      "tsx",
-      "--input-type=module",
-      "-e",
-      childEntry,
-      JSON.stringify({ dataDir, spaceId, intent }),
-    ],
-    { cwd: new URL("../..", import.meta.url), env, stdio: ["ignore", "inherit", "inherit", "ipc"] },
+    [(await childBundles).checkpoint, JSON.stringify({ dataDir, spaceId, intent })],
+    env,
   );
-  const exited = once(child, "exit");
   try {
     const [message] = await Promise.race([
       once(child, "message", { signal: AbortSignal.timeout(30_000) }),
@@ -901,6 +885,90 @@ const beforeDeliveryChild =
   // biome-ignore lint/suspicious/noTemplateCurlyInString: Embedded child TypeScript has its own template literals.
   'import { createHash, randomUUID } from "node:crypto";\nimport { goalJobKey } from "@rakazo/adapter-kit";\nimport { InMemoryRealtimeFanout } from "@rakazo/adapters";\nimport assert from "node:assert/strict";\nimport { goalActionRequestDigest } from "@rakazo/core/node/goal-action-key";\nimport type { PrismaClient } from "@rakazo/db";\nimport {\n  asSystem,\n  createDb,\n  provisionMessagingIdentity,\n  runAsSystem,\n  createThreadEvents,\n  deliveryWorkId,\n} from "@rakazo/db";\n\n/** Publish an owner\'s result, stage its approved delivery, then close the original batch. */\nasync function stageOwnerDelivery(prisma: PrismaClient) {\n  const system = asSystem(prisma);\n  const generation = 7n;\n  const goalId = randomUUID();\n  const address = `goal-claim-${goalId}@example.test`;\n  const chat = await runAsSystem("goal claim fixture", () =>\n    provisionMessagingIdentity(prisma, { provider: "email", address }),\n  );\n  const membership = await system.spaceMember.findFirstOrThrow({\n    where: { spaceId: chat.spaceId, userId: chat.userId },\n  });\n  const identity = await system.messagingIdentity.findFirstOrThrow({\n    where: { botId: chat.botId, userId: chat.userId },\n  });\n  const thread = await system.thread.upsert({\n    where: { memberBotId_memberUserId: { memberBotId: chat.botId, memberUserId: chat.userId } },\n    create: {\n      spaceId: chat.spaceId,\n      userId: chat.userId,\n      memberBotId: chat.botId,\n      memberUserId: chat.userId,\n    },\n    update: {},\n  });\n  const destination = {\n    id: identity.id,\n    address,\n    provider: identity.provider,\n    installationId: identity.installationId,\n  };\n  const artifactRef = randomUUID();\n  const version = "1";\n  const attachment = `${artifactRef}@${version}`;\n  const bindingRef = randomUUID();\n  const request = {\n    destination,\n    recipientKey: identity.id,\n    attachment,\n    audience: "owner",\n    inputs: [attachment],\n    connectionBindings: [{ sourceId: "mail", bindingRef }],\n  };\n  const requestHash = goalActionRequestDigest(request);\n  const effectId = randomUUID();\n  const row = await system.$transaction(async (tx) => {\n    await tx.goal.create({\n      data: {\n        id: goalId,\n        spaceId: chat.spaceId,\n        ownerId: chat.userId,\n        membershipId: membership.id,\n        botId: chat.botId,\n        threadId: thread.id,\n        creationKey: goalId,\n        creationHash: "hash",\n        instructionRef: "instruction",\n        policyRef: "policy",\n        generation,\n        grantEpoch: 9n,\n        revision: 4n,\n        phase: "running",\n      },\n    });\n    await tx.connection.create({\n      data: {\n        id: bindingRef,\n        spaceId: chat.spaceId,\n        userId: chat.userId,\n        connectorId: "mail",\n        provider: "imap",\n        displayName: "Mail",\n        status: "connected",\n      },\n    });\n    await tx.goalSource.create({\n      data: { goalId, sourceId: "mail", mode: "append", bindingRef },\n    });\n    const anchor = {\n      spaceId: chat.spaceId,\n      botId: chat.botId,\n      userId: chat.userId,\n      threadId: thread.id,\n    };\n    const task = await tx.task.create({\n      data: { ...anchor, prompt: "Send result", status: "queued" },\n    });\n    const run = await tx.run.create({\n      data: {\n        ...anchor, taskId: task.id, status: "running", trigger: "goal",\n        leaseOwner: "c35-finisher", leaseFence: 1, leaseExpiresAt: new Date(Date.now() + 300_000),\n      },\n    });\n    await tx.goalBatch.create({\n      data: { goalId, batchId: "b1", runId: run.id, state: "open", generation },\n    });\n    await tx.externalEffect.create({\n      data: {\n        id: effectId,\n        spaceId: chat.spaceId,\n        runId: run.id,\n        kind: "send",\n        status: "approved",\n        idempotencyKey: effectId,\n        request,\n      },\n    });\n    const actionId = "a1";\n    await tx.goalAction.create({\n      data: {\n        goalId,\n        batchId: "b1",\n        actionId,\n        state: "approved",\n        effectId,\n        requestHash,\n        grantEpoch: 9n,\n        connectionVersion: 1n,\n        attempt: 7n,\n        expiresAt: new Date(Date.now() + 900_000),\n      },\n    });\n    const body = "approved-body";\n    const digest = createHash("sha256").update(body).digest("hex");\n    await tx.artifact.create({\n      data: {\n        id: artifactRef,\n        spaceId: chat.spaceId,\n        botId: chat.botId,\n        userId: chat.userId,\n        memberUserId: chat.userId,\n        runId: run.id,\n        name: "result.txt",\n        mimeType: "text/plain",\n        size: Buffer.byteLength(body),\n        hash: digest,\n        storageKey: artifactRef,\n      },\n    });\n    const attempt = await tx.attempt.create({ data: { runId: run.id, fence: 1, status: "running" } });\n    return {\n      spaceId: chat.spaceId, threadId: thread.id, botId: chat.botId,\n      runId: run.id, taskId: task.id, attemptId: attempt.id,\n      leaseOwner: "c35-finisher", leaseFence: 1,\n      outcome: "completed" as const,\n      blocks: [{ kind: "file" as const, artifactId: artifactRef, name: "result.txt", mimeType: "text/plain", size: Buffer.byteLength(body) }],\n    };\n  });\n  const events = createThreadEvents(prisma, new InMemoryRealtimeFanout());\n  const reason = "C35 owner result completion";\n  const backupKeys = async (executor: Pick<PrismaClient, "$queryRaw">, keys: string[]) =>\n    executor.$queryRaw<Array<{ key: string }>>`SELECT key FROM graphile_worker._private_jobs WHERE key = ANY(${keys}::text[])`;\n  let rollbackVerified = false;\n  if (process.argv[1] === "rollback") {\n    const fault = new Error("C35 injected after production backup creation");\n    let stagedKeys: string[] = [];\n    await assert.rejects(runAsSystem(reason, () => events.finalizeRun({\n      ...row,\n      async onGoalClosedIn(tx, closed) {\n        assert.equal(closed.resultVersion, 1n);\n        assert.equal(closed.checkpointVersion, 1n);\n        assert.equal(closed.deliveries?.length, 2);\n        stagedKeys = closed.deliveries!.map(({ workId }) =>\n          goalJobKey({ stage: "delivery", workId, generation: String(generation) }).key,\n        );\n        assert.equal((await backupKeys(tx, stagedKeys)).length, 2);\n        throw fault;\n      },\n    })), (error) => error === fault);\n\n    const reader = createDb(process.env.DATABASE_URL!);\n    try {\n      const inspect = asSystem(reader.prisma);\n      const goal = await inspect.goal.findUniqueOrThrow({ where: { id: goalId } });\n      assert.equal(goal.resultVersion, 0n);\n      assert.equal(goal.checkpointVersion, 0n);\n      assert.equal(await inspect.goalCheckpoint.count({ where: { goalId } }), 0);\n      assert.equal(await inspect.goalOutbox.count({ where: { goalId } }), 0);\n      assert.equal((await backupKeys(inspect, stagedKeys)).length, 0);\n      assert.equal((await inspect.goalBatch.findUniqueOrThrow({ where: { runId: row.runId } })).state, "open");\n      assert.equal((await inspect.run.findUniqueOrThrow({ where: { id: row.runId } })).status, "running");\n      rollbackVerified = true;\n    } finally {\n      await reader.prisma.$disconnect();\n      await reader.pool.end();\n    }\n  }\n  assert.ok(await runAsSystem(reason, () => events.finalizeRun(row)));\n  const delivery = await system.goalOutbox.findFirstOrThrow({ where: { goalId, channel: "external" } });\n  const { key } = goalJobKey({\n    stage: "delivery",\n    workId: deliveryWorkId(goalId, delivery.deliveryKey),\n    generation: String(generation),\n  });\n  const [job] = await system.$queryRaw<Array<{ runAt: Date }>>`\n    SELECT run_at AS "runAt" FROM graphile_worker._private_jobs WHERE key=${key}\n  `;\n  assert.ok(job, "production completion must commit the original delivery backup");\n  return { goalId, spaceId: chat.spaceId, key, runAt: job.runAt.toISOString(), rollbackVerified };\n}\n\nconst db = createDb(process.env.DATABASE_URL!, { encryptContent: true });\nasync function main() {\n  process.send?.(await stageOwnerDelivery(db.prisma));\n  setInterval(() => {}, 1000);\n}\nvoid main().catch((error) => {\n  console.error(error);\n  process.disconnect?.();\n  process.exitCode = 1;\n  void Promise.all([db.prisma.$disconnect(), db.pool.end()]);\n});\n';
 
+const childCwd = new URL("../..", import.meta.url);
+const execFileAsync = promisify(execFile);
+
+/**
+ * Every child runs from the package with the fixture's environment and an IPC channel.
+ * Its exit is tracked from the start, so a process that cannot start is handled before any
+ * waiter attaches to it.
+ */
+function startChild(command: string, args: string[], env: NodeJS.ProcessEnv) {
+  const child = spawn(command, args, {
+    cwd: childCwd,
+    env,
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+  });
+  const exited = once(child, "exit");
+  void exited.catch(() => {});
+  return { child, exited };
+}
+
+/**
+ * Every child boots the production sources the way the server does: bundled once with the
+ * production options, instead of transpiling the module graph through tsx in each process.
+ * The bundles sit under the package's ignored cache, where externals resolve from its modules.
+ */
+const childBundles = prepareChildBundles();
+void childBundles.catch(() => {});
+afterAll(async () => {
+  await childBundles.then(
+    ({ dir }) => rm(dir, { recursive: true, force: true }),
+    () => {},
+  );
+});
+
+async function prepareChildBundles() {
+  const cache = fileURLToPath(new URL("node_modules/.cache/", childCwd));
+  await mkdir(cache, { recursive: true });
+  const dir = await mkdtemp(join(cache, "timed-recovery-children-"));
+  await writeFile(
+    join(dir, "sources.json"),
+    JSON.stringify({ ingest: ingestChild, checkpoint: childEntry, delivery: beforeDeliveryChild }),
+  );
+  try {
+    await execFileAsync(process.execPath, ["--input-type=module", "-e", bundlerSource, dir], {
+      cwd: new URL("../..", childCwd),
+    });
+  } catch (error) {
+    const { stderr } = error as { stderr?: string };
+    throw new Error(`Bundling the recovery children failed:\n${stderr ?? error}`, { cause: error });
+  }
+  return {
+    dir,
+    ingest: join(dir, "ingest.js"),
+    checkpoint: join(dir, "checkpoint.js"),
+    delivery: join(dir, "delivery.js"),
+  };
+}
+
+// Runs from the repository root, so it reaches the production bundler like the server build does.
+const bundlerSource = `
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { build } from "esbuild";
+import { serverBuildOptions } from "./scripts/build-server.mjs";
+const dir = process.argv[1];
+const sources = JSON.parse(readFileSync(path.join(dir, "sources.json"), "utf8"));
+const entries = Object.entries(sources).map(([name, contents]) => {
+  const entry = path.join(dir, name + ".ts");
+  writeFileSync(entry, contents);
+  return entry;
+});
+const { entryPoints: _entryPoints, outfile: _outfile, ...options } = serverBuildOptions(
+  entries[0],
+  path.join(dir, "bundle.js"),
+);
+await build({
+  ...options,
+  entryPoints: entries,
+  outdir: dir,
+  sourcemap: false,
+  // Each child reads its argument from process.argv[1], exactly as it did under node -e.
+  banner: { js: "process.argv.splice(1, 1);" },
+});
+`;
+
 /** Use the real outbound queue without opening a connection to a vendor. */
 function offlineGoalMessaging(
   sendToThread: MessagingSurface["sendToThread"],
@@ -928,7 +996,78 @@ function offlineGoalMessaging(
 }
 
 const count = 6;
-async function recoverDeliveries(env: NodeJS.ProcessEnv) {
+const stagingLog = "c35_staging_log";
+
+type StartedChild = ReturnType<typeof startChild>;
+type TrackedChild = StartedChild & { index: number };
+
+/** The real staging child: the bundled production completion, with the rollback fault first. */
+const deliveryChild =
+  (env: NodeJS.ProcessEnv) =>
+  async (index: number): Promise<StartedChild> =>
+    startChild(
+      process.execPath,
+      [(await childBundles).delivery, index === 0 ? "rollback" : "complete"],
+      env,
+    );
+
+/**
+ * Starts the staging processes one at a time. A process must commit its staging before the
+ * next one starts, so the first failure ends the chain. Every started process stays tracked
+ * until teardown, including one that could not start.
+ */
+function stagingChain(record: (step: "launch" | "cleanup", index: number) => Promise<unknown>) {
+  const started: TrackedChild[] = [];
+  let previous: Promise<boolean> = Promise.resolve(true);
+  let closing = false;
+  return {
+    get size() {
+      return started.length;
+    },
+    async run<T>(
+      index: number,
+      start: () => StartedChild | Promise<StartedChild>,
+      stage: (started: StartedChild) => Promise<T>,
+    ): Promise<StartedChild & { staged: T }> {
+      const gate = deferred<boolean>();
+      const prior = previous;
+      previous = gate.promise;
+      if (closing || !(await prior)) {
+        gate.resolve(false);
+        throw new Error(`Staging process ${index} was not started after an earlier failure`);
+      }
+      let tracked: TrackedChild | undefined;
+      let committed = false;
+      try {
+        tracked = { index, ...(await start()) };
+        started.push(tracked);
+        await record("launch", index);
+        const staged = await stage(tracked);
+        committed = true;
+        return { ...tracked, staged };
+      } catch (error) {
+        throw new Error(`Staging process ${index} did not reach committed staging`, {
+          cause: error,
+        });
+      } finally {
+        tracked?.child.kill("SIGKILL");
+        gate.resolve(committed);
+      }
+    },
+    async stop() {
+      closing = true;
+      for (const { child } of started) child.kill("SIGKILL");
+      // A process that could not start rejects its exit promise. Wait for the rest all the same.
+      await Promise.allSettled(started.map(({ exited }) => exited));
+      for (const { index } of started) await record("cleanup", index);
+    },
+  };
+}
+
+async function recoverDeliveries(
+  env: NodeJS.ProcessEnv,
+  launch: (index: number) => StartedChild | Promise<StartedChild> = deliveryChild(env),
+) {
   const db = createDb(env.DATABASE_URL!, { encryptContent: true });
   const observer = createDb(env.DATABASE_MIGRATION_URL!);
   const jobs = new GraphileJobPublisher(db.pool);
@@ -941,31 +1080,19 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
   const completed = new Set<string>();
   const failed = deferred<never>();
   void failed.promise.catch(() => {});
+  // The log stays in the isolated database, so a test reads the counts back on its own connection.
+  const chain = stagingChain((step, index) =>
+    observer.pool.query(`INSERT INTO ${stagingLog} VALUES ($1, $2)`, [step, index]),
+  );
+  const timeline = async (entry: object) => {
+    if (process.env.C35_DELIVERY_TIMELINE)
+      await appendFile(process.env.C35_DELIVERY_TIMELINE, `${JSON.stringify(entry)}\n`);
+  };
   try {
+    await observer.pool.query(`CREATE TABLE ${stagingLog} (step text, stage int)`);
     await observer.pool.query(`CREATE TABLE "${table}" (send_key text, receipt uuid)`);
-    let previousStage = Promise.resolve();
     const cases = await Promise.all(
       Array.from({ length: count }, async (_, index) => {
-        const previous = previousStage;
-        const stage = deferred<void>();
-        previousStage = stage.promise;
-        await previous;
-        const child = spawn(
-          process.execPath,
-          [
-            "--import",
-            "tsx",
-            "--input-type=module-typescript",
-            "-e",
-            beforeDeliveryChild,
-            index === 0 ? "rollback" : "complete",
-          ],
-          {
-            cwd: new URL("../..", import.meta.url),
-            env,
-            stdio: ["ignore", "inherit", "inherit", "ipc"],
-          },
-        );
         type Ready = {
           goalId: string;
           spaceId: string;
@@ -973,25 +1100,35 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
           runAt: string;
           rollbackVerified: boolean;
         };
-        let ready: Ready;
-        let commitObservedAt: Date;
-        const exiting = once(child, "exit");
-        try {
-          ready = await Promise.race([
-            once(child, "message", { signal: AbortSignal.timeout(30_000) }).then(
-              ([message]) => message as Ready,
-            ),
-            exiting.then(() => {
-              throw new Error("Child exited before committed staging");
-            }),
-          ]);
-          commitObservedAt = await databaseTime(asSystem(observer.prisma));
-        } finally {
-          child.kill("SIGKILL");
-          stage.resolve();
-        }
-        expect(await exiting).toEqual([null, "SIGKILL"]);
+        const { staged, exited } = await chain.run(
+          index,
+          () => launch(index),
+          async ({ child, exited: exiting }) => {
+            const [message] = await Promise.race([
+              once(child, "message", { signal: AbortSignal.timeout(45_000) }),
+              exiting.then(() => {
+                throw new Error("Child exited before committed staging");
+              }),
+            ]);
+            return {
+              ready: message as Ready,
+              commitObservedAt: await databaseTime(asSystem(observer.prisma)),
+            };
+          },
+        );
+        const { ready, commitObservedAt } = staged;
+        expect(await exited).toEqual([null, "SIGKILL"]);
         const killedAt = new Date().toISOString();
+        await timeline({
+          step: "staged",
+          index,
+          goalId: ready.goalId,
+          key: ready.key,
+          runAt: ready.runAt,
+          commitObservedAt,
+          killedAt,
+          rollbackVerified: ready.rollbackVerified,
+        });
         const { goalId, key, runAt, rollbackVerified } = ready;
         expect(rollbackVerified).toBe(index === 0);
         const session = { spaceId: ready.spaceId };
@@ -1100,24 +1237,22 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
           expect(await read()).toMatchObject({ state: "accepted", attempt: 1n });
           expect(await effects()).toHaveLength(1);
           expect(send).toHaveBeenCalledOnce();
-          if (process.env.C35_DELIVERY_TIMELINE)
-            await appendFile(
-              process.env.C35_DELIVERY_TIMELINE,
-              `${JSON.stringify({
-                goalId,
-                key,
-                jobId: job!.id,
-                runAt,
-                killedAt,
-                commitObservedAt,
-                rollbackVerified,
-                attempts: claimed!.attempts,
-                lockedAt: claimed!.locked_at,
-                acceptedAt: new Date().toISOString(),
-                effectsBefore: 0,
-                effectsAfter: 1,
-              })}\n`,
-            );
+          await timeline({
+            step: "accepted",
+            index,
+            goalId,
+            key,
+            jobId: job!.id,
+            runAt,
+            killedAt,
+            commitObservedAt,
+            rollbackVerified,
+            attempts: claimed!.attempts,
+            lockedAt: claimed!.locked_at,
+            acceptedAt: new Date().toISOString(),
+            effectsBefore: 0,
+            effectsAfter: 1,
+          });
           completed.add(goalId);
         });
         return { index, goalId, key, runAt, commitObservedAt, killedAt, read, effects, send };
@@ -1167,26 +1302,52 @@ async function recoverDeliveries(env: NodeJS.ProcessEnv) {
         ])
       ).rows,
     ).toEqual([]);
-    if (process.env.C35_DELIVERY_TIMELINE)
-      await appendFile(
-        process.env.C35_DELIVERY_TIMELINE,
-        `${JSON.stringify({
-          control: "backup-deleted",
-          goalId: control.goalId,
-          key: control.key,
-          runAt: control.runAt,
-          commitObservedAt: control.commitObservedAt,
-          killedAt: control.killedAt,
-          observedAt: new Date().toISOString(),
-          effectsAfter: 0,
-        })}\n`,
-      );
+    await timeline({
+      step: "control",
+      control: "backup-deleted",
+      goalId: control.goalId,
+      key: control.key,
+      runAt: control.runAt,
+      commitObservedAt: control.commitObservedAt,
+      killedAt: control.killedAt,
+      observedAt: new Date().toISOString(),
+      effectsAfter: 0,
+    });
+  } catch (error) {
+    await timeline({
+      step: "failed",
+      started: chain.size,
+      completed: completed.size,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    throw error;
   } finally {
+    await chain.stop();
     await worker.stop();
     await observer.pool.query(`DROP TABLE IF EXISTS "${table}"`);
     await jobs.close();
     await Promise.all([db.prisma.$disconnect(), observer.prisma.$disconnect()]);
     await Promise.all([db.pool.end(), observer.pool.end()]);
+  }
+}
+
+/** Reads the staging log back on a fresh connection after the run's own connections closed. */
+async function stagingLogCounts(env: NodeJS.ProcessEnv) {
+  const reader = createPool(env.DATABASE_URL!);
+  try {
+    const { rows } = await reader.query<{ step: string; total: string }>(
+      `SELECT step, count(*)::text AS total FROM ${stagingLog} GROUP BY step`,
+    );
+    const receivers = await reader.query(
+      `SELECT tablename FROM pg_tables WHERE tablename LIKE $1`,
+      ["c35\\_receiver\\_%"],
+    );
+    return {
+      ...Object.fromEntries(rows.map(({ step, total }) => [step, Number(total)])),
+      receivers: receivers.rowCount,
+    };
+  } finally {
+    await reader.end();
   }
 }
 
@@ -1204,6 +1365,44 @@ it.concurrent(
 
 it.concurrent(
   "recovers committed deliveries after the staging process is killed",
-  () => withRecoveryDatabase(recoverDeliveries),
-  430_000,
+  () =>
+    withRecoveryDatabase(async (env) => {
+      await recoverDeliveries(env);
+      expect(await stagingLogCounts(env)).toEqual({ cleanup: 6, launch: 6, receivers: 0 });
+    }),
+  540_000,
+);
+
+it.concurrent(
+  "stops starting staging processes once the first one exits before staging",
+  () =>
+    withRecoveryDatabase(async (env) => {
+      const exitsEarly = () => startChild(process.execPath, ["-e", "process.exit(1)"], env);
+      await expect(recoverDeliveries(env, exitsEarly)).rejects.toMatchObject({
+        message: "Staging process 0 did not reach committed staging",
+        cause: { message: "Child exited before committed staging" },
+      });
+      expect(await stagingLogCounts(env)).toEqual({ cleanup: 1, launch: 1, receivers: 0 });
+    }),
+  120_000,
+);
+
+it.concurrent(
+  "cleans up every started staging process once a later one cannot spawn",
+  () =>
+    withRecoveryDatabase(async (env) => {
+      const real = deliveryChild(env);
+      await expect(
+        recoverDeliveries(env, (index) =>
+          index === 0
+            ? real(index)
+            : startChild(join(tmpdir(), "x0264-no-such-dir", "staging-child"), [], env),
+        ),
+      ).rejects.toMatchObject({
+        message: "Staging process 1 did not reach committed staging",
+        cause: { code: "ENOENT" },
+      });
+      expect(await stagingLogCounts(env)).toEqual({ cleanup: 2, launch: 2, receivers: 0 });
+    }),
+  120_000,
 );
