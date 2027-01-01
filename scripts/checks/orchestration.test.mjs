@@ -7,7 +7,12 @@ import {
   manifest,
   sources,
 } from "../../docs/super-agent/08-planning/agents/handoff.mjs";
-import { registered, replayBase } from "../../tools/orchestration/reconcile.mjs";
+import {
+  registered,
+  replayBase,
+  supplementImports,
+  supplements,
+} from "../../tools/orchestration/reconcile.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const read = (file) => JSON.parse(readFileSync(join(root, file), "utf8"));
@@ -22,7 +27,14 @@ test("every native extension is in the initial manifest or one verified registra
     const { cards: _cards, groupChecks: _checks, ...published } = backlog.imports[id];
     assert.deepEqual(spec, published, id);
   }
-  assert.equal(Object.keys(original).length + Object.keys(receipts).length, plan.cards.length);
+  const extra = supplementImports(plan, manifest(effective(plan)), {
+    history: backlog.imports,
+  });
+  assert.deepEqual(Object.keys(extra).sort(), Object.keys(supplements()).sort());
+  assert.equal(
+    Object.keys(original).length + Object.keys(receipts).length + Object.keys(extra).length,
+    plan.cards.length,
+  );
   const bad = structuredClone(receipts);
   const [a, b] = Object.values(bad);
   [a.candidate, b.candidate] = [b.candidate, a.candidate];

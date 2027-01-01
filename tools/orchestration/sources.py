@@ -4,7 +4,9 @@ import csv
 import hashlib
 import itertools
 import json
+import math
 import os
+import re
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -14,6 +16,20 @@ ROOT = HERE.parents[1]
 BILL = ROOT / "docs/billing-cny/plan"
 SUPER = ROOT / "docs/super-agent/08-planning"
 PAY = Path(os.environ.get("RAKAZO_PAY_STATE", Path.home() / ".local/state/rakazo-pay"))
+SUPPLEMENT = Path("docs/projects/super-agent/supplements.json")
+SUPPLEMENT_FIELDS = {
+    "book",
+    "bookHash",
+    "dependencyCodes",
+    "minutes",
+    "specHash",
+    "test",
+    "title",
+    "writes",
+}
+CARD_ID = re.compile(r"X[0-9]{4,}")
+HASH = re.compile(r"[0-9a-f]{64}")
+MAX_SAFE_INTEGER = (1 << 53) - 1
 
 
 def git(*args):
@@ -27,6 +43,19 @@ def read(path):
 def check(ok, detail):
     if not ok:
         raise ValueError(detail)
+
+
+def safe_integer(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    if not -MAX_SAFE_INTEGER <= value <= MAX_SAFE_INTEGER:
+        return False
+    return isinstance(value, int) or (math.isfinite(value) and value.is_integer())
+
+
+def check_history(actual, history, head, key):
+    if head and actual.get("status") in {"accepted", "pendingCI"}:
+        check(actual.get("head") in history, key + " 不在集成分支")
 
 
 def sha(path):
@@ -193,11 +222,137 @@ def published():
     return data
 
 
+def supplements():
+    """Explicit manifest for native extensions registered beyond the frozen rows."""
+    path = ROOT / SUPPLEMENT
+    if not path.exists():
+        return {}
+    data = read(path)
+    check(
+        isinstance(data, dict)
+        and set(data) == {"version", "cards"}
+        and safe_integer(data["version"])
+        and data["version"] == 1
+        and isinstance(data["cards"], dict),
+        "增补清单格式不符",
+    )
+    for key, entry in data["cards"].items():
+        check(
+            isinstance(key, str) and CARD_ID.fullmatch(key),
+            "增补清单编号无效 " + str(key),
+        )
+        check(
+            isinstance(entry, dict)
+            and set(entry) == SUPPLEMENT_FIELDS
+            and isinstance(entry["title"], str)
+            and isinstance(entry["test"], str)
+            and isinstance(entry["book"], str)
+            and safe_integer(entry["minutes"])
+            and all(
+                isinstance(entry[field], str)
+                and HASH.fullmatch(entry[field])
+                for field in ("specHash", "bookHash")
+            )
+            and all(
+                isinstance(entry[field], list)
+                and all(isinstance(value, str) for value in entry[field])
+                for field in ("writes", "dependencyCodes")
+            ),
+            key + " 增补登记字段不符",
+        )
+        check(len(set(entry["writes"])) == len(entry["writes"]), key + " 写权重复")
+        check(
+            len(set(entry["dependencyCodes"])) == len(entry["dependencyCodes"]),
+            key + " 依赖重复",
+        )
+    return data["cards"]
+
+
+def supplement_record(sid, entry, actual, head=None):
+    check(actual is not None, sid + " 缺原生规格")
+    check(entry["specHash"] == actual["specHash"], sid + " 规格摘要不符")
+    check(entry["title"] == actual["title"], sid + " 标题不符")
+    check(entry["minutes"] == actual["minutes"], sid + " 工时不符")
+    check(entry["test"] == actual["test"], sid + " 测试路径不符")
+    check(sorted(entry["writes"]) == sorted(actual["writes"]), sid + " 写权不符")
+    check(
+        sorted(entry["dependencyCodes"]) == sorted(actual["dependencyCodes"]),
+        sid + " 依赖不符",
+    )
+    book = actual["path"]
+    check(entry["book"] == book, sid + " 任务书路径不符")
+    check(
+        (ROOT / book).resolve().is_relative_to(SUPER.parent.resolve()),
+        sid + " 任务书越界",
+    )
+    if head:
+        try:
+            digest = hashlib.sha256(
+                subprocess.check_output(
+                    ["git", "show", f"{head}:{book}"],
+                    cwd=ROOT,
+                    stderr=subprocess.DEVNULL,
+                )
+            ).hexdigest()
+        except subprocess.CalledProcessError:
+            raise ValueError(sid + " 缺任务书") from None
+    else:
+        check((ROOT / book).is_file(), sid + " 缺任务书")
+        digest = sha(ROOT / book)
+    check(digest == entry["bookHash"], sid + " 任务书摘要不符")
+    paths = []
+    extras = [
+        *actual["writes"],
+        actual["test"],
+        *([actual["regression"]] if actual.get("regression") else []),
+        *(actual.get("companions") or []),
+    ]
+    for path in extras:
+        if path not in paths:
+            paths.append(path)
+    command = (
+        "pnpm test:integration --spec="
+        if actual["test"].endswith(".postgres.test.ts")
+        else "pnpm exec vitest run "
+    ) + actual["test"]
+    status = actual.get("status", "UNKNOWN")
+    return {
+        "id": "ao/" + sid,
+        "project": "always-on",
+        "uid": "always-on/" + sid,
+        "module": Path(book).parts[-2],
+        "requirements": [],
+        "journeys": [],
+        "owner": actual.get("owner"),
+        "reviewer": actual.get("reviewer"),
+        "history": actual.get("history", []),
+        "evidence": actual.get("evidence", {}),
+        "draft": sid,
+        "mapping": "SUPPLEMENT",
+        "priorWriters": [],
+        "source": sid,
+        "title": actual["title"],
+        "phase": "增补登记",
+        "status": status,
+        "head": actual.get("head"),
+        "minutes": actual["minutes"],
+        "paths": paths,
+        "test": command,
+        "book": book,
+        "digest": digest,
+        "nativeBook": book,
+        "revision": "",
+        "deps": sorted({"ao/" + d for d in actual["dependencyCodes"]}),
+        "done": status == "accepted",
+    }
+
+
 def super_agent(head=None):
     live = native(head) if head else published()
     table = rows(SUPER / "unified/mapping.tsv", "\t")
     history = set(git("rev-list", head).splitlines()) if head else set()
     backlog = read(SUPER / "backlog.json")
+    extra = supplements()
     for k, spec in backlog["imports"].items():
         check(
             k in live
@@ -209,23 +364,32 @@ def super_agent(head=None):
             k + " 上游规格变化",
         )
     tasks = {t["id"]: t for t in backlog["tasks"]}
-    counts = Counter(
-        next(iter(r.values())) for r in table if r["处理"] not in ("MERGE", "KEEP")
-    )
+    increments = {t["id"] for t in backlog["tasks"] if t["scope"] == "increment"}
+    split_ids = set(backlog["splits"])
+    increment_rows = [r for r in table if r["处理"] not in ("MERGE", "KEEP")]
+    counts = Counter(r["来源或只读分片"] for r in increment_rows)
     check(
-        set(counts) == {t["id"] for t in backlog["tasks"] if t["scope"] == "increment"}
-        and len(counts) == 462
-        and sum(counts.values()) == 464,
-        "来源覆盖不完整",
-    )
-    check(
-        {k for k, v in counts.items() if v == 2} == set(backlog["splits"]),
+        split_ids <= increments
+        and {source for source, count in counts.items() if count == 2} == split_ids,
         "拆分来源不一致",
+    )
+    expected = Counter({source: 1 for source in increments})
+    expected.update(split_ids)
+    check(counts == expected, "来源覆盖不完整")
+    upstream = Counter(
+        r["目标编号（增量未分配）"]
+        for r in table
+        if r["处理"] in ("MERGE", "KEEP")
+    )
+    check(
+        upstream == Counter(backlog["imports"].keys())
+        and len(table) == len(increments) + len(split_ids) + len(backlog["imports"]),
+        "映射行数不符",
     )
     registered = {
         (v["source"], v["test"]): k
         for k, v in live.items()
-        if k not in backlog["imports"]
+        if k not in backlog["imports"] and k not in extra
     }
     names = {}
     for r in table:
@@ -236,9 +400,13 @@ def super_agent(head=None):
                 check(actual is None, draft)
                 actual = registered[source, path]
         names[draft] = "ao/" + actual if actual else "candidate/" + draft
-    check(len(names) == len(set(names.values())) == len(table) == 698, "重复映射")
+    check(len(names) == len(set(names.values())) == len(table), "重复映射")
+    for sid in extra:
+        check(sid in live, sid + " 缺原生规格")
+    mapped = {key for key in names.values() if key.startswith("ao/")}
     check(
-        {"ao/" + k for k in live} == {k for k in names.values() if k.startswith("ao/")},
+        {"ao/" + k for k in live} == mapped | {"ao/" + k for k in extra}
+        and not mapped & {"ao/" + k for k in extra},
         "未映射登记",
     )
     for r in table:
@@ -270,8 +438,7 @@ def super_agent(head=None):
                     set(paths.split()) == set(actual["writes"] + [actual["test"]]),
                     key + " 范围偏移",
                 )
-            if head and actual["status"] in {"accepted", "pendingCI"}:
-                check(actual["head"] in history, key + " 不在集成分支")
+            check_history(actual, history, head, key)
         status = actual["status"] if actual else "UNREGISTERED"
         upstream = action in ("KEEP", "MERGE")
         if upstream:
@@ -328,3 +495,13 @@ def super_agent(head=None):
             "deps": sorted(direct | {names[d] for d in prior.split() if d != "—"}),
             "done": status == "accepted",
         }
+    for sid, entry in extra.items():
+        check(sid not in backlog["imports"], sid + " 已在历史清单")
+        actual = live.get(sid)
+        record = supplement_record(sid, entry, actual, head)
+        check_history(actual, history, head, record["id"])
+        check(
+            all(dep in live for dep in actual["dependencyCodes"]),
+            sid + " 前置未登记",
+        )
+        yield record
