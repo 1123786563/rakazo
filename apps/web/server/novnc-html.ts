@@ -154,6 +154,18 @@ export function injectNovncStorageShim(
   window.addEventListener("error", (event) => {
     if (/${NOVNC_EXTENSION_ERROR.source}/.test(String(event.filename))) event.stopImmediatePropagation();
   }, true);
+  window.addEventListener("unhandledrejection", (event) => {
+    // Promise rejections have no filename. Check the throwing frame so errors in the
+    // viewer still reach noVNC even if an extension appears elsewhere in the stack.
+    const stack = event.reason?.stack;
+    if (typeof stack !== "string") return;
+    const frames = stack.split("\\n");
+    const firstFrame = frames.find((line) => /^\\s+at /.test(line));
+    const source = firstFrame
+      ? firstFrame.trim().slice(3).replace(/^.* \\(/, "")
+      : frames[0].replace(/^[^@]*@/, "");
+    if (/${NOVNC_EXTENSION_ERROR.source}/.test(source)) event.stopImmediatePropagation();
+  }, true);
   // noVNC probes WebCodecs H.264 support while its modules evaluate. On some Android devices
   // VideoDecoder.flush() never returns, so the page never starts. Screens never use H.264.
   try { delete window.VideoDecoder; } catch {}

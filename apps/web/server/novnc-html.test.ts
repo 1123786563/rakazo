@@ -81,10 +81,10 @@ describe("noVNC storage shim gate", () => {
 
   function runShim() {
     const script = injectNovncStorageShim("<head>").match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
-    const listeners: ((event: unknown) => void)[] = [];
+    const listeners = new Map<string, (event: unknown) => void>();
     const window = {
       addEventListener: (type: string, listener: (event: unknown) => void) => {
-        if (type === "error") listeners.push(listener);
+        listeners.set(type, listener);
       },
       parent: { postMessage() {} },
     } as unknown as { localStorage: Storage; sessionStorage: Storage };
@@ -134,10 +134,9 @@ describe("noVNC storage shim gate", () => {
 
   it("keeps extension script errors away from noVNC's error page", () => {
     const { listeners } = runShim();
-    expect(listeners).toHaveLength(1);
     const stopped = (filename: string) => {
       let stop = false;
-      listeners[0]?.({ filename, stopImmediatePropagation: () => (stop = true) });
+      listeners.get("error")?.({ filename, stopImmediatePropagation: () => (stop = true) });
       return stop;
     };
     expect(stopped("chrome-extension://abc/content.js")).toBe(true);
@@ -145,6 +144,36 @@ describe("noVNC storage shim gate", () => {
     expect(stopped("https://screen.example/core/rfb.js")).toBe(false);
     expect(stopped("")).toBe(false);
     expect(injectNovncStorageShim("<head>")).toContain(NOVNC_EXTENSION_ERROR.source);
+  });
+
+  it("keeps extension promise rejections away from the noVNC error overlay", () => {
+    const { listeners } = runShim();
+    const stopped = (reason: unknown) => {
+      let stop = false;
+      listeners.get("unhandledrejection")?.({
+        reason,
+        stopImmediatePropagation: () => (stop = true),
+      });
+      return stop;
+    };
+    expect(
+      stopped({
+        stack:
+          "Error: Failed to connect to MetaMask\n    at Object.connect (chrome-extension://wallet/scripts/inpage.js:9:5362)",
+      }),
+    ).toBe(true);
+    expect(
+      stopped({
+        stack: "connect@moz-extension://wallet/inpage.js:9:1",
+      }),
+    ).toBe(true);
+    expect(
+      stopped({
+        stack:
+          "Error: Handshake failed\n    at connect (https://screen.example/core/rfb.js:90:1)\n    at chrome-extension://wallet/script.js:1:1",
+      }),
+    ).toBe(false);
+    expect(stopped("Failed to connect to MetaMask")).toBe(false);
   });
 
   it("treats extension URLs as frame errors and leaves page errors alone", () => {
