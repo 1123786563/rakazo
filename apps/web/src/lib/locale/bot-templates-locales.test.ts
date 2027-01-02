@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BOT_TEMPLATES } from "@rakazo/core";
+import { BOT_TEMPLATES } from "@rakazo/core/node/bot-template-catalog";
 import { describe, expect, it } from "vitest";
 import { UI_LOCALES } from "./ui-locale";
 
@@ -34,6 +34,8 @@ const catalog = (locale: string) =>
     })
     .filter((entry) => entry.id);
 
+const localizedTemplates = BOT_TEMPLATES.filter((template) => template.sample !== undefined);
+
 describe("bot template translations", () => {
   it("has every bot template string translated in every language", () => {
     const ids = catalog("en")
@@ -52,9 +54,9 @@ describe("bot template translations", () => {
     }
   });
 
-  it("translates the server's English for every template", () => {
+  it("translates templates with bundled sample copy", () => {
     const ids = new Set(catalog("en").map((entry) => entry.id));
-    const missing = BOT_TEMPLATES.flatMap((template) =>
+    const missing = localizedTemplates.flatMap((template) =>
       [template.name, template.summary, template.sample ?? ""].filter((text) => !ids.has(text)),
     );
     expect(missing).toEqual([]);

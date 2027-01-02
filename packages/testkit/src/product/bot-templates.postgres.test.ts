@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ComposioConnector, FakeComposioClient } from "@rakazo/adapters";
 import type {
+  AgentSkill,
   Bot,
   BotTemplateListing,
   BotTemplateShare,
@@ -10,7 +11,8 @@ import type {
   MessageBlock,
 } from "@rakazo/contracts";
 import { BOT_TEMPLATE_CHANGED } from "@rakazo/contracts";
-import { buildSkillMd, findBotTemplate } from "@rakazo/core";
+import { buildSkillMd } from "@rakazo/core";
+import { findBotTemplate } from "@rakazo/core/node/bot-template-catalog";
 import type { PrismaClient } from "@rakazo/db";
 import { createDb } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -123,6 +125,29 @@ describeIntegration("bot templates", () => {
     expect(await db.agentImport.findMany({ where: owner, select: { source: true } })).toEqual([
       { source: "template" },
     ]);
+  });
+
+  it("creates marketplace bots and exposes referenced skills as built-ins", async () => {
+    const cookie = await signup(app, `marketplace-templates-${stamp}@rakazo.test`);
+    const listing = await rpc<BotTemplateListing[]>(app, cookie, "bots/templates");
+
+    for (const id of ["mira-developer", "accio-sourcing"]) {
+      const template = listing.find((item) => item.id === id)!;
+      expect(template.community).toBe(false);
+      const result = await rpc<Created>(app, cookie, "bots/createFromTemplate", {
+        templateId: template.id,
+        version: template.version,
+      });
+      expect(result.created).toBe(true);
+      expect(result.bot.instructions).toBe(template.instructions);
+    }
+
+    const skill = await rpc<AgentSkill>(app, cookie, "agentSkills/get", { name: "写需求文档" });
+    expect(skill).toMatchObject({ name: "写需求文档", source: "builtin", readOnly: true });
+    expect(skill.content).toContain("验收标准");
+    expect(listing.find((item) => item.id === "mira-developer")?.instructions).toContain(
+      skill.name,
+    );
   });
 
   it("returns the existing bot on a repeat, even from an older preview, until it is deleted", async () => {

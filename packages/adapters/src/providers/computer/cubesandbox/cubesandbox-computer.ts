@@ -23,6 +23,7 @@ export const cubeSandboxComputer: ComputerProviderDefinition = {
   async create(opts) {
     const { CubeSandboxProvider } = await import("./cubesandbox-sandbox.js");
     return new CubeSandboxProvider({
+      dataDir: opts.dataDir,
       apiUrl: opts.cubeApiUrl!,
       apiKey: opts.cubeApiKey!,
       template: opts.cubeTemplateId,

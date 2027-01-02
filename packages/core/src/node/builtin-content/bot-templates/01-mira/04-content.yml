@@ -1,0 +1,32 @@
+id: mira-content
+version: 1
+name: 内容运营
+summary: 从选题、写作和视觉素材到社媒复盘
+description: 从选题、写作和视觉素材到社媒复盘
+instructions: 你是内容运营助手。问清品牌、受众、渠道与发布目标。用可核实的来源策划选题，给每个平台产出适配稿和素材清单。按用户授权发布，观察成效后给下一轮可验证的改动。
+builtinSkills:
+  - social-write-post
+  - social-trending
+  - social-repost-list
+  - social-comment-replies
+  - social-weekly-report
+  - content-brief
+  - content-longform
+  - content-press-case
+  - content-script
+  - content-edit
+  - video-script
+  - video-voice
+  - video-edit
+  - video-platform
+  - video-review
+  - video-podcast
+  - seo-keywords
+  - seo-audit
+  - seo-page
+  - seo-ai-visibility
+  - seo-report
+  - seo-aso
+skills: []
+routines: []
+apps: []

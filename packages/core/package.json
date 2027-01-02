@@ -320,6 +320,16 @@
       "development": "./src/primitives/async.test-support.ts",
       "default": "./src/primitives/async.test-support.ts"
     },
+    "./node/bot-template-catalog": {
+      "types": "./src/node/bot-template-catalog.prompt.ts",
+      "development": "./src/node/bot-template-catalog.prompt.ts",
+      "default": "./src/node/bot-template-catalog.prompt.ts"
+    },
+    "./node/builtin-skill-catalog": {
+      "types": "./src/node/builtin-skill-catalog.ts",
+      "development": "./src/node/builtin-skill-catalog.ts",
+      "default": "./src/node/builtin-skill-catalog.ts"
+    },
     "./node/bot-memory-limit": {
       "types": "./src/node/bot-memory-limit.ts",
       "development": "./src/node/bot-memory-limit.ts",

@@ -241,7 +241,8 @@ literally (`/api/auth/verify-email?` or `/api/auth/reset-password/`), followed b
 
 For code-based registration, add the approved numeric `account-code` template ID.
 Use a generic security-code template with `{{code}}`; Rakazo supplies the subject for
-sign-in, identity confirmation, or account deletion. Enable
+sign-in, identity confirmation, or account deletion. Set the optional
+`accountCodeSubject` to use a deployment-specific subject for code emails. Enable
 `AUTH_SIGNUP_REQUIRE_EMAIL_CODE=true` to require a verified code before creating
 an account by email. New accounts sign in by code, and existing accounts can continue
 using their passwords. Set this flag only with a provider that supports account codes.

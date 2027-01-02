@@ -42,7 +42,7 @@ interface ProcessConfig {
 
 // Exercise the published SDK, including Connect framing and the credentials on each request.
 // A missing mock cannot fall through to the network.
-export function emulatedCube() {
+export function emulatedCube(dataDir?: string) {
   const previous = getGlobalDispatcher();
   const agent = new MockAgent();
   agent.disableNetConnect();
@@ -61,6 +61,7 @@ export function emulatedCube() {
     domain: cubeOptions.domain,
     createStatus: 201,
     connectStatus: 200,
+    omitReconnectToken: false,
     killStatus: 200,
     requests: [] as string[],
     payloads: [] as unknown[],
@@ -92,7 +93,10 @@ export function emulatedCube() {
         return { statusCode: 404, data: { message: "sandbox not found" } };
       if (request === `POST /sandboxes/${id}/connect`) {
         if (cloud.connectStatus === 200) cloud.state = "running";
-        return { statusCode: cloud.connectStatus, data: reply };
+        return {
+          statusCode: cloud.connectStatus,
+          data: cloud.omitReconnectToken ? { ...reply, trafficAccessToken: undefined } : reply,
+        };
       }
       if (request === `GET /sandboxes/${id}`)
         return { statusCode: 200, data: { state: cloud.state } };
@@ -154,5 +158,5 @@ export function emulatedCube() {
       return commandReply(result.exitCode, result.stdout, result.stderr);
     })
     .persist();
-  return { cloud, provider: new CubeSandboxProvider(cubeOptions) };
+  return { cloud, provider: new CubeSandboxProvider({ ...cubeOptions, dataDir }) };
 }

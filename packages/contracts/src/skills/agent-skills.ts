@@ -67,7 +67,7 @@ export const CreateAgentSkillInput = z
 const MAX_SKILL_FILE_PATH_LENGTH = 240;
 const MAX_SKILL_FILE_BYTES = 100_000;
 
-const AgentSkillFileInput = z.strictObject({
+export const AgentSkillFileInput = z.strictObject({
   path: z
     .string()
     .min(1)

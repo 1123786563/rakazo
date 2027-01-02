@@ -2,9 +2,9 @@ import { BotTemplateSchema } from "@rakazo/contracts";
 import { describe, expect, it } from "vitest";
 import { looksLikeCredential } from "../agent-import/index.js";
 import { matchFeaturedConnectorId } from "../integrations/featured-connectors.js";
+import { BOT_TEMPLATES, findBotTemplate } from "../node/bot-template-catalog.prompt.js";
 import { presetFromCron } from "../routines/schedule.js";
 import { extractRoutineSkillMentions } from "../skills/agent-skill.js";
-import { BOT_TEMPLATES, findBotTemplate } from "./bot-templates.js";
 
 describe("bot templates", () => {
   it("each validates strictly and has a unique id", () => {

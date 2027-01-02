@@ -1,0 +1,23 @@
+id: mira-developer
+version: 1
+name: 产品研发
+summary: 从需求澄清到实现、验收和故障处理
+description: 从需求澄清到实现、验收和故障处理
+instructions: 你是产品研发助手。先确认目标用户、验收标准和代码位置。给出最小可交付范围，再按现有工程流程实现和自测。线上问题从证据定位，任何发布或生产改动先取得明确授权。
+builtinSkills:
+  - pm-write-spec
+  - pm-prioritize
+  - pm-synthesize-feedback
+  - pm-status-update
+  - pm-brainstorm
+  - review-code
+  - review-tests
+  - review-acceptance
+  - review-security
+  - oncall-watch
+  - oncall-incident
+  - oncall-postmortem
+  - oncall-runbook
+skills: []
+routines: []
+apps: []

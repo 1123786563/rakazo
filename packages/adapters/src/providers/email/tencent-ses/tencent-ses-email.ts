@@ -9,6 +9,7 @@ const settings = z.object({
     const url = URL.parse(value);
     return url?.protocol === "https:" && url.origin === value;
   }),
+  accountCodeSubject: z.string().trim().min(1).max(255).optional(),
   templates: z.object({
     "account-code": z.number().int().positive().optional(),
     "verify-email": z.number().int().positive(),
@@ -68,7 +69,9 @@ export class TencentSesEmailProvider implements TransactionalEmailProvider {
         Destination: typeof message.to === "string" ? [message.to] : message.to,
         Cc: message.cc,
         ReplyToAddresses: replyTo,
-        Subject: message.subject,
+        Subject:
+          (template.kind === "account-code" ? this.settings.accountCodeSubject : undefined) ??
+          message.subject,
         TriggerType: 1,
         Template: {
           TemplateID: templateID,

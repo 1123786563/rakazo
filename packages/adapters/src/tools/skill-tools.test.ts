@@ -621,6 +621,34 @@ describe("skill tools", () => {
     });
   });
 
+  it("reads and installs the files bundled with a built-in skill", async () => {
+    const name = "CSV 体检";
+    const install = vi.fn(async () => "./.skills/csv-profile");
+    const result = await skillReadFromTool(prisma as never, owner, { name }, install);
+    expect(result).toMatchObject({
+      name,
+      source: "builtin",
+      folder: "./.skills/csv-profile",
+      files: ["references/sample.csv", "scripts/profile.py"],
+    });
+    expect(install).toHaveBeenCalledWith({
+      id: `builtin:${name}`,
+      name,
+      content: result.content,
+      files: {
+        "references/sample.csv": expect.stringContaining("notebook,2"),
+        "scripts/profile.py": expect.stringContaining("csv.reader"),
+      },
+    });
+    await expect(
+      skillReadFromTool(prisma as never, owner, { name, file: "scripts/profile.py" }),
+    ).resolves.toMatchObject({
+      file: "scripts/profile.py",
+      content: expect.stringContaining("csv.reader"),
+    });
+    expect(install).toHaveBeenCalledTimes(1);
+  });
+
   it("ships builtin skills as valid, readable, read-only SKILL.md records", async () => {
     expect(BUILTIN_AGENT_SKILLS.map((skill) => skill.name)).toContain("Grill Me");
     for (const skill of BUILTIN_AGENT_SKILLS) {

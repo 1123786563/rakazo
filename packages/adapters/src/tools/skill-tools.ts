@@ -377,7 +377,12 @@ export async function skillReadFromTool(
       });
   const skill = builtin ?? (row && toRecord(row));
   if (!skill) return { error: "Skill not found." };
-  const { files, missed } = editCuratedSkillFiles(row?.install?.source, skillFiles(row?.files));
+  const builtinFiles =
+    builtin && BUILTIN_AGENT_SKILLS.find(({ name }) => name === builtin.name)?.files;
+  const { files, missed } = editCuratedSkillFiles(
+    row?.install?.source,
+    builtinFiles ?? skillFiles(row?.files),
+  );
   if (missed.length)
     getLogger().warn("skill.curated_edit_missed", { skill: skill.name, files: missed });
   const paths = Object.keys(files).sort();

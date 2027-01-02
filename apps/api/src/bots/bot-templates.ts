@@ -14,14 +14,8 @@ import {
   CreateRoutineInput,
   SHARED_BOT_TEMPLATE_PREFIX,
 } from "@rakazo/contracts";
-import {
-  appConnectCard,
-  BOT_TEMPLATES,
-  botTemplateApps,
-  buildSkillMd,
-  findBotTemplate,
-  renameSkillMd,
-} from "@rakazo/core";
+import { appConnectCard, botTemplateApps, buildSkillMd, renameSkillMd } from "@rakazo/core";
+import { BOT_TEMPLATES, findBotTemplate } from "@rakazo/core/node/bot-template-catalog";
 import { availableInSpace, Prisma, runAsSystemInTransaction } from "@rakazo/db";
 import type { AgentImportServices, Built } from "./agent-import.js";
 import { savedTimeZone, writeImportedBot } from "./agent-import.js";

@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { SandboxRateLimitError } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -83,6 +86,26 @@ describe("CubeSandbox computer", () => {
       expect(JSON.stringify(cloud.commands)).not.toContain(cubeOptions.apiKey);
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("reopens a private screen after a restart when connect omits the create-only token", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "cube-reconnect-"));
+    try {
+      const { cloud, provider } = emulatedCube(dataDir);
+      const computer = await provider.provision(request, ctx);
+      await provider.stop(computer, ctx);
+      cloud.omitReconnectToken = true;
+      const fresh = new CubeSandboxProvider({ ...cubeOptions, dataDir });
+      const restored = await fresh.provision(resume, ctx);
+      expect((await fresh.connectScreen(restored, { view: "stream" }, ctx)).headers).toEqual({
+        "e2b-traffic-access-token": cloud.token,
+      });
+      await expect(new CubeSandboxProvider(cubeOptions).provision(resume, ctx)).rejects.toThrow(
+        /credential unavailable/,
+      );
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
     }
   });
 

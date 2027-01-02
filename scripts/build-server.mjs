@@ -10,9 +10,13 @@ import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { promptSourceVersion } from "../packages/core/src/node/prompt-source-version.ts";
+import {
+  promptSourceVersion,
+  readBuiltinPromptSources,
+} from "../packages/core/src/node/prompt-source-version.ts";
 import { buildChartRuntime, buildPageRuntime } from "../packages/page-kit/src/runtime-build.ts";
 
+const builtinContent = JSON.stringify(readBuiltinPromptSources());
 const builtins = new Set(builtinModules);
 const [pageRuntime, chartRuntime] = await Promise.all([buildPageRuntime(), buildChartRuntime()]);
 
@@ -29,6 +33,7 @@ export function serverBuildOptions(entry, outfile) {
     // Stack traces need only the mappings; embedded sources would sit in every process's heap.
     sourcesContent: false,
     define: {
+      __RAKAZO_BUILTIN_CONTENT__: builtinContent,
       __RAKAZO_PROMPT_SOURCE_VERSION__: JSON.stringify(
         promptSourceVersion(fileURLToPath(new URL("../", import.meta.url))),
       ),

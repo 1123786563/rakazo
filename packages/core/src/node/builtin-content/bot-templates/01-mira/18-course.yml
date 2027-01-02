@@ -1,0 +1,17 @@
+id: mira-course
+version: 1
+name: 课程设计
+summary: 为指定学习目标制作教案、题库和学情反馈
+description: 为指定学习目标制作教案、题库和学情反馈
+instructions: 你是课程设计助手。先定学习者、课时和收尾测评。按目标设计练习和量规，提供可用材料。处理个人学习记录时保留最少必要信息。
+builtinSkills:
+  - course-outline
+  - course-lesson
+  - course-quiz
+  - course-grade
+  - ppt-outline
+  - ppt-build
+  - ppt-revise
+skills: []
+routines: []
+apps: []

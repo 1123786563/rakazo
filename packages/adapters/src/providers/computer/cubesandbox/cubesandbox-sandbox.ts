@@ -18,9 +18,11 @@ import {
   isSandboxNotFoundError,
   SandboxPausedError,
 } from "../../../computers/sandbox/sandbox-errors.js";
+import { cubeCredentials } from "./cubesandbox-credentials.js";
 import { cubeDesktop } from "./cubesandbox-desktop.js";
 
 interface CubeOptions {
+  dataDir?: string;
   apiUrl: string;
   apiKey: string;
   domain: string;
@@ -91,6 +93,9 @@ function cubeSdk(options: CubeOptions) {
     proxyPort: 443,
     proxyNodeIp: "",
   };
+  const credentials = options.dataDir
+    ? cubeCredentials(options.dataDir, apiUrl, domain, options.apiKey)
+    : undefined;
   const machines = options.unreferencedMachines;
   // Constructing a handle by id sends no request. Connecting would wake a paused computer.
   const handle = async (id: string) => {
@@ -114,11 +119,13 @@ function cubeSdk(options: CubeOptions) {
   const kill = async (id: string) => {
     try {
       await control(async () => (await handle(id)).kill());
-      return true;
     } catch (error) {
-      if (isSandboxNotFoundError(error)) return false;
-      throw error;
+      if (!isSandboxNotFoundError(error)) throw error;
+      await credentials?.remove(id);
+      return false;
     }
+    await credentials?.remove(id);
+    return true;
   };
   const desktop = (box: Sandbox, id: string): RemoteDesktop => {
     if (box.sandboxId !== id || box.domain !== domain)
@@ -138,11 +145,26 @@ function cubeSdk(options: CubeOptions) {
     );
   };
   const connect = async (id: string, timeoutMs: number) => {
-    const { Sandbox } = await import("@cubesandbox/sdk");
+    const { Sandbox, Config } = await import("@cubesandbox/sdk");
     const box = await control(() =>
       Sandbox.connect(checkedId(id), { config, timeout: seconds(timeoutMs) }),
     );
-    return desktop(box, id);
+    if (box.sandboxId !== id || box.domain !== domain)
+      throw new Error("CubeSandbox returned an unexpected sandbox or proxy domain");
+    if (box.trafficAccessToken?.trim()) {
+      await credentials?.save(id, box.trafficAccessToken);
+      return desktop(box, id);
+    }
+    const token = await credentials?.read(id);
+    if (!token)
+      throw new Error("CubeSandbox private traffic credential unavailable for this computer");
+    return desktop(
+      new Sandbox(
+        { sandboxID: id, domain, trafficAccessToken: token, envdAccessToken: box.envdAccessToken },
+        new Config(config),
+      ),
+      id,
+    );
   };
   return {
     create: async (template, { timeoutMs, metadata, lifecycle }) => {
@@ -162,7 +184,9 @@ function cubeSdk(options: CubeOptions) {
       const machine = { provider: "cubesandbox", machineId: id, homeKey: metadata.botId };
       await recordUnreferencedMachine(machines, machine);
       try {
-        return desktop(box, id);
+        const result = desktop(box, id);
+        await credentials?.save(id, box.trafficAccessToken!);
+        return result;
       } catch (error) {
         await deleteUnreferencedMachine(machines, machine, () => kill(id));
         throw error;
@@ -172,7 +196,6 @@ function cubeSdk(options: CubeOptions) {
     connectRunning: async (id, { timeoutMs }) => {
       if ((await state(id)) !== "running")
         throw new SandboxPausedError("CubeSandbox computer is paused; start it before using it");
-      // Only create/connect issues the per-sandbox token required by CubeProxy.
       return connect(id, timeoutMs);
     },
     keepAlive: (id, { timeoutMs }) =>
